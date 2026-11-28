@@ -29,7 +29,8 @@ launcher = { path = "../launcher" }
 # wayland-client the dock and the bar pin.
 shell-protocol = { path = "../shell-protocol", features = ["client"] }
 wayland-client = "=0.31.15"
-sherlock-ui = { path = "../sherlock-ui" }
+# `layer-shell`: its glass asks the compositor for the blur behind it (lot UI-12).
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 thiserror = "=2.0.21"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
@@ -39,3 +40,8 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Renders the view headless, to find the glass that asks for the blur (lot UI-12). Already in
+# the lock, pinned as in Evidence.
+iced_test = "=0.14.0"

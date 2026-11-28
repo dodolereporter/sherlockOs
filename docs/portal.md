@@ -63,7 +63,8 @@ application ──D-Bus──▶ xdg-desktop-portal ──D-Bus──▶ sherloc
 
 `sherlock-portal --pick` reads the request on its standard input and writes the numbers of the
 sources chosen on its standard output, nothing to cancel. Its window covers the screen as a
-layer-shell overlay with the keyboard: a veil, and in the middle a glass panel.
+layer-shell overlay with the keyboard: a veil, and in the middle a glass panel. Its glass asks the
+compositor for the blur behind it (lot UI-12).
 
 - The title says who asks: « Que veux-tu partager avec Discord ? » (the last part of the
   `app_id`; « cette application » without one, as for an X11 application).
