@@ -498,7 +498,9 @@ where
         // Opt-out for clients that don't need clipboard access. Skipping
         // connect() avoids spawning the smithay-clipboard worker thread,
         // which otherwise runs an always-on wayland event loop (~0.4% CPU).
-        self.clipboard = if crate::clipboard::is_disabled() {
+        self.clipboard = if let Some(clipboard) = crate::clipboard::custom() {
+            ExWlShellClipboard::custom(clipboard)
+        } else if crate::clipboard::is_disabled() {
             ExWlShellClipboard::unconnected()
         } else {
             ExWlShellClipboard::connect(&window)

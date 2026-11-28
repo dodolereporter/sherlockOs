@@ -59,6 +59,11 @@ futures = "=0.3.34"
 # Reads the UDisks2 objects recorded with `busctl --json` for the device tests. Same version
 # as sherlockd.
 serde_json = "=1.0.154"
+# The Wayland test (lots Q-63, Q-64): the real program against the compositor without a
+# screen, and another application, as the compositor's own tests do. Same versions.
+compositor = { path = "../compositor" }
+smithay = { version = "=0.7.0", default-features = false }
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true
