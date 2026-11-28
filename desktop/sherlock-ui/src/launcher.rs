@@ -198,9 +198,10 @@ impl Colors {
         tile_glyph: color::CREAM,
     };
 
-    /// The colors that go with `palette`.
+    /// The colors that go with `palette`: the light ones under dark text, so that the light
+    /// theme's opaque glass (a renderer without alpha) or its increased contrast stay light.
     pub fn of(palette: &Palette) -> &'static Self {
-        if *palette == Palette::LIGHT {
+        if palette.text_primary.luminance() < 0.5 {
             &Self::LIGHT
         } else {
             &Self::DARK

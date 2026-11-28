@@ -47,14 +47,58 @@ put the user's theme right after it instead. The names it is to hold are in
 `icon_theme::sherlockos::CONTEXTS`: a name without a picture yet falls back to the themes after
 it.
 
-Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`
-at 1024 pixels on a transparent ground, named after the freedesktop name (`folder-documents.png`),
-with `<name>.svg` beside it when there is one (copied to `scalable/`). `just icons` reduces each
-source to every size and scale (Lanczos, then a light unsharp mask up to 64 pixels, where a
-reduced picture blurs) and writes `index.theme`; the result is committed. A source whose name the
-theme does not expect, or that is not 1024 pixels square, is refused. For now: the seven
-application icons (Evidence, Control Room, Sherlock, Lab, Games, Installer, Inquiry); `terminal`
-and the places and file types are to come.
+Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`,
+a square on a transparent ground (1024 pixels, or any side from 512 to 4096, with or without a
+margin: the drawing is measured), named after the freedesktop name (`folder-documents.png`),
+with `<name>.svg` beside it when there is one. The sources are drawn edge to edge; `just icons`
+leaves them as they are and first brings each drawing (what is not transparent) to the room of its
+family on the grid of the theme, centred, as macOS sizes its icons on a canvas of 1024
+(`sherlockos::Family`, lot UI-13b), so that they look the same size side by side:
+
+| Family | Icons | Room |
+| --- | --- | --- |
+| Rounded square | the applications, `view-app-grid`, the pages of Control Room (`cr-*`) | 824 × 824 |
+| Folder | `folder*`, `user-home`, `user-desktop` | 880 wide |
+| Sheet | the file types | 720 × 880 |
+| Object | the drives, the media, `network-server`, the trash | 820 × 820 |
+| Round | `avatar-default` | 900 × 900 |
+
+An SVG source (the applications') is placed the same way, in a new root. Then each picture is
+reduced to every size, at scale 1 and 2 (Lanczos, then a light unsharp mask up to 64 pixels, where
+a reduced picture blurs), compressed as much as the PNG encoder can, and `index.theme` is written;
+the result is committed. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
+and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
+`icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
+is not square, is refused. 74 names are expected and 71 have their picture; only
+`application-x-appimage`, `text-calendar` and `application-x-sqlite3` are still to come, and fall
+back to the themes after it. The second lot of the author (the `cr-*` pages, four folders,
+`text-markdown`, `application-json`, `image-svg+xml`) comes from his originals of 1254 pixels
+with a margin.
+
+The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
+`sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
+measured where its diagonals cross half coverage (an arc of radius `r` crosses at `r (1 − 1/√2)`
+from the corner), and the superellipse of the same apparent radius replaces the arc. Each pixel
+of a corner takes the colour of the point of the old shape as far from its edge, on the same ray
+from the centre, over the outer 40 pixels (`WARPED`, the shift fading out over that band): where
+the new corner goes past the old one it is filled with the colour of the edge, and the rim, the
+light and the gradient follow the new edge; deeper, the drawing stays in place. The edge is
+anti-aliased from the exact distance to the new shape. A shape that is not a rounded square (its
+sides not drawn, or corners as big as a disc's) is left as drawn. The rounded rectangles of the
+SVG sources become paths with the same corners. `icon-sizes corner <source> <output>` draws a
+corner before and after:
+
+![A corner of Evidence before and after, enlarged three times](icon-theme/corner-evidence.png)
+![A corner of the network page, its gradient kept](icon-theme/corner-cr-network.png)
+
+![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
+
+At 32, 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
+read; on the sheets, the badges (PDF, script, font, package, executable) blur at 16, and the
+blank sheets (`text-x-generic`, `unknown`) barely stand out on the light desktop. Drawings made
+for 16 and 24, as macOS has, would fix it.
+
+![The same at 32, 24 and 16 pixels](icon-theme/board-small.png)
 
 ## Lookup
 

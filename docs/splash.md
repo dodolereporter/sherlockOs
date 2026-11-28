@@ -27,7 +27,7 @@ is why the theme is not a script.
 | File | What it is |
 | --- | --- |
 | `distro/packages/sherlockos/plymouth/sherlockos.plymouth` | The theme: places, colours, the firmware background |
-| `distro/packages/sherlockos/plymouth/watermark.png` | SherlockOS's logo, cut from the author's picture and reduced to 320 px wide |
+| `distro/packages/sherlockos/plymouth/watermark.png` | SherlockOS's wordmark (`assets/logo/sherlockos-wordmark.png`, `docs/boot-theme.md`) reduced to 320 px wide |
 | `distro/packages/sherlockos/plymouth/render.sh` | The bar's 60 frames, the field, its dot and its lock, rendered at the build with `rsvg-convert` |
 | `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |
 | `distro/packages/sherlockos/sherlockos-plymouth.install` | Makes it plymouth's theme (`plymouth-set-default-theme`) |
