@@ -48,6 +48,13 @@ use crate::source::workspaces::{AppMenu, Desktop, Group};
 use crate::unfold::Unfold;
 use crate::{bus, user};
 
+/// What a popup going away showed (Q-65).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    Panel(Panel),
+    Tray,
+}
+
 #[derive(Debug, Default)]
 pub struct Bar {
     pub clock: Option<LocalTime>,
@@ -86,6 +93,10 @@ pub struct Bar {
     pub theme: ThemeFade,
     /// The panel shown, and its surface: open, or folding back before it closes.
     panel: Option<(Panel, Id)>,
+    /// Popups dropped whose surface is not closed yet, and what each one showed (Q-65): they
+    /// keep drawing it until then, never the bar, whose chevron would say it is somewhere
+    /// else.
+    leaving: Vec<(Id, Leaving)>,
     /// The panel unfolding from the bar, or folding back.
     pub unfold: Unfold,
     /// Whether the panels unfold: on the GPU only, where the surface around them is
@@ -683,6 +694,7 @@ impl Bar {
                 // The compositor closes the menu and the panels on a click elsewhere
                 // (popup_done).
                 self.outputs.remove(&id);
+                self.leaving.retain(|(other, _)| *other != id);
                 self.app_menu_closed(id);
                 self.tray_closed(id);
                 if self.menu == Some(id) {
@@ -941,8 +953,6 @@ impl Bar {
         }
     }
 
-    /// Closes the panel: it folds back first where it unfolds, and its popup closes once it
-    /// has faded out (`Message::Frame`).
     /// Runs the action `key` of notification `id` from the centre, then takes it out of the
     /// history when `remove`. A token of the click in the centre goes first, for the application
     /// to bring its window forward with (lot Q-52d), as a bubble's button gives one.
@@ -971,6 +981,8 @@ impl Bar {
         ))
     }
 
+    /// Closes the panel: it folds back first where it unfolds, and its popup closes once it
+    /// has faded out (`Message::Frame`).
     fn close_panel(&mut self) -> Task<Message> {
         let stopped = self.quick.close().map(Message::Quick);
         if self.panel.is_some() && self.animates() {
@@ -985,9 +997,18 @@ impl Bar {
         let stopped = self.quick.close().map(Message::Quick);
         self.unfold = Unfold::default();
         match self.panel.take() {
-            Some((_, id)) => stopped.chain(window::close(id)),
+            Some((which, id)) => {
+                self.leave(id, Leaving::Panel(which));
+                stopped.chain(window::close(id))
+            }
             None => stopped,
         }
+    }
+
+    /// The popup `id` goes: until its surface is closed, it still shows `what`.
+    pub(super) fn leave(&mut self, id: Id, what: Leaving) {
+        self.leaving.retain(|(other, _)| *other != id);
+        self.leaving.push((id, what));
     }
 
     fn toggle_menu(&mut self) -> Task<Message> {
@@ -1122,11 +1143,21 @@ impl Bar {
             return sherlock_ui::pointer::held(self.view_tray(), held).into();
         }
         if self.menu == Some(id) {
-            self.view_menu()
-        } else {
-            let held = self.tray_dragged_from(pins::Place::Bar);
-            sherlock_ui::pointer::held(self.view_bar(), held).into()
+            return self.view_menu();
         }
+        // A popup dropped and not closed yet (Q-65): what it showed, as the compositor keeps
+        // its last image to fade it out; never the bar, laid out at the popup's size, whose
+        // chevron would report a place in the popup as its place in the bar.
+        match self.leaving.iter().find(|(other, _)| *other == id) {
+            Some((_, Leaving::Panel(which))) => return self.view_panel(*which),
+            Some((_, Leaving::Tray)) => return self.view_tray(),
+            None => {}
+        }
+        if self.surface.is_some_and(|bar| bar != id) {
+            return iced::widget::space().into();
+        }
+        let held = self.tray_dragged_from(pins::Place::Bar);
+        sherlock_ui::pointer::held(self.view_bar(), held).into()
     }
 
     /// A panel in its surface, as it unfolds or folds back, or turns into the other one.

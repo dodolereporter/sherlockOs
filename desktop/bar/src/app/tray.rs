@@ -383,6 +383,7 @@ impl Bar {
         let (settings, region) = self.tray_placement(surface);
         let id = Id::unique();
         self.tray.popup = Some(id);
+        self.leave(old, super::Leaving::Tray);
         window::close(old)
             .chain(Task::done(Message::NewPopUp { settings, id }))
             .chain(input_region(id, region))
@@ -407,6 +408,7 @@ impl Bar {
         self.tray.hovered = None;
         match self.tray.popup.take() {
             Some(id) => {
+                self.leave(id, super::Leaving::Tray);
                 self.tray.turn_to(false, animated::clock());
                 // An icon's menu open from the popup goes first.
                 let menu = match self.global.item.as_ref().map(|m| m.anchor) {
