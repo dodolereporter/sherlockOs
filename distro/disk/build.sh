@@ -43,7 +43,9 @@ conf="$work/pacman.conf"
 rm -rf "$work"
 install -d "$work" "$root"
 {
-    sed -n '/^\[options\]/,/^$/p' /etc/pacman.conf
+    # As the key's: Arch's databases are not signed, its packages are.
+    printf '[options]\nHoldPkg = pacman glibc\nArchitecture = auto\nParallelDownloads = 5\n'
+    printf 'SigLevel = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n'
     printf '[sherlockos]\nSigLevel = Optional TrustAll\nServer = file://%s\n\n' "$packages"
     printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n'
 } >"$conf"
