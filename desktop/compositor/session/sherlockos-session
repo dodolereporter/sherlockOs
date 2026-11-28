@@ -271,6 +271,10 @@ keep "$0/notifications" &
 keep "$0/launcher" --resident &
 # The applications view too (F4, the button of the dock): `sherlockos-apps` shows or hides it.
 keep "$0/sherlockos-apps" --resident &
+# The watchers of Sherlock (lot A-22): a disk almost full, a failed service, a worn battery, each
+# a notification whose action opens the panel of Sherlock with a request written in it. No
+# apostrophe in these comments: this part of the script is quoted.
+[ -x "$0/sherlockd" ] && keep "$0/sherlockd" --watch &
 # The polkit agent, started again like the shell programs, and kwalletd6 without
 # gnome-keyring-daemon (lot D-35b).
 [ -n "${SHERLOCKOS_POLKIT_AGENT:-}" ] && keep "$SHERLOCKOS_POLKIT_AGENT" &
