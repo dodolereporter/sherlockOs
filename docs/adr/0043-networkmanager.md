@@ -1,6 +1,6 @@
 # ADR 0043: The network is managed by NetworkManager
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: S-13 (decision of the author, 2026-11-28)
 

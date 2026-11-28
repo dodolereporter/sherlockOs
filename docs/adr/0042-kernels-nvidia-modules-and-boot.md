@@ -1,6 +1,6 @@
 # ADR 0042: Two kernels, NVIDIA modules built and tested by our CI, GRUB on btrfs with snapshots
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: S-11 (decisions of the author, 2026-11-28)
 

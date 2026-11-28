@@ -30,9 +30,17 @@ vec2 erf(vec2 x) {
     return s - s / (x * x);
 }
 
+// The corner of the rectangle that casts the shadow: its extent along each edge and its
+// exponent (lot UI-14), set by `main`.
+float extent;
+float exponent;
+
 float shadow_x(float x, float y, vec2 half_size) {
-    float delta = min(half_size.y - radius - abs(y), 0.0);
-    float curved = half_size.x - radius + sqrt(max(0.0, radius * radius - delta * delta));
+    // Where the edge is on the row `y`: straight, or on the corner's superellipse (a circle
+    // without smoothing).
+    float delta = min(half_size.y - extent - abs(y), 0.0);
+    float t = clamp(-delta / max(extent, 0.0001), 0.0, 1.0);
+    float curved = half_size.x - extent + extent * pow(1.0 - pow(t, exponent), 1.0 / exponent);
     vec2 integral = 0.5 + 0.5 * erf((x + vec2(-curved, curved)) * (0.70710678 / sigma));
     return integral.y - integral.x;
 }
@@ -50,19 +58,27 @@ float shadow(vec2 p, vec2 half_size) {
     return value;
 }
 
-float rounded_box(vec2 p, vec2 half_size, float r) {
-    vec2 q = abs(p) - half_size + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
+// The continuous corners of `sherlock_ui::corner` (lot UI-14): `corner_box` and its
+// `smoothing`, inserted here when the program is compiled.
+//_CORNER_
 
 void main() {
     vec2 p = v_coords * size;
-    float d = rounded_box(p - window.xy - window.zw * 0.5, window.zw * 0.5, radius);
+    float d = corner_box(p - window.xy - window.zw * 0.5, window.zw * 0.5, radius);
     // Under the window, nothing to compute: the largest part of the element.
     if (d < -1.0) {
         gl_FragColor = vec4(0.0);
         return;
     }
-    float value = shadow(p - caster.xy - caster.zw * 0.5, caster.zw * 0.5);
+    vec2 half_caster = caster.zw * 0.5;
+    float half_min = min(half_caster.x, half_caster.y);
+    float r = clamp(radius, 0.0, max(half_min, 0.0));
+    float s = 0.0;
+    if (r > 0.0) {
+        s = clamp(min(smoothing, half_min / r - 1.0), 0.0, 1.0);
+    }
+    extent = r * (1.0 + s);
+    exponent = 2.0 + 2.0 * s;
+    float value = shadow(p - caster.xy - half_caster, half_caster);
     gl_FragColor = color * (value * clamp(0.5 + d, 0.0, 1.0) * alpha);
 }
