@@ -26,23 +26,6 @@ pub enum Panel {
 }
 
 thread_local! {
-    /// Whether the control centre opened with room for the keyboard backlight's slider. On the
-    /// interface thread, where the bar sets it when it opens the panel.
-    static KEYBOARD_ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Gives the control centre the row of the keyboard backlight, or takes it away: on a machine
-/// without one, the panel is shorter instead of keeping an empty row (UI-04).
-pub fn reserve_keyboard(room: bool) {
-    KEYBOARD_ROOM.with(|cell| cell.set(room));
-}
-
-/// Whether the control centre has the row of the keyboard backlight.
-pub fn keyboard_room() -> bool {
-    KEYBOARD_ROOM.with(std::cell::Cell::get)
-}
-
-thread_local! {
     /// The logical height of the bar's screen, when the compositor gave it: a panel never goes
     /// past its bottom (UI-08). On the interface thread, set when a panel opens.
     static SCREEN_HEIGHT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
@@ -90,11 +73,7 @@ impl Panel {
     /// `center_height`.
     pub fn content_size(self) -> (f32, f32) {
         match self {
-            Self::Control if keyboard_room() => (panels::QUICK_WIDTH, panels::CONTROL_HEIGHT),
-            Self::Control => (
-                panels::QUICK_WIDTH,
-                panels::CONTROL_HEIGHT - panels::KEYBOARD_ROW,
-            ),
+            Self::Control => (panels::QUICK_WIDTH, panels::CONTROL_HEIGHT),
             Self::Calendar => (
                 panels::CENTER_WIDTH,
                 panels::CALENDAR_HEIGHT + panels::PANEL_GAP + center_height(),
@@ -527,8 +506,7 @@ mod tests {
     #[test]
     fn the_panels_fit_in_every_screen_and_scroll_what_does_not() {
         let top = metrics::TOP_BAR_MARGIN_TOP + metrics::TOP_BAR_HEIGHT + panels::BELOW_BAR;
-        for keyboard in [false, true] {
-            reserve_keyboard(keyboard);
+        {
             // Unknown screen: the board's sizes.
             reserve_screen(None);
             for panel in [Panel::Control, Panel::Calendar] {
@@ -560,7 +538,6 @@ mod tests {
         assert_eq!(height, Panel::Calendar.content_size().1);
         assert!(center_height() < panels::CENTER_HEIGHT);
         reserve_screen(None);
-        reserve_keyboard(false);
     }
 
     #[test]
