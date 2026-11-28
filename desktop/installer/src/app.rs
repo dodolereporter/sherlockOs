@@ -15,7 +15,7 @@ use install_engine::disks::{Disk, Kind};
 use install_engine::plan::{KEYBOARDS, Language};
 use lock::app::Mascot;
 use lock::background::{Picture, Pictures};
-use sherlock_3d::{Camera, Cut, Mood, Sherlock3d};
+use sherlock_3d::{Cut, Mood, Sherlock3d};
 use sherlock_ui::i18n::{self, Tr};
 use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
@@ -451,7 +451,7 @@ impl Installer {
         let gaze = matches!(self.page, Page::Keyboard | Page::Disk | Page::Summary)
             .then(|| Point::new(ui::SHERLOCK_WIDTH * 3.0, ui::SHERLOCK_HEIGHT / 2.0));
         Sherlock3d::new(self.mascot.as_ref().map(|m| m.0.clone()))
-            .camera(Camera::FULL_BODY)
+            .camera(system::STAGE_CAMERA)
             .cut(Cut::None)
             .mood(mood)
             .look_at(gaze)
@@ -463,13 +463,13 @@ impl Installer {
     /// The question: title, text, choices, problem, then the buttons at the bottom right.
     fn question(&self) -> Element<'_, Message> {
         let offset = self.slide.value(self.now) as f32 * ui::PAGE_SLIDE * self.direction;
-        let page = container(self.page_view())
-            .padding(
-                Padding::default()
-                    .left(offset.max(0.0))
-                    .right((-offset).max(0.0)),
-            )
-            .height(Length::Fill);
+        // On a small screen the question scrolls above its buttons, which stay in place.
+        let page = container(self.page_view()).padding(
+            Padding::default()
+                .left(offset.max(0.0))
+                .right((-offset).max(0.0)),
+        );
+        let page = iced::widget::scrollable(page).height(Length::Fill);
         column![page, self.buttons()]
             .spacing(ui::CONTENT_GAP)
             .padding(ui::QUESTION_PADDING)

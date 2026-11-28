@@ -82,6 +82,44 @@ mod tests {
             .clone()
     }
 
+    /// Sherlock whole in every still: nothing of him on the edges of the stage, and a tenth of
+    /// its height free above his pompom.
+    #[test]
+    fn the_stills_keep_a_margin() {
+        let Some(model) =
+            sherlock_3d::locate::find().and_then(|p| sherlock_3d::Model::open(&p).ok())
+        else {
+            return;
+        };
+        let Some(stills) =
+            installer::system::render_stills(&Arc::new(model), &app::MOODS, app::still_pixels())
+        else {
+            return;
+        };
+        for (mood, width, height, rgba) in stills {
+            let alpha = |x: u32, y: u32| rgba[((y * width + x) * 4 + 3) as usize];
+            let top = (0..height)
+                .find(|&y| (0..width).any(|x| alpha(x, y) > 8))
+                .unwrap();
+            assert!(
+                top >= height / 10,
+                "{mood:?}: the top of his cap at row {top} of {height}"
+            );
+            for x in 0..width {
+                assert!(
+                    alpha(x, height - 1) <= 8,
+                    "{mood:?}: his feet touch the bottom"
+                );
+            }
+            for y in 0..height {
+                assert!(
+                    alpha(0, y) <= 8 && alpha(width - 1, y) <= 8,
+                    "{mood:?}: a side"
+                );
+            }
+        }
+    }
+
     fn installer() -> Installer {
         let mut installer = Installer::new(disks(), 10 * GIB, false);
         show_pictures(&mut installer);

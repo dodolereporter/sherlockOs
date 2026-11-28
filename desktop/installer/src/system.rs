@@ -62,16 +62,26 @@ pub fn backdrop() -> Option<lock::background::Pictures> {
     }
 }
 
+/// Where the stage's camera stands: the whole body, farther back than `Camera::FULL_BODY`, so
+/// that the pompom and a raised hand keep a margin to the edges of the stage.
+pub const STAGE_CAMERA: sherlock_3d::Camera = sherlock_3d::Camera {
+    distance: 14.8,
+    ..sherlock_3d::Camera::FULL_BODY
+};
+
+/// A still: its mood, width, height and straight-alpha RGBA pixels.
+pub type Still = (sherlock_3d::Mood, u32, u32, Vec<u8>);
+
 /// Sherlock in each mood the installer shows, whole, rendered from his model once at the start
 /// on a device without a window (`sherlock_3d::headless`): what the stage shows when the window
 /// draws in software, sharp at `size` physical pixels, instead of the boards' small picture.
 /// `None` without a Vulkan device (lavapipe included).
-pub fn stills(
+pub fn render_stills(
     model: &std::sync::Arc<sherlock_3d::Model>,
     moods: &[sherlock_3d::Mood],
     size: (u32, u32),
-) -> Option<Vec<(sherlock_3d::Mood, iced::widget::image::Handle)>> {
-    use sherlock_3d::{Animator, Camera, Cut, Frame, Renderer, headless};
+) -> Option<Vec<Still>> {
+    use sherlock_3d::{Animator, Cut, Frame, Renderer, headless};
     let (device, queue, info) = headless::device()
         .inspect_err(|err| tracing::info!("no still of Sherlock: {err}"))
         .ok()?;
@@ -89,7 +99,7 @@ pub fn stills(
         let frame = Frame {
             size: [size.0, size.1],
             joints: &joints,
-            camera: Camera::FULL_BODY,
+            camera: STAGE_CAMERA,
             cut: Cut::None,
             background: [0.0; 4],
         };
@@ -98,12 +108,29 @@ pub fn stills(
             .inspect_err(|err| tracing::warn!("still of Sherlock: {err}"))
             .ok()?;
         let (width, height) = picture.dimensions();
-        stills.push((
-            mood,
-            iced::widget::image::Handle::from_rgba(width, height, picture.into_raw()),
-        ));
+        stills.push((mood, width, height, picture.into_raw()));
     }
     Some(stills)
+}
+
+/// `render_stills`, as pictures for the window.
+pub fn stills(
+    model: &std::sync::Arc<sherlock_3d::Model>,
+    moods: &[sherlock_3d::Mood],
+    size: (u32, u32),
+) -> Option<Vec<(sherlock_3d::Mood, iced::widget::image::Handle)>> {
+    let stills = render_stills(model, moods, size)?;
+    Some(
+        stills
+            .into_iter()
+            .map(|(mood, width, height, rgba)| {
+                (
+                    mood,
+                    iced::widget::image::Handle::from_rgba(width, height, rgba),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Whether NetworkManager says the machine is online.
