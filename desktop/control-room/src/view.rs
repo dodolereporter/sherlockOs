@@ -296,6 +296,7 @@ impl App {
                 Page::Accessibility => self.accessibility(inner),
                 Page::Lock => self.lock(inner),
                 Page::Clipboard => self.clipboard(inner),
+                Page::Sherlock => self.sherlock(inner),
                 Page::DefaultApps => self.default_apps(inner),
             };
             Column::new()
