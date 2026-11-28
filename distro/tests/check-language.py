@@ -25,6 +25,9 @@ from pathlib import Path
 # Kept in French on purpose, see ADR 0017: the author's design reference, the historical ADRs
 # (0000 to 0016), the plan and the context document (whose translation is still an open question).
 HISTORICAL_ADR = re.compile(r"docs/adr/00(0[0-9]|1[0-6])-")
+# The license and manifest of a crate copied from crates.io into third_party: as published, with
+# their authors' names. Our notes and changes there are checked like the rest.
+UPSTREAM_TEXT = re.compile(r"third_party/[^/]+/(LICENSE|Cargo\.toml(\.orig)?)$")
 EXCLUDED = (
     "docs/design/",
     "docs/plan.md",
@@ -330,7 +333,7 @@ def main():
 
     skip = EXCLUDED + tuple(args.exclude)
     for path in sorted(files):
-        if path.startswith(skip) or HISTORICAL_ADR.match(path):
+        if path.startswith(skip) or HISTORICAL_ADR.match(path) or UPSTREAM_TEXT.match(path):
             continue
         if args.paths and not path.startswith(tuple(args.paths)):
             continue
