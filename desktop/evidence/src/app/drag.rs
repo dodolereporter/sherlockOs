@@ -107,6 +107,8 @@ impl App {
             .take(drag::STACK)
             .map(|e| crate::drag_image::Item {
                 glyph: e.icon(),
+                folder: (e.kind == Kind::Folder)
+                    .then(|| crate::places::face(&self.config.faces, &e.path)),
                 tint: match e.kind {
                     Kind::Folder => color::palette().blue_light,
                     _ => color::palette().text_secondary,

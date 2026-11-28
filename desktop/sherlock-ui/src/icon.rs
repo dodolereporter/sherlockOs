@@ -37,6 +37,10 @@ pub enum Icon {
     Folder,
     Image,
     Trash,
+    /// Music: the « Musique » folder.
+    Music,
+    /// Videos: the « Vidéos » folder.
+    Video,
     /// Container: Dockerfile, compose file.
     Cube,
     /// Devices: system disk (from the mock-up), internal disk, USB key, external disk,
@@ -96,7 +100,7 @@ pub enum Icon {
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 56] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -115,6 +119,8 @@ impl Icon {
         Self::Folder,
         Self::Image,
         Self::Trash,
+        Self::Music,
+        Self::Video,
         Self::Cube,
         Self::SystemDisk,
         Self::Drive,
@@ -186,6 +192,10 @@ impl Icon {
             }
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",
             Self::Trash => "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+            Self::Music => {
+                "M9 17V6l10-2v11M9 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"
+            }
+            Self::Video => "M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4",
             Self::Cube => "M12 3l8 4.2v9.6L12 21l-8-4.2V7.2zM4 7.2l8 4.2 8-4.2M12 11.4V21",
             Self::SystemDisk => {
                 "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4"
