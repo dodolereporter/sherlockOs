@@ -60,12 +60,12 @@ pub fn identity(edid: &[u8]) -> Option<Identity> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A made-up EDID: maker "SHE", product 0x1234, serial number 42, a name and a serial
     /// written in descriptors.
-    fn edid(name: Option<&str>, serial: Option<&str>) -> Vec<u8> {
+    pub(crate) fn edid(name: Option<&str>, serial: Option<&str>) -> Vec<u8> {
         let mut block = vec![0u8; BLOCK];
         block[..8].copy_from_slice(&HEADER);
         let code = |c: u8| u16::from(c - b'@');

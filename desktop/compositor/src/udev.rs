@@ -260,18 +260,28 @@ impl RealSession {
     }
 }
 
-/// Opens the session and the card, creates one screen per connector with a screen, and plugs
-/// input, screen changes, frames and console switches into the loop. Fails if no screen can be
-/// driven.
-pub fn init(
-    event_loop: &EventLoop<'static, State>,
-    state: &mut State,
-    options: &Options,
-) -> Result<RealSession, Error> {
-    let fail = |what: &str, err: &dyn std::fmt::Display| Error::Session(format!("{what}: {err}"));
-    let (session, notifier) = LibSeatSession::new().map_err(|e| fail("libseat", &e))?;
-    let path = card::primary().map_err(Error::Session)?;
-    let udev = UdevBackend::new(session.seat()).map_err(|e| fail("udev", &e))?;
+/// The card that renders, opened: its DRM and GBM devices, its renderer and the scene.
+struct Opened {
+    path: PathBuf,
+    device_id: Dev,
+    device: DrmDevice,
+    events: DrmDeviceNotifier,
+    gbm: GbmDevice<DrmDeviceFd>,
+    renderer: GlesRenderer,
+    scene: Scene,
+}
+
+/// Opens `card` through the seat and renders on it. A card that fails is given back to the
+/// seat, whatever step failed.
+fn open_main(
+    session: &mut LibSeatSession,
+    udev: &UdevBackend,
+    card: &card::Card,
+) -> Result<Opened, Error> {
+    let fail = |what: &str, err: &dyn std::fmt::Display| {
+        Error::Session(format!("{} ({what}): {err}", card.name))
+    };
+    let path = card::Plan::node(card);
     let device_id = udev
         .device_list()
         .find(|(_, p)| *p == path)
@@ -283,28 +293,101 @@ pub fn init(
                 session.seat()
             ))
         })?;
-    tracing::info!(card = %path.display(), seat = session.seat(), "real session");
+    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let fd = session
+        .open(&path, flags)
+        .map_err(|e| fail("opening the card", &e))?;
+    let fd = DeviceFd::from(fd);
+    let opened = (|| {
+        let drm_fd = DrmDeviceFd::new(fd.clone());
+        let (device, events) = DrmDevice::new(drm_fd.clone(), true).map_err(|e| fail("DRM", &e))?;
+        let gbm = GbmDevice::new(drm_fd).map_err(|e| fail("GBM", &e))?;
+        // SAFETY: the GBM device lives as long as the display, which keeps a clone of it.
+        let egl = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| fail("EGL", &e))?;
+        let context = EGLContext::new(&egl).map_err(|e| fail("EGL context", &e))?;
+        // SAFETY: the context is current on this thread only, the renderer's.
+        let mut renderer =
+            unsafe { GlesRenderer::new(context) }.map_err(|e| fail("renderer", &e))?;
+        let scene = Scene::new(&mut renderer)?;
+        Ok::<_, Error>((device, events, gbm, renderer, scene))
+    })();
+    match opened {
+        Ok((device, events, gbm, renderer, scene)) => Ok(Opened {
+            path,
+            device_id,
+            device,
+            events,
+            gbm,
+            renderer,
+            scene,
+        }),
+        Err(err) => {
+            // Everything that held the descriptor is dropped: it goes back to the seat.
+            match TryInto::<std::os::fd::OwnedFd>::try_into(fd) {
+                Ok(owned) => {
+                    if let Err(close) = session.close(owned) {
+                        tracing::warn!(card = card.name, "giving the card back: {close}");
+                    }
+                }
+                Err(_) => tracing::warn!(card = card.name, "the card is still held"),
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Opens the session and the card `plan` chose, or the integrated chip if the NVIDIA card
+/// cannot render (lot D-40), creates one screen per connector with a screen, and plugs input,
+/// screen changes, frames and console switches into the loop. Fails if no screen can be
+/// driven.
+pub fn init(
+    event_loop: &EventLoop<'static, State>,
+    state: &mut State,
+    options: &Options,
+    plan: &card::Plan,
+) -> Result<RealSession, Error> {
+    let fail = |what: &str, err: &dyn std::fmt::Display| Error::Session(format!("{what}: {err}"));
+    let (mut session, notifier) = LibSeatSession::new().map_err(|e| fail("libseat", &e))?;
+    let udev = UdevBackend::new(session.seat()).map_err(|e| fail("udev", &e))?;
+    tracing::info!(
+        card = plan.main.name,
+        nvidia = plan.nvidia,
+        why = plan.why,
+        "the card that renders"
+    );
+    let opened = match (open_main(&mut session, &udev, &plan.main), &plan.fallback) {
+        (Ok(opened), _) => opened,
+        (Err(err), Some(fallback)) => {
+            tracing::warn!(
+                card = plan.main.name,
+                fallback = fallback.name,
+                "the NVIDIA card cannot render, the integrated chip does: {err}"
+            );
+            open_main(&mut session, &udev, fallback)?
+        }
+        (Err(err), None) => return Err(err),
+    };
+    let Opened {
+        path,
+        device_id,
+        device,
+        events: drm_events,
+        gbm,
+        mut renderer,
+        scene,
+    } = opened;
+    tracing::info!(
+        card = %path.display(),
+        seat = session.seat(),
+        renderer = backend_renderer_name(&mut renderer),
+        "real session"
+    );
     // The other cards of the seat: opened only once a screen is plugged into them (lot D-16).
     let known: HashMap<Dev, PathBuf> = udev
         .device_list()
         .filter(|(id, _)| *id != device_id)
         .map(|(id, path)| (id, path.to_owned()))
         .collect();
-
-    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
-    let mut opener = session.clone();
-    let fd = opener
-        .open(&path, flags)
-        .map_err(|e| fail("opening the card", &e))?;
-    let fd = DrmDeviceFd::new(DeviceFd::from(fd));
-    let (device, drm_events) = DrmDevice::new(fd.clone(), true).map_err(|e| fail("DRM", &e))?;
-    let gbm = GbmDevice::new(fd).map_err(|e| fail("GBM", &e))?;
-    // SAFETY: the GBM device lives as long as the display, which keeps a clone of it.
-    let egl = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| fail("EGL", &e))?;
-    let context = EGLContext::new(&egl).map_err(|e| fail("EGL context", &e))?;
-    // SAFETY: the context is current on this thread only, the renderer's.
-    let mut renderer = unsafe { GlesRenderer::new(context) }?;
-    let scene = Scene::new(&mut renderer)?;
 
     let mut libinput = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
     if libinput.udev_assign_seat(&session.seat()).is_err() {
