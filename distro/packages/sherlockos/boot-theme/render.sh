@@ -10,6 +10,7 @@
 # at scale 2. The icons come from boot-theme/icons/<name>.png when the file is there; otherwise a
 # stand-in is drawn from the logo, under the same name.
 set -euo pipefail
+shopt -s inherit_errexit
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 logo="desktop/sherlock-ui/logo/logo.svg"
@@ -30,14 +31,18 @@ font_file() {
 }
 
 # Writes a GRUB font and prints the name GRUB knows it by: the NAME section of the PF2 file,
-# after FILE and PFF2 (4 bytes of tag, 4 of length, then the name and a zero).
+# after FILE and PFF2: at byte 12 its tag, at 16 its length, at 20 the name and a zero.
 make_font() {
     local pattern="$1" size="$2" file="$3" source index length
     source="$(font_file "$pattern")"
     index="${source##*:}"
-    grub-mkfont --size "$size" --index "$index" --range "$ranges" --output "$file" "${source%:*}"
-    length=$(od -An -tu1 -j20 -N4 "$file" | awk '{ print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 }')
-    dd if="$file" bs=1 skip=24 count=$((length - 1)) status=none
+    grub-mkfont --size "$size" --index "$index" --range "$ranges" --output "$file" "${source%:*}" >&2
+    [[ "$(dd if="$file" bs=1 skip=12 count=4 status=none)" == NAME ]] || {
+        printf 'render: no NAME section in %s\n' "$file" >&2
+        return 1
+    }
+    length=$(od -An -tu1 -j16 -N4 "$file" | awk '{ print $1 * 16777216 + $2 * 65536 + $3 * 256 + $4 }')
+    dd if="$file" bs=1 skip=20 count=$((length - 1)) status=none
 }
 
 # An SVG drawing as PNG, at its own size.
