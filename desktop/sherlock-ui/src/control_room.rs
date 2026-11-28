@@ -201,6 +201,10 @@ pub mod texts {
     pub const IS_MAIN: &str = "C'est l'écran principal.";
     pub const DISPLAY_ON: &str = "Utiliser cet écran";
     pub const DISPLAY_ON_HELP: &str = "Éteint, il ne montre plus rien.";
+    pub const GRAPHICS_CARD: &str = "Carte graphique";
+    pub const MAIN_CARD: &str = "Carte qui dessine le bureau";
+    pub const MAIN_CARD_HELP: &str = "Automatique : la carte NVIDIA quand l'écran du portable est éteint ou son capot fermé, avec un écran branché sur elle. Compte à la prochaine ouverture de session.";
+    pub const MAIN_CARDS: [&str; 3] = ["Automatique", "Intégrée", "NVIDIA"];
     pub const KEEP_DISPLAYS: &str = "Garder ces réglages d'affichage ?";
     pub const KEEP: &str = "Garder";
     pub const REVERT: &str = "Revenir";
@@ -489,6 +493,7 @@ pub mod texts {
     pub const AUTO_HIDE_SEARCH: &str = "Masquage du dock";
     pub const POSITION_SEARCH: &str = "Position du dock";
     pub const DISPLAY_WORDS: &str = "écran moniteur affichage définition taille hdmi projecteur";
+    pub const GRAPHICS_WORDS: &str = "carte graphique nvidia gpu rendu dédiée intégrée amd intel";
     pub const NETWORK_WORDS: &str = "wifi internet réseau sans fil eduroam mot de passe";
     pub const THEME_WORDS: &str = "sombre clair nuit jour mode couleurs";
     pub const HOURS_WORDS: &str = "thème heure automatique matin soir";
