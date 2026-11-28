@@ -250,9 +250,15 @@ impl State {
     }
 
     /// The anchored surface that keeps the keyboard: exclusive keyboard, on the overlay or top
-    /// layer, with content.
+    /// layer, with content. The one of the screen under the pointer first: the login screen
+    /// has one on each screen, and shows its form on the pointer's (lot Q-61).
     pub(crate) fn exclusive_layer(&self) -> Option<WlSurface> {
-        self.space.outputs().find_map(|output| {
+        let pointer = self.pointer_output();
+        let others = self
+            .space
+            .outputs()
+            .filter(|o| Some(*o) != pointer.as_ref());
+        pointer.iter().chain(others).find_map(|output| {
             let map = layer_map_for_output(output);
             [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
                 map.layers_on(layer)

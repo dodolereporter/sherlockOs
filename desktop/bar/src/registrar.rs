@@ -196,28 +196,37 @@ async fn exported(bus: &Connection, service: &str, path: &OwnedObjectPath) -> bo
     xml.is_some_and(|xml| xml.contains("com.canonical.dbusmenu"))
 }
 
-/// Serves the registrar on `bus` and asks for its name, changes going to `sink`. `Ok(false)`
-/// when another registrar owns the name: this one then stays out of the way.
-pub async fn serve(bus: &Connection, sink: Sink) -> zbus::Result<bool> {
+/// Serves the registrar on a connection made from `builder` and asks for its name, changes
+/// going to `sink`: the connection, and `false` when another registrar owns the name (this one
+/// then stays out of the way). Keep the connection: the registrar goes with it.
+///
+/// Served from the builder, which returns once zbus reads the method calls of the object
+/// (lot Q-59). Added to a connection already open, the object waits for zbus's task to
+/// subscribe to them, on its executor: a call that came first was lost, and its caller waited
+/// for ever (1 in 150 runs of the registrar's test, under load).
+pub async fn serve(
+    builder: zbus::connection::Builder<'_>,
+    sink: Sink,
+) -> zbus::Result<(Connection, bool)> {
     let windows = Arc::new(Mutex::new(Vec::new()));
     let registrar = Registrar {
         windows: Arc::clone(&windows),
         sink: Arc::clone(&sink),
     };
     // The object first: a caller that sees the name gets an answer.
-    bus.object_server().at(PATH, registrar).await?;
+    let bus = builder.serve_at(PATH, registrar)?.build().await?;
     let flags = RequestNameFlags::DoNotQueue.into();
     match bus.request_name_with_flags(NAME, flags).await {
         Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => {}
         Ok(RequestNameReply::Exists | RequestNameReply::InQueue) | Err(zbus::Error::NameTaken) => {
             bus.object_server().remove::<Registrar, _>(PATH).await?;
             tracing::info!("another registrar owns {NAME}: no global menu from the bar");
-            return Ok(false);
+            return Ok((bus, false));
         }
         Err(error) => return Err(error),
     }
     // A connection that leaves the bus takes its menus with it.
-    let changes = DBusProxy::new(bus)
+    let changes = DBusProxy::new(&bus)
         .await?
         .receive_name_owner_changed()
         .await?;
@@ -241,5 +250,5 @@ pub async fn serve(bus: &Connection, sink: Sink) -> zbus::Result<bool> {
     });
     bus.executor().spawn(gone, "registrar-owners").detach();
     tracing::info!("{NAME} served");
-    Ok(true)
+    Ok((bus, true))
 }

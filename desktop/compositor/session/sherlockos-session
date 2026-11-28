@@ -232,6 +232,15 @@ fi
 dbus-update-activation-environment $systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP \
 	XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_DATA_DIRS ||
 	echo "session: the activation environment of the bus is not updated" >&2
+# A portal started before this session (by Plasma on the shared bus, or by an earlier session)
+# keeps the desktop and the display it read then: the screen sharing of KDE or GTK, which cannot
+# capture here, or our backend talking to a compositor that is gone. Both start again on demand
+# with this session'"'"'s environment (lot D-28f).
+pkill -x -u "$(id -u)" sherlock-portal 2>/dev/null
+if [ -n "$systemd" ]; then
+	systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null ||
+		echo "session: xdg-desktop-portal not restarted" >&2
+fi
 keep() {
 	stops=""
 	delay=1

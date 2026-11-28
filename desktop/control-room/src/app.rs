@@ -76,6 +76,29 @@ impl std::fmt::Display for Delay {
     }
 }
 
+/// The seconds the screens darken before the lock (lot D-25o): « Non » for none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Warning(pub u32);
+
+impl std::fmt::Display for Warning {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            0 => f.write_str(texts::NO_WARNING),
+            n => f.write_str(&texts::seconds(n)),
+        }
+    }
+}
+
+/// The warnings the lock page offers, and `current` if it is another one.
+pub(crate) fn warnings(current: u32) -> Vec<Warning> {
+    let mut warnings: Vec<Warning> = cr::LOCK_WARNINGS.iter().copied().map(Warning).collect();
+    if !warnings.contains(&Warning(current)) {
+        warnings.push(Warning(current));
+        warnings.sort_by_key(|w| w.0);
+    }
+    warnings
+}
+
 /// The delays the lock page offers, and `current` if it is another one.
 pub(crate) fn delays(current: u32) -> Vec<Delay> {
     let mut delays: Vec<Delay> = cr::LOCK_DELAYS.iter().copied().map(Delay).collect();
@@ -160,6 +183,7 @@ pub enum Change {
     RepeatDelay(u8),
     RepeatRate(u8),
     LockAfter(Delay),
+    LockWarning(Warning),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
     ReduceMotion(bool),
@@ -965,7 +989,7 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::AutoHide(_)
         | Change::Position(_) => File::Dock,
         Change::ShowClicks(_) => File::Pointer,
-        Change::LockAfter(_) => File::Lock,
+        Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
         _ => File::Touchpad,
@@ -1028,6 +1052,7 @@ fn apply(s: &mut Settings, change: Change) {
         }
         Change::RepeatRate(v) => s.keyboard.repeat_rate = from_share(v, RATES).round() as u32,
         Change::LockAfter(Delay(minutes)) => s.lock.idle_minutes = minutes,
+        Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,

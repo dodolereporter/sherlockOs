@@ -288,7 +288,11 @@ owns `com.canonical.AppMenu.Registrar` there: they then hide the menu bar of the
 
 `registrar.rs` serves `com.canonical.AppMenu.Registrar` at `/com/canonical/AppMenu/Registrar`
 (`RegisterWindow`, `UnregisterWindow`, `GetMenuForWindow`, `GetMenus`, the signals
-`WindowRegistered` and `WindowUnregistered`), on the session bus of the bar.
+`WindowRegistered` and `WindowUnregistered`), on a session bus connection of its own, built with
+the object already served (lot Q-59): zbus then returns only once it reads the object's method
+calls. Added to a connection already open, zbus subscribes to them from a task of its executor,
+and a call that came before was lost, its caller waiting for ever: the test hung in 6 runs out
+of 960, 16 at a time on the reference laptop, and 0 out of 3,200 since.
 
 - **It always answers, at once.** A registrar that owns the name without answering made Konsole
   wait 25 seconds for each window (`docs/compositor.md`, "D-Bus session bus"). `RegisterWindow`
