@@ -704,9 +704,23 @@ Still missing: **game mode**, a way for the dock to know it, so that it hides (s
 
 As on macOS, the trash ends the dock, after the separator (`items.rs`, `trash.rs`). It is the
 user's freedesktop trash, `$XDG_DATA_HOME/Trash` (`~/.local/share/Trash`), the one Evidence
-fills. Its tile (`dock::trash_icon`) is a bin, with sheets of paper in it while `Trash/files`
-holds something: a thread follows the folder with inotify (`trash::watch`, as the dock follows
+fills. Its icon is `user-trash`, `user-trash-full` while `Trash/files` holds something: a thread follows the folder with inotify (`trash::watch`, as the dock follows
 its file) and tells the dock each time it fills or empties; nothing polls.
+
+**The icons of the places (lot Q-69).** The trash and the downloads stack are drawn as the
+applications are, in the same box, at the same size, magnified alike: their icon is looked up
+like an application's, first among SherlockOS's own icons (`dock::PLACE_ICONS`, SVG documents
+compiled in from `assets/icons/`, none drawn yet), then in the installed icon theme, in any of
+its folders (`IconLookup::find_place`: themes file `user-trash` and `folder-download` under
+`Places`, `user-trash-full` under `Status`, which the applications' lookup never reads). Only
+when neither has one does the dock draw its own tile (`dock::trash_icon`, `dock::stack_icon`).
+Shown as a pile, the stack keeps its cards over the folder's icon, smaller and low in it
+(`dock::stack_pile_over_folder`). Before, the stack looked for `folder-download` among the
+applications only and never found it, and the trash always drew its tile: two flat tiles beside
+the theme's icons, and a pile smaller than the other icons.
+
+![Before: drawn tiles, a small pile](../desktop/dock/screenshots/places-before-72.png)
+![After: the theme's icons, the pile over the folder](../desktop/dock/screenshots/places-after-72.png)
 
 - A click opens it in Evidence (`evidence trash:///`, Evidence's argument for its trash).
 - An icon of the pinned list dragged onto it and let go is thrown away: unpinned, in a puff of
@@ -726,8 +740,8 @@ Applications view (D-41d, below).
 ## Downloads stack (D-21k)
 
 Before the trash stands the downloads folder, as a stack (`stack.rs`): `XDG_DOWNLOAD_DIR` of
-`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Its tile is the
-theme's `folder-download`, else `dock::stack_icon`. A thread finds the folder and follows it
+`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Its icon is the
+theme's `folder-download` (see above), else `dock::stack_icon`. A thread finds the folder and follows it
 with inotify (`trash::follow`, shared with the trash), reading its 16 newest items among its
 first 4,096 entries, hidden ones left out; the dock is rebuilt only when the folder itself
 changes, not its content.

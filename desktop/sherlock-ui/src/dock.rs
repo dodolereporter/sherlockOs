@@ -262,6 +262,20 @@ pub fn trash_icon(full: bool) -> String {
     stroked_tile(crate::icon::Icon::Trash.path(), &papers)
 }
 
+/// The icons of SherlockOS's own theme for the places of the dock (lot Q-69): `user-trash`,
+/// `user-trash-full`, `folder-download`, as SVG documents compiled in. Looked up before the
+/// installed icon theme. Empty until the files are drawn: add them under `assets/icons/` and
+/// list them here, as `("user-trash", include_str!("../../../assets/icons/user-trash.svg"))`.
+pub const PLACE_ICONS: &[(&str, &str)] = &[];
+
+/// The SVG of SherlockOS's own icon `name` for a place of the dock, if it has one.
+pub fn place_icon(name: &str) -> Option<&'static str> {
+    PLACE_ICONS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, svg)| *svg)
+}
+
 /// The downloads stack of the dock (lot D-21k): `Icon::Download`'s arrow over a folder.
 pub fn stack_icon() -> String {
     let folder = crate::icon::Icon::Folder.path();
@@ -285,6 +299,16 @@ pub enum PileCard {
 /// The stack of the downloads as its newest items, up to three cards, the newest in front, the
 /// others behind it, turned a little and shifted as a stack of photos.
 pub fn stack_pile(cards: &[PileCard]) -> String {
+    pile_document(cards, "")
+}
+
+/// `stack_pile` laid over the folder's icon (lot Q-69): smaller, low in the folder, so that
+/// the folder still shows around it.
+pub fn stack_pile_over_folder(cards: &[PileCard]) -> String {
+    pile_document(cards, "translate(4.2 5.6) scale(.65)")
+}
+
+fn pile_document(cards: &[PileCard], transform: &str) -> String {
     // Back to front: the oldest of the three first.
     const PLACES: [(f32, f32, f32); 3] = [(-9.0, -1.2, 0.6), (7.0, 1.2, -0.2), (0.0, 0.0, 0.0)];
     let shown = &cards[..cards.len().min(3)];
@@ -312,7 +336,10 @@ pub fn stack_pile(cards: &[PileCard]) -> String {
             paper = hex(crate::color::CREAM),
         ));
     }
-    format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\">{body}</svg>")
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><g transform=\"{transform}\">\
+         {body}</g></svg>"
+    )
 }
 
 /// Standard base64 of `bytes`, for a picture written in a document.
