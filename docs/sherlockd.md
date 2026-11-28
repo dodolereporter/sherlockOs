@@ -776,7 +776,7 @@ anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake 
 daemon on a private bus and a fake launcher socket: the notification and its action, only that
 action asks the launcher, once, and a closed bubble is forgotten).
 
-## The games server (lot A-18, ADR 0039, proposed)
+## The games server (lot A-18, ADR 0044, accepted)
 
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
 `servers()`: the games the launchers have installed, and a game launched by its launcher.

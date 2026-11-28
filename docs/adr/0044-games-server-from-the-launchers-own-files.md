@@ -1,6 +1,6 @@
-# ADR 0039: The games server, from the launchers' own files, a game launched by its launcher
+# ADR 0044: The games server, from the launchers' own files, a game launched by its launcher
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: A-18
 
