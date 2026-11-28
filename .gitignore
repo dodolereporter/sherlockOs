@@ -16,3 +16,6 @@
 .env
 .env.*
 __pycache__/
+
+# Built site (site/tools/build.py)
+/_site/

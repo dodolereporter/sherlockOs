@@ -1,0 +1,4 @@
+Pillow==11.3.0
+fonttools==4.59.0
+brotli==1.1.0
+playwright==1.54.0
