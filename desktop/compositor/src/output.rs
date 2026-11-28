@@ -336,6 +336,56 @@ impl State {
             .collect()
     }
 
+    /// The screen `output` mirrors (lot Q-82): with « Dupliquer », the second screen shows the
+    /// laptop's, its area over it. Its own place in the space is then never used: it draws the
+    /// laptop's scene, layers included, fitted to its size, and the pointer, the anchored
+    /// surfaces and the windows only know the laptop's screen.
+    pub fn mirror_of(&self, output: &Output) -> Option<Output> {
+        let (laptop, second) = self.projection_screens()?;
+        if *output != second {
+            return None;
+        }
+        let laptop_area = self.space.output_geometry(&laptop)?;
+        let second_area = self.space.output_geometry(&second)?;
+        laptop_area.overlaps(second_area).then_some(laptop)
+    }
+
+    /// What `output` shows through `view`: its own scene, or the scene of the screen it mirrors,
+    /// fitted into its frame and centred, the rest left to the background (lot Q-82).
+    pub fn shown_as(&self, output: &Output, view: View) -> (Output, View) {
+        let Some(source) = self.mirror_of(output) else {
+            return (output.clone(), view);
+        };
+        let Some(area) = self.space.output_geometry(&source) else {
+            return (output.clone(), view);
+        };
+        let frame = view.frame;
+        let fit = (f64::from(frame.size.w) / f64::from(area.size.w.max(1)))
+            .min(f64::from(frame.size.h) / f64::from(area.size.h.max(1)));
+        let size: Size<i32, Physical> = (
+            (f64::from(area.size.w) * fit).round() as i32,
+            (f64::from(area.size.h) * fit).round() as i32,
+        )
+            .into();
+        let loc =
+            frame.loc + Point::from(((frame.size.w - size.w) / 2, (frame.size.h - size.h) / 2));
+        let view = View {
+            area,
+            frame: Rectangle::new(loc, size),
+            scale: fit,
+            frame_size: view.frame_size,
+        };
+        (source, view)
+    }
+
+    /// The screens under `at` that take input: a mirror never does (lot Q-82).
+    pub fn input_output_under(&self, at: Point<f64, Logical>) -> Option<Output> {
+        self.space
+            .output_under(at)
+            .find(|o| self.mirror_of(o).is_none())
+            .cloned()
+    }
+
     /// Point of the space under the frame pixel `p`. Out of every screen, the nearest screen
     /// along the horizontal axis takes it.
     pub fn frame_to_space(&self, p: Point<f64, Physical>) -> Option<Point<f64, Logical>> {
@@ -353,11 +403,8 @@ impl State {
     /// without a screen of their own go there.
     pub fn pointer_output(&self) -> Option<Output> {
         let pointer = self.seat.get_pointer()?.current_location();
-        self.space
-            .output_under(pointer)
-            .next()
-            .or_else(|| self.space.outputs().next())
-            .cloned()
+        self.input_output_under(pointer)
+            .or_else(|| self.space.outputs().next().cloned())
     }
 
     /// Screen of a window: the one under its center, or the pointer's.
