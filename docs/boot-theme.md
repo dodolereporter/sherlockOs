@@ -12,7 +12,7 @@ partition, and so is the theme.
 | Entry | Icon | What it starts |
 | --- | --- | --- |
 | « SherlockOS » | `boot-sherlockos.png` | `linux`, quietly, behind the splash |
-| « Démarrage de secours » | `boot-secours.png` | `linux-lts`, every message shown |
+| « Démarrage de secours (noyau LTS) » | `boot-secours.png` | `linux-lts`, every message shown. Its icon is close to SherlockOS's: its title tells them apart, since GRUB gives every entry the same colours |
 | « Instantanés » | `boot-snapshot.png` | The submenu of grub-btrfs, once snapper took snapshots |
 | The other systems | `boot-other-os.png` | Each system os-prober found, under its own name: Windows through its boot manager, a Linux system with its newest kernel |
 | « Réglages du firmware » | `boot-firmware.png` | The UEFI settings, when the firmware can open them (`fwsetup`) |
@@ -46,19 +46,19 @@ screen), 1 below (1920 by 1080). `--scale` forces it.
 | `distro/packages/sherlockos/boot-theme/theme.cfg` | Sourced at the top of `grub.cfg`: scale, fonts, `gfxterm`, French, the splash's command line |
 | `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems, the firmware, the hidden menu, `boot_success` |
 | `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg` and `other-systems.cfg`, GRUB's French messages, `grubenv` |
-| `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png` |
-| `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package |
+| `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png`, at 28 px (`1x/`) and 56 px (`2x/`) |
+| `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 
 A pacman hook runs `sherlockos-boot-theme` when the package, `grub` or `os-prober` change. It does
 nothing where `/efi/grub` does not exist (the install key, which boots with systemd-boot).
 
 ## The icons
 
-`render.sh` takes `distro/packages/sherlockos/boot-theme/icons/boot-sherlockos.png`,
-`boot-secours.png`, `boot-snapshot.png`, `boot-other-os.png` and `boot-firmware.png` when they are
-there. Until then it draws stand-ins from the logo, each in a colour of the identity, under the
-same names. To replace one, put the picture in that folder (square, 64 px or more: GRUB scales it
-to 28 or 56 px).
+The author's icons, `boot-sherlockos.png`, `boot-secours.png`, `boot-snapshot.png`,
+`boot-other-os.png` and `boot-firmware.png`, are in `distro/packages/sherlockos/boot-theme/icons/`
+at the size GRUB draws them: `1x/` at 28 px, `2x/` at 56 px. Each original was cut to its drawing
+(the rounded square, without the margin around it), then reduced by averaging its pixels, and
+written as a PNG without loss. To change one, replace both sizes under the same name.
 
 ## The test
 

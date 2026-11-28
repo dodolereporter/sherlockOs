@@ -1,26 +1,25 @@
 #!/usr/bin/env bash
 # Renders SherlockOS's GRUB theme (lot S-19) at scales 1 and 2: the fonts (Inter and JetBrains
 # Mono, through grub-mkfont), the background, the logo, the boxes of the entries and of the
-# countdown, the entries' icons, and theme-1x.txt and theme-2x.txt. Run by the recipe's build(),
-# from the root of the sources. docs/boot-theme.md.
+# countdown, the entries' icons, and the theme: <output>/1x/theme.txt and <output>/2x/theme.txt,
+# each folder with its pictures and fonts, since GRUB reads a theme's icons from its own folder.
+# Run by the recipe's build(), from the root of the sources. docs/boot-theme.md.
 #
 #   render.sh <output folder>
 #
 # The sizes are those of the board docs/design/planches/MenuBoot.dc.html at 1440 by 900, doubled
-# at scale 2. The icons come from boot-theme/icons/<name>.png when the file is there; otherwise a
-# stand-in is drawn from the logo, under the same name.
+# at scale 2. The icons are the author's, already at their size: boot-theme/icons/<scale>/.
 set -euo pipefail
 shopt -s inherit_errexit
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-logo="desktop/sherlock-ui/logo/logo.svg"
+logo="desktop/sherlock-ui/logo/logo-transparent.svg"
 out="${1:?usage: render.sh <output folder>}"
 [[ -f "$logo" ]] || { printf 'render: run from the root of the sources\n' >&2; exit 1; }
 for tool in rsvg-convert grub-mkfont fc-match od dd; do
     command -v "$tool" >/dev/null || { printf 'render: %s not found\n' "$tool" >&2; exit 1; }
 done
 rm -rf "$out"
-install -d "$out/icons"
 
 # Latin letters with their accents, punctuation, arrows, and the box drawing of GRUB's console.
 ranges="0x20-0x7E,0xA0-0x17F,0x2010-0x2027,0x2190-0x2193,0x2500-0x257F"
@@ -67,45 +66,33 @@ box() {
         x=$((x == 0 ? 0 : x == 1 ? w : w + 1))
         y=$((y == 0 ? 0 : y == 1 ? h : h + 1))
         printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="%s %s %s %s">%s</svg>' \
-            "$pw" "$ph" "$x" "$y" "$pw" "$ph" "$shape" | png "$out/${name}_$part.png"
+            "$pw" "$ph" "$x" "$y" "$pw" "$ph" "$shape" | png "$dir/${name}_$part.png"
     done
 }
 
-# The background of the system screens, with the two discs of the board, at twice 1440 by 900:
-# GRUB crops it to the screen's shape.
-png "$out/background.png" <<'EOF'
-<svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1800" viewBox="0 0 1440 900">
+for s in 1 2; do
+    dir="$out/${s}x"
+    install -d "$dir/icons" "$dir/fonts"
+    # The background of the system screens, with the two discs of the board: GRUB crops it to
+    # the screen's shape.
+    png "$dir/background.png" <<EOF
+<svg xmlns="http://www.w3.org/2000/svg" width="$((1440 * s))" height="$((900 * s))" viewBox="0 0 1440 900">
   <rect width="1440" height="900" fill="#0A1424"/>
   <circle cx="230" cy="970" r="550" fill="#0F2038"/>
   <circle cx="1380" cy="0" r="480" fill="#11263E"/>
 </svg>
 EOF
-
-# The entries' icons, from the author's pictures or drawn from the logo in another color.
-for icon in boot-sherlockos:#85C595 boot-secours:#F0C48A boot-snapshot:#5BA3D0 \
-    boot-other-os:#A9B4C6 boot-firmware:#8FC1E8; do
-    name="${icon%%:*}"
-    if [[ -f "$here/icons/$name.png" ]]; then
-        install -m 644 "$here/icons/$name.png" "$out/icons/$name.png"
-    else
-        sed "s/#85C595/${icon#*:}/g" "$logo" | rsvg-convert --width 64 --height 64 --format png \
-            --output "$out/icons/$name.png" /dev/stdin
-    fi
-done
-
-for s in 1 2; do
-    rsvg-convert --width $((168 * s)) --height $((168 * s)) --format png \
-        --output "$out/logo-${s}x.png" desktop/sherlock-ui/logo/logo-transparent.svg
+    install -m 644 "$here/icons/${s}x"/boot-{sherlockos,secours,snapshot,other-os,firmware}.png "$dir/icons/"
+    rsvg-convert --width $((168 * s)) --height $((168 * s)) --format png --output "$dir/logo.png" "$logo"
     # An entry: a card of 60 by 700 with a radius of 14, the chosen one in cream, the others
     # outlined. 20 pixels on the sides, where the icon starts; 14 above and below.
-    box "item_${s}x" $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
-    box "select_${s}x" $((20 * s)) $((14 * s)) $((14 * s)) "#F4EBE3" none
+    box item $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
+    box select $((20 * s)) $((14 * s)) $((14 * s)) "#F4EBE3" none
     # The countdown: a bar of 6 pixels, its track and its green part.
-    box "bar_${s}x" $((3 * s)) $((3 * s)) $((3 * s)) "rgba(255,255,255,0.12)" none
-    box "highlight_${s}x" $((3 * s)) $((3 * s)) $((3 * s)) "#85C595" none
+    box bar $((3 * s)) $((3 * s)) $((3 * s)) "rgba(255,255,255,0.12)" none
+    box highlight $((3 * s)) $((3 * s)) $((3 * s)) "#85C595" none
 
-    fonts="$out/fonts-${s}x"
-    install -d "$fonts"
+    fonts="$dir/fonts"
     mono="$(make_font 'JetBrains Mono:style=Regular' $((16 * s)) "$fonts/mono.pf2")"
     small="$(make_font 'Inter:style=Regular' $((13 * s)) "$fonts/small.pf2")"
     item="$(make_font 'Inter:style=Medium' $((17 * s)) "$fonts/item.pf2")"
@@ -115,7 +102,7 @@ for s in 1 2; do
     # The board's column: 700 wide, 240 left of the middle; the logo where Sherlock stands.
     left="50%-$((240 * s))"
     width=$((700 * s))
-    cat >"$out/theme-${s}x.txt" <<EOF
+    cat >"$dir/theme.txt" <<EOF
 # SherlockOS's boot menu at scale $s, written by render.sh (lot S-19). docs/boot-theme.md.
 title-text: ""
 desktop-color: "#0A1424"
@@ -128,7 +115,7 @@ terminal-font: "$mono"
     top = 50%-$((114 * s))
     width = $((168 * s))
     height = $((168 * s))
-    file = "logo-${s}x.png"
+    file = "logo.png"
 }
 
 + label {
@@ -157,8 +144,8 @@ terminal-font: "$mono"
     icon_width = $((28 * s))
     icon_height = $((28 * s))
     item_icon_space = $((14 * s))
-    item_pixmap_style = "item_${s}x_*.png"
-    selected_item_pixmap_style = "select_${s}x_*.png"
+    item_pixmap_style = "item_*.png"
+    selected_item_pixmap_style = "select_*.png"
     scrollbar = false
 }
 
@@ -168,8 +155,8 @@ terminal-font: "$mono"
     top = 50%+$((212 * s))
     width = $width
     height = $((6 * s))
-    bar_style = "bar_${s}x_*.png"
-    highlight_style = "highlight_${s}x_*.png"
+    bar_style = "bar_*.png"
+    highlight_style = "highlight_*.png"
     highlight_overlay = true
     text = ""
 }

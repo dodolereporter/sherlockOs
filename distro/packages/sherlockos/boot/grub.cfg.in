@@ -25,7 +25,7 @@ menuentry "SherlockOS" --class boot-sherlockos --id sherlockos {
 }
 
 # Shown in the menu, in French (check-language: allow-next-line)
-menuentry "Démarrage de secours" --class boot-secours --id sherlockos-fallback {
+menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --id sherlockos-fallback {
     search --no-floppy --fs-uuid --set=root @ROOT_UUID@
     linux /@SUBVOL@/boot/vmlinuz-linux-lts root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@
     initrd /@SUBVOL@/boot/initramfs-linux-lts.img

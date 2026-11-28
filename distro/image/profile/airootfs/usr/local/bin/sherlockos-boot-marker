@@ -114,7 +114,7 @@ if pacman -Q sherlockos-boot-theme >/dev/null 2>&1; then
 	now=$(grub-editenv /efi/grub/grubenv list 2>/dev/null | sed -n 's/^boot_success=//p')
 	printf 'sherlockos: boot theme at scale %s, boot_success %s, now %s\n' \
 		"${scale:-none}" "${marked:-unmarked}" "${now:-none}" >"$serial"
-	[ -f "/efi/grub/sherlockos/theme-${scale}x.txt" ] || ok=0
+	[ -f "/efi/grub/sherlockos/${scale}x/theme.txt" ] || ok=0
 	[ "$now" = 1 ] || ok=0
 	if grep -q 'BOOT_IMAGE=' /proc/cmdline; then
 		grep -qw splash /proc/cmdline || ok=0

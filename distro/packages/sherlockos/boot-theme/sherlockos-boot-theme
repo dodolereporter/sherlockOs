@@ -39,7 +39,7 @@ if [[ ! -d "$grub_dir" ]]; then
     exit 0
 fi
 theme="$root/usr/share/sherlockos/boot-theme"
-[[ -f "$theme/theme-1x.txt" ]] || fail "no theme in $theme"
+[[ -f "$theme/1x/theme.txt" ]] || fail "no theme in $theme"
 
 # The highest preferred mode of the connected screens: 2 from 1600 lines.
 if [[ -z "$scale" ]]; then
