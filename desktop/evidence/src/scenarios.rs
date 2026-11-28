@@ -2894,3 +2894,64 @@ fn the_sidebar_and_the_popups_ask_for_the_blur() {
         assert!(snapshot.matches_image(&path).expect("writing the capture"));
     }
 }
+
+/// Lot UI-12b: on Wayland the sheets are a popup as large as the window, over it, their glass
+/// asking for the window blurred behind; the window no longer draws them; the popup follows
+/// the window's size, and goes with the sheet, or closes it when the compositor dismisses it.
+#[test]
+fn the_sheets_are_a_popup_over_the_window() {
+    use crate::network::Server;
+    let mut bench = bench_with_files("sheets", 2);
+    let main = bench.app.pretend_wayland();
+    bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+    let host = String::from("nas.local");
+    bench.send(Message::Servers(vec![Server {
+        name: "NAS".into(),
+        host: host.clone(),
+    }]));
+    bench.send(Message::LoginAs(host.clone()));
+    let (sheet, size) = bench.app.popups.sheet.expect("the sheets' popup");
+    assert_eq!(size, (1366, 768));
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let view = bench.app.popup_view(sheet).expect("the sheet's view");
+    let mut ui = simulator::Simulator::with_size(settings.clone(), (1366.0, 768.0), view);
+    let glass = ui.find(BlurredGlass).expect("the sheet's glass");
+    assert!(
+        glass.x > metrics::SIDEBAR_WIDTH,
+        "the sheet, not the sidebar"
+    );
+    drop(ui);
+    assert!(bench.app.popup_view(main).is_none());
+    // The window's size changes: a popup of the new size.
+    bench.send(Message::Resized(iced::Size::new(1000.0, 700.0)));
+    let (again, size) = bench.app.popups.sheet.expect("still a popup");
+    assert!(again != sheet && size == (1000, 700));
+    // Captures of the sheet's popup at two sizes (`evidence-captures/sheet-*`).
+    let out = std::env::temp_dir().join("evidence-captures");
+    fs::create_dir_all(&out).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (width, height) in [(1366.0, 768.0), (720.0, 460.0)] {
+        bench.send(Message::Resized(iced::Size::new(width, height)));
+        bench.app.settle();
+        let (sheet, _) = bench.app.popups.sheet.expect("the sheets' popup");
+        let view = bench.app.popup_view(sheet).expect("the sheet's view");
+        let mut ui = simulator::Simulator::with_size(settings.clone(), (width, height), view);
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let path = out.join(format!("sheet-{width}.png"));
+        let _ = fs::remove_file(out.join(format!("sheet-{width}-{renderer}.png")));
+        assert!(snapshot.matches_image(&path).expect("writing the capture"));
+    }
+    // « Annuler »: the popup goes.
+    bench.send(Message::LoginCancel);
+    assert!(bench.app.popups.sheet.is_none());
+    // A click in another application: the compositor closes the popup, the sheet closes.
+    bench.send(Message::LoginAs(host));
+    let (sheet, _) = bench.app.popups.sheet.expect("the sheets' popup");
+    bench.send(Message::WindowClosed(sheet));
+    assert!(bench.app.login.is_none() && bench.app.popups.sheet.is_none());
+}
