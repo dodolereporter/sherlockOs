@@ -28,6 +28,8 @@ pub enum Step {
     Partition,
     /// FAT32 on the EFI partition.
     FormatEfi,
+    /// SherlockOS's partition made a LUKS2 container and opened (ADR 0050).
+    Encrypt,
     /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition.
     WriteSystem,
     /// A new UUID for the file system, which then takes the whole partition.
@@ -59,6 +61,27 @@ pub struct Operation {
 
 /// The steps of a plan, in the order they run.
 pub fn operations(plan: &Plan) -> Vec<Operation> {
+    let mut list = layout_operations(plan);
+    if plan.encryption.is_some() {
+        let at = list
+            .iter()
+            .position(|op| op.step == Step::WriteSystem)
+            .unwrap_or(list.len());
+        list.insert(
+            at,
+            Operation {
+                step: Step::Encrypt,
+                destructive: false,
+                detail:
+                    "encrypt SherlockOS's partition (LUKS2), the passphrase asked at each start"
+                        .to_owned(),
+            },
+        );
+    }
+    list
+}
+
+fn layout_operations(plan: &Plan) -> Vec<Operation> {
     let device = plan.target.device.display().to_string();
     let efi = partition_path(&plan.target.device, 1).display().to_string();
     let root = partition_path(&plan.target.device, 2).display().to_string();
@@ -365,6 +388,32 @@ pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
     )
 }
 
+/// The name of the opened container, and the key file the initramfs opens it with (ADR 0050).
+pub const LUKS_NAME: &str = "sherlockos";
+pub const LUKS_KEY: &str = "/etc/cryptsetup-keys.d/sherlockos.key";
+
+/// The drop-in of mkinitcpio: `encrypt` before `filesystems`, the key file inside the image.
+/// mkinitcpio sources it with bash after `sherlockos.conf`.
+pub fn luks_initramfs() -> String {
+    format!(
+        "# Written by the installer (ADR 0050): the encrypt hook opens SherlockOS's container\n\
+         # with the key file, inside the encrypted /boot.\n\
+         hooks=()\n\
+         for hook in \"${{HOOKS[@]}}\"; do\n    \
+         [[ $hook == filesystems ]] && hooks+=(encrypt)\n    \
+         hooks+=(\"$hook\")\n\
+         done\n\
+         HOOKS=(\"${{hooks[@]}}\")\n\
+         unset hook hooks\n\
+         FILES+=({LUKS_KEY})\n"
+    )
+}
+
+/// What the kernel's command line adds for the container of UUID `uuid`.
+pub fn luks_cmdline(uuid: &str) -> String {
+    format!("cryptdevice=UUID={uuid}:{LUKS_NAME} cryptkey=rootfs:{LUKS_KEY}")
+}
+
 /// The path of a disk's partition, as the kernel names it: `sda2`, but `nvme0n1p2`.
 pub fn partition_path(device: &Path, number: u32) -> PathBuf {
     let mut name = device.as_os_str().to_owned();
@@ -534,6 +583,28 @@ mod tests {
         assert_eq!(WindowsState::from_ntfsfix("", false), WindowsState::Unclean);
         assert!(WindowsState::Ready.refusal().is_none());
         assert!(WindowsState::BitLocker.refusal().is_some());
+    }
+
+    #[test]
+    fn encryption_comes_before_the_system() {
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.encryption = Some(crate::plan::Encryption {
+            passphrase: "secret phrase".into(),
+        });
+        let steps: Vec<_> = operations(&plan).iter().map(|op| op.step).collect();
+        let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
+        assert_eq!(steps[encrypt + 1], Step::WriteSystem);
+        assert!(steps[..encrypt].contains(&Step::Partition));
+    }
+
+    /// The initramfs' hooks with `encrypt` before `filesystems`, as the drop-in writes them.
+    #[test]
+    fn the_luks_drop_in_names_its_key() {
+        let text = luks_initramfs();
+        assert!(text.contains("encrypt"));
+        assert!(text.contains(LUKS_KEY));
+        let line = luks_cmdline("1234-abcd");
+        assert!(line.starts_with("cryptdevice=UUID=1234-abcd:sherlockos cryptkey=rootfs:"));
     }
 
     #[test]

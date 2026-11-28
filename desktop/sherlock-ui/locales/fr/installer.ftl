@@ -118,3 +118,12 @@ installer-beside-sizes = Windows : { $windows } · SherlockOS : { $sherlockos 
 installer-beside-advised = Conseillé : { $size } pour SherlockOS.
 installer-beside-shrink = La partition Windows sera réduite à { $size }. Sauvegarde tes fichiers importants avant.
 installer-summary-shrink = La partition Windows sera réduite à { $size }.
+
+# Le chiffrement (lot S-21g, ADR 0050).
+installer-encrypt = Chiffrer le disque
+installer-encrypt-why = Protège tes fichiers si l'ordinateur est perdu ou volé.
+installer-encrypt-on = Protège tes fichiers si l'ordinateur est perdu ou volé. Ton mot de passe sera demandé à chaque démarrage : si tu l'oublies, tes fichiers sont perdus.
+installer-summary-encryption = Chiffrement
+installer-summary-encrypted = Oui, avec ton mot de passe
+installer-summary-not-encrypted = Non
+installer-step-encrypt = Chiffrement du disque

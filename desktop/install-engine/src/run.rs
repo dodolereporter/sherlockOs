@@ -124,6 +124,9 @@ pub fn install(plan: &Plan, paths: &Paths, events: &mut dyn Write) -> Result<(),
                 let target = paths.target.display().to_string();
                 let _ = runner.command("umount", &["-R", &target]);
             }
+            if state.luks.is_some() {
+                let _ = runner.command("cryptsetup", &["close", steps::LUKS_NAME]);
+            }
             return Err(err);
         }
     }
@@ -142,6 +145,8 @@ struct State {
     table: Option<Table>,
     /// The disk's EFI partition is too full to share: SherlockOS makes its own.
     new_efi: bool,
+    /// The LUKS container's partition and UUID, once made.
+    luks: Option<(String, String)>,
     root_uuid: String,
     efi_uuid: String,
     mounted: bool,
@@ -291,6 +296,7 @@ impl Runner<'_> {
                 self.command("mkfs.fat", &["-F", "32", "-n", "SHERLOCKOS", &efi])
                     .map(drop)
             }
+            Step::Encrypt => self.encrypt(state),
             Step::WriteSystem => self.write_system(state),
             Step::Identity => {
                 let root = state.root.clone();
@@ -309,7 +315,13 @@ impl Runner<'_> {
                 Ok(())
             }
             Step::Mount => self.mount(state),
-            Step::Configure => self.configure(),
+            Step::Configure => {
+                self.configure()?;
+                if state.luks.is_some() {
+                    self.configure_luks(state)?;
+                }
+                self.grub_password()
+            }
             Step::Account => self.account(),
             Step::Keyring => {
                 self.chroot(&["pacman-key", "--init"])?;
@@ -334,6 +346,9 @@ impl Runner<'_> {
                 let target = self.paths.target.display().to_string();
                 self.command("umount", &["-R", &target])?;
                 state.mounted = false;
+                if state.luks.is_some() {
+                    self.command("cryptsetup", &["close", steps::LUKS_NAME])?;
+                }
                 Ok(())
             }
         }
@@ -542,6 +557,123 @@ impl Runner<'_> {
         Ok(node.display().to_string())
     }
 
+    /// Makes SherlockOS's partition a LUKS2 container and opens it: the system is then written
+    /// inside, never in clear (ADR 0050). The passphrase goes on the standard input only.
+    fn encrypt(&mut self, state: &mut State) -> Result<(), RunError> {
+        let Some(encryption) = self.plan.encryption.clone() else {
+            return Ok(());
+        };
+        let part = state.root.clone();
+        self.command_with_input(
+            "cryptsetup",
+            &[
+                "luksFormat",
+                "--batch-mode",
+                "--type",
+                "luks2",
+                "--pbkdf",
+                "pbkdf2",
+                "--iter-time",
+                "2000",
+                "--cipher",
+                "aes-xts-plain64",
+                "--key-size",
+                "512",
+                "--hash",
+                "sha512",
+                "--label",
+                "SHERLOCKOS-LUKS",
+                "--key-file",
+                "-",
+                &part,
+            ],
+            Some(&encryption.passphrase),
+        )?;
+        self.command_with_input(
+            "cryptsetup",
+            &["open", "--key-file", "-", &part, steps::LUKS_NAME],
+            Some(&encryption.passphrase),
+        )?;
+        let uuid = self.command("blkid", &["-s", "UUID", "-o", "value", &part])?;
+        state.luks = Some((part, uuid.trim().to_owned()));
+        state.root = format!("/dev/mapper/{}", steps::LUKS_NAME);
+        Ok(())
+    }
+
+    /// The installed system opens its container: a key file in the initramfs, the `encrypt`
+    /// hook, the kernel's command line, GRUB able to read the encrypted `/boot`.
+    fn configure_luks(&mut self, state: &State) -> Result<(), RunError> {
+        let (Some((part, uuid)), Some(encryption)) = (&state.luks, &self.plan.encryption) else {
+            return Ok(());
+        };
+        let (part, uuid, phrase) = (part.clone(), uuid.clone(), encryption.passphrase.clone());
+        let key = self.target(steps::LUKS_KEY);
+        if let Some(dir) = key.parent() {
+            fs::create_dir_all(dir).map_err(io_error(dir.display()))?;
+            fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+                .map_err(io_error(dir.display()))?;
+        }
+        let mut random = vec![0u8; 4096];
+        File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut random))
+            .map_err(io_error("/dev/urandom"))?;
+        fs::write(&key, &random).map_err(io_error(key.display()))?;
+        fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o400))
+            .map_err(io_error(key.display()))?;
+        let key_shown = key.display().to_string();
+        self.command_with_input(
+            "cryptsetup",
+            &[
+                "luksAddKey",
+                "--batch-mode",
+                "--pbkdf",
+                "pbkdf2",
+                "--key-file",
+                "-",
+                &part,
+                &key_shown,
+            ],
+            Some(&phrase),
+        )?;
+        self.write(
+            "/etc/mkinitcpio.conf.d/sherlockos-luks.conf",
+            &steps::luks_initramfs(),
+        )?;
+        let params = steps::luks_cmdline(&uuid);
+        let menu = self.target("/boot/grub/grub.cfg");
+        if let Ok(text) = fs::read_to_string(&menu) {
+            let text = text.replace(" root=UUID=", &format!(" {params} root=UUID="));
+            self.write("/boot/grub/grub.cfg", &text)?;
+        }
+        if let Ok(text) = fs::read_to_string(self.target("/etc/kernel/cmdline")) {
+            self.write(
+                "/etc/kernel/cmdline",
+                &format!("{} {params}\n", text.trim()),
+            )?;
+        }
+        let defaults = fs::read_to_string(self.target("/etc/default/grub")).unwrap_or_default();
+        self.write(
+            "/etc/default/grub",
+            &format!("{defaults}\n# The /boot of SherlockOS is encrypted (ADR 0050).\nGRUB_ENABLE_CRYPTODISK=y\n"),
+        )
+    }
+
+    /// GRUB's superuser password, where `sherlockos-grub-config` reads it (lot S-19).
+    fn grub_password(&mut self) -> Result<(), RunError> {
+        let Some(hash) = self.plan.account.grub_password_hash.clone() else {
+            return Ok(());
+        };
+        let file = self.target("/etc/sherlockos/grub-password");
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(io_error(dir.display()))?;
+        }
+        fs::write(&file, format!("{hash}\n")).map_err(io_error(file.display()))?;
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .map_err(io_error(file.display()))?;
+        self.note("> /etc/sherlockos/grub-password (0600)");
+        Ok(())
+    }
+
     fn write_system(&mut self, state: &State) -> Result<(), RunError> {
         let root = state.root.clone();
         let image_path = self.paths.system_image.clone();
@@ -733,6 +865,10 @@ impl Runner<'_> {
             first.push("--no-nvram");
         }
         self.chroot(&first)?;
+        // The menu of lot S-19, with GRUB's password, when the system has its writer.
+        if self.target("/usr/bin/sherlockos-grub-config").is_file() {
+            self.chroot(&["sherlockos-grub-config"])?;
+        }
         if self.beside().is_none() {
             // The fallback path, which every firmware boots: the disk is SherlockOS's alone.
             return self

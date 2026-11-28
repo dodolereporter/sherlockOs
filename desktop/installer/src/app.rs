@@ -50,6 +50,8 @@ pub enum Message {
     Mode(DiskMode),
     /// Windows read by `sherlockos-install probe`.
     Probed(Result<Probe, String>),
+    /// Encrypt SherlockOS's partition, or not.
+    Encrypt(bool),
     /// The slider of Windows' size, from its least to its most, 0 to 100.
     WindowsShare(u8),
     Next,
@@ -172,7 +174,8 @@ impl Installer {
     /// interface's thread.
     pub fn boot() -> (Self, Task<Message>) {
         let minimum = install_engine::steps::minimum_disk(system::image_bytes());
-        let installer = Self::new(Vec::new(), minimum, false);
+        let mut installer = Self::new(Vec::new(), minimum, false);
+        installer.choices.encrypt = system::is_laptop();
         let disks =
             lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
         let online = lock::in_background(
@@ -308,6 +311,7 @@ impl Installer {
                     );
                 }
             }
+            Message::Encrypt(encrypt) => self.choices.encrypt = encrypt,
             Message::Probed(probe) => {
                 self.probe = Some(probe);
                 self.choices.windows = None;
@@ -361,7 +365,8 @@ impl Installer {
                 return Task::none();
             }
         };
-        let Some(plan) = self.choices.plan(hash) else {
+        let grub = system::grub_hash(&self.choices.password);
+        let Some(plan) = self.choices.plan(hash, grub) else {
             return Task::none();
         };
         self.go(Page::Installing);
@@ -698,6 +703,28 @@ impl Installer {
                 page = page.push(before_after(disk, windows.as_ref()));
             }
         }
+        // Encryption, ticked by default on a laptop (ADR 0050).
+        let palette = color::palette();
+        page = page.push(
+            column![
+                component::checkbox(
+                    Tr("installer-encrypt").get(),
+                    self.choices.encrypt,
+                    Some(Message::Encrypt),
+                ),
+                text(
+                    Tr(if self.choices.encrypt {
+                        "installer-encrypt-on"
+                    } else {
+                        "installer-encrypt-why"
+                    })
+                    .get()
+                )
+                .size(ui::LEGEND_SIZE)
+                .color(palette.text_secondary),
+            ]
+            .spacing(ui::TEXT_GAP / 2.0),
+        );
         page.into()
     }
 
@@ -858,6 +885,16 @@ impl Installer {
                 line("installer-summary-language", language.to_owned()),
                 line("installer-summary-keyboard", keyboard.to_owned()),
                 line("installer-summary-account", account),
+                line(
+                    "installer-summary-encryption",
+                    Tr(if self.choices.encrypt {
+                        "installer-summary-encrypted"
+                    } else {
+                        "installer-summary-not-encrypted"
+                    })
+                    .get()
+                    .to_owned(),
+                ),
             ]
             .spacing(ui::TEXT_GAP),
         ]
@@ -1146,6 +1183,7 @@ fn step_key(step: Step) -> &'static str {
         Step::Check => "installer-step-check",
         Step::Shrink => "installer-step-shrink",
         Step::Partition => "installer-step-partition",
+        Step::Encrypt => "installer-step-encrypt",
         Step::FormatEfi => "installer-step-format-efi",
         Step::WriteSystem => "installer-step-write-system",
         Step::Identity => "installer-step-identity",

@@ -80,6 +80,9 @@ sherlockos-install run -                # the plan on the standard input (the wi
 | `account.user` | A user name for `useradd`, not a system account's |
 | `account.password_hash` | The password hashed by crypt(5), yescrypt (`$y$`) or SHA-512 (`$6$`) |
 
+| `encryption` | Optional: `{ "passphrase" }`, SherlockOS's partition in a LUKS2 container (ADR 0050, proposed); the window gives the account's password |
+| `account.grub_password_hash` | Optional: the password for GRUB's superuser, from `grub-mkpasswd-pbkdf2`, written to `/etc/sherlockos/grub-password` (0600) where `sherlockos-grub-config` reads it (lot S-19) |
+
 A field the engine does not know is refused, as is a plan of another version.
 
 ### The events
@@ -115,6 +118,16 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `bootloader` | The firmware's entry only (the fallback path stays Windows'); each system `os-prober` finds on an EFI partition joins GRUB's menu | |
 
 The other steps are those of an erased disk.
+
+### Encrypted (ADR 0050, proposed)
+
+The step `encrypt`, after `partition`: `cryptsetup luksFormat` (LUKS2, PBKDF2 for GRUB, AES-XTS)
+and `open` as `/dev/mapper/sherlockos`, the passphrase on the standard input only; the system is
+written inside. `configure` then adds a key file (`/etc/cryptsetup-keys.d/sherlockos.key`, in the
+initramfs through `FILES`) to the container, the `encrypt` hook before `filesystems`
+(`/etc/mkinitcpio.conf.d/sherlockos-luks.conf`), `cryptdevice=… cryptkey=rootfs:…` on the kernel's
+command line, and `GRUB_ENABLE_CRYPTODISK=y`: GRUB asks the passphrase once, at the start. The
+window ticks it by default on a laptop (chassis type, or a battery).
 
 ## The system image
 
