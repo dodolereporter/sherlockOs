@@ -121,6 +121,29 @@ PipeWire must run (`pipewire`, `wireplumber`, Debian's default). The session alr
   `--enable-features=WebRTCPipeWireCapturer`, or on Wayland with `--ozone-platform-hint=auto`
   (Vesktop: its setting « Native Wayland »). Push to talk under XWayland is another lot (J-16).
 
+### When nothing happens (lot D-28f)
+
+An application whose « share the screen » does nothing usually reached no ScreenCast portal:
+`xdg-desktop-portal` exports the interface only when a backend in `sherlockos-portals.conf` has a
+`.portal` file, and it reads both once, when it starts. The session therefore stops a
+`sherlock-portal` left by an earlier session and, on the shared bus, restarts
+`xdg-desktop-portal` (`systemctl --user try-restart`) once it has given the bus its environment:
+one started by Plasma, or before the session, keeps KDE's or GTK's backends, which cannot capture
+here. The backend logs each request (« screen share asked ») and why it failed. To look:
+
+```sh
+# 1. The files are there, and the session's name:
+ls -l /usr/share/xdg-desktop-portal/portals/sherlockos.portal \
+  /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service \
+  /usr/local/share/sherlockos/xdg-desktop-portal/sherlockos-portals.conf
+systemctl --user show-environment | grep -E 'XDG_CURRENT_DESKTOP|WAYLAND_DISPLAY|XDG_DATA_DIRS'
+# 2. The frontend offers ScreenCast (prints its version, an error otherwise):
+busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
+  org.freedesktop.portal.ScreenCast version
+# 3. What the portals said since the last share attempt:
+journalctl --user -b -u xdg-desktop-portal --since -10min; journalctl --user -b --since -10min | grep -i -E 'sherlock.portal|screen share'
+```
+
 ## Tests
 
 - `pod.rs`: the format laid out word by word as SPA writes it; the buffers padded to 8 bytes.

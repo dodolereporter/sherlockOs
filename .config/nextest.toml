@@ -5,8 +5,10 @@
 [profile.ci]
 # Every failure is reported, not only the first one.
 fail-fast = false
-# A test slower than a minute is named in the log, as `cargo test` did.
-slow-timeout = { period = "60s" }
+# A test slower than a minute is named in the log, as `cargo test` did; one still running after
+# five is killed and fails, rather than hold the job until GitHub cancels it (lot Q-59: a test
+# of the bar waited 17 minutes for an answer that never came).
+slow-timeout = { period = "60s", terminate-after = 5 }
 # The failures are printed again at the end, where the log is read first.
 final-status-level = "fail"
 
