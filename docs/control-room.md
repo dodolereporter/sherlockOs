@@ -31,7 +31,11 @@ it and gives it to the runtime (`ExWlSettings::with_connection`), and its text c
 search field, the text fields of the pages) is served on it by a thread with a data device of its
 own (`src/clipboard.rs`, through `iced_exwlshell::set_text_clipboard`), instead of
 smithay-clipboard, which would read the same socket with a second state of the protocol. The
-primary selection (pasting with the middle button) is not served there. The screens page keeps
+same thread serves the primary selection (lot E-17, `zwp_primary_selection_v1`): the text
+selected in a field is copied, the middle button pastes another application's selection where it
+is pressed (`sherlock_ui::primary` around each window's view); it sets it with the serial of the
+last key or button. Test: `the_primary_selection_goes_both_ways` in `tests/wayland.rs`. The
+screens page keeps
 its own connection for `wlr-output-management`, a client of its own (ADR 0025).
 
 The dropdowns' lists are popups of their own on Wayland (lot CR-01b, `src/lists.rs`, sherlock-ui's

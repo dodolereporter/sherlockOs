@@ -444,14 +444,21 @@ text clipboard of the fields and of « Copier le chemin » is served by the same
 their own and a data device each: on the author's laptop, a `wl_data_offer` the compositor
 created (another application's clipboard, a copy) reached a state that did not expect it
 (`not a valid new object id`), the connection broke, and Evidence stopped; the drag and drop
-did not work either. The primary selection (pasting with the middle button) is not served under
-`iced_exwlshell`. On winit (an old compositor), the thread still uses `from_foreign_display`.
+did not work either. The primary selection (lot E-17) is served by the same thread, with
+`zwp_primary_selection_v1` on the same connection: the text selected in a field (the path field,
+the search, a sheet's fields) is copied as the primary selection, and the middle button pastes
+another application's selection into the field under it, where it is pressed
+(`sherlock_ui::primary` around each window's view, `Command::SelectText` and `ReadSelected`). It
+is set with the serial of the last key or button. On winit (an old compositor), the thread still
+uses `from_foreign_display`.
 
 Tests: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: a selection the compositor offers, then Ctrl+C on a PDF and « Copier le
 chemin » read back through the compositor; another application owning the clipboard with five
 types, three times while Evidence takes the focus, then Ctrl+V; a PDF dragged onto the other
-window and a file of the other dragged into Evidence's folder. The laptop's failure did not show
+window and a file of the other dragged into Evidence's folder; Ctrl+L, whose selected folder
+becomes the primary selection, and another application's selection pasted into the path field
+with the middle button (lot E-17). The laptop's failure did not show
 in the headless session, before the change either: the tests guard the paths, the single state
 of the protocol removes its cause.
 
