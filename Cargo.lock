@@ -3563,6 +3563,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-memory"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "sherlock-ui"
 version = "0.0.0"
 dependencies = [
@@ -3589,6 +3596,7 @@ dependencies = [
  "serde_json",
  "settings-files",
  "sha2",
+ "sherlock-memory",
  "system-services",
  "thiserror 2.0.21",
  "tokio",

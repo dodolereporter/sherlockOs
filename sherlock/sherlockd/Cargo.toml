@@ -45,6 +45,8 @@ desktop-config = { path = "../../desktop/desktop-config" }
 notifications-config = { path = "../../desktop/notifications-config" }
 settings-files = { path = "../../desktop/settings-files" }
 system-services = { path = "../../desktop/system-services" }
+# The local memory's file (A-23), shared with Control Room (workspace crate).
+sherlock-memory = { path = "../sherlock-memory" }
 # Prints logs on standard error, level set by RUST_LOG.
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",

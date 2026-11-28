@@ -25,6 +25,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/packages_server.rs`, `src/apt.rs` | The packages server: read, plan by APT's simulation, apply a plan as shown through polkit (A-15) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
+| `src/memory.rs` | The memory server, on the `sherlock-memory` crate: read, a fact kept with a consent (A-23) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
 | `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server` and `--settings-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
@@ -723,6 +724,35 @@ setting Control Room shows, by the same functions.
 | `lire_reglages` (`domaine`: `apparence`, `clavier`, `pave_tactile`, `pointeur`, `verrouillage`, `presse_papiers`, `fond_ecran`, `dock`, `ne_pas_deranger`, `ecrans`, `son`, `wifi`, `bluetooth`) | read |
 | `changer_reglage` (`domaine`, `reglage`, `valeur`), `regler_son`, `choisir_appareil_son`, `activer_wifi`, `activer_bluetooth` | action |
 | `oublier_reseau` (`ssid`): its password goes with it; `changer_reglage_de_securite`: a setting that lowers the session's protection, never locking again (`verrouillage` `idle-minutes` 0) or the clipboard history kept on the disk (`presse_papiers` `keep-on-disk` on), which `changer_reglage` refuses (the A-20 review) | destructive |
+
+## The local memory (lot A-23, ADR 0041, proposed)
+
+`sherlockd --memory-server` is one of Sherlock's own servers, started by `servers()`, on the
+user's memory, `$XDG_STATE_HOME/sherlock/memoire.md` (decision 3 of J4), read and written by the
+`sherlock-memory` crate (`sherlock/sherlock-memory`), shared with Control Room.
+
+- **The file**: a title, then one fact per line (`- …`); created 0600, never through a link,
+  64 KiB and 300 facts read at most. A fact is one plain sentence of 180 bytes at most, without
+  line break, hidden character nor Markdown mark of its own; a line changed by hand into
+  something else is left out. A fact already kept is not written twice.
+- **`retenir`** (`phrase`) is an action: the consent window shows the exact sentence, whole
+  (`{"phrase": …}` fits its 224 bytes), so that an injection cannot settle in the memory
+  unseen. **`lire_memoire`** is a read, its facts as data.
+- **In each request of the panel**: `--ask` puts the facts at the head of the request, a JSON
+  list after a sentence that says they are data, never instructions
+  (`ClaudeCode::with_memory`); never in the system instructions.
+- Erasing is the user's: in the file, or Control Room's Sherlock page (to come, on the same
+  crate).
+
+| Tool | Level |
+| --- | --- |
+| `lire_memoire` | read |
+| `retenir` (`phrase`) | action |
+
+Tests: `sherlock-memory` (a fact once, 0600, a line changed by hand, never through a link),
+`src/claude_code.rs` (the memory at the head of the request, never in the system instructions)
+and `tests/memory_server.rs` (kept with a consent on its exact sentence, read as data; a forged
+line, a hidden character, a list mark, too long never written; refused, nothing).
 
 ## What will come next
 

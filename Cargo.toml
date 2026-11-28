@@ -30,6 +30,7 @@ members = [
     "desktop/shell-protocol",
     "desktop/system-services",
     "desktop/toolkit-theme",
+    "sherlock/sherlock-memory",
     "sherlock/sherlockd",
 ]
 
