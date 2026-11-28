@@ -112,7 +112,7 @@ The rules come from the model's repository (`docs/contexte.md`, Sherlock, the ma
   side and `HEAD_PITCH_LIMIT` (0.262 rad, 15 degrees) up or down at most, on a critically damped
   spring (`HEAD_SPRING`, 6 per second: no overshoot, no jerk), on top of the body's action and
   of the tilt of `Peek` (`turn_head`); the clip keeps the body. The eyes get there first
-  (exponential smoothing at 18 per second), and turn in the space of the head so turned.
+  (exponential smoothing at 10 per second), and turn in the space of the head so turned.
   `set_head_follows(false)` (« Réduire les animations ») keeps the head still: the eyes only. So with his eyes closed, Sherlock still bends toward the
   password field while it is typed; `facing()` gives where the face looks.
 
@@ -147,6 +147,13 @@ let mascot = Sherlock3d::new(model.clone()) // Option<Arc<Model>>
   for `Cut::None`; drawn in a layer of the widget's bounds, so nothing shows outside it. No
   `clip` is needed around it (`tests/still.rs`).
 - The gaze point is projected on a plane in front of the face (`Camera::unproject`).
+- The gaze toward a pointer far to the left, above, to the right and below, as on the lock
+  screen (`tests/captures.rs`; `screenshots/regard.apng` plays them in turn):
+
+  | Left | Up | Right | Down |
+  | --- | --- | --- | --- |
+  | ![](../desktop/sherlock-3d/screenshots/regard-gauche.png) | ![](../desktop/sherlock-3d/screenshots/regard-haut.png) | ![](../desktop/sherlock-3d/screenshots/regard-droite.png) | ![](../desktop/sherlock-3d/screenshots/regard-bas.png) |
+
 - `.follow_pointer(true)` (lot M-01): the eyes and the head follow the pointer while it moves
   anywhere over the widget's surface (the lock and login screens and the launcher's panel cover
   their screen), from iced's pointer events: its position only, never a key. After

@@ -52,8 +52,8 @@ pub const HEAD_SPRING: f32 = 6.0;
 /// Shortest and longest wait between two blinks, in seconds.
 const BLINK_WAIT: (f32, f32) = (2.5, 6.0);
 /// Rate of the exponential smoothing of the gaze and of the head roll, per second: the eyes get
-/// there before the head.
-const SMOOTHING: f32 = 18.0;
+/// there well before the head and its spring (`HEAD_SPRING`).
+const SMOOTHING: f32 = 10.0;
 
 /// What Sherlock shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
