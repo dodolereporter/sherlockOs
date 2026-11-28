@@ -58,6 +58,9 @@ pub enum Part {
     /// Sherlock's consent window (lot A-11b): its shapes and its texts, by their order.
     Consent(usize),
     ConsentLabel(usize),
+    /// The projection chooser (lot D-39): its shapes and its texts, by their order.
+    Projection(usize),
+    ProjectionLabel(usize),
     /// The screenshot tool (lots D-35c, D-35e): its shapes (dim, area, handles, toolbar,
     /// buttons) and its texts, by their order.
     CaptureShape(usize),
@@ -81,6 +84,8 @@ pub enum Part {
     ScreenOffHalo,
     /// The veil before the inactivity (lot D-38).
     IdleVeil,
+    /// The countdown over the veil before the inactivity's lock (lot D-25o).
+    IdleWarning,
     /// The curtain (lot D-24e): its picture, light or dark, the black before and after it, and
     /// the last frame of the desktop frozen under it while it comes down.
     Curtain(bool),

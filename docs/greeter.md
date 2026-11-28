@@ -24,7 +24,9 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
 
 - **Every screen** has an overlay surface of its own (layer-shell, one per screen, the keyboard
   taken): the picture of the lock, the date and the large time.
-- **The screen of the pointer** (the first one at start) also shows, from the top:
+- **The screen of the pointer** (the first one at start) also shows, from the top (going to
+  another screen, the form fades out and fades in there, rising, as on the lock screen, with
+  `lock::moving`, lot Q-62; the compositor gives the keyboard to that screen's surface, lot Q-61):
   - Sherlock in 3D in his bubble, **the only avatar** (lot D-24d, as on macOS), which follows
     the theme as on the lock screen (lot D-25d; his still picture in software or without the
     model). The bubble and the name are the lock screen's own pieces (`lock::view::bubble`,

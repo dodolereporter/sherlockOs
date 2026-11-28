@@ -772,6 +772,46 @@ mode, rotation, scale and place are taken again; a screen saved off is lit anywa
 machine never starts black. The file keeps the 32 screens met last; it is bounded (64 KiB, names
 of 64 characters, sizes, refresh, scale and places checked) and a wrong line is left aside.
 
+### Projecting: Super + P (lot D-39)
+
+A projection chooser, as on Windows and macOS (`src/projection.rs`, drawn by the compositor in
+front of the desktop, on every screen): **Super + P** opens a small panel in the middle with four
+choices, « Écran du portable seul », « Dupliquer », « Étendre », « Second écran seul », the one
+after the current configuration under the highlight. Super + P again, or the arrows, move it
+(the highlight slides, `projection::SLIDE`; the panel fades and grows in, `APPEAR`); Enter or a
+click on a choice applies it; Escape or a click outside closes. With a single screen, Super + P
+does nothing.
+
+- **The screens.** The laptop's is the internal one (`eDP`, `LVDS`, `DSI`), else the first; the
+  second is the first other one. A choice is a whole configuration of the screens, checked and
+  applied as one (`apply_screens`, "Changing the screens" above): the laptop's at the origin;
+  « Étendre » puts the second to its right; « Second écran seul » and « Écran du portable seul »
+  switch the other off. **« Dupliquer »** puts both over the same place: when the sizes differ,
+  the second is scaled (in quarters, from 0.5) so that its size in points covers the whole of the
+  laptop's screen, and centred on it (a 1920 × 1080 projector beside a 1920 × 1200 screen: 0.75,
+  2560 × 1440 points, from (−320, −120)).
+- **Remembered per screen.** The choice is saved with the second screen (its EDID names) in
+  `displays.conf` (`projection = duplicate`), with its mode, scale and place; when it is plugged
+  in again, it is projected on the same way without a key.
+- **Never black.** When the last screen lit is unplugged while the laptop's is off (« Second écran
+  seul »), the laptop's lights again.
+- **Notifications on the laptop's screen** (lot D-39b). While a presentation runs (« Dupliquer »
+  or « Étendre » chosen with Super + P, both screens there), a new bubble of the notifications
+  (layer namespace `notifications`, `projection::MAIN_SCREEN_ONLY`) goes to the laptop's screen
+  rather than the pointer's, and the display of the media keys shows there only: nothing pops up
+  on the projected screen. Bubbles already open when it starts stay where they are.
+- **Do not disturb.** Proposed for the time of a projection (the line under the choices, Space or
+  a click switches it): applied with any choice but the laptop's screen alone, through
+  `notifications.conf` as the bar's quick settings do, and switched off again when the projection
+  ends, if it was the projection that switched it on.
+
+Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
+the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
+and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
+is off, the laptop's lights again; one screen, no panel; the choice saved and taken again when
+the projector is plugged in again; Do not disturb on during the projection, off after; the
+notifications' screen while presenting, the pointer on the projector (lot D-39b).
+
 ## XWayland
 
 XWayland is an X11 server that is also a Wayland client of the compositor. Each X11 window has
@@ -3061,6 +3101,11 @@ own), applied strictly: the security model is ADR 0023. Code: `src/lock.rs`; col
   unlock, every 5 s while locked (`LOG_SYNC`) and when a hung program is killed, a thread of the
   compositor has it written to disk (`fsync`, `log_sync.rs`), 300 ms later so that the pipe's
   reader has appended the last lines: a forced restart no longer loses the end of a lock.
+- **The keyboard follows the pointer's screen** (lot Q-61). The lock program shows its form on
+  the screen of the pointer: the keyboard goes to that screen's lock surface as soon as the
+  pointer reaches it, before any key. The same for an anchored surface with an exclusive
+  keyboard (the login screen's, one per screen): the one of the pointer's screen has it.
+  Tested on two screens in `tests/session_lock.rs`.
 - **The input while locked** (lot D-25g). Each key or click while locked gives the keyboard back
   to the lock surface of the screen if anything took it (logged), and the first one is logged
   with the surface that has the keyboard. After a key that types (a key of the main block or of
@@ -3165,11 +3210,23 @@ rectangle (`Item::Squashed`); the line and the dot are shapes.
   `org.freedesktop.ScreenSaver`, logind blocking `idle`: see "Keeping awake" in "Session lock",
   lot D-43), neither the veil, the inactivity lock nor the screens off for inactivity happen;
   the inactivity counts again from the end of the inhibition.
-- **The veil before.** As on macOS, 5 s before the inactivity locks the session or turns the
-  screens off (`DIM_LEAD`), a black veil of the compositor darkens the screens to 35 % (`DIM`)
-  over 1.5 s; the backlight is not touched. The slightest input (a key, the pointer, a click, a
-  gesture) lifts it at once, and the inactivity counts again. Tokens in
-  `sherlock_ui::screen_off`; test `a_veil_darkens_the_screens_before_the_idle_lock_and_any_input_lifts_it`.
+- **The veil before.** As on macOS, 5 s before the inactivity turns the screens off
+  (`DIM_LEAD`), a black veil of the compositor darkens the screens to 35 % (`DIM`) over 1.5 s;
+  the backlight is not touched. Tokens in `sherlock_ui::screen_off`.
+- **The warning before the lock (lot D-25o).** Before the inactivity locks the session, for the
+  `warn-seconds` of `lock.conf` (15 s by default, at most the delay itself; 0: none, the
+  session locks at once), the veil rises slowly to 60 % (`LOCK_DIM`) and a pill in the middle of
+  each screen counts down, « Verrouillage dans 15 s » (`locking_in`). A timer locks right at the
+  end, not at the next check. The slightest input (a key, the pointer, a click, a gesture)
+  lifts the veil in 300 ms (`LIFT`) and the inactivity counts again. A visible video or another
+  inhibitor (lot D-43) holds everything off; Super + L, logind and the lid lock at once. At the
+  lock the veil fades out as the curtain comes down, and nothing veils the lock screen. With
+  « Réduire les animations », the veil comes in 200 ms (`REDUCED_FADE`). Control Room's lock
+  page sets the warning (« Prévenir avant de verrouiller »).
+  Before this lot the veil was the screens-off one, 35 % for 5 s with nothing said, easy to
+  miss on a bright laptop screen: the inactivity seemed to lock without warning. Tests
+  `the_screens_darken_with_a_countdown_before_the_idle_lock_and_any_input_lifts_it` and
+  `without_a_warning_the_idle_lock_comes_without_a_veil`.
 
 Tests: `tests/session_lock.rs` (the frames of the animation, from the whole picture to the
 line, its halo and black; nothing animates once dark; the waking key is not typed; Super + Shift
@@ -3185,7 +3242,9 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
 
 - **One program, fullscreen.** Each window gets the fullscreen state and the size of its screen
   in its first configure, and keeps it (`unset_fullscreen` is ignored). Anchored surfaces show
-  as usual: `sherlockos-greeter` uses overlay surfaces, one per screen.
+  as usual: `sherlockos-greeter` uses overlay surfaces, one per screen, each with an exclusive
+  keyboard: the one of the pointer's screen, where the greeter shows its form, has it, and it
+  follows the pointer from screen to screen (lot Q-61).
 - **No shortcut of the desktop.** Every key goes to the greeter: Super alone, Super + Tab,
   Space, L, the arrows, the digits, F4 and Print Screen do nothing in the compositor; touchpad
   gestures do nothing either. The compositor still takes Ctrl + Alt + F1 to F12, Ctrl + Alt +
