@@ -18,6 +18,7 @@ members = [
     "desktop/evidence",
     "desktop/greeter",
     "desktop/icon-theme",
+    "desktop/install-engine",
     "desktop/launcher",
     "desktop/lock",
     "desktop/mime-apps",
@@ -31,6 +32,7 @@ members = [
     "desktop/system-services",
     "desktop/toolkit-theme",
     "sherlock/sherlock-memory",
+    "sherlock/sherlock-state",
     "sherlock/sherlockd",
 ]
 

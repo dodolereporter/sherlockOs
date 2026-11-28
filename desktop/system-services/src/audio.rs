@@ -211,6 +211,24 @@ impl Pactl {
             .map(|_| ())
     }
 
+    /// Makes `name` the default output or microphone, and moves the streams that play or record
+    /// now onto it, as macOS does (lot Q-72): a stream that remembers another device would stay
+    /// there otherwise. A stream that ends meanwhile is no error.
+    pub fn set_default_moving(&self, device: Device, name: &str) -> Result<()> {
+        self.set_default(device, name)?;
+        let (streams, mover) = match device {
+            Device::Output => ("sink-inputs", "move-sink-input"),
+            Device::Microphone => ("source-outputs", "move-source-output"),
+        };
+        let listed = self.run(&["list", "short", streams])?;
+        for id in stream_ids(&listed) {
+            if let Err(error) = self.run(&[mover, id, name]) {
+                tracing::debug!(%error, id, "stream not moved");
+            }
+        }
+        Ok(())
+    }
+
     /// Sets the volume of the default output or microphone, 0 to 100 %.
     pub fn set_volume_of(&self, device: Device, percent: u8) -> Result<()> {
         let (kind, name) = device.pactl();
@@ -226,6 +244,16 @@ impl Pactl {
         self.run(&[&format!("set-{kind}-mute"), name, value])
             .map(|_| ())
     }
+}
+
+/// The ids of the streams `pactl list short sink-inputs` (or `source-outputs`) lists: the first
+/// column of each line, digits only.
+fn stream_ids(listed: &str) -> Vec<&str> {
+    listed
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+        .collect()
 }
 
 /// A sink or a source, as Control Room lists them (lot D-26a).
@@ -395,6 +423,38 @@ mod tests {
         // Without a description, the name.
         let bare = endpoints("Sink #1\n\tName: plain\n");
         assert_eq!(bare[0].description, "plain");
+    }
+
+    #[test]
+    fn the_streams_playing_now_follow_the_new_output() {
+        let listed =
+            "71\t58\t70\tPipeWire\ts32le 2ch 48000Hz\n84\t58\t83\tPipeWire\tfloat32le\nbad line\n";
+        assert_eq!(stream_ids(listed), ["71", "84"]);
+        // A fake pactl that writes down what it is asked.
+        let dir = std::env::temp_dir().join(format!("pactl-move-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("calls");
+        let script = dir.join("pactl");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {}\n[ \"$1\" = list ] && printf '7\\t1\\t2\\tx\\n9\\t1\\t2\\tx\\n'\nexit 0\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let pactl = Pactl {
+            program: script.into_os_string(),
+        };
+        pactl.set_default_moving(Device::Output, "hdmi").unwrap();
+        let calls = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(
+            calls,
+            "set-default-sink hdmi\nlist short sink-inputs\nmove-sink-input 7 hdmi\nmove-sink-input 9 hdmi\n"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
