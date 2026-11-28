@@ -846,11 +846,14 @@ impl App {
         }
     }
 
-    /// The view of a window of the Wayland daemon: Evidence has only its main window.
+    /// The view of a window of the Wayland daemon: the main window or a popup. Its fields have
+    /// the primary selection (lot E-17).
     pub fn view_window(&self, window: window::Id) -> iced::Element<'_, Message> {
-        self.unfocused_view(window)
+        let view = self
+            .unfocused_view(window)
             .or_else(|| self.popup_view(window))
-            .unwrap_or_else(|| self.view())
+            .unwrap_or_else(|| self.view());
+        sherlock_ui::primary::primary(view).into()
     }
 
     /// Window title: the application name only. The folder is shown in the drawn title bar.
