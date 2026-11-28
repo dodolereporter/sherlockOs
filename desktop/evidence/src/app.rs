@@ -47,6 +47,7 @@ pub use groups::GroupBy;
 pub(crate) mod search;
 pub use search::Token;
 mod tabs;
+mod tag;
 mod thumbnails;
 mod type_icons;
 mod view_mode;
@@ -236,6 +237,9 @@ pub enum Command {
     /// The path bar as a field (Ctrl+L), and the « Aller au dossier » sheet (Maj+Ctrl+G).
     EditPath,
     GoToFolder,
+    /// The tag of this colour given to the selection, or taken from it when every item has
+    /// it (lot E-18).
+    ToggleTag(usize),
 }
 
 impl Command {
@@ -270,6 +274,8 @@ pub enum MenuItem {
     Submenu(Sub),
     /// An application of the « Ouvrir avec » submenu, by its place in `App::open_with`.
     App(usize),
+    /// The tags' colours, one dot each, in a row (lot E-18).
+    Tags,
     /// Planned, not available yet.
     Disabled(&'static str),
     Separator,
@@ -381,6 +387,8 @@ pub enum Message {
     /// read.
     Disclose(PathBuf),
     Unfolded(PathBuf, Vec<Entry>),
+    /// The tags written, and how many files refused them (lot E-18).
+    TagsWritten(usize),
     /// A thumbnail made, or that cannot be, for a file as it was (lot E-14).
     Thumbnail(
         PathBuf,
@@ -675,6 +683,9 @@ pub struct App {
     pub(crate) icons: Arc<HashMap<String, AppIcon>>,
     /// The icons of the files by their type, from the icon theme (lot E-16).
     pub(crate) type_icons: type_icons::Known,
+    /// The names of the tags' colours, and where they are kept (lot E-18).
+    pub(crate) tag_names: crate::tags::Names,
+    pub(crate) tag_names_file: Option<PathBuf>,
     /// The theme of the appearance file, shown with a fade.
     pub(crate) theme: ThemeFade,
     /// Drag and drop and the clipboard of files with the other applications (lot E-03).
@@ -792,6 +803,8 @@ impl App {
             chooser: None,
             icons: Arc::default(),
             type_icons: type_icons::Known::default(),
+            tag_names: crate::tags::Names::default(),
+            tag_names_file: None,
             theme: ThemeFade::default(),
             dnd: drag::Dnd::default(),
             path_edit: None,
@@ -827,6 +840,13 @@ impl App {
             app.view_memory = crate::views::read(file);
         }
         app.recall_view();
+        // The tags' names, and the file of the tags the file systems cannot keep (lot E-18).
+        if let Some(dirs) = &app.config.xdg {
+            let file = dirs.config_home.join("evidence").join("tags");
+            app.tag_names = crate::tags::Names::read(&file);
+            app.tag_names_file = Some(file);
+            crate::tags::use_store(dirs.data_home.join("evidence").join("tags"));
+        }
         let task = app.load(&[]);
         let devices = app.refresh_devices();
         let catalog = app.load_catalog();
@@ -1249,6 +1269,7 @@ impl App {
                 return self.disclose(path, open);
             }
             Message::Unfolded(dir, children) => self.unfolded_read(dir, children),
+            Message::TagsWritten(refused) => self.tags_written(refused),
             Message::Thumbnail(path, modified, handle) => {
                 self.thumbnail_made(path, modified, handle);
             }
@@ -2207,6 +2228,8 @@ impl App {
                 ),
                 MenuItem::Disabled(more::PROPERTIES),
                 Separator,
+                MenuItem::Tags,
+                Separator,
                 Action {
                     label: texts::MOVE_TO_TRASH,
                     keys: Some(texts::KEY_TRASH),
@@ -2762,6 +2785,7 @@ impl App {
                 let text = texts::copying(selected.len());
                 return self.spawn_step(text, move || made(ops::duplicate(&selected)?));
             }
+            Command::ToggleTag(color) => return self.toggle_tag(color),
             Command::CopyPath if !selected.is_empty() => {
                 let paths: Vec<String> = selected.iter().map(|p| p.display().to_string()).collect();
                 self.notice = Some(Notice {
