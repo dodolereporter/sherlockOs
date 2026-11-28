@@ -74,6 +74,11 @@ impl State {
                 .any(|s| s.alive() && self.surface_shown(s))
     }
 
+    /// The surfaces holding an idle inhibitor, shown or not (lot D-47).
+    pub(crate) fn idle_inhibitor_surfaces(&self) -> &[WlSurface] {
+        &self.inhibitors.surfaces
+    }
+
     /// The surface is on the screen: in a window shown, or in an anchored surface (layer).
     fn surface_shown(&self, surface: &WlSurface) -> bool {
         let mut root = surface.clone();
