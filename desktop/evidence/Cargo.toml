@@ -48,6 +48,9 @@ wayland-backend = { version = "=0.3.17", default-features = false, features = [
     "dlopen",
 ] }
 wayland-client = "=0.31.15"
+# The primary selection of the fields (lot E-17): `zwp_primary_selection_v1`, served by the
+# thread of the clipboard. Already in the lock; `unstable` adds it.
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",
@@ -68,7 +71,6 @@ serde_json = "=1.0.154"
 # screen, and another application, as the compositor's own tests do. Same versions.
 compositor = { path = "../compositor" }
 smithay = { version = "=0.7.0", default-features = false }
-wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true

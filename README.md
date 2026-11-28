@@ -64,8 +64,8 @@ All taken from the programs of this repository, with made-up data.
     <td><img src="desktop/launcher/screenshots/launcher-results.png" alt="The launcher searching applications"><br><sub><b>Launcher</b>: fuzzy search, Super+Space</sub></td>
   </tr>
   <tr>
-    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Applications view, dark theme"><br><sub><b>Applications</b>: every installed application, in pages, F4</sub></td>
-    <td><img src="desktop/apps/screenshots/apps-light.png" alt="Applications view, light theme"><br><sub><b>Applications</b>, light theme</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Applications view, dark theme"><br><sub><b>Applications</b>: every installed application, by category, F4</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080-light.png" alt="Applications view, light theme"><br><sub><b>Applications</b>, light theme</sub></td>
   </tr>
   <tr>
     <td><img src="docs/evidence/evidence.png" alt="Evidence, the file manager"><br><sub><b>Evidence</b>, the file manager: git status per file, preview, context menu</sub></td>
