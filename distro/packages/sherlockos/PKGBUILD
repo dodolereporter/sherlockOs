@@ -38,7 +38,7 @@ groups=('sherlockos')
 makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm
   # The pictures and fonts of the GRUB theme and of the splash (sherlockos-boot-theme,
   # sherlockos-plymouth).
-  librsvg grub freetype2 fontconfig inter-font ttf-jetbrains-mono pango)
+  librsvg grub freetype2 fontconfig inter-font ttf-jetbrains-mono)
 # No debug package, no LTO flags given to the C parts: the Rust profile decides.
 options=(!debug !lto)
 # The mascot's model, from the author's repository at the revision and checksum of the justfile
@@ -255,7 +255,7 @@ package_sherlockos-boot-theme() {
 }
 
 package_sherlockos-plymouth() {
-  pkgdesc="SherlockOS's splash: the logo and its magnifying glass from the boot to the login screen, and at shutdown"
+  pkgdesc="SherlockOS's splash: the maker's logo, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown"
   arch=('any')
   license=('GPL-3.0-or-later' 'LicenseRef-SherlockOS-all-rights-reserved')
   depends=(plymouth)

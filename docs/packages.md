@@ -37,7 +37,7 @@ them all.
 | `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
 | `sherlockos-boot` | `sherlockos-grub-config`, which writes GRUB's menu for the default btrfs subvolume, and its template (`docs/disk.md`); installed systems only |
 | `sherlockos-boot-theme` | GRUB's theme at scales 1 and 2, the other systems found by os-prober, the menu hidden after a boot that reached the login screen (`docs/boot-theme.md`); installed systems only |
-| `sherlockos-plymouth` | plymouth's theme: the logo, its magnifying glass and the bar from the boot to the login screen and at shutdown, the LUKS password, `plymouth quit --retain-splash` (`docs/splash.md`) |
+| `sherlockos-plymouth` | plymouth's theme (two-step): the firmware's logo kept, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown, the LUKS password; `plymouth quit --retain-splash` (`docs/splash.md`) |
 | `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:

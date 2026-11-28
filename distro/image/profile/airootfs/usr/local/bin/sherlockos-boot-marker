@@ -130,6 +130,10 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1; then
 	lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -q 'plymouth/themes/sherlockos/sherlockos.script$' && inside=yes
 	printf 'sherlockos: splash theme %s, in the initramfs: %s, boot log: %s\n' "$splash" "$inside" \
 		"$([ -f /var/log/boot.log ] && echo yes || echo no)" >"$serial"
+	# The firmware's logo two-step keeps, when the firmware gives one (lot S-20).
+	printf 'sherlockos: firmware logo (BGRT): status %s, offset %s,%s\n' \
+		"$(cat /sys/firmware/acpi/bgrt/status 2>/dev/null || echo none)" \
+		"$(cat /sys/firmware/acpi/bgrt/xoffset 2>/dev/null)" "$(cat /sys/firmware/acpi/bgrt/yoffset 2>/dev/null)" >"$serial"
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
 fi

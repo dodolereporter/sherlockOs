@@ -1,8 +1,48 @@
 [Plymouth Theme]
 Name=SherlockOS
-Description=The splash of SherlockOS: the logo, the magnifying glass, the bar
-ModuleName=script
+Description=The maker's logo, SherlockOS's below it, and a discreet bar
+ModuleName=two-step
 
-[script]
+[two-step]
 ImageDir=/usr/share/plymouth/themes/sherlockos
-ScriptFile=/usr/share/plymouth/themes/sherlockos/sherlockos.script
+Font=Inter 11
+TitleFont=Inter 13
+HorizontalAlignment=.5
+VerticalAlignment=.68
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.56
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.68
+MessageBelowAnimation=true
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x0a1424
+BackgroundEndColor=0x0a1424
+
+[boot-up]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[shutdown]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[reboot]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[updates]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[system-upgrade]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[firmware-upgrade]
+UseEndAnimation=false
+UseFirmwareBackground=true
+
+[system-reset]
+UseEndAnimation=false
+UseFirmwareBackground=true
