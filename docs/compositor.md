@@ -776,17 +776,28 @@ of 64 characters, sizes, refresh, scale and places checked) and a wrong line is 
 ### Projecting: Super + P (lot D-39)
 
 A projection chooser, as on Windows and macOS (`src/projection.rs`, drawn by the compositor in
-front of the desktop, on every screen): **Super + P** opens a small panel in the middle with four
-choices, « Écran du portable seul », « Dupliquer », « Étendre », « Second écran seul », the one
-after the current configuration under the highlight. Super + P again, or the arrows, move it
-(the highlight slides, `projection::SLIDE`; the panel fades and grows in, `APPEAR`); Enter or a
-click on a choice applies it; Escape or a click outside closes. With a single screen, Super + P
-does nothing.
+front of the desktop, redesigned in lot D-39c, `src/projection_draw.rs`): **Super + P** opens a
+panel of glass (blurred, squircle, shadow) in the middle of the **main screen** (the laptop's when
+it is lit, else the other) with four large cards, « Écran du portable seulement », « Dupliquer »,
+« Étendre », « Écran externe seulement » (`Laptop screen only`… in English): a vector pictogram
+(`sherlock_ui::projection::pictogram`, symmetric so that it is centred) and the label under it.
+The card of the projection in use bears a check; the highlight opens on it. Super + P again, or
+the arrows, move the highlight (it slides, `SLIDE`); the card under the pointer is lit; Enter or a
+click on a card applies it and closes; Escape or a click outside closes without a change; and
+without a change of the choice for 3 s (`IDLE_CLOSE`) the panel closes **without applying
+anything**. It comes in on a spring from a little smaller and goes in `CLOSE`. When a choice
+changes the screens, they come back from black (`TRANSITION`). With a single screen, Super + P
+does nothing. Under « Réduire les animations », nothing moves.
+
+**A screen plugged in** shows from black (`ARRIVAL`) and a bubble at the top of the main screen
+says how it is projected on, « Écran Acer HA240Y branché — Étendre » (its EDID make and model),
+with **« Changer »**, which opens the chooser; it goes after 6 s (`BUBBLE_STAYS`). **Unplugged**,
+the windows it had come back to the laptop's screen on their spring.
 
 - **The screens.** The laptop's is the internal one (`eDP`, `LVDS`, `DSI`), else the first; the
   second is the first other one. A choice is a whole configuration of the screens, checked and
   applied as one (`apply_screens`, "Changing the screens" above): the laptop's at the origin;
-  « Étendre » puts the second to its right; « Second écran seul » and « Écran du portable seul »
+  « Étendre » puts the second to its right; « Écran externe seulement » and « Écran du portable seulement »
   switch the other off. **« Dupliquer »** puts both over the same place: when the sizes differ,
   the second is scaled (in quarters, from 0.5) so that its size in points covers the whole of the
   laptop's screen, and centred on it (a 1920 × 1080 projector beside a 1920 × 1200 screen: 0.75,
@@ -812,12 +823,19 @@ screen and opening (its scale, the panel's rectangle in its frame), `Super + P a
 closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
 `a screen plugged in: projected on as last time` when a choice is taken again without a key.
 
-Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
-the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
-and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
-is off, the laptop's lights again; one screen, no panel; the choice saved and taken again when
-the projector is plugged in again; Do not disturb on during the projection, off after; the
-notifications' screen while presenting, the pointer on the projector (lot D-39b).
+Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the current choice, again
+and the arrows move it, drawn as one picture in front of everything on the main screen only,
+Enter applies « Dupliquer » with the projector scaled and centred, Escape changes nothing; a click
+outside changes nothing; 3 s without a change close it without applying; a click on a card
+applies it and the screens come back from black; plugged in again, the bubble shows and
+« Changer » opens the chooser; each choice gives its screens; unplugged while the laptop's is
+off, the laptop's lights again; one screen, no panel; the choice saved and taken again when the
+projector is plugged in again; Do not disturb on during the projection, off after; the
+notifications' screen while presenting, the pointer on the projector (lot D-39b). In
+`src/projection_draw.rs`, each pictogram is measured centred in its card at scales 1 and 2.
+Captures (`tests/mission_control.rs`, ignored, Mesa's software renderer):
+`screenshots/projection-<size>-<language>-<theme>.png`, the bubble in
+`projection-plugged-…`, and the old panel in `projection-before-…`.
 
 ## XWayland
 

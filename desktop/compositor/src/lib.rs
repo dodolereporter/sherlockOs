@@ -55,6 +55,7 @@ pub mod picture;
 pub mod popup_anim;
 pub mod power;
 pub mod projection;
+mod projection_draw;
 pub mod render;
 pub mod scanout;
 pub mod screencast;

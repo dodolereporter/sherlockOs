@@ -10,12 +10,14 @@ compositor-keep-awake-presentation = Une présentation en cours
 
 ## Super + P
 compositor-projection-title = Projeter
-compositor-projection-laptop = Écran du portable seul
+compositor-projection-laptop = Écran du portable seulement
 compositor-projection-duplicate = Dupliquer
 compositor-projection-extend = Étendre
-compositor-projection-second = Second écran seul
+compositor-projection-second = Écran externe seulement
 compositor-projection-dnd-on = Ne pas déranger pendant la projection : oui (Espace)
 compositor-projection-dnd-off = Ne pas déranger pendant la projection : non (Espace)
+compositor-plugged = Écran { $name } branché — { $choice }
+compositor-plugged-change = Changer
 
 ## Sherlock's consent window
 compositor-consent-title = Sherlock demande ton accord
