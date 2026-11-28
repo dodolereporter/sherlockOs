@@ -198,14 +198,12 @@ impl App {
             &edit.suggestions
         };
         let rows = names.iter().enumerate().map(|(i, name)| {
-            let icon = ui::icon(
-                Icon::Folder,
+            let icon = sherlock_ui::folder::icon(
+                sherlock_ui::folder::Folder::Plain,
                 metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
             );
             let message = live.then_some(Message::PathPick(i));
-            let control =
-                ui::menu_item_with(Some(icon.into()), name.as_str(), Trailing::None, message);
+            let control = ui::menu_item_with(Some(icon), name.as_str(), Trailing::None, message);
             if edit.highlight == Some(i) {
                 control.status(button::Status::Hovered).into()
             } else {
@@ -274,13 +272,13 @@ impl App {
         let level = self.folded.level(self.now());
         let live = self.folded.open;
         let rows = self.folded.items.iter().map(|(label, location)| {
-            let icon = ui::icon(
-                Icon::Folder,
-                metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
-            );
+            let face = match location {
+                Location::Folder(path) => crate::places::face(&self.config.faces, path),
+                _ => sherlock_ui::folder::Folder::Plain,
+            };
+            let icon = sherlock_ui::folder::icon(face, metrics::ICON_SIZE_SMALL);
             let go = live.then(|| Message::Go(location.clone()));
-            ui::menu_item_with(Some(icon.into()), label.as_str(), Trailing::None, go).into()
+            ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
         let menu = ui::floating_menu(rows, metrics::CONTEXT_SUBMENU_WIDTH);
         let slide = (1.0 - level) * more::COMPLETION_SLIDE;
@@ -323,14 +321,11 @@ impl App {
         if self.recent.is_empty() {
             return None;
         }
-        let rows = self.recent.iter().enumerate().map(|(i, (_, label))| {
-            let icon = ui::icon(
-                Icon::Folder,
-                metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
-            );
+        let rows = self.recent.iter().enumerate().map(|(i, (path, label))| {
+            let face = crate::places::face(&self.config.faces, path);
+            let icon = sherlock_ui::folder::icon(face, metrics::ICON_SIZE_SMALL);
             let go = live.then_some(Message::PathRecent(i));
-            ui::menu_item_with(Some(icon.into()), label.as_str(), Trailing::None, go).into()
+            ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
         let list = column![
             ui::section_label(t::RECENT_FOLDERS),

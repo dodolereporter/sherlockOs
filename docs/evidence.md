@@ -172,6 +172,11 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
 - Sidebar: Favourites (home, Desktop, Documents, Downloads, Projets when `~/Projets` exists,
   Pictures, from xdg-user-dirs), Devices, System (system disk, trash). The favourite that
   contains the current folder is active; Home only for the home folder itself.
+- Folders are filled (lot E-16, `sherlock_ui::folder`), everywhere: grid, list, columns,
+  gallery, preview, sidebar, the completions and the folded crumbs of the path bar, the picture
+  of a drag. The home, the folders of xdg-user-dirs (Bureau, Documents, Téléchargements,
+  Images, Musique, Vidéos, `places::faces`) and the trash carry their pictogram engraved; any
+  other folder is plain. Same square as the glyph they replace, centered, at every scale.
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
   or « Aperçu » in the bar's menu hide the preview and show it again: it slides out to the right
@@ -761,6 +766,9 @@ whole, over the design board's blurred shadow.
 directories and `mimeapps.list` used by the tests are in the temporary folder, never the
 user's; no test calls the real UDisks.
 
+- `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
+  xdg-user-dirs, the folders filled in the grid and the list; captures
+  `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
 - `ops`: copy (with links), named pipes recreated and never read, names that are not UTF-8,
   modification times kept, a failed copy that leaves nothing, no-replace rename, duplicate and
   name conflicts, folder into itself, move and refused move, rename and invalid names, new

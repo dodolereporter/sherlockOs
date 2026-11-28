@@ -210,6 +210,15 @@ color. To add one: a variant of `Icon`, its path, a place in `Icon::ALL`. The te
 every path stays in the grid. A clickable icon on its own goes through `icon_button`, whose
 label is mandatory.
 
+Folders are not line icons (lot E-16): `folder::Folder` draws them filled, in the manner of the
+Finder, on a 32 grid, a body in `BLUE_BRIGHT` over a back and its tab in `BLUE_LIGHT`, the same
+in both themes. The folders of the user (home, desktop, documents, downloads, pictures, music,
+videos) and the trash carry their glyph engraved on the body: the glyph of `Icon` at 11 units,
+in `BLUE_DARK`, over a light edge half a unit lower. `folder::icon(face, size)` draws it in a
+square of `size`, its SVG handle made once per face; `Folder::shapes` gives the drawing alone
+for a larger picture (the drag). `component::nav_item_with` is a `nav_item` with such a
+picture in place of the glyph. `Icon::Music` and `Icon::Video` are new for them.
+
 ### Adding a component
 
 1. Missing values first go into tokens, in `color` or `metrics`, named by role.

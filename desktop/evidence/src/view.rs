@@ -11,6 +11,7 @@ use sherlock_ui::animated::{hoverable, reveal};
 use sherlock_ui::component::{self as ui, Trailing};
 use sherlock_ui::ellipsis::ellipsis;
 use sherlock_ui::evidence as more;
+use sherlock_ui::folder;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::scroll::scroll;
 use sherlock_ui::texts::{self, evidence as t};
@@ -342,6 +343,17 @@ impl App {
             .map(|(i, _)| i)
     }
 
+    /// The picture of an item, `size` square: a folder filled, with its face (lot E-16), a
+    /// file's glyph.
+    pub(crate) fn entry_picture<'a>(&self, entry: &Entry, size: f32) -> Element<'a, Message> {
+        match entry.kind {
+            Kind::Folder => {
+                folder::icon(crate::places::face(&self.config.faces, &entry.path), size)
+            }
+            _ => ui::icon(entry.icon(), size, color::palette().text_secondary).into(),
+        }
+    }
+
     fn sidebar(&self) -> Element<'_, Message> {
         let active = self.active_place();
         let mut nav = Column::new().push(ui::nav_section(t::FAVORITES));
@@ -354,8 +366,9 @@ impl App {
                 continue;
             }
             let go = exists.then_some(Message::Go(here));
-            nav = nav.push(ui::nav_item(
-                place.icon,
+            let face = crate::places::face(&self.config.faces, &place.path);
+            nav = nav.push(ui::nav_item_with(
+                folder::icon(face, metrics::ICON_SIZE),
                 place.label,
                 None,
                 active == Some(i),
@@ -419,8 +432,8 @@ impl App {
         ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
-            nav = nav.push(ui::nav_item(
-                Icon::Trash,
+            nav = nav.push(ui::nav_item_with(
+                folder::icon(folder::Folder::Trash, metrics::ICON_SIZE),
                 t::TRASH,
                 None,
                 active,
@@ -696,10 +709,6 @@ impl App {
     fn row<'a>(&'a self, i: usize, entry: &'a Entry, shown: [bool; 4]) -> Element<'a, Message> {
         // The selection is drawn under the rows (`selection_layer`).
         let selected = self.selection.contains(i);
-        let tint = match entry.kind {
-            Kind::Folder => color::palette().blue_light,
-            _ => color::palette().text_secondary,
-        };
         let name: Element<'a, Message> = match &self.renaming {
             Some((path, value)) if *path == entry.path => {
                 ui::text_field("", value, Some(Message::RenameInput))
@@ -733,7 +742,7 @@ impl App {
         let name = row![
             indent,
             triangle,
-            ui::icon(entry.icon(), metrics::LIST_ICON, tint),
+            self.entry_picture(entry, metrics::LIST_ICON),
             name
         ]
         .spacing(metrics::GAP_ICON)
@@ -798,13 +807,19 @@ impl App {
                 .into(),
             Some(entry) => {
                 let in_trash = self.location == Location::Trash;
-                let tile = container(ui::icon(
-                    entry.icon(),
-                    metrics::PREVIEW_TILE_ICON,
-                    theme::PREVIEW_TILE_ICON,
-                ))
-                .center(metrics::PREVIEW_TILE)
-                .style(theme::preview_tile);
+                let picture = if entry.kind == Kind::Folder {
+                    self.entry_picture(entry, metrics::PREVIEW_TILE_ICON)
+                } else {
+                    ui::icon(
+                        entry.icon(),
+                        metrics::PREVIEW_TILE_ICON,
+                        theme::PREVIEW_TILE_ICON,
+                    )
+                    .into()
+                };
+                let tile = container(picture)
+                    .center(metrics::PREVIEW_TILE)
+                    .style(theme::preview_tile);
                 let subtitle = match entry.git {
                     Some(status) => t::in_git(&entry.labels.size, git_badge(status).0),
                     None => entry.labels.size.clone(),

@@ -13,6 +13,8 @@ use crate::dnd::Icon;
 #[derive(Debug, Clone)]
 pub struct Item {
     pub glyph: Glyph,
+    /// A folder, drawn filled with its face (lot E-16) in place of the glyph.
+    pub folder: Option<sherlock_ui::folder::Folder>,
     pub tint: Color,
     pub photo: Option<std::path::PathBuf>,
 }
@@ -122,7 +124,15 @@ fn document(items: &[Item], count: usize, badge: bool, photo: bool) -> String {
                 cy = y + c / 2.0,
             );
             let item = &items[depth];
-            if !(depth == 0 && photo) {
+            if let (Some(folder), false) = (item.folder, depth == 0 && photo) {
+                let scale = drag::GLYPH / sherlock_ui::folder::GRID;
+                let (gx, gy) = (x + (c - drag::GLYPH) / 2.0, y + (c - drag::GLYPH) / 2.0);
+                let _ = write!(
+                    svg,
+                    "<g transform=\"translate({gx} {gy}) scale({scale})\">{}</g>",
+                    folder.shapes()
+                );
+            } else if !(depth == 0 && photo) {
                 let scale = drag::GLYPH / metrics::ICON_GRID;
                 let (gx, gy) = (x + (c - drag::GLYPH) / 2.0, y + (c - drag::GLYPH) / 2.0);
                 let _ = write!(
@@ -258,6 +268,7 @@ mod tests {
     fn item(glyph: Glyph) -> Item {
         Item {
             glyph,
+            folder: (glyph == Glyph::Folder).then_some(sherlock_ui::folder::Folder::Plain),
             tint: sherlock_ui::color::palette().text_secondary,
             photo: None,
         }
