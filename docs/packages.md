@@ -34,6 +34,7 @@ them all.
 | `sherlockd` | Sherlock's daemon |
 | `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
 | `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
+| `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
 | `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:

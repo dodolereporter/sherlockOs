@@ -4,7 +4,8 @@
 # system is named SherlockOS; the Vulkan drivers and the fonts are there; French and AZERTY;
 # the key's account is an administrator; the network is up when the machine has a card; on an
 # installed system (root on btrfs), the root is the @ subvolume, snapper takes a snapshot and
-# grub-btrfs lists it; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md).
+# grub-btrfs lists it; scx_lavd starts and stops; the login screen is up (docs/boot-tests.md,
+# docs/image.md, docs/disk.md, docs/game-scheduler.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -86,6 +87,30 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		ok=0
 	fi
 fi
+
+# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
+# unit starts, and gives it back when it stops.
+scheduler() {
+	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
+		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
+}
+systemctl start sherlockos-game-scheduler.service
+on=""
+for _ in $(seq 20); do
+	on=$(scheduler)
+	case "$on" in "enabled lavd"*) break ;; esac
+	sleep 1
+done
+systemctl stop sherlockos-game-scheduler.service
+off=""
+for _ in $(seq 20); do
+	off=$(scheduler)
+	case "$off" in disabled*) break ;; esac
+	sleep 1
+done
+printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+case "$off" in disabled*) ;; *) ok=0 ;; esac
 
 # The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
 # some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.

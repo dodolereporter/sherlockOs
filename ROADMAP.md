@@ -300,7 +300,7 @@ browser are Arch packages). The lots below follow that decision.
 | J-16 | Game mode session: fullscreen, notifications off, containers paused, frame limiter; voice chat overlay | Planned |
 | J-17 | NVIDIA profile: driver settings, power, Proton options, measured before and after | Planned |
 | J-18 | Power: the NVIDIA card sleeps outside games | Planned |
-| J-19 | sched_ext: game mode switches `scx_lavd` on and off when it ends; Arch's `scx-scheds` in the image (ADR 0042) | Planned |
+| J-19 | sched_ext: game mode switches `scx_lavd` on and off when it ends; the system side (`sherlockos-game-scheduler`: unit, polkit rule, Arch's `scx-scheds`) first, game mode's calls with J-16 (ADR 0042) | In review (system side) |
 
 ## J9: Lab
 
