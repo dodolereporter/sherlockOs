@@ -1199,6 +1199,7 @@ impl State {
         let Some(pointer) = self.seat.get_pointer() else {
             return;
         };
+        let screen_before = self.pointer_output();
         // Locked: only a lock surface may have the pointer (lot D-25a). During a gesture, no
         // client has it.
         let under = if self.is_locked() {
@@ -1253,6 +1254,13 @@ impl State {
             },
         );
         pointer.frame(self);
+        // The login screen and the lock show their form on the screen of the pointer: the
+        // keyboard follows it there, to that screen's surface (lot Q-61).
+        if self.pointer_output() != screen_before
+            && (self.is_locked() || self.exclusive_layer().is_some())
+        {
+            self.set_keyboard_focus(None);
+        }
     }
 
     /// A button (code from linux/input-event-codes.h) is pressed or released.
