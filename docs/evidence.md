@@ -177,6 +177,20 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   of a drag. The home, the folders of xdg-user-dirs (desktop, documents, downloads, pictures,
   music, videos, `places::faces`) and the trash carry their pictogram engraved; any
   other folder is plain. Same square as the glyph they replace, centered, at every scale.
+- Files show the icon of their type (lot E-16b): the type comes from the name
+  (shared-mime-info, as « Ouvrir avec »), the icon from the icon theme chosen (GTK's or
+  Plasma's setting, then `hicolor`) through the `icon-theme` crate, in its `MimeTypes` folders.
+  The names tried, in order (`MimeDb::icon_names`): the type's own icon (`mime/icons`, else
+  `application-pdf` for `application/pdf`), the same for each type it derives from
+  (`text/x-csrc`, then `text/plain`), then its generic icon (`mime/generic-icons`, else
+  `text-x-generic`, `image-x-generic`, `audio-x-generic`, `video-x-generic`). A `.desktop` file
+  shows its application's icon (its `Icon` key, `Applications` folders). Without an icon in the
+  theme, the glyph of the family (picture, music, video, else a page). The thumbnails of the
+  grid and the gallery (E-14) still come first. Everywhere a file shows: grid, list, columns,
+  gallery and its strip, preview tile, front card of a drag. The type of each name and the icon
+  of each type are found off the interface thread, 2000 names a pass (`app/type_icons.rs`), and
+  kept for the window's life: one file read per type, not per file. A picture icon is decoded
+  to 160 px at most, with the bounds of the application icons.
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
   or « Aperçu » in the bar's menu hide the preview and show it again: it slides out to the right
@@ -766,6 +780,10 @@ whole, over the design board's blurred shadow.
 directories and `mimeapps.list` used by the tests are in the temporary folder, never the
 user's; no test calls the real UDisks.
 
+- `scenarios::the_files_show_the_icon_of_their_type` (lot E-16b): a MIME database and a
+  hicolor theme of the bench; a PDF, a text, a C source (through `text/plain` to
+  `text-x-generic`) and a `.desktop` file find their icon, an MP3 without one shows the music
+  glyph; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
 - `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
   xdg-user-dirs, the folders filled in the grid and the list; captures
   `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
