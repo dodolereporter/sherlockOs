@@ -754,6 +754,7 @@ kept alive like them), looks every ten minutes at what only a few alerts are wor
 | Disks | `/` or the home folder has less than 10 % free (each disk once, by `statvfs`) | `disk:<folder>` |
 | Units | a systemd unit failed, the system's or the user's (`ListUnitsFiltered(["failed"])`) | `unit:<system or user>:<unit>` |
 | Battery | a battery holds less than 70 % of its design capacity (`energy_full` or `charge_full` of `/sys/class/power_supply`) | `battery:<name>` |
+| Security updates | APT's simulation of an upgrade takes packages from a security repository (`Debian-Security:`, `…-security`), asked every six hours as the user (`Apt::security_updates`) | `updates:security` |
 
 Each alert is a notification of « Sherlock » with one action, « Sherlock peut s'en occuper »
 (texts in `sherlock_ui::texts::alerts`). That action, and no other, sends `ask <request>` to the
@@ -763,9 +764,11 @@ leave it waiting; a bubble closed without its action forgets its request.
 
 Anti-repetition: `$XDG_STATE_HOME/sherlock/alerts.json` (mode 0600) keeps when each alert was
 last shown. An alert whose cause lasts is shown again after a day; once its cause is gone it is
-forgotten, so that it alerts at once when it comes back. The thresholds are constants for now
-(`Settings::default`); Control Room's settings and the watcher of security updates come with
-part 3.
+forgotten, so that it alerts at once when it comes back.
+
+Settings: `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`desktop_config::alerts`), read again at
+each round: each watcher on or off, the thresholds of the disk (10 % by default) and of the
+battery (70 %). Control Room's « Sherlock » page writes it.
 
 Tests: `watch::tests` (a disk under its share, a worn battery from its energy or its charge, the
 anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake notification
