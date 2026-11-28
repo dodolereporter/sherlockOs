@@ -2467,6 +2467,24 @@ behaviour before this lot without reinstalling anything: `touch
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
 
+### Light mode (lot D-26q)
+
+Old machines are judged once, on the first 60 frames of the real session (`src/light.rs`,
+thresholds in `sherlock_ui::light`). The machine is slow when its renderer is the processor's
+(`llvmpipe`, `softpipe`, `swrast`, `lavapipe`, as GL names it), it has less than 4 GB
+(`MemTotal` under 4 GiB), fewer than four threads, or the median time to draw those frames is
+over 12 ms. Then « Effets visuels » becomes « Réduits » in `appearance.conf` (`Effects=reduced`,
+written with `mime_apps::write_atomically`), which every program follows live: a fade instead
+of the genie, Sherlock still, Mission Control without live thumbnails. **A choice is never
+changed**: a file that already says `Effects` is left alone, and the key written here counts as
+a choice at the next session, so the user who puts « Complets » back keeps it. A notification
+says why, and its click opens Control Room on its Accessibility page (`control-room --page
+accessibility`). Not on the login screen.
+
+Tests: `light::tests` (each reason, the meminfo line, a choice kept, a comment not a choice) and
+`tests/light.rs` (the processor's renderer reduces once and never over a choice; 20 ms frames
+reduce, fast ones keep, on a machine with enough memory and threads).
+
 ### When something goes wrong
 
 - **Nothing answers.** Ctrl + Alt + Backspace stops the compositor, and the session with it: SDDM

@@ -255,7 +255,9 @@ configuration:
 **Accessibility (lot D-26p).** « Réduire les animations », « Réduire la transparence » and
 « Augmenter le contraste » (switches), and « Effets visuels » (« Complets », « Réduits », « Aucun »), in the
 appearance file (`ReduceMotion`, `ReduceTransparency`, `IncreaseContrast`, `Effects`: see
-`docs/appearance.md`). Every program that follows that file applies them to itself, live:
+`docs/appearance.md`). Every program that follows that file applies them to itself, live (on
+a slow machine, the compositor sets « Réduits » by itself at the first session, unless one was
+chosen: lot D-26q, "Light mode" in `docs/compositor.md`):
 
 - reduce motion: `sherlock_ui::motion::set_reduced` (what only decorates jumps to its end), and
   in the compositor no opening or closing animation and no minimize effect;
