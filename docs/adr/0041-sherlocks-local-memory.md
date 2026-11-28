@@ -1,6 +1,6 @@
 # ADR 0041: Sherlock's local memory, a file the user owns, kept with a consent, read as data
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: A-23
 

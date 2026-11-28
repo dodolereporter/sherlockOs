@@ -779,7 +779,7 @@ setting Control Room shows, by the same functions.
 **Sherlock launches a game and reads its Proton logs** (`tests/games_server.rs`, the A-18
 criterion).
 
-## The local memory (lot A-23, ADR 0041, proposed)
+## The local memory (lot A-23, ADR 0041, accepted)
 
 `sherlockd --memory-server` is one of Sherlock's own servers, started by `servers()`, on the
 user's memory, `$XDG_STATE_HOME/sherlock/memoire.md` (decision 3 of J4), read and written by the
