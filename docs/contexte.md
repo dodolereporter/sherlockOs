@@ -57,7 +57,7 @@ Chaque brique a un dossier dans le dépôt et une ou plusieurs planches dans `do
 - Mesa pour AMD et Intel, pilote NVIDIA à modules noyau ouverts avec une version épinglée.
 - PipeWire pour le son, D-Bus, Docker Engine et Compose actifs dès le démarrage.
 - GRUB avec un thème maison, puis un écran de démarrage animé avec Sherlock.
-- Le service réseau n'est pas encore choisi. Il se décide par ADR au lot S-13.
+- Le réseau passe par NetworkManager (ADR 0043).
 
 ### Le compositeur, dans `desktop/compositor`
 

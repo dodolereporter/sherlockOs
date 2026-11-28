@@ -154,6 +154,7 @@ jobs:
           BOOT_TIMEOUT: "240"
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-sherlockos
+          BOOT_NETWORK: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
 
       - name: Upload the serial log and the screenshot
@@ -227,6 +228,7 @@ jobs:
       - name: just test-boot the disk, through GRUB
         env:
           BOOT_OUTPUT: distro/tests/output/boot-disk
+          BOOT_NETWORK: "1"
         run: just test-boot distro/output/disk/sherlockos.img
 
       # The fallback kernel, linux-lts, started by QEMU with the command line of its GRUB entry.

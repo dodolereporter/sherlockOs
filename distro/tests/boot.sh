@@ -15,6 +15,8 @@
 #   BOOT_MEMORY    memory of the virtual machine in MiB, 1024 by default
 #   BOOT_KERNEL    a kernel that QEMU starts itself, instead of the boot loader of the image,
 #                  with BOOT_INITRD (its initramfs) and BOOT_APPEND (its command line)
+#   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
+#                  access through the host); none by default
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 set -euo pipefail
@@ -58,6 +60,11 @@ if [[ -n "${BOOT_KERNEL:-}" ]]; then
     printf 'boot: kernel %s started by QEMU\n' "$BOOT_KERNEL"
 fi
 
+network=()
+if [[ "${BOOT_NETWORK:-0}" == 1 ]]; then
+    network=(-nic "user,model=virtio-net-pci")
+fi
+
 # The format is read rather than guessed by QEMU, which refuses to write to a guessed raw image.
 format="$(qemu-img info --output=json "$image" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
 
@@ -93,7 +100,7 @@ qemu-system-x86_64 \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
-    "${direct[@]}" \
+    "${direct[@]}" "${network[@]}" \
     -no-reboot &
 qemu_pid=$!
 printf 'boot: %s starts, %s s given for the %s line\n' "$name" "$timeout" "$marker"
