@@ -374,6 +374,10 @@ them (`sherlockos-session`). The service:
   on a thread of the pool (the first opening uses those read at start);
 - asks the applications view's service to hide as it opens (`hide`), and the view does the same:
   two overlays never fight for the keyboard.
+- on `ask <request>` (lot A-22), opens Sherlock's panel, shown first if it was hidden, with
+  `<request>` written in its field and not sent: the action « Sherlock peut s'en occuper » of
+  an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
+  control characters; anything else is refused (`unknown`).
 
 The compositor's shortcut, **Super + Space** (Alt + Space in nested mode, where the host keeps
 Super), still starts `launcher`. Right after choosing its renderer (ADR 0018: a few files of
