@@ -4,6 +4,7 @@ Lot D-42. Crate `desktop/clipboard-panel`, binary `sherlockos-clipboard`. What w
 Wayland and X11 applications, as the compositor keeps it (see "Clipboard history" in
 `docs/compositor.md`), in a glass panel in the middle of the screen, like Windows' Win + V and
 macOS's Maccy or Raycast.
+The panel asks the compositor for the blur behind its glass, as the launcher (lot UI-12).
 
 ## Opening and closing
 

@@ -557,6 +557,7 @@ version = "0.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "launcher",
  "shell-protocol",
  "sherlock-ui",
@@ -3067,6 +3068,7 @@ dependencies = [
  "blocking",
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "libloading",
  "memmap2",
  "rustix 1.1.6",
