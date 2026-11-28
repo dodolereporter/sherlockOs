@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{Layout, Plan};
+use crate::plan::{Layout, Plan, Shrink};
 
 /// Size of the EFI partition made when the disk is erased: GRUB, and room for the firmware
 /// updates of fwupd.
@@ -21,7 +21,10 @@ pub const FREE_MIB: u64 = 4096;
 pub enum Step {
     /// Reads the disk: large enough, nothing of it mounted.
     Check,
-    /// A new GPT partition table: EFI, then SherlockOS.
+    /// Windows' NTFS file system, then its partition, shrunk (`ntfsresize`, ADR 0049).
+    Shrink,
+    /// A new GPT partition table: EFI, then SherlockOS; or, beside another system, a partition
+    /// for SherlockOS in the disk's largest free space.
     Partition,
     /// FAT32 on the EFI partition.
     FormatEfi,
@@ -64,7 +67,8 @@ pub fn operations(plan: &Plan) -> Vec<Operation> {
         destructive,
         detail,
     };
-    match plan.target.layout {
+    match &plan.target.layout {
+        Layout::Beside { shrink } => beside(plan, shrink.as_ref()),
         Layout::Erase => vec![
             op(Step::Check, false, format!("read {device}")),
             op(
@@ -108,6 +112,257 @@ pub fn operations(plan: &Plan) -> Vec<Operation> {
             op(Step::Finish, false, "copy the journal, unmount".to_owned()),
         ],
     }
+}
+
+/// The steps beside another system: nothing erased, the EFI partition shared.
+fn beside(plan: &Plan, shrink: Option<&Shrink>) -> Vec<Operation> {
+    let device = plan.target.device.display().to_string();
+    let op = |step, destructive, detail: String| Operation {
+        step,
+        destructive,
+        detail,
+    };
+    let mut list = vec![op(
+        Step::Check,
+        false,
+        format!("read {device} and its EFI partition"),
+    )];
+    if let Some(shrink) = shrink {
+        let gib = shrink.bytes as f64 / f64::from(1 << 30);
+        list.push(op(
+            Step::Shrink,
+            true,
+            format!("shrink {} to {gib:.1} GiB", shrink.partition.display()),
+        ));
+    }
+    list.extend([
+        op(
+            Step::Partition,
+            false,
+            format!("add a partition for SherlockOS in the free space of {device}"),
+        ),
+        op(
+            Step::WriteSystem,
+            false,
+            "write the system on it".to_owned(),
+        ),
+        op(
+            Step::Identity,
+            false,
+            "give it its own UUID, grow it".to_owned(),
+        ),
+        op(
+            Step::Mount,
+            false,
+            "mount it and the EFI partition".to_owned(),
+        ),
+        op(
+            Step::Configure,
+            false,
+            "language, keyboard, time zone, host name".to_owned(),
+        ),
+        op(
+            Step::Account,
+            false,
+            format!("create the account {}", plan.account.user),
+        ),
+        op(Step::Keyring, false, "make pacman's keyring".to_owned()),
+        op(
+            Step::Initramfs,
+            false,
+            "build the initramfs of both kernels".to_owned(),
+        ),
+        op(
+            Step::Bootloader,
+            false,
+            "install GRUB beside Windows' boot manager, both in GRUB's menu".to_owned(),
+        ),
+        op(Step::Finish, false, "copy the journal, unmount".to_owned()),
+    ]);
+    list
+}
+
+/// A disk's partition table, as `sfdisk --json` gives it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Table {
+    pub sectorsize: u64,
+    pub firstlba: u64,
+    pub lastlba: u64,
+    #[serde(default)]
+    pub partitions: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Entry {
+    pub node: PathBuf,
+    pub start: u64,
+    pub size: u64,
+}
+
+#[derive(Deserialize)]
+struct Dump {
+    partitiontable: Table,
+}
+
+/// Reads the output of `sfdisk --json`.
+pub fn table(json: &str) -> Result<Table, serde_json::Error> {
+    serde_json::from_str::<Dump>(json).map(|dump| dump.partitiontable)
+}
+
+impl Table {
+    const ALIGN: u64 = 1024 * 1024;
+
+    /// The largest free space, aligned on 1 MiB: its first sector and its count of sectors.
+    pub fn largest_gap(&self) -> Option<(u64, u64)> {
+        let align = (Self::ALIGN / self.sectorsize.max(1)).max(1);
+        let mut used: Vec<(u64, u64)> = self.partitions.iter().map(|p| (p.start, p.size)).collect();
+        used.sort_unstable();
+        let mut cursor = self.firstlba;
+        let mut best: Option<(u64, u64)> = None;
+        let ends = used
+            .iter()
+            .map(|(start, size)| (*start, start + size))
+            .chain([(self.lastlba + 1, 0)]);
+        for (start, end) in ends {
+            let first = cursor.div_ceil(align) * align;
+            if start > first {
+                let count = (start - first) / align * align;
+                if count > 0 && best.is_none_or(|(_, b)| count > b) {
+                    best = Some((first, count));
+                }
+            }
+            cursor = cursor.max(end);
+        }
+        best
+    }
+
+    /// This table with one partition shrunk to `sectors`, as it will be once shrunk.
+    pub fn shrunk(&self, node: &Path, sectors: u64) -> Self {
+        let mut table = self.clone();
+        for entry in &mut table.partitions {
+            if entry.node == node {
+                entry.size = sectors;
+            }
+        }
+        table
+    }
+
+    /// Bytes of the largest free space.
+    pub fn largest_gap_bytes(&self) -> u64 {
+        self.largest_gap()
+            .map_or(0, |(_, count)| count * self.sectorsize)
+    }
+}
+
+/// The sectors a partition keeps around a file system of `bytes`: rounded up to 1 MiB.
+pub fn sectors_for(bytes: u64, sectorsize: u64) -> u64 {
+    bytes.div_ceil(Table::ALIGN) * Table::ALIGN / sectorsize.max(1)
+}
+
+/// The number of a partition from its node: 3 for `/dev/sda3` and `/dev/nvme0n1p3`.
+pub fn partition_number(node: &Path) -> Option<u32> {
+    let name = node.to_str()?;
+    let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    name[name.len() - digits..].parse().ok()
+}
+
+/// The smallest size `ntfsresize --info` allows: « You might resize at N bytes ».
+pub fn ntfs_minimum(info: &str) -> Option<u64> {
+    info.lines()
+        .find_map(|line| line.trim().strip_prefix("You might resize at "))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// What Windows' NTFS volume allows, as `ntfsfix --no-action` says it (ADR 0049).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowsState {
+    /// Shut down cleanly: it may be shrunk.
+    Ready,
+    /// Hibernated, or left by Windows' fast startup: its files may still change.
+    Hibernated,
+    /// Marked for a check by Windows (chkdsk).
+    Unclean,
+    /// Encrypted by BitLocker: unreadable from here.
+    BitLocker,
+}
+
+impl WindowsState {
+    /// The state from `ntfsfix --no-action`'s output and whether it succeeded.
+    pub fn from_ntfsfix(output: &str, succeeded: bool) -> Self {
+        let text = output.to_lowercase();
+        if text.contains("hibernat") || text.contains("fast restart") {
+            Self::Hibernated
+        } else if !succeeded
+            || text.contains("unclean")
+            || text.contains("inconsisten")
+            || text.contains("chkdsk")
+        {
+            Self::Unclean
+        } else {
+            Self::Ready
+        }
+    }
+
+    /// Why it cannot be shrunk, for the journal; the window has its own words.
+    pub fn refusal(self) -> Option<&'static str> {
+        match self {
+            Self::Ready => None,
+            Self::Hibernated => Some(
+                "Windows is hibernated or uses fast startup: start Windows, turn fast startup off, then shut it down fully",
+            ),
+            Self::Unclean => {
+                Some("Windows must check its disk first: run chkdsk in Windows, then shut it down")
+            }
+            Self::BitLocker => {
+                Some("the partition is encrypted by BitLocker: suspend BitLocker in Windows first")
+            }
+        }
+    }
+}
+
+/// The free room an EFI partition must have to be shared: GRUB and its modules.
+pub const EFI_FREE_MIN_MIB: u64 = 64;
+
+/// The systems `os-prober` found started from an EFI partition: the partition, the boot
+/// manager's path on it, and the system's long name (« Windows Boot Manager »).
+pub fn efi_systems(output: &str) -> Vec<(PathBuf, String, String)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.trim().split(':');
+            let location = fields.next()?;
+            let long = fields.next()?.to_owned();
+            let _short = fields.next()?;
+            (fields.next()? == "efi").then_some(())?;
+            let (partition, path) = location.split_once('@')?;
+            Some((PathBuf::from(partition), path.to_owned(), long))
+        })
+        .collect()
+}
+
+/// GRUB's entry that starts another system's boot manager from an EFI partition.
+pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
+    let id: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!(
+        "\n# {name}, found by os-prober when SherlockOS was installed (ADR 0049).\n\
+         menuentry \"{name}\" --id {id} {{\n    \
+         insmod part_gpt\n    insmod fat\n    insmod chain\n    \
+         search --no-floppy --fs-uuid --set=root {efi_uuid}\n    \
+         chainloader {path}\n}}\n"
+    )
 }
 
 /// The path of a disk's partition, as the kernel names it: `sda2`, but `nvme0n1p2`.
@@ -210,6 +465,97 @@ pub fn vconsole(current: &str, keymap: &str) -> String {
 mod tests {
     use super::*;
     use crate::plan::EXAMPLE;
+
+    const WINDOWS: &str = r#"{ "partitiontable": { "label": "gpt", "id": "X", "device": "/dev/vdb",
+        "unit": "sectors", "firstlba": 2048, "lastlba": 83886046, "sectorsize": 512,
+        "partitions": [
+            { "node": "/dev/vdb1", "start": 2048, "size": 204800, "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" },
+            { "node": "/dev/vdb2", "start": 206848, "size": 32768, "type": "E3C9E316-0B5C-4DB8-817D-F92DF00215AE" },
+            { "node": "/dev/vdb3", "start": 239616, "size": 82319360, "type": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" },
+            { "node": "/dev/vdb4", "start": 82558976, "size": 1228800, "type": "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC" }
+        ] } }"#;
+
+    #[test]
+    fn the_free_space_appears_once_windows_is_shrunk() {
+        let table = table(WINDOWS).unwrap();
+        assert!(table.largest_gap_bytes() < 100 << 20);
+        let sectors = sectors_for(16 << 30, 512);
+        let shrunk = table.shrunk(Path::new("/dev/vdb3"), sectors);
+        let (start, count) = shrunk.largest_gap().unwrap();
+        assert_eq!(start, 239616 + sectors);
+        assert_eq!(start % 2048, 0);
+        assert_eq!(start + count, 82558976);
+        assert!(shrunk.largest_gap_bytes() > 20 << 30);
+    }
+
+    #[test]
+    fn a_blank_table_is_one_gap() {
+        let json = r#"{ "partitiontable": { "label": "gpt", "firstlba": 34, "lastlba": 1000000,
+            "sectorsize": 512 } }"#;
+        let (start, count) = table(json).unwrap().largest_gap().unwrap();
+        assert_eq!(start, 2048);
+        assert_eq!((start + count) % 2048, 0);
+        assert!(start + count <= 1000001);
+    }
+
+    #[test]
+    fn numbers_minimum_and_windows_entry() {
+        assert_eq!(partition_number(Path::new("/dev/nvme0n1p3")), Some(3));
+        assert_eq!(partition_number(Path::new("/dev/sda12")), Some(12));
+        let info = "ntfsresize v2022.10.3\nYou might resize at 5368709120 bytes or 5369 MB (freeing 3000 MB).\n";
+        assert_eq!(ntfs_minimum(info), Some(5368709120));
+        assert_eq!(ntfs_minimum("nothing"), None);
+        let found = efi_systems(
+            "/dev/vdb1@/EFI/Microsoft/Boot/bootmgfw.efi:Windows Boot Manager:Windows:efi\n\
+             /dev/sda2:Debian GNU/Linux 12:Debian:linux\n",
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, Path::new("/dev/vdb1"));
+        let entry = efi_entry(&found[0].2, "ABCD-1234", &found[0].1);
+        assert!(entry.contains("menuentry \"Windows Boot Manager\" --id windows-boot-manager"));
+        assert!(entry.contains("--fs-uuid --set=root ABCD-1234"));
+        assert!(entry.contains("chainloader /EFI/Microsoft/Boot/bootmgfw.efi"));
+    }
+
+    #[test]
+    fn windows_states_are_read() {
+        let ok = "Mounting volume... OK\nProcessing of $MFT and $MFTMirr completed successfully.\n";
+        assert_eq!(WindowsState::from_ntfsfix(ok, true), WindowsState::Ready);
+        let hibernated =
+            "Windows is hibernated, refused to mount.\nThe disk contains an unclean file system";
+        assert_eq!(
+            WindowsState::from_ntfsfix(hibernated, false),
+            WindowsState::Hibernated
+        );
+        assert_eq!(
+            WindowsState::from_ntfsfix("Volume is unclean", true),
+            WindowsState::Unclean
+        );
+        assert_eq!(WindowsState::from_ntfsfix("", false), WindowsState::Unclean);
+        assert!(WindowsState::Ready.refusal().is_none());
+        assert!(WindowsState::BitLocker.refusal().is_some());
+    }
+
+    #[test]
+    fn beside_lists_the_shrink_as_destructive() {
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.target.layout = Layout::Beside {
+            shrink: Some(Shrink {
+                partition: PathBuf::from("/dev/vdb3"),
+                bytes: 20 << 30,
+            }),
+        };
+        let ops = operations(&plan);
+        let destructive: Vec<_> = ops
+            .iter()
+            .filter(|op| op.destructive)
+            .map(|op| op.step)
+            .collect();
+        assert_eq!(destructive, [Step::Shrink]);
+        assert!(!ops.iter().any(|op| op.step == Step::FormatEfi));
+        plan.target.layout = Layout::Beside { shrink: None };
+        assert!(operations(&plan).iter().all(|op| !op.destructive));
+    }
 
     #[test]
     fn partitions_are_named_as_the_kernel_does() {

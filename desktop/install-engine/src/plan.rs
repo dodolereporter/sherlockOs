@@ -28,12 +28,26 @@ pub struct Target {
 }
 
 /// What happens to the disk's content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Layout {
     /// Everything on the disk is erased: a new partition table, SherlockOS alone.
     Erase,
+    /// Beside the systems already on the disk (ADR 0049): SherlockOS in the largest free space,
+    /// once Windows' partition is shrunk if `shrink` says so; the disk's EFI partition shared.
+    Beside { shrink: Option<Shrink> },
 }
+
+/// Windows' NTFS partition, shrunk to `bytes` to make room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shrink {
+    pub partition: PathBuf,
+    pub bytes: u64,
+}
+
+/// The smallest size Windows' partition may be shrunk to.
+pub const SHRINK_MIN_BYTES: u64 = 16 << 30;
 
 /// The settings of the installed system.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +148,10 @@ pub enum PlanError {
     Version(u32),
     #[error("the target must be a whole disk under /dev: {0}")]
     Device(String),
+    #[error(
+        "the partition to shrink must be one of the target disk's, of {SHRINK_MIN_BYTES} bytes at least: {0}"
+    )]
+    Shrink(String),
     #[error("unknown keyboard layout: {0}")]
     Keyboard(String),
     #[error("not a time zone name: {0}")]
@@ -161,6 +179,20 @@ impl Plan {
             return Err(PlanError::Version(self.version));
         }
         check_device(&self.target.device)?;
+        if let Layout::Beside {
+            shrink: Some(shrink),
+        } = &self.target.layout
+        {
+            let shown = shrink.partition.display().to_string();
+            let disk = self.target.device.display().to_string();
+            let own = shown.strip_prefix(&disk).is_some_and(|rest| {
+                let number = rest.strip_prefix('p').unwrap_or(rest);
+                !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+            });
+            if !own || shrink.bytes < SHRINK_MIN_BYTES {
+                return Err(PlanError::Shrink(shown));
+            }
+        }
         if self.keyboard().is_none() {
             return Err(PlanError::Keyboard(self.system.keyboard.clone()));
         }
@@ -298,6 +330,26 @@ mod tests {
             with(|v| v["target"]["layout"] = layout),
             Err(PlanError::Json(_))
         ));
+    }
+
+    #[test]
+    fn beside_shrinks_a_partition_of_the_disk_only() {
+        let beside = |partition: &str, bytes: u64| serde_json::json!({ "kind": "beside", "shrink": { "partition": partition, "bytes": bytes } });
+        let ok = with(|v| v["target"]["layout"] = beside("/dev/vdb3", 20 << 30)).unwrap();
+        assert!(matches!(
+            ok.target.layout,
+            Layout::Beside { shrink: Some(_) }
+        ));
+        for (partition, bytes) in [
+            ("/dev/vda3", 20 << 30),
+            ("/dev/vdb", 20 << 30),
+            ("/dev/vdb3", 1 << 30),
+        ] {
+            let result = with(|v| v["target"]["layout"] = beside(partition, bytes));
+            assert!(matches!(result, Err(PlanError::Shrink(_))), "{partition}");
+        }
+        let free = serde_json::json!({ "kind": "beside", "shrink": null });
+        assert!(with(|v| v["target"]["layout"] = free).is_ok());
     }
 
     #[test]
