@@ -989,6 +989,127 @@ mod tests {
         h
     }
 
+    /// The id of the surface that has the keyboard, as its client knows it.
+    fn keyboard_on(h: &Harness) -> Option<u32> {
+        h.state.keyboard_focus().map(|s| s.id().protocol_id())
+    }
+
+    /// Lot Q-61: the lock shows its form on the screen of the pointer; the keys go to that
+    /// screen's lock surface, from the moment the pointer gets there.
+    #[test]
+    fn locked_on_two_screens_the_keyboard_follows_the_pointer() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let locker = h.connect_program();
+        let peer = &h.peers[locker];
+        let qh = peer.qh();
+        let seat: WlSeat = peer.bind();
+        let _keyboard = seat.get_keyboard(&qh, ());
+        let _pointer = seat.get_pointer(&qh, ());
+        let _wm_base: XdgWmBase = peer.bind();
+        let manager: ExtSessionLockManagerV1 = peer.bind();
+        let lock = manager.lock(&qh, ());
+        let outputs: Vec<(u32, u32)> = peer
+            .seen
+            .globals
+            .iter()
+            .filter(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .collect();
+        let mut surfaces = Vec::new();
+        for (name, version) in outputs {
+            let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+            let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+            let _lock_surface = lock.get_lock_surface(&surface, &output, &qh, ());
+            surfaces.push(surface);
+        }
+        h.run_until("a configure per screen", |h| {
+            h.peers[locker].seen.lock_sizes.len() == 2
+        });
+        for (surface, (w, h_)) in surfaces.iter().zip(h.peers[locker].seen.lock_sizes.clone()) {
+            h.peers[locker].show(surface, w as i32, h_ as i32);
+        }
+        h.show_locked_frame();
+        h.settle();
+        let ids: Vec<u32> = surfaces.iter().map(|s| s.id().protocol_id()).collect();
+        h.state.pointer_motion((400.0, 300.0).into(), 1);
+        h.key(KEY_A);
+        h.settle();
+        assert_eq!(keyboard_on(&h), Some(ids[0]), "the first screen's");
+        // The pointer on the second screen: the keyboard goes there at once.
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 2);
+        assert_eq!(keyboard_on(&h), Some(ids[1]), "the second screen's");
+        h.peers[locker].seen.keys.clear();
+        h.key(KEY_A);
+        h.settle();
+        assert!(h.peers[locker].seen.keys.contains(&evdev(KEY_A)));
+        assert_eq!(keyboard_on(&h), Some(ids[1]));
+        // And back.
+        h.state.pointer_motion((10.0, 10.0).into(), 3);
+        assert_eq!(keyboard_on(&h), Some(ids[0]));
+    }
+
+    /// Lot Q-61: the login screen covers every screen with an overlay that takes the keyboard,
+    /// and shows its form on the pointer's; the keys go to the surface of that screen.
+    #[test]
+    fn the_exclusive_overlay_of_the_pointers_screen_has_the_keyboard() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let greeter = h.connect_shell();
+        let peer = &h.peers[greeter];
+        let qh = peer.qh();
+        let seat: WlSeat = peer.bind();
+        let _keyboard = seat.get_keyboard(&qh, ());
+        let _pointer = seat.get_pointer(&qh, ());
+        let shell: ZwlrLayerShellV1 = peer.bind();
+        let outputs: Vec<(u32, u32)> = peer
+            .seen
+            .globals
+            .iter()
+            .filter(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .collect();
+        let mut surfaces = Vec::new();
+        let mut layers = Vec::new();
+        for (name, version) in outputs {
+            let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+            let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+            let layer = shell.get_layer_surface(
+                &surface,
+                Some(&output),
+                Layer::Overlay,
+                "greeter".into(),
+                &qh,
+                (),
+            );
+            layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+            layer.set_keyboard_interactivity(
+                zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
+            );
+            surface.commit();
+            surfaces.push(surface);
+            layers.push(layer);
+        }
+        h.run_until("the overlays configured", |h| {
+            h.peers[greeter].seen.layer_configured
+        });
+        h.settle();
+        h.peers[greeter].show(&surfaces[0], 800, 600);
+        h.peers[greeter].show(&surfaces[1], 1920, 1080);
+        h.settle();
+        let ids: Vec<u32> = surfaces.iter().map(|s| s.id().protocol_id()).collect();
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 1);
+        h.state.pointer_motion((400.0, 300.0).into(), 1);
+        assert_eq!(keyboard_on(&h), Some(ids[0]));
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 2);
+        assert_eq!(keyboard_on(&h), Some(ids[1]), "the form's screen");
+        h.peers[greeter].seen.keys.clear();
+        h.key(KEY_A);
+        h.settle();
+        assert!(h.peers[greeter].seen.keys.contains(&evdev(KEY_A)));
+        assert_eq!(keyboard_on(&h), Some(ids[1]));
+    }
+
     #[test]
     fn every_screen_gets_a_lock_surface_of_its_own_size() {
         let mut h = start_on_every_screen(&["sleep", "5"], &["false"]);
@@ -1530,15 +1651,20 @@ mod tests {
         });
     }
 
+    /// Lot D-25o: the inactivity's lock warns first. Over the warning, the veil rises to
+    /// `LOCK_DIM` with a countdown in front of everything; an input lifts it gently and the
+    /// lock waits again; without one, the session locks at the end and the veil fades out
+    /// under the curtain.
     #[test]
-    fn a_veil_darkens_the_screens_before_the_idle_lock_and_any_input_lifts_it() {
+    fn the_screens_darken_with_a_countdown_before_the_idle_lock_and_any_input_lifts_it() {
+        use sherlock_ui::screen_off::LOCK_DIM;
         let mut h = Harness::start(&["sleep", "5"], &["false"]);
         let app = h.connect();
         h.show_window(app);
         let handle = h.event_loop.handle();
         h.state.watch_idle(&handle, None).unwrap();
-        // The lock comes in 5.5 s: the veil, `DIM_LEAD` (5 s) before, shows at the next check.
-        h.state.set_idle_lock(Some(Duration::from_millis(5500)));
+        h.state.set_idle_lock(Some(Duration::from_millis(3500)));
+        h.state.set_lock_warning(Duration::from_secs(3));
         let veil = |h: &Harness| {
             h.items().iter().find_map(|i| match i {
                 Item::Shape { key, alpha, .. } if *key == Key::of(None, Part::IdleVeil) => {
@@ -1550,22 +1676,60 @@ mod tests {
         assert_eq!(veil(&h), None);
         h.run_until("the veil", |h| h.state.dim().0 > 0.0);
         assert!(!h.state.is_locked(), "the veil comes before the lock");
-        // It darkens gently, on top of everything, up to `DIM`.
+        let left = h.state.locking_in().expect("a countdown");
+        assert!((1..=3).contains(&left), "{left} s left");
+        // The countdown in front, then the veil, over everything.
         let first = h.items();
         assert!(
-            matches!(&first[0], Item::Shape { key, .. } if *key == Key::of(None, Part::IdleVeil)),
-            "the veil is over everything"
+            matches!(&first[0], Item::Label { key, .. } if *key == Key::of(None, Part::IdleWarning))
         );
-        h.run_until("the veil darker", |h| {
-            h.state.dim().0 >= sherlock_ui::screen_off::DIM - 0.001
-        });
-        assert!((veil(&h).unwrap() - sherlock_ui::screen_off::DIM).abs() < 0.001);
+        assert!(
+            matches!(&first[1], Item::Shape { key, .. } if *key == Key::of(None, Part::IdleVeil))
+        );
+        // It darkens slowly, past the old veil, towards `LOCK_DIM`.
+        h.run_until("the veil darker", |h| h.state.dim().0 >= 0.4);
+        assert!(!h.state.is_locked() && h.state.dim().0 <= LOCK_DIM);
 
-        // The slightest input lifts it at once, and the lock waits again.
+        // An input: the countdown goes, the veil lifts gently, the lock waits again.
         h.key(KEY_A);
-        assert_eq!(h.state.dim().0, 0.0);
-        assert_eq!(veil(&h), None);
+        assert_eq!(h.state.locking_in(), None);
+        let lifting = h.state.dim();
+        assert!(
+            lifting.0 > 0.0 && lifting.1,
+            "lifting gently, not at once: {lifting:?}"
+        );
+        h.run_until("lighter", |h| h.state.dim().0 < lifting.0);
+        h.run_until("the veil lifted", |h| h.state.dim().0 == 0.0);
         assert!(!h.state.is_locked());
+        assert_eq!(veil(&h), None);
+
+        // No input again: the warning, then the lock at its end.
+        h.run_until("the warning again", |h| h.state.locking_in().is_some());
+        let warned = std::time::Instant::now();
+        h.run_until("the lock", |h| h.state.is_locked());
+        assert!(
+            warned.elapsed() >= Duration::from_secs(2),
+            "{:?}",
+            warned.elapsed()
+        );
+        h.run_until("no veil over the lock", |h| h.state.dim().0 == 0.0);
+        assert_eq!(h.state.locking_in(), None);
+    }
+
+    /// Lot D-25o: without a warning (`warn-seconds = 0`), the inactivity locks at once.
+    #[test]
+    fn without_a_warning_the_idle_lock_comes_without_a_veil() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        let app = h.connect();
+        h.show_window(app);
+        let handle = h.event_loop.handle();
+        h.state.watch_idle(&handle, None).unwrap();
+        h.state.set_idle_lock(Some(Duration::from_millis(1500)));
+        h.state.set_lock_warning(Duration::ZERO);
+        h.run_until("the lock", |h| {
+            assert_eq!(h.state.dim().0, 0.0, "no veil");
+            h.state.is_locked()
+        });
     }
 
     /// Runs the loop for `duration`.

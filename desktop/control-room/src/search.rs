@@ -153,6 +153,7 @@ pub enum Setting {
     InputDevice,
     InputVolume,
     LockAfter,
+    LockWarning,
     Bluetooth,
     ClipboardHistory,
     ClipboardKeep,
@@ -164,7 +165,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 54] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -203,6 +204,7 @@ impl Setting {
         Self::InputDevice,
         Self::InputVolume,
         Self::LockAfter,
+        Self::LockWarning,
         Self::Bluetooth,
         Self::ClipboardHistory,
         Self::ClipboardKeep,
@@ -262,6 +264,7 @@ impl Setting {
             Self::InputDevice => (Sound, t::INPUT_DEVICE, t::MICROPHONE_WORDS),
             Self::InputVolume => (Sound, t::INPUT_VOLUME, t::MICROPHONE_WORDS),
             Self::LockAfter => (Lock, t::LOCK_AFTER, t::LOCK_WORDS),
+            Self::LockWarning => (Lock, t::LOCK_WARNING, t::LOCK_WORDS),
             Self::Bluetooth => (Bluetooth, t::BLUETOOTH_SWITCH, t::BLUETOOTH_WORDS),
             Self::ClipboardHistory => (Clipboard, t::CLIPBOARD_HISTORY, t::CLIPBOARD_WORDS),
             Self::ClipboardKeep => (Clipboard, t::CLIPBOARD_KEEP, t::CLIPBOARD_WORDS),
