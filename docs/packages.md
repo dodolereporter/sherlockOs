@@ -90,7 +90,8 @@ With the key, on `main`, the CI signs every package (`<package>.sig`) and the da
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
 
-No key exists yet. What the author does, once, on a machine of his own:
+The key was created on 2026-11-28 (its fingerprints and expiry: `docs/publishing.md`). What the
+author did, once, on a machine of his own:
 
 1. A primary key that only certifies, kept offline, and a signing subkey for the CI. The name
    carries no address, since the public key will be in the repository:

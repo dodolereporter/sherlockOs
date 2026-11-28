@@ -35,7 +35,8 @@ arch_setup gnupg
 rm -rf "$work"
 install -d -o builder -g builder "$work"
 install -m 644 -o builder -g builder \
-    "$recipe/PKGBUILD" "$recipe/sherlockos-keyring.install" "$recipe/sherlockos.key" "$work/"
+    "$recipe/PKGBUILD" "$recipe/sherlockos-keyring.install" "$recipe/sherlockos.key" \
+    "$recipe/sherlockos-trusted" "$recipe/sherlockos-revoked" "$work/"
 (cd "$work" && runuser -u builder -- makepkg --force --noconfirm --nodeps)
 
 cp "$work"/sherlockos-keyring-*.pkg.tar.zst "$output/"
