@@ -1272,6 +1272,11 @@ mod tests {
         assert_eq!(listed_one(&mut h, &mut stream, "Front")["workspace"], 2);
         assert_eq!(h.state.workspaces().active(), "1");
 
+        // An activation token for a program Sherlock starts (lot A-18).
+        let token = request(&mut h, &mut stream, r#"{"id":3,"op":"token"}"#).unwrap();
+        assert_eq!(token["ok"], true, "{token}");
+        assert_eq!(token["token"].as_str().unwrap().len(), 32);
+
         let closes = h.client.closes;
         assert_eq!(act(&mut h, &mut stream, "close", "Back", "")["ok"], true);
         assert_eq!(

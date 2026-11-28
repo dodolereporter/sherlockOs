@@ -13,6 +13,9 @@
 //! - `{"id": 5, "op": "snap", "window": 7, "side": "left" | "right"}`;
 //! - `{"id": 6, "op": "arrange"}`: the windows shown on each screen side by side, then in the
 //!   quarters, four at most per screen;
+//! - `{"id": 7, "op": "token"}` → `{"id": 7, "ok": true, "token": "…"}`: an activation token
+//!   for a program Sherlock starts after the user's consent (a game, lot A-18), so that its
+//!   window comes forward as after a click;
 //! - a failure: `{"id", "ok": false, "error": "…"}`, in French: the model reads it.
 //!
 //! A malformed line, or one past 4 KiB, closes the connection. Nothing acts while the session
@@ -201,6 +204,17 @@ impl State {
         }
         let asked: Asked = serde_json::from_slice(line).ok()?;
         let id = asked.id;
+        if asked.op == "token" {
+            if self.is_locked() {
+                return Some(
+                    json!({ "id": id, "ok": false, "error": "la session est verrouillée" }),
+                );
+            }
+            tracing::info!("activation token for a program Sherlock starts");
+            return Some(
+                json!({ "id": id, "ok": true, "token": self.sherlock_activation_token() }),
+            );
+        }
         let answer = match self.sherlock_do(&asked) {
             Ok(Some(windows)) => json!({ "id": id, "ok": true, "windows": windows }),
             Ok(None) => json!({ "id": id, "ok": true }),
