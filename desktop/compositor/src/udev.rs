@@ -33,8 +33,8 @@ use smithay::{
             gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
         },
         drm::{
-            DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent,
-            compositor::{DrmCompositor, FrameFlags},
+            DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, DrmNode,
+            compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement},
             exporter::gbm::GbmFramebufferExporter,
         },
         egl::{EGLContext, EGLDisplay},
@@ -74,8 +74,10 @@ use crate::{
     pacing::{Pacing, Phase},
     perf,
     render::{Scene, SceneElement},
+    scanout::{self, Scanout, Why},
     wallpaper::{Textures, Wallpaper},
 };
+use smithay::wayland::drm_syncobj::supports_syncobj_eventfd;
 
 /// Time between two vertical blanks of `mode`.
 fn period(mode: control::Mode) -> Duration {
@@ -88,6 +90,10 @@ fn period(mode: control::Mode) -> Duration {
 /// Only the cursor may leave the composition, for the cursor plane: a client buffer on a plane
 /// of its own would lose its rounded clip.
 const FRAME_FLAGS: FrameFlags = FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT;
+/// With a fullscreen window alone in front, its buffer may also go to the primary plane
+/// (lot D-15, `scanout.rs`).
+const DIRECT_FLAGS: FrameFlags =
+    FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
 
 /// Frame period of a screen whose mode gives no refresh rate.
 const DEFAULT_PERIOD: Duration = Duration::from_micros(16_667);
@@ -171,6 +177,8 @@ struct Head {
     /// the card is given up, so that it does not stay awake for a black screen (lot D-16).
     misses: u32,
     shown: bool,
+    /// What its frames were last, for the log (lot D-15).
+    scanout: Scanout,
 }
 
 /// The name of the renderer's chip, as GL says it: `llvmpipe` for the processor.
@@ -224,6 +232,11 @@ struct Backend {
     refused: HashSet<Dev>,
     /// Other cards may be opened (`card::secondary_allowed`).
     secondary: bool,
+    /// The render node whose clients' buffers may go straight to a screen (lot D-15): the one
+    /// linux-dmabuf announces. `None`: always composed.
+    scanout_node: Option<DrmNode>,
+    /// Direct scan-out may be offered: not with `SHERLOCKOS_DIRECT_SCANOUT=0`, the way back.
+    direct: bool,
     preview: PreviewMotion,
     options: Options,
     /// Frames that failed in a row: only some of them are logged.
@@ -375,6 +388,8 @@ pub fn init(
         known,
         refused: HashSet::new(),
         secondary: card::secondary_allowed(var),
+        scanout_node: None,
+        direct: var("SHERLOCKOS_DIRECT_SCANOUT").is_none_or(|v| v != "0"),
         preview: PreviewMotion::default(),
         options: options.clone(),
         failures: 0,
@@ -383,6 +398,7 @@ pub fn init(
     }));
     backend.borrow_mut().me = Rc::downgrade(&backend);
     enable_dmabuf(state, &backend);
+    enable_explicit_sync(state, &backend, var);
     // The last image of a window that closes (lot D-34): drawn while the clients are read,
     // never during a frame, since the loop runs one source at a time.
     let weak = Rc::downgrade(&backend);
@@ -500,6 +516,51 @@ pub fn init(
     })
 }
 
+/// Says in the log when a screen's frames change between composed and direct scan-out (lot
+/// D-15), not at every frame.
+fn note_scanout(output: &Output, last: &mut Scanout, now: Scanout) {
+    if *last == now {
+        return;
+    }
+    let screen = output.name();
+    match now {
+        Scanout::Direct => {
+            tracing::info!(
+                screen,
+                "direct scan-out: the fullscreen window goes to the screen"
+            )
+        }
+        Scanout::Refused => tracing::info!(
+            screen,
+            "direct scan-out offered, the window is composed: its buffer cannot be shown as is"
+        ),
+        Scanout::Composed(why) if *last == Scanout::Direct || *last == Scanout::Refused => {
+            tracing::info!(screen, why = why.as_str(), "direct scan-out stops")
+        }
+        Scanout::Composed(_) => {}
+    }
+    *last = now;
+}
+
+/// Offers explicit synchronization (lot D-15) on the card that renders, when its driver waits
+/// on a timeline with an eventfd, unless `SHERLOCKOS_EXPLICIT_SYNC=0` (the way back).
+fn enable_explicit_sync(
+    state: &mut State,
+    backend: &Rc<RefCell<Backend>>,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) {
+    if var("SHERLOCKOS_EXPLICIT_SYNC").is_some_and(|v| v == "0") {
+        tracing::info!("explicit synchronization turned off (SHERLOCKOS_EXPLICIT_SYNC=0)");
+        return;
+    }
+    let fd = backend.borrow().device.device_fd().clone();
+    if supports_syncobj_eventfd(&fd) {
+        state.enable_syncobj(fd);
+    } else {
+        tracing::info!("no explicit synchronization: the card's driver cannot wait on a timeline");
+    }
+}
+
 /// Offers linux-dmabuf (lot D-06) on the render node of the card the session drives, with the
 /// formats its renderer imports. Without it, clients keep `wl_shm`.
 fn enable_dmabuf(state: &mut State, backend: &Rc<RefCell<Backend>>) {
@@ -514,6 +575,8 @@ fn enable_dmabuf(state: &mut State, backend: &Rc<RefCell<Backend>>) {
         }
     };
     tracing::info!(node = %node.path.display(), "linux-dmabuf offered");
+    // Its buffers may go straight to a screen (lot D-15).
+    backend.borrow_mut().scanout_node = DrmNode::from_dev_id(node.dev).ok();
     let backend = Rc::clone(backend);
     let import: dmabuf::Importer = Box::new(move |buffer| {
         // Called while the clients are read, never during a frame: the loop runs one source
@@ -993,6 +1056,10 @@ impl Backend {
                 Some(self.gbm.clone()),
             ),
         };
+        // The clients' buffers of the card that renders may be shown as they are (lot D-15).
+        let import = self
+            .scanout_node
+            .filter(|_| !self.others.contains_key(&card));
         let device = self.device_mut(card).ok_or("the card is closed")?;
         let surface = device.create_surface(crtc, mode, &[info.handle()])?;
         let cursor_size = device.cursor_size();
@@ -1007,7 +1074,7 @@ impl Backend {
             surface,
             None,
             GbmAllocator::new(self.gbm.clone(), flags),
-            GbmFramebufferExporter::new(exporter, None),
+            GbmFramebufferExporter::new(exporter, import),
             [Fourcc::Xrgb8888, Fourcc::Argb8888],
             formats,
             cursor_size,
@@ -1037,6 +1104,7 @@ impl Backend {
             dark: false,
             misses: 0,
             shown: false,
+            scanout: Scanout::Composed(Why::NoFullscreen),
         };
         self.heads.insert((card, crtc), head);
         Ok(())
@@ -1294,9 +1362,32 @@ impl Backend {
         state.perf.stop(perf::Phase::Scene, since);
         let since = state.perf.start();
         let clear = color::palette().desktop.premultiplied();
+        let blocked = match head.card == self.device_id {
+            _ if !self.direct => Some(Why::TurnedOff),
+            false => Some(Why::OtherCard),
+            true => state.scanout_blocked(&output, now).or_else(|| {
+                let scene: Vec<&SceneElement> = elements
+                    .iter()
+                    .filter_map(|e| match e {
+                        SessionElement::Scene(scene) => Some(scene),
+                        _ => None,
+                    })
+                    .collect();
+                (!scanout::front_covers(&scene, view.frame)).then_some(Why::InFront)
+            }),
+        };
+        let flags = blocked.map_or(DIRECT_FLAGS, |_| FRAME_FLAGS);
         let frame = head
             .compositor
-            .render_frame(&mut self.renderer, &elements, clear, FRAME_FLAGS);
+            .render_frame(&mut self.renderer, &elements, clear, flags);
+        if let Ok(frame) = &frame {
+            let scanout = match (blocked, &frame.primary_element) {
+                (Some(why), _) => Scanout::Composed(why),
+                (None, PrimaryPlaneElement::Element(_)) => Scanout::Direct,
+                (None, PrimaryPlaneElement::Swapchain(_)) => Scanout::Refused,
+            };
+            note_scanout(&head.output, &mut head.scanout, scanout);
+        }
         let failure = match frame {
             Ok(frame) if !frame.is_empty => match head.compositor.queue_frame(()) {
                 Ok(()) => {

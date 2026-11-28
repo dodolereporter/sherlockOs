@@ -2533,6 +2533,46 @@ theme. Each console switch logs `session paused` and `session active again`.
   D-28b), the portal backend not yet (lot D-28d, see "Screen capture").
 - `DmabufBlocker` in the real session (see "GPU buffers").
 
+### Explicit synchronization and direct scan-out (lot D-15)
+
+**Explicit synchronization (`linux-drm-syncobj-v1`, `syncobj.rs`).**
+
+- **When it is offered.** By the real session, on the card that renders, when its driver can wait
+  on a timeline with an eventfd (`supports_syncobj_eventfd`, as Mutter checks it). It is not
+  offered with `SHERLOCKOS_EXPLICIT_SYNC=0`.
+- **Acquire point.** A commit whose buffer carries one waits for it (a Smithay blocker): the
+  surface keeps its last state until the client's GPU is done, and the loop never stalls.
+- **Release point.** Signalled by Smithay once nothing holds the buffer any more.
+- **Bounds on a client.** Each point waited on holds an eventfd in the compositor:
+  - at most 64 per client (`MAX_WAITING`); beyond that, the client is disconnected with a
+    protocol error;
+  - the points of a client that left are removed at the next wait.
+
+**Direct scan-out of a fullscreen window (`scanout.rs`).**
+
+- **What is offered.** When a fullscreen window is alone in front of its screen, the frame is
+  offered for the primary plane (`ALLOW_PRIMARY_PLANE_SCANOUT_ANY`). The front element must be
+  the window, covering the screen, opaque, with no corner left to clip
+  (`RoundedSurface::clips_nothing`). The cursor is the exception: it keeps its own plane.
+- **When the buffer goes to the screen.** Smithay puts the client's buffer there only if the
+  card shows it as is: a dmabuf of the render node linux-dmabuf announces, a format and modifier
+  the plane takes, and an atomic test that passes. Otherwise the frame is composed as before.
+- **When it is never offered:**
+  - Mission Control is open;
+  - the veil before the inactivity is up, or the screens are going off;
+  - the session is locked, or the curtain is moving;
+  - a capture is in progress;
+  - anything is in front of the window: a menu, the overlay layer, the projection chooser…;
+  - the screen belongs to another card (lot D-16);
+  - `SHERLOCKOS_DIRECT_SCANOUT=0` is set.
+
+**In the log.** Once per change and per screen, not at every frame:
+
+- `explicit synchronization offered (linux-drm-syncobj-v1)`, or why not;
+- `direct scan-out: the fullscreen window goes to the screen`;
+- `direct scan-out offered, the window is composed: its buffer cannot be shown as is`;
+- `direct scan-out stops why=…`.
+
 ### Frames of the real session (lot P-01)
 
 Before this lot, each screen drew a frame at every vertical blank, and a frame that changed
