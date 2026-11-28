@@ -44,6 +44,16 @@ window paints its body, as Evidence's (lot Q-57). Under winit the dropdowns stay
 `pick_list`. Test: `a_dropdown_opens_its_list_in_a_popup` (the field pressed, the list opened,
 a choice, the compositor's dismissal; captures of the list at two widths).
 
+Glass blurred behind (lot CR-01c, as Evidence's in lot UI-12a): Control Room takes sherlock-ui's
+`layer-shell` feature, so that its lists' popups ask the compositor for the blur behind their menu
+(`ext_background_effect_v1`), and the wide window's sidebar is glass of the palette
+(`theme::sidebar_glass`) over the desktop blurred behind the window, as the Finder's: the window's
+body is painted beside it, not under it. Folded over the page in a narrow window, the sidebar
+stays opaque (the page is under it, not the desktop). Control Room has no sheet. With « Réduire la
+transparence », without alpha or on a chip too slow, the glass is opaque or veiled, as everywhere.
+Test: `the_sidebar_and_the_lists_ask_for_the_blur` (the regions declared, captures of the window
+wide and narrow).
+
 Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes
 back read by the compositor; another application's text comes into the field (Ctrl+V).
