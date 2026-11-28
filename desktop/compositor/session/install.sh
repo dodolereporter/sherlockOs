@@ -71,11 +71,15 @@ sudo install -D -m 644 $q/desktop/portal/session/org.freedesktop.impl.portal.des
 sudo install -d $icons
 sudo rm -rf $(for t in $themes; do printf '%s/%s ' "$icons" "$t"; done)
 sudo cp -R $(for t in $themes; do printf '%s/target/cursors/%s ' "$q" "$t"; done)$icons/
+# SherlockOS's icon theme, which the bar, the dock, the launcher and Evidence look in first
+# (lot UI-13):
+sudo rm -rf $icons/SherlockOS
+sudo cp -R $q/assets/icons/sherlockos $icons/SherlockOS
 
 # To remove it:
 #   sudo rm -r $dest $data $sessions/sherlockos.desktop /usr/local/bin/evidence $applications/evidence.desktop $applications/control-room.desktop /etc/pam.d/sherlockos-lock /etc/sysctl.d/60-sherlockos-ptrace.conf
 #   sudo rm /usr/share/xdg-desktop-portal/portals/sherlockos.portal /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service
-#   sudo rm -r $(for t in $themes; do printf '%s/%s ' "$icons" "$t"; done)
+#   sudo rm -r $(for t in $themes; do printf '%s/%s ' "$icons" "$t"; done) $icons/SherlockOS
 EOF
 
 # The compositor needs libseat at run time (seatd or logind behind it). ldconfig is in the

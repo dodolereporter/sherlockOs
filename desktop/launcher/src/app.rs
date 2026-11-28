@@ -626,6 +626,18 @@ impl Launcher {
             Message::Service(Request::Toggle) if self.shown() => return self.close(),
             Message::Service(Request::Toggle) => return self.show(),
             Message::Service(Request::Hide) if self.shown() => return self.close(),
+            // An alert's « Sherlock peut s'en occuper » (lot A-22): the panel, its request
+            // written in the field, waiting for the user to send it.
+            Message::Service(Request::Ask(request)) => {
+                let shown = if self.shown() {
+                    Task::none()
+                } else {
+                    self.show()
+                };
+                let opened = self.open_sherlock("");
+                self.request = request;
+                return shown.chain(opened);
+            }
             Message::Dismiss if !self.closing => return self.close(),
             Message::Query(query) => {
                 let before = self.height();

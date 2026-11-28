@@ -14,7 +14,7 @@ L'OS repose sur trois idées.
 
 Le principe qui relie tout : chaque fonction du système est exposée par une API, et cette même API sert à l'interface et à Sherlock. Rien de ce que fait un réglage ne doit être inaccessible à l'agent, et l'agent ne doit rien pouvoir faire que l'interface ne permette pas.
 
-Le système est construit depuis les sources. Il ne dérive pas d'une distribution existante. Il utilise glibc, systemd et le gestionnaire de paquets pacman.
+Le système repose sur Arch Linux (ADR 0040, proposé) : les paquets d'Arch tels quels, nos programmes dans notre propre dépôt pacman signé par-dessus, l'image construite avec archiso. Il utilise glibc, systemd et le gestionnaire de paquets pacman.
 
 L'OS s'appelle SherlockOS. La façon de l'écrire (texte affiché, chemins, variables, noms D-Bus) est dans l'ADR 0022.
 
@@ -50,8 +50,8 @@ Chaque brique a un dossier dans le dépôt et une ou plusieurs planches dans `do
 
 ### La base, dans `distro/`
 
-- Construite depuis les sources dans un conteneur de build, testée dans QEMU.
-- glibc, systemd, pacman et makepkg. Les recettes de paquets s'inspirent de celles d'Arch Linux, sans les copier aveuglément.
+- Arch Linux, lu à une date figée de l'archive d'Arch (ADR 0040). Nos paquets se construisent dans un conteneur `archlinux`, l'image avec archiso, et chaque image est testée dans QEMU.
+- glibc, systemd, pacman et makepkg. Nos recettes (PKGBUILD) ne couvrent que nos programmes et les rares paquets d'Arch qu'on doit modifier.
 - Noyau générique avec les pilotes courants en modules, firmware complet.
 - Bibliothèques 64 bits et 32 bits, parce que Steam exige les deux.
 - Mesa pour AMD et Intel, pilote NVIDIA à modules noyau ouverts avec une version épinglée.

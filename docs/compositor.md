@@ -988,9 +988,11 @@ consent is asked before, by `sherlockd`'s broker; this side only checks who asks
   `sherlockd`; anything else is closed at once. Four connections at most.
 - **One JSON object per line**, answered at once: `{"id", "op", "window", "workspace",
   "output", "side"}`, `op` one of `list`, `focus`, `maximize`, `minimize`, `workspace` (from
-  1), `output` (a screen's name), `snap` (`left` or `right`), `arrange` and `close`. Answered
-  `{"id", "ok": true}`, with `windows` for `list`, or `{"id", "ok": false, "error"}`, a French
-  sentence the model reads (« aucun bureau 9 »).
+  1), `output` (a screen's name), `snap` (`left` or `right`), `arrange`, `close` and `token`
+  (lot A-18: an activation token for a program Sherlock starts after a consent, a game,
+  granted like a click's for 10 s, once). Answered `{"id", "ok": true}`, with `windows` for
+  `list` and `token` for `token`, or `{"id", "ok": false, "error"}`, a French sentence the
+  model reads (« aucun bureau 9 »).
 - **Bounded**: a line past 4 KiB, a malformed one or one with an unknown field closes the
   connection. A title and an application id are given on one line, without control characters, line
   separators nor zero-width or bidirectional marks, cut to 200 characters (« … » after): a title is
