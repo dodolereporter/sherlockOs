@@ -74,6 +74,10 @@ mascot output="":
 cursors output="target/cursors":
     cargo run --release -p cursor-theme --features render -- build assets/cursors {{ quote(output) }}
 
+# Makes SherlockOS's icon theme, assets/icons/sherlockos, from the 1024-pixel pictures of assets/icons/source (lot UI-13)
+icons source="assets/icons/source" output="assets/icons/sherlockos":
+    cargo run --release -p icon-theme --features render --bin icon-sizes -- {{ quote(source) }} {{ quote(output) }}
+
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}

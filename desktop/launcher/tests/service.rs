@@ -96,6 +96,25 @@ mod tests {
         assert!(!launcher.shown());
     }
 
+    /// Lot A-22: an alert's « Sherlock peut s'en occuper » opens the panel, its request written
+    /// in the field and not sent; open already, the launcher turns to the panel the same way.
+    #[test]
+    fn an_ask_opens_sherlock_s_panel_with_its_request_written() {
+        let (mut launcher, _) = resident();
+        let request = String::from("Mon disque est presque plein : fais de la place");
+        let _ = launcher.update(Message::Service(Request::Ask(request.clone())));
+        assert!(launcher.shown() && launcher.sherlock);
+        assert_eq!(launcher.request, request);
+        assert!(
+            !launcher.conversation.running(),
+            "not sent: the user sends it"
+        );
+        let _ = launcher.update(Message::Query("ki".into()));
+        let _ = launcher.update(Message::Service(Request::Ask("Autre".into())));
+        assert!(launcher.shown() && launcher.sherlock);
+        assert_eq!(launcher.request, "Autre");
+    }
+
     #[test]
     fn escape_and_a_start_hide_a_resident_launcher_without_ending_it() {
         let (mut launcher, _) = resident();
