@@ -1,6 +1,7 @@
 # ADR 0006 : NVIDIA d'abord, modules ouverts, pilote épinglé
 
-- Statut : accepté
+- Statut : accepté ; amendé par l'ADR 0042 (`0042-kernels-nvidia-modules-and-boot.md`, proposé) :
+  modules compilés et testés par notre CI, version épinglée dans le jeu du noyau
 - Date : 2026-11-24
 - Lot : plan, tableau « Décisions figées »
 
@@ -22,3 +23,11 @@ Le réglage pour le jeu vise d'abord NVIDIA, avec les modules noyau ouverts et u
 
 - Les modules ouverts ne gèrent pas une fonction nécessaire sur la version retenue.
 - Une version épinglée devient incompatible avec le noyau de la base.
+
+## Amendement (2026-11-28, ADR 0042 proposé)
+
+La base étant Arch Linux (ADR 0040), la version épinglée du pilote est celle du « jeu du noyau »
+de notre dépôt `[sherlockos]` : `linux` et `linux-lts` d'Arch, leurs modules `nvidia-open` et
+`nvidia-open-lts` compilés par notre CI (jamais de DKMS), et `nvidia-utils`, verrouillés ensemble
+et publiés seulement si le test de démarrage dans QEMU passe. Détails :
+`0042-kernels-nvidia-modules-and-boot.md`.

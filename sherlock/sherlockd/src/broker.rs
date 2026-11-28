@@ -90,6 +90,63 @@ pub trait Consent: Send {
         &'a mut self,
         request: &'a Request,
     ) -> Pin<Box<dyn Future<Output = Decision> + Send + 'a>>;
+
+    /// Asks the user about a whole plan at once (lot A-21). Without a way to show it, nobody
+    /// is asked: each call of the plan will be asked on its own.
+    fn ask_plan<'a>(
+        &'a mut self,
+        plan: &'a PlanRequest,
+    ) -> Pin<Box<dyn Future<Output = PlanDecision> + Send + 'a>> {
+        Box::pin(async move { PlanDecision::refused(Decision::Unavailable, plan.steps.len()) })
+    }
+}
+
+/// The steps of a plan at most.
+pub const MAX_PLAN_STEPS: usize = 12;
+/// How long the user has to answer a plan: longer than a call, each destructive step is held.
+pub const PLAN_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// One exact call of a plan: its tool, its level, its arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedCall {
+    pub tool: String,
+    pub level: Level,
+    pub arguments: Value,
+}
+
+/// What the user is asked about a plan (lot A-21): every step, as the window shows it, under
+/// the plan's id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanRequest {
+    pub id: u64,
+    pub steps: Vec<Request>,
+}
+
+/// The user's answer to a plan: the whole, then each step. A destructive step is covered only
+/// when its own button was held (`held`); a read needs nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanDecision {
+    pub decision: Decision,
+    pub held: Vec<bool>,
+}
+
+impl PlanDecision {
+    /// Nothing granted, for `steps` steps.
+    pub fn refused(decision: Decision, steps: usize) -> Self {
+        Self {
+            decision,
+            held: vec![false; steps],
+        }
+    }
+}
+
+/// A step of a plan the user accepted, waiting for the call it covers.
+#[derive(Debug)]
+struct Planned {
+    plan: u64,
+    /// From 1, as the window numbers them.
+    step: usize,
+    call: PlannedCall,
 }
 
 /// No one to ask: every call beyond read is refused. The broker of a session without the
@@ -149,6 +206,8 @@ pub struct Broker {
     next: u64,
     /// Requests refused or left unanswered so far.
     refusals: usize,
+    /// The steps of the plans accepted, not called yet: each covers one exact call (A-21).
+    planned: Vec<Planned>,
 }
 
 impl Broker {
@@ -160,6 +219,7 @@ impl Broker {
             timeout: CONSENT_TIMEOUT,
             next: 1,
             refusals: 0,
+            planned: Vec::new(),
         }
     }
 
@@ -191,12 +251,22 @@ impl Broker {
             shown: summary(arguments, MAX_SHOWN),
         };
         self.next += 1;
-        let decision = if level == Level::Read {
+        // A call of a plan the user accepted: exactly that tool, level and arguments, once.
+        let planned = (level != Level::Read)
+            .then(|| {
+                self.planned.iter().position(|p| {
+                    p.call.tool == tool && p.call.level == level && p.call.arguments == *arguments
+                })
+            })
+            .flatten()
+            .map(|index| self.planned.remove(index));
+        let decision = if level == Level::Read || planned.is_some() {
             Decision::Granted
         } else {
             self.ask(&request).await
         };
-        let written = self.journal.decision(&request, decision);
+        let step = planned.as_ref().map(|p| (p.plan, p.step));
+        let written = self.journal.decision(&request, decision, step);
         if let Err(error) = &written {
             tracing::error!(%error, tool, "consent journal not written");
         }
@@ -215,6 +285,76 @@ impl Broker {
             arguments: arguments.clone(),
             level,
         })
+    }
+
+    /// Asks the user about a whole plan at once (lot A-21, decision 1 of J4): one consent
+    /// covers exactly these calls, each destructive step only when its own button was held.
+    /// Returns, for each step, whether it is covered: such a call then runs without asking
+    /// again, once; any other call asks. The plan and the answer are journaled; a plan that
+    /// cannot be journaled covers nothing.
+    pub async fn propose(&mut self, calls: &[PlannedCall]) -> Result<Vec<bool>, Refusal> {
+        let id = self.next;
+        self.next += 1;
+        let steps: Vec<Request> = calls
+            .iter()
+            .map(|call| Request {
+                id,
+                tool: call.tool.clone(),
+                level: call.level,
+                summary: summary(&call.arguments, MAX_SUMMARY / 4),
+                shown: summary(&call.arguments, MAX_SHOWN),
+            })
+            .collect();
+        let level = calls.iter().map(|c| c.level).max().unwrap_or(Level::Read);
+        let plan = PlanRequest { id, steps };
+        let answer = if self.refusals >= MAX_REFUSALS {
+            PlanDecision::refused(Decision::Stopped, calls.len())
+        } else {
+            let asked = self.consent.ask_plan(&plan);
+            match tokio::time::timeout(self.timeout.max(PLAN_TIMEOUT), asked).await {
+                Ok(answer) => answer,
+                Err(_) => PlanDecision::refused(Decision::TimedOut, calls.len()),
+            }
+        };
+        if matches!(answer.decision, Decision::Denied | Decision::TimedOut) {
+            self.refusals += 1;
+        }
+        let granted = answer.decision == Decision::Granted;
+        let covered: Vec<bool> = calls
+            .iter()
+            .enumerate()
+            .map(|(i, call)| match call.level {
+                Level::Read => true,
+                Level::Action => granted,
+                Level::Destructive => granted && answer.held.get(i) == Some(&true),
+            })
+            .collect();
+        let written = self.journal.plan(&plan, answer.decision, &covered);
+        if let Err(error) = &written {
+            tracing::error!(%error, "consent journal not written: plan refused");
+        }
+        let decision = match (answer.decision, written) {
+            (Decision::Granted, Err(_)) => Decision::Unavailable,
+            (decision, _) => decision,
+        };
+        if decision != Decision::Granted {
+            tracing::warn!(
+                steps = calls.len(),
+                decision = decision.key(),
+                "plan refused"
+            );
+            return Err(Refusal { level, decision });
+        }
+        for (index, call) in calls.iter().enumerate() {
+            if covered[index] && call.level != Level::Read {
+                self.planned.push(Planned {
+                    plan: id,
+                    step: index + 1,
+                    call: call.clone(),
+                });
+            }
+        }
+        Ok(covered)
     }
 
     /// Asks the user, within the answer delay; past `MAX_REFUSALS` refusals, asks no more.
@@ -396,14 +536,44 @@ impl Journal {
         Some(state.join("sherlock/journal.jsonl"))
     }
 
-    fn decision(&mut self, request: &Request, decision: Decision) -> io::Result<()> {
-        self.write(json!({
+    /// The decision of a call; `step`: the plan and the step that covered it (A-21).
+    fn decision(
+        &mut self,
+        request: &Request,
+        decision: Decision,
+        step: Option<(u64, usize)>,
+    ) -> io::Result<()> {
+        let mut line = json!({
             "time": seconds(),
             "id": request.id,
             "tool": request.tool,
             "level": request.level.to_string(),
             "arguments": request.summary,
             "decision": decision.key(),
+        });
+        if let Some((plan, step)) = step {
+            line["plan"] = json!(plan);
+            line["step"] = json!(step);
+        }
+        self.write(line)
+    }
+
+    /// A plan, the user's answer, and which steps it covers (A-21).
+    fn plan(&mut self, plan: &PlanRequest, decision: Decision, covered: &[bool]) -> io::Result<()> {
+        let steps: Vec<Value> = plan
+            .steps
+            .iter()
+            .map(
+                |s| json!({ "tool": s.tool, "level": s.level.to_string(), "arguments": s.summary }),
+            )
+            .collect();
+        self.write(json!({
+            "time": seconds(),
+            "id": plan.id,
+            "kind": "plan",
+            "steps": steps,
+            "decision": decision.key(),
+            "covered": covered,
         }))
     }
 
