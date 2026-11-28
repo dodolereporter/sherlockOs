@@ -84,6 +84,8 @@ pub enum Part {
     ScreenOffHalo,
     /// The veil before the inactivity (lot D-38).
     IdleVeil,
+    /// The countdown over the veil before the inactivity's lock (lot D-25o).
+    IdleWarning,
     /// The curtain (lot D-24e): its picture, light or dark, the black before and after it, and
     /// the last frame of the desktop frozen under it while it comes down.
     Curtain(bool),

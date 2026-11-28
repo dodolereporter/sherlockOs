@@ -3558,6 +3558,59 @@ mod tests {
             .collect()
     }
 
+    /// Lot D-25o: the warning before the inactivity's lock, drawn as the real session draws it,
+    /// with Mesa's software renderer, on two screens: a window under the veil, near its darkest,
+    /// and the countdown in the middle. `screenshots/idle-warning-800x600.png` and
+    /// `idle-warning-1600x1000@2.png`.
+    #[test]
+    #[ignore = "needs Mesa's EGL; writes the captures"]
+    fn captures_of_the_warning_before_the_lock() {
+        use compositor::{damage::Ids, render::Scene, wallpaper};
+        use smithay::backend::{
+            egl::{EGLContext, EGLDevice, EGLDisplay},
+            renderer::gles::GlesRenderer,
+        };
+        let mut device = EGLDevice::enumerate().unwrap();
+        let device = device
+            .find(EGLDevice::is_software)
+            .expect("no software EGL device");
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let scene = Scene::new(&mut renderer).unwrap();
+        for (size, scale, name) in [
+            ((800, 600), 1.0, "idle-warning-800x600"),
+            ((1600, 1000), 2.0, "idle-warning-1600x1000@2"),
+        ] {
+            let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+            let mut h = Harness::start_sized(size, scale);
+            let _shown = h.open_decorated(sherlock_ui::color::palette().window);
+            h.run_until("the window", |_, s| location(s).is_some());
+            let handle = h.event_loop.handle();
+            h.state.watch_idle(&handle, None).unwrap();
+            h.state.set_idle_lock(Some(Duration::from_secs(5)));
+            h.state.set_lock_warning(Duration::from_secs(4));
+            let mut frame = Vec::new();
+            while h.state.dim().0 < 0.5 {
+                h.conn.flush().unwrap();
+                h.event_loop
+                    .dispatch(Some(Duration::from_millis(16)), &mut h.state)
+                    .unwrap();
+                h.state.refresh();
+                let pass = (&scene, &mut ids, &mut textures);
+                frame = software_frame(&mut renderer, pass, &mut h, size);
+                assert!(!h.state.is_locked(), "captured before the lock");
+            }
+            assert!(h.state.locking_in().is_some(), "the countdown shows");
+            let path = format!("{}/screenshots/{name}.png", env!("CARGO_MANIFEST_DIR"));
+            let (w, ht) = (size.0 as u32, size.1 as u32);
+            image::save_buffer(&path, &frame, w, ht, image::ColorType::Rgba8).unwrap();
+            h.state.shutdown();
+        }
+    }
+
     /// Captures of the desktop, dark then light, the change made by rewriting `Theme=` in the
     /// appearance file while everything runs: the default wallpaper and its pendant, a
     /// decorated window, and the real dock (`target/debug/dock`), hovered over Sherlock. The
