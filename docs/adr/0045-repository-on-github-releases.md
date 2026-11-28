@@ -1,6 +1,6 @@
 # ADR 0045: The [sherlockos] repository on GitHub Releases, behind a signed index
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: S-12b (decision of the author, 2026-11-28: GitHub Releases)
 
