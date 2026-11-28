@@ -54,6 +54,7 @@ A few choices:
 | --- | --- | --- |
 | `BOOT_TIMEOUT` | `90` | Seconds given to the boot |
 | `BOOT_MEMORY` | `1024` | Memory of the virtual machine, in MiB |
+| `BOOT_KERNEL`, `BOOT_INITRD`, `BOOT_APPEND` | none | A kernel, its initramfs and its command line that QEMU starts itself, instead of the image's boot loader (the fallback kernel of `docs/disk.md`) |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
 
 Example: `BOOT_TIMEOUT=30 just test-boot distro/tests/output/witness.img`.

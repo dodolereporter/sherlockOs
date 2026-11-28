@@ -27,8 +27,8 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `linux`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
-| Boot | systemd-boot from the EFI partition, 3 s menu, archiso's initramfs, the root file system in squashfs (zstd) |
+| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
+| Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
@@ -53,7 +53,8 @@ boot (`systemctl is-system-running --wait`), lowers the kernel's console level l
 image, then writes on `ttyS0`:
 
 - `sherlockos: system <state>`, then the failed units, if any;
-- `sherlockos: package <name> <version>` for each of our packages;
+- `sherlockos: kernel <release>`, then `sherlockos: package <name> <version>` for each of our
+  packages;
 - `BOOT-OK`, only if the state is `running` (no unit failed) and our packages are installed.
 
 The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
