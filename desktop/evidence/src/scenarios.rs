@@ -1131,6 +1131,7 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
             MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.to_owned()),
             MenuItem::Submenu(Sub::View) => Some(more::VIEW.to_owned()),
             MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.to_owned()),
+            MenuItem::Tags => Some(t::TAGS.to_owned()),
             MenuItem::App(_) | MenuItem::Separator => None,
         })
         .collect()
@@ -1161,6 +1162,7 @@ fn the_menu_offers_what_fits_its_target() {
         "-Compresser",
         "Copier le chemin",
         "-Propriétés",
+        "Étiquettes",
         "Mettre à la corbeille",
     ];
     assert_eq!(open_menu(&bench), on_item);
@@ -3402,4 +3404,62 @@ fn the_files_show_the_icon_of_their_type() {
             assert!(red > 30, "{name} {size:?}: the PDF's icon drawn ({red})");
         }
     }
+}
+
+/// Lot E-18: a colour tag given to the selection from the menu's row of dots, kept on the
+/// file (its `user.xdg.tags`, or Evidence's file of tags), shown as a dot by the name in every
+/// view, and taken away again; captures in `target/tmp/tags-{dark,light}-{grid,list}-*`.
+#[test]
+fn a_colour_tag_is_given_shown_and_taken_away() {
+    use crate::app::{Command, ViewMode};
+    use sherlock_ui::evidence::TAG_COLORS;
+    let mut bench = views_bench("tags", 3);
+    let red = bench.app.tag_names.0[0].clone();
+    bench.click("fichier-01.txt");
+    bench.send(Message::Run(Command::ToggleTag(0)));
+    bench.send(Message::Run(Command::ToggleTag(4)));
+    let file = bench.path("projet/fichier-01.txt");
+    assert_eq!(
+        crate::tags::read(&file),
+        [red.clone(), bench.app.tag_names.0[4].clone()]
+    );
+    assert!(bench.app.selection_tagged(0) && !bench.app.selection_tagged(1));
+    // Read again with the folder: the tags come with the file.
+    bench.send(Message::Go(Location::Folder(bench.path("projet/dossier"))));
+    bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+    let entry = bench
+        .app
+        .entries
+        .iter()
+        .find(|e| e.name == "fichier-01.txt")
+        .expect("entry");
+    assert_eq!(entry.tags.len(), 2);
+    for (which, theme) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = crate::testing::in_theme(which);
+        for (key, mode, view) in [
+            ("1", ViewMode::Icons, "grid"),
+            ("2", ViewMode::List, "list"),
+        ] {
+            bench.ctrl(key);
+            assert_eq!(bench.app.view_mode, mode);
+            for size in [(1366.0, 768.0), (720.0, 460.0)] {
+                bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+                bench.app.settle();
+                let name = format!("tags-{theme}-{view}-{}", size.0);
+                let (picture, _) = capture_at(&bench.app, &name, size);
+                let red_dot = TAG_COLORS[0];
+                let dots = picture
+                    .pixels()
+                    .filter(|p| p.0 == [red_dot.r, red_dot.g, red_dot.b])
+                    .count();
+                assert!(dots > 10, "{name}: the red dot drawn ({dots})");
+            }
+        }
+    }
+    // Every selected item has it: the dot takes it away.
+    bench.click("fichier-01.txt");
+    bench.send(Message::Run(Command::ToggleTag(0)));
+    assert_eq!(crate::tags::read(&file), [bench.app.tag_names.0[4].clone()]);
+    bench.send(Message::Run(Command::ToggleTag(4)));
+    assert!(crate::tags::read(&file).is_empty());
 }
