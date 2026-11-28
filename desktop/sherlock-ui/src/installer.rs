@@ -13,11 +13,12 @@ pub const CARD_MAX_HEIGHT: f32 = 800.0;
 pub const CARD_MARGIN: f32 = 40.0;
 pub const CARD_RADIUS: f32 = 28.0;
 
-/// The stage on the left takes this share of the card; Sherlock stands in it, in a
-/// square, his sentence under him.
+/// The stage on the left takes this share of the card; Sherlock stands in it, whole, his
+/// sentence under him.
 pub const STAGE_PORTION: u16 = 5;
 pub const QUESTION_PORTION: u16 = 6;
-pub const SHERLOCK_SIZE: f32 = 360.0;
+pub const SHERLOCK_WIDTH: f32 = 340.0;
+pub const SHERLOCK_HEIGHT: f32 = 430.0;
 pub const STAGE_PADDING: f32 = 32.0;
 pub const SAYING_SIZE: f32 = 15.0;
 pub const SAYING_PADDING: [f32; 2] = [12.0, 18.0];

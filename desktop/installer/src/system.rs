@@ -62,6 +62,50 @@ pub fn backdrop() -> Option<lock::background::Pictures> {
     }
 }
 
+/// Sherlock in each mood the installer shows, whole, rendered from his model once at the start
+/// on a device without a window (`sherlock_3d::headless`): what the stage shows when the window
+/// draws in software, sharp at `size` physical pixels, instead of the boards' small picture.
+/// `None` without a Vulkan device (lavapipe included).
+pub fn stills(
+    model: &std::sync::Arc<sherlock_3d::Model>,
+    moods: &[sherlock_3d::Mood],
+    size: (u32, u32),
+) -> Option<Vec<(sherlock_3d::Mood, iced::widget::image::Handle)>> {
+    use sherlock_3d::{Animator, Camera, Cut, Frame, Renderer, headless};
+    let (device, queue, info) = headless::device()
+        .inspect_err(|err| tracing::info!("no still of Sherlock: {err}"))
+        .ok()?;
+    tracing::info!(adapter = %info.name, "Sherlock's stills");
+    let mut renderer = Renderer::new(&device, &queue, model, wgpu::TextureFormat::Rgba8Unorm);
+    let mut stills = Vec::new();
+    for &mood in moods {
+        let mut animator = Animator::new(model.clone());
+        animator.set_mood(mood);
+        // Mid-gesture, as the captures of the lock screen: the hand up for the wave.
+        for _ in 0..21 {
+            animator.advance(1.0 / 30.0);
+        }
+        let joints = animator.joints();
+        let frame = Frame {
+            size: [size.0, size.1],
+            joints: &joints,
+            camera: Camera::FULL_BODY,
+            cut: Cut::None,
+            background: [0.0; 4],
+        };
+        let picture = renderer
+            .capture(&device, &queue, &frame, [0.0; 4])
+            .inspect_err(|err| tracing::warn!("still of Sherlock: {err}"))
+            .ok()?;
+        let (width, height) = picture.dimensions();
+        stills.push((
+            mood,
+            iced::widget::image::Handle::from_rgba(width, height, picture.into_raw()),
+        ));
+    }
+    Some(stills)
+}
+
 /// Whether NetworkManager says the machine is online.
 pub fn online() -> bool {
     Command::new("nmcli")

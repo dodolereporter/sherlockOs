@@ -13,6 +13,7 @@ fn main() -> iced::Result {
         .with_writer(std::io::stderr)
         .init();
     tracing::info!(?renderer, "renderer");
+    installer::app::set_software(matches!(renderer, sherlock_ui::gpu::Choice::Software(_)));
     sherlock_ui::i18n::init();
     installer::run()
 }

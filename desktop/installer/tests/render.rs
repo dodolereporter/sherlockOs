@@ -7,12 +7,13 @@
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::sync::{Arc, OnceLock};
 
     use iced::Size;
     use iced_test::simulator::Simulator;
     use install_engine::Step;
     use install_engine::disks::{Disk, Kind, Partition};
-    use installer::app::{Installer, Message};
+    use installer::app::{self, Installer, Message};
     use installer::model::Page;
     use installer::system::Event;
     use sherlock_ui::{color, i18n, theme};
@@ -67,9 +68,26 @@ mod tests {
         let _ = installer.update(Message::Background(pictures));
     }
 
+    /// Sherlock's sharp stills, rendered once from his model (`just mascot`, or
+    /// `SHERLOCKOS_MASCOT`) on the Vulkan driver of the machine (lavapipe in the CI); none
+    /// without them, and the stage shows the widget's own picture.
+    fn stills() -> Option<Vec<(sherlock_3d::Mood, iced::widget::image::Handle)>> {
+        static STILLS: OnceLock<Option<Vec<(sherlock_3d::Mood, iced::widget::image::Handle)>>> =
+            OnceLock::new();
+        STILLS
+            .get_or_init(|| {
+                let model = sherlock_3d::Model::open(&sherlock_3d::locate::find()?).ok()?;
+                installer::system::stills(&Arc::new(model), &app::MOODS, app::still_pixels())
+            })
+            .clone()
+    }
+
     fn installer() -> Installer {
         let mut installer = Installer::new(disks(), 10 * GIB, false);
         show_pictures(&mut installer);
+        if let Some(stills) = stills() {
+            let _ = installer.update(Message::Stills(stills));
+        }
         let _ = installer.update(Message::Disk(0));
         let _ = installer.update(Message::FullName("Alex Martin".into()));
         let _ = installer.update(Message::Password("motdepasse".into()));
@@ -150,6 +168,9 @@ mod tests {
         i18n::set_thread_language(Some(i18n::Language::French));
         let mut installer = Installer::new(disks(), 10 * GIB, true);
         show_pictures(&mut installer);
+        if let Some(stills) = stills() {
+            let _ = installer.update(Message::Stills(stills));
+        }
         installer.show(Page::Account);
         let _ = installer.update(Message::Next);
         assert_eq!(installer.page(), Page::Account);

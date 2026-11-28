@@ -29,6 +29,8 @@ use crate::system::{self, Event};
 pub enum Message {
     Frame(Instant),
     Mascot(Option<Mascot>),
+    /// Sherlock's sharp stills, for a window drawn in software.
+    Stills(Vec<(Mood, image::Handle)>),
     /// The blurred wallpaper behind the card, dark and light, as the lock screen's.
     Background(Pictures),
     Disks(Vec<Disk>),
@@ -78,6 +80,35 @@ impl Progress {
     }
 }
 
+/// The moods the stage shows.
+pub const MOODS: [Mood; 5] = [
+    Mood::Idle,
+    Mood::Wave,
+    Mood::Think,
+    Mood::Success,
+    Mood::Sorry,
+];
+
+/// Whether the window draws in software (tiny-skia), set once by `main` from the renderer's
+/// choice: the stage then shows sharp stills instead of the animation.
+static SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_software(software: bool) {
+    SOFTWARE.store(software, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn software() -> bool {
+    SOFTWARE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The stills' size in physical pixels: the stage's, twice, for screens at scale 2.
+pub fn still_pixels() -> (u32, u32) {
+    (
+        (ui::SHERLOCK_WIDTH * 2.0) as u32,
+        (ui::SHERLOCK_HEIGHT * 2.0) as u32,
+    )
+}
+
 pub struct Installer {
     page: Page,
     pub choices: Choices,
@@ -90,6 +121,7 @@ pub struct Installer {
     problem: Option<Problem>,
     typed: String,
     mascot: Option<Mascot>,
+    stills: Vec<(Mood, image::Handle)>,
     background: Option<(image::Handle, image::Handle)>,
     start: Instant,
     now: Duration,
@@ -117,6 +149,7 @@ impl Installer {
             problem: None,
             typed: String::new(),
             mascot: None,
+            stills: Vec::new(),
             background: None,
             start: Instant::now(),
             now: Duration::ZERO,
@@ -201,7 +234,21 @@ impl Installer {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Frame(at) => self.now = at.saturating_duration_since(self.start),
-            Message::Mascot(mascot) => self.mascot = mascot,
+            Message::Mascot(mascot) => {
+                self.mascot = mascot;
+                // In software the widget would show the boards' small picture: sharp stills of
+                // each mood are rendered once instead, on lavapipe when it is there.
+                if let (true, Some(Mascot(model))) = (software(), &self.mascot) {
+                    let model = model.clone();
+                    let size = still_pixels();
+                    return lock::in_background(
+                        "stills",
+                        move || system::stills(&model, &MOODS, size),
+                        |stills| stills.map(Message::Stills),
+                    );
+                }
+            }
+            Message::Stills(stills) => self.stills = stills,
             Message::Background(Pictures { dark, light }) => {
                 let handle =
                     |Picture {
@@ -363,16 +410,16 @@ impl Installer {
     /// The stage: Sherlock, whole, animated, his sentence under him.
     fn stage(&self) -> Element<'_, Message> {
         let palette = color::palette();
-        // On the pages of lists he looks at them, on the right.
-        let gaze = matches!(self.page, Page::Keyboard | Page::Disk | Page::Summary)
-            .then(|| Point::new(1200.0, 400.0));
-        let sherlock = Sherlock3d::new(self.mascot.as_ref().map(|m| m.0.clone()))
-            .camera(Camera::FULL_BODY)
-            .cut(Cut::None)
-            .mood(self.mood())
-            .look_at(gaze)
-            .width(Length::Fixed(ui::SHERLOCK_SIZE))
-            .height(Length::Fixed(ui::SHERLOCK_SIZE));
+        let mood = self.mood();
+        let still = self.stills.iter().find(|(m, _)| *m == mood);
+        let sherlock: Element<'_, Message> = match still {
+            Some((_, handle)) => image(handle.clone())
+                .width(Length::Fixed(ui::SHERLOCK_WIDTH))
+                .height(Length::Fixed(ui::SHERLOCK_HEIGHT))
+                .content_fit(iced::ContentFit::Contain)
+                .into(),
+            None => self.sherlock_3d(mood),
+        };
         let saying = container(
             text(self.saying())
                 .size(ui::SAYING_SIZE)
@@ -395,6 +442,21 @@ impl Installer {
                 background: Some(Background::Color(color::palette().inset.into())),
                 ..container::Style::default()
             })
+            .into()
+    }
+
+    /// Sherlock animated by his model; the widget shows its own still without one.
+    fn sherlock_3d(&self, mood: Mood) -> Element<'_, Message> {
+        // On the pages of lists he looks at them, on the right.
+        let gaze = matches!(self.page, Page::Keyboard | Page::Disk | Page::Summary)
+            .then(|| Point::new(ui::SHERLOCK_WIDTH * 3.0, ui::SHERLOCK_HEIGHT / 2.0));
+        Sherlock3d::new(self.mascot.as_ref().map(|m| m.0.clone()))
+            .camera(Camera::FULL_BODY)
+            .cut(Cut::None)
+            .mood(mood)
+            .look_at(gaze)
+            .width(Length::Fixed(ui::SHERLOCK_WIDTH))
+            .height(Length::Fixed(ui::SHERLOCK_HEIGHT))
             .into()
     }
 
