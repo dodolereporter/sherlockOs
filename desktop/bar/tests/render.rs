@@ -19,7 +19,6 @@ use bar::system::Problem;
 use bar::system::audio::Output;
 use bar::system::backlight::Backlight;
 use bar::system::bluetooth::Bluetooth;
-use bar::system::keyboard::{KeyboardLight, Through};
 use bar::system::network::{Network as WifiNetwork, Outcome, Security, Wifi};
 use bar::system::power::{Power, Profile};
 use iced_test::simulator::Simulator;
@@ -429,18 +428,17 @@ fn the_panels_render_in_both_themes() {
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
             assert_written(capture(ui, &format!("control-centre{suffix}")));
 
-            // A machine with a keyboard backlight: its slider under the brightness (D-35d).
-            let light = KeyboardLight {
-                brightness: 1,
-                max: 3,
-                through: Through::UPower,
-            };
+            // The sound's page (Q-72): the output's slider over its devices, the microphone's
+            // with its mute button over its own, the ones in use checked.
             let _ = state
                 .quick
-                .update(quick::Message::Keyboard(Load::Ready(light)));
+                .update(quick::Message::Audio(Load::Ready(sound_devices())));
+            let _ = state.quick.update(quick::Message::ShowSound(true));
+            state.quick.tick(state.quick.now + Duration::from_secs(5));
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
-            assert_written(capture(ui, &format!("control-centre-keyboard{suffix}")));
-            state.quick.keyboard = Load::Loading;
+            assert_written(capture(ui, &format!("control-centre-sound{suffix}")));
+            let _ = state.quick.update(quick::Message::ShowSound(false));
+            state.quick.tick(state.quick.now + Duration::from_secs(5));
 
             let _ = state.quick.update(quick::Message::ShowNetworks(true));
             // The page slid in.
@@ -587,15 +585,6 @@ fn the_panels_fit_short_screens() {
         });
         state.history = board_history();
         board_quick(&mut state);
-        let light = KeyboardLight {
-            brightness: 1,
-            max: 3,
-            through: Through::UPower,
-        };
-        let _ = state
-            .quick
-            .update(quick::Message::Keyboard(Load::Ready(light)));
-        panel::reserve_keyboard(true);
         panel::reserve_screen(Some(screen));
         for (which, name) in [
             (Panel::Calendar, "calendar"),
@@ -607,8 +596,16 @@ fn the_panels_fit_short_screens() {
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(which));
             assert_written(capture(ui, &format!("{name}-{tag}")));
         }
+        // The sound's page (Q-72) on the short screen too: it scrolls in the same panel.
+        let _ = state
+            .quick
+            .update(quick::Message::Audio(Load::Ready(sound_devices())));
+        let _ = state.quick.update(quick::Message::ShowSound(true));
+        state.quick.tick(state.quick.now + Duration::from_secs(5));
+        let size = panel_size(&state, Panel::Control);
+        let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert_written(capture(ui, &format!("control-centre-sound-{tag}")));
         panel::reserve_screen(None);
-        panel::reserve_keyboard(false);
     }
 }
 
@@ -870,7 +867,6 @@ fn the_quick_settings_answer_their_clicks() {
         "Maison",
         "Bluetooth",
         "Désactivé",
-        "Haut-parleurs intégrés",
         "Équilibré",
         "Camille",
         "82\u{202F}% · 3 h 12 restantes",
@@ -880,8 +876,14 @@ fn the_quick_settings_answer_their_clicks() {
             "{text} missing from the quick settings"
         );
     }
-    // Nothing that does nothing (D-20f).
-    for gone in ["Mode jeu", "Carte graphique", "Bientôt"] {
+    // Nothing that does nothing (D-20f); the output's name lives on the sound's page now
+    // (Q-72).
+    for gone in [
+        "Mode jeu",
+        "Carte graphique",
+        "Bientôt",
+        "Haut-parleurs intégrés",
+    ] {
         assert!(ui.find(gone).is_err(), "{gone} still shown");
     }
     ui.click("Bluetooth").expect("tile found");
@@ -1104,4 +1106,30 @@ fn the_panels_close_with_their_last_image() {
             assert!(std::fs::metadata(&out).unwrap().len() > 10_000);
         }
     });
+}
+
+/// The outputs and inputs of a laptop with a headset and a screen in HDMI (Q-72).
+fn sound_devices() -> bar::quick::sound::Devices {
+    use bar::system::audio::{Endpoint, Sound};
+    let endpoint = |name: &str, description: &str| Endpoint {
+        name: name.to_owned(),
+        description: description.to_owned(),
+    };
+    bar::quick::sound::Devices {
+        outputs: vec![
+            endpoint("speakers", "Haut-parleurs intégrés"),
+            endpoint("hdmi", "Écran LG (HDMI)"),
+            endpoint("headset", "Casque WH-1000XM4"),
+        ],
+        inputs: vec![
+            endpoint("mic", "Microphone intégré"),
+            endpoint("headset-mic", "Micro du casque"),
+        ],
+        output: String::from("headset"),
+        input: String::from("mic"),
+        microphone: Some(Sound {
+            volume: 60,
+            muted: false,
+        }),
+    }
 }

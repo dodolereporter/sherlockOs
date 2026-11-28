@@ -841,7 +841,6 @@ impl Bar {
         self.panel_margins = panel::margins(surface::gpu_drawn() == Some(true));
         // Room for the keyboard backlight only on a machine that has one (UI-04), and a height
         // within the screen (UI-08).
-        panel::reserve_keyboard(self.quick.has_keyboard());
         panel::reserve_screen(self.screen_height());
         self.panel_shared = self.animates();
         self.swap = None;
