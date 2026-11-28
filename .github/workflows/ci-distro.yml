@@ -93,6 +93,16 @@ jobs:
           fi
           just sign-packages
 
+      # With the project's key trusted as a new machine trusts it: the database and every package.
+      - name: Check that pacman accepts the signed repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if [[ -f distro/output/repo/DEVELOPMENT ]]; then
+            echo "development build: nothing signed to check"
+            exit 0
+          fi
+          just test-signed-repo
+
       - name: Name of the artifact
         id: name
         run: |

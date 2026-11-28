@@ -52,8 +52,7 @@ build() {
 build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify} \
     "$repo"/distro/update/*.{service,timer,rules} "$repo"/distro/update/update.{conf,schema.json}
 if [[ -f "$packages/sherlockos-keyring/sherlockos.key" ]]; then
-    build sherlockos-keyring "$packages/sherlockos-keyring/sherlockos-keyring.install" \
-        "$packages/sherlockos-keyring/sherlockos.key"
+    build sherlockos-keyring "$packages/sherlockos-keyring/"{sherlockos-keyring.install,sherlockos.key,sherlockos-trusted,sherlockos-revoked}
 else
     printf 'packages-any: no public key in %s yet: no sherlockos-keyring package\n' \
         "distro/packages/sherlockos-keyring/sherlockos.key"

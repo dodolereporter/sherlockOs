@@ -17,6 +17,11 @@ the key to installed systems, in the `sherlockos-keyring` package; lot S-12c pub
 Without `sherlockos.key`, `build-any.sh` builds no keyring and says so; a repository without
 `sherlockos-keyring` is never published.
 
+On `main`, once `sign.sh` has signed, `test-signed-repo.sh` (`just test-signed-repo`) trusts the
+key as a new machine does, then checks that pacman accepts the database, installs
+`sherlockos-keyring` from it, and that every package is signed by the project's key: the CI
+stops there otherwise.
+
 ## On GitHub
 
 | Release | Content | Changes |
@@ -86,22 +91,41 @@ before the update (S-19).
 The next publication from `main` points the index at the new release again: fix `main` (or revert
 the bad commit) before anything else is merged.
 
-## What the author does
+## The key
 
-1. The key, as `docs/packages.md` says (primary key offline, signing subkey in the secrets
-   `PACMAN_SIGNING_KEY` and `PACMAN_SIGNING_KEY_ID`).
-2. The public key in the repository, in a pull request:
+Created by the author on 2026-11-28, as `docs/packages.md` says:
 
-   ```sh
-   gpg --armor --export <primary fingerprint> >distro/packages/sherlockos-keyring/sherlockos.key
-   ```
+| Key | Fingerprint | Use | Expires | Kept |
+| --- | --- | --- | --- | --- |
+| Primary, `SherlockOS packages` | `B613F8D08D736C7439BB44E13376EEDF02A88EAA` | Certifies only | Never | Offline, by the author |
+| Subkey | `B78B1FCC44AB80E1E53089132F204D6C82D9FDCF` | Signs the packages, the database and the index | **2028-11-27** | Secrets `PACMAN_SIGNING_KEY`, `PACMAN_SIGNING_KEY_ID` |
 
-   and `pkgver` of `distro/packages/sherlockos-keyring/PKGBUILD` set to the day's date. The same
-   when a subkey is added or revoked: installed systems take the new keys with their next update.
-3. Optionally, the variable `REPO_KEEP_RELEASES` (Settings, Secrets and variables, Actions,
-   Variables) to keep more or fewer than 5 releases, 2 at least.
+In `distro/packages/sherlockos-keyring/`:
 
-Nothing else: no server, no SSH key; the CI's `GITHUB_TOKEN` publishes.
+- `sherlockos.key`: the public key, armored (`gpg --armor --export <primary>`);
+- `sherlockos-trusted`: `B613F8D08D736C7439BB44E13376EEDF02A88EAA:4:`, the primary key that
+  `pacman-key --populate sherlockos` trusts fully; the recipe refuses a file that does not list
+  exactly the primary keys of `sherlockos.key`. The subkey is trusted through it;
+- `sherlockos-revoked`: empty; a revoked key's fingerprint goes on a line of its own.
+
+**Before the subkey expires** (from September 2028, at the latest two months before
+2028-11-27): after that day pacman refuses everything it signed, and machines that have not
+received the new expiry can no longer update. On the author's machine, with the primary key:
+
+```sh
+gpg --quick-set-expire B613F8D08D736C7439BB44E13376EEDF02A88EAA 2y B78B1FCC44AB80E1E53089132F204D6C82D9FDCF
+gpg --armor --export B613F8D08D736C7439BB44E13376EEDF02A88EAA >distro/packages/sherlockos-keyring/sherlockos.key
+```
+
+then `pkgver` of the keyring's `PKGBUILD` set to the day's date, in a pull request: machines take
+the new expiry with the next release, signed while the subkey is still valid. A new subkey
+instead (`gpg --quick-add-key <primary> ed25519 sign 2y`) also replaces the two secrets, as in
+`docs/packages.md`. A stolen subkey is revoked with the primary key, the public key exported
+again, its fingerprint added to `sherlockos-revoked`, and a new subkey made.
+
+The variable `REPO_KEEP_RELEASES` (Settings, Secrets and variables, Actions, Variables) keeps
+more or fewer than 5 releases, 2 at least. Nothing else is needed: no server, no SSH key; the
+CI's `GITHUB_TOKEN` publishes.
 
 ## Trusting the key on an Arch machine
 
@@ -139,7 +163,9 @@ and small packages built by `makepkg`:
 
 - `just test-keyring` builds the recipe, checks the files of the package, that `gpgv` checks a
   signature of the subkey with the packaged keyring, and that installing the package makes pacman
-  trust the key fully;
+  trust the key fully; with the project's key, that its trusted file matches it, that its
+  primary key only certifies and its subkey signs and has not expired, and that a trusted file
+  that does not match is refused;
 - `just test-publish` runs `publish.sh` against `fake-gh`, which keeps releases in a folder and
   serves the published ones by `file://`: publication, index, removal of old releases and
   drafts, going back, and each refusal.

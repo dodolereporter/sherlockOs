@@ -197,6 +197,10 @@ sign-packages:
 image:
     distro/arch/container.sh --privileged distro/image/build.sh
 
+# Checks that pacman accepts distro/output/repo signed by the project's key, in the Arch container (docs/publishing.md)
+test-signed-repo:
+    distro/arch/container.sh distro/packages/tests/test-signed-repo.sh
+
 # Tests the sherlockos-keyring recipe with a throwaway key, in the Arch container (docs/publishing.md)
 test-keyring:
     distro/arch/container.sh distro/packages/tests/test-keyring.sh
