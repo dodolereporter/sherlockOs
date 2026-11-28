@@ -192,7 +192,11 @@ impl Textures {
 
 /// The opaque part of a bar of `size` pixels: all of it but its top corners.
 fn opaque((w, h): (i32, i32), radius: f32) -> Vec<Rectangle<i32, Buffer>> {
-    let r = (radius.ceil() as i32 + 1).min(h);
+    // The corner spans its extent along each edge (lot UI-14).
+    let room = (w as f32 / 2.0).min(h as f32);
+    let extent =
+        sherlock_ui::corner::corner(radius, room, sherlock_ui::corner::CORNER_SMOOTHING).extent;
+    let r = (extent.ceil() as i32 + 1).min(h);
     vec![
         Rectangle::new((r, 0).into(), ((w - 2 * r).max(0), r).into()),
         Rectangle::new((0, r).into(), (w, h - r).into()),
@@ -293,23 +297,26 @@ pub fn draw(look: &Look, font: Option<&FontRef<'_>>) -> Option<Pixmap> {
 }
 
 /// A rectangle `(x, y, w, h)` with its top corners of radius `top` and its bottom ones of
-/// radius `bottom`.
+/// radius `bottom`, continuous as every corner of the desktop (lot UI-14).
 pub(crate) fn rounded((x, y, w, h): (f32, f32, f32, f32), top: f32, bottom: f32) -> Option<Path> {
-    let (top, bottom) = (top.min(w / 2.0).min(h), bottom.min(w / 2.0).min(h - top));
-    // Distance of the control points of a quarter circle from its corner, as a share of the
-    // radius: 1 - 0.5523.
-    let k = 0.447_7;
-    let (r, b) = (x + w, y + h);
+    use sherlock_ui::corner::{CORNER_SMOOTHING, corner, outline_with};
+    // Room for each corner: half the shorter side when both ends are rounded, the whole
+    // height when only one is.
+    let room = match top > 0.0 && bottom > 0.0 {
+        true => w.min(h) / 2.0,
+        false => (w / 2.0).min(h),
+    };
+    let (top, bottom) = (
+        corner(top, room, CORNER_SMOOTHING),
+        corner(bottom, room, CORNER_SMOOTHING),
+    );
+    let points = outline_with(w, h, [top, bottom, bottom, top], 12);
     let mut path = PathBuilder::new();
-    path.move_to(x + top, y);
-    path.line_to(r - top, y);
-    path.cubic_to(r - top * k, y, r, y + top * k, r, y + top);
-    path.line_to(r, b - bottom);
-    path.cubic_to(r, b - bottom * k, r - bottom * k, b, r - bottom, b);
-    path.line_to(x + bottom, b);
-    path.cubic_to(x + bottom * k, b, x, b - bottom * k, x, b - bottom);
-    path.line_to(x, y + top);
-    path.cubic_to(x, y + top * k, x + top * k, y, x + top, y);
+    let (first, rest) = points.split_first()?;
+    path.move_to(x + first.0, y + first.1);
+    for (px, py) in rest {
+        path.line_to(x + px, y + py);
+    }
     path.close();
     path.finish()
 }

@@ -1,0 +1,75 @@
+# The install key
+
+The image of SherlockOS is built with archiso, Arch Linux's own image tool (ADR 0040), from the
+profile in `distro/image/profile/` and our `[sherlockos]` repository (`docs/packages.md`). This
+first step of lot S-15 makes an install key: an ISO that is also a disk image, booted in UEFI
+(ADR 0001), which starts a minimal system with our packages installed. The image of an installed
+disk comes with the installer (S-21).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `just packages` | Builds our packages first, in `distro/output/repo/` |
+| `just image` | Builds the key in `distro/output/image/sherlockos-<version>-x86_64.iso` |
+| `just test-boot distro/output/image/<file>.iso` | Boots it in the QEMU bench (`docs/boot-tests.md`) |
+
+`just image` runs `distro/image/build.sh` in the Arch container, privileged: mkarchiso mounts
+file systems while it installs the packages. It needs Docker and a few GB of disk. The version
+and the date of the image are those of the commit (`SOURCE_DATE_EPOCH`), as for the packages.
+
+Give the bench more memory and time than the witness image needs:
+`BOOT_MEMORY=2048 BOOT_TIMEOUT=240 just test-boot distro/output/image/<file>.iso`.
+
+To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fsync`.
+
+## What is in it
+
+| Item | Choice |
+| --- | --- |
+| Packages | Arch's `base`, `linux`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
+| Boot | systemd-boot from the EFI partition, 3 s menu, archiso's initramfs, the root file system in squashfs (zstd) |
+| Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
+| Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
+| Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
+| Network | Wired DHCP with `systemd-networkd` and `systemd-resolved`, until S-13 chooses the network service |
+| Journal | In memory |
+| `root` | No password, as on Arch's own key; nothing listens on the network |
+| pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
+
+The locales are generated while the image is built, by a pacman hook of the profile that removes
+itself at the end of the build (`40-locale-gen.hook`, `zzzz99-remove-custom-hooks-from-airootfs.hook`,
+as archiso's own profiles do).
+
+Not in it yet: `linux-firmware` (Wi-Fi and graphics on real hardware, S-23), the graphics stack
+and the session started by default (S-14, S-17), the `[sherlockos]` repository in the
+`pacman.conf` of the booted system (S-12b: where it is published is not decided).
+
+## The BOOT-OK line
+
+`sherlockos-boot-marker.service` runs `/usr/local/bin/sherlockos-boot-marker` in a virtual
+machine only (`ConditionVirtualization=vm`): never on real hardware. It waits for the end of the
+boot (`systemctl is-system-running --wait`), lowers the kernel's console level like the witness
+image, then writes on `ttyS0`:
+
+- `sherlockos: system <state>`, then the failed units, if any;
+- `sherlockos: package <name> <version>` for each of our packages;
+- `BOOT-OK`, only if the state is `running` (no unit failed) and our packages are installed.
+
+The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
+A line ending is written first, in case a login prompt of the serial port is waiting on its line.
+
+## In the CI
+
+The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a machine of its
+own:
+
+1. downloads the repository built by `packages`;
+2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
+3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
+   `just test-boot` on the ISO, with 2048 MiB and 240 s;
+4. uploads the serial log and the screenshot as `image-boot`, even on failure.
+
+The repository used by the image is the one of the same run, read from the disk with
+`SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of
+one run.

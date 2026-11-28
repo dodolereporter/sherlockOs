@@ -84,7 +84,7 @@ cursor-board output="docs/cursor/board.png":
 
 # Builds the session (compositor, bar, dock) and the cursor themes, then prints the sudo commands that install them for the login screen, without running them
 install-session: cursors
-    cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal
+    cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal -p sherlockd
     desktop/compositor/session/install.sh "$PWD"
 
 # Builds the compositor and the login screen, then prints the sudo commands that make it the display manager (greetd, ADR 0026) and those that go back to SDDM, without running them
@@ -177,9 +177,21 @@ witness variant="ok":
 # Boots a UEFI disk image in QEMU and waits for BOOT-OK (without argument: the witness image, built first)
 test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" distro/tests/boot.sh {{ quote(image) }}
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" distro/tests/boot.sh {{ quote(image) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
     {{ quote(just_executable()) }} witness silent
     distro/builder/builder.sh run distro/tests/test-bench.sh
+
+# Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
+packages:
+    distro/arch/container.sh distro/packages/build.sh
+
+# Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
+sign-packages:
+    distro/arch/container.sh --signing-key distro/packages/sign.sh
+
+# Builds the install key with archiso from distro/output/repo (just packages first), in the privileged Arch container: distro/output/image (docs/image.md)
+image:
+    distro/arch/container.sh --privileged distro/image/build.sh
