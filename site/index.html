@@ -1,33 +1,40 @@
 <!doctype html>
-<html lang="en">
+<!-- Template of both pages: site/tools/build.py writes the French page at the root and the
+     English one in en/. Text in double square brackets is translated through site/i18n.json;
+     {{name}} is filled per language; <img data-capture> becomes a <picture> (docs/site.md). -->
+<html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SherlockOS: Linux, finished like a Mac</title>
-<meta name="description" content="SherlockOS is an open source Linux system in development, based on Arch Linux: a desktop written from scratch in Rust, with an agent that asks before it acts.">
+<title>[[SherlockOS: Linux, finished like a Mac]]</title>
+<meta name="description" content="[[SherlockOS is an open source Linux system in development, based on Arch Linux: a desktop written from scratch in Rust, with an agent that asks before it acts.]]">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0E1A2E" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#E9EEF4" media="(prefers-color-scheme: light)">
+<link rel="canonical" href="{{page_url}}">
+<link rel="alternate" hreflang="fr" href="{{site_url}}">
+<link rel="alternate" hreflang="en" href="{{site_url}}en/">
+<link rel="alternate" hreflang="x-default" href="{{site_url}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SherlockOS">
-<meta property="og:title" content="SherlockOS: Linux, finished like a Mac">
-<meta property="og:description" content="A desktop written from scratch in Rust, with an agent that asks before it acts. Open source, in development, based on Arch Linux.">
-<meta property="og:url" content="{{SITE_URL}}">
-<meta property="og:image" content="{{SITE_URL}}og.png">
+<meta property="og:locale" content="{{locale}}">
+<meta property="og:title" content="[[SherlockOS: Linux, finished like a Mac]]">
+<meta property="og:description" content="[[A desktop written from scratch in Rust, with an agent that asks before it acts. Open source, in development, based on Arch Linux.]]">
+<meta property="og:url" content="{{page_url}}">
+<meta property="og:image" content="{{site_url}}{{og_image}}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The SherlockOS logo and name over a screenshot of Evidence, its file manager">
+<meta property="og:image:alt" content="[[The SherlockOS logo and name over a screenshot of Evidence, its file manager]]">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="canonical" href="{{SITE_URL}}">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="{{root}}favicon.svg" type="image/svg+xml">
+<link rel="icon" href="{{root}}favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="{{root}}apple-touch-icon.png">
+<link rel="preload" href="{{root}}fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{root}}fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">[[Skip to content]]</a>
 <svg width="0" height="0" class="hidden" aria-hidden="true">
 <symbol id="logo" viewBox="96 96 320 320"><circle class="logo-line" cx="256" cy="256" r="140" fill="none" stroke-width="36"/><path class="logo-line" d="M340 368A80 80 0 0 0 308 256" fill="none" stroke-width="28" stroke-linecap="round"/><circle class="logo-dot" cx="308" cy="256" r="22"/></symbol>
 <symbol id="star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -35,14 +42,17 @@
 
 <header class="top wrap">
 <a class="brand" href="#top"><svg width="34" height="34" aria-hidden="true"><use href="#logo"/></svg><span>SherlockOS</span></a>
-<nav class="nav-links" aria-label="Sections">
-<a href="#desktop">Desktop</a>
+<nav class="nav-links" aria-label="[[Sections]]">
+<a href="#desktop">[[Desktop]]</a>
 <a href="#sherlock">Sherlock</a>
-<a href="#gaming">Gaming</a>
-<a href="#developers">Developers</a>
-<a href="#status">Status</a>
+<a href="#gaming">[[Gaming]]</a>
+<a href="#developers">[[Developers]]</a>
+<a href="#status">[[Status]]</a>
 </nav>
+<div class="top-end">
+<a class="lang" href="{{switch_href}}" hreflang="{{switch_lang}}" lang="{{switch_lang}}" aria-label="{{switch_aria}}">{{switch_label}}</a>
 <a class="pill" href="https://github.com/dodolereporter/sherlockOs"><svg width="18" height="18" aria-hidden="true"><use href="#star"/></svg>GitHub</a>
+</div>
 </header>
 
 <main id="main">
@@ -50,37 +60,37 @@
 <div class="hero-ring" aria-hidden="true"></div>
 <div class="hero-disc" aria-hidden="true"></div>
 <div class="hero-text">
-<p class="chip"><span class="dot" aria-hidden="true"></span>Open source · in development · based on Arch Linux</p>
-<h1>Linux, finished like a Mac.</h1>
-<p class="lead">A desktop written from scratch in Rust, with an AI agent that asks before it acts. Made for developers, and for gaming on NVIDIA.</p>
+<p class="chip"><span class="dot" aria-hidden="true"></span>[[Open source · in development · based on Arch Linux]]</p>
+<h1>[[Linux, finished like a Mac.]]</h1>
+<p class="lead">[[A desktop written from scratch in Rust, with an AI agent that asks before it acts. Made for developers, and for gaming on NVIDIA.]]</p>
 <div class="actions">
-<a class="btn btn-primary" href="https://github.com/dodolereporter/sherlockOs"><svg width="18" height="18" aria-hidden="true"><use href="#star"/></svg>Star on GitHub</a>
-<a class="btn btn-ghost" href="#status">Follow the progress</a>
+<a class="btn btn-primary" href="https://github.com/dodolereporter/sherlockOs"><svg width="18" height="18" aria-hidden="true"><use href="#star"/></svg>[[Star on GitHub]]</a>
+<a class="btn btn-ghost" href="#status">[[Follow the progress]]</a>
 </div>
-<p class="note">Not ready to install yet. The first alpha will be announced here.</p>
+<p class="note">[[Not ready to install yet. The first alpha will be announced here.]]</p>
 </div>
 <div class="hero-shot">
-<img class="hero-mascot" src="images/sherlock-loupe.png" width="206" height="272" alt="Sherlock, the mascot, in a blue cap and a green vest, looking through a magnifying glass with a chestnut in his other hand">
-<div class="shot shot-l"><img data-capture="evidence" data-sizes="(min-width: 1168px) 1120px, calc(100vw - 48px)" data-eager alt="Evidence, the file manager, showing a project folder: favourites in the sidebar, files with their git state, a preview of the selected Dockerfile and an open right-click menu with its submenu"></div>
+<img class="hero-mascot" src="{{root}}images/sherlock-loupe.png" width="206" height="272" alt="[[Sherlock, the mascot, in a blue cap and a green vest, looking through a magnifying glass with a chestnut in his other hand]]">
+<div class="shot shot-l"><img data-capture="evidence" data-sizes="(min-width: 1168px) 1120px, calc(100vw - 48px)" data-eager alt="[[Evidence, the file manager, showing a project folder: favourites in the sidebar, files with their git state, a preview of the selected Dockerfile and an open right-click menu with its submenu]]"></div>
 </div>
 </section>
 
-<section class="wrap block" aria-label="The three ideas">
+<section class="wrap block" aria-label="[[The three ideas]]">
 <div class="grid-3">
 <div class="card">
 <div class="icon icon-green"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8M12 17v4"/></svg></div>
-<h2>A desktop of its own</h2>
-<p>A Wayland compositor and apps written in Rust. Spring animations on the way in and out, a real dock, nothing clipped, at any scale.</p>
+<h2>[[A desktop of its own]]</h2>
+<p>[[A Wayland compositor and apps written in Rust. Spring animations on the way in and out, a real dock, nothing clipped, at any scale.]]</p>
 </div>
 <div class="card">
 <div class="icon icon-amber"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></div>
-<h2>Sherlock asks first</h2>
-<p>An agent that acts on your system when you ask, one tool per domain, and never without your consent.</p>
+<h2>[[Sherlock asks first]]</h2>
+<p>[[An agent that acts on your system when you ask, with one tool per domain, and never without your consent.]]</p>
 </div>
 <div class="card">
 <div class="icon icon-salmon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9h12a3 3 0 013 3v3a3 3 0 01-5.1 2.1L14 15h-4l-1.9 2.1A3 3 0 013 15v-3a3 3 0 013-3z"/><path d="M8 11v3M6.5 12.5h3M16 12h.01M18 14h.01"/></svg></div>
-<h2>Built to play <span class="badge">Planned</span></h2>
-<p>Your Steam library inside the desktop, a game mode, and NVIDIA treated as a first-class card.</p>
+<h2>[[Built to play]] <span class="badge">[[Soon]]</span></h2>
+<p>[[Your Steam library inside the desktop, a game mode, and NVIDIA cards treated as first-class citizens.]]</p>
 </div>
 </div>
 </section>
@@ -88,16 +98,16 @@
 <section id="desktop" class="wrap section">
 <div class="feature">
 <div class="feature-text">
-<p class="eyebrow eyebrow-green">The desktop</p>
-<h2 class="title">Every detail, on purpose.</h2>
-<p>Hover and press states everywhere, the right cursor at the right time, and a layout that holds from a small laptop to 4K.</p>
+<p class="eyebrow eyebrow-green">[[The desktop]]</p>
+<h2 class="title">[[Every detail, on purpose.]]</h2>
+<p>[[Hover and press states everywhere, the right cursor at the right time, and a layout that holds from a small laptop to a 4K screen.]]</p>
 <ul class="list list-green">
-<li>A dock that magnifies and bounces, with menus and submenus</li>
-<li>Evidence, the file manager, and Control Room, the settings</li>
-<li>Light and dark themes that switch live</li>
+<li>[[A dock that magnifies and bounces, with menus and submenus]]</li>
+<li>[[Evidence, the file manager, and Control Room, the settings]]</li>
+<li>[[Light and dark themes that switch live]]</li>
 </ul>
 </div>
-<div class="feature-shot"><div class="shot"><img data-capture="workspaces" data-sizes="(min-width: 1168px) 600px, calc(100vw - 48px)" alt="The overview of open windows: three named workspaces at the top, and five windows laid out side by side, titled Inquiry, Firefox, Evidence, Control Room and Konsole, the Firefox one highlighted"></div></div>
+<div class="feature-shot"><div class="shot"><img data-capture="workspaces" data-sizes="(min-width: 1168px) 600px, calc(100vw - 48px)" alt="[[The overview of open windows: three named workspaces at the top, and five windows laid out side by side, titled Inquiry, Firefox, Evidence, Control Room and Konsole, the Firefox one highlighted]]"></div></div>
 </div>
 </section>
 
@@ -107,16 +117,16 @@
 <div class="feature">
 <div class="feature-text">
 <p class="eyebrow eyebrow-amber">Sherlock</p>
-<h2 class="title">An agent that asks before it acts.</h2>
-<p>Sherlock drives Claude Code with your own subscription. Windows, files, containers, packages and services each have their own tool, and every action goes through a consent window drawn by the compositor itself.</p>
+<h2 class="title">[[An agent that asks before it acts.]]</h2>
+<p>[[Sherlock runs on Claude Code, with your own subscription. Windows, files, containers, packages and services each get their own tool, and every action goes through a consent window that the compositor draws itself.]]</p>
 <ul class="levels">
-<li><span class="level level-green">Read</span><span>Looks around freely, changes nothing</span></li>
-<li><span class="level level-amber">Act</span><span>Asks you first, then does it</span></li>
-<li><span class="level level-salmon">Destructive</span><span>Asks every time, and shows exactly what will change</span></li>
+<li><span class="level level-green">[[Read]]</span><span>[[Looks around freely, changes nothing]]</span></li>
+<li><span class="level level-amber">[[Act]]</span><span>[[Asks you first, then does it]]</span></li>
+<li><span class="level level-salmon">[[Destructive]]</span><span>[[Asks every time, and shows exactly what will change]]</span></li>
 </ul>
-<p class="small">Everything Sherlock does is written to a journal you can read.</p>
+<p class="small">[[Everything Sherlock does is written to a journal you can read.]]</p>
 </div>
-<div class="feature-shot"><div class="shot"><img data-capture="consent" data-sizes="(min-width: 1168px) 540px, calc(100vw - 96px)" alt="The consent window drawn by the compositor: Sherlock proposes a four-step plan to tidy the Downloads folder, each step with its tool, its level and its arguments, the irreversible deletion marked as confirmed, and Refuse and Allow buttons"></div></div>
+<div class="feature-shot"><div class="shot"><img data-capture="consent" data-sizes="(min-width: 1168px) 540px, calc(100vw - 96px)" alt="[[The consent window drawn by the compositor: Sherlock proposes a four-step plan to tidy the Downloads folder, each step with its tool, its level and its arguments, the irreversible deletion marked as confirmed, and Refuse and Allow buttons]]"></div></div>
 </div>
 </div>
 </section>
@@ -124,13 +134,13 @@
 <section id="gaming" class="wrap section">
 <div class="feature feature-solo">
 <div class="feature-text">
-<p class="eyebrow eyebrow-salmon">Gaming <span class="badge">Planned</span></p>
-<h2 class="title">Your games, front and center.</h2>
-<p>Your Steam library is read straight from Steam's own files and launches in one click, from a game mode made for it.</p>
+<p class="eyebrow eyebrow-salmon">[[Gaming]] <span class="badge">[[Soon]]</span></p>
+<h2 class="title">[[Your games, front and center.]]</h2>
+<p>[[Your Steam library is read straight from Steam's own files, and every game launches in one click, from a game mode made for it.]]</p>
 <ul class="list list-salmon">
-<li>Explicit sync on NVIDIA, for smooth frames under Wayland</li>
-<li>Hybrid laptops handled: the integrated GPU runs the desktop, NVIDIA runs the games</li>
-<li>Proton and Steam's 32-bit libraries ready out of the box</li>
+<li>[[Explicit sync on NVIDIA, for smooth frames under Wayland]]</li>
+<li>[[Hybrid laptops done right: the integrated GPU drives the desktop, the NVIDIA card runs the games]]</li>
+<li>[[Proton and Steam's 32-bit libraries ready out of the box]]</li>
 </ul>
 </div>
 </div>
@@ -139,45 +149,45 @@
 <section id="developers" class="wrap section">
 <div class="feature feature-solo">
 <div class="feature-text">
-<p class="eyebrow eyebrow-green">Developers <span class="badge">Planned</span></p>
-<h2 class="title">Ready to code the minute you log in.</h2>
-<p>A terminal that shows what matters: your branch, your toolchain, your containers. Docker built in, and sandboxes to try anything without breaking your system.</p>
-<p class="code" role="img" aria-label="Example of the planned terminal prompt: the folder, the git branch, the language and the running containers, then the command docker compose up"><span class="c-green">~/projects/api</span> <span class="c-amber">main</span> <span class="c-dim">rust · 2 containers</span><br><span class="c-title">❯</span> docker compose up</p>
+<p class="eyebrow eyebrow-green">[[Developers]] <span class="badge">[[Soon]]</span></p>
+<h2 class="title">[[Ready to code the minute you log in.]]</h2>
+<p>[[A terminal that shows what matters: your branch, your toolchain, your containers. Docker built in, and sandboxes to try anything without breaking your system.]]</p>
+<p class="code" role="img" aria-label="[[Example of the planned terminal prompt: the folder, the git branch, the language and the running containers, then the command docker compose up]]"><span class="c-green">[[~/projects/api]]</span> <span class="c-amber">main</span> <span class="c-dim">[[rust · 2 containers]]</span><br><span class="c-title">❯</span> docker compose up</p>
 </div>
 </div>
 </section>
 
 <section class="wrap section" aria-labelledby="hood">
-<h2 id="hood" class="title center">Under the hood</h2>
-<p class="center sub">Solid foundations, so the desktop can be the interesting part.</p>
+<h2 id="hood" class="title center">[[Under the hood]]</h2>
+<p class="center sub">[[Solid foundations, so the desktop can be the interesting part.]]</p>
 <div class="grid-small">
-<div class="tile"><h3>Arch Linux base</h3><p>Current kernel, Mesa and NVIDIA driver, with our own signed repository on top.</p></div>
-<div class="tile"><h3>Rust and Wayland</h3><p>A compositor built on Smithay, apps built on iced, X11 apps through XWayland.</p></div>
-<div class="tile"><h3>Tested updates</h3><p>Every update is built and booted in our CI before it reaches your machine.</p></div>
-<div class="tile"><h3>Roll back anytime <span class="badge">Planned</span></h3><p>A snapshot before each update, and a fallback kernel, both one click away in the boot menu.</p></div>
-<div class="tile"><h3>Free software</h3><p>The code is under GPL-3.0-or-later. Read it, change it, contribute.</p></div>
-<div class="tile"><h3>Built in the open</h3><p>The roadmap, the design decisions and every change are public on GitHub.</p></div>
+<div class="tile"><h3>[[Arch Linux base]]</h3><p>[[A current kernel, Mesa and NVIDIA driver, with our own signed repository on top.]]</p></div>
+<div class="tile"><h3>[[Rust and Wayland]]</h3><p>[[A compositor built on Smithay, apps built on iced, X11 apps through XWayland.]]</p></div>
+<div class="tile"><h3>[[Tested updates]]</h3><p>[[Every update is built and booted in our CI before it reaches your machine.]]</p></div>
+<div class="tile"><h3>[[Roll back anytime]] <span class="badge">[[Planned]]</span></h3><p>[[A snapshot before each update, and a fallback kernel, both one click away in the boot menu.]]</p></div>
+<div class="tile"><h3>[[Free software]]</h3><p>[[The code is under GPL-3.0-or-later. Read it, change it, contribute.]]</p></div>
+<div class="tile"><h3>[[Built in the open]]</h3><p>[[The roadmap, the design decisions and every change are public on GitHub.]]</p></div>
 </div>
 </section>
 
 <section id="status" class="wrap section" aria-labelledby="status-title">
-<h2 id="status-title" class="title center">Where it stands</h2>
+<h2 id="status-title" class="title center">[[Where it stands]]</h2>
 <div class="grid-status">
-<div class="step step-green"><p class="when">Today</p><h3>The desktop runs</h3><p>As a session on an existing Linux: compositor, bar, dock, launcher, files, settings, lock screen and Sherlock.</p></div>
-<div class="step step-amber"><p class="when">Next</p><h3>An image to install</h3><p>An install key built from Arch Linux, with our installer and our boot menu.</p></div>
-<div class="step step-salmon"><p class="when">[DATE]</p><h3>The first public alpha</h3><p>To try in a virtual machine or on a spare disk. Expect rough edges, and tell us about them.</p></div>
+<div class="step step-green"><p class="when">[[Today]]</p><h3>[[The desktop runs]]</h3><p>[[As a session on an existing Linux: compositor, bar, dock, launcher, files, settings, lock screen and Sherlock.]]</p></div>
+<div class="step step-amber"><p class="when">[[Next]]</p><h3>[[An image to install]]</h3><p>[[An install key built from Arch Linux, with our installer and our boot menu.]]</p></div>
+<div class="step step-salmon"><p class="when">[DATE]</p><h3>[[The first public alpha]]</h3><p>[[To try in a virtual machine or on a spare disk. Expect rough edges, and tell us about them.]]</p></div>
 </div>
 </section>
 
 <section class="wrap section last" aria-labelledby="alpha">
 <div class="cta">
-<img src="images/sherlock-content.png" width="205" height="272" loading="lazy" alt="Sherlock, smiling, sunglasses on his cap, holding an ice cream cone">
+<img src="{{root}}images/sherlock-content.png" width="205" height="272" loading="lazy" alt="[[Sherlock, smiling, sunglasses on his cap, holding an ice cream cone]]">
 <div class="cta-text">
-<h2 id="alpha">Be there for the first alpha.</h2>
-<p>Watch the repository on GitHub and you will get the release the day it ships.</p>
+<h2 id="alpha">[[Be there for the first alpha.]]</h2>
+<p>[[Watch the repository on GitHub to hear about the release the day it ships.]]</p>
 <div class="actions actions-left">
-<a class="btn btn-night" href="https://github.com/dodolereporter/sherlockOs">Watch on GitHub</a>
-<a class="btn btn-night-ghost" href="https://github.com/dodolereporter/sherlockOs/blob/main/ROADMAP.md">Read the roadmap</a>
+<a class="btn btn-night" href="https://github.com/dodolereporter/sherlockOs">[[Watch on GitHub]]</a>
+<a class="btn btn-night-ghost" href="https://github.com/dodolereporter/sherlockOs/blob/main/ROADMAP.md">[[Read the roadmap]]</a>
 </div>
 </div>
 </div>
@@ -188,14 +198,14 @@
 <div class="wrap foot-in">
 <div class="foot-about">
 <p class="brand brand-small"><svg width="26" height="26" aria-hidden="true"><use href="#logo"/></svg><span>SherlockOS</span></p>
-<p>Free software under GPL-3.0-or-later. The name, the logo and Sherlock are not covered by the license. Based on Arch Linux, not affiliated with it.</p>
+<p>[[Free software under GPL-3.0-or-later. The name, the logo and Sherlock are not covered by the license. Based on Arch Linux, not affiliated with it.]]</p>
 </div>
-<nav aria-label="Links">
+<nav aria-label="[[Links]]">
 <a href="https://github.com/dodolereporter/sherlockOs">GitHub</a>
-<a href="https://github.com/dodolereporter/sherlockOs/blob/main/ROADMAP.md">Roadmap</a>
-<a href="https://github.com/dodolereporter/sherlockOs/blob/main/CONTRIBUTING.md">Contributing</a>
-<a href="https://github.com/dodolereporter/sherlockOs/blob/main/SECURITY.md">Security</a>
-<a href="https://github.com/dodolereporter/sherlockOs/blob/main/TRADEMARKS.md">Trademarks</a>
+<a href="https://github.com/dodolereporter/sherlockOs/blob/main/ROADMAP.md">[[Roadmap]]</a>
+<a href="https://github.com/dodolereporter/sherlockOs/blob/main/CONTRIBUTING.md">[[Contributing]]</a>
+<a href="https://github.com/dodolereporter/sherlockOs/blob/main/SECURITY.md">[[Security]]</a>
+<a href="https://github.com/dodolereporter/sherlockOs/blob/main/TRADEMARKS.md">[[Trademarks]]</a>
 </nav>
 </div>
 </footer>

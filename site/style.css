@@ -128,6 +128,12 @@ h1, h2, h3, .brand span, .title { font-family: "Space Grotesk", Inter, sans-seri
 .nav-links { display: flex; gap: 28px; font-size: 15px; font-weight: 500; }
 .nav-links a, .foot nav a { color: var(--text-2); text-decoration: none; padding: 10px 0; }
 .nav-links a:hover, .foot nav a:hover { color: var(--text); }
+.top-end { display: flex; align-items: center; gap: 14px; }
+.lang {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: 10px;
+  color: var(--text-2); text-decoration: none; font-size: 14px; font-weight: 600;
+}
+.lang:hover { color: var(--text); background: var(--ghost); }
 .pill {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px;
   background: var(--ghost); border: 1px solid var(--ghost-border); color: var(--text);
@@ -293,6 +299,8 @@ h1 {
 @media (max-width: 400px) {
   .wrap { padding-left: 16px; padding-right: 16px; }
   .top { gap: 12px; }
+  .top-end { gap: 6px; }
+  .pill { padding: 0 14px; }
   .btn { padding: 0 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
