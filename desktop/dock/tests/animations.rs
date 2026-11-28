@@ -26,6 +26,10 @@ const FOUR: [&str; 4] = [
     "example-browser",
 ];
 
+/// Longest wait for the file to be written: the disk of a loaded machine may take seconds to
+/// flush (lot Q-60).
+const PATIENCE: Duration = Duration::from_secs(60);
+
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
@@ -238,11 +242,8 @@ fn dragging_a_pinned_icon_reorders_and_writes_the_file() {
     assert!(dock.held().is_none());
     // Written once let go, atomically by dock-config, the comment kept, Sherlock's place too:
     // on the dock's thread that saves, never on the interface's.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while std::fs::read_to_string(&path).ok().as_deref() == Some(text) {
-        assert!(std::time::Instant::now() < deadline, "never written");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    // The writer says when it is done (lot Q-60), or why it failed.
+    assert_eq!(dock.saved(PATIENCE), Ok(()));
     let written = std::fs::read_to_string(&path).expect("file read");
     let (read, _) = DockConfig::parse(&written);
     let order = [
@@ -326,11 +327,7 @@ fn dragging_an_icon_out_of_the_dock_unpins_it() {
         ]
     );
     // Written on the dock's thread that saves, never on the interface's.
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !path.exists() {
-        assert!(std::time::Instant::now() < deadline, "never written");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert_eq!(dock.saved(PATIENCE), Ok(()));
     let (read, _) = DockConfig::parse(&std::fs::read_to_string(&path).expect("written"));
     assert_eq!(read.pinned.as_deref(), Some(&dock.pinned[..]));
     // It vanishes where it was let go: smaller and fainter, then gone.
@@ -343,17 +340,13 @@ fn dragging_an_icon_out_of_the_dock_unpins_it() {
     assert!(dock.leaving.is_empty());
 }
 
-/// The file once the dock's thread that saves wrote it: its text when it is no longer `before`.
-fn changed(path: &std::path::Path, before: &str) -> String {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
-        if text != before {
-            return text;
-        }
-        assert!(std::time::Instant::now() < deadline, "never written");
-        std::thread::sleep(Duration::from_millis(10));
-    }
+/// The file once the dock's thread that saves wrote it, as its signal says (lot Q-60): its
+/// text, which is no longer `before`.
+fn changed(dock: &Dock, path: &std::path::Path, before: &str) -> String {
+    assert_eq!(dock.saved(PATIENCE), Ok(()));
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    assert_ne!(text, before, "written");
+    text
 }
 
 /// Lot D-21d: an open application dragged across the separator among the pinned ones is
@@ -404,6 +397,7 @@ fn dragging_across_the_separator_pins_and_unpins() {
     let _ = dock.update(Message::Gesture(Gesture::Released));
     // Written on the dock's thread that saves, never on the interface's.
     let written = changed(
+        &dock,
         &path,
         "[Dock]\nPinned=org.example.Files;example-editor;\nIconSize=40\n",
     );
@@ -428,7 +422,7 @@ fn dragging_across_the_separator_pins_and_unpins() {
     assert_eq!(dock.separator, Some(3));
     assert_eq!(names(&dock)[3], "Terminal d'exemple");
     let _ = dock.update(Message::Gesture(Gesture::Released));
-    let (read, _) = DockConfig::parse(&changed(&path, &written));
+    let (read, _) = DockConfig::parse(&changed(&dock, &path, &written));
     let order = ["org.example.Files", "sherlock", "example-editor"];
     assert_eq!(read.pinned, Some(order.map(String::from).to_vec()));
     let t = settle(&mut dock);
