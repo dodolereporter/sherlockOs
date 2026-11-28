@@ -48,6 +48,12 @@ The image build and the boot in QEMU, required by rule 3 of `CLAUDE.md`, run in 
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `verify` and `test-boot` both are.
 
+Our packages and the `[sherlockos]` pacman repository are built by a third workflow,
+`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`. It is heavy
+(a release build of the workspace in an Arch Linux container), so it only runs on a pull request
+that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
+be green too.
+
 ## How it sets up
 
 - **Rust.** `rustup toolchain install`, without an argument, installs the version and the

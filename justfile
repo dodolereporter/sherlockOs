@@ -183,3 +183,11 @@ test-boot image="distro/tests/output/witness.img":
 test-bench:
     {{ quote(just_executable()) }} witness silent
     distro/builder/builder.sh run distro/tests/test-bench.sh
+
+# Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
+packages:
+    distro/arch/container.sh distro/packages/build.sh
+
+# Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
+sign-packages:
+    distro/arch/container.sh --signing-key distro/packages/sign.sh
