@@ -272,6 +272,15 @@ impl State {
         match self.apply_screens(&wanted) {
             Ok(()) => {
                 tracing::info!(choice = choice.as_str(), "projection");
+                // Where each screen shows, for the log (lot Q-68).
+                for (output, view) in self.views() {
+                    tracing::info!(
+                        screen = output.name(),
+                        area = ?view.area,
+                        scale = view.scale,
+                        "projection: the screen shows"
+                    );
+                }
                 self.projection.presenting =
                     matches!(choice, Projection::Duplicate | Projection::Extend);
                 if let Some((_, second)) = self.projection_screens() {
