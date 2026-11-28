@@ -7,6 +7,7 @@
 #
 #   render.sh <output folder>
 set -euo pipefail
+shopt -s inherit_errexit
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 out="${1:?usage: render.sh <output folder>}"
