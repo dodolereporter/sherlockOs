@@ -99,10 +99,10 @@ fn main() -> Result {
     // The pointer's gaze (lot M-01): the head and the eyes toward a pointer far to the left, to
     // the right, above and below the bubble, as on the lock screen.
     for (name, at) in [
-        ("regard-gauche", glam::Vec2::new(-6.0, 0.0)),
-        ("regard-droite", glam::Vec2::new(6.0, 0.0)),
-        ("regard-haut", glam::Vec2::new(0.0, 3.0)),
-        ("regard-bas", glam::Vec2::new(0.0, -3.0)),
+        ("gaze-left", glam::Vec2::new(-6.0, 0.0)),
+        ("gaze-right", glam::Vec2::new(6.0, 0.0)),
+        ("gaze-up", glam::Vec2::new(0.0, 3.0)),
+        ("gaze-down", glam::Vec2::new(0.0, -3.0)),
     ] {
         let mut animator = Animator::new(model.clone());
         animator.look_at(Some(Camera::UPPER_BODY.unproject(at, 1.0, 4.0)));
