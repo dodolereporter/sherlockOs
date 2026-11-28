@@ -36,7 +36,7 @@ Ces choix ne se rediscutent pas en cours de lot. Pour en changer un, on écrit u
 | Sujet | Décision | Raison |
 | --- | --- | --- |
 | Cible | x86\_64, UEFI. Ton portable (Ryzen 7, RTX 3060) sert de référence | Conçu générique, validé d'abord sur une seule machine |
-| Base | glibc, systemd, pacman | Steam exige glibc. systemd simplifie Docker, les sessions et les journaux |
+| Base | Arch Linux : glibc, systemd, pacman (ADR 0040) | Steam exige glibc. systemd simplifie Docker, les sessions et les journaux |
 | Dépôt | Un seul dépôt : `distro/`, `desktop/`, `sherlock/`, `docs/` | Une seule CI, des agents qui voient l'ensemble |
 | Desktop | Rust, Smithay, iced | Voie déjà suivie par COSMIC. iced reste à confirmer par le lot D-00 |
 | Shell | Barre, dock, lanceur et notifications en programmes séparés | Un plantage n'emporte pas la session |
@@ -114,6 +114,8 @@ Tout se développe et se teste sur Debian, dans une fenêtre puis en session ré
 | D-30 | Mascotte 3D : rendu de `sherlock.glb` et machine à états des animations | D-01 | Chaque état de l'agent joue le bon clip, avec fondu |
 
 ### Piste S : système
+
+Depuis l'ADR 0040 (proposé), la base est Arch Linux : nos paquets dans notre dépôt pacman, l'image construite avec archiso. Le contenu des lots S adapté à cette décision est dans `ROADMAP.md`, qui fait foi.
 
 Cette piste tourne en tâche de fond dès J0. Chaque lot se vérifie dans QEMU.
 

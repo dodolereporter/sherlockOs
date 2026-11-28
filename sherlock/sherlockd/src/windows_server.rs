@@ -83,6 +83,20 @@ impl Compositor {
     }
 }
 
+impl Compositor {
+    /// An activation token for a program Sherlock starts after the user's consent (a game, lot
+    /// A-18): its window comes forward as after a click. `None` when the compositor gives none.
+    pub fn activation_token(&self) -> Option<String> {
+        let answer = self.ask(&json!({ "id": 1, "op": "token" })).ok()?;
+        let token = answer["token"].as_str()?;
+        let plain = (1..=64).contains(&token.len())
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        plain.then(|| token.to_owned())
+    }
+}
+
 /// Serves the requests of standard input until it closes.
 pub fn run(compositor: &Compositor) -> io::Result<()> {
     serve("sherlock-windows", &tools(), |name, arguments| {

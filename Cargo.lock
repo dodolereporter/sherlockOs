@@ -3588,6 +3588,7 @@ name = "sherlockd"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "appearance-config",
  "desktop-config",
  "libc",
  "notifications-config",

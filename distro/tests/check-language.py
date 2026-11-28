@@ -87,7 +87,8 @@ FRENCH_WORDS = {
 
 # Names that the user or the model sees, so French on purpose, quoted in English text:
 # a tool of the sherlockd test server and the keys of its recap, the tools of the windows
-# files, containers, packages, services and settings servers and their arguments (A-12 to A-17).
+# files, containers, packages, services, settings and games servers and their arguments
+# (A-12 to A-18).
 INTERFACE_NAMES = {
     "vider_corbeille", "demande", "reponse",
     "lister_fenetres", "activer_fenetre", "agrandir_fenetre", "reduire_fenetre",
@@ -112,6 +113,8 @@ INTERFACE_NAMES = {
     "lister_paquets_installes", "chercher_paquets", "details_paquet", "mises_a_jour_disponibles",
     "planifier_installation", "planifier_suppression", "planifier_mise_a_jour", "appliquer_plan",
     "filtre", "texte", "paquet", "paquets", "plan", "empreinte", "depot",
+    "lister_lanceurs", "lister_jeux", "etat_graphique", "journal_proton", "lancer_jeu",
+    "lanceur", "jeu", "nom",
 }
 
 # Marker for a French name kept on purpose in a script or configuration file, such as a former
