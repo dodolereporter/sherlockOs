@@ -22,8 +22,8 @@ distribution, running on the project's own base.
 | J2 Shell | Bar, dock, launcher, notifications, component library | The desktop of the design is reproduced, animated dock included | Reached |
 | J3 Real session | DRM, login, lock, portals, settings, files | A week of daily work on it without going back to another desktop | In progress |
 | J4 Sherlock v1 | Daemon, consents, journal, five MCP servers, animated mascot | The "restart front-next" scenario works end to end, consent included | Started |
-| J5 Bootable base | Base system, packages, image factory | The image rebuilds from scratch in CI and takes a package update | Planned |
-| J6 Desktop on our base | Graphics stack, sound, network, our session by default | The desktop starts on our base in QEMU, then on real hardware | Planned |
+| J5 Bootable base | Arch Linux base, our signed pacman repository, archiso image factory | The image rebuilds from scratch in CI and takes a package update | Started |
+| J6 Desktop on our base | Arch's graphics stack, sound, network, our session by default | The desktop starts on our base in QEMU, then on real hardware | Planned |
 | J7 NVIDIA, Steam, Proton | Driver, 32-bit libraries, Steam, gamepads | Three Proton games start on an NVIDIA card | Planned |
 | J8 Game mode | Games app, fullscreen session, NVIDIA profile, containers paused | From boot to a game with a gamepad, without touching the keyboard | Planned |
 | J9 Lab | Native Docker, sandboxes, tools, project templates | A sandbox is created, frozen and thrown away; a project template starts in one click | Planned |
@@ -236,7 +236,7 @@ distribution, running on the project's own base.
 | Q-29 | Tests use a made-up user name | In review |
 | Q-30 | Flaky D-Bus menu test of the bar | In review |
 | Q-32 | Investigate a dock panic at start without a screen | Planned |
-| Q-34 | Docs for the Arch Linux base decision (ADR, plan) | Planned |
+| Q-34 | The Arch Linux base decision: ADR 0040, ADRs 0002 and 0013 amended, plan | In review |
 | Q-36 | Public repository: README, license, roadmap, contributing | In review |
 
 ---
@@ -262,30 +262,34 @@ distribution, running on the project's own base.
 
 ## J5 and J6: our own base
 
-The base moves to Arch Linux (decision taken, ADR to write in Q-34): our packages in our own
-pacman repository on top of Arch's, the image built with archiso. The lots below are adapted
-accordingly.
+The base is Arch Linux (ADR 0040, proposed): Arch's packages as they are, read from the Arch
+Linux Archive at a pinned date; our programs in our own signed pacman repository `[sherlockos]`,
+listed before Arch's; the image built with archiso and started in the QEMU bench of Q-04. It
+amends ADR 0002 (no more rebuilding the system from source) and ADR 0013 (the editor and the
+browser are Arch packages). The lots below follow that decision.
 
 | ID | Item | State |
 | --- | --- | --- |
-| S-10 | Base system, fully scripted | Paused (reduced by the Arch decision) |
-| S-11 | Kernel, initramfs, boot loader | Planned |
-| S-12 | pacman, signed repository | Planned |
-| S-13 | systemd, network, users, French and AZERTY by default (network service chosen by ADR) | Planned |
-| S-14 | Graphics stack: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
-| S-15 | Image factory: disk and install key | Planned |
-| S-16 | Multilib: 32-bit libraries | Planned |
-| S-17 | Our desktop in packages, default session | Planned |
+| S-10 | Base system: reduced to the package list of the image profile (Arch's `base`, `linux`) | Paused (taken by S-15) |
+| S-11 | Kernel (Arch's `linux`, `linux-lts` or our own configuration) and the boot loader of an installed system (GRUB or systemd-boot) | Open question (ADR 0040) |
+| S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container, unsigned development build | In review |
+| S-12b | Signing with the project's key from the CI secrets, `sherlockos-keyring` package, publication of the repository | Planned |
+| S-13 | systemd, network, users, French and AZERTY by default (network service chosen by ADR; wired `systemd-networkd` until then) | Planned |
+| S-14 | Graphics stack from Arch: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
+| S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
+| S-16 | Multilib: Arch's `[multilib]` repository | Planned |
+| S-17 | Our desktop in packages, default session: code paths moved from `/usr/local/libexec/sherlockos` to `/usr/lib/sherlockos`, scripts written for Debian moved to Arch | Planned |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
-| S-23 | Generic hardware: modular kernel, full firmware, GPU detection | Planned |
+| S-23 | Generic hardware: Arch's modular kernel, full firmware (`linux-firmware`), GPU detection | Planned |
 | - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
+| - | The pinned date of the Arch Linux Archive moved every week, through the CI (with Q-06) | Planned |
 
 ## J7 and J8: NVIDIA, Steam and game mode
 
 | ID | Item | State |
 | --- | --- | --- |
-| J-10 | NVIDIA driver packages: open kernel modules, 64 and 32-bit libraries | Planned |
+| J-10 | NVIDIA driver: Arch's `nvidia-open` and its 64 and 32-bit libraries, version pinned by the date | Planned |
 | J-11 | Compositor on NVIDIA: explicit sync, variable refresh rate, switching between cards | Planned |
 | J-12 | Steam: package, gamepad rules, user namespaces | Planned |
 | J-13 | Proton: test matrix, shader cache | Planned |
