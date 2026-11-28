@@ -348,6 +348,22 @@ fn apt_get_args(operation: Operation, names: &[String], real: Option<&Plan>) -> 
 
 /// The changes of `apt-get --simulate`'s output, and whether it warned of an essential package
 /// removed.
+/// The names of the `Inst` lines of a simulation whose origin is a security repository.
+fn security_lines(output: &str) -> Vec<String> {
+    let mut names: Vec<String> = output
+        .lines()
+        .filter_map(|line| line.strip_prefix("Inst "))
+        .filter(|rest| {
+            let origin = rest.rsplit_once('(').map_or("", |(_, o)| o);
+            origin.contains("Debian-Security:") || origin.contains("-security")
+        })
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter_map(|name| package_name(name).ok())
+        .collect();
+    names.dedup();
+    names
+}
+
 fn simulated(output: &str) -> Result<(Vec<Change>, bool), String> {
     let mut changes = Vec::new();
     let mut warned = false;
@@ -497,6 +513,21 @@ impl Apt {
 
     /// What `operation` on `requested` would do, from APT's simulation, with its sizes and the
     /// essential packages it would remove.
+    /// The packages a full upgrade would take from a security repository (`Debian-Security`,
+    /// `…-security`), as APT's simulation lists them from the lists it has (lot A-22): what
+    /// the watcher of security updates counts. Run as the user, nothing changes.
+    pub fn security_updates(&self) -> Result<Vec<String>, String> {
+        let ran = run(
+            &self.apt_get,
+            &apt_get_args(Operation::Upgrade, &[], None),
+            READ_TIMEOUT,
+        )?;
+        if ran.code != Some(0) {
+            return Err(format!("apt refuse : {}", ran.errors()));
+        }
+        Ok(security_lines(&ran.stdout))
+    }
+
     pub fn plan(&self, operation: Operation, requested: &[String]) -> Result<Plan, String> {
         let ran = run(
             &self.apt_get,
@@ -661,6 +692,11 @@ mod tests {
         );
         assert!(simulated("Note, selecting 'mawk' instead of 'awk'\n").is_err());
         assert!(simulated("Inst --evil (1.0 x)\n").is_err());
+        // The watcher of security updates (A-22): only those from a security repository.
+        assert_eq!(security_lines(output), ["libzstd1"]);
+        let ubuntu =
+            "Inst openssl [3.0.2] (3.0.2-0ubuntu1.18 Ubuntu:22.04/jammy-security [amd64])\n";
+        assert_eq!(security_lines(ubuntu), ["openssl"]);
         assert!(simulated("Inst sl ($(reboot) x)\n").is_err());
         let (_, warned) =
             simulated("WARNING: The following essential packages will be removed.\n").unwrap();

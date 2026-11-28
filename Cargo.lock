@@ -1980,6 +1980,7 @@ version = "0.0.0"
 dependencies = [
  "image",
  "mime-apps",
+ "sherlock-ui",
 ]
 
 [[package]]
@@ -3598,6 +3599,7 @@ dependencies = [
  "settings-files",
  "sha2",
  "sherlock-state",
+ "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
  "tokio",

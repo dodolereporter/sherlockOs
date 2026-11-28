@@ -1,0 +1,14 @@
+# Tells the QEMU boot bench that the image has started (docs/boot-tests.md): in a virtual machine
+# only, never on real hardware.
+[Unit]
+Description=Boot marker of SherlockOS for the QEMU bench
+ConditionVirtualization=vm
+After=multi-user.target
+
+[Service]
+# exec, not oneshot: the start ends at once, so that the boot can end while the marker waits for it.
+Type=exec
+ExecStart=/usr/local/bin/sherlockos-boot-marker
+
+[Install]
+WantedBy=multi-user.target

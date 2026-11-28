@@ -262,7 +262,8 @@ distribution, running on the project's own base.
 
 ## J5 and J6: our own base
 
-The base is Arch Linux (ADR 0040, proposed): Arch's packages as they are, read from the Arch
+The base is Arch Linux (ADR 0040, proposed; kernels, NVIDIA modules and boot in ADR 0042, network
+in ADR 0043): Arch's packages as they are, read from the Arch
 Linux Archive at a pinned date; our programs in our own signed pacman repository `[sherlockos]`,
 listed before Arch's; the image built with archiso and started in the QEMU bench of Q-04. It
 amends ADR 0002 (no more rebuilding the system from source) and ADR 0013 (the editor and the
@@ -271,10 +272,10 @@ browser are Arch packages). The lots below follow that decision.
 | ID | Item | State |
 | --- | --- | --- |
 | S-10 | Base system: reduced to the package list of the image profile (Arch's `base`, `linux`) | Paused (taken by S-15) |
-| S-11 | Kernel (Arch's `linux`, `linux-lts` or our own configuration) and the boot loader of an installed system (GRUB or systemd-boot) | Open question (ADR 0040) |
+| S-11 | Kernels: Arch's `linux` and `linux-lts` as the fallback, entries « SherlockOS » and « Démarrage de secours »; GRUB on btrfs with snapper and grub-btrfs for an installed system (ADR 0042) | In review (ADR) |
 | S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container, unsigned development build | In review |
-| S-12b | Signing with the project's key from the CI secrets, `sherlockos-keyring` package, publication of the repository | Planned |
-| S-13 | systemd, network, users, French and AZERTY by default (network service chosen by ADR; wired `systemd-networkd` until then) | Planned |
+| S-12b | Signing with the project's key from the CI secrets, `sherlockos-keyring` package, publication of the repository on the author's server, update service, snapshots (lot of the automatic updates) | Planned |
+| S-13 | NetworkManager (ADR 0043), users, French and AZERTY by default | Planned |
 | S-14 | Graphics stack from Arch: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
@@ -289,7 +290,7 @@ browser are Arch packages). The lots below follow that decision.
 
 | ID | Item | State |
 | --- | --- | --- |
-| J-10 | NVIDIA driver: Arch's `nvidia-open` and its 64 and 32-bit libraries, version pinned by the date | Planned |
+| J-10 | NVIDIA modules without DKMS: `nvidia-open` and `nvidia-open-lts` built by our CI for both kernels, published in `[sherlockos]` with their kernel only after the boot test, kernels, modules and `nvidia-utils` locked together (ADR 0042) | Planned |
 | J-11 | Compositor on NVIDIA: explicit sync, variable refresh rate, switching between cards | Planned |
 | J-12 | Steam: package, gamepad rules, user namespaces | Planned |
 | J-13 | Proton: test matrix, shader cache | Planned |
@@ -298,6 +299,7 @@ browser are Arch packages). The lots below follow that decision.
 | J-16 | Game mode session: fullscreen, notifications off, containers paused, frame limiter; voice chat overlay | Planned |
 | J-17 | NVIDIA profile: driver settings, power, Proton options, measured before and after | Planned |
 | J-18 | Power: the NVIDIA card sleeps outside games | Planned |
+| J-19 | sched_ext: game mode switches `scx_lavd` on and off when it ends; Arch's `scx-scheds` in the image (ADR 0042) | Planned |
 
 ## J9: Lab
 

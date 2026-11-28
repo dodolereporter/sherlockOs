@@ -18,6 +18,7 @@ pub mod clipboard;
 pub mod color;
 pub mod consent;
 pub mod control_room;
+pub mod corner;
 pub mod cursor;
 pub mod decorations;
 pub mod dock;
@@ -61,6 +62,8 @@ pub mod ellipsis;
 pub mod focus;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
+#[cfg(feature = "iced")]
+pub mod list_button;
 #[cfg(feature = "iced")]
 pub mod pointer;
 #[cfg(feature = "iced")]
