@@ -96,6 +96,32 @@ fn main() -> Result {
         }
     }
 
+    // The pointer's gaze (lot M-01): the head and the eyes toward a pointer far to the left, to
+    // the right, above and below the bubble, as on the lock screen.
+    for (name, at) in [
+        ("regard-gauche", glam::Vec2::new(-6.0, 0.0)),
+        ("regard-droite", glam::Vec2::new(6.0, 0.0)),
+        ("regard-haut", glam::Vec2::new(0.0, 3.0)),
+        ("regard-bas", glam::Vec2::new(0.0, -3.0)),
+    ] {
+        let mut animator = Animator::new(model.clone());
+        animator.look_at(Some(Camera::UPPER_BODY.unproject(at, 1.0, 4.0)));
+        for _ in 0..45 {
+            animator.advance(1.0 / 30.0);
+        }
+        let joints = animator.joints();
+        let palette = Palette::DARK;
+        let frame = Frame {
+            size: [SIDES[1], SIDES[1]],
+            joints: &joints,
+            camera: Camera::UPPER_BODY,
+            cut: Cut::Circle { radius: 1.0 },
+            background: srgb(palette.system_discs[1]),
+        };
+        let image = renderer.capture(&device, &queue, &frame, srgb(palette.system_screen))?;
+        image.save(dir.join(format!("{name}.png")))?;
+    }
+
     // The eyes differ: open at rest, both closed, one closed in Peek.
     let region = |image: &image::RgbaImage| -> Vec<u8> {
         let (w, h) = image.dimensions();

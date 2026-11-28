@@ -41,13 +41,19 @@ pub const GAZE_UP: f32 = 0.07;
 /// How far the eyes turn down, in radians (about 3 degrees): the mouth is just below them, and
 /// the password field the lock screen looks at is far below.
 pub const GAZE_DOWN: f32 = 0.05;
-/// How far the head turns toward what the eyes look at, in radians (about 11 degrees): enough
-/// to read as looking down at the field, little enough that the cap stays in the bubble.
-pub const HEAD_GAZE_LIMIT: f32 = 0.2;
+/// How far the head turns toward what the eyes look at, in radians: 25 degrees to the side
+/// (yaw), 15 degrees up or down (pitch), so that he follows the pointer across the screen
+/// (lot M-01) and bends toward the password field below.
+pub const HEAD_YAW_LIMIT: f32 = 0.436;
+pub const HEAD_PITCH_LIMIT: f32 = 0.262;
+/// The head's spring toward its target, critically damped (no overshoot, no jerk): its angular
+/// frequency, per second. The eyes are quicker: `SMOOTHING`.
+pub const HEAD_SPRING: f32 = 6.0;
 /// Shortest and longest wait between two blinks, in seconds.
 const BLINK_WAIT: (f32, f32) = (2.5, 6.0);
-/// Rate of the exponential smoothing of the gaze and of the head roll, per second.
-const SMOOTHING: f32 = 10.0;
+/// Rate of the exponential smoothing of the gaze and of the head roll, per second: the eyes get
+/// there before the head.
+const SMOOTHING: f32 = 18.0;
 
 /// What Sherlock shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -165,6 +171,11 @@ pub struct Animator {
     gaze: Quat,
     /// Rotation of the head toward the target, in its own space (lot D-24d).
     head_gaze: Quat,
+    /// The head's turn toward the gaze, yaw and pitch in the model's space, and their speed.
+    head_angles: glam::Vec2,
+    head_speed: glam::Vec2,
+    /// Whether the head follows the gaze; without (« Réduire les animations »), the eyes only.
+    head_follows: bool,
 }
 
 impl Animator {
@@ -200,6 +211,9 @@ impl Animator {
             gaze_target: None,
             gaze: Quat::IDENTITY,
             head_gaze: Quat::IDENTITY,
+            head_angles: glam::Vec2::ZERO,
+            head_speed: glam::Vec2::ZERO,
+            head_follows: true,
         };
         animator.queue = animator.clips(Mood::Idle.plan());
         animator.next_action();
@@ -244,6 +258,12 @@ impl Animator {
     /// Turns the eyes toward `target`, in the space of the model, or back ahead with `None`.
     pub fn look_at(&mut self, target: Option<Vec3>) {
         self.gaze_target = target;
+    }
+
+    /// Whether the head turns toward the gaze; `false` (« Réduire les animations »): the eyes
+    /// only.
+    pub fn set_head_follows(&mut self, follows: bool) {
+        self.head_follows = follows;
     }
 
     /// Moves time on by `dt` seconds.
@@ -329,8 +349,13 @@ impl Animator {
         };
         self.tilt += (tilt - self.tilt) * smoothing;
         self.gaze = self.gaze.slerp(self.gaze_wanted(), smoothing).normalize();
-        let head = self.head_wanted();
-        self.head_gaze = self.head_gaze.slerp(head, smoothing).normalize();
+        // The head on its spring, toward the turn wanted (semi-implicit, stable at this rate).
+        let wanted = self.head_wanted();
+        let pull = (wanted - self.head_angles) * HEAD_SPRING * HEAD_SPRING
+            - self.head_speed * 2.0 * HEAD_SPRING;
+        self.head_speed += pull * dt;
+        self.head_angles += self.head_speed * dt;
+        self.head_gaze = self.head_turn();
     }
 
     /// The pose of this frame.
@@ -471,23 +496,38 @@ impl Animator {
         Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch)
     }
 
-    /// The rotation that turns the face toward the target, limited to `HEAD_GAZE_LIMIT`: from
-    /// where the head faces (the model faces +Z) to the target, in the space of the head bone.
-    fn head_wanted(&self) -> Quat {
-        let (Some(face), Some(target)) = (self.face, self.gaze_target) else {
-            return Quat::IDENTITY;
+    /// The turn of the face toward the target, yaw and pitch in the model's space (it faces
+    /// +Z, Y up), each within its limit; none without a target or with `head_follows` off.
+    fn head_wanted(&self) -> glam::Vec2 {
+        let (Some(face), Some(target), true) = (self.face, self.gaze_target, self.head_follows)
+        else {
+            return glam::Vec2::ZERO;
         };
         let global = self.body().globals(&self.model)[face.head];
-        let (_, rotation, position) = global.to_scale_rotation_translation();
-        let inverse = rotation.inverse();
-        let ahead = inverse * Vec3::Z;
-        let toward = inverse * (target - position);
-        if toward.length_squared() < 1e-6 || ahead.length_squared() < 1e-6 {
-            return Quat::IDENTITY;
+        let (_, _, position) = global.to_scale_rotation_translation();
+        let toward = target - position;
+        if !toward.is_finite() || toward.length_squared() < 1e-6 {
+            return glam::Vec2::ZERO;
         }
-        let full = Quat::from_rotation_arc(ahead.normalize(), toward.normalize());
-        let (axis, angle) = full.to_axis_angle();
-        Quat::from_axis_angle(axis, angle.min(HEAD_GAZE_LIMIT))
+        let yaw = toward.x.atan2(toward.z);
+        let pitch = toward.y.atan2(toward.x.hypot(toward.z));
+        glam::Vec2::new(
+            yaw.clamp(-HEAD_YAW_LIMIT, HEAD_YAW_LIMIT),
+            pitch.clamp(-HEAD_PITCH_LIMIT, HEAD_PITCH_LIMIT),
+        )
+    }
+
+    /// The head's turn of this frame, in the space of the head bone: the yaw and pitch of the
+    /// model's space brought into it.
+    fn head_turn(&self) -> Quat {
+        let Some(face) = self.face else {
+            return Quat::IDENTITY;
+        };
+        let [yaw, pitch] = self.head_angles.to_array();
+        let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
+        let global = self.body().globals(&self.model)[face.head];
+        let (_, rotation, _) = global.to_scale_rotation_translation();
+        (rotation.inverse() * turn * rotation).normalize()
     }
 
     /// The direction the face looks at in this frame, in the space of the model: +Z of the

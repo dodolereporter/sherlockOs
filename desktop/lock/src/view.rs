@@ -46,6 +46,9 @@ pub fn bubble<'a, Message: 'a>(
         Some(Mascot(model)) => Sherlock3d::new(Some(model.clone()))
             .mood(avatar.mood)
             .look_at(avatar.gaze)
+            // The pointer, then glances; the field first while it is typed (lot M-01).
+            .follow_pointer(true)
+            .head_follows(!sherlock_ui::motion::reduced())
             .background(fill)
             .paused(avatar.paused)
             .width(side)

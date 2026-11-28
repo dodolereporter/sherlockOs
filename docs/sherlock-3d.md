@@ -107,10 +107,13 @@ The rules come from the model's repository (`docs/contexte.md`, Sherlock, the ma
   to the side, `GAZE_UP` (0.07) up, `GAZE_DOWN` (0.05) down, on an ellipse between them.
   Further, the eyes reach the mouth. A shut eye does not follow the gaze: its arc stays where
   the eye rests, above the mouth.
-  The head follows the gaze part of the way (lot D-24d): it turns from where the face looks
-  (+Z of the model) toward the point, by `HEAD_GAZE_LIMIT` (0.2 rad) at most, smoothed like the
-  eyes, on top of the body's action and of the tilt of `Peek` (`turn_head`), and the eyes turn
-  in the space of the head so turned. So with his eyes closed, Sherlock still bends toward the
+  The head follows the gaze part of the way (lots D-24d, M-01): it turns from where the face
+  looks (+Z of the model) toward the point, by `HEAD_YAW_LIMIT` (0.436 rad, 25 degrees) to the
+  side and `HEAD_PITCH_LIMIT` (0.262 rad, 15 degrees) up or down at most, on a critically damped
+  spring (`HEAD_SPRING`, 6 per second: no overshoot, no jerk), on top of the body's action and
+  of the tilt of `Peek` (`turn_head`); the clip keeps the body. The eyes get there first
+  (exponential smoothing at 18 per second), and turn in the space of the head so turned.
+  `set_head_follows(false)` (« Réduire les animations ») keeps the head still: the eyes only. So with his eyes closed, Sherlock still bends toward the
   password field while it is typed; `facing()` gives where the face looks.
 
 ## The widget
@@ -144,6 +147,14 @@ let mascot = Sherlock3d::new(model.clone()) // Option<Arc<Model>>
   for `Cut::None`; drawn in a layer of the widget's bounds, so nothing shows outside it. No
   `clip` is needed around it (`tests/still.rs`).
 - The gaze point is projected on a plane in front of the face (`Camera::unproject`).
+- `.follow_pointer(true)` (lot M-01): the eyes and the head follow the pointer while it moves
+  anywhere over the widget's surface (the lock and login screens and the launcher's panel cover
+  their screen), from iced's pointer events: its position only, never a key. After
+  `gaze::IDLE` (5 s) without moving, or once it leaves the surface, he looks ahead again, and
+  glances around now and then (`gaze::Follow`: every 4 to 9 s, for 1.2 s, within the widget's
+  width and a third of its height). A point given to `look_at` comes first: the lock screen
+  gives the password field while it is typed. `.head_follows(false)` under « Réduire les
+  animations »: the eyes only. In software, the still picture follows nothing.
 
 `examples/viewer` goes through the moods, one every three seconds. It opens a window: never run
 it in the CI.
@@ -201,7 +212,9 @@ cargo test -p sherlock-3d
 | `tests/model.rs` | Counts of bones, clips, primitives, materials, textures; no clip drives the eyes; sampling on and between keys; `yeux_fermes` ends closed; the bone mask closes one eye; cross-fade; skinning |
 | `tests/offscreen.rs` | Renders off screen and checks pixels: transparent corners, opaque face, antialiased edges, nothing outside the bubble, its background inside |
 | `tests/animator.rs` | `repos` at start with the accessories hidden; `Peek` closes `eyelid_R` only, `eyelid_L` ajar, head tilted; `Peek` holds the left eye at 65 % of its height, as wide as an open eye; on every frame of `EyesClosed` and `Peek`, with or without a gaze, an eye whose arc is out is hidden; the ajar eye shows no arc; from `EyesClosed` to `Peek` the left eye opens half way; closed eyes hold, then reopen by a fade; a reaction fades in without a jump and `repos` comes back; `Sleep` enters, loops and leaves by its exit; the gaze turns within its limit; in every mood and for every gaze, each eye stays within 0.07 of its socket on the head, no eye nor arc covers the mouth, the two open eyes turn by the same rotation, and a far point ahead leaves them where they rest; the head bends toward the field below, eyes closed, within its limit, and comes back ahead |
-| `tests/captures.rs` | Captures rest, wave (mid-gesture), eyes closed, peek and sorry in the bubble, then rest and peek looking at the field below (`*-champ-*.png`), dark and light, at 170 and 340 pixels, and checks that the eyes differ; then 8 frames of `EyesClosed`, of `EyesClosed` while the head bends toward the field below (`seq-frappe-*.png`), and of `Peek` looking at the field below (`seq-*.png`), with no reflection left once the eyes are shut |
+| `src/gaze.rs` | The pointer followed while it moves, ahead once it rests 5 s or leaves, a glance within its reach that comes and goes, a point that is not one ignored |
+| `tests/animator.rs` (M-01) | A far pointer to each side, above and below: the face turns toward it within 25 and 15 degrees, back ahead without a target; the head still with `set_head_follows(false)` |
+| `tests/captures.rs` | Captures rest, wave (mid-gesture), eyes closed, peek and sorry in the bubble, then rest and peek looking at the field below (`*-champ-*.png`), dark and light, at 170 and 340 pixels, and checks that the eyes differ; then the pointer's gaze to the left, right, above and below (`regard-*.png`), then 8 frames of `EyesClosed`, of `EyesClosed` while the head bends toward the field below (`seq-frappe-*.png`), and of `Peek` looking at the field below (`seq-*.png`), with no reflection left once the eyes are shut |
 
 Without the model, or without a Vulkan driver, the tests say why and pass.
 `SHERLOCK_3D_REQUIRE=1` turns that into a failure: the CI sets it, downloads the model with
