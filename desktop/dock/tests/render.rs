@@ -1043,3 +1043,59 @@ fn the_downloads_open_as_a_fan_whatever_their_count() {
     }
     let _ = std::fs::remove_dir_all(&data);
 }
+
+/// Lot I-02: the dock in English, as a session whose language is English shows it: its own
+/// menu, an icon's menu, the stack's menu and its fan's button, the trash's menu. `dock-en-*`,
+/// beside the French captures of the other tests.
+#[test]
+fn the_dock_speaks_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Dark);
+    set_thread_language(Some(Language::English));
+    // Without magnification: the pointer lands where the icon is drawn at rest.
+    let mut config = DockConfig::default();
+    config.magnification = false;
+    let mut dock = with_config(config);
+    let _ = dock.update(Message::Surface(Id::unique()));
+    let _ = dock.update(Message::Trash(true));
+    let _ = dock.update(Message::Stack(Some(downloads(40))));
+    let _ = dock.tick(Duration::from_secs(5));
+    let stack = dock.items.len() - 2;
+    let trash = dock.items.len() - 1;
+    assert_eq!(dock.items[trash].name, "Trash");
+    let labels = |dock: &Dock, index: usize| -> Vec<String> {
+        dock.menu_lines(index)
+            .iter()
+            .map(|l| l.label.clone())
+            .collect()
+    };
+    let stack_menu = labels(&dock, stack);
+    assert_eq!(stack_menu[0], "Sort by");
+    assert!(
+        stack_menu.contains(&String::from("Open “Downloads”")),
+        "{stack_menu:?}"
+    );
+    assert_eq!(labels(&dock, trash), ["Open", "Empty Trash"]);
+    // The menus, drawn: a right click on the icon, as the other tests open them.
+    for (index, name) in [
+        (stack, "dock-en-stack-menu"),
+        (trash, "dock-en-trash-menu"),
+        (1, "dock-en-app-menu"),
+    ] {
+        let _ = dock.tick(dock.now() + Duration::from_secs(5));
+        // Where the icon is now, its arrival over.
+        let point = dock.layout(dock.now()).icons[index].center();
+        let _ = dock.update(Message::Pointer(Pointer::Moved(point)));
+        let _ = dock.update(Message::Pointer(Pointer::Pressed(mouse::Button::Right)));
+        assert!(dock.menu_open(), "{name}");
+        assert!(dock.menu_lines(index).len() > 1, "{name}: the icon's menu");
+        unfolded(&mut dock);
+        let (width, height) = dock::menu::surface_size(&dock.menu_lines(index));
+        let size = (width as f32, height as f32);
+        let ui = Simulator::with_size(dock::settings(), size, on_desktop(dock.view_menu()));
+        assert!(capture(ui, name).expect("screenshot") > 2_000);
+        let _ = dock.update(Message::Key(dock::menu::Key::Close));
+        let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    }
+    set_thread_language(None);
+}

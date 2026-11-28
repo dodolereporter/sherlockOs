@@ -900,6 +900,20 @@ Keyboard:
 The dock keeps its focus and its menu cursor in its own state, like the bar (see `docs/bar.md`).
 Hovering an enabled entry highlights it too.
 
+## Languages (I-02a)
+
+The dock speaks the session's language (ADR 0047): `sherlock_ui::dock::text` holds `Tr` keys and
+three formatted messages (`more_in_evidence`, `open_folder`, `windows`), whose texts live in
+`desktop/sherlock-ui/locales/{fr,en}/dock.ftl`. `main` calls `sherlock_ui::i18n::init()` before
+anything is drawn. French stays the default; the names of applications and of their actions come
+from their `.desktop` files and are not translated here.
+
+| French | English |
+| --- | --- |
+| ![The stack's menu in French](../desktop/dock/screenshots/stack-menu.png) | ![The stack's menu in English](../desktop/dock/screenshots/stack-menu-en.png) |
+| ![The trash's menu in French](../desktop/dock/screenshots/trash-menu.png) | ![The trash's menu in English](../desktop/dock/screenshots/trash-menu-en.png) |
+| ![An icon's menu in French](../desktop/dock/screenshots/menu-options.png) | ![An icon's menu in English](../desktop/dock/screenshots/dock-menu-en.png) |
+
 ## Running and checking by hand
 
 In a nested KWin inside a Xephyr display started for the test, never in the author's session
@@ -1079,7 +1093,8 @@ X focus): the keyboard steps were checked in the nested KWin.
 - **Pinned order** (`dock-config`): `move_pinned` before another id, at the end, unchanged.
 - **Rendering** (`tests/render.rs`): headless screenshots at rest, magnified with the label, on
   the left edge, with an open application after the separator, and of the menu; the pointer tracked over the surface; a disabled entry picks nothing; unpinning
-  keeps Sherlock in the middle.
+  keeps Sherlock in the middle. In English (`set_thread_language`), the trash, the stack's and
+  the trash's menus and an application's menu carry the English texts.
 
 ## Differences from the design board
 
