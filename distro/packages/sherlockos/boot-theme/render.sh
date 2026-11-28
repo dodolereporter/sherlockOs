@@ -32,10 +32,10 @@ font_file() {
 # Writes a GRUB font and prints the name GRUB knows it by: the NAME section of the PF2 file,
 # after FILE and PFF2: at byte 12 its tag, at 16 its length, at 20 the name and a zero.
 make_font() {
-    local pattern="$1" size="$2" file="$3" source index length
+    local pattern="$1" size="$2" file="$3" range="${4:-$ranges}" source index length
     source="$(font_file "$pattern")"
     index="${source##*:}"
-    grub-mkfont --size "$size" --index "$index" --range "$ranges" --output "$file" "${source%:*}" >&2
+    grub-mkfont --size "$size" --index "$index" --range "$range" --output "$file" "${source%:*}" >&2
     [[ "$(dd if="$file" bs=1 skip=12 count=4 status=none)" == NAME ]] || {
         printf 'render: no NAME section in %s\n' "$file" >&2
         return 1
@@ -95,7 +95,11 @@ EOF
 
     fonts="$dir/fonts"
     mono="$(make_font 'JetBrains Mono:style=Regular' $((16 * s)) "$fonts/mono.pf2")"
-    printf 'set gfxterm_font="%s"\n' "$mono" >"$fonts/terminal.cfg"
+    # The probe: GRUB refuses a graphical terminal of fewer than 40 columns or 12 rows, so this
+    # font's 28 px wide and 62 px high characters (doubled at 2x) start it only on a screen of
+    # 1120 by 744 or more, where this layout fits (theme.cfg).
+    probe="$(make_font 'JetBrains Mono:style=Regular' $((47 * s)) "$fonts/probe.pf2" 0x20-0x7E)"
+    printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$probe" "$mono" >"$fonts/terminal.cfg"
     small="$(make_font 'Inter:style=Regular' $((13 * s)) "$fonts/small.pf2")"
     item="$(make_font 'Inter:style=Medium' $((17 * s)) "$fonts/item.pf2")"
     selected="$(make_font 'Inter:style=SemiBold' $((17 * s)) "$fonts/selected.pf2")"
@@ -189,6 +193,96 @@ terminal-font: "$mono"
 }
 EOF
 done
+
+# The compact theme, for a screen too small for the others (800 by 600, 1024 by 768): one column
+# in proportions of the screen, smaller fonts, no wordmark.
+dir="$out/compact"
+fonts="$dir/fonts"
+install -d "$dir/icons" "$fonts"
+cp "$out/1x/background.png" "$out/1x"/{item,select,bar,highlight}_*.png "$dir/"
+cp "$out/1x/icons/"*.png "$dir/icons/"
+mono="$(make_font 'JetBrains Mono:style=Regular' 14 "$fonts/mono.pf2")"
+printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$mono" "$mono" >"$fonts/terminal.cfg"
+small="$(make_font 'Inter:style=Regular' 12 "$fonts/small.pf2")"
+item="$(make_font 'Inter:style=Medium' 15 "$fonts/item.pf2")"
+selected="$(make_font 'Inter:style=SemiBold' 15 "$fonts/selected.pf2")"
+title="$(make_font 'Inter:style=SemiBold' 24 "$fonts/title.pf2")"
+cat >"$dir/theme.txt" <<EOF
+# SherlockOS's boot menu on a small screen, written by render.sh (lot S-19). docs/boot-theme.md.
+title-text: ""
+desktop-color: "#0A1424"
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+terminal-font: "$mono"
+
++ label {
+    left = 8%
+    top = 6%
+    width = 84%
+    height = 32
+    # check-language: allow-next-line
+    text = "Que veux-tu démarrer ?"
+    font = "$title"
+    color = "#EEF2F7"
+}
+
++ boot_menu {
+    left = 8%
+    top = 15%
+    width = 84%
+    height = 68%
+    item_font = "$item"
+    item_color = "#EEF2F7"
+    selected_item_font = "$selected"
+    selected_item_color = "#14233B"
+    item_height = 20
+    item_padding = 0
+    item_spacing = 34
+    icon_width = 20
+    icon_height = 20
+    item_icon_space = 12
+    item_pixmap_style = "item_*.png"
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = false
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 8%
+    top = 86%
+    width = 84%
+    height = 6
+    bar_style = "bar_*.png"
+    highlight_style = "highlight_*.png"
+    highlight_overlay = true
+    text = ""
+}
+
++ label {
+    id = "__timeout__"
+    left = 8%
+    top = 88%
+    width = 84%
+    height = 18
+    # check-language: allow-next-line
+    text = "Démarrage automatique dans %d s"
+    font = "$small"
+    color = "#C5CEDB"
+    align = "left"
+}
+
++ label {
+    left = 8%
+    top = 92%
+    width = 84%
+    height = 18
+    # check-language: allow-next-line
+    text = "Flèches pour choisir, E pour modifier, C pour la ligne de commande"
+    font = "$small"
+    color = "#C5CEDB"
+    align = "left"
+}
+EOF
 
 install -m 644 "$here/theme.cfg" "$here/entries.cfg" "$out/"
 printf 'render: GRUB theme written in %s\n' "$out"

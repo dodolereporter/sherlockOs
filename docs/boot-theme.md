@@ -32,12 +32,21 @@ the splash can draw on. GRUB keeps the screen's mode for the kernel (`gfxpayload
 
 ## Sharp text on every screen
 
-GRUB cannot scale a theme: its fonts are pictures of a size. The theme is rendered twice, at
-scale 1 and at scale 2, with fonts made by `grub-mkfont` from Inter (13, 17 and 34 px, and their
-double) and JetBrains Mono for the command line. GRUB takes the screen's own mode
-(`gfxmode=auto`). `sherlockos-boot-theme` chooses the scale from the preferred mode of the
+GRUB cannot scale a theme: its fonts are pictures of a size. The theme is rendered three times:
+at scale 1 and at scale 2, with fonts made by `grub-mkfont` from Inter (13, 17 and 34 px, and
+their double) and JetBrains Mono for the command line, and a compact one for small screens (one
+column in proportions of the screen, 12, 15 and 24 px, no wordmark). GRUB takes the screen's own
+mode (`gfxmode=auto`); `sherlockos-boot-theme` chooses the scale from the preferred mode of the
 connected screens, read in `/sys/class/drm`: 2 from 1600 lines (a 2560 by 1600 laptop, a 4K
-screen), 1 below (1920 by 1080). `--scale` forces it.
+screen), 1 below. `--scale` and `--gfxmode` force them; the bench's disk asks for 1920 by 1080.
+
+GRUB has no variable for the screen's size, yet many machines start it at 800 by 600 or 1024 by
+768 (an old firmware, a projector, a virtual machine). So, when the menu shows, `entries.cfg`
+tries the themes from the largest: each folder has a probe font, whose characters (28 by 62 px at
+scale 1) are too big for GRUB to open its graphical terminal on a screen smaller than 1120 by 744
+(40 columns and 12 rows at least). The first theme whose terminal opens is used, the compact one
+otherwise; if even that one cannot open, GRUB's own text menu stays on the firmware's console,
+never a black screen.
 
 ## Files
 
@@ -110,10 +119,12 @@ command line, since the command line can no longer be edited.
 ## The test
 
 The CI job `disk` boots the disk through GRUB with `BOOT_CAPTURES=1`: the bench takes a screenshot
-every second (`capture-<second>.png` in the `disk-boot` artifact), the menu among the first. The
-boot marker checks that the theme is on the EFI partition, that the command line holds `splash`
-(the theme's `theme.cfg` ran), that GRUB wrote `boot_success=0` and that
-`sherlockos-boot-done.service` then wrote `1`.
+every second (`capture-<second>.png` in the `disk-boot` artifact), the menu at 1920 by 1080 among
+the first. Then `distro/tests/disk-variant.sh` writes copies of the disk with GRUB at 800 by 600,
+1024 by 768 and 1920 by 1080 and a stand-in Windows entry (never booted), that the bench starts
+for screenshots only (`BOOT_CAPTURE_ONLY=1`, `boot-disk-<size>/`). The boot marker checks that the
+theme is on the EFI partition, that the command line holds `splash` (the theme's `theme.cfg` ran),
+that GRUB wrote `boot_success=0` and that `sherlockos-boot-done.service` then wrote `1`.
 
 Not tried in the bench: a machine with another system (os-prober), the hidden menu (the bench
 boots once), Escape and Shift, `fwsetup`.

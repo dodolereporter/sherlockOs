@@ -256,6 +256,25 @@ jobs:
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
 
+      # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
+      # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
+      - name: Screenshots of the boot at other sizes
+        if: always()
+        env:
+          BOOT_CAPTURES: "1"
+          BOOT_CAPTURE_ONLY: "1"
+          BOOT_MEMORY: "2048"
+        run: |
+          for size in 800x600 1024x768 1920x1080; do
+            just in-builder distro/tests/disk-variant.sh distro/output/disk/sherlockos.img \
+              distro/output/disk/variant.img "$size"
+            timeout=25
+            [[ "$size" != 800x600 ]] || timeout=75
+            BOOT_OUTPUT="distro/tests/output/boot-disk-$size" BOOT_TIMEOUT="$timeout" \
+              just test-boot distro/output/disk/variant.img
+          done
+          rm -f distro/output/disk/variant.img
+
       - name: Upload the serial logs and the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
