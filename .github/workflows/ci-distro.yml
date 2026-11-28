@@ -1,0 +1,168 @@
+# CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
+# container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
+# development build otherwise; then the install key with archiso, booted in the QEMU bench.
+# What it does and how to run it locally: docs/packages.md and docs/image.md.
+name: CI distro
+
+# Heavy (a release build of the workspace): only when the distribution or this workflow changes,
+# on main, every Monday so that a broken date of the archive shows, and by hand (ADR 0003).
+on:
+  pull_request:
+    paths:
+      - "distro/**"
+      - ".github/workflows/ci-distro.yml"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+# The token only reads the repository. The artifacts have their own token.
+permissions:
+  contents: read
+
+# A new commit cancels the run in progress, on main too: only the last repository matters.
+concurrency:
+  group: ci-distro-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    name: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      # The whole history: the version of the packages counts the commits.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: just packages
+        run: just packages
+
+      # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
+      # The key goes to this step alone, never to the one that runs the recipe.
+      - name: Sign the repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
+        run: |
+          if [[ -z "$PACMAN_SIGNING_KEY" ]]; then
+            echo "no signing key in the secrets: the repository stays a development build"
+            exit 0
+          fi
+          just sign-packages
+
+      - name: Name of the artifact
+        id: name
+        run: |
+          if [[ -f distro/output/repo/DEVELOPMENT ]]; then
+            echo "artifact=sherlockos-repo-development" >>"$GITHUB_OUTPUT"
+          else
+            echo "artifact=sherlockos-repo" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: distro/output/repo/
+          if-no-files-found: error
+          retention-days: 5
+
+  # The install key, from the repository of the job above, booted in the bench of lot Q-04.
+  image:
+    name: image
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
+      BUILDER_ARCHIVE: /tmp/sherlockos-builder.tar.zst
+    steps:
+      # The whole history: the version of the image counts the commits.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.packages.outputs.artifact }}
+          path: distro/output/repo
+
+      - name: just image
+        run: just image
+
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sherlockos-image
+          path: distro/output/image/*.iso
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+      # As in ci-boot.yml: /dev/kvm for the user, and the build image of the bench from the cache
+      # that ci-boot.yml saves on main (built here when it is missing, never saved).
+      - name: Open KVM to the user, if it exists
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "no /dev/kvm: QEMU will emulate the processor"
+          fi
+
+      - name: Cache key of the build image
+        id: key
+        run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build image
+        id: cache-builder
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BUILDER_ARCHIVE }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Load the restored build image
+        if: steps.cache-builder.outputs.cache-hit == 'true'
+        run: zstd -dc "$BUILDER_ARCHIVE" | docker load
+
+      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
+      - name: just test-boot the image
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+          BOOT_OUTPUT: distro/tests/output/boot-sherlockos
+        run: just test-boot "$(ls distro/output/image/*.iso)"
+
+      - name: Upload the serial log and the screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-boot
+          path: |
+            distro/tests/output/boot-sherlockos/screenshot.png
+            distro/tests/output/boot-sherlockos/serial.log
+          if-no-files-found: warn
+          retention-days: 3

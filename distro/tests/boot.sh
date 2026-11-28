@@ -12,6 +12,7 @@
 #
 # Environment variables:
 #   BOOT_TIMEOUT   seconds given to the boot, 90 by default
+#   BOOT_MEMORY    memory of the virtual machine in MiB, 1024 by default
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 set -euo pipefail
@@ -19,6 +20,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 marker="BOOT-OK"
 timeout="${BOOT_TIMEOUT:-90}"
+memory="${BOOT_MEMORY:-1024}"
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
 ovmf_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
 
@@ -31,6 +33,7 @@ usage() {
 image="$1"
 [[ -f "$image" ]] || usage "image not found: $image"
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_TIMEOUT must be a number of seconds: $timeout"
+[[ "$memory" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_MEMORY must be a number of MiB: $memory"
 for tool in qemu-system-x86_64 qemu-img python3; do
     command -v "$tool" >/dev/null || usage "$tool not found, run the bench with just test-boot"
 done
@@ -72,7 +75,7 @@ fi
 # -snapshot: the writes of the booted system do not touch the tested image.
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
-    -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m 1024 \
+    -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
     -drive "if=pflash,format=raw,unit=1,file=$temp/vars.fd" \
     -drive "if=virtio,format=$format,file=$image" -snapshot \

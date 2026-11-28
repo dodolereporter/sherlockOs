@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use sherlock_ui::corner::{CORNER_SMOOTHING, corner};
 use sherlock_ui::{
     color::{self, Color},
     decorations::{self as ui_decorations, Colors},
@@ -241,34 +242,43 @@ impl Item {
     }
 }
 
+/// `source` with the continuous corners of `sherlock_ui::corner` where it asks for them
+/// (`//_CORNER_`): one function for every shader (lot UI-14).
+pub fn with_corners(source: &str) -> String {
+    source.replace("//_CORNER_", sherlock_ui::corner::GLSL)
+}
+
 impl Scene {
     pub fn new(renderer: &mut GlesRenderer) -> Result<Self, GlesError> {
         let uniform = |name, type_| UniformName::new(name, type_);
         let shape = renderer.compile_custom_pixel_shader(
-            include_str!("shaders/shape.frag"),
+            with_corners(include_str!("shaders/shape.frag")),
             &[
                 uniform("fill", UniformType::_4f),
                 uniform("border", UniformType::_4f),
                 uniform("radius", UniformType::_1f),
                 uniform("border_width", UniformType::_1f),
+                uniform("smoothing", UniformType::_1f),
             ],
         )?;
         let shadow = renderer.compile_custom_pixel_shader(
-            include_str!("shaders/shadow.frag"),
+            with_corners(include_str!("shaders/shadow.frag")),
             &[
                 uniform("color", UniformType::_4f),
                 uniform("caster", UniformType::_4f),
                 uniform("window", UniformType::_4f),
                 uniform("radius", UniformType::_1f),
                 uniform("sigma", UniformType::_1f),
+                uniform("smoothing", UniformType::_1f),
             ],
         )?;
         let clip = renderer.compile_custom_texture_shader(
-            include_str!("shaders/clip.frag"),
+            with_corners(include_str!("shaders/clip.frag")),
             &[
                 uniform("clip_rect", UniformType::_4f),
                 uniform("radius", UniformType::_1f),
                 uniform("minify", UniformType::_1f),
+                uniform("smoothing", UniformType::_1f),
             ],
         )?;
         Ok(Self {
@@ -427,6 +437,7 @@ impl Scene {
                         Uniform::new("border", border),
                         Uniform::new("radius", radius),
                         Uniform::new("border_width", border_width),
+                        Uniform::new("smoothing", CORNER_SMOOTHING),
                     ],
                     Kind::Unspecified,
                 );
@@ -450,6 +461,7 @@ impl Scene {
                         Uniform::new("window", shadow.window),
                         Uniform::new("radius", radius),
                         Uniform::new("sigma", shadow.sigma),
+                        Uniform::new("smoothing", CORNER_SMOOTHING),
                     ],
                     Kind::Unspecified,
                 );
@@ -1202,8 +1214,10 @@ pub fn rounded_opaque(
     let x1 = (clip.loc.x + clip.size.w).floor() as i32;
     let y1 = (clip.loc.y + clip.size.h).floor() as i32;
     let inside = Rectangle::new((x0 - loc.x, y0 - loc.y).into(), (x1 - x0, y1 - y0).into());
-    // One more pixel for the smoothing of the edge.
-    let r = radius.ceil() as i32 + 1;
+    // The corner spans its extent along each edge (continuous corners, lot UI-14), and one
+    // more pixel for the smoothing of the edge.
+    let half = (inside.size.w.min(inside.size.h) as f32 / 2.0).max(0.0);
+    let r = corner(radius, half, CORNER_SMOOTHING).extent.ceil() as i32 + 1;
     let (left, top) = (inside.loc.x, inside.loc.y);
     let (right, bottom) = (left + inside.size.w - r, top + inside.size.h - r);
     let corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
@@ -1224,6 +1238,14 @@ pub struct RoundedSurface<E = RescaleRenderElement<WaylandSurfaceRenderElement<G
     clip: Rectangle<f64, Physical>,
     radius: f32,
     frame_size: Size<i32, Physical>,
+}
+
+impl<E: Element> RoundedSurface<E> {
+    /// Whether the clip leaves the surface as it is: no rounded corner, nothing cut.
+    pub fn clips_nothing(&self) -> bool {
+        let geometry = self.inner.geometry(Scale::from(1.0)).to_f64();
+        self.radius < 0.5 && self.clip.contains_rect(geometry)
+    }
 }
 
 impl<E: Element> Element for RoundedSurface<E> {
@@ -1300,6 +1322,7 @@ impl<E: RenderElement<GlesRenderer>> RenderElement<GlesRenderer> for RoundedSurf
                 Uniform::new("clip_rect", clip),
                 Uniform::new("radius", self.radius),
                 Uniform::new("minify", minify as f32),
+                Uniform::new("smoothing", CORNER_SMOOTHING),
             ],
         );
         let drawn = self.inner.draw(frame, src, dst, damage, opaque_regions);
@@ -1307,9 +1330,12 @@ impl<E: RenderElement<GlesRenderer>> RenderElement<GlesRenderer> for RoundedSurf
         drawn
     }
 
-    // Never put as is on a screen plane: the clip would be lost.
-    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
+    // Put as is on a screen plane only when the clip changes nothing: no rounded corner, and
+    // all of it inside (a fullscreen window, lot D-15). Otherwise the clip would be lost.
+    fn underlying_storage(&self, renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        self.clips_nothing()
+            .then(|| self.inner.underlying_storage(renderer))
+            .flatten()
     }
 }
 
@@ -1426,8 +1452,9 @@ mod tests {
         let clip = Rectangle::new((10.0, 20.0).into(), (100.0, 80.0).into());
         let regions = rounded_opaque(opaque, (10, 20).into(), clip, 16.0);
         let area: i32 = regions.iter().map(|r| r.size.w * r.size.h).sum();
-        // The four corners of 17 × 17 are not opaque, nor anything outside.
-        assert_eq!(area, 100 * 80 - 4 * 17 * 17);
+        // The four corners are not opaque, nor anything outside: each spans 1.6 times the
+        // radius (continuous corners, lot UI-14), 26 pixels, and one more.
+        assert_eq!(area, 100 * 80 - 4 * 27 * 27);
         assert!(
             regions
                 .iter()
