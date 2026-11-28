@@ -281,6 +281,10 @@ h1 {
 @media (max-width: 1199px) {
   .feature-shot { flex: 1 1 100%; }
 }
+/* The French labels are longer: the section links go before the header runs out of room. */
+@media (max-width: 1023px) {
+  .nav-links { display: none; }
+}
 @media (max-width: 899px) {
   .hero-mascot { display: none; }
   .panel { padding: 40px 28px; }
@@ -288,7 +292,6 @@ h1 {
   .block { padding-top: 96px; }
 }
 @media (max-width: 619px) {
-  .nav-links { display: none; }
   .hero { padding-top: 48px; }
   .hero-shot { margin-top: 48px; }
   .panel { padding: 32px 20px; border-radius: 24px; }
