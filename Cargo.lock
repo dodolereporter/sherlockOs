@@ -325,6 +325,7 @@ name = "bar"
 version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock-config",
  "iced",
  "iced_exwlshell",
@@ -338,6 +339,7 @@ dependencies = [
  "notifications",
  "notifications-config",
  "shell-protocol",
+ "sherlock-state",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
