@@ -452,7 +452,7 @@ impl App {
             .iter()
             .copied()
             .find(|s| (s.0, s.1) == (lit.mode.width, lit.mode.height));
-        let resolution = ui::dropdown(
+        let resolution = self.dropdown(
             sizes,
             chosen,
             |s: Size| Message::Displays(Change::Resolution(s.0, s.1)),
@@ -466,7 +466,7 @@ impl App {
             .collect();
         rates.sort_by_key(|h| std::cmp::Reverse(h.0));
         rates.dedup();
-        let refresh = ui::dropdown(
+        let refresh = self.dropdown(
             rates,
             Some(Hertz(lit.mode.refresh)),
             |h: Hertz| Message::Displays(Change::Refresh(h.0)),
@@ -481,7 +481,7 @@ impl App {
             })
             .collect();
         let turns: Vec<Turn> = (0..4).map(Turn).collect();
-        let rotation = ui::dropdown(
+        let rotation = self.dropdown(
             turns,
             Some(Turn(lit.transform % 4)),
             |turn: Turn| Message::Displays(Change::Rotation(turn.0)),
