@@ -1139,6 +1139,7 @@ name = "evidence"
 version = "0.0.0"
 dependencies = [
  "appearance-config",
+ "compositor",
  "futures",
  "iced",
  "iced_exwlshell",
@@ -1149,10 +1150,12 @@ dependencies = [
  "mime-apps",
  "serde_json",
  "sherlock-ui",
+ "smithay",
  "tracing",
  "tracing-subscriber",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "zbus",
 ]
 

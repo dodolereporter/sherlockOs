@@ -73,6 +73,10 @@ pub enum Command {
     Clip(Mode, Vec<PathBuf>),
     /// Ctrl + V: the files of the clipboard, if it holds some (`Event::Pasted`).
     Paste,
+    /// The text clipboard of the fields and of « Copier le chemin » (`SessionText`, lot Q-63):
+    /// this text to the clipboard; the clipboard's text, to `reply`.
+    ClipText(String),
+    ReadText(mpsc::Sender<Option<String>>),
     /// The action wanted for a drop on the window, from the keys held: copy with Ctrl.
     Prefer(Action),
     /// A drop on the window cannot land where the pointer is (not a folder, the folder dragged
@@ -137,13 +141,30 @@ pub fn handles(window: &dyn iced::window::Window) -> Option<Handles> {
     Some(Handles { display, surface })
 }
 
+/// The connection Evidence gives its Wayland runtime (`shell::run`, lot Q-63).
+static SHARED: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
+
+/// Evidence runs on `iced_exwlshell` with this connection: the drag and drop uses it too.
+pub fn share(connection: Connection) {
+    let _ = SHARED.set(connection);
+}
+
 /// Starts the thread on the window's connection. The events come through the receiver.
 pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>)> {
-    // SAFETY: `display` is the `wl_display` of the window that iced keeps open for the whole
-    // life of the application (Evidence has one window, and quits with it). libwayland-client is
-    // thread-safe: this connection reads into an event queue of its own.
-    let backend = unsafe { Backend::from_foreign_display(handles.display as *mut _) };
-    let conn = Connection::from_backend(backend);
+    let conn = match SHARED.get() {
+        // The runtime's own connection, the same state of the protocol: this thread reads
+        // into an event queue of its own.
+        Some(shared) => shared.clone(),
+        // winit (X11 aside: on an old compositor) gives only its display: a second state
+        // over libwayland's, as winit's clipboard does.
+        // SAFETY: `display` is the `wl_display` of the window that iced keeps open for the
+        // whole life of the application (Evidence has one window, and quits with it).
+        // libwayland-client is thread-safe: this connection reads into an event queue of its
+        // own.
+        None => Connection::from_backend(unsafe {
+            Backend::from_foreign_display(handles.display as *mut _)
+        }),
+    };
     // SAFETY: `surface` is the window's live `wl_surface`, of the same display, kept by winit as
     // long as the window. It is only named in requests (`start_drag`), never destroyed here.
     let id =
@@ -154,11 +175,54 @@ pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>
     let spawned = thread::Builder::new()
         .name("evidence-dnd".into())
         .spawn(move || run(conn, surface, received, events));
+    if let Ok(mut link) = TEXT_LINK.lock() {
+        *link = Some(commands.clone());
+    }
     match spawned {
         Ok(_) => Some((Link { commands }, stream)),
         Err(err) => {
             tracing::warn!("no drag and drop: {err}");
             None
+        }
+    }
+}
+
+/// The text types offered and read, the preferred first.
+const TEXTS: [&str; 3] = [transfer::TEXT, "UTF8_STRING", "text/plain"];
+/// How long a field waits for the clipboard's text: the clipboard of iced reads at once.
+const TEXT_PATIENCE: Duration = Duration::from_millis(400);
+
+/// The thread's commands, for the text clipboard of the runtime.
+static TEXT_LINK: std::sync::Mutex<Option<mpsc::Sender<Command>>> = std::sync::Mutex::new(None);
+
+/// The text clipboard of the fields under `iced_exwlshell` (lot Q-63): served by this thread,
+/// on the runtime's own connection, instead of smithay-clipboard's second state of the
+/// protocol over the same socket. Only the clipboard: the primary selection (the middle
+/// button) is not served.
+pub struct SessionText;
+
+impl SessionText {
+    fn send(command: Command) -> bool {
+        let link = TEXT_LINK.lock().ok().and_then(|l| l.clone());
+        link.is_some_and(|l| l.send(command).is_ok())
+    }
+}
+
+impl iced_exwlshell::TextClipboard for SessionText {
+    fn read(&self, kind: iced::advanced::clipboard::Kind) -> Option<String> {
+        if kind != iced::advanced::clipboard::Kind::Standard {
+            return None;
+        }
+        let (reply, answer) = mpsc::channel();
+        if !Self::send(Command::ReadText(reply)) {
+            return None;
+        }
+        answer.recv_timeout(TEXT_PATIENCE).ok().flatten()
+    }
+
+    fn write(&mut self, kind: iced::advanced::clipboard::Kind, contents: String) {
+        if kind == iced::advanced::clipboard::Kind::Standard {
+            Self::send(Command::ClipText(contents));
         }
     }
 }
@@ -211,6 +275,8 @@ struct Given {
     mode: Mode,
     paths: Vec<PathBuf>,
     drag: bool,
+    /// A text instead of files (`Command::ClipText`).
+    text: Option<String>,
 }
 
 fn run(
@@ -349,6 +415,7 @@ impl Worker {
                         mode,
                         paths,
                         drag: false,
+                        text: None,
                     },
                 );
                 transfer::OFFERED
@@ -357,6 +424,40 @@ impl Worker {
                 device.set_selection(Some(&source), serial);
             }
             Command::Paste => self.paste(),
+            Command::ClipText(text) => {
+                let (Some(manager), Some(device), Some(serial)) =
+                    (&self.manager, &self.device, self.keyed)
+                else {
+                    return;
+                };
+                let source = manager.create_data_source(
+                    qh,
+                    Given {
+                        mode: Mode::Copy,
+                        paths: Vec::new(),
+                        drag: false,
+                        text: Some(text),
+                    },
+                );
+                TEXTS.iter().for_each(|t| source.offer(t.to_string()));
+                device.set_selection(Some(&source), serial);
+            }
+            Command::ReadText(reply) => {
+                let offer = self.selection.clone();
+                let mime = offer.as_ref().and_then(|offer| {
+                    let types = self.types_of(offer);
+                    TEXTS.into_iter().find(|t| types.iter().any(|s| s == t))
+                });
+                match (offer, mime) {
+                    (Some(offer), Some(mime)) => receive(&offer, mime, move |data| {
+                        let text = data.map(|d| String::from_utf8_lossy(&d).into_owned());
+                        let _ = reply.send(text);
+                    }),
+                    _ => {
+                        let _ = reply.send(None);
+                    }
+                }
+            }
             Command::Prefer(action) => {
                 self.preferred = action;
                 self.answer();
@@ -388,6 +489,7 @@ impl Worker {
                 mode: Mode::Copy,
                 paths,
                 drag: true,
+                text: None,
             },
         );
         transfer::OFFERED
@@ -479,10 +581,12 @@ impl Worker {
 
     fn paste(&mut self) {
         let Some(offer) = self.selection.clone() else {
+            tracing::debug!("nothing to paste: no selection");
             self.send(Event::Pasted(None));
             return;
         };
         let types = self.types_of(&offer);
+        tracing::debug!(?types, "paste");
         let mime = [transfer::GNOME_FILES, transfer::URI_LIST]
             .into_iter()
             .find(|t| types.iter().any(|o| o == t));
@@ -770,7 +874,14 @@ impl Dispatch<WlDataSource, Given> for Worker {
     ) {
         match event {
             wl_data_source::Event::Send { mime_type, fd } => {
-                let Some(data) = transfer::encode(&mime_type, given.mode, &given.paths) else {
+                let data = match &given.text {
+                    Some(text) if TEXTS.contains(&mime_type.as_str()) => {
+                        Some(text.clone().into_bytes())
+                    }
+                    Some(_) => None,
+                    None => transfer::encode(&mime_type, given.mode, &given.paths),
+                };
+                let Some(data) = data else {
                     return;
                 };
                 // Written off this thread: the reader may be slow, or never read.
