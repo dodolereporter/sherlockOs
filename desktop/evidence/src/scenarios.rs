@@ -1438,6 +1438,10 @@ fn a_sort_during_a_rename_renames_the_same_item() {
 /// A bus that never answers (a socket that takes connections and says nothing, not even the
 /// greeting) delays neither the application nor its first view; its devices are left out
 /// after the delay (lot E-01: Evidence once took more than 10 s to open).
+///
+/// The proof does not depend on the machine's speed (lot Q-75): the bus gives up only after
+/// `delay`, so a first view that comes before it was not waiting for the bus, however long
+/// the machine took to draw it; and the devices are still unknown at that moment.
 #[test]
 fn a_silent_bus_never_delays_the_first_view() {
     use std::os::unix::net::UnixListener;
@@ -1449,7 +1453,7 @@ fn a_silent_bus_never_delays_the_first_view() {
     let project = tmp.path().join("projet");
     fs::create_dir_all(&project).expect("folder");
     fs::write(project.join("a.txt"), "a").expect("write");
-    let delay = Duration::from_millis(300);
+    let delay = Duration::from_secs(5);
     let udisks = crate::udisks::UDisks::at(&format!("unix:path={}", socket.display()), delay);
     let config = Config {
         home: tmp.path().to_path_buf(),
@@ -1470,15 +1474,17 @@ fn a_silent_bus_never_delays_the_first_view() {
     drop(app.view());
     let ready = start.elapsed();
     assert!(
-        ready < Duration::from_millis(500),
-        "first view after {ready:?}"
+        ready < delay,
+        "first view after {ready:?}: it waited for the bus"
     );
+    assert!(app.volumes.is_empty(), "the devices come later");
     // The devices read gives up after its delay, and the folder is listed meanwhile.
     drain(&mut app, task);
     let done = start.elapsed();
+    assert!(done >= delay, "the bus was not waited for: {done:?}");
     assert!(
-        done < delay + Duration::from_secs(2),
-        "tasks done after {done:?}"
+        done < delay * 4,
+        "tasks done after {done:?}: the bus is not given up"
     );
     assert!(app.volumes.is_empty());
     assert_eq!(app.entries.len(), 1);
