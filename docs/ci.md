@@ -118,9 +118,23 @@ the machines: the repository requires approval before running the workflows of o
 contributors (Settings, Actions, General, « Require approval for all external contributors »).
 Read a fork's changes to `.github/` before approving its run.
 
-Today: four runners on the author's laptop, `LP-DEB-01` to `LP-DEB-04`, labels
-`self-hosted, Linux, X64, laptop`; runners on his desktop computer will come with a label of
-their own. The jobs ask only for `self-hosted, Linux, X64`: any of them takes them.
+The runners, as the workflow `Runner check` (`.github/workflows/runner-check.yml`, by hand) saw
+them on 2026-11-28:
+
+| | `laptop`: `LP-DEB-01` to `04` | `docker`: `W11-DOCKER-1` to `4` |
+| --- | --- | --- |
+| Where | The laptop, Debian 13, as the user's services | Containers on the desktop computer (Docker Desktop, WSL 2), Ubuntu 24.04 |
+| Processors, memory | 16, 15 GB, shared by the 4 | 24, 23 GB (WSL 2's machine), shared by the 4 |
+| Disk | 181 GB free | 952 GB free (WSL 2's disk) |
+| Docker | 29.10, one daemon for the 4 runners | 29.9, a daemon inside each runner (images not shared) |
+| Privileged containers, mount, loop devices | Yes | Yes |
+| `/dev/kvm` on the runner and in a container | Yes | Yes (WSL 2's nested virtualisation) |
+| The workspace seen by Docker at its own path | Yes | Yes |
+| `sudo` | No | Yes, not used |
+| `/tmp` | Shared by the 4 | One per container |
+
+Both kinds can run every heavy job, KVM included: the jobs ask only for `self-hosted, Linux, X64`,
+and any of the eight takes them. Run `Runner check` again after changing a machine.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
@@ -158,14 +172,46 @@ Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/
   cleanup;
 - the runners of one machine as the same user, or at least sharing `/tmp`, for the slots.
 
-Settings of a machine, in the `.env` file of each of its runners (then restart the runner):
+Settings of a machine, in the `.env` file of each of its runners (then restart the runner), or
+as `--env` of a runner's container:
 
 | Variable | Default | What |
 | --- | --- | --- |
 | `SHERLOCKOS_CI_HEAVY_SLOTS` | 2 | Heavy jobs at the same time on the machine (laptop: 15 GB of memory, 2) |
 | `SHERLOCKOS_CI_MIN_FREE_GB` | 15 | Free space a heavy job needs to start |
 | `SHERLOCKOS_CI_CACHE_GB` | 3 | Size kept of the pacman and cargo caches, per runner |
-| `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks |
+| `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks, shared by the runners of the machine |
+
+**Runners in containers.** Each container has its own `/tmp`: the heavy slots count the jobs of
+all the runners only when the folder of their locks is a volume they share, named in
+`SHERLOCKOS_CI_SLOTS_DIR` (a runner in a container without it gets a warning, and its slots count
+its own jobs only). Without that volume, the limit is the number of runner containers, one job
+each, and the `--cpus` and `--memory` of each container are what protects the computer. With a
+Docker daemon inside each runner, as `W11-DOCKER-*` have, the images and the build cache live in
+that container: give it a volume of its own so that they survive a restart, bounded by the
+cleanup of each job. Recommended, on the desktop computer, which also compiles (24 processors,
+23 GB for WSL 2):
+
+```sh
+docker volume create sherlockos-ci-slots
+for i in 1 2 3 4; do
+  docker run --detach --name "W11-DOCKER-$i" --restart unless-stopped \
+    --privileged --device /dev/kvm \
+    --cpus 6 --memory 8g --memory-swap 8g \
+    --volume sherlockos-ci-slots:/var/lib/sherlockos-ci-slots \
+    --volume "W11-DOCKER-$i-docker:/var/lib/docker" \
+    --env SHERLOCKOS_CI_SLOTS_DIR=/var/lib/sherlockos-ci-slots \
+    --env SHERLOCKOS_CI_HEAVY_SLOTS=2 \
+    <the runner image, with its registration settings>
+done
+```
+
+`--privileged` for the daemon inside, which itself runs `mkarchiso` and the disk's build in
+privileged containers; `--device /dev/kvm` for QEMU; 6 processors and 8 GB each, at most 2 heavy
+jobs at once: 12 processors and 16 GB at most for the CI, the rest for the computer. A runner
+that uses the computer's Docker through its socket instead (`--volume
+/var/run/docker.sock:/var/run/docker.sock`) needs its work folder mounted at the same path in the
+container and on the computer, or the containers of the jobs see an empty `/repo`.
 
 ## Running it locally
 

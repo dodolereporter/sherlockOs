@@ -64,6 +64,11 @@ prepare() {
     # A slot: one lock file of $slots, held by a process of its own until cleanup, or until the
     # runner ends the job's processes. GitHub's concurrency groups cancel what waits beyond one
     # job, so the waiting is done here.
+    # A runner in a container has a /tmp of its own: without a folder shared by the runners of
+    # the machine (a volume, docs/ci.md), the slots only count this runner's jobs.
+    if [[ -f /.dockerenv && -z "${SHERLOCKOS_CI_SLOTS_DIR:-}" ]]; then
+        printf '::warning::ci-host: runner in a container without SHERLOCKOS_CI_SLOTS_DIR: the heavy slots are not shared with the other runners of the machine\n'
+    fi
     mkdir -p "$slots_dir"
     chmod 1777 "$slots_dir" 2>/dev/null || true
     while true; do
