@@ -1,6 +1,6 @@
 [workspace]
-# The patched copy of iced_exwlshell (`third_party/iced_exwlshell/SHERLOCKOS.md`) is not a
-# member: it keeps its own lints and format.
+# The patched copies of iced_exwlshell, iced_wgpu and iced_tiny_skia
+# (`third_party/*/SHERLOCKOS.md`) are not members: they keep their own lints and format.
 exclude = ["third_party"]
 resolver = "3"
 members = [
@@ -84,3 +84,7 @@ opt-level = 3
 # `third_party/iced_exwlshell/SHERLOCKOS.md`).
 [patch.crates-io]
 iced_exwlshell = { path = "third_party/iced_exwlshell" }
+# Continuous corners in the quads of every component, on the GPU and in software (lot UI-14b,
+# `third_party/iced_wgpu/SHERLOCKOS.md`, `third_party/iced_tiny_skia/SHERLOCKOS.md`).
+iced_wgpu = { path = "third_party/iced_wgpu" }
+iced_tiny_skia = { path = "third_party/iced_tiny_skia" }
