@@ -690,7 +690,7 @@ fn the_menu_renders_in_both_themes() {
         let firefox = place(&view, "Firefox");
         assert_eq!(firefox, 3);
         let _ = view.update(Message::Menu(firefox));
-        assert!(shows(&view, sherlock_ui::dock::text::KEEP));
+        assert!(shows(&view, sherlock_ui::dock::text::KEEP.get()));
         let name = format!("apps-menu{suffix}");
         assert!(capture(&view, &name).expect("screenshot written") > 10_000);
     }
