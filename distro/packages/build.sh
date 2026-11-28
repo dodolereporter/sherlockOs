@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Builds our packages and the [sherlockos] pacman repository from the commit checked out, in the
+# Arch container (distro/arch/container.sh, as root). Called by `just packages` and by the CI.
+# How to use it: docs/packages.md.
+#
+# Writes distro/output/repo/: the packages, the database sherlockos.db, and the file
+# DEVELOPMENT, which says that the repository is not signed. distro/packages/sign.sh signs it.
+set -euo pipefail
+
+repo=/repo
+output="$repo/distro/output/repo"
+recipe="$repo/distro/packages/sherlockos"
+work=/home/builder/sherlockos
+
+# shellcheck source=distro/arch/setup.sh
+. "$repo/distro/arch/setup.sh"
+
+fail() {
+    printf 'packages: %s\n' "$*" >&2
+    exit 1
+}
+
+[[ -f "$recipe/PKGBUILD" ]] || fail "run in the Arch container, repository on /repo (just packages)"
+
+# The files written in the repository go back to the host user, whatever happens.
+give_back() {
+    chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$repo/distro/output" /var/cache/pacman/pkg \
+        2>/dev/null || true
+}
+trap give_back EXIT
+
+arch_setup git namcap
+
+git=(git -c safe.directory="$repo" -C "$repo")
+if [[ "$("${git[@]}" rev-parse --is-shallow-repository)" == true ]]; then
+    fail "the clone is shallow: the version counts the commits (fetch-depth: 0 in the CI)"
+fi
+# The version grows with every commit of the branch, so that pacman -Syu takes the new build:
+# <workspace version>.r<number of commits>.g<commit>.
+workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
+count="$("${git[@]}" rev-list --count HEAD)"
+commit="$("${git[@]}" rev-parse --short=10 HEAD)"
+export SHERLOCKOS_PKGVER="$workspace.r$count.g$commit"
+printf 'packages: version %s\n' "$SHERLOCKOS_PKGVER"
+if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
+    printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
+fi
+
+# The recipe and the source archive of the commit, in the builder's home.
+rm -rf "$work"
+install -d -o builder -g builder "$work"
+install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$work/"
+"${git[@]}" archive --format=tar.gz --prefix="sherlockos-$SHERLOCKOS_PKGVER/" \
+    --output="$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz" HEAD
+chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
+
+# makepkg does not run as root: the build dependencies of the recipe are installed here, from
+# its .SRCINFO, then the builder builds without makepkg checking them again.
+as_builder() {
+    runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" "$@"
+}
+mapfile -t needed < <(cd "$work" && as_builder makepkg --printsrcinfo |
+    sed -n 's/^\tmakedepends = //p')
+[[ ${#needed[@]} -gt 0 ]] || fail "no makedepends read from the recipe"
+pacman -S --noconfirm --needed --asdeps "${needed[@]}"
+
+(cd "$work" && as_builder makepkg --force --noconfirm --nodeps)
+
+rm -rf "$output"
+install -d "$output"
+cp "$work"/*.pkg.tar.zst "$output/"
+(cd "$output" && repo-add --quiet sherlockos.db.tar.zst ./*.pkg.tar.zst)
+# pacman reads sherlockos.db: plain files rather than repo-add's links, which some uploads lose.
+for link in sherlockos.db sherlockos.files; do
+    cp --remove-destination "$output/$link.tar.zst" "$output/$link"
+done
+printf '%s\n' "Development build of commit $commit, not signed: never publish it as the" \
+    "release repository (docs/packages.md)." >"$output/DEVELOPMENT"
+
+# Advice of namcap on each package, for the log: missing or useless dependencies.
+for package in "$output"/*.pkg.tar.zst; do
+    namcap "$package" || true
+done
+printf 'packages: repository in distro/output/repo:\n'
+ls -l "$output"
