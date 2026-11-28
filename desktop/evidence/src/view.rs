@@ -92,10 +92,9 @@ impl App {
         crate::startup::first(&crate::app::FIRST_VIEW, "first view");
         let now = self.now();
         let panes = self.panes();
+        // Right of the sidebar, the window's body is painted; the sidebar is glass, the desktop
+        // blurred behind it, as the Finder's (lot UI-12).
         let mut body = Row::new();
-        if panes.sidebar {
-            body = body.push(self.sidebar()).push(vline());
-        }
         body = body.push(self.list(now, panes.columns));
         // The preview slides in and out from the right edge (lot E-08).
         let level = self.preview_level();
@@ -107,22 +106,34 @@ impl App {
             let panel = if level < 1.0 { panel.clip(true) } else { panel };
             body = body.push(vline()).push(panel);
         }
-        let page = column![
+        let body = container(body.height(Length::Fill))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::window);
+        let mut middle = Row::new().height(Length::Fill);
+        if panes.sidebar {
+            middle = middle.push(self.sidebar()).push(vline());
+        }
+        let middle = middle.push(body);
+        // The window's body is painted here, but under the sidebar: on Wayland its surface
+        // starts transparent (lot Q-57).
+        let top = column![
             self.title_bar(),
             ui::divider(),
             self.toolbar(),
             ui::divider(),
             self.tab_bar(),
-            body.height(Length::Fill),
-            ui::divider(),
-            self.status_bar(),
         ];
-        // The window's body is painted here: on Wayland its surface starts transparent.
+        let bottom = column![ui::divider(), self.status_bar()];
+        let page = column![
+            container(top).width(Length::Fill).style(theme::window),
+            middle,
+            container(bottom).width(Length::Fill).style(theme::window),
+        ];
         let mut layers: Vec<Element<'_, Message>> = vec![
             container(page)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .style(theme::window)
                 .into(),
         ];
         // On Wayland the menu is in popups of its own (`popup`); drawn here under winit only.
@@ -397,7 +408,7 @@ impl App {
             ));
         }
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;
-        container(nav)
+        let sidebar = container(nav)
             .width(metrics::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding(Padding {
@@ -406,8 +417,9 @@ impl App {
                 bottom,
                 left: side,
             })
-            .style(theme::sidebar)
-            .into()
+            .style(theme::sidebar_glass);
+        // Its region asks the compositor for the blur behind it (lot UI-12).
+        sherlock_ui::glass::glass(sidebar, 0.0).into()
     }
 
     /// A volume of the sidebar: its icon, its name, its free space, and an eject button for
