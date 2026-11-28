@@ -159,7 +159,7 @@ impl App {
     /// The sidebar's « Étiquettes »: a dot and a name per colour; a click searches the tag, a
     /// right click renames it.
     pub(crate) fn tags_section<'a>(&'a self, mut nav: Column<'a, Message>) -> Column<'a, Message> {
-        nav = nav.push(ui::nav_section(texts::TAGS));
+        nav = nav.push(ui::nav_section(texts::TAGS.get()));
         for (i, color) in sherlock_ui::evidence::TAG_COLORS.iter().enumerate() {
             let dot = ui::tag_dots(&[*color], sherlock_ui::evidence::TAG_DOT, *color);
             let dot = iced::widget::container(dot).center(sherlock_ui::metrics::ICON_SIZE);

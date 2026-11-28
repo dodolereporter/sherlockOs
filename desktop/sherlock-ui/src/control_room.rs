@@ -131,7 +131,10 @@ pub const KEYBOARD_LAYOUTS: [(&str, &str, &str); 15] = [
 
 /// The interface texts of Control Room, in French.
 pub mod texts {
-    pub use crate::texts::evidence::{CLOSE, MAXIMIZE, MINIMIZE};
+    // Control Room is not translated yet (ADR 0047): its window buttons keep their French.
+    pub const MINIMIZE: &str = "Réduire";
+    pub const MAXIMIZE: &str = "Agrandir";
+    pub const CLOSE: &str = "Fermer";
 
     pub const APP_NAME: &str = "Control Room";
     pub const SEARCH: &str = "Rechercher un réglage";

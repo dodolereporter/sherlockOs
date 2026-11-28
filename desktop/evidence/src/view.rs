@@ -102,9 +102,9 @@ fn veil<'a>(fill: color::Color, alpha: f32) -> Element<'a, Message> {
 /// Label and tone of the git status.
 fn git_badge(status: GitStatus) -> (&'static str, Tone) {
     match status {
-        GitStatus::Modified => (t::GIT_MODIFIED, Tone::Warning),
-        GitStatus::New => (t::GIT_NEW, Tone::Success),
-        GitStatus::Ignored => (t::GIT_IGNORED, Tone::Neutral),
+        GitStatus::Modified => (t::GIT_MODIFIED.get(), Tone::Warning),
+        GitStatus::New => (t::GIT_NEW.get(), Tone::Success),
+        GitStatus::Ignored => (t::GIT_IGNORED.get(), Tone::Neutral),
     }
 }
 
@@ -229,7 +229,7 @@ impl App {
             .width(metrics::APP_BADGE)
             .height(metrics::APP_BADGE);
         let controls = ui::window_controls(
-            [t::MINIMIZE, t::MAXIMIZE, t::CLOSE],
+            [t::MINIMIZE.get(), t::MAXIMIZE.get(), t::CLOSE.get()],
             [
                 Message::Window(WindowAction::Minimize),
                 Message::Window(WindowAction::Maximize),
@@ -265,13 +265,13 @@ impl App {
     fn toolbar(&self) -> Element<'_, Message> {
         let back = ui::toolbar_button(
             Icon::Back,
-            t::BACK,
+            t::BACK.get(),
             self.can_go_back().then_some(Message::Back),
         );
         let back = self.hinted(back, HintTarget::Back);
         let forward = ui::toolbar_button(
             Icon::Chevron,
-            t::FORWARD,
+            t::FORWARD.get(),
             self.can_go_forward().then_some(Message::Forward),
         );
         let forward = self.hinted(forward, HintTarget::Forward);
@@ -294,7 +294,7 @@ impl App {
         // How the folder is presented: its sort and its groups (lot E-15b).
         let presentation = ui::toolbar_button(
             Icon::Arrange,
-            t::PRESENTATION,
+            t::PRESENTATION.get(),
             Some(Message::PresentationMenu),
         );
         let trail = self.path_bar();
@@ -305,7 +305,8 @@ impl App {
             line = line.push(ui::branch_chip(t::branch(branch)));
         }
         let search: Element<'_, Message> = if self.search_folded() {
-            let button = ui::toolbar_button(Icon::Search, t::SEARCH, Some(Message::OpenSearch));
+            let button =
+                ui::toolbar_button(Icon::Search, t::SEARCH.get(), Some(Message::OpenSearch));
             self.hinted(button, HintTarget::Search)
         } else {
             ui::search_field(
@@ -320,7 +321,7 @@ impl App {
         // end, the button of the preview, lit while it is shown (lot E-08).
         let mut preview = ui::toolbar_button(
             Icon::Inspector,
-            t::PREVIEW_BUTTON,
+            t::PREVIEW_BUTTON.get(),
             Some(Message::Run(Command::TogglePreview)),
         );
         if self.show_preview {
@@ -402,7 +403,7 @@ impl App {
 
     fn sidebar(&self) -> Element<'_, Message> {
         let active = self.active_place();
-        let mut nav = Column::new().push(ui::nav_section(t::FAVORITES));
+        let mut nav = Column::new().push(ui::nav_section(t::FAVORITES.get()));
         for (i, place) in self.config.favorites.iter().enumerate() {
             let here = Location::Folder(place.path.clone());
             // Existence is checked off the interface thread when a folder loads; an optional
@@ -422,7 +423,7 @@ impl App {
             ));
         }
         if !self.volumes.is_empty() {
-            nav = nav.push(ui::nav_section(t::DEVICES));
+            nav = nav.push(ui::nav_section(t::DEVICES.get()));
             for volume in &self.volumes {
                 nav = nav.push(self.device_item(volume));
             }
@@ -430,7 +431,7 @@ impl App {
         // The file servers of the network (lot E-07): a click connects, the eject button
         // disconnects.
         if !self.servers.is_empty() {
-            nav = nav.push(ui::nav_section(t::NETWORK));
+            nav = nav.push(ui::nav_section(t::NETWORK.get()));
             for server in &self.servers {
                 let folder = self.mounted.get(&server.host);
                 let active = match (folder, &self.location) {
@@ -452,7 +453,7 @@ impl App {
                     container(item).width(Length::Fill),
                     ui::icon_button(
                         Icon::Person,
-                        t::LOGIN_AS,
+                        t::LOGIN_AS.get(),
                         Some(Message::LoginAs(server.host.clone())),
                     )
                 ]
@@ -460,7 +461,7 @@ impl App {
                 if folder.is_some() {
                     line = line.push(ui::icon_button(
                         Icon::Eject,
-                        t::EJECT,
+                        t::EJECT.get(),
                         Some(Message::EjectServer(server.host.clone())),
                     ));
                 }
@@ -469,13 +470,15 @@ impl App {
             }
         }
         let root = std::path::PathBuf::from("/");
-        nav = nav.push(ui::nav_section(t::SYSTEM)).push(ui::nav_item(
-            Icon::SystemDisk,
-            t::SYSTEM_DISK,
-            None,
-            self.location == Location::Folder(root.clone()),
-            Some(Message::Go(Location::Folder(root))),
-        ));
+        nav = nav
+            .push(ui::nav_section(t::SYSTEM.get()))
+            .push(ui::nav_item(
+                Icon::SystemDisk,
+                t::SYSTEM_DISK,
+                None,
+                self.location == Location::Folder(root.clone()),
+                Some(Message::Go(Location::Folder(root))),
+            ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
             nav = nav.push(ui::nav_item_with(
@@ -513,7 +516,7 @@ impl App {
         let eject = volume.ejectable.then(|| {
             ui::icon_button(
                 Icon::Eject,
-                t::EJECT,
+                t::EJECT.get(),
                 Some(Message::EjectDevice(volume.id.clone())),
             )
         });
@@ -568,13 +571,15 @@ impl App {
             (t::COLUMN_MODIFIED, t::COLUMN_GIT)
         };
         let columns = [
-            container(header(date_label, SortColumn::Modified, true)).width(w_date),
-            container(header(t::COLUMN_SIZE, SortColumn::Size, true)).width(w_size),
-            container(header(t::COLUMN_KIND, SortColumn::Kind, true)).width(w_kind),
-            container(header(last_label, SortColumn::Git, !in_trash)).width(w_last),
+            container(header(date_label.get(), SortColumn::Modified, true)).width(w_date),
+            container(header(t::COLUMN_SIZE.get(), SortColumn::Size, true)).width(w_size),
+            container(header(t::COLUMN_KIND.get(), SortColumn::Kind, true)).width(w_kind),
+            container(header(last_label.get(), SortColumn::Git, !in_trash)).width(w_last),
         ];
         let headers = Row::new()
-            .push(container(header(t::COLUMN_NAME, SortColumn::Name, true)).width(Length::Fill))
+            .push(
+                container(header(t::COLUMN_NAME.get(), SortColumn::Name, true)).width(Length::Fill),
+            )
             .extend(
                 columns
                     .into_iter()
@@ -900,7 +905,7 @@ impl App {
                             Real::Pdf => t::REAL_PDF,
                             Real::Zip => t::REAL_ZIP,
                         };
-                        let warning = ui::body(t::disguised(&visible(&extension), real))
+                        let warning = ui::body(t::disguised(&visible(&extension), real.get()))
                             .font(typography::UI_SEMIBOLD)
                             .color(color::palette().salmon_text);
                         column![header, warning]
@@ -922,11 +927,12 @@ impl App {
                     body
                 };
                 let action = if in_trash {
-                    ui::primary_block(t::RESTORE, Some(Message::Run(Command::Restore)))
+                    ui::primary_block(t::RESTORE.get(), Some(Message::Run(Command::Restore)))
                 } else {
-                    ui::primary_block(t::OPEN, Some(Message::Run(Command::Open)))
+                    ui::primary_block(t::OPEN.get(), Some(Message::Run(Command::Open)))
                 };
-                let copy = ui::secondary_block(t::COPY_PATH, Some(Message::Run(Command::CopyPath)));
+                let copy =
+                    ui::secondary_block(t::COPY_PATH.get(), Some(Message::Run(Command::CopyPath)));
                 let actions = column![action, copy].spacing(metrics::BUTTON_STACK_GAP);
                 column![header, body, actions]
                     .spacing(metrics::PREVIEW_GAP)
@@ -963,7 +969,7 @@ impl App {
             let value = value?;
             Some(
                 column![
-                    ui::section_label(label),
+                    ui::section_label(label.get()),
                     ui::body(value).color(color::palette().text_secondary)
                 ]
                 .into(),
@@ -1001,7 +1007,7 @@ impl App {
                     iced::widget::progress_bar(0.0..=1.0, fraction)
                         .length(metrics::SEARCH_WIDTH)
                         .girth(metrics::BORDER_WIDTH * 4.0),
-                    ui::secondary_button(t::STOP, Some(Message::StopTransfer)),
+                    ui::secondary_button(t::STOP.get(), Some(Message::StopTransfer)),
                 ]
                 .spacing(metrics::GAP_ICON)
                 .align_y(Alignment::Center)
@@ -1066,7 +1072,8 @@ impl App {
             } else {
                 typography::UI
             };
-            let close = ui::icon_button(Icon::Close, t::CLOSE_TAB, Some(Message::CloseTab(i)));
+            let close =
+                ui::icon_button(Icon::Close, t::CLOSE_TAB.get(), Some(Message::CloseTab(i)));
             let line = row![
                 sherlock_ui::ellipsis::ellipsis(name)
                     .font(font)
@@ -1117,14 +1124,14 @@ impl App {
                 .font(typography::UI_SEMIBOLD)
                 .size(typography::CARD_TITLE_SIZE),
             ui::description(t::NETWORK_CREDENTIALS),
-            field(t::LOGIN_USER, &login.user, Field::User),
-            field(t::LOGIN_DOMAIN, &login.domain, Field::Domain),
-            field(t::LOGIN_PASSWORD, &login.password, Field::Password).secure(true),
+            field(t::LOGIN_USER.get(), &login.user, Field::User),
+            field(t::LOGIN_DOMAIN.get(), &login.domain, Field::Domain),
+            field(t::LOGIN_PASSWORD.get(), &login.password, Field::Password).secure(true),
             remember,
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::LoginCancel)),
-                ui::primary_button(t::LOGIN_CONNECT, Some(Message::LoginSubmit)),
+                ui::secondary_button(t::CANCEL.get(), Some(Message::LoginCancel)),
+                ui::primary_button(t::LOGIN_CONNECT.get(), Some(Message::LoginSubmit)),
             ]
             .spacing(metrics::BUTTON_STACK_GAP),
         ]
@@ -1200,14 +1207,17 @@ impl App {
         use crate::transfer_job::Taken;
         let first = names.first().map(String::as_str).unwrap_or_default();
         let actions = row![
-            ui::secondary_button(t::CANCEL, Some(Message::TakenChoice(None))),
+            ui::secondary_button(t::CANCEL.get(), Some(Message::TakenChoice(None))),
             space::horizontal(),
-            ui::secondary_button(t::SKIP, Some(Message::TakenChoice(Some(Taken::Skip)))),
+            ui::secondary_button(t::SKIP.get(), Some(Message::TakenChoice(Some(Taken::Skip)))),
             ui::secondary_button(
-                t::KEEP_BOTH,
+                t::KEEP_BOTH.get(),
                 Some(Message::TakenChoice(Some(Taken::KeepBoth)))
             ),
-            ui::primary_button(t::REPLACE, Some(Message::TakenChoice(Some(Taken::Replace)))),
+            ui::primary_button(
+                t::REPLACE.get(),
+                Some(Message::TakenChoice(Some(Taken::Replace)))
+            ),
         ]
         .spacing(metrics::BUTTON_STACK_GAP);
         let card = column![
@@ -1272,8 +1282,8 @@ impl App {
     fn dialog(&self) -> Element<'_, Message> {
         let actions = row![
             space::horizontal(),
-            ui::secondary_button(t::CANCEL, Some(Message::CancelEmpty)),
-            ui::danger_button(t::CONFIRM_EMPTY, Some(Message::ConfirmEmpty)),
+            ui::secondary_button(t::CANCEL.get(), Some(Message::CancelEmpty)),
+            ui::danger_button(t::CONFIRM_EMPTY.get(), Some(Message::ConfirmEmpty)),
         ]
         .spacing(metrics::BUTTON_STACK_GAP);
         let card = column![
@@ -1345,7 +1355,7 @@ impl App {
                 .font(typography::UI_SEMIBOLD)
                 .size(typography::CARD_TITLE_SIZE),
             ui::search_field(
-                t::CHOOSER_SEARCH,
+                t::CHOOSER_SEARCH.get(),
                 search,
                 Some(Message::ChooserSearch),
                 crate::app::CHOOSER_SEARCH,
@@ -1355,7 +1365,7 @@ impl App {
             always,
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::CloseChooser))
+                ui::secondary_button(t::CANCEL.get(), Some(Message::CloseChooser))
             ],
         ]
         .spacing(metrics::PREVIEW_GAP);
@@ -1447,7 +1457,7 @@ impl App {
                 };
                 let open = submenu_open == Some(sub);
                 let toggle = Message::Submenu((!open).then_some(sub));
-                let mut control = ui::menu_item(label, Trailing::Submenu, Some(toggle));
+                let mut control = ui::menu_item(label.get(), Trailing::Submenu, Some(toggle));
                 if open {
                     control = ui::open(control);
                 }

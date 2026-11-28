@@ -26,12 +26,13 @@ fn every_key_is_in_every_language() {
 
 /// The parts of the code moved to the translations, by file: from the start of the file to
 /// the line that starts with `until` (the rest is not translated yet).
-const TRANSLATED: [(&str, &str); 1] = [("src/texts.rs", "/// Texts of Evidence")];
+const TRANSLATED: [(&str, &str); 1] = [("src/texts.rs", "#[cfg(test)]")];
 
-/// The string literals of a Rust text, comments left out.
+/// The string literals of a Rust text, comments left out. A line that names a message
+/// (`Tr("…")`) pairs data with it, a file name or an extension with its kind: left out too.
 fn literals(text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for line in text.lines() {
+    for line in text.lines().filter(|l| !l.contains("Tr(\"")) {
         let code = line.split("//").next().unwrap_or_default();
         let mut parts = code.split('"');
         let _ = parts.next();

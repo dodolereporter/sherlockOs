@@ -76,7 +76,7 @@ impl Language {
 }
 
 /// The translations, by language and domain, compiled in.
-pub const SOURCES: [(Language, &str, &str); 2] = [
+pub const SOURCES: [(Language, &str, &str); 4] = [
     (
         Language::French,
         "common",
@@ -87,17 +87,41 @@ pub const SOURCES: [(Language, &str, &str); 2] = [
         "common",
         include_str!("../locales/en/common.ftl"),
     ),
+    (
+        Language::French,
+        "evidence",
+        include_str!("../locales/fr/evidence.ftl"),
+    ),
+    (
+        Language::English,
+        "evidence",
+        include_str!("../locales/en/evidence.ftl"),
+    ),
 ];
 
 /// The language chosen, 0 until read from the session.
 static CHOSEN: AtomicU8 = AtomicU8::new(0);
 
-/// The language of the interface: the session's once `init` ran, French until then.
+thread_local! {
+    /// A language for this thread only: a test draws in English while the others run in French.
+    static THREAD: std::cell::Cell<Option<Language>> = const { std::cell::Cell::new(None) };
+}
+
+/// The language of the interface: the session's once `init` ran, French until then; this
+/// thread's when one is set (`set_thread_language`).
 pub fn language() -> Language {
+    if let Some(language) = THREAD.with(std::cell::Cell::get) {
+        return language;
+    }
     match CHOSEN.load(Ordering::Relaxed) {
         2 => Language::English,
         _ => Language::French,
     }
+}
+
+/// Chooses the language for this thread only, or forgets it: for the tests.
+pub fn set_thread_language(language: Option<Language>) {
+    THREAD.with(|cell| cell.set(language));
 }
 
 /// Takes the language and the regional formats of the session: a program calls it at start.
@@ -222,6 +246,43 @@ impl Tr {
 impl std::fmt::Display for Tr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.get())
+    }
+}
+
+#[cfg(feature = "iced")]
+impl<'a> iced::advanced::text::IntoFragment<'a> for Tr {
+    fn into_fragment(self) -> iced::advanced::text::Fragment<'a> {
+        std::borrow::Cow::Borrowed(self.get())
+    }
+}
+
+impl AsRef<str> for Tr {
+    fn as_ref(&self) -> &str {
+        self.get()
+    }
+}
+
+impl AsRef<std::path::Path> for Tr {
+    fn as_ref(&self) -> &std::path::Path {
+        std::path::Path::new(self.get())
+    }
+}
+
+impl PartialEq<Tr> for String {
+    fn eq(&self, other: &Tr) -> bool {
+        self == other.get()
+    }
+}
+
+impl PartialEq<Tr> for &str {
+    fn eq(&self, other: &Tr) -> bool {
+        *self == other.get()
+    }
+}
+
+impl PartialEq<Tr> for str {
+    fn eq(&self, other: &Tr) -> bool {
+        self == other.get()
     }
 }
 

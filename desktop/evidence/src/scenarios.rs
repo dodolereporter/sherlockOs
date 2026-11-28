@@ -1127,11 +1127,11 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
         .filter_map(|item| match item {
             MenuItem::Action { label, .. } => Some((*label).to_owned()),
             MenuItem::Disabled(label) => Some(format!("-{label}")),
-            MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.to_owned()),
-            MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.to_owned()),
-            MenuItem::Submenu(Sub::View) => Some(more::VIEW.to_owned()),
-            MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.to_owned()),
-            MenuItem::Tags(_) => Some(t::TAGS.to_owned()),
+            MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.get().to_owned()),
+            MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.get().to_owned()),
+            MenuItem::Submenu(Sub::View) => Some(more::VIEW.get().to_owned()),
+            MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.get().to_owned()),
+            MenuItem::Tags(_) => Some(t::TAGS.get().to_owned()),
             MenuItem::App(_) | MenuItem::Separator => None,
         })
         .collect()
@@ -3059,7 +3059,7 @@ fn a_server_offers_to_connect_as_someone() {
             .iter()
             .any(|i| matches!(i, MenuItem::Action { label: l, .. } if *l == label))
     };
-    assert!(has(t::LOGIN_AS) && has(t::EJECT));
+    assert!(has(t::LOGIN_AS.get()) && has(t::EJECT.get()));
     bench.send(Message::Run(Command::ServerLoginAs));
     let login = bench.app.login.clone().expect("sheet open");
     assert_eq!(login.server, "NAS du salon");
@@ -3224,7 +3224,7 @@ fn the_folders_are_filled_with_their_face() {
         sherlock_ui::texts::evidence::VIDEOS,
     ];
     for name in names {
-        fs::create_dir_all(bench.path(name)).expect("folder");
+        fs::create_dir_all(bench.path(name.get())).expect("folder");
     }
     fs::write(bench.path("note.txt"), "x").expect("write");
     let faces = &bench.app.config.faces;
@@ -3534,4 +3534,54 @@ fn the_tags_are_searched_filtered_and_renamed() {
         bench.app.tag_names.0[1],
         sherlock_ui::texts::evidence::TAG_NAMES[1]
     );
+}
+
+/// Lot I-01b: Evidence speaks French and English (ADR 0047), the same window in each: the
+/// list, the grid and the menu of a selection; captures in `target/tmp/i18n-{fr,en}-*`.
+#[test]
+fn evidence_speaks_french_and_english() {
+    use crate::app::ViewMode;
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    for (language, code, status) in [
+        (Language::French, "fr", "5 éléments, 1 sélectionné"),
+        (Language::English, "en", "5 items, 1 selected"),
+    ] {
+        set_thread_language(Some(language));
+        let mut bench = views_bench(&format!("i18n-{code}"), 4);
+        crate::tags::write(
+            &bench.path("projet/fichier-01.txt"),
+            &[sherlock_ui::texts::evidence::TAG_NAMES[0].get().to_owned()],
+        )
+        .expect("tag");
+        bench.send(Message::Go(Location::Folder(bench.path("projet/dossier"))));
+        bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+        bench.click("fichier-01.txt");
+        assert_eq!(sherlock_ui::texts::evidence::status(5, 1), status);
+        let kind = bench
+            .app
+            .entries
+            .iter()
+            .find(|e| e.name == "fichier-01.txt");
+        let kind = kind.map(|e| e.labels.kind.clone()).unwrap_or_default();
+        assert_eq!(kind, if code == "fr" { "Texte" } else { "Text" });
+        for (key, mode, view) in [
+            ("2", ViewMode::List, "list"),
+            ("1", ViewMode::Icons, "grid"),
+        ] {
+            bench.ctrl(key);
+            assert_eq!(bench.app.view_mode, mode);
+            for size in [(1366.0, 768.0), (720.0, 460.0)] {
+                bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+                bench.app.settle();
+                let _ = capture_at(&bench.app, &format!("i18n-{code}-{view}-{}", size.0), size);
+            }
+        }
+        bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+        bench.ctrl("2");
+        bench.send(Message::Cursor(iced::Point::new(520.0, 260.0)));
+        bench.send(Message::RightClick(Some(2)));
+        bench.app.settle();
+        let _ = capture(&bench.app, &format!("i18n-{code}-menu"));
+        set_thread_language(None);
+    }
 }
