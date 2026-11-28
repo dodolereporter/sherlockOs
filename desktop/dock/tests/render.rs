@@ -949,3 +949,46 @@ fn the_stack_opens_as_a_fan_a_grid_or_a_list() {
     assert!(ui.find("Projets").is_ok());
     assert!(capture(ui, "dock-stack-list").expect("screenshot") > 2_000);
 }
+
+/// Lot Q-69: the trash (empty, then full) and the downloads stack (as a folder, then as a pile)
+/// beside the applications, from the icon theme installed on the machine, at two sizes of the
+/// dock: `dock-places-<size>`, `dock-places-full-<size>`. Skipped without Adwaita installed.
+#[test]
+fn the_trash_and_the_stack_sit_like_the_applications() {
+    let usr = PathBuf::from("/usr/share");
+    if !usr.join("icons/Adwaita/index.theme").is_file() {
+        return;
+    }
+    let _theme = in_theme(Theme::Dark);
+    for icon_size in [48.0, 72.0] {
+        let mut config = DockConfig::default();
+        config.icon_size = icon_size;
+        let mut sources = sources(config);
+        let dirs = [fixtures().join("data"), usr.clone()];
+        sources.lookup = IconLookup::new(&dirs, None, Some("Adwaita"));
+        let mut dock = Dock::new(sources);
+        let Placeholder(windows) = Placeholder::new("terminal", Some("terminal"));
+        let _ = dock.update(Message::Windows(windows));
+        let _ = dock.update(Message::Surface(Id::unique()));
+        let _ = dock.set_stack(dock_config::stack::Stack {
+            display: dock_config::stack::Display::Folder,
+            ..dock.stack_settings()
+        });
+        let _ = dock.update(Message::Trash(false));
+        let _ = dock.update(Message::Stack(Some(downloads(6))));
+        let _ = dock.tick(Duration::from_secs(5));
+        let ui = Simulator::with_size(dock::settings(), size(&dock), on_desktop(dock.view_dock()));
+        let name = format!("dock-places-{icon_size}");
+        assert!(capture(ui, &name).expect("screenshot") > 2_000);
+        // Full, the stack as a pile of its newest items.
+        let _ = dock.set_stack(dock_config::stack::Stack {
+            display: dock_config::stack::Display::Stack,
+            ..dock.stack_settings()
+        });
+        let _ = dock.update(Message::Trash(true));
+        let _ = dock.tick(dock.now() + Duration::from_secs(5));
+        let ui = Simulator::with_size(dock::settings(), size(&dock), on_desktop(dock.view_dock()));
+        let name = format!("dock-places-full-{icon_size}");
+        assert!(capture(ui, &name).expect("screenshot") > 2_000);
+    }
+}

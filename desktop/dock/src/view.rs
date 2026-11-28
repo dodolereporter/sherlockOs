@@ -444,6 +444,14 @@ fn glyph(glyph: &Glyph, side: f32, opacity: f32) -> Element<'static, Message> {
         Glyph::File(handle) => sherlock_ui::raster::icon(handle, side)
             .opacity(opacity)
             .into(),
+        // The folder, its cards over it, in the same box (Q-69).
+        Glyph::Pile { folder, cards } => iced::widget::stack![
+            sherlock_ui::raster::icon(folder, side).opacity(opacity),
+            sherlock_ui::raster::icon(cards, side).opacity(opacity),
+        ]
+        .width(side)
+        .height(side)
+        .into(),
         Glyph::Letter(letter) => {
             // At least a pixel: an icon that appears from nothing has no side yet, and text of
             // size 0 makes the text engine panic.
