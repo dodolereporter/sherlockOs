@@ -15,6 +15,8 @@ pub struct Item {
     pub glyph: Glyph,
     /// A folder, drawn filled with its face (lot E-16) in place of the glyph.
     pub folder: Option<sherlock_ui::folder::Folder>,
+    /// The file of the icon of its type in the icon theme (lot E-16): shown on the front card.
+    pub type_icon: Option<std::path::PathBuf>,
     pub tint: Color,
     pub photo: Option<std::path::PathBuf>,
 }
@@ -193,6 +195,20 @@ fn thumbnail(path: &Path, side: u32) -> Option<Vec<u8>> {
     Some(filled.to_rgba8().into_raw())
 }
 
+/// The icon of the theme at `path`, `side` pixels square, in straight RGBA.
+fn type_icon(path: &Path, side: u32) -> Option<Vec<u8>> {
+    let bytes = crate::ops::read_small(path, drag::THUMBNAIL_MAX_FILE).ok()?;
+    if path.extension().is_some_and(|e| e == "svg") {
+        return sherlock_ui::raster::rasterize(&bytes, side);
+    }
+    let picture = image::load_from_memory(&bytes).ok()?;
+    let fitted = picture.resize(side, side, image::imageops::FilterType::Triangle);
+    let mut square = image::RgbaImage::new(side, side);
+    let (x, y) = ((side - fitted.width()) / 2, (side - fitted.height()) / 2);
+    image::imageops::overlay(&mut square, &fitted.to_rgba8(), i64::from(x), i64::from(y));
+    Some(square.into_raw())
+}
+
 /// Lays `top` (straight RGBA, `w` wide) over `base` at `(x, y)`, through a rounded mask of
 /// `radius` pixels.
 fn lay(base: &mut [u8], base_w: usize, top: &[u8], w: usize, (x, y): (usize, usize), radius: f32) {
@@ -232,7 +248,18 @@ pub fn build(items: &[Item], count: usize) -> Option<Icon> {
         .first()
         .and_then(|i| i.photo.as_deref())
         .and_then(|p| thumbnail(p, (drag::CARD * scale) as u32));
-    let base = document(items, count, false, front_photo.is_some());
+    let glyph_px = (drag::GLYPH * scale) as u32;
+    let front_icon = items
+        .first()
+        .filter(|_| front_photo.is_none())
+        .and_then(|i| i.type_icon.as_deref())
+        .and_then(|p| type_icon(p, glyph_px));
+    let base = document(
+        items,
+        count,
+        false,
+        front_photo.is_some() || front_icon.is_some(),
+    );
     let mut rgba = sherlock_ui::raster::rasterize(base.as_bytes(), px)?;
     if let Some(photo) = front_photo {
         let (x, y) = card_at(0);
@@ -246,6 +273,15 @@ pub fn build(items: &[Item], count: usize) -> Option<Icon> {
             at,
             drag::CARD_RADIUS * scale,
         );
+    }
+    if let Some(icon) = front_icon {
+        let (x, y) = card_at(0);
+        let inset = (drag::CARD - drag::GLYPH) / 2.0;
+        let at = (
+            ((x + inset) * scale) as usize,
+            ((y + inset) * scale) as usize,
+        );
+        lay(&mut rgba, px as usize, &icon, glyph_px as usize, at, 0.0);
     }
     if count > 1 {
         let pill = document(items, count, true, false);
@@ -269,6 +305,7 @@ mod tests {
         Item {
             glyph,
             folder: (glyph == Glyph::Folder).then_some(sherlock_ui::folder::Folder::Plain),
+            type_icon: None,
             tint: sherlock_ui::color::palette().text_secondary,
             photo: None,
         }

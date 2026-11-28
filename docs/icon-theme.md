@@ -3,8 +3,9 @@
 `desktop/icon-theme` finds the file of an icon from its name (the `Icon` key of a desktop
 entry), as the freedesktop Icon Theme specification describes it. It is meant for every
 program of the desktop that shows icons: the launcher since D-22b, the dock since D-03, the
-bar's notification area, the Applications view, and Evidence since UI-13. It depends on the
-standard library only (the generator below adds `image`, behind the feature `render`).
+bar's notification area, the Applications view, and Evidence since UI-13 (and for the file
+types since E-16). It depends on the standard library only (the generator below adds `image`,
+behind the feature `render`).
 
 ## API
 
@@ -136,4 +137,4 @@ missing one falls back to the user's theme (the trash), then to hicolor (the ter
 
 - No `icon-theme.cache`: the files are looked for directly.
 - No XPM.
-- Evidence still has its own copy (see above).
+- Evidence still has its own copy for the applications of « Ouvrir avec » (see above).

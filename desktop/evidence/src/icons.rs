@@ -2,6 +2,10 @@
 //! session finds them (`icon_theme::session_lookup`: SherlockOS's theme, then the user's, then
 //! hicolor and the pixmaps folder, lot UI-13), or at an absolute path, and decoded off the
 //! interface thread.
+//!
+//! The icons of the file types (lot E-16) come from the icon theme chosen, through the shared
+//! `icon-theme` crate: the names the MIME database gives (`MimeDb::icon_names`), the closest
+//! type first, down to its generic family; a `.desktop` file shows its application's icon.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -38,6 +42,77 @@ pub fn find(name: &str, lookup: &icon_theme::Lookup) -> Option<PathBuf> {
 }
 
 fn load(path: &Path) -> Option<AppIcon> {
+    load_at(path, DECODED)
+}
+
+/// Pixel size a type icon given as a picture is decoded to: the largest it is shown at, in the
+/// gallery, at scale 2 would be 320; 160 keeps it sharp enough and small in memory.
+const TYPE_DECODED: u32 = 160;
+/// Size and scale the theme is asked for: a scalable icon wins when there is one.
+const TYPE_LOOKUP: (u32, u32) = (64, 2);
+/// Largest `.desktop` file read for its `Icon` key.
+const MAX_DESKTOP_FILE: u64 = 64 * 1024;
+
+/// Finds the icons of the file types in the icon theme chosen.
+#[derive(Debug, Clone)]
+pub struct TypeIcons {
+    mime_types: icon_theme::Lookup,
+    applications: icon_theme::Lookup,
+}
+
+impl TypeIcons {
+    /// Looks in `data_dirs` and `home/.icons`, theme `theme` first, then `hicolor`.
+    pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
+        let lookup = icon_theme::Lookup::new(data_dirs, home, theme);
+        Self {
+            mime_types: lookup.clone().context("MimeTypes"),
+            applications: lookup.context("Applications"),
+        }
+    }
+
+    /// What the icon of `path`, of type `mime`, depends on: the type, or for a `.desktop` file
+    /// the icon of its application (`app:<name>`).
+    pub fn key(path: &Path, mime: &str) -> String {
+        if mime == "application/x-desktop"
+            && let Some(name) = desktop_icon(path)
+        {
+            return format!("app:{name}");
+        }
+        mime.to_owned()
+    }
+
+    /// The icon for `key`, as `key` gives it: its file, and decoded.
+    pub fn icon(&self, key: &str, db: &mime_apps::MimeDb) -> Option<(PathBuf, AppIcon)> {
+        let (size, scale) = TYPE_LOOKUP;
+        let found = match key.strip_prefix("app:") {
+            Some(name) => self.applications.find(name, size, scale),
+            None => db
+                .icon_names(key)
+                .iter()
+                .find_map(|name| self.mime_types.find(name, size, scale)),
+        };
+        let found = found?;
+        let icon = load_at(&found, TYPE_DECODED)?;
+        Some((found, icon))
+    }
+}
+
+/// The `Icon` key of a `.desktop` file's `[Desktop Entry]`.
+fn desktop_icon(path: &Path) -> Option<String> {
+    let text = crate::ops::read_small_text(path, MAX_DESKTOP_FILE)?;
+    let mut in_entry = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_entry = line == "[Desktop Entry]";
+        } else if in_entry && let Some(value) = line.strip_prefix("Icon=") {
+            let value = value.trim();
+            return (!value.is_empty()).then(|| value.to_owned());
+        }
+    }
+    None
+}
+
+fn load_at(path: &Path, decoded: u32) -> Option<AppIcon> {
     if path.extension().is_some_and(|e| e == "svg") {
         // Read here, off the interface thread; the 16 px rendering is left to the renderer.
         let bytes = crate::ops::read_small(path, MAX_ICON_FILE).ok()?;
@@ -53,7 +128,7 @@ fn load(path: &Path) -> Option<AppIcon> {
     limits.max_image_height = Some(MAX_ICON_SIDE);
     limits.max_alloc = Some(MAX_ICON_ALLOC);
     reader.limits(limits);
-    let picture = reader.decode().ok()?.thumbnail(DECODED, DECODED).to_rgba8();
+    let picture = reader.decode().ok()?.thumbnail(decoded, decoded).to_rgba8();
     let (width, height) = picture.dimensions();
     Some(AppIcon::Raster(image::Handle::from_rgba(
         width,
