@@ -1471,6 +1471,40 @@ mod tests {
         }
     }
 
+    /// A game Sherlock starts after the user's consent (lot A-18): the token the compositor
+    /// gives `sherlockd` brings its window forward, once, without any click.
+    #[test]
+    fn a_token_for_a_program_sherlock_starts_brings_its_window_forward_once() {
+        let mut h = Harness::start();
+        h.bind_manager();
+        let (_one, one_surface) = h.open_window("One");
+        let one = h.titled("One");
+        h.state.minimize(&one);
+        let (_two, _two_surface) = h.open_window("Two");
+        h.run_until("Two has the keyboard", |h| {
+            h.focused_title().as_deref() == Some("Two")
+        });
+        let token = h.state.sherlock_activation_token();
+        assert_eq!(token.len(), 32);
+        assert_ne!(
+            token,
+            h.state.sherlock_activation_token(),
+            "a new one each time"
+        );
+        let activation: XdgActivationV1 = h.app.bind();
+        activation.activate(token.clone(), &one_surface);
+        h.run_until("One activated", |h| {
+            h.focused_title().as_deref() == Some("One")
+        });
+        assert!(!h.state.is_minimized(&one));
+        h.state.focus(Some(h.titled("Two")));
+        activation.activate(token, &one_surface);
+        for _ in 0..5 {
+            h.turn();
+        }
+        assert_eq!(h.focused_title().as_deref(), Some("Two"), "used once");
+    }
+
     /// App Expose (lot D-21c2): the shell opens Mission Control on some windows only.
     #[test]
     fn the_shell_opens_mission_control_on_the_windows_of_one_application() {

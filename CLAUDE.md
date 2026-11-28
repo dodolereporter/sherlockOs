@@ -2,7 +2,7 @@ First of all, read `docs/contexte.md` in full. Then read this file, then the bri
 
 # SherlockOS
 
-A Linux OS built from source, with a desktop in Rust and an AI agent named Sherlock.
+A Linux OS based on Arch Linux (ADR 0040), with a desktop in Rust and an AI agent named Sherlock.
 The plan, milestones and lots are in `docs/plan.md`. Architecture decisions are in `docs/adr/`.
 
 ## Language

@@ -24,9 +24,10 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/containers_server.rs`, `src/docker.rs` | The containers server, and its minimal client of the Docker Engine API over a Unix socket (A-14) |
 | `src/packages_server.rs`, `src/apt.rs` | The packages server: read, plan by APT's simulation, apply a plan as shown through polkit (A-15) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
+| `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server` and `--settings-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server` and `--games-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -440,6 +441,8 @@ cargo test -p sherlockd
 | `tests/packages_server.rs` | Against a fake APT and a fake `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; an essential package's removal never applicable; hostile names never reach APT |
 | `src/services_server.rs` | Levels, unit names refused, journal entries (priority, date, bytes, a secret masked) |
 | `tests/services_server.rs` | Against a fake systemd on two private buses and a fake `journalctl`: a failed service explained from its logs (data, a password masked, an injection inert); a user unit restarted with a consent, a system unit with the reinforced one and polkit's interactive flag; polkit's refusal and an unknown unit said; hostile names refused; refused, nothing |
+| `src/games.rs`, `src/games_server.rs` | KeyValues read (case, escapes, bounds); identifiers never options, paths nor URLs; levels |
+| `tests/games_server.rs` | On a home and a `/sys` of its own, fake `steam`, `lutris` and `heroic` and a fake compositor: two Steam libraries, its tools and a half-downloaded game left aside, play times, Lutris and Heroic (Epic, GOG), hostile names left aside or data; the cards and the light mode; Proton's log as data, a secret masked; nobody asked; three games launched with a consent, each by its URL with the compositor's token; refused, nothing; a name that is not the game's, a game not installed, hostile identifiers never launched |
 | `tests/settings_server.rs` | On a configuration folder, a fake `pactl` and a fake NetworkManager on a private bus: each setting changed and read back as Control Room reads it; a value the parser refuses, a path, an unknown key, a line break never written; the sound set, a device chosen by name only; Wi-Fi switched off; a network forgotten with the reinforced consent; refused, nothing |
 | `tests/mcp.rs` | Tool list, third-party server, successful call, direct call refused, refusal in the conversation, JSON-RPC error that stays data, turn limit, crashing server, timeout (server stopped and reaped), malformed list, duplicates, endless pagination, giant line, server not found, silent server |
 
@@ -752,6 +755,41 @@ Tests: `watch::tests` (a disk under its share, a worn battery from its energy or
 anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake notification
 daemon on a private bus and a fake launcher socket: the notification and its action, only that
 action asks the launcher, once, and a closed bubble is forgotten).
+
+## The games server (lot A-18, ADR 0039, proposed)
+
+`sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
+`servers()`: the games the launchers have installed, and a game launched by its launcher.
+
+- **Steam** (`~/.local/share/Steam`, `~/.steam/steam`, Flatpak `com.valvesoftware.Steam`): its
+  libraries from `libraryfolders.vdf`, its games from `appmanifest_*.acf` (fully installed only,
+  Proton and its runtimes left aside), the play time from the latest user's
+  `localconfig.vdf`, read by a KeyValues reader of ours (32 levels, 16 MiB per file).
+  **Lutris** (native or `net.lutris.Lutris`) by `lutris --list-games --installed --json`, 20 s
+  at most. **Heroic** (native or `com.heroicgameslauncher.hgl`): Legendary's and GOG's installed
+  games, `store/timestamp.json` for the play time. A name is the launcher's text, given as data
+  without hidden characters.
+- **The cards** from `/sys/class/drm/card*`: maker, driver, power state (`suspended`: the card
+  sleeps), the one that started the screen; the light mode from `appearance.conf`'s `Effects`.
+- **Proton's log**: the last lines (100 by default, 500 at most) of `~/steam-<appid>.log`, read
+  from its last 256 KiB, never through a link, masked, as data. Without it, Sherlock says to set
+  `PROTON_LOG=1 %command%` in the game's launch options.
+- **Launching** (the action level, the standard consent): `jeu` (`steam:<appid>`,
+  `lutris:<slug>`, `heroic:<legendary|gog>:<appName>`) must name a game installed now, and `nom`
+  its name, so that the window shows which game starts. The launcher's URL is its only argument
+  (`steam://rungameid/…`, `lutris:rungame/…`, `heroic://launch?…`, through `flatpak run` for a
+  Flatpak); an emptied environment (the session's folders, display, bus and language), a
+  process group of its own, and `XDG_ACTIVATION_TOKEN` from the compositor's windows socket
+  (op `token`, `docs/compositor.md`). A launcher that fails within 3 s is said.
+- No game is installed nor removed here; Steam itself is a package (the packages server).
+
+| Tool | Level |
+| --- | --- |
+| `lister_lanceurs`, `lister_jeux` (`lanceur`), `etat_graphique`, `journal_proton` (`jeu`, `lignes`) | read |
+| `lancer_jeu` (`jeu`, `nom`) | action |
+
+**Sherlock launches a game and reads its Proton logs** (`tests/games_server.rs`, the A-18
+criterion).
 
 ## What will come next
 

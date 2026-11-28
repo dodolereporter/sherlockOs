@@ -31,11 +31,14 @@ pub const APPLICATIONS: &str = "sherlockos-apps";
 /// How long a client waits for the service, and the service for a client's line.
 pub const TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The longest line read from a client.
-const MAX_LINE: u64 = 64;
+/// The longest request handed to Sherlock's panel, in bytes (`Ask`).
+pub const MAX_ASK: usize = 512;
+
+/// The longest line read from a client: an `ask` line and its request.
+const MAX_LINE: u64 = MAX_ASK as u64 + 8;
 
 /// What a client asks the service.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Request {
     /// Shows the surface if it is hidden, hides it otherwise.
     Toggle,
@@ -44,18 +47,30 @@ pub enum Request {
     Hide,
     /// Shows the surface if it is hidden, leaves it otherwise: four fingers pinching in.
     Show,
+    /// Opens Sherlock's panel with this request written in its field, not sent (lot A-22): the
+    /// action « Sherlock peut s'en occuper » of an alert. One line, `MAX_ASK` bytes at most.
+    Ask(String),
 }
 
 impl Request {
-    pub fn word(self) -> &'static str {
+    /// The line sent for it, without its end.
+    pub fn line(&self) -> String {
         match self {
-            Self::Toggle => "toggle",
-            Self::Hide => "hide",
-            Self::Show => "show",
+            Self::Toggle => String::from("toggle"),
+            Self::Hide => String::from("hide"),
+            Self::Show => String::from("show"),
+            Self::Ask(request) => format!("ask {request}"),
         }
     }
 
     pub fn parse(line: &str) -> Option<Self> {
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        if let Some(request) = line.strip_prefix("ask ") {
+            let request = request.trim();
+            let fits = !request.is_empty() && request.len() <= MAX_ASK;
+            let plain = !request.chars().any(char::is_control);
+            return (fits && plain).then(|| Self::Ask(request.to_owned()));
+        }
         match line.trim() {
             "toggle" => Some(Self::Toggle),
             "hide" => Some(Self::Hide),
@@ -76,7 +91,7 @@ pub fn send(path: &Path, request: Request) -> io::Result<()> {
     let mut stream = UnixStream::connect(path)?;
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
-    stream.write_all(format!("{}\n", request.word()).as_bytes())?;
+    stream.write_all(format!("{}\n", request.line()).as_bytes())?;
     let mut reply = String::new();
     stream.take(MAX_LINE).read_to_string(&mut reply)?;
     if reply.trim() == "ok" {
@@ -226,18 +241,39 @@ mod tests {
         send(&path, Request::Toggle).expect("toggle");
         send(&path, Request::Toggle).expect("second toggle");
         send(&path, Request::Hide).expect("hide");
+        let ask = Request::Ask(String::from(
+            "Mon disque est presque plein : fais de la place",
+        ));
+        send(&path, ask.clone()).expect("ask");
         let mut requests = inbox.stream();
         let got: Vec<Request> = block_on(async {
             let mut got = Vec::new();
-            for _ in 0..3 {
+            for _ in 0..4 {
                 got.extend(requests.next().await);
             }
             got
         });
-        assert_eq!(got, [Request::Toggle, Request::Toggle, Request::Hide]);
+        assert_eq!(got, [Request::Toggle, Request::Toggle, Request::Hide, ask]);
         // The stream is handed once.
         assert!(block_on(inbox.stream().next()).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Lot A-22: a request for Sherlock is one plain line, bounded; anything else is refused.
+    #[test]
+    fn an_ask_is_one_plain_bounded_line() {
+        let parsed = Request::parse("ask  Le service cups est en panne \n");
+        assert_eq!(
+            parsed,
+            Some(Request::Ask("Le service cups est en panne".into()))
+        );
+        assert_eq!(Request::parse("ask "), None, "empty");
+        assert_eq!(Request::parse("ask a\tb"), None, "a control character");
+        let long = format!("ask {}", "é".repeat(MAX_ASK / 2 + 1));
+        assert_eq!(Request::parse(&long), None, "too long");
+        assert_eq!(Request::parse("toggle\n"), Some(Request::Toggle));
+        let ask = Request::Ask("x".into());
+        assert_eq!(Request::parse(&ask.line()), Some(ask));
     }
 
     #[test]
@@ -268,7 +304,7 @@ mod tests {
         assert_eq!(Request::parse(" toggle \n"), Some(Request::Toggle));
         assert_eq!(Request::parse("TOGGLE"), None);
         for request in [Request::Toggle, Request::Hide, Request::Show] {
-            assert_eq!(Request::parse(request.word()), Some(request));
+            assert_eq!(Request::parse(&request.line()), Some(request));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
