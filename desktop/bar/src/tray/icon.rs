@@ -39,7 +39,8 @@ impl Finder {
         let data: Vec<PathBuf> = dirs.data().cloned().collect();
         let theme = icon_theme::user_theme(&dirs.config_home);
         Self {
-            lookup: Lookup::new(&data, Some(&home), theme.as_deref()),
+            // SherlockOS's theme first, then the user's (lot UI-13).
+            lookup: icon_theme::session_lookup(&data, Some(&home), theme.as_deref()),
         }
     }
 
