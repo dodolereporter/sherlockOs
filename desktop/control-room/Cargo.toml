@@ -19,6 +19,12 @@ iced = { version = "=0.14.0", default-features = false, features = [
 # Evidence pins.
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
 sherlock-ui = { path = "../sherlock-ui" }
+# Wayland runtime (lot CR-01, ADR 0029 as Evidence): an `xdg_toplevel` window, its lists as
+# `xdg_popup`s, the blur behind its glass. The version and features Evidence pins (the patched
+# copy of `third_party/iced_exwlshell`).
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+# `poll` for the clipboard's thread (lot CR-01): the version Evidence pins.
+libc = "=0.2.191"
 # The settings files Control Room writes, each read live by its program, and the functions that
 # read and write them, shared with Sherlock (workspace crates).
 appearance-config = { path = "../appearance-config" }
@@ -47,6 +53,11 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 [dev-dependencies]
 # Headless rendering for the captures and the navigation tests, as Evidence.
 iced_test = "=0.14.0"
+# The Wayland test (lot CR-01): the real program against the compositor without a screen and
+# another application, as Evidence's (lot Q-63). Same versions.
+compositor = { path = "../compositor" }
+smithay = { version = "=0.7.0", default-features = false }
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true
