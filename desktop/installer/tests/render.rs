@@ -1,0 +1,158 @@
+//! The installer drawn without a screen: every page, in French and in English, in the dark and
+//! the light theme, on 1920 × 1080 (and the disk page on 1366 × 768 too), with made-up disks.
+//! Nothing runs the engine: the installation's page is fed its events by hand. The screenshots
+//! go to `target/tmp/installer/`. In software, Sherlock is his still picture.
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use iced::Size;
+    use iced_test::simulator::Simulator;
+    use install_engine::Step;
+    use install_engine::disks::{Disk, Kind, Partition};
+    use installer::app::{Installer, Message};
+    use installer::model::Page;
+    use installer::system::Event;
+    use sherlock_ui::{color, i18n, theme};
+
+    const GIB: u64 = 1 << 30;
+
+    fn disks() -> Vec<Disk> {
+        let part =
+            |path: &str, bytes: u64, fstype: &str, label: Option<&str>, kind: Kind| Partition {
+                path: PathBuf::from(path),
+                bytes,
+                fstype: Some(fstype.into()),
+                label: label.map(Into::into),
+                kind,
+            };
+        vec![
+            Disk {
+                path: PathBuf::from("/dev/nvme0n1"),
+                model: "SSD NVMe".into(),
+                bytes: 1000 * GIB,
+                removable: false,
+                partitions: vec![
+                    part("/dev/nvme0n1p1", GIB / 10, "vfat", None, Kind::Efi),
+                    part(
+                        "/dev/nvme0n1p3",
+                        600 * GIB,
+                        "ntfs",
+                        Some("Windows"),
+                        Kind::Windows,
+                    ),
+                    part("/dev/nvme0n1p4", GIB, "ntfs", None, Kind::WindowsSystem),
+                ],
+            },
+            Disk {
+                path: PathBuf::from("/dev/sda"),
+                model: "USB".into(),
+                bytes: 64 * GIB,
+                removable: true,
+                partitions: Vec::new(),
+            },
+        ]
+    }
+
+    fn installer() -> Installer {
+        let mut installer = Installer::new(disks(), 10 * GIB, false);
+        let _ = installer.update(Message::Disk(0));
+        let _ = installer.update(Message::FullName("Alex Martin".into()));
+        let _ = installer.update(Message::Password("motdepasse".into()));
+        let _ = installer.update(Message::Confirm("motdepasse".into()));
+        installer
+    }
+
+    fn snapshot(installer: &Installer, size: (f32, f32), name: &str) {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("installer");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("{name}.png"));
+        let written = dir.join(format!("{name}-tiny-skia.png"));
+        let _ = std::fs::remove_file(&written);
+        let mut ui = Simulator::with_size(lock::settings(), Size::from(size), installer.view());
+        let snapshot = ui.snapshot(&theme::theme()).unwrap();
+        assert!(snapshot.matches_image(&path).unwrap());
+        assert!(
+            std::fs::metadata(&written).unwrap().len() > 10_000,
+            "{name}"
+        );
+    }
+
+    /// Each page as the CI shows it, in both languages and both themes.
+    #[test]
+    fn screenshots_of_each_page() {
+        for (theme_now, theme_name) in
+            [(color::Theme::Dark, "dark"), (color::Theme::Light, "light")]
+        {
+            color::set_active(theme_now);
+            for (language, code) in [
+                (i18n::Language::French, "fr"),
+                (i18n::Language::English, "en"),
+            ] {
+                i18n::set_thread_language(Some(language));
+                let mut installer = installer();
+                for page in [
+                    Page::Welcome,
+                    Page::Keyboard,
+                    Page::Network,
+                    Page::Disk,
+                    Page::Account,
+                    Page::Summary,
+                ] {
+                    installer.show(page);
+                    let name = format!("{page:?}-{code}-{theme_name}").to_lowercase();
+                    snapshot(&installer, (1920.0, 1080.0), &name);
+                }
+                installer.show(Page::Installing);
+                let _ = installer.update(Message::Engine(Event::Step {
+                    step: Step::WriteSystem,
+                    index: 3,
+                    count: 12,
+                }));
+                let _ = installer.update(Message::Engine(Event::Progress {
+                    step: Step::WriteSystem,
+                    fraction: 0.6,
+                }));
+                snapshot(
+                    &installer,
+                    (1920.0, 1080.0),
+                    &format!("installing-{code}-{theme_name}"),
+                );
+                installer.show(Page::Done);
+                snapshot(
+                    &installer,
+                    (1920.0, 1080.0),
+                    &format!("done-{code}-{theme_name}"),
+                );
+            }
+        }
+        color::set_active(color::Theme::Dark);
+        i18n::set_thread_language(None);
+    }
+
+    /// A small laptop's screen, and a page that refuses to be left.
+    #[test]
+    fn small_screen_and_problems() {
+        i18n::set_thread_language(Some(i18n::Language::French));
+        let mut installer = Installer::new(disks(), 10 * GIB, true);
+        installer.show(Page::Account);
+        let _ = installer.update(Message::Next);
+        assert_eq!(installer.page(), Page::Account);
+        snapshot(
+            &installer,
+            (1366.0, 768.0),
+            "account-problem-fr-dark-1366x768",
+        );
+        installer.show(Page::Disk);
+        let _ = installer.update(Message::Disk(0));
+        snapshot(&installer, (1366.0, 768.0), "disk-fr-dark-1366x768");
+        let _ = installer.update(Message::Engine(Event::Failed {
+            step: Step::Partition,
+            message: "sfdisk".into(),
+        }));
+        installer.show(Page::Installing);
+        snapshot(&installer, (1366.0, 768.0), "failed-fr-dark-1366x768");
+        i18n::set_thread_language(None);
+    }
+}

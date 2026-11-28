@@ -5,11 +5,40 @@ has two parts:
 
 - **the engine**, `sherlockos-install` (`desktop/install-engine`, package `sherlockos-installer`):
   runs a plan of installation, as root, with or without a window;
-- **the window** (`desktop/installer`, to come): the steps language, keyboard, network, disk,
-  account, summary, installation; it builds the plan and starts the engine with `pkexec`.
+- **the window**, `sherlockos-installer` (`desktop/installer`, same package): the pages
+  language, keyboard, network, disk, account, summary, installation, end; it builds the plan and
+  starts the engine with `pkexec`.
 
-This first part installs on a whole disk, erased, without encryption. The disk beside Windows or
-in free space, LUKS, and the window come next.
+For now the disk is erased whole, without encryption. The disk beside Windows or in free space,
+and LUKS, come next.
+
+## The window
+
+It opens by itself in the key's session (`/etc/xdg/autostart/sherlockos-installer.desktop`, the
+package being on the key only), full screen: a sheet of glass over the system screen's color,
+Sherlock above it in his bubble with a sentence for each page, the page's title, text and
+choices, then « Retour » and « Continuer » with a dot per page between them. Each page slides in
+on a spring. Its sizes are in `sherlock_ui::installer`, its texts in
+`desktop/sherlock-ui/locales/{fr,en}/installer.ftl` (ADR 0047): the language chosen on the first
+page applies at once.
+
+| Page | What it asks |
+| --- | --- |
+| Welcome | The language: French or English |
+| Keyboard | The layout (`KEYBOARDS`), with a field to try it |
+| Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
+| Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; Windows found is said; the disk before and after |
+| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
+| Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
+| Installing | The engine's steps, each with its name, and the progress of the copy |
+| Done | The button that restarts |
+
+The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
+the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
+a file.
+
+`cargo test -p installer --test render` draws every page in French and English, dark and light,
+at 1920 × 1080, and three states at 1366 × 768, into `target/tmp/installer/`.
 
 ## The engine
 
@@ -96,6 +125,8 @@ and screenshots are in the `install` artifact, kept 3 days. The test account is 
 
 ## Not done yet
 
-- The window, started on the key over the session, with Sherlock beside each step.
+- The Wi-Fi networks listed on the network page (the window says to plug a cable for now).
+- The key's session started by itself (the `live` account): until then the window is started
+  from the applications.
 - Beside an existing system: Windows found, NTFS shrunk (its own ADR), or free space; LUKS.
 - The real machines: ASUS ROG Strix G17 G713IM, ASUS Zephyrus G14 (2024).

@@ -90,6 +90,7 @@ macro_rules! domains {
 #[rustfmt::skip]
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
+    "installer",
 ];
 
 /// The language chosen, 0 until read from the session.

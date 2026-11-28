@@ -1,0 +1,98 @@
+# L'installeur de SherlockOS (lot S-21). Au tutoiement, phrases courtes.
+
+installer-continue = Continuer
+installer-back = Retour
+installer-install = Installer
+installer-restart = Redémarrer
+installer-skip = Continuer sans réseau
+installer-retry = Réessayer
+
+installer-language-fr = Français
+installer-language-en = English
+
+installer-welcome-title = Bienvenue
+installer-welcome-text = Installons SherlockOS sur cet ordinateur. Choisis d'abord ta langue.
+installer-sherlock-welcome = Salut ! Je suis Sherlock. Je t'accompagne jusqu'au bout.
+
+installer-keyboard-title = Clavier
+installer-keyboard-text = Choisis la disposition de ton clavier.
+installer-keyboard-try = Essaie ton clavier ici
+installer-sherlock-keyboard = Tape quelques lettres pour vérifier, comme « azerty ».
+installer-keyboard-fr = Français (AZERTY)
+installer-keyboard-us = Anglais (États-Unis, QWERTY)
+installer-keyboard-gb = Anglais (Royaume-Uni)
+installer-keyboard-de = Allemand (QWERTZ)
+installer-keyboard-be = Belge (AZERTY)
+installer-keyboard-ch-fr = Suisse romand
+installer-keyboard-es = Espagnol
+installer-keyboard-it = Italien
+
+installer-network-title = Réseau
+installer-network-text = Aucune connexion pour l'instant. Branche un câble, ou continue sans réseau : l'installation n'en a pas besoin.
+installer-network-online = Connecté à Internet.
+installer-sherlock-network = Le réseau sert pour les mises à jour. On peut s'en passer pour installer.
+
+installer-disk-title = Disque
+installer-disk-text = Choisis le disque où installer SherlockOS.
+installer-disk-none = Aucun disque utilisable n'a été trouvé.
+installer-disk-erase = Effacer le disque et installer SherlockOS
+installer-disk-erase-detail = Tout ce que contient ce disque sera supprimé.
+installer-disk-beside = À côté de Windows
+installer-disk-beside-soon = Bientôt : installer à côté du système existant.
+installer-disk-windows = Windows est installé sur ce disque.
+installer-disk-blank = Disque vide
+installer-disk-removable = Disque amovible
+installer-disk-partitions = { $count ->
+    [one] 1 partition
+   *[other] { $count } partitions
+}
+installer-disk-before = Avant
+installer-disk-after = Après
+installer-disk-too-small = Ce disque est trop petit : il faut au moins { $size }.
+installer-disk-choose = Choisis un disque pour continuer.
+installer-sherlock-disk = Vérifie bien le disque : je n'efface rien avant ton accord.
+
+installer-account-title = Ton compte
+installer-account-text = Ce compte administre l'ordinateur.
+installer-account-full-name = Nom complet
+installer-account-user = Nom d'utilisateur
+installer-account-password = Mot de passe
+installer-account-confirm = Confirme le mot de passe
+installer-account-no-name = Écris ton nom.
+installer-account-bad-user = Lettres minuscules, chiffres et tirets, en commençant par une lettre.
+installer-account-short = Au moins 6 caractères.
+installer-account-differ = Les deux mots de passe ne sont pas les mêmes.
+installer-sherlock-account = Garde ce mot de passe en tête : il te sera demandé à chaque connexion.
+
+installer-summary-title = Résumé
+installer-summary-text = Vérifie avant d'installer. Rien n'a encore été écrit.
+installer-summary-destructive = Ce qui sera effacé
+installer-summary-erase = Toutes les partitions de { $disk } seront supprimées.
+installer-summary-settings = Réglages
+installer-summary-language = Langue
+installer-summary-keyboard = Clavier
+installer-summary-account = Compte
+installer-summary-disk = Disque
+installer-sherlock-summary = Dernière vérification. Ensuite, je m'occupe de tout.
+
+installer-installing-title = Installation
+installer-installing-text = SherlockOS s'installe. Ne débranche pas l'ordinateur.
+installer-step-check = Vérification du disque
+installer-step-partition = Création des partitions
+installer-step-format-efi = Préparation du démarrage
+installer-step-write-system = Copie du système
+installer-step-identity = Identité du système
+installer-step-mount = Montage du disque
+installer-step-configure = Langue, clavier et fuseau horaire
+installer-step-account = Création de ton compte
+installer-step-keyring = Clés de mise à jour
+installer-step-initramfs = Préparation du noyau
+installer-step-bootloader = Installation du menu de démarrage
+installer-step-finish = Finalisation
+installer-failed = L'installation s'est arrêtée : { $message }
+installer-sherlock-installing = J'installe tout. Ça prend quelques minutes.
+installer-sherlock-failed = Désolé, quelque chose a coincé. Le journal est dans /var/log/sherlockos-install.log.
+
+installer-done-title = C'est prêt
+installer-done-text = SherlockOS est installé. Retire la clé, puis redémarre.
+installer-sherlock-done = Bravo ! On se retrouve après le redémarrage.

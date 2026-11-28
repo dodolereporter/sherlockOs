@@ -28,6 +28,7 @@ pub mod gpu;
 pub mod greeter;
 pub mod i18n;
 pub mod icon;
+pub mod installer;
 pub mod launcher;
 pub mod light;
 pub mod lock;

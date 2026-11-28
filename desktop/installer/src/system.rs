@@ -1,0 +1,200 @@
+//! What the window asks of the machine, each time through a program of the system and never a
+//! shell: the disks (`lsblk`), the network (`nmcli`), the password hashed (`openssl passwd`), the
+//! engine run as root (`pkexec sherlockos-install run -`), the restart.
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
+
+use iced::futures::channel::mpsc;
+use install_engine::disks::{self, Disk};
+use install_engine::{Plan, Step};
+use serde::Deserialize;
+
+/// The engine, as the package installs it.
+pub const ENGINE: &str = "/usr/lib/sherlockos/sherlockos-install";
+
+/// The disks the installer may offer; none when `lsblk` fails.
+pub fn disks() -> Vec<Disk> {
+    let output = Command::new("lsblk")
+        .args(["--json", "--bytes", "--output", disks::LSBLK_COLUMNS])
+        .stdin(Stdio::null())
+        .output();
+    match output {
+        Ok(output) if output.status.success() => {
+            disks::parse(&String::from_utf8_lossy(&output.stdout)).unwrap_or_else(|err| {
+                tracing::warn!("lsblk: {err}");
+                Vec::new()
+            })
+        }
+        Ok(output) => {
+            tracing::warn!(status = %output.status, "lsblk failed");
+            Vec::new()
+        }
+        Err(err) => {
+            tracing::warn!("lsblk: {err}");
+            Vec::new()
+        }
+    }
+}
+
+/// Whether NetworkManager says the machine is online.
+pub fn online() -> bool {
+    Command::new("nmcli")
+        .args(["-t", "-f", "STATE", "general"])
+        .stdin(Stdio::null())
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim_start()
+                .starts_with("connected")
+        })
+        .unwrap_or(false)
+}
+
+/// The size of the system's image the key carries, to tell which disks are large enough.
+pub fn image_bytes() -> u64 {
+    std::fs::metadata(install_engine::run::Paths::default().system_image)
+        .map(|m| m.len())
+        .unwrap_or(0)
+}
+
+/// What the engine says, one JSON object per line (`install_engine::Event`).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(tag = "event", rename_all = "kebab-case")]
+pub enum Event {
+    Step {
+        step: Step,
+        index: usize,
+        count: usize,
+    },
+    Progress {
+        step: Step,
+        fraction: f64,
+    },
+    Done,
+    Failed {
+        step: Step,
+        message: String,
+    },
+    /// Not from the engine: it could not be started, or stopped without saying why.
+    #[serde(skip)]
+    Stopped(String),
+}
+
+/// Hashes the password with `openssl passwd -6`, the password on its standard input only.
+pub fn hash(password: &str) -> Result<String, String> {
+    let mut child = Command::new("openssl")
+        .args(["passwd", "-6", "-stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("openssl: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(format!("{password}\n").as_bytes())
+            .map_err(|err| format!("openssl: {err}"))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|err| format!("openssl: {err}"))?;
+    let hash = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    if output.status.success() && hash.starts_with("$6$") {
+        Ok(hash)
+    } else {
+        Err("openssl did not hash the password".to_owned())
+    }
+}
+
+/// Starts the engine as root with the plan on its standard input, on a thread of its own; its
+/// events come through the returned channel, until it stops.
+pub fn install(plan: &Plan) -> mpsc::UnboundedReceiver<Event> {
+    let (sender, receiver) = mpsc::unbounded();
+    let text = serde_json::to_string(plan);
+    let spawned = std::thread::Builder::new()
+        .name("engine".into())
+        .spawn(move || {
+            let stop = |message: String| {
+                let _ = sender.unbounded_send(Event::Stopped(message));
+            };
+            let text = match text {
+                Ok(text) => text,
+                Err(err) => return stop(err.to_string()),
+            };
+            let child = Command::new("pkexec")
+                .args([ENGINE, "run", "-"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn();
+            let mut child = match child {
+                Ok(child) => child,
+                Err(err) => return stop(format!("pkexec: {err}")),
+            };
+            if let Some(mut stdin) = child.stdin.take() {
+                // Dropped at the end of this block: the engine reads up to the end of the plan.
+                if let Err(err) = stdin.write_all(text.as_bytes()) {
+                    return stop(format!("pkexec: {err}"));
+                }
+            }
+            let mut finished = false;
+            if let Some(stdout) = child.stdout.take() {
+                for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                    match serde_json::from_str::<Event>(&line) {
+                        Ok(event) => {
+                            finished |= matches!(event, Event::Done | Event::Failed { .. });
+                            let _ = sender.unbounded_send(event);
+                        }
+                        Err(err) => tracing::warn!(line, "engine: {err}"),
+                    }
+                }
+            }
+            match child.wait() {
+                Ok(status) if !finished => stop(format!("{status}")),
+                Err(err) if !finished => stop(err.to_string()),
+                _ => {}
+            }
+        });
+    if let Err(err) = spawned {
+        tracing::error!("engine: {err}");
+    }
+    receiver
+}
+
+/// Restarts the machine, at the end.
+pub fn restart() {
+    if let Err(err) = Command::new("systemctl")
+        .arg("reboot")
+        .stdin(Stdio::null())
+        .spawn()
+    {
+        tracing::error!("systemctl reboot: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_engines_events_are_read() {
+        let step = r#"{"event":"step","step":"write-system","index":3,"count":12,"detail":"x"}"#;
+        assert_eq!(
+            serde_json::from_str::<Event>(step).unwrap(),
+            Event::Step {
+                step: Step::WriteSystem,
+                index: 3,
+                count: 12
+            }
+        );
+        let progress = r#"{"event":"progress","step":"write-system","fraction":0.5}"#;
+        assert!(matches!(
+            serde_json::from_str::<Event>(progress).unwrap(),
+            Event::Progress { fraction, .. } if (fraction - 0.5).abs() < 1e-9
+        ));
+        assert_eq!(
+            serde_json::from_str::<Event>(r#"{"event":"done"}"#).unwrap(),
+            Event::Done
+        );
+    }
+}
