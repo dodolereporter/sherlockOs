@@ -1,5 +1,7 @@
-# The boot menu of the disk image (ADR 0042), written by distro/disk/build.sh: @ROOT_UUID@ is
-# the UUID of the btrfs file system, the kernels are in /boot of the @ subvolume.
+# The boot menu of SherlockOS (ADR 0042), written by sherlockos-grub-config: never edit it by
+# hand. @SUBVOL@ is the default subvolume of btrfs, the one / is mounted from: after
+# `snapper rollback`, the snapshot rolled back to, so that the kernel and its modules come from
+# the same subvolume. Its file systems by UUID: btrfs @ROOT_UUID@.
 set default=sherlockos
 set timeout=3
 insmod all_video
@@ -13,15 +15,15 @@ terminal_output console serial
 
 menuentry "SherlockOS" --id sherlockos {
     search --no-floppy --fs-uuid --set=root @ROOT_UUID@
-    linux /@/boot/vmlinuz-linux root=UUID=@ROOT_UUID@ rootflags=subvol=@ rw @KERNEL_PARAMS@
-    initrd /@/boot/initramfs-linux.img
+    linux /@SUBVOL@/boot/vmlinuz-linux root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@
+    initrd /@SUBVOL@/boot/initramfs-linux.img
 }
 
 # Shown in the menu, in French (check-language: allow-next-line)
 menuentry "Démarrage de secours" --id sherlockos-fallback {
     search --no-floppy --fs-uuid --set=root @ROOT_UUID@
-    linux /@/boot/vmlinuz-linux-lts root=UUID=@ROOT_UUID@ rootflags=subvol=@ rw @KERNEL_PARAMS@
-    initrd /@/boot/initramfs-linux-lts.img
+    linux /@SUBVOL@/boot/vmlinuz-linux-lts root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@
+    initrd /@SUBVOL@/boot/initramfs-linux-lts.img
 }
 
 ### BEGIN /etc/grub.d/41_snapshots-btrfs ###

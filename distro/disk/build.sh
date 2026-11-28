@@ -79,8 +79,12 @@ install -m 644 /etc/pacman.d/mirrorlist "$root/etc/pacman.d/mirrorlist"
 sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
     >"$root/etc/snapper/configs/root"
 # Shown in the menu, in French (check-language: allow-next-line)
-sed -i 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantanés"/' \
+sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantanés"/' \
+    -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
+    -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
     "$root/etc/default/grub-btrfs/config"
+# The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
+printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
 
 # root without a password, as on the install key: this image is for the bench; the installer
 # (S-21) asks for the user's account.
@@ -97,21 +101,26 @@ esp_uuid="$(printf '%s-%s' "${esp_id:0:4}" "${esp_id:4:4}" | tr '[:lower:]' '[:u
 options="rw,noatime,compress=zstd:3"
 {
     printf '# The file systems of SherlockOS: btrfs in subvolumes, the EFI partition on /efi.\n'
-    for mount in "/@:/" "/@home:/home" "/@log:/var/log" "/@cache:/var/cache" "/@snapshots:/.snapshots"; do
+    # / without subvol=: the default subvolume, which `snapper rollback` changes (S-11c).
+    printf 'UUID=%s / btrfs %s 0 0\n' "$root_uuid" "$options"
+    for mount in "/@home:/home" "/@log:/var/log" "/@cache:/var/cache" "/@snapshots:/.snapshots"; do
         printf 'UUID=%s %s btrfs %s,subvol=%s 0 0\n' "$root_uuid" "${mount#*:}" "$options" "${mount%%:*}"
     done
     printf 'UUID=%s /efi vfat umask=0077 0 2\n' "$esp_uuid"
 } >"$root/etc/fstab"
 
-# GRUB: its menu and modules in /boot/grub of @, an EFI program that finds them by UUID.
-install -d "$root/boot/grub" "$root/efi"
-cp -r "$root/usr/lib/grub/x86_64-efi" "$root/boot/grub/"
-sed -e "s/@ROOT_UUID@/$root_uuid/g" -e "s/@KERNEL_PARAMS@/$kernel_params/g" \
-    "$repo/distro/disk/grub.cfg" >"$root/boot/grub/grub.cfg"
+# GRUB on the EFI partition, its menu and modules in /grub (mounted on /efi/grub), so that it
+# survives a rollback; the menu, written by sherlockos-grub-config, takes the kernels from the
+# default subvolume, @ for now (S-11c).
+install -d "$root/efi" "$work/esp/grub"
+cp -r "$root/usr/lib/grub/x86_64-efi" "$work/esp/grub/"
+"$repo/distro/packages/sherlockos/boot/sherlockos-grub-config" --root-uuid "$root_uuid" --subvol @ \
+    --template "$repo/distro/packages/sherlockos/boot/grub.cfg.in" --cmdline "$root/etc/kernel/cmdline" \
+    "$work/esp/grub/grub.cfg"
 # shellcheck disable=SC2016 # $root and $prefix are GRUB's variables.
-printf 'search --no-floppy --fs-uuid --set=root %s\nset prefix=($root)/@/boot/grub\nconfigfile $prefix/grub.cfg\n' \
-    "$root_uuid" >"$work/early.cfg"
-grub-mkimage -O x86_64-efi -d "$root/usr/lib/grub/x86_64-efi" -c "$work/early.cfg" -p /@/boot/grub \
+printf 'search --no-floppy --fs-uuid --set=root %s\nset prefix=($root)/grub\nconfigfile $prefix/grub.cfg\n' \
+    "$esp_uuid" >"$work/early.cfg"
+grub-mkimage -O x86_64-efi -d "$root/usr/lib/grub/x86_64-efi" -c "$work/early.cfg" -p /grub \
     -o "$work/BOOTX64.EFI" part_gpt btrfs fat search search_fs_uuid configfile normal linux gzio \
     echo test all_video serial terminal loadenv regexp
 
@@ -119,7 +128,7 @@ grub-mkimage -O x86_64-efi -d "$root/usr/lib/grub/x86_64-efi" -c "$work/early.cf
 rm -rf "$output"
 install -d "$output"
 cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/"
-printf 'root=UUID=%s rootflags=subvol=@ rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
+printf 'root=UUID=%s rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
 
 # The subvolumes: what @ holds under these folders moves to its own subvolume.
 for move in "home:@home" "var/log:@log" "var/cache:@cache"; do
@@ -136,13 +145,14 @@ esp="$work/esp.img"
 mkfs.fat -F 32 -n SHERLOCKOS -i "$esp_id" -C "$esp" $((esp_mib * 1024)) >/dev/null
 mmd -i "$esp" ::/EFI ::/EFI/BOOT
 mcopy -i "$esp" "$work/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -s -i "$esp" "$work/esp/grub" ::/
 
 # btrfs, written from the folder: a third free beyond what it holds, and 1 GiB.
 used_mib=$(($(du -sm "$top" | cut -f1) * 4 / 3 + 1024))
 btrfs_img="$work/root.img"
 truncate -s "${used_mib}M" "$btrfs_img"
 mkfs.btrfs --quiet -L sherlockos -U "$root_uuid" --rootdir "$top" --compress zstd:3 \
-    --subvol @ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
+    --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
 
 # The disk: GPT, the EFI partition from 1 MiB, btrfs after it, 1 MiB left for the backup table.
 disk="$output/sherlockos.img"
