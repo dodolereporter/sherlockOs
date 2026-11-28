@@ -6,6 +6,8 @@
 //! ```text
 //! # Minutes without input before the session locks; 0: never (5 by default).
 //! idle-minutes = 5
+//! # Seconds the screens darken first, with a countdown; 0: no warning (15 by default).
+//! warn-seconds = 15
 //! # The picture behind the lock screen, an absolute path (the theme's picture by default).
 //! background = /home/me/Pictures/lock.jpg
 //! ```
@@ -26,6 +28,12 @@ pub const DEFAULT_IDLE_MINUTES: u32 = 5;
 /// The longest delay accepted: a day.
 pub const MAX_IDLE_MINUTES: u32 = 24 * 60;
 
+/// Seconds the screens darken before the inactivity's lock, by default (lot D-25o).
+pub const DEFAULT_WARN_SECONDS: u32 = 15;
+
+/// The longest warning accepted.
+pub const MAX_WARN_SECONDS: u32 = 60;
+
 /// What can go wrong when reading the settings.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -40,6 +48,8 @@ pub enum Error {
 pub struct Config {
     /// Minutes without input before the lock; 0: never.
     pub idle_minutes: u32,
+    /// Seconds the screens darken first, with a countdown (lot D-25o); 0: no warning.
+    pub warn_seconds: u32,
     /// The picture behind the lock screen, instead of the theme's (lot D-25b).
     pub background: Option<PathBuf>,
 }
@@ -48,6 +58,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             idle_minutes: DEFAULT_IDLE_MINUTES,
+            warn_seconds: DEFAULT_WARN_SECONDS,
             background: None,
         }
     }
@@ -57,6 +68,13 @@ impl Config {
     /// The delay before the lock, `None` for never.
     pub fn idle(&self) -> Option<Duration> {
         (self.idle_minutes > 0).then(|| Duration::from_secs(u64::from(self.idle_minutes) * 60))
+    }
+
+    /// How long the screens darken before the inactivity's lock: never longer than the delay
+    /// itself, nothing when there is no warning.
+    pub fn warning(&self) -> Duration {
+        let warn = Duration::from_secs(u64::from(self.warn_seconds));
+        self.idle().map_or(Duration::ZERO, |idle| warn.min(idle))
     }
 
     /// Reads `key = value` lines; `#` starts a comment line. Unknown keys and values are
@@ -82,6 +100,16 @@ impl Config {
                         .filter(|m| *m <= MAX_IDLE_MINUTES)
                         .ok_or_else(|| {
                             format!("expected 0 to {MAX_IDLE_MINUTES}, not {value:?}")
+                        })?;
+                    Ok(())
+                }
+                "warn-seconds" => {
+                    config.warn_seconds = value
+                        .parse()
+                        .ok()
+                        .filter(|s| *s <= MAX_WARN_SECONDS)
+                        .ok_or_else(|| {
+                            format!("expected 0 to {MAX_WARN_SECONDS}, not {value:?}")
                         })?;
                     Ok(())
                 }
@@ -126,7 +154,12 @@ impl Config {
     /// stays (see `touchpad::Config::write_into`). Control Room writes the file so.
     pub fn write_into(&self, text: &str) -> String {
         let (read, _) = Self::parse_lenient(text);
-        let values = |c: &Self| [("idle-minutes", c.idle_minutes.to_string())];
+        let values = |c: &Self| {
+            [
+                ("idle-minutes", c.idle_minutes.to_string()),
+                ("warn-seconds", c.warn_seconds.to_string()),
+            ]
+        };
         crate::conf::update(text, &values(self), &values(&read))
     }
 }
@@ -138,6 +171,22 @@ pub fn config_file(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_warning_is_read_bounded_and_never_longer_than_the_delay() {
+        let config = Config::parse("idle-minutes = 1\nwarn-seconds = 30\n").unwrap();
+        assert_eq!(config.warning(), Duration::from_secs(30));
+        assert_eq!(Config::default().warning(), Duration::from_secs(15));
+        assert!(Config::parse("warn-seconds = 61\n").is_err());
+        let never = Config::parse("idle-minutes = 0\n").unwrap();
+        assert_eq!(never.warning(), Duration::ZERO);
+        let quiet = Config {
+            warn_seconds: 0,
+            ..Config::default()
+        };
+        assert_eq!(quiet.warning(), Duration::ZERO);
+        assert_eq!(quiet.write_into("# mine\n"), "# mine\nwarn-seconds = 0\n");
+    }
+
     use super::*;
     use std::fs;
 

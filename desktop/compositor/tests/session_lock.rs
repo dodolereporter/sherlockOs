@@ -1651,15 +1651,20 @@ mod tests {
         });
     }
 
+    /// Lot D-25o: the inactivity's lock warns first. Over the warning, the veil rises to
+    /// `LOCK_DIM` with a countdown in front of everything; an input lifts it gently and the
+    /// lock waits again; without one, the session locks at the end and the veil fades out
+    /// under the curtain.
     #[test]
-    fn a_veil_darkens_the_screens_before_the_idle_lock_and_any_input_lifts_it() {
+    fn the_screens_darken_with_a_countdown_before_the_idle_lock_and_any_input_lifts_it() {
+        use sherlock_ui::screen_off::LOCK_DIM;
         let mut h = Harness::start(&["sleep", "5"], &["false"]);
         let app = h.connect();
         h.show_window(app);
         let handle = h.event_loop.handle();
         h.state.watch_idle(&handle, None).unwrap();
-        // The lock comes in 5.5 s: the veil, `DIM_LEAD` (5 s) before, shows at the next check.
-        h.state.set_idle_lock(Some(Duration::from_millis(5500)));
+        h.state.set_idle_lock(Some(Duration::from_millis(3500)));
+        h.state.set_lock_warning(Duration::from_secs(3));
         let veil = |h: &Harness| {
             h.items().iter().find_map(|i| match i {
                 Item::Shape { key, alpha, .. } if *key == Key::of(None, Part::IdleVeil) => {
@@ -1671,22 +1676,60 @@ mod tests {
         assert_eq!(veil(&h), None);
         h.run_until("the veil", |h| h.state.dim().0 > 0.0);
         assert!(!h.state.is_locked(), "the veil comes before the lock");
-        // It darkens gently, on top of everything, up to `DIM`.
+        let left = h.state.locking_in().expect("a countdown");
+        assert!((1..=3).contains(&left), "{left} s left");
+        // The countdown in front, then the veil, over everything.
         let first = h.items();
         assert!(
-            matches!(&first[0], Item::Shape { key, .. } if *key == Key::of(None, Part::IdleVeil)),
-            "the veil is over everything"
+            matches!(&first[0], Item::Label { key, .. } if *key == Key::of(None, Part::IdleWarning))
         );
-        h.run_until("the veil darker", |h| {
-            h.state.dim().0 >= sherlock_ui::screen_off::DIM - 0.001
-        });
-        assert!((veil(&h).unwrap() - sherlock_ui::screen_off::DIM).abs() < 0.001);
+        assert!(
+            matches!(&first[1], Item::Shape { key, .. } if *key == Key::of(None, Part::IdleVeil))
+        );
+        // It darkens slowly, past the old veil, towards `LOCK_DIM`.
+        h.run_until("the veil darker", |h| h.state.dim().0 >= 0.4);
+        assert!(!h.state.is_locked() && h.state.dim().0 <= LOCK_DIM);
 
-        // The slightest input lifts it at once, and the lock waits again.
+        // An input: the countdown goes, the veil lifts gently, the lock waits again.
         h.key(KEY_A);
-        assert_eq!(h.state.dim().0, 0.0);
-        assert_eq!(veil(&h), None);
+        assert_eq!(h.state.locking_in(), None);
+        let lifting = h.state.dim();
+        assert!(
+            lifting.0 > 0.0 && lifting.1,
+            "lifting gently, not at once: {lifting:?}"
+        );
+        h.run_until("lighter", |h| h.state.dim().0 < lifting.0);
+        h.run_until("the veil lifted", |h| h.state.dim().0 == 0.0);
         assert!(!h.state.is_locked());
+        assert_eq!(veil(&h), None);
+
+        // No input again: the warning, then the lock at its end.
+        h.run_until("the warning again", |h| h.state.locking_in().is_some());
+        let warned = std::time::Instant::now();
+        h.run_until("the lock", |h| h.state.is_locked());
+        assert!(
+            warned.elapsed() >= Duration::from_secs(2),
+            "{:?}",
+            warned.elapsed()
+        );
+        h.run_until("no veil over the lock", |h| h.state.dim().0 == 0.0);
+        assert_eq!(h.state.locking_in(), None);
+    }
+
+    /// Lot D-25o: without a warning (`warn-seconds = 0`), the inactivity locks at once.
+    #[test]
+    fn without_a_warning_the_idle_lock_comes_without_a_veil() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        let app = h.connect();
+        h.show_window(app);
+        let handle = h.event_loop.handle();
+        h.state.watch_idle(&handle, None).unwrap();
+        h.state.set_idle_lock(Some(Duration::from_millis(1500)));
+        h.state.set_lock_warning(Duration::ZERO);
+        h.run_until("the lock", |h| {
+            assert_eq!(h.state.dim().0, 0.0, "no veil");
+            h.state.is_locked()
+        });
     }
 
     /// Runs the loop for `duration`.

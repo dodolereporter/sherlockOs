@@ -643,8 +643,40 @@ pub fn items(
             },
         );
         animating |= darkening;
+        // Before the inactivity's lock, the countdown in front of it (lot D-25o).
+        if let Some(seconds) = state.locking_in() {
+            let alpha = (dim / sherlock_ui::screen_off::LOCK_DIM).clamp(0.0, 1.0);
+            items.insert(0, warning_label(view, seconds, alpha));
+            // Each second, the next number.
+            animating = true;
+        }
     }
     (items, animating)
+}
+
+/// The pill that counts down to the lock, in the middle of the screen: the look of the
+/// rescue screen's pills (lot D-25a).
+fn warning_label(view: &View, seconds: u64, alpha: f32) -> Item {
+    let text = sherlock_ui::screen_off::locking_in(seconds);
+    let colors = sherlock_ui::lock::Colors::of(sherlock_ui::color::palette());
+    let height = f64::from(sherlock_ui::lock::RESCUE_LABEL_HEIGHT);
+    let width = f64::from(mission_control::label_width(&text));
+    let center = view.area.loc.to_f64() + view.area.size.to_f64().downscale(2.0).to_point();
+    let loc = (center.x - width / 2.0, center.y - height / 2.0);
+    let rect = view.rect(Rectangle::new(loc.into(), (width, height).into()));
+    Item::Label {
+        key: Key::of(None, Part::IdleWarning),
+        rect,
+        label: mission_control::Label {
+            text,
+            size: (rect.size.w.max(1) as u32, rect.size.h.max(1) as u32),
+            scale: view.scale as f32,
+            background: colors.label,
+            color: colors.label_text,
+            icon: None,
+        },
+        alpha,
+    }
 }
 
 /// What a screen shows with the screens on.
