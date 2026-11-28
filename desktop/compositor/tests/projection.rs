@@ -199,4 +199,40 @@ mod tests {
         let quiet = std::fs::read_to_string(&notifications).unwrap();
         assert!(quiet.contains("DoNotDisturb=false"), "{quiet}");
     }
+
+    /// Lot D-39b: while presenting, the notifications (and the media keys' display) show on
+    /// the laptop's screen only, wherever the pointer is.
+    #[test]
+    fn notifications_stay_on_the_laptops_screen_while_presenting() {
+        let mut h = Harness::start("presenting");
+        let names = |o: Option<Output>| o.map(|o| o.name());
+        // The pointer on the projector: a new surface goes there, presenting or not.
+        h.state.pointer_motion((2500.0, 500.0).into(), 1);
+        assert_eq!(
+            names(h.state.screen_for_layer("notifications")).as_deref(),
+            Some("virtual-2")
+        );
+        h.state.project(Projection::Extend, false);
+        assert_eq!(
+            names(h.state.presentation_screen()).as_deref(),
+            Some("virtual-1")
+        );
+        assert_eq!(
+            names(h.state.screen_for_layer("notifications")).as_deref(),
+            Some("virtual-1"),
+            "the laptop's screen while presenting"
+        );
+        assert_eq!(
+            names(h.state.screen_for_layer("launcher")).as_deref(),
+            Some("virtual-2")
+        );
+        h.state.project(Projection::Duplicate, false);
+        assert_eq!(
+            names(h.state.screen_for_layer("notifications")).as_deref(),
+            Some("virtual-1")
+        );
+        // Back to the laptop's screen alone: no presentation any more.
+        h.state.project(Projection::Laptop, false);
+        assert_eq!(h.state.presentation_screen(), None);
+    }
 }
