@@ -1,0 +1,9 @@
+# grub-btrfs rewrote the snapshots' entries: let them boot without the password (lot S-19).
+[Unit]
+Description=Watch the snapshots' entries of GRUB
+
+[Path]
+PathChanged=/efi/grub/grub-btrfs.cfg
+
+[Install]
+WantedBy=multi-user.target

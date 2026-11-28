@@ -86,9 +86,10 @@ sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instanta
 # The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
 printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
 
-# root without a password, as on the install key: this image is for the bench; the installer
-# (S-21) asks for the user's account.
-arch-chroot "$root" passwd -d root
+# root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
+# locked root), so that the boot menu's lock is not undone from there (lot S-19). The installer
+# (S-21) asks for the user's account, an administrator through sudo.
+arch-chroot "$root" passwd -l root
 arch-chroot "$root" locale-gen
 arch-chroot "$root" mkinitcpio -P
 arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service \

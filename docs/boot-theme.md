@@ -60,6 +60,41 @@ at the size GRUB draws them: `1x/` at 28 px, `2x/` at 56 px. Each original was c
 (the rounded square, without the margin around it), then reduced by averaging its pixels, and
 written as a PNG without loss. To change one, replace both sizes under the same name.
 
+## Security
+
+Without a lock, anyone at the keyboard could press `e` in the menu, add `init=/bin/bash`,
+`rd.break` or `systemd.unit=rescue.target` to the command line, and get a root shell; or press
+`c` for GRUB's console, which reads every file system. So:
+
+- GRUB has a superuser, `sherlockos` (`set superusers`, exported so that the submenus keep it).
+  Editing an entry and the console ask for the administrator's password: `password_pbkdf2`, with
+  the PBKDF2 hash that `grub-mkpasswd-pbkdf2` gives.
+- The hash is in `/etc/sherlockos/grub-password`, root's only (0600), and `sherlockos-grub-config`
+  copies it into `/efi/grub/grub.cfg` (the EFI partition is root's only once mounted). The
+  installer (S-21) derives it from the administrator's password the user chooses; the password
+  itself is never written on the disk. `sherlockos-grub-config` refuses a file others can read, or
+  that does not hold such a hash.
+- Without the file (the bench's disk), nobody can edit an entry nor open the console: GRUB asks
+  for a password that does not exist.
+- The entries that boot a system do so without the password (`--unrestricted`): « SherlockOS »,
+  « Démarrage de secours », « Instantanés » and the snapshots inside it, the other systems. grub-btrfs
+  writes its entries restricted and has no setting for it: `sherlockos-grub-btrfs-unrestricted`,
+  run by a path unit each time `grub-btrfs.cfg` changes, adds `--unrestricted` to them.
+  « Réglages du firmware » stays restricted.
+- root is locked (`passwd -l root`): no root login, and the rescue and emergency targets, which
+  go through `sulogin`, give no shell. Administrators use `sudo` with their own password.
+
+The boot marker checks that `grub.cfg` sets and exports `superusers`, that every entry but the
+firmware's is `--unrestricted`, that root is locked and that the rescue and emergency units run
+`sulogin`.
+
+What it does not protect: anyone with the machine in hand can boot another system from a USB
+stick, or take the disk out, and read everything on it that is not encrypted. Only LUKS protects
+the data (the splash of lot S-20 asks for its password); Secure Boot, which would refuse a
+GRUB or a kernel that is not ours, comes later. mkinitcpio still opens a shell without a password
+when the root file system cannot be mounted at all: reaching it takes a broken disk, not a
+command line, since the command line can no longer be edited.
+
 ## The test
 
 The CI job `disk` boots the disk through GRUB with `BOOT_CAPTURES=1`: the bench takes a screenshot

@@ -12,3 +12,4 @@ previous="$(grub-editenv "$grubenv" list | sed -n 's/^boot_success=//p')"
 grub-editenv "$grubenv" set boot_success=1
 printf 'previous=%s\n' "${previous:-none}" >/run/sherlockos-boot-done
 sherlockos-boot-theme
+/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted

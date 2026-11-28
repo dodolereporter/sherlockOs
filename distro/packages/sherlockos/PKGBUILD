@@ -246,6 +246,13 @@ package_sherlockos-boot-theme() {
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../sherlockos-boot-done.service \
     "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-boot-done.service"
+  # The snapshots' entries boot without the password, as SherlockOS's own (docs/boot-theme.md).
+  install -Dm755 "$dir/sherlockos-grub-btrfs-unrestricted" \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$dir/sherlockos-grub-btrfs-unrestricted.path" \
+    "$dir/sherlockos-grub-btrfs-unrestricted.service"
+  ln -s ../sherlockos-grub-btrfs-unrestricted.path \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-grub-btrfs-unrestricted.path"
   install -Dm644 "$dir/sherlockos-boot-theme.hook" \
     "$pkgdir/usr/share/libalpm/hooks/sherlockos-boot-theme.hook"
   install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-boot-theme/TRADEMARKS.md"

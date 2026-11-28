@@ -72,7 +72,7 @@ if [[ "$probe" == 1 ]] && command -v os-prober >/dev/null; then
                 # /dev/nvme0n1p1@/EFI/Microsoft/Boot/bootmgfw.efi
                 uuid="$(blkid -s UUID -o value "${device%@*}" || true)"
                 [[ -n "$uuid" ]] || continue
-                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os {\n' "$(title "$long")"
+                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os --unrestricted {\n' "$(title "$long")"
                 printf '    insmod chain\n    search --no-floppy --fs-uuid --set=root %s\n' "$uuid"
                 printf '    chainloader %s\n}\n' "${device#*@}"
                 ;;
@@ -81,7 +81,7 @@ if [[ "$probe" == 1 ]] && command -v os-prober >/dev/null; then
                 IFS=: read -r _ boot label kernel initrd params < <(linux-boot-prober "$device" | head -n 1) || continue
                 uuid="$(blkid -s UUID -o value "$boot" || true)"
                 [[ -n "$uuid" && -n "$kernel" ]] || continue
-                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os {\n' "$(title "${label:-$long}")"
+                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os --unrestricted {\n' "$(title "${label:-$long}")"
                 printf '    search --no-floppy --fs-uuid --set=root %s\n' "$uuid"
                 printf '    linux %s %s\n' "$kernel" "$(tr -cd '[:alnum:] ._/,+=:-' <<<"$params")"
                 [[ -z "$initrd" ]] || printf '    initrd %s\n' "$initrd"

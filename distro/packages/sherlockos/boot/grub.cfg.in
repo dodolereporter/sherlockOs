@@ -12,20 +12,26 @@ insmod btrfs
 serial --unit=0 --speed=115200
 terminal_input console serial
 terminal_output console serial
+# Editing an entry and GRUB's console ask for the administrator's password, which the installer
+# writes (/etc/sherlockos/grub-password); the entries boot without it (--unrestricted). Without a
+# password, nobody can edit an entry nor open the console. docs/boot-theme.md, "Security".
+set superusers="sherlockos"
+export superusers
+@PASSWORD@
 # The theme, the quiet boot and the splash, when sherlockos-boot-theme put them beside this file
 # (lot S-19, docs/boot-theme.md).
 if [ -f "${prefix}/sherlockos/theme.cfg" ]; then
     source "${prefix}/sherlockos/theme.cfg"
 fi
 
-menuentry "SherlockOS" --class boot-sherlockos --id sherlockos {
+menuentry "SherlockOS" --class boot-sherlockos --unrestricted --id sherlockos {
     search --no-floppy --fs-uuid --set=root @ROOT_UUID@
     linux /@SUBVOL@/boot/vmlinuz-linux root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@ ${sherlockos_splash}
     initrd /@SUBVOL@/boot/initramfs-linux.img
 }
 
 # Shown in the menu, in French (check-language: allow-next-line)
-menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --id sherlockos-fallback {
+menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --unrestricted --id sherlockos-fallback {
     search --no-floppy --fs-uuid --set=root @ROOT_UUID@
     linux /@SUBVOL@/boot/vmlinuz-linux-lts root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@
     initrd /@SUBVOL@/boot/initramfs-linux-lts.img
@@ -35,7 +41,7 @@ menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --id sherlock
 # The snapshots, listed by grub-btrfs in grub-btrfs.cfg beside this file.
 if [ -e "${prefix}/grub-btrfs.cfg" ]; then
 # check-language: allow-next-line
-submenu "Instantanés" --class boot-snapshot {
+submenu "Instantanés" --class boot-snapshot --unrestricted {
     configfile "${prefix}/grub-btrfs.cfg"
 }
 fi
