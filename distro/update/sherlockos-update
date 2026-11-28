@@ -147,12 +147,12 @@ follow_index() {
 
 # The plan, made on a copy of the sync databases (as checkupdates does): the system's own stay
 # as they are, so that nothing is ever left half updated. Writes "name old new" lines in
-# $state/plan, the databases in $state/db.
+# $state/plan, the databases in $state/db, kept between runs: pacman downloads only those that
+# changed.
 make_plan() {
     local db="$state/db"
-    rm -rf "$db"
     mkdir -p "$db"
-    ln -s /var/lib/pacman/local "$db/local"
+    ln -sfn /var/lib/pacman/local "$db/local"
     pacman -Sy --dbpath "$db" --logfile /dev/null --noconfirm >/dev/null ||
         fail "the databases cannot be downloaded"
     pacman -Qu --dbpath "$db" 2>/dev/null |
