@@ -1,6 +1,7 @@
 //! The system bus, shared by the bar's quick settings and Control Room: a property read or
 //! written, and a connection with a time limit for reads, another for actions, each opened on
-//! first use and again once closed.
+//! first use and again once closed. And `objects_listening`, for an object served on a
+//! connection already open (lot Q-59b).
 
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -11,6 +12,44 @@ use zbus::zvariant::{OwnedValue, Value};
 use crate::{Problem, Result};
 
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// Waits until zbus reads the method calls of the objects served on `bus` (lot Q-59b). Added to
+/// a connection already open, an object waits for zbus's task to subscribe to its calls, on the
+/// executor: a call that comes first is lost, and its caller waits for an answer that never
+/// comes. A connection built with the object (`Builder::serve_at`) does not need this. Here, a
+/// `Ping` to this connection itself, answered by its object server, again after 50 ms when it
+/// was lost, a hundred times at most.
+pub async fn objects_listening(bus: &Connection) -> zbus::Result<()> {
+    let me = bus
+        .unique_name()
+        .ok_or_else(|| zbus::Error::Failure(String::from("not on a bus")))?
+        .to_string();
+    // Started now, if nothing started it.
+    let _ = bus.object_server();
+    for _ in 0..100 {
+        let ping = async {
+            bus.call_method(
+                Some(me.as_str()),
+                "/",
+                Some("org.freedesktop.DBus.Peer"),
+                "Ping",
+                &(),
+            )
+            .await
+            .map(|_| true)
+        };
+        let late = async {
+            async_io::Timer::after(Duration::from_millis(50)).await;
+            Ok(false)
+        };
+        if futures_lite::future::or(ping, late).await? {
+            return Ok(());
+        }
+    }
+    Err(zbus::Error::Failure(String::from(
+        "the objects of the connection do not answer",
+    )))
+}
 
 /// A property of an object, read with `org.freedesktop.DBus.Properties.Get`.
 pub async fn get<T>(

@@ -604,6 +604,9 @@ async fn pair_with(
             "a pairing is already under way",
         )));
     }
+    // BlueZ asks the agent right after the pairing starts: zbus must read its calls by then
+    // (lot Q-59b).
+    crate::bus::objects_listening(bus).await?;
     let mut cleanup = Cleanup {
         bus: bus.clone(),
         device: device.to_owned(),

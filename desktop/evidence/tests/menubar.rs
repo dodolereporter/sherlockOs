@@ -56,6 +56,10 @@ mod tests {
             }
         }
 
+        fn builder(&self) -> zbus::connection::Builder<'static> {
+            zbus::connection::Builder::address(self.address.clone().as_str()).unwrap()
+        }
+
         fn connect(&self) -> zbus::Connection {
             zbus::block_on(async {
                 zbus::connection::Builder::address(self.address.as_str())
@@ -136,9 +140,8 @@ mod tests {
                 .await
                 .unwrap();
         });
-        let app = bus.connect();
-        let service = app.unique_name().unwrap().to_string();
-        let (menus, mut clicks) = zbus::block_on(MenuBar::serve(app, places())).unwrap();
+        let (menus, mut clicks) = zbus::block_on(MenuBar::serve(bus.builder(), places())).unwrap();
+        let service = menus.service();
         assert_eq!(*seen.lock().unwrap(), [(0, String::from("/MenuBar"))]);
 
         // Read as the bar reads it.
@@ -204,10 +207,8 @@ mod tests {
     #[test]
     fn without_a_registrar_the_menus_are_only_exported() {
         let bus = Bus::start("menubar-alone");
-        let app = bus.connect();
-        let service = app.unique_name().unwrap().to_string();
-        let served = zbus::block_on(MenuBar::serve(app, places()));
-        assert!(served.is_ok());
+        let served = zbus::block_on(MenuBar::serve(bus.builder(), places()));
+        let service = served.as_ref().unwrap().0.service();
         let root = layout(&bus.connect(), &service, 0);
         assert_eq!(root.2.len(), 5);
     }
