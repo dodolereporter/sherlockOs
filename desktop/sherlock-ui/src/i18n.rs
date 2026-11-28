@@ -76,7 +76,7 @@ impl Language {
 }
 
 /// The translations, by language and domain, compiled in.
-pub const SOURCES: [(Language, &str, &str); 6] = [
+pub const SOURCES: [(Language, &str, &str); 8] = [
     (
         Language::French,
         "common",
@@ -106,6 +106,16 @@ pub const SOURCES: [(Language, &str, &str); 6] = [
         Language::English,
         "lock",
         include_str!("../locales/en/lock.ftl"),
+    ),
+    (
+        Language::French,
+        "consent",
+        include_str!("../locales/fr/consent.ftl"),
+    ),
+    (
+        Language::English,
+        "consent",
+        include_str!("../locales/en/consent.ftl"),
     ),
 ];
 
@@ -186,12 +196,18 @@ fn format(language: Language, key: &str, args: Option<&FluentArgs<'_>>) -> Optio
 /// The message `key` in the interface's language, with `args`: French when the language lacks
 /// it, the key itself when French lacks it too.
 pub fn translate(key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    translate_in(language(), key, args)
+}
+
+/// The message `key` in `language`, whatever the interface's: French when the language lacks
+/// it, the key itself when French lacks it too.
+pub fn translate_in(language: Language, key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
     let mut fluent = FluentArgs::new();
     for (name, value) in args {
         fluent.set(*name, value.clone());
     }
     let args = (!args.is_empty()).then_some(&fluent);
-    format(language(), key, args)
+    format(language, key, args)
         .or_else(|| format(Language::FALLBACK, key, args))
         .unwrap_or_else(|| key.to_owned())
 }

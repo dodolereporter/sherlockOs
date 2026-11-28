@@ -1141,6 +1141,18 @@ impl State {
             }
             InputEvent::PointerAxis { event } => {
                 self.note_input();
+                // Sherlock's consent window: its steps scroll, no client gets the wheel (lot
+                // A-21b).
+                if self.consent_shown() {
+                    let amount = event
+                        .amount(Axis::Vertical)
+                        .or(event.amount_v120(Axis::Vertical).map(|v| v * 15.0 / 120.0));
+                    if let Some(amount) = amount {
+                        let notches = amount / 15.0;
+                        self.consent_scroll(notches * f64::from(sherlock_ui::consent::SCROLL_STEP));
+                    }
+                    return;
+                }
                 // The gesture key held during a scroll is not alone (D-33 review).
                 self.overview.cancel_tap();
                 let Some(pointer) = self.seat.get_pointer() else {

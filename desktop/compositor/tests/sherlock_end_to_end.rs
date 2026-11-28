@@ -73,7 +73,7 @@ mod tests {
                 .create(true)
                 .open(&log)
                 .unwrap();
-            writeln!(file, "shown {}", shown.contains("ConsentLabel")).unwrap();
+            writeln!(file, "shown {}", shown.contains("ConsentPicture")).unwrap();
             std::thread::sleep(sherlock_ui::consent::ARMING);
             match answer {
                 "deny" => {

@@ -3656,6 +3656,7 @@ dependencies = [
  "iced_runtime",
  "iced_test",
  "resvg",
+ "serde_json",
  "unic-langid",
  "wgpu",
 ]

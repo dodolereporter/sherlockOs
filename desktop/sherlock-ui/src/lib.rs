@@ -17,6 +17,7 @@ pub mod click;
 pub mod clipboard;
 pub mod color;
 pub mod consent;
+pub mod consent_steps;
 pub mod control_room;
 pub mod corner;
 pub mod cursor;
