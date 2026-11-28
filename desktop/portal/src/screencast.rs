@@ -224,8 +224,11 @@ impl ScreenCast {
             .get(&path)
             .map(|s| (s.app_id.clone(), s.selection.clone()))
         else {
+            tracing::warn!(%path, "screen share asked for an unknown session");
             return (FAILED, Options::new());
         };
+        // Said in the log: whether an application's request reaches the backend at all.
+        tracing::info!(app_id, ?selection, "screen share asked");
         // The picker waits for the user, the shares for PipeWire: off the bus's thread.
         let started = blocking::unblock(move || start(&app_id, &selection)).await;
         let shares = match started {
