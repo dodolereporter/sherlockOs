@@ -369,6 +369,44 @@ mod tests {
         assert_eq!(s.lock.primary(), Some(s.other));
     }
 
+    /// Lot Q-62: the form fades out of its screen and in, rising, on the pointer's; what is
+    /// typed stays; with « Réduire les animations », it jumps.
+    #[test]
+    fn the_form_goes_to_the_other_screen_in_a_fade_and_keeps_what_is_typed() {
+        let mut s = screen((1920.0, 1080.0));
+        show_form(&mut s);
+        let _ = s.lock.update(Message::Typed(Secret::new(FAKE.into())));
+        let typed = s.lock.password_len();
+        let start = s.lock.elapsed();
+        let _ = s.lock.update(Message::Here(s.other));
+        assert_eq!(
+            s.lock.form_moving(s.primary),
+            Some(1.0),
+            "still shown where it was"
+        );
+        assert_eq!(s.lock.form_moving(s.other), Some(0.0));
+        s.lock
+            .set_elapsed(start + sherlock_ui::lock::screen::FORM_MOVE / 2);
+        let (left, came) = (
+            s.lock.form_moving(s.primary).unwrap(),
+            s.lock.form_moving(s.other).unwrap(),
+        );
+        assert!(left < 0.5 && came > 0.5, "{left} {came}");
+        // Both screens draw it meanwhile.
+        let _ = s.lock.view(s.primary);
+        let _ = s.lock.view(s.other);
+        s.lock
+            .set_elapsed(start + sherlock_ui::lock::screen::FORM_MOVE);
+        assert_eq!(s.lock.form_moving(s.other), None, "arrived");
+        assert_eq!(s.lock.password_len(), typed, "what was typed stays");
+        // Reduced motion: it jumps.
+        sherlock_ui::motion::set_reduced(true);
+        let _ = s.lock.update(Message::Here(s.primary));
+        assert_eq!(s.lock.form_moving(s.other), None);
+        assert_eq!(s.lock.primary(), Some(s.primary));
+        sherlock_ui::motion::set_reduced(false);
+    }
+
     #[test]
     fn a_machine_button_asks_for_a_second_click() {
         let mut s = screen((1920.0, 1080.0));
