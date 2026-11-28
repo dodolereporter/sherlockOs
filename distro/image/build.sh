@@ -66,7 +66,8 @@ with_repository() {
         fi
     done <"$file"
 }
-with_repository "$repo/distro/image/profile/pacman.conf" >"$work/profile/pacman.conf"
+with_repository "$repo/distro/image/profile/pacman.conf" |
+    sed "/^\[options\]/a $SHERLOCKOS_XFER" >"$work/profile/pacman.conf"
 grep -q '^\[sherlockos\]$' "$work/profile/pacman.conf" || fail "pacman.conf lost its #SHERLOCKOS-REPOSITORY# line"
 
 # The booted system reads Arch at the same date as the build: `pacman -Syu` brings it to the date
