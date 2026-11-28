@@ -10,6 +10,7 @@ use std::{ffi::OsString, path::PathBuf};
 pub mod clipboard;
 pub mod conf;
 pub mod displays;
+pub mod graphics;
 pub mod keyboard;
 pub mod lock;
 pub mod pointer;

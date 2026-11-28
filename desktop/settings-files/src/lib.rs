@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
-use desktop_config::{clipboard, keyboard, lock, pointer, touchpad, wallpaper};
+use desktop_config::{clipboard, graphics, keyboard, lock, pointer, touchpad, wallpaper};
 use dock_config::DockConfig;
 
 /// Where each file is, and where the installed wallpapers are.
@@ -26,6 +26,8 @@ pub struct Paths {
     pub wallpaper_dirs: Vec<PathBuf>,
     pub lock: PathBuf,
     pub clipboard: PathBuf,
+    /// The card that renders the session (lot D-40).
+    pub graphics: PathBuf,
     /// Where the applications and `mimeapps.list` are, the current desktops (lower case,
     /// for `<desktop>-mimeapps.list`) and the locales of the application names.
     pub apps: mime_apps::Dirs,
@@ -50,6 +52,7 @@ impl Paths {
             pointer: desktop.join(pointer::FILE),
             lock: desktop.join(lock::FILE),
             clipboard: desktop.join(clipboard::FILE),
+            graphics: desktop.join(graphics::FILE),
             wallpaper_dirs,
             apps: mime_apps::Dirs {
                 config_home: config_home.into(),
@@ -75,6 +78,7 @@ impl Paths {
         Some(Self {
             lock: lock::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
+            graphics: graphics::config_file(var)?,
             apps: mime_apps::Dirs::from_env(&home),
             desktops,
             locales: locales(),
@@ -101,6 +105,7 @@ pub enum File {
     Pointer,
     Lock,
     Clipboard,
+    Graphics,
 }
 
 impl Paths {
@@ -115,6 +120,7 @@ impl Paths {
             File::Pointer => &self.pointer,
             File::Lock => &self.lock,
             File::Clipboard => &self.clipboard,
+            File::Graphics => &self.graphics,
         }
     }
 }
@@ -129,7 +135,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -138,6 +144,7 @@ impl File {
         Self::Pointer,
         Self::Lock,
         Self::Clipboard,
+        Self::Graphics,
     ];
 }
 
@@ -152,6 +159,7 @@ pub struct Settings {
     pub pointer: pointer::Config,
     pub lock: lock::Config,
     pub clipboard: clipboard::Config,
+    pub graphics: graphics::Config,
 }
 
 impl Settings {
@@ -221,6 +229,11 @@ impl Settings {
                 self.clipboard = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Graphics => {
+                let (config, problems) = graphics::Config::parse_lenient(text);
+                self.graphics = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -239,6 +252,7 @@ impl Settings {
             File::Pointer => self.pointer = other.pointer,
             File::Lock => self.lock = other.lock.clone(),
             File::Clipboard => self.clipboard = other.clipboard,
+            File::Graphics => self.graphics = other.graphics,
         }
     }
 
@@ -283,6 +297,7 @@ impl Settings {
             File::Pointer => self.pointer.write_into(text),
             File::Lock => self.lock.write_into(text),
             File::Clipboard => self.clipboard.write_into(text),
+            File::Graphics => self.graphics.write_into(text),
         }
     }
 
@@ -425,6 +440,32 @@ mod tests {
                 .is_none()
         );
         assert_eq!(Settings::load(&paths).0.appearance.mode.key(), "light");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_main_card_is_written_to_its_own_file() {
+        use desktop_config::graphics::MainCard;
+        let dir = std::env::temp_dir().join(format!("settings-files-gpu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let paths = Paths::under(&dir, Vec::new());
+        let (mut settings, locked) = Settings::load(&paths);
+        assert!(locked.is_empty());
+        assert_eq!(settings.graphics.main_card, MainCard::Auto);
+        settings
+            .update(File::Graphics, &paths, |s| {
+                s.graphics.main_card = MainCard::Integrated;
+            })
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("sherlockos/graphics.conf")).unwrap(),
+            "main-card = integrated\n"
+        );
+        assert_eq!(
+            Settings::load(&paths).0.graphics.main_card,
+            MainCard::Integrated
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
