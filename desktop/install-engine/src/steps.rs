@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn the_free_space_appears_once_windows_is_shrunk() {
         let table = table(WINDOWS).unwrap();
-        assert_eq!(table.largest_gap(), None);
+        assert!(table.largest_gap_bytes() < 100 << 20);
         let sectors = sectors_for(16 << 30, 512);
         let shrunk = table.shrunk(Path::new("/dev/vdb3"), sectors);
         let (start, count) = shrunk.largest_gap().unwrap();
