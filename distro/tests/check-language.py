@@ -110,6 +110,7 @@ INTERFACE_NAMES = {
     "clavier", "pave_tactile", "pointeur", "verrouillage", "presse_papiers", "fond_ecran",
     "ne_pas_deranger", "ecrans", "son", "changer_reglage_de_securite",
     "lire_memoire", "retenir", "phrase", "memoire",
+    "proposer_plan", "etapes", "outil",
     "lister_paquets_installes", "chercher_paquets", "details_paquet", "mises_a_jour_disponibles",
     "planifier_installation", "planifier_suppression", "planifier_mise_a_jour", "appliquer_plan",
     "filtre", "texte", "paquet", "paquets", "plan", "empreinte", "depot",
