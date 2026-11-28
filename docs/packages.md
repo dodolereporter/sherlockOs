@@ -28,7 +28,8 @@ them all.
 | `sherlockos-evidence` | Evidence, linked into `/usr/bin`, and its desktop entry |
 | `sherlockos-control-room` | Control Room and its desktop entry |
 | `sherlockos-portal` | `sherlock-portal`, its portal file and its D-Bus service |
-| `sherlockos-themes` | The cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
+| `sherlockos-themes` | The icon theme (`/usr/share/icons/SherlockOS`), the cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
+| `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
 
@@ -38,6 +39,15 @@ and `/usr/local/share/sherlockos` after `just install-session`. Arch packages ne
 `/usr/local`. The recipe moves the paths written in the session's entry and in the portal's D-Bus
 service; the paths written in the code (the greeter's session command, a test of the compositor)
 move with lot S-17. The greeter and the mascot's model are not packaged yet (S-17).
+
+## The name of the system
+
+Arch's `filesystem` package owns `/usr/lib/os-release`, which `/etc/os-release` links to. Rather
+than rebuilding `filesystem`, `sherlockos-release` keeps its own file in
+`/usr/lib/sherlockos/os-release` and a pacman hook (`sherlockos-release.hook`) copies it over
+Arch's each time `filesystem` or `sherlockos-release` is installed or upgraded: a new
+`filesystem` from Arch never brings the name back. `pacman -Qkk filesystem` reports the file as
+changed, which is expected.
 
 ## Commands
 
