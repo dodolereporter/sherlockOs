@@ -46,6 +46,11 @@ pub const EXCLUDED: &[&str] = &[
     "xembedsniproxy",
     "org.kde.plasmashell",
     "org.kde.kded6",
+    // KDE's bridge that lets X11 applications capture Wayland windows: it opens a screen share
+    // through the portal as soon as it starts (a white window, a tray icon with a red dot).
+    // X11 applications reach our portal themselves (lot D-28d).
+    "org.kde.xwaylandvideobridge",
+    "xwaylandvideobridge",
 ];
 
 /// Longest delay honored: a typo in `X-GNOME-Autostart-Delay` must not hold an application
@@ -371,9 +376,16 @@ mod tests {
             "etc/autostart/agent.desktop",
             &entry("/usr/libexec/polkit-kde-authentication-agent-1", ""),
         );
+        // KDE's video bridge, which would start a screen share at each login (lot D-28g).
+        t.write(
+            "etc/autostart/org.kde.xwaylandvideobridge.desktop",
+            &entry("xwaylandvideobridge", ""),
+        );
         let plan = plan(&t.context());
         assert_eq!(decided(&plan, "nm-applet.desktop"), Err(Skip::Excluded));
         assert_eq!(decided(&plan, "agent.desktop"), Err(Skip::Excluded));
+        let bridge = decided(&plan, "org.kde.xwaylandvideobridge.desktop");
+        assert_eq!(bridge, Err(Skip::Excluded));
     }
 
     #[test]
