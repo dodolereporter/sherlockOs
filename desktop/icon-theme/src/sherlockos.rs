@@ -1,4 +1,5 @@
-//! SherlockOS's own icon theme (lot UI-13): `assets/icons/sherlockos/` in the repository,
+//! SherlockOS's own icon theme (lot UI-13): made by `just icons` in `target/icons/sherlockos/`
+//! (lot UI-13d: not committed),
 //! installed as `<data dir>/icons/SherlockOS`. Its PNG files are made by `icon-sizes` (feature
 //! `render`) from one picture per icon, `assets/icons/source/<name>.png` at 1024 pixels on a
 //! transparent ground, with `<name>.svg` beside it when there is one; `index_theme` writes its

@@ -12,8 +12,8 @@ States:
 - **Partly done**, **Paused**, **Open question**: said as such; an open question waits for a decision.
 
 A milestone is reached when its exit criterion is checked, not when its lots are written.
-Version 0.1 is the merge of both tracks (J10): the desktop, developed first on an existing
-distribution, running on the project's own base.
+The first public beta, `2027.0.x` (ADR 0046), is the merge of both tracks (J10): the desktop,
+developed first on an existing distribution, running on the project's own base.
 
 | Milestone | Content | Exit criterion | State |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ distribution, running on the project's own base.
 | J7 NVIDIA, Steam, Proton | Driver, 32-bit libraries, Steam, gamepads | Three Proton games start on an NVIDIA card | Planned |
 | J8 Game mode | Games app, fullscreen session, NVIDIA profile, containers paused | From boot to a game with a gamepad, without touching the keyboard | Planned |
 | J9 Lab | Native Docker, sandboxes, tools, project templates | A sandbox is created, frozen and thrown away; a project template starts in one click | Planned |
-| J10 0.1 | Dual-boot install, updates, hardware tests | Two weeks of daily use without going back | Planned |
+| J10 First public beta, `2027.0.x` | Dual-boot install, updates, hardware tests | Two weeks of daily use without going back | Planned |
 | J11 Boot and installer | Themed boot menu, boot splash, graphical installer | A full install beside an existing system, without a command line | Planned |
 
 ---
@@ -279,6 +279,7 @@ browser are Arch packages). The lots below follow that decision.
 | S-14 | Graphics stack from Arch: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
+| S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | In review |
 | S-17 | Our desktop in packages, default session: code paths moved from `/usr/local/libexec/sherlockos` to `/usr/lib/sherlockos`, scripts written for Debian moved to Arch | Planned |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
@@ -312,16 +313,17 @@ browser are Arch packages). The lots below follow that decision.
 | L-14 | Project templates | Planned |
 | L-15 | Inquiry, the terminal: segmented prompt, command blocks, project recipes, Sherlock's help on errors | Planned |
 
-## J10 and J11: version 0.1, boot and installer
+## J10 and J11: the first public beta (`2027.0.x`), boot and installer
 
 | ID | Item | State |
 | --- | --- | --- |
 | - | Dual-boot install, updates, hardware tests | Planned |
+| S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION`, the packages, `os-release`, the betas `2027.0.x` | In review |
 | S-19 | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Graphical installer in six steps: language, disk, account, profile, summary, install | Planned |
 
-## Beyond 0.1
+## Beyond the first beta
 
 - **Local AI.** Sherlock running on the machine, on the NPU or the GPU: offline and private.
   Today's NPUs are not there yet, so Sherlock uses the cloud meanwhile; the model provider

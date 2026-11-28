@@ -31,7 +31,11 @@ it and gives it to the runtime (`ExWlSettings::with_connection`), and its text c
 search field, the text fields of the pages) is served on it by a thread with a data device of its
 own (`src/clipboard.rs`, through `iced_exwlshell::set_text_clipboard`), instead of
 smithay-clipboard, which would read the same socket with a second state of the protocol. The
-primary selection (pasting with the middle button) is not served there. The screens page keeps
+same thread serves the primary selection (lot E-17, `zwp_primary_selection_v1`): the text
+selected in a field is copied, the middle button pastes another application's selection where it
+is pressed (`sherlock_ui::primary` around each window's view); it sets it with the serial of the
+last key or button. Test: `the_primary_selection_goes_both_ways` in `tests/wayland.rs`. The
+screens page keeps
 its own connection for `wlr-output-management`, a client of its own (ADR 0025).
 
 The dropdowns' lists are popups of their own on Wayland (lot CR-01b, `src/lists.rs`, sherlock-ui's
@@ -43,6 +47,16 @@ value and closes it, as Escape and a click elsewhere do. The surfaces start tran
 window paints its body, as Evidence's (lot Q-57). Under winit the dropdowns stay iced's
 `pick_list`. Test: `a_dropdown_opens_its_list_in_a_popup` (the field pressed, the list opened,
 a choice, the compositor's dismissal; captures of the list at two widths).
+
+Glass blurred behind (lot CR-01c, as Evidence's in lot UI-12a): Control Room takes sherlock-ui's
+`layer-shell` feature, so that its lists' popups ask the compositor for the blur behind their menu
+(`ext_background_effect_v1`), and the wide window's sidebar is glass of the palette
+(`theme::sidebar_glass`) over the desktop blurred behind the window, as the Finder's: the window's
+body is painted beside it, not under it. Folded over the page in a narrow window, the sidebar
+stays opaque (the page is under it, not the desktop). Control Room has no sheet. With « Réduire la
+transparence », without alpha or on a chip too slow, the glass is opaque or veiled, as everywhere.
+Test: `the_sidebar_and_the_lists_ask_for_the_blur` (the regions declared, captures of the window
+wide and narrow).
 
 Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes

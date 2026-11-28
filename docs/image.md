@@ -54,6 +54,7 @@ boot (`systemctl is-system-running --wait`), lowers the kernel's console level l
 image, then writes on `ttyS0`:
 
 - `sherlockos: system <state>`, then the failed units, if any;
+- `sherlockos: os-release ID=sherlockos NAME="SherlockOS"` (required for `BOOT-OK`);
 - `sherlockos: kernel <release>`, then `sherlockos: package <name> <version>` for each of our
   packages;
 - the language and the keyboard as `localectl status` gives them;

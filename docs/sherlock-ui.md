@@ -825,6 +825,18 @@ already (`apps/src/icons.rs`), now with `rasterize_file`.
   the blur for the veil. See "Blur behind glass" in
   `docs/compositor.md` and ADR 0027.
 
+## The primary selection (E-17)
+
+iced's fields know neither half of the primary selection of Linux desktops. `primary::primary`,
+around a whole window's view, adds both: after a release of the left button or of a key, the
+focused field's selection (read from the tree of widgets: `text_input::State::cursor`), when not
+empty and changed, is written as `clipboard::Kind::Primary`; a press of the middle button over a
+field reads `Kind::Primary` and, when it holds text, gives the field a click there then the text
+as an input method's commit, each in a shell of its own (a widget skips an event already
+captured), so that it lands where the button was pressed. A password's dots are never copied.
+The clipboard is the runtime's: Evidence and Control Room serve it on Wayland. Tests:
+`tests/primary.rs` (a selection copied, a paste over the field and none under it).
+
 ## Scroll areas (UI-11)
 
 The author: « je n'aime pas les barres de défilement, elles ne font pas macOS ». iced's default
