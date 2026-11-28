@@ -48,6 +48,7 @@ pub(crate) mod search;
 pub use search::Token;
 mod tabs;
 mod thumbnails;
+mod type_icons;
 mod view_mode;
 pub use crate::views::ViewMode;
 pub use columns::DirColumn;
@@ -440,6 +441,8 @@ pub enum Message {
     Catalog(Arc<mime_apps::Catalog>),
     /// Application icons, decoded off the interface thread.
     Icons(Arc<HashMap<String, AppIcon>>),
+    /// Types and icons of files found (lot E-16).
+    TypeIcons(type_icons::Found),
     /// Open the selection with this application (desktop id).
     OpenWithApp(String),
     /// The chooser's search field.
@@ -670,6 +673,8 @@ pub struct App {
     pub(crate) chooser: Option<String>,
     /// Application icons, by desktop id.
     pub(crate) icons: Arc<HashMap<String, AppIcon>>,
+    /// The icons of the files by their type, from the icon theme (lot E-16).
+    pub(crate) type_icons: type_icons::Known,
     /// The theme of the appearance file, shown with a fade.
     pub(crate) theme: ThemeFade,
     /// Drag and drop and the clipboard of files with the other applications (lot E-03).
@@ -786,6 +791,7 @@ impl App {
             always: false,
             chooser: None,
             icons: Arc::default(),
+            type_icons: type_icons::Known::default(),
             theme: ThemeFade::default(),
             dnd: drag::Dnd::default(),
             path_edit: None,
@@ -1152,7 +1158,16 @@ impl App {
         let popups = self.sync_popups();
         let peek = self.peek_task();
         let thumbnails = self.thumbnail_tasks();
-        Task::batch([task, self.preview_task(), reread, popups, peek, thumbnails])
+        let types = self.type_icon_tasks();
+        Task::batch([
+            task,
+            self.preview_task(),
+            reread,
+            popups,
+            peek,
+            thumbnails,
+            types,
+        ])
     }
 
     /// Requests the preview of the selected item, if it changed.
@@ -1465,6 +1480,7 @@ impl App {
                 );
             }
             Message::Icons(icons) => self.icons = icons,
+            Message::TypeIcons(found) => self.type_icons_found(found),
             Message::OpenWithApp(id) => {
                 self.menu = None;
                 self.chooser = None;

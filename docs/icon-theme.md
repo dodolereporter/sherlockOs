@@ -3,8 +3,9 @@
 `desktop/icon-theme` finds the file of an icon from its name (the `Icon` key of a desktop
 entry), as the freedesktop Icon Theme specification describes it. It is meant for every
 program of the desktop that shows application icons: the launcher uses it since D-22b, the
-dock since D-03; Evidence (`desktop/evidence/src/icons.rs`) still carries its own lookup and is
-meant to move onto it in a later batch. It depends on the standard library only.
+dock since D-03; Evidence finds the icons of the file types with it (lot E-16b, `MimeTypes`
+and `Applications` contexts), but still carries its own lookup for the applications of
+« Ouvrir avec » and is meant to move onto it in a later batch. It depends on the standard library only.
 
 ## API
 
@@ -60,4 +61,4 @@ missing theme, and the user's theme from GTK then from Plasma.
 
 - No `icon-theme.cache`: the files are looked for directly.
 - No XPM.
-- Evidence still has its own copy (see above).
+- Evidence still has its own copy for the applications of « Ouvrir avec » (see above).

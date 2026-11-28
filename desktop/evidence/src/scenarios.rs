@@ -3185,3 +3185,107 @@ fn the_folders_are_filled_with_their_face() {
         }
     }
 }
+
+/// Lot E-16: a file shows the icon of its type in the icon theme, the closest type first, down
+/// to its generic family; a `.desktop` file its application's; a type without one the glyph of
+/// its family. Captures in `target/tmp/types-*`, grid and list, at 1366 × 768 and 720 × 460.
+#[test]
+fn the_files_show_the_icon_of_their_type() {
+    use crate::app::ViewMode;
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let svg = |rgb: &str| {
+        format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>\
+             <rect x='2' y='1' width='12' height='14' fill='{rgb}'/></svg>"
+        )
+    };
+    // The data of the bench: a MIME database and a hicolor theme of three icons.
+    let mut bench = views_bench("types", 0);
+    let data = bench.path("xdg/data");
+    fs::create_dir_all(data.join("mime")).expect("mime");
+    fs::write(
+        data.join("mime/globs2"),
+        "50:application/pdf:*.pdf\n50:text/plain:*.txt\n50:text/x-csrc:*.c\n\
+         50:application/x-desktop:*.desktop\n50:audio/mpeg:*.mp3\n",
+    )
+    .expect("globs");
+    fs::write(data.join("mime/subclasses"), "text/x-csrc text/plain\n").expect("subclasses");
+    let hicolor = data.join("icons/hicolor");
+    for folder in ["scalable/mimetypes", "scalable/apps"] {
+        fs::create_dir_all(hicolor.join(folder)).expect("theme");
+    }
+    fs::write(
+        hicolor.join("index.theme"),
+        "[Icon Theme]\nName=Hicolor\nDirectories=scalable/mimetypes,scalable/apps\n\n\
+         [scalable/mimetypes]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=MimeTypes\n\n\
+         [scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Applications\n",
+    )
+    .expect("index");
+    let pdf_red = "#ff0000";
+    fs::write(
+        hicolor.join("scalable/mimetypes/application-pdf.svg"),
+        svg(pdf_red),
+    )
+    .expect("pdf");
+    fs::write(
+        hicolor.join("scalable/mimetypes/text-x-generic.svg"),
+        svg("#00ff00"),
+    )
+    .expect("txt");
+    fs::write(hicolor.join("scalable/apps/kate.svg"), svg("#ff00ff")).expect("app");
+
+    for (name, content) in [
+        ("rapport.pdf", ""),
+        ("note.txt", ""),
+        ("main.c", ""),
+        (
+            "editeur.desktop",
+            "[Desktop Entry]\nType=Application\nName=Editeur\nIcon=kate\n",
+        ),
+        ("chanson.mp3", ""),
+    ] {
+        fs::write(bench.path(&format!("projet/{name}")), content).expect("write");
+    }
+    // The catalog read again with the data in place, then the folder.
+    bench.send(Message::DefaultSet(true));
+    bench.send(Message::Go(Location::Folder(
+        bench.tmp.path().to_path_buf(),
+    )));
+    bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+    let entry = |bench: &Bench, name: &str| {
+        bench
+            .app
+            .entries
+            .iter()
+            .find(|e| e.name == name)
+            .cloned()
+            .expect("entry")
+    };
+    for name in ["rapport.pdf", "note.txt", "main.c", "editeur.desktop"] {
+        let e = entry(&bench, name);
+        assert!(
+            bench.app.type_icon(&e).is_some(),
+            "{name}: the icon of the theme"
+        );
+    }
+    let song = entry(&bench, "chanson.mp3");
+    assert!(bench.app.type_icon(&song).is_none());
+    assert_eq!(bench.app.type_glyph(&song), sherlock_ui::icon::Icon::Music);
+    for (key, mode, name) in [
+        ("1", ViewMode::Icons, "grid"),
+        ("2", ViewMode::List, "list"),
+    ] {
+        bench.ctrl(key);
+        assert_eq!(bench.app.view_mode, mode);
+        for size in [(1366.0, 768.0), (720.0, 460.0)] {
+            bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+            bench.app.settle();
+            let (picture, _) = capture_at(&bench.app, &format!("types-{name}-{}", size.0), size);
+            let red = picture
+                .pixels()
+                .filter(|p| p.0[0] > 240 && p.0[1] < 20 && p.0[2] < 20)
+                .count();
+            assert!(red > 30, "{name} {size:?}: the PDF's icon drawn ({red})");
+        }
+    }
+}

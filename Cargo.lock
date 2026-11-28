@@ -1151,6 +1151,7 @@ dependencies = [
  "iced_exwlshell",
  "iced_runtime",
  "iced_test",
+ "icon-theme",
  "image",
  "libc",
  "mime-apps",

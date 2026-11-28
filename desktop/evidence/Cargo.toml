@@ -27,6 +27,9 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 libc = "=0.2.191"
 # Installed applications, file types and default applications (workspace crate).
 mime-apps = { path = "../mime-apps" }
+# The icons of the file types in the icon theme chosen (lot E-16), as the dock and the
+# launcher find theirs (workspace crate).
+icon-theme = { path = "../icon-theme" }
 # `layer-shell`: the glass asks the compositor for the blur behind it (lot UI-12): the menus
 # and the other popups over their shadow, the sidebar.
 sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
