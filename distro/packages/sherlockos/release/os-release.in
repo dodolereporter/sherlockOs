@@ -1,0 +1,12 @@
+NAME="SherlockOS"
+PRETTY_NAME="SherlockOS"
+ID=sherlockos
+ID_LIKE=arch
+VERSION="@VERSION@"
+VERSION_ID=@VERSION_ID@
+VERSION_CODENAME=@CODENAME@
+BUILD_ID=@BUILD_ID@
+HOME_URL="https://github.com/dodolereporter/sherlockOs"
+DOCUMENTATION_URL="https://github.com/dodolereporter/sherlockOs/tree/main/docs"
+BUG_REPORT_URL="https://github.com/dodolereporter/sherlockOs/issues"
+LOGO=sherlockos
