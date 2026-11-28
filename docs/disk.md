@@ -36,7 +36,7 @@ written.
 | GRUB | `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/@/boot/grub` by the UUID of btrfs |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
-| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, network, the boot marker; the journal on disk |
+| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); the journal on disk |
 
 The menu is written by `build.sh` from `distro/disk/grub.cfg`, not by `grub-mkconfig`, which
 cannot probe a folder in a container. On an installed system, the installer (S-21) installs GRUB
@@ -50,13 +50,12 @@ snapper takes a snapshot, and that grub-btrfs then writes its entries (`/boot/gr
 the log says which kernel booted.
 
 The CI job `disk` (`.github/workflows/ci-distro.yml`, after `packages`) builds the disk and boots
-it twice: through GRUB, whose default entry starts `linux`, then `linux-lts` started by QEMU with
+it twice: through GRUB, whose default entry starts `linux`, with a network card, then `linux-lts` started by QEMU with
 the command line of the « Démarrage de secours » entry. The menu itself is not driven in the
 bench: choosing its second entry is tried on the author's machine. The serial logs and the
 screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not uploaded.
 
 ## Not done yet
 
-- NetworkManager instead of `systemd-networkd` (S-13, ADR 0043).
 - The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
 - GRUB's own theme (S-19), and `grub-mkconfig` set up for our two entries (with the installer).

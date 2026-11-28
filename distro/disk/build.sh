@@ -62,6 +62,12 @@ cp "$root/etc/shadow" "$work/shadow"
 cp -a --no-preserve=ownership --remove-destination "$repo/distro/image/profile/airootfs/." "$root/"
 rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
     "$root/etc/systemd/journald.conf.d/volatile-storage.conf"
+# Nor the key's account: the installer creates the user's (S-21).
+rm -rf "$root/etc/sysusers.d/sherlockos-live.conf" "$root/etc/tmpfiles.d/sherlockos-live.conf" \
+    "$root/etc/systemd/system/getty@tty1.service.d" "$root/etc/sudoers.d/49-sherlockos-live" \
+    "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules"
+chmod 750 "$root/etc/sudoers.d"
+chmod 440 "$root/etc/sudoers.d/10-wheel"
 install -m 400 "$work/shadow" "$root/etc/shadow"
 chmod 755 "$root/usr/local/bin/sherlockos-boot-marker"
 cp -a --no-preserve=ownership --remove-destination "$repo/distro/disk/rootfs/." "$root/"
