@@ -350,6 +350,12 @@ fn emit(events: Vec<serde_json::Value>) {
     let mut stdout = std::io::stdout().lock();
     for event in events {
         let _ = writeln!(stdout, "{event}");
+        // The state its presences show (A-24).
+        if let Some(state) = sherlockd::shell::mascot(&event)
+            && let Err(error) = sherlock_state::publish_session(state)
+        {
+            tracing::debug!(%error, "state not published");
+        }
     }
     let _ = stdout.flush();
 }

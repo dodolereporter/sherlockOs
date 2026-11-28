@@ -379,9 +379,47 @@ impl Follower {
     }
 }
 
+/// The state of Sherlock an event of the conversation shows (lot A-24): thinking from its
+/// start, waiting while a step waits for the agreement, thinking again once it is given or
+/// refused, then the success of an answer or the failure.
+pub fn mascot(event: &serde_json::Value) -> Option<sherlock_state::State> {
+    use sherlock_state::State;
+    match event["event"].as_str()? {
+        "started" | "plan" => Some(State::Thinking),
+        "step" | "state" => match event["state"].as_str()? {
+            "waiting" => Some(State::WaitingConsent),
+            _ => Some(State::Thinking),
+        },
+        "answer" => Some(State::Success),
+        "failed" => Some(State::Failure),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_conversation_s_events_give_sherlock_s_state() {
+        use serde_json::json;
+        use sherlock_state::State;
+        let state = |event: serde_json::Value| mascot(&event);
+        assert_eq!(state(json!({"event": "started"})), Some(State::Thinking));
+        let waiting = json!({"event": "step", "id": "1", "state": "waiting"});
+        assert_eq!(state(waiting), Some(State::WaitingConsent));
+        let granted = json!({"event": "state", "id": "1", "state": "granted"});
+        assert_eq!(state(granted), Some(State::Thinking));
+        assert_eq!(
+            state(json!({"event": "answer", "text": "Fait."})),
+            Some(State::Success)
+        );
+        assert_eq!(
+            state(json!({"event": "failed", "reason": "x"})),
+            Some(State::Failure)
+        );
+        assert_eq!(state(json!({"event": "text", "text": "…"})), None);
+    }
     use crate::model::ToolCall;
 
     #[test]
