@@ -1,7 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
 # development build otherwise; then the install key with archiso, booted in the QEMU bench.
-# What it does and how to run it locally: docs/packages.md and docs/image.md.
+# What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
 # Heavy (a release build of the workspace): only when the distribution or this workflow changes,
@@ -27,6 +27,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The scripts of the publication: shellcheck, then their tests in the Arch container.
+  scripts:
+    name: scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: just check-scripts
+        run: just check-scripts
+
+      - name: just test-keyring
+        run: just test-keyring
+
   packages:
     name: packages
     runs-on: ubuntu-24.04
@@ -166,3 +188,4 @@ jobs:
             distro/tests/output/boot-sherlockos/serial.log
           if-no-files-found: warn
           retention-days: 3
+

@@ -1,0 +1,38 @@
+# shellcheck shell=bash disable=SC2034,SC2154 # makepkg reads the variables and sets srcdir, pkgdir.
+# The public key that signs the [sherlockos] repository, for pacman's keyring (lot S-12b), as
+# archlinux-keyring does for Arch's. Built by distro/packages/build-keyring.sh once the author
+# has put the public key in sherlockos.asc (docs/publishing.md); without that file there is no
+# keyring package, and the repository is never published.
+#
+# Bump pkgver whenever sherlockos.asc changes (a new subkey, a revocation): installed systems take
+# the new keys with their next update.
+
+pkgname=sherlockos-keyring
+pkgver=20261128
+pkgrel=1
+pkgdesc='The key that signs the packages of SherlockOS'
+arch=('any')
+url='https://github.com/dodolereporter/sherlockOs'
+license=('GPL-3.0-or-later')
+install=sherlockos-keyring.install
+source=('sherlockos.asc')
+sha256sums=('SKIP')
+
+build() {
+  # A keyring of its own, so that nothing is read from or written to the builder's home.
+  export GNUPGHOME="$srcdir/gnupg"
+  install -d -m 700 "$GNUPGHOME"
+  gpg --batch --yes --dearmor --output sherlockos.gpg sherlockos.asc
+  # The primary keys are the trusted ones: pacman-key gives them full trust when it populates.
+  gpg --batch --with-colons --show-keys sherlockos.asc |
+    awk -F: '$1 == "pub" { primary = 1; next } $1 == "fpr" && primary { print $10 ":4:"; primary = 0 }' \
+      >sherlockos-trusted
+  [[ -s sherlockos-trusted ]] || return 1
+  # No key is revoked yet: a revoked key's fingerprint goes on a line of its own.
+  : >sherlockos-revoked
+}
+
+package() {
+  install -D -m 644 -t "$pkgdir/usr/share/pacman/keyrings" \
+    sherlockos.gpg sherlockos-trusted sherlockos-revoked
+}

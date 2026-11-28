@@ -123,7 +123,7 @@ No key exists yet. What the author does, once, on a machine of his own:
 
 4. The public key (`gpg --armor --export <primary fingerprint>`) goes into the repository with
    lot S-12b, in a `sherlockos-keyring` package, so that installed systems trust it through
-   `pacman-key --populate sherlockos`.
+   `pacman-key --populate sherlockos` (`docs/publishing.md`).
 
 The subkey expires after two years: a new one is added with `gpg --quick-add-key`, and the
 secrets are replaced. A stolen subkey is revoked from the primary key, which never left the
@@ -147,8 +147,8 @@ namcap cannot see them, so they stay.
 
 ## Not done yet
 
-- **S-12b**: the `sherlockos-keyring` package, and where the repository is published (GitHub
-  Pages, the assets of a release, or a server), hence the `Server` line of an installed system.
+- **S-12b** (`docs/publishing.md`, ADR 0044): the `sherlockos-keyring` package, and the
+  repository published as GitHub releases behind a signed index.
 - **S-17**: the greeter and the mascot in packages, the paths of the code moved to
   `/usr/lib/sherlockos`, the scripts written for Debian (`apt install`, the polkit agent's path)
   moved to Arch.

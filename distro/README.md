@@ -4,7 +4,7 @@ pacman repository on top of Arch's, and the image built with archiso (ADR 0040).
 | Folder | Content |
 | --- | --- |
 | `arch/` | The Arch Linux container and the pinned date of the Arch Linux Archive (`docs/packages.md`) |
-| `packages/` | The recipes of our packages and the build of the `[sherlockos]` repository (`docs/packages.md`) |
+| `packages/` | The recipes of our packages, the build of the `[sherlockos]` repository and its publication (`docs/packages.md`, `docs/publishing.md`) |
 | `image/` | The archiso profile of the install key and its build (`docs/image.md`) |
 | `builder/` | The Debian build container of the boot bench (`docs/build.md`) |
 | `tests/` | The QEMU boot bench and its witness image (`docs/boot-tests.md`) |

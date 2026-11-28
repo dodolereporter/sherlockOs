@@ -187,6 +187,7 @@ test-bench:
 # Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
 packages:
     distro/arch/container.sh distro/packages/build.sh
+    distro/arch/container.sh distro/packages/build-keyring.sh
 
 # Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
 sign-packages:
@@ -195,3 +196,12 @@ sign-packages:
 # Builds the install key with archiso from distro/output/repo (just packages first), in the privileged Arch container: distro/output/image (docs/image.md)
 image:
     distro/arch/container.sh --privileged distro/image/build.sh
+
+# Tests the sherlockos-keyring recipe with a throwaway key, in the Arch container (docs/publishing.md)
+test-keyring:
+    distro/arch/container.sh distro/packages/tests/test-keyring.sh
+
+# Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
+check-scripts:
+    shellcheck -x distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/sherlockos-keyring/PKGBUILD
+    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
