@@ -89,7 +89,8 @@ EOF
     # outlined. 20 pixels on the sides, where the icon starts; 14 above and below.
     box item $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
     box select $((20 * s)) $((14 * s)) $((14 * s)) "#F4EBE3" none
-    # The countdown: a bar of 6 pixels, its track and its green part.
+    # The countdown: a bar of 6 pixels, its track and its green part. Without a text, which would
+    # make GRUB draw it as high as a line of a font.
     box bar $((3 * s)) $((3 * s)) $((3 * s)) "rgba(255,255,255,0.12)" none
     box highlight $((3 * s)) $((3 * s)) $((3 * s)) "#85C595" none
 
@@ -164,7 +165,6 @@ terminal-font: "$mono"
     bar_style = "bar_*.png"
     highlight_style = "highlight_*.png"
     highlight_overlay = true
-    text = ""
 }
 
 + label {
@@ -249,19 +249,18 @@ terminal-font: "$mono"
 + progress_bar {
     id = "__timeout__"
     left = 8%
-    top = 86%
+    top = 84%
     width = 84%
     height = 6
     bar_style = "bar_*.png"
     highlight_style = "highlight_*.png"
     highlight_overlay = true
-    text = ""
 }
 
 + label {
     id = "__timeout__"
     left = 8%
-    top = 88%
+    top = 86%
     width = 84%
     height = 18
     # check-language: allow-next-line
@@ -273,7 +272,7 @@ terminal-font: "$mono"
 
 + label {
     left = 8%
-    top = 92%
+    top = 90%
     width = 84%
     height = 18
     # check-language: allow-next-line
