@@ -902,3 +902,27 @@ then hovered at 1920 × 1080 (the sidebar, not scrolled, shows nothing):
   which also records what was learnt about `iced_exwlshell` 0.21. The bar components (`chip`,
   `sherlock_button`, `status`, `menu_header`) are not in the gallery: the bar has its own
   headless screenshot (`desktop/bar/tests/render.rs`).
+
+## Continuous corners (UI-14)
+
+The corners of the desktop are superellipses, not circular arcs: the curvature grows from the
+straight edge instead of jumping where the arc starts, as on macOS and iOS. One token shapes them
+all: `corner::CORNER_SMOOTHING` (0.6, iOS's; 0 gives the circular arcs back).
+
+**The shape.** A corner of radius `r` and smoothing `s` spans `R = r × (1 + s)` along each edge
+and follows `|x / R|^n + |y / R|^n = 1`, with `n = 2 + 2 s`. At 0.6 it cuts the diagonal about
+where the arc of radius `r` did, so the radii of `metrics` keep their meaning: a corner looks as
+big as before, only smoother. When the side lacks room, the smoothing gives way: a pill or a disc
+stays round.
+
+**One function, several uses** (`corner.rs`):
+
+| Use | Function |
+| --- | --- |
+| A box's signed distance | `signed_distance` |
+| The same distance in GLSL, for the compositor's shaders | `GLSL` |
+| The rows of a region (`blur::rounded_region`, the glass of the blur) | `Corner::inset` |
+| The outline of a path (tiny-skia, SVG) | `outline`, `outline_with` |
+
+Lot UI-14a puts it in the compositor (see "Continuous corners" in `docs/compositor.md`). Lot
+UI-14b puts it in iced's quads, for the components.
