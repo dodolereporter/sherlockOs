@@ -758,6 +758,7 @@ Tests: `watch::tests` (a disk under its share, a worn battery from its energy or
 anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake notification
 daemon on a private bus and a fake launcher socket: the notification and its action, only that
 action asks the launcher, once, and a closed bubble is forgotten).
+
 ## The games server (lot A-18, ADR 0039, proposed)
 
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
