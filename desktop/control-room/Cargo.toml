@@ -18,7 +18,9 @@ iced = { version = "=0.14.0", default-features = false, features = [
 # Decodes the wallpaper variants (PNG) for their thumbnails. The version and features
 # Evidence pins.
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
-sherlock-ui = { path = "../sherlock-ui" }
+# `layer-shell`: the glass asks the compositor for the blur behind it (lot CR-01c): the list
+# popups over their shadow, the sidebar.
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # Wayland runtime (lot CR-01, ADR 0029 as Evidence): an `xdg_toplevel` window, its lists as
 # `xdg_popup`s, the blur behind its glass. The version and features Evidence pins (the patched
 # copy of `third_party/iced_exwlshell`).
