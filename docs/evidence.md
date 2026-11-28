@@ -626,9 +626,11 @@ Lot E-01, after Evidence took more than 10 s to show its window in the author's 
   `folder listed`, `applications read`, `devices read`, counted from the start of the
   process (`startup`). In a hidden window on the reference laptop, debug build: first view at
   202 ms, window at 396 ms, folder and applications at 500 ms.
-- Test: a bus socket that takes connections and never says a word; the application and its
-  first view are ready in less than 500 ms, the devices are left out after the delay
-  (`a_silent_bus_never_delays_the_first_view`).
+- Test: a bus socket that takes connections and never says a word, given up after 5 s; the
+  application and its first view are ready before the bus is given up, the devices still
+  unknown, and the devices are left out after the delay
+  (`a_silent_bus_never_delays_the_first_view`). It does not depend on the machine's speed
+  (lot Q-75): a first view that waited for the bus could not come before its delay.
 
 The start in the author's session also had Mesa's shader cache threads (`disk`) running: if
 the log shows the time going between `first view` and `window opened`, the renderer (wgpu
