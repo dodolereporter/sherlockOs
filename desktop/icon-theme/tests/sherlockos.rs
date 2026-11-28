@@ -35,7 +35,7 @@ mod tests {
         for name in &names {
             let context = sherlockos::context_of(name).expect("a name of the theme");
             for size in SIZES {
-                for scale in [1, 2] {
+                for &scale in sherlockos::scales(size) {
                     let file = theme
                         .join(sherlockos::size_folder(size, scale))
                         .join(context.folder)
