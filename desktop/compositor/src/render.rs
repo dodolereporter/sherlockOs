@@ -318,10 +318,13 @@ impl Scene {
         self.curtain.borrow_mut().update(renderer, state);
         let mut screens = Vec::new();
         for (output, view) in views {
+            // A mirror draws the scene of the screen it mirrors, fitted to it (lot Q-82).
+            let (scene_of, view) = state.shown_as(output, *view);
+            let view = &view;
             let image = state.wallpaper.image_for(view.frame.size);
             let (wallpaper, fading) = textures.layers(&output.name(), image.as_deref(), now);
             let shown = !wallpaper.is_empty();
-            let (items, moving) = items(state, (output, view), preview, shown, now);
+            let (items, moving) = items(state, (&scene_of, view), preview, shown, now);
             animating |= moving || fading;
             let mode = state.wallpaper.mode;
             self.blur.begin_screen(output.name());
