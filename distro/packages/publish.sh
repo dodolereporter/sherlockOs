@@ -16,7 +16,7 @@
 #   REPO_DIR               the repository to publish, distro/output/repo by default
 #   REPO_DOWNLOAD_URL      where releases are downloaded from, to check them after publishing:
 #                          https://github.com/$GITHUB_REPOSITORY/releases/download by default
-#   REPO_PUBLIC_KEY        the project's public key, sherlockos-keyring/sherlockos.asc by default
+#   REPO_PUBLIC_KEY        the project's public key, sherlockos-keyring/sherlockos.key by default
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,11 +42,11 @@ keep="${REPO_KEEP:-5}"
 [[ "$keep" =~ ^[0-9]+$ && "$keep" -ge 2 ]] || fail "REPO_KEEP must be a number, 2 at least"
 dir="${REPO_DIR:-$here/../output/repo}"
 download="${REPO_DOWNLOAD_URL:-https://github.com/$github/releases/download}"
-public_key="${REPO_PUBLIC_KEY:-$here/sherlockos-keyring/sherlockos.asc}"
+public_key="${REPO_PUBLIC_KEY:-$here/sherlockos-keyring/sherlockos.key}"
 key="${PACMAN_SIGNING_KEY_ID:-}"
 [[ "$key" =~ ^[0-9A-Fa-f]{40}$ ]] || fail "PACMAN_SIGNING_KEY_ID must be the 40 digits of the fingerprint"
 [[ -n "${PACMAN_SIGNING_KEY:-}" ]] || fail "PACMAN_SIGNING_KEY is empty"
-[[ -f "$public_key" ]] || fail "no public key in distro/packages/sherlockos-keyring/sherlockos.asc"
+[[ -f "$public_key" ]] || fail "no public key in distro/packages/sherlockos-keyring/sherlockos.key"
 
 # A keyring of its own, thrown away at the end: the project's public key, then the subkey.
 GNUPGHOME="$(mktemp -d)"
