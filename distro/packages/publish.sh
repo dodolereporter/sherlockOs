@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Publishes the signed [sherlockos] repository as the assets of a GitHub release, then points
-# the signed index at it (lot S-12b, ADR 0044). Run by the CI on main, after the install key
+# the signed index at it (lot S-12b, ADR 0045). Run by the CI on main, after the install key
 # booted; never on a development build. How it works and how to go back: docs/publishing.md.
 #
 #   publish.sh release        publishes distro/output/repo as repo-<date>-<n>, then the index

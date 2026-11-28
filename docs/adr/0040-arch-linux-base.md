@@ -1,6 +1,7 @@
 # ADR 0040: The base is Arch Linux, our packages in a signed pacman repository, the image built with archiso
 
-- Status: proposed
+- Status: proposed; its open points on the kernel, the boot loader and the network are decided
+  by ADR 0042 and ADR 0043 (2026-11-28)
 - Date: 2026-11-28
 - Lot: Q-34
 
@@ -118,3 +119,13 @@ witness image. Packages and images are built in the `archlinux` container.
 - The Arch Linux Archive stops keeping dated snapshots, or its availability breaks the CI too
   often: then a mirror of our own at a fixed date.
 - Arch changes its policy on derived distributions or on the use of its name.
+
+## Amendment (2026-11-28): the open points decided by the author
+
+- **The kernel and the boot loader**: ADR 0042. Arch's `linux`, `linux-lts` as the fallback,
+  both carried by `[sherlockos]` with NVIDIA modules built and tested by our CI; GRUB on btrfs
+  with snapper and grub-btrfs for an installed system.
+- **The network service**: ADR 0043, NetworkManager.
+- **Where the repository is published, the key, the keyring package**: the lot of the automatic
+  updates (publication on the author's server). It keeps the names this ADR and `docs/packages.md`
+  use: the repository `[sherlockos]`, the group `sherlockos`, the package names.

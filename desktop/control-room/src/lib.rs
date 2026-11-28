@@ -13,6 +13,7 @@ pub mod clipboard;
 pub mod displays;
 pub mod follow;
 pub mod instance;
+pub(crate) mod lists;
 pub mod network;
 mod pages;
 pub mod scroll;

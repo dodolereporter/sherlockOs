@@ -9,7 +9,9 @@
 use iced::widget::container;
 use iced::{Element, Length, Padding, Point, Task, window};
 use iced_exwlshell::actions::{IcedNewPopupSettings, RegionActionCB};
-use iced_exwlshell::reexport::{PixelSize, PopupAnchor, PopupGravity, Position};
+use iced_exwlshell::reexport::{
+    PixelSize, PopupAnchor, PopupConstraintAdjustment, PopupGravity, Position,
+};
 use sherlock_ui::metrics;
 use sherlock_ui::surface::Elevation;
 
@@ -25,6 +27,8 @@ pub struct Popups {
     pub dismissed: bool,
     /// The popup of the folders folded behind « … » (lot E-04d).
     pub folded: Option<window::Id>,
+    /// The popup of the sheets, as large as the window it was made for (lot UI-12b).
+    pub sheet: Option<(window::Id, (u32, u32))>,
 }
 
 /// A rectangle in a surface: x, y, width, height, in logical pixels.
@@ -128,7 +132,11 @@ impl App {
             (None, Some(closing)) => Some((closing.menu.clone(), closing.items.clone())),
             (None, None) => None,
         };
-        let mut tasks = vec![self.sync_folded(main, margins), self.sync_unfocused(main)];
+        let mut tasks = vec![
+            self.sync_folded(main, margins),
+            self.sync_unfocused(main),
+            self.sync_sheet(main),
+        ];
         // The menu's popup: closed when nothing shows, opened again where the menu moved.
         let wanted = shown.as_ref().map(|(menu, _)| menu.at);
         if let Some((id, at)) = self.popups.menu
@@ -178,6 +186,38 @@ impl App {
                 tasks.push(Task::done(Message::NewPopUp { settings, id }));
                 tasks.push(input_region(id, width, height, margins));
             }
+        }
+        Task::batch(tasks)
+    }
+
+    /// The sheets and dialogs in a popup as large as the window, over it (lot UI-12b): their
+    /// glass asks for the window blurred behind it. It takes the keyboard (a grab), as a modal
+    /// sheet; made again when the window's size changes.
+    fn sync_sheet(&mut self, main: window::Id) -> Task<Message> {
+        let wanted = (!self.sheet_layers().is_empty()).then(|| {
+            (
+                self.size.width.round().max(1.0) as u32,
+                self.size.height.round().max(1.0) as u32,
+            )
+        });
+        let mut tasks = Vec::new();
+        if let Some((id, made)) = self.popups.sheet
+            && Some(made) != wanted
+        {
+            tasks.push(Task::done(Message::RemoveWindow(id)));
+            self.popups.sheet = None;
+        }
+        if let (Some((w, h)), None) = (wanted, self.popups.sheet)
+            && let (Some(size), Some(one)) = (PixelSize::try_px(w, h), PixelSize::try_px(1, 1))
+        {
+            let mut settings = IcedNewPopupSettings::new(main, size, Position::new(0, 0), one)
+                .anchor(PopupAnchor::TopLeft)
+                .gravity(PopupGravity::BottomRight);
+            // Over the window exactly, even where the window leaves the screen.
+            settings.constraint_adjustment = PopupConstraintAdjustment::empty();
+            let id = window::Id::unique();
+            self.popups.sheet = Some((id, (w, h)));
+            tasks.push(Task::done(Message::NewPopUp { settings, id }));
         }
         Task::batch(tasks)
     }
@@ -238,6 +278,12 @@ impl App {
             self.unfocused.tooltip = None;
             return;
         }
+        // A click in another application: the sheets close, as with « Annuler ».
+        if self.popups.sheet.is_some_and(|(sheet, _)| sheet == id) {
+            self.popups.sheet = None;
+            self.close_sheets();
+            return;
+        }
         // A click outside the menu of « … »: it goes at once.
         if self.popups.folded == Some(id) {
             self.popups.folded = None;
@@ -263,6 +309,15 @@ impl App {
 
     /// The view of a popup, or `None` when `id` is not one.
     pub(crate) fn popup_view(&self, id: window::Id) -> Option<Element<'_, Message>> {
+        if self.popups.sheet.is_some_and(|(sheet, _)| sheet == id) {
+            let layers = self.sheet_layers();
+            return Some(
+                iced::widget::stack(layers)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into(),
+            );
+        }
         let margins = Elevation::Menu.margins();
         if self.popups.folded == Some(id) {
             let panel = container(self.folded_panel())
@@ -301,6 +356,22 @@ impl App {
         } else {
             panel.map(|_| Message::Inert)
         })
+    }
+}
+
+impl App {
+    /// Every sheet and dialog closes, as with « Annuler ».
+    fn close_sheets(&mut self) {
+        self.login = None;
+        self.confirm_empty = false;
+        self.pending_paste = None;
+        self.chooser = None;
+        if self.path_edit.as_ref().is_some_and(|e| e.sheet) {
+            self.close_path_edit();
+        }
+        if self.looking {
+            self.quick_look(false);
+        }
     }
 }
 

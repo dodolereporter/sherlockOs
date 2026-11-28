@@ -24,7 +24,7 @@ impl App {
             let control: Element<'_, Message> = if choices.is_empty() {
                 ui::description(t::NO_APP).into()
             } else {
-                ui::dropdown(
+                self.dropdown(
                     choices,
                     chosen,
                     move |choice| Message::SetApp(kind, choice),

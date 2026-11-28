@@ -22,6 +22,11 @@ pub const BUTTON_RADIUS: f32 = 10.0;
 pub const ARGUMENT_COLUMNS: usize = 56;
 pub const ARGUMENT_LINES: usize = 4;
 
+/// A plan (lot A-21): its steps at most, and the button of a destructive step, held to confirm
+/// it, at the end of the step's line.
+pub const MAX_PLAN_STEPS: usize = 12;
+pub const STEP_BUTTON_WIDTH: f32 = 112.0;
+
 /// The buttons do nothing this long after the window appears: a click or a key already on its
 /// way grants nothing and refuses nothing.
 pub const ARMING: Duration = Duration::from_millis(600);
@@ -35,6 +40,22 @@ pub mod text {
     pub const HOLD: &str = "Maintiens « Autoriser » pour confirmer.";
     pub const ALLOW: &str = "Autoriser";
     pub const DENY: &str = "Refuser";
+
+    pub const PLAN_TITLE: &str = "Sherlock te propose un plan";
+    pub const PLAN_HINT: &str = "« Autoriser » accepte le plan entier.";
+    pub const PLAN_HOLD: &str = "Maintiens « Maintenir » sur chaque étape irréversible.";
+    pub const HOLD_STEP: &str = "Maintenir";
+    pub const CONFIRMED: &str = "Confirmée";
+
+    /// The line of step `number` of a plan: its tool, and what it does.
+    pub fn step(number: usize, tool: &str, level: &str) -> String {
+        format!("{number}. {tool} · {level}")
+    }
+
+    /// The level of a step, in words.
+    pub const READ: &str = "lecture";
+    pub const CHANGES: &str = "modifie";
+    pub const ERASES: &str = "irréversible";
 
     /// The line that names the tool.
     pub fn tool(name: &str) -> String {
