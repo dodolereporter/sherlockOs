@@ -219,6 +219,8 @@ impl State {
                 Ok(()) => {
                     tracing::info!(layout = ?wanted, "keyboard layout");
                     self.keyboard_setting.applied = Some(wanted);
+                    // The shell hears the new layouts at its next refresh.
+                    self.queue_redraw();
                 }
                 Err(err) => tracing::warn!(?wanted, "keyboard layout refused ({err}), kept"),
             }
@@ -226,6 +228,59 @@ impl State {
         let rate = i32::try_from(config.repeat_rate).unwrap_or(crate::KEY_REPEAT_RATE);
         let delay = i32::try_from(config.repeat_delay).unwrap_or(crate::KEY_REPEAT_DELAY);
         keyboard.change_repeat_info(rate, delay);
+    }
+}
+
+/// The layouts of the keyboard as the shell sees them (`keyboard_layouts` of
+/// `sherlock_shell_v1`, lot I-02d): the xkb names of the setting and the one in use.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Layouts {
+    /// xkb layouts separated by commas, as given to xkb: `us,fr`.
+    pub layouts: String,
+    /// Their variants, separated by commas in the same order.
+    pub variants: String,
+    /// Index of the layout in use.
+    pub active: u32,
+}
+
+impl State {
+    /// The layouts given to xkb last and the one in use; empty names until the setting is
+    /// first applied.
+    pub fn keyboard_layouts(&mut self) -> Layouts {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return Layouts::default();
+        };
+        let active = keyboard.with_xkb_state(self, |context| {
+            context
+                .xkb()
+                .lock()
+                .map(|xkb| xkb.active_layout().0)
+                .unwrap_or_default()
+        });
+        let applied = self.keyboard_setting.applied.as_ref();
+        Layouts {
+            layouts: applied.map(|l| l.layout.clone()).unwrap_or_default(),
+            variants: applied.map(|l| l.variant.clone()).unwrap_or_default(),
+            active,
+        }
+    }
+
+    /// Makes layout `index` of the keymap the one in use, for every client; an index outside
+    /// the keymap is ignored.
+    pub fn set_keyboard_layout(&mut self, index: u32) {
+        let Some(keyboard) = self.seat.get_keyboard() else {
+            return;
+        };
+        keyboard.with_xkb_state(self, |mut context| {
+            let count = context
+                .xkb()
+                .lock()
+                .map(|xkb| xkb.layouts().count())
+                .unwrap_or_default();
+            if usize::try_from(index).is_ok_and(|i| i < count) {
+                context.set_layout(smithay::input::keyboard::Layout(index));
+            }
+        });
     }
 }
 
