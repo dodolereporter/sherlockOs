@@ -391,6 +391,12 @@ pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
 /// The name of the opened container (ADR 0050).
 pub const LUKS_NAME: &str = "sherlockos";
 
+/// Where [`luks_initramfs`] goes. mkinitcpio sources its drop-ins in the order of a glob, and
+/// the installer runs it with `LC_ALL=C`: there `sherlockos-luks.conf` would come before the
+/// image's `sherlockos.conf`, whose `HOOKS` would then drop `encrypt` again. `zz-` keeps it last
+/// in any collation.
+pub const LUKS_INITRAMFS_DROP_IN: &str = "/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf";
+
 /// The drop-in of mkinitcpio: `encrypt` before `filesystems`, so that the initramfs asks the
 /// passphrase (through the splash when Plymouth's hook is there). mkinitcpio sources it with
 /// bash after `sherlockos.conf`.
@@ -629,6 +635,9 @@ mod tests {
     #[test]
     fn an_encrypted_system_boots_from_its_clear_boot() {
         assert!(luks_initramfs().contains("hooks+=(encrypt)"));
+        // After the image's own drop-in, byte by byte as `LC_ALL=C` sorts them.
+        let name = LUKS_INITRAMFS_DROP_IN.rsplit('/').next().unwrap();
+        assert!(name.as_bytes() > "sherlockos.conf".as_bytes());
         assert_eq!(
             luks_cmdline("1234-abcd"),
             "cryptdevice=UUID=1234-abcd:sherlockos"

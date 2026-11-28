@@ -658,10 +658,7 @@ impl Runner<'_> {
             "/etc/fstab",
             &format!("{fstab}UUID={boot_uuid} /boot ext4 rw,relatime 0 2\n"),
         )?;
-        self.write(
-            "/etc/mkinitcpio.conf.d/sherlockos-luks.conf",
-            &steps::luks_initramfs(),
-        )?;
+        self.write(steps::LUKS_INITRAMFS_DROP_IN, &steps::luks_initramfs())?;
         let params = steps::luks_cmdline(&uuid);
         if let Ok(text) = fs::read_to_string(self.target("/boot/grub/grub.cfg")) {
             let text = steps::menu_on_boot_partition(&text, &state.root_uuid, &boot_uuid)

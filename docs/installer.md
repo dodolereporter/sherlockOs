@@ -125,7 +125,7 @@ The other steps are those of an erased disk.
 makes that partition a LUKS2 container (Argon2id, AES-XTS) and opens it as
 `/dev/mapper/sherlockos`, the passphrase on the standard input only; the system is written
 inside. `configure` moves the image's `/boot` onto its partition (and `/etc/fstab`), adds the
-`encrypt` hook before `filesystems` (`/etc/mkinitcpio.conf.d/sherlockos-luks.conf`) and
+`encrypt` hook before `filesystems` (`/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf`) and
 `cryptdevice=UUID=…:sherlockos` to GRUB's entries, whose kernels are now read on `/boot`; the
 initramfs asks the passphrase, in the splash once Plymouth's hook is there. A recovery key
 (eight groups of six digits) goes into a second slot and is given once to the window
