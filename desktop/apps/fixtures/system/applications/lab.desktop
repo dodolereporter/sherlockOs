@@ -3,3 +3,4 @@ Type=Application
 Name=Labo
 Exec=lab
 Icon=lab
+Categories=Development;

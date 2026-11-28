@@ -825,6 +825,18 @@ already (`apps/src/icons.rs`), now with `rasterize_file`.
   the blur for the veil. See "Blur behind glass" in
   `docs/compositor.md` and ADR 0027.
 
+## The primary selection (E-17)
+
+iced's fields know neither half of the primary selection of Linux desktops. `primary::primary`,
+around a whole window's view, adds both: after a release of the left button or of a key, the
+focused field's selection (read from the tree of widgets: `text_input::State::cursor`), when not
+empty and changed, is written as `clipboard::Kind::Primary`; a press of the middle button over a
+field reads `Kind::Primary` and, when it holds text, gives the field a click there then the text
+as an input method's commit, each in a shell of its own (a widget skips an event already
+captured), so that it lands where the button was pressed. A password's dots are never copied.
+The clipboard is the runtime's: Evidence and Control Room serve it on Wayland. Tests:
+`tests/primary.rs` (a selection copied, a paste over the field and none under it).
+
 ## Scroll areas (UI-11)
 
 The author: « je n'aime pas les barres de défilement, elles ne font pas macOS ». iced's default
@@ -924,5 +936,33 @@ stays round.
 | The rows of a region (`blur::rounded_region`, the glass of the blur) | `Corner::inset` |
 | The outline of a path (tiny-skia, SVG) | `outline`, `outline_with` |
 
-Lot UI-14a puts it in the compositor (see "Continuous corners" in `docs/compositor.md`). Lot
-UI-14b puts it in iced's quads, for the components.
+Lot UI-14a puts it in the compositor (see "Continuous corners" in `docs/compositor.md`).
+
+**In iced (lot UI-14b).** iced draws every background, border and shadow of a component as a
+quad, rounded with circular arcs. Its two renderers are patched copies in `third_party`, used
+through `[patch.crates-io]` and described in each `SHERLOCKOS.md`:
+
+- `iced_wgpu`: `rounded_box_sdf` of `quad.wgsl`;
+- `iced_tiny_skia` (software, and every capture of `iced_test`): `rounded_rectangle` and the
+  distance of its shadows.
+
+Both hold a copy of the token, which `tests/quad_corner.rs` checks. So every component takes
+the continuous corner with no change of its own: buttons, fields, menus, popups, panels,
+notifications, dock tiles, the bar.
+
+**Also on the curve:**
+
+- the dock's tiles drawn as SVG (`dock::applications_icon`, the trash and the downloads), via
+  `corner::svg_path`;
+- the regions of the glass (`blur::rounded_region`).
+
+**Tests.**
+
+- `tests/quad_corner.rs` runs the patched WGSL with wgpu on the machine's Vulkan driver
+  (lavapipe in the CI) and compares each pixel with `signed_distance`.
+- `tests/corner_captures.rs` (ignored, `--ignored`) writes `screenshots/corners-<before|after>-
+  <small|large>.png`: a card, a glass panel, a menu and a dock tile, at two sizes. « Before » is
+  made on the main branch with `CORNERS_CAPTURE=before`.
+
+**Not yet on the curve.** The application icons of `assets/icons/source` keep `rx="5.28"`:
+their tile is still a circular arc.

@@ -3,3 +3,4 @@ Type=Application
 Name=Jeux
 Exec=games
 Icon=games
+Categories=Game;
