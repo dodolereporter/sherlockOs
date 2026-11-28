@@ -805,6 +805,12 @@ does nothing.
   `notifications.conf` as the bar's quick settings do, and switched off again when the projection
   ends, if it was the projection that switched it on.
 
+**In the log** (lot Q-67): `Super + P: the projection chooser opens` (the two screens, the
+current configuration, the choice under the highlight), `projection chooser drawn` once per
+screen and opening (its scale, the panel's rectangle in its frame), `Super + P again`, how it
+closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
+`a screen plugged in: projected on as last time` when a choice is taken again without a key.
+
 Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
 the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
 and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
@@ -2472,6 +2478,16 @@ behaviour before this lot without reinstalling anything: `touch
 ~/.config/sherlockos/no-secondary-cards` (from the other machine, or from Plasma), and start the
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
+
+### Frames of each screen in the log (lot Q-68)
+
+While there are several screens, each one's frames since the last report go to the log every
+10 s (`frames in the last 10 s`: queued, shown at their vertical blank, without damage, failed,
+the elements of the last one, one still waiting, switched off), and a frame that waits more than
+a second for its vertical blank is said once (`a frame waits for its vertical blank`, with the
+phase of its pacing). After each projection, every screen's area and scale (`projection: the
+screen shows`). A screen that queues frames without showing them holds the frame callbacks of
+what it shows (the dock's, a window's), which then stop drawing.
 
 ### Light mode (lot D-26q)
 

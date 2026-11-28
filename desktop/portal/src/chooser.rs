@@ -10,7 +10,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{self, key::Named};
-use iced::widget::{Space, column, container, image, mouse_area, row, scrollable, stack, text};
+use iced::widget::{Space, column, container, image, mouse_area, row, stack, text};
 use iced::window::{self, Id};
 use iced::{Alignment, Element, Event, Length, Size, Subscription, Task, event};
 use iced_exwlshell::reexport::{Anchor, KeyboardInteractivity, Layer, LayerSize};
@@ -364,7 +364,7 @@ impl Picker {
                 .into()
         });
         let grid = iced::widget::Column::with_children(rows).spacing(look::TILE_GAP);
-        scrollable(container(grid).center_x(Length::Fill))
+        sherlock_ui::scroll::scroll(container(grid).center_x(Length::Fill))
             .height(Length::Shrink)
             .into()
     }

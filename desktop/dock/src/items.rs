@@ -57,6 +57,12 @@ pub enum Glyph {
     File(svg::Handle),
     /// No icon found: the initial of the name on a tile.
     Letter(char),
+    /// The downloads stack shown as a pile (lot Q-69): the folder's icon, its newest items'
+    /// cards over it, both drawn at the icon's side.
+    Pile {
+        folder: svg::Handle,
+        cards: svg::Handle,
+    },
 }
 
 /// An icon of the dock.
@@ -103,33 +109,40 @@ impl Item {
         }
     }
 
-    /// The trash, full or empty: its tile from sherlock-ui.
-    pub fn trash(full: bool) -> Self {
+    /// The trash, full or empty: `themed`, its icon from SherlockOS's theme or the installed
+    /// one (lot Q-69), else its tile from sherlock-ui.
+    pub fn trash(full: bool, themed: Option<Glyph>) -> Self {
+        let glyph = themed.unwrap_or_else(|| {
+            Glyph::File(svg::Handle::from_memory(
+                dock::trash_icon(full).into_bytes(),
+            ))
+        });
         Self {
             kind: Kind::Trash(full),
             name: String::from(dock::text::TRASH),
-            glyph: Glyph::File(svg::Handle::from_memory(
-                dock::trash_icon(full).into_bytes(),
-            )),
+            glyph,
             pinned: false,
         }
     }
 
-    /// A stack named `name`, the downloads folder: the theme's `folder-download`, else the
-    /// tile from sherlock-ui.
+    /// A stack named `name`, the downloads folder: `themed`, the `folder-download` of
+    /// SherlockOS's theme or the installed one, else the tile from sherlock-ui.
     pub fn stack(
         folder: std::path::PathBuf,
         name: &str,
-        themed: Option<&Path>,
+        themed: Option<Glyph>,
         pile: &[dock::PileCard],
     ) -> Self {
-        // Shown as a stack (lot D-21k2): its newest items' cards; else the folder.
+        let svg = |document: String| svg::Handle::from_memory(document.into_bytes());
+        // Shown as a stack (lot D-21k2): its newest items' cards, over the folder (Q-69).
         let glyph = match themed {
-            _ if !pile.is_empty() => Glyph::File(svg::Handle::from_memory(
-                dock::stack_pile(pile).into_bytes(),
-            )),
-            Some(path) => Glyph::File(icon_handle(path)),
-            None => Glyph::File(svg::Handle::from_memory(dock::stack_icon().into_bytes())),
+            Some(Glyph::File(folder)) if !pile.is_empty() => Glyph::Pile {
+                folder,
+                cards: svg(dock::stack_pile_over_folder(pile)),
+            },
+            _ if !pile.is_empty() => Glyph::File(svg(dock::stack_pile(pile))),
+            Some(glyph) => glyph,
+            None => Glyph::File(svg(dock::stack_icon())),
         };
         Self {
             kind: Kind::Stack(folder),
@@ -254,19 +267,35 @@ impl Builder<'_> {
         }
         // The stack, then the trash last, after the separator, as on macOS (lots D-21j, k).
         if let Some((folder, name, pile)) = self.stack {
-            let themed = self.lookup.find("folder-download", self.icon_size);
-            items.push(Item::stack(
-                folder.to_path_buf(),
-                name,
-                themed.as_deref(),
-                pile,
-            ));
+            let themed = self.place("folder-download");
+            items.push(Item::stack(folder.to_path_buf(), name, themed, pile));
         }
         if let Some(full) = self.trash {
-            items.push(Item::trash(full));
+            let themed = self.place(if full {
+                "user-trash-full"
+            } else {
+                "user-trash"
+            });
+            items.push(Item::trash(full, themed));
         }
         let separator = (items.len() > first_open).then_some(first_open);
         (items, separator)
+    }
+
+    /// The icon of the place `name` (lot Q-69): SherlockOS's own, else the installed theme's,
+    /// drawn as the applications' are, in the same box; `None` when neither has one.
+    fn place(&mut self, name: &str) -> Option<Glyph> {
+        // Not a desktop id: those have no `/`.
+        let key = format!("/places/{name}");
+        if let Some(glyph) = self.glyphs.get(&key) {
+            return Some(glyph.clone());
+        }
+        let glyph = match dock::place_icon(name) {
+            Some(svg) => Glyph::File(svg::Handle::from_memory(svg.as_bytes())),
+            None => Glyph::File(icon_handle(&self.lookup.find_place(name, self.icon_size)?)),
+        };
+        self.glyphs.insert(key, glyph.clone());
+        Some(glyph)
     }
 
     fn app(&mut self, entry: &DesktopEntry, pinned: bool) -> Item {

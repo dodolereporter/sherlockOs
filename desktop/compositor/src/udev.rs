@@ -177,9 +177,30 @@ struct Head {
     /// the card is given up, so that it does not stay awake for a black screen (lot D-16).
     misses: u32,
     shown: bool,
+    /// What this screen did since the last report, for the log (lot Q-68).
+    tally: Tally,
     /// What its frames were last, for the log (lot D-15).
     scanout: Scanout,
 }
+
+/// Frames of a screen, counted for the log (lot Q-68): queued, shown at their vertical blank,
+/// without damage, failed, the elements of the last one, and when the one waiting for its
+/// vertical blank was queued.
+#[derive(Debug, Default)]
+struct Tally {
+    queued: u32,
+    shown: u32,
+    empty: u32,
+    failed: u32,
+    elements: usize,
+    waiting: Option<Instant>,
+    stall_logged: bool,
+}
+
+/// A frame waiting longer than this for its vertical blank is logged.
+const STALL: Duration = Duration::from_secs(1);
+/// How often the frames of each screen are reported, while there are several.
+const TALLY_EVERY: Duration = Duration::from_secs(10);
 
 /// The name of the renderer's chip, as GL says it: `llvmpipe` for the processor.
 fn backend_renderer_name(renderer: &mut GlesRenderer) -> String {
@@ -632,6 +653,12 @@ fn insert_sources(
         }
         state.perf.stop(perf::Phase::Screens, since);
     });
+    // The frames of each screen, in the log while there are several (lot Q-68).
+    let b = backend.clone();
+    let tally = handle.insert_source(Timer::from_duration(TALLY_EVERY), move |_, _, _| {
+        b.borrow_mut().report();
+        TimeoutAction::ToDuration(TALLY_EVERY)
+    });
     // Windows out of view get their frame callbacks even when no screen draws.
     let interval = HIDDEN_FRAME_INTERVAL;
     let timer = handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
@@ -643,6 +670,7 @@ fn insert_sources(
         drm?,
         udev.map_err(|e| e.error)?,
         timer.map_err(|e| e.error)?,
+        tally.map_err(|e| e.error)?,
     ])
 }
 
@@ -1104,6 +1132,7 @@ impl Backend {
             dark: false,
             misses: 0,
             shown: false,
+            tally: Tally::default(),
             scanout: Scanout::Composed(Why::NoFullscreen),
         };
         self.heads.insert((card, crtc), head);
@@ -1224,6 +1253,9 @@ impl Backend {
                 tracing::warn!("DRM: {err}");
             }
             head.pacing.presented();
+            head.tally.shown += 1;
+            head.tally.waiting = None;
+            head.tally.stall_logged = false;
             if std::mem::take(&mut head.lock_queued) {
                 state.lock_frame_shown(&head.output);
             }
@@ -1262,6 +1294,31 @@ impl Backend {
         }
     }
 
+    /// Reports the frames of each screen since the last report, while there are several
+    /// (lot Q-68): a screen that queues frames without showing them, shows none, or draws
+    /// nothing is seen in the log.
+    fn report(&mut self) {
+        if self.heads.len() < 2 {
+            return;
+        }
+        for head in self.heads.values_mut() {
+            let t = std::mem::take(&mut head.tally);
+            tracing::info!(
+                screen = head.output.name(),
+                queued = t.queued,
+                shown = t.shown,
+                empty = t.empty,
+                failed = t.failed,
+                elements = t.elements,
+                waiting = t.waiting.is_some(),
+                off = head.off,
+                "frames in the last 10 s"
+            );
+            head.tally.waiting = t.waiting;
+            head.tally.stall_logged = t.stall_logged;
+        }
+    }
+
     fn render_all(&mut self, state: &mut State) {
         let crtcs: Vec<_> = self.heads.keys().copied().collect();
         for crtc in crtcs {
@@ -1296,6 +1353,19 @@ impl Backend {
         }
         if std::mem::take(&mut head.dark) {
             head.pacing.reset();
+        }
+        // A frame that waits too long for its vertical blank holds the screen and the frame
+        // callbacks of what it shows (lot Q-68): said once.
+        if let Some(since) = head.tally.waiting
+            && since.elapsed() > STALL
+            && !std::mem::replace(&mut head.tally.stall_logged, true)
+        {
+            tracing::warn!(
+                screen = head.output.name(),
+                waited_ms = since.elapsed().as_millis() as u64,
+                phase = ?head.pacing.phase(),
+                "a frame waits for its vertical blank"
+            );
         }
         if !head.pacing.wants_frame(epoch) || !self.session.is_active() {
             return;
@@ -1392,6 +1462,9 @@ impl Backend {
             Ok(frame) if !frame.is_empty => match head.compositor.queue_frame(()) {
                 Ok(()) => {
                     head.pacing.drawn(epoch, true, animating);
+                    head.tally.queued += 1;
+                    head.tally.elements = elements.len();
+                    head.tally.waiting = Some(Instant::now());
                     head.lock_queued = locked;
                     state.light_frame(started.elapsed());
                     head.shown = true;
@@ -1403,12 +1476,17 @@ impl Backend {
             },
             Ok(_) => {
                 head.pacing.drawn(epoch, false, animating);
+                head.tally.empty += 1;
+                head.tally.elements = elements.len();
                 None
             }
             Err(err) => Some(format!("render: {err}")),
         };
         state.perf.stop(perf::Phase::Draw, since);
         let period = head.period;
+        if failure.is_some() {
+            head.tally.failed += 1;
+        }
         let given_up = failure.is_some() && head.card != self.device_id && !head.shown && {
             head.misses += 1;
             head.misses >= SECONDARY_MISSES
