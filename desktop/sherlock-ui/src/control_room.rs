@@ -75,6 +75,10 @@ pub const SAVE_DELAY: Duration = Duration::from_millis(metrics::EVENT_COALESCE_M
 pub const LOCK_DELAYS: [u32; 8] = [1, 2, 5, 10, 15, 30, 60, 0];
 /// The seconds the screens darken before the lock, offered (lot D-25o); 0: no warning.
 pub const LOCK_WARNINGS: [u32; 5] = [0, 5, 10, 15, 30];
+/// The thresholds the Sherlock page offers (lot A-22): free room of a disk, capacity left of a
+/// battery, in percent.
+pub const ALERT_DISK_PERCENTS: [u8; 5] = [5, 10, 15, 20, 25];
+pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
 /// Width of the menus of the lock delay and of the default applications.
 pub const DELAY_WIDTH: f32 = 160.0;
 pub const APP_MENU_WIDTH: f32 = CONTROL_WIDTH;
@@ -179,6 +183,33 @@ pub mod texts {
         "Des mouvements, de la transparence et du contraste à ta mesure.";
     pub const DEFAULT_APPS: &str = "Applications par défaut";
     pub const DEFAULT_APPS_ABOUT: &str = "Ce qui s'ouvre pour chaque sorte de fichier ou de lien.";
+    pub const SHERLOCK: &str = "Sherlock";
+    pub const SHERLOCK_ABOUT: &str = "Ce que Sherlock surveille pour toi.";
+
+    // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
+    pub const ALERTS: &str = "Alertes";
+    pub const ALERT_DISK: &str = "Disque presque plein";
+    pub const ALERT_DISK_HELP: &str = "Quand il reste peu de place sur ton disque.";
+    pub const ALERT_DISK_PERCENT: &str = "Seuil du disque";
+    pub const ALERT_DISK_PERCENT_HELP: &str =
+        "La part de place libre en dessous de laquelle Sherlock te prévient.";
+    pub const ALERT_UNITS: &str = "Service en panne";
+    pub const ALERT_UNITS_HELP: &str =
+        "Quand un service du système ou de ta session s'arrête sur une erreur.";
+    pub const ALERT_BATTERY: &str = "Batterie usée";
+    pub const ALERT_BATTERY_HELP: &str = "Quand ta batterie ne tient plus sa charge d'origine.";
+    pub const ALERT_BATTERY_PERCENT: &str = "Seuil de la batterie";
+    pub const ALERT_BATTERY_PERCENT_HELP: &str =
+        "La part de sa charge d'origine en dessous de laquelle Sherlock te prévient.";
+    pub const ALERT_UPDATES: &str = "Mises à jour de sécurité";
+    pub const ALERT_UPDATES_HELP: &str =
+        "Quand des correctifs de sécurité attendent d'être installés.";
+    pub const ALERT_WORDS: &str = "sherlock alertes surveillance prévenir disque plein service panne batterie usée mises à jour sécurité";
+
+    /// A threshold of the alerts: « 10 % ».
+    pub fn threshold(n: u8) -> String {
+        format!("{n} %")
+    }
 
     pub const DISPLAYS: &str = "Écrans";
     pub const DISPLAYS_ABOUT: &str = "La définition, la taille et la place de chaque écran.";
