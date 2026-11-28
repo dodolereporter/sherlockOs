@@ -388,12 +388,13 @@ impl Panel {
             container(list).height(shown as f32 * look::ROW_HEIGHT),
             footer
         ];
-        container(content)
+        let panel = container(content)
             .width(look::WIDTH)
             .height(look::panel_height(shown))
             .padding(glass::PADDING + metrics::BORDER_WIDTH)
-            .style(glass::panel)
-            .into()
+            .style(glass::panel);
+        // Glass, the desktop blurred behind it, as the launcher's (lot UI-12).
+        sherlock_ui::glass::glass(panel, glass::RADIUS).into()
     }
 
     /// The line shown instead of the items, and its second line.
@@ -619,6 +620,43 @@ mod tests {
             enabled: true,
             items,
         }
+    }
+
+    /// The bounds of the first glass of a view that asks for the blur behind it (lot UI-12).
+    struct Glass;
+
+    impl iced_test::selector::Selector for Glass {
+        type Output = iced::Rectangle;
+
+        fn select(
+            &mut self,
+            candidate: iced_test::selector::Candidate<'_>,
+        ) -> Option<Self::Output> {
+            match candidate {
+                iced_test::selector::Candidate::Custom { state, bounds, .. }
+                    if state
+                        .downcast_ref::<iced_exwlshell::BlurRegions>()
+                        .is_some() =>
+                {
+                    Some(bounds)
+                }
+                _ => None,
+            }
+        }
+
+        fn description(&self) -> String {
+            String::from("glass asking for the blur")
+        }
+    }
+
+    /// Lot UI-12: the panel's glass asks the compositor for the blur behind it, over the
+    /// whole panel.
+    #[test]
+    fn the_panel_asks_for_the_blur_behind_its_glass() {
+        let panel = Panel::default();
+        let mut ui = iced_test::simulator(panel.view(Id::unique()));
+        let bounds = ui.find(Glass).expect("a glass");
+        assert_eq!(bounds.width, look::WIDTH);
     }
 
     #[test]

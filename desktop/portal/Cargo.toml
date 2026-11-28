@@ -28,7 +28,8 @@ iced = { version = "=0.14.0", default-features = false, features = [
     "image-without-codecs",
 ] }
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
-sherlock-ui = { path = "../sherlock-ui" }
+# `layer-shell`: its glass asks the compositor for the blur behind it (lot UI-12).
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # Runs the blocking parts of a portal call (the picker, PipeWire's start) off the bus's
 # thread: the version zbus already pulls.
 blocking = "=1.7.0"
@@ -54,3 +55,8 @@ zbus = { version = "=5.19.0", default-features = false, features = ["async-io", 
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# Renders the view headless, to find the glass that asks for the blur (lot UI-12). Already in
+# the lock, pinned as in Evidence.
+iced_test = "=0.14.0"
