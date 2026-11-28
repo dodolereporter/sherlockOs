@@ -208,6 +208,7 @@ test-publish:
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
     distro/arch/container.sh distro/update/tests/test-check.sh
+    distro/arch/container.sh distro/update/tests/test-run.sh
 
 # Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
 check-scripts:

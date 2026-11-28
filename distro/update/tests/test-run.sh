@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Tests `sherlockos-update run` in the Arch container, against releases of a fake signed
+# repository, with snapper and systemctl stood in for: when it runs, when it waits (battery, a
+# game), the snapshots before and after, what it installs, the checks after, and what it refuses.
+# `just test-update`, and the `scripts` job of the CI.
+set -euo pipefail
+
+# shellcheck source=distro/update/tests/setup.sh
+. /repo/distro/update/tests/setup.sh
+
+# snapper: its calls in $root/snapper, a new number for each snapshot, broken on demand.
+install -d "$root/bin"
+cat >"$root/bin/snapper" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_ROOT/snapper"
+[[ ! -e "$FAKE_ROOT/snapper-broken" ]] || exit 1
+[[ " $* " != *" create "* ]] || grep -c create "$FAKE_ROOT/snapper"
+STUB
+# systemctl: dbus.service active; broken.service failed once sherlockos-hello 1.2 is installed.
+cat >"$root/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+    is-active) [[ "${*: -1}" == dbus.service ]] ;;
+    list-units)
+        if pacman -Q sherlockos-hello 2>/dev/null | grep -q ' 1.2-1$'; then
+            echo "broken.service loaded failed failed Broken"
+        fi
+        ;;
+esac
+STUB
+cp /usr/bin/sleep "$root/bin/gamescope"
+chmod +x "$root/bin/"*
+export PATH="$root/bin:$PATH" FAKE_ROOT="$root"
+# The power supplies: mains, and a battery.
+export SHERLOCKOS_UPDATE_POWER="$root/power"
+install -d "$root/power/AC" "$root/power/BAT0"
+echo Mains >"$root/power/AC/type"
+echo Battery >"$root/power/BAT0/type"
+echo 80 >"$root/power/BAT0/capacity"
+power() {
+    echo "$1" >"$root/power/AC/online"
+    echo "$2" >"$root/power/BAT0/capacity"
+}
+power 1 80
+install -d "/usr/lib/modules/$(uname -r)"
+version() {
+    pacman -Q "$1" | awk '{ print $2 }'
+}
+snapshots() {
+    grep -c create "$root/snapper" 2>/dev/null || echo 0
+}
+
+release repo-2026.01.01-1 sherlockos-hello-1.0 linux-1.0 nvidia-open-1.0
+index repo-2026.01.01-1
+settings mode=auto time=00:00
+status check >/dev/null
+pacman -Sy --noconfirm sherlockos-hello linux nvidia-open >/dev/null
+
+release repo-2026.01.02-1 sherlockos-hello-1.1 linux-1.0 nvidia-open-1.0
+index repo-2026.01.02-1
+date +%s >/var/lib/sherlockos-update/last-run
+check "after the run of the day: not yet" test "$(status run --scheduled)" == 0
+check "nothing installed" test "$(version sherlockos-hello)" == 1.0-1
+rm /var/lib/sherlockos-update/last-run
+
+power 0 10
+check "on battery at 10 %: a scheduled run waits" test "$(status run --scheduled)" == 0
+check "and says why" grep -q 'waiting: on battery at 10 %' "$root/out"
+check "nothing installed" test "$(version sherlockos-hello)" == 1.0-1
+power 0 50
+gamescope 120 &
+game=$!
+check "during a game: it waits" test "$(status run --scheduled)" == 0
+check "and says why" grep -q 'waiting: gamescope is running' "$root/out"
+kill "$game"
+wait "$game" 2>/dev/null || true
+
+check "on battery at 50 %, nothing running: it installs" test "$(status run --scheduled)" == 0
+check "the update is installed" test "$(version sherlockos-hello)" == 1.1-1
+check "with a snapshot before and one after" test "$(snapshots)" == 2
+check "the one after names the one before" grep -q 'create --cleanup-algorithm number --print-number --type post --pre-number 1' "$root/snapper"
+check "pacman's databases are those of the plan" \
+    cmp -s /var/lib/pacman/sync/sherlockos.db "$download/repo-2026.01.02-1/sherlockos.db"
+check "the state says it" test "$(state result)" == installed
+check "no restart needed" test "$(state restart)" == no
+check "a second scheduled run the same day does nothing" test "$(status run --scheduled)" == 0
+check "and says so" grep -q 'not yet' "$root/out"
+
+settings mode=notify time=00:00
+release repo-2026.01.03-1 sherlockos-hello-1.2 linux-1.0 nvidia-open-1.0
+index repo-2026.01.03-1
+rm /var/lib/sherlockos-update/last-run
+check "mode notify: a scheduled run" test "$(status run --scheduled)" == 0
+check "downloads" test -f /var/cache/pacman/pkg/sherlockos-hello-1.2-1-any.pkg.tar.zst
+check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
+check "the state says it is ready" test "$(state result)" == ready
+check "asked by the user, it installs" test "$(status run --now)" == 0
+check "1.2 is installed" test "$(version sherlockos-hello)" == 1.2-1
+check "a unit failed after: the state says it" test "$(state result)" == problems
+check "and names it" grep -q 'broken.service failed' /var/lib/sherlockos-update/state
+
+release repo-2026.01.04-1 sherlockos-hello-1.2 linux-1.1 nvidia-open-1.1
+index repo-2026.01.04-1
+touch "$root/snapper-broken"
+check "no snapshot possible: refused" test "$(status run --now)" == 1
+check "nothing installed" test "$(version linux)" == 1.0-1
+rm "$root/snapper-broken"
+check "with snapshots: the kernel and its module" test "$(status run --now)" == 0
+check "the kernel is installed" test "$(version linux)" == 1.1-1
+check "with its module" test "$(version nvidia-open)" == 1.1-1
+check "a restart is needed" test "$(state restart)" == yes
+
+release repo-2026.01.05-1 sherlockos-hello-1.2 linux-1.2 nvidia-open-1.1
+index repo-2026.01.05-1
+before="$(snapshots)"
+check "a kernel without its module: held, not an error" test "$(status run --now)" == 0
+check "nothing installed" test "$(version linux)" == 1.1-1
+check "no snapshot taken" test "$(snapshots)" == "$before"
+check "the state says it is held" test "$(state result)" == held
+
+settings mode=never time=00:00
+rm -f /var/lib/sherlockos-update/last-run
+check "mode never: a scheduled run does nothing" test "$(status run --scheduled)" == 0
+check "and says so" grep -q 'mode never' "$root/out"
+checks_end
