@@ -404,7 +404,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
 
 | Object | Requests | Events |
 | --- | --- | --- |
-| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `done` |
+| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path), `set_keyboard_layout` (index, version 7) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `keyboard_layouts` (layouts, variants, active, version 7), `done` |
 | `sherlock_shell_toplevel_v1` | `activate`, `minimize`, `close`, `kill` (version 6), `move_to_workspace` (workspace id), `set_rectangle` (screen name, x, y, width, height), `destroy` | `id`, `title`, `app_id`, `state`, `output`, `workspace` (id), `geometry`, `app_menu` (bus name, path), `closed` |
 
 - **Bind.** The whole state is sent right away, in the bind: every window that shows content,
@@ -427,7 +427,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   `fullscreen` and `snapped` when such a window, not minimized and on the active workspace, is
   on it: what the bar of lot D-18b reacts to (maximized and fullscreen only), and the dock
   (all three, lot D-18d).
-- **Versions.** The global is offered at version 6. Version 2 (lot D-18d) adds `snapped` to
+- **Versions.** The global is offered at version 7. Version 2 (lot D-18d) adds `snapped` to
   the states of a screen; a client that binds version 1 never receives it: a screen with only a
   snapped window is an empty state for it, as before. Version 3 (lot D-36) adds the global menu
   (see "Global menu"): a manager bound at version 2 or less receives no `app_menu`. Version 4
@@ -435,7 +435,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   the `attention` state of a window. Version 6 (lot D-21i) adds `kill` on a window, the dock's « Forcer à quitter »: SIGKILL to the process of its
   client, as the connection gives it (SO_PEERCRED), never to the compositor nor to process 1;
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
-  Only the clients of the shell socket see the global. A toplevel has the version of its
+  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -2727,6 +2727,16 @@ layout is compiled by xkb (`KeyboardHandle::set_xkb_config`) only when it change
 refuses keeps the one in use, with a warning, so the keyboard never stops answering. The repeat
 goes to the clients (`change_repeat_info`), and the media keys repeat at the same pace
 (`State::key_repeat`). `State::set_keyboard` applies a setting directly, for the tests.
+
+**Several layouts** (lot I-02d). With `layout = us,fr`, xkb holds both and one is in use. The
+shell hears them through `sherlock_shell_v1` version 7: `keyboard_layouts` gives the layouts
+and variants as given to xkb, comma separated, and the index of the one in use, after the bind
+and whenever one of them changes, whatever changed it (the shell's request, or keys xkb's
+options bind to switching, such as `grp:alt_shift_toggle` from the system). `State::keyboard_layouts`
+reads them at each refresh of the shell. `set_keyboard_layout` makes another one of the list
+the one in use, for every client (`XkbContext::set_layout`); an index outside the list is
+ignored. The bar's keyboard menu uses them; the compositor binds no shortcut of its own to
+switching.
 
 ## Touchpad
 

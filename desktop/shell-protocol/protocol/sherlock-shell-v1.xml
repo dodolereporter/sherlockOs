@@ -29,10 +29,11 @@
     Version 2 adds the snapped value of output_state. Version 3 adds the global menu: the
     app_menu event of a window, and the register_app_menu and unregister_app_menu requests.
     Version 4 adds show_windows, for App Expose. Version 5 adds the attention state of a window.
-    Version 6 adds kill, to force an application to quit.
+    Version 6 adds kill, to force an application to quit. Version 7 adds the keyboard layouts:
+    the keyboard_layouts event and the set_keyboard_layout request.
   </description>
 
-  <interface name="sherlock_shell_manager_v1" version="6">
+  <interface name="sherlock_shell_manager_v1" version="7">
     <description summary="list of the windows and state of the screens">
       Once bound, the compositor sends a toplevel event for every window that shows content,
       with its properties, then an output event for every screen, then done. After that, it
@@ -128,6 +129,28 @@
       <arg name="windows" type="array" summary="window ids, 32-bit values in the machine's byte order"/>
     </request>
 
+    <event name="keyboard_layouts" since="7">
+      <description summary="the keyboard layouts and the active one">
+        The xkb layouts of the keyboard, in the order the keyboard setting lists them, and
+        the one in use. Sent after the bind, then whenever the list or the active layout
+        changes, whatever changed it: this manager's request, or the keys xkb's options bind
+        to switching. With a single layout, the list has one name and active is 0.
+      </description>
+      <arg name="layouts" type="string" summary="xkb layout names, separated by commas: us,fr"/>
+      <arg name="variants" type="string"
+           summary="xkb variants of the layouts, separated by commas in the same order, an empty one for the basic layout: ,bepo"/>
+      <arg name="active" type="uint" summary="index of the layout in use in the list"/>
+    </event>
+
+    <request name="set_keyboard_layout" since="7">
+      <description summary="use another layout of the list">
+        Makes the layout at this index of the keyboard_layouts list the one in use, for every
+        application. An index outside the list is ignored. The keyboard_layouts event that
+        follows tells the change.
+      </description>
+      <arg name="index" type="uint" summary="index in the list of keyboard_layouts"/>
+    </request>
+
     <event name="done">
       <description summary="end of a batch of changes">
         Every event since the previous done (or since the bind) forms one consistent state of
@@ -136,7 +159,7 @@
     </event>
   </interface>
 
-  <interface name="sherlock_shell_toplevel_v1" version="6">
+  <interface name="sherlock_shell_toplevel_v1" version="7">
     <description summary="a window">
       One window, Wayland or X11. Its events come in any order between two done events of the
       manager. The id comes first, once. A window on a workspace that is not active keeps its
