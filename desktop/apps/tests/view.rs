@@ -193,6 +193,82 @@ fn every_application_once_by_name_in_its_language() {
     assert_eq!(catalog.icon(&catalog.tiles()[4]), None, "Firefox has none");
 }
 
+/// Lot UI-15: an application without an icon of its own shows the one of its desktop id, then
+/// a generic one of its categories; its initial only when no theme has any.
+#[test]
+fn the_icon_falls_back_to_the_id_then_to_generic_names() {
+    let data = std::env::temp_dir().join(format!("apps-fallback-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let theme = data.join("icons/hicolor");
+    for (folder, names) in [
+        ("apps", &["kitty", "utilities-terminal"][..]),
+        ("categories", &["applications-system"][..]),
+    ] {
+        std::fs::create_dir_all(theme.join(folder)).unwrap();
+        for name in names {
+            std::fs::write(theme.join(folder).join(format!("{name}.svg")), "<svg/>").unwrap();
+        }
+    }
+    std::fs::write(
+        theme.join("index.theme"),
+        "[Icon Theme]\nName=Hicolor\nDirectories=apps,categories\n\n\
+         [apps]\nSize=128\nContext=Applications\nType=Scalable\nMinSize=1\nMaxSize=512\n\n\
+         [categories]\nSize=128\nContext=Categories\nType=Scalable\nMinSize=1\nMaxSize=512\n",
+    )
+    .unwrap();
+    let lookup = icon_theme::Lookup::new(std::slice::from_ref(&data), None, None);
+    let apps = Apps::load(&dirs(), &["fr_FR".into(), "fr".into()], terminal())
+        .with_icons(lookup.clone().context("Applications"));
+    let catalog = Catalog::new(apps).with_fallback(lookup);
+    let icon = |name: &str| {
+        let tile = catalog.tiles().iter().find(|t| t.name() == name).unwrap();
+        catalog
+            .icon(tile)
+            .and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned()))
+    };
+    // Its desktop id; a terminal's generic icon; its category's; nothing at all.
+    assert_eq!(icon("Kitty").as_deref(), Some("kitty"));
+    assert_eq!(icon("Konsole").as_deref(), Some("utilities-terminal"));
+    assert_eq!(icon("Top").as_deref(), Some("applications-system"));
+    assert_eq!(icon("Calculatrice"), None);
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+#[test]
+fn the_categories_come_from_the_entries() {
+    use apps::categories::Category;
+    let catalog = catalog();
+    assert_eq!(
+        catalog.categories(),
+        [
+            Category::All,
+            Category::Development,
+            Category::Internet,
+            Category::Games,
+            Category::Utilities,
+            Category::System,
+        ]
+    );
+    let names = |query: &str, category| -> Vec<&str> {
+        catalog
+            .filter(query, category)
+            .into_iter()
+            .map(|i| catalog.tiles()[i].name())
+            .collect()
+    };
+    assert_eq!(
+        names("", Category::Utilities),
+        ["Calculatrice", "Éditeur de texte"]
+    );
+    assert_eq!(names("", Category::Games), ["Jeux"]);
+    assert_eq!(names("", Category::All).len(), 13);
+    assert_eq!(names("kon", Category::System), ["Konsole"]);
+    assert!(names("kon", Category::Games).is_empty());
+    let recent = catalog.places(&["kitty".into(), "gone".into(), "evidence".into()]);
+    let recent: Vec<&str> = recent.iter().map(|i| catalog.tiles()[*i].name()).collect();
+    assert_eq!(recent, ["Kitty", "Evidence"]);
+}
+
 #[test]
 fn the_search_filters_as_the_launcher_does() {
     let (mut view, _) = recorded(catalog());

@@ -261,6 +261,52 @@ drag ends (dropped or not), then goes as usual, and takes the pointer again at i
 opening. Without Wayland (the tests), nothing starts and a click still starts the tile. The dock
 side is in `docs/dock.md`.
 
+## Categories, recent applications, icons (UI-15)
+
+Lot UI-15 turns the view into the Apps of macOS Tahoe. Batch UI-15a reads what the panel shows;
+UI-15b draws it.
+
+**Categories** (`categories.rs`). Each application belongs to one category of the view,
+read from the freedesktop `Categories` of its desktop entry by a table of correspondence
+(`RULES`): the rules are tried in this order and the first one that names a category of the entry
+wins, so that Steam (`Network;FileTransfer;Game`) stays a game and an audio editor
+(`AudioVideo;AudioVideoEditing`) is a creation tool. Names are compared exactly, as the
+specification writes them; `X-…`, `Qt` or `GTK` are ignored.
+
+| Chip | Freedesktop categories |
+| --- | --- |
+| « Jeux » | `Game` and its additional categories, `Emulator` |
+| « Développement » | `Development`, `IDE`, `Debugger`, `RevisionControl`, `Building`, `GUIDesigner`, `Profiling`, `Translation`, `WebDevelopment` |
+| « Création » | `Graphics` and its kinds, `Photography`, `Publishing`, `Art`, `AudioVideoEditing`, `Midi`, `Mixer`, `Sequencer` |
+| « Productivité » | `Office`, `WordProcessor`, `Spreadsheet`, `Presentation`, `Calendar`, `ContactManagement`, `Database`, `Dictionary`, `Chart`, `Finance`, `FlowChart`, `PDA`, `ProjectManagement` |
+| « Internet » | `Network`, `WebBrowser`, `Email`, `Chat`, `InstantMessaging`, `IRCClient`, `Feed`, `FileTransfer`, `News`, `P2P`, `RemoteAccess`, `Telephony`, `VideoConference` |
+| « Multimédia » | `AudioVideo`, `Audio`, `Video`, `Player`, `Recorder`, `Music`, `TV`, `DiscBurning` |
+| « Système » | `System`, `Settings`, `DesktopSettings`, `HardwareSettings`, `Monitor`, `PackageManager`, `Security`, `Filesystem`, `TerminalEmulator` |
+| « Utilitaires » | `Utility`, `Accessibility`, `Calculator`, `Clock`, `TextEditor`, `TextTools`, `Archiving`, `Compression`, `FileTools`, `FileManager` |
+| « Autres » | Anything else (`Education`, `Science`…), and the entries without `Categories` |
+
+« Toutes » comes first; only the categories that hold an application have a chip
+(`Catalog::categories`). The search filters within the chosen category (`Catalog::filter`).
+
+**Recent applications** (`recents.rs`). Neither the launcher nor the dock kept a list of the
+applications started lately: the view keeps one, the desktop ids most recent first, one per line,
+in `$XDG_STATE_HOME/sherlockos/recent-applications` (`~/.local/state/…`). Each start from the
+view puts its application first, once; 16 are kept (`KEPT`). The file is written beside, then
+renamed over the list. Read back, it is bounded: 16 KiB at most, only lines that read as desktop
+ids (no `/`, no leading dot, no control character, 255 bytes at most), no repeat.
+
+**Icons** (`Catalog::icon`). The SherlockOS theme only draws our own applications (`docs/icon-theme.md`):
+Firefox, Kitty or a calculator take their icon from the themes after it (the user's, Adwaita,
+breeze, hicolor). An application whose entry names no icon, or one no theme has, was shown as its
+initial. Now it is looked up, in the session's themes, SherlockOS's first: by its desktop id
+(`firefox`, then `konsole` for `org.kde.konsole`), then by the generic names of its precise
+categories (`terminal` and `utilities-terminal` for a `TerminalEmulator`, `web-browser`,
+`accessories-text-editor`, `accessories-calculator`, `system-file-manager`, `internet-mail`), in
+the themes' `Applications` folders, then by its category's (`applications-games`…), in their
+`Categories` folders. Its initial shows only when no theme has any of them. Each tile looks its
+icon up once, off the interface's thread. The captures still show initials: the fixtures name no
+icon, and the test's theme holds only our seven applications, as the SherlockOS theme does.
+
 ## Animations
 
 After macOS. Everything is computed from the time, from the springs of `sherlock_ui::motion`.
@@ -340,6 +386,10 @@ time in 5 s, 90 MiB resident, 67 MiB proportional (the icons drawn: 189 × 96 ×
 | `a_resident_view_toggles_and_opens_afresh_on_its_first_page` | Hidden at first, shown and hidden by the service, the search empty and the first page at each opening, nothing drawn while hidden, the launcher's opening hiding it |
 | `the_icons_are_drawn_once_at_their_size_on_the_screen` | Every icon drawn at the grid's size in pixels of the screen (scale 1.5), none drawn twice |
 | `icons::tests` | An SVG drawn in its proportions, centred, at its side in pixels |
+| `categories::tests` | The table of correspondence: one category per entry, in the rules' order, exact names, the labels, the precise generic icons |
+| `recents::tests` | The file in the state folder, a start put first once, 16 kept, a foreign file read with bounds |
+| `the_icon_falls_back_to_the_id_then_to_generic_names` | Its desktop id, then a terminal's generic icon, then its category's, the initial only without any |
+| `the_categories_come_from_the_entries` | The chips of the fixtures, a category with and without a search, the recent ones in their order |
 
 ## Running it
 

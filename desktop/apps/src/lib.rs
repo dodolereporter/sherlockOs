@@ -6,8 +6,10 @@
 pub mod app;
 pub mod backdrop;
 pub mod catalog;
+pub mod categories;
 pub mod icons;
 pub mod pager;
+pub mod recents;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,14 +71,14 @@ pub fn catalog() -> Catalog {
     let data: Vec<PathBuf> = dirs.data().cloned().collect();
     let theme = icon_theme::user_theme(&dirs.config_home);
     // SherlockOS's theme first, then the user's (lot UI-13).
-    let icons =
-        icon_theme::session_lookup(&data, Some(&home), theme.as_deref()).context("Applications");
+    let lookup = icon_theme::session_lookup(&data, Some(&home), theme.as_deref());
+    let icons = lookup.clone().context("Applications");
     let apps = startup::timed("desktop entries read", || {
         Apps::load(&dirs, &launcher::locales(), terminal)
     })
     .with_icons(icons)
     .with_icon_size(look::ICON_LOOKUP, look::ICON_SCALE);
-    let catalog = Catalog::new(apps);
+    let catalog = Catalog::new(apps).with_fallback(lookup);
     startup::timed("icons looked up", || catalog.look_up_icons());
     tracing::info!(applications = catalog.len(), ?theme, "applications");
     catalog

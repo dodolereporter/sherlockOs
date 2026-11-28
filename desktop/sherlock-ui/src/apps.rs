@@ -277,6 +277,17 @@ pub mod text {
     /// The right-click menu of an application: pinning to the dock (`dock::text::KEEP`,
     /// `UNPIN`), then showing its desktop file in the file manager.
     pub const SHOW: &str = "Afficher dans Evidence";
+    /// The chips of the categories (lot UI-15), in their order.
+    pub const ALL: &str = "Toutes";
+    pub const PRODUCTIVITY: &str = "Productivité";
+    pub const CREATIVITY: &str = "Création";
+    pub const DEVELOPMENT: &str = "Développement";
+    pub const INTERNET: &str = "Internet";
+    pub const GAMES: &str = "Jeux";
+    pub const MULTIMEDIA: &str = "Multimédia";
+    pub const UTILITIES: &str = "Utilitaires";
+    pub const SYSTEM: &str = "Système";
+    pub const OTHER: &str = "Autres";
 }
 
 #[cfg(feature = "iced")]

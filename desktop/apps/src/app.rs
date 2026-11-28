@@ -806,7 +806,9 @@ impl View {
 
     /// The tiles of the query, from the first page.
     fn paginate(&mut self) {
-        self.shown = self.catalog.filter(&self.query);
+        self.shown = self
+            .catalog
+            .filter(&self.query, crate::categories::Category::All);
         self.selected = None;
         self.pager
             .reset(page_count(self.shown.len(), per_page(self.size)));
