@@ -995,6 +995,58 @@ fn the_trash_and_the_stack_sit_like_the_applications() {
     }
 }
 
+/// Q-81: the fan takes the pointer on its items and its button only. A click on an item opens
+/// it; 10 away from them the surface lets the click through, so it reaches what is below and
+/// the compositor closes the popup, as on macOS; Escape closes it too.
+#[test]
+fn the_fan_takes_clicks_on_its_items_only() {
+    let mut dock = sample();
+    let _ = dock.update(Message::Surface(Id::unique()));
+    let _ = dock.update(Message::Stack(Some(downloads(3))));
+    let _ = dock.tick(Duration::from_secs(5));
+    let index = dock.items.len() - 1;
+    let _ = dock.press_icon(index);
+    unfolded(&mut dock);
+    let targets = dock.fan_targets();
+    assert_eq!(targets.len(), 4, "the button and three items");
+    let inside = |p: Point| targets.iter().any(|t| t.contains(p));
+    let (width, height) = sherlock_ui::dock::fan_size(3);
+    let surface = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(width, height));
+    for target in &targets {
+        assert!(
+            surface.contains(target.position()),
+            "{target:?} in the surface"
+        );
+        // 10 to the left of each, and 10 above the button: through.
+        let beside = Point::new(target.x - 10.0, target.center_y());
+        assert!(!inside(beside), "{beside:?} lets the click through");
+    }
+    assert!(!inside(Point::new(
+        targets[0].center_x(),
+        targets[0].y + targets[0].height + 4.0
+    )));
+    assert!(!inside(Point::new(10.0, height - 10.0)), "the empty corner");
+    // A click on the first item, nearest the icon, opens it.
+    let first = targets[1];
+    let mut ui = Simulator::with_size(dock::settings(), (width, height), dock.view_menu());
+    ui.point_at(first.center());
+    let _ = ui.simulate(iced_test::simulator::click());
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(
+        messages.iter().any(|m| matches!(m, Message::StackOpen(0))),
+        "{messages:?}"
+    );
+    // Its name on the left of its icon opens it too.
+    let mut ui = Simulator::with_size(dock::settings(), (width, height), dock.view_menu());
+    ui.point_at(Point::new(first.x + 6.0, first.center_y()));
+    let _ = ui.simulate(iced_test::simulator::click());
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(messages.iter().any(|m| matches!(m, Message::StackOpen(0))));
+    let _ = dock.update(Message::Key(dock::menu::Key::Close));
+    let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    assert!(!dock.menu_open(), "Escape folds the fan away");
+}
+
 /// Lot Q-73: the downloads open as a fan whatever their count, as macOS: its `FAN_MAX` newest,
 /// each the icon of its kind in the icon theme (SherlockOS's, from the repository, then those
 /// of the machine), and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence »
