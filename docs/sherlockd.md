@@ -22,10 +22,11 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/windows_server.rs` | The windows server: the session's windows, through the compositor's windows socket (A-12) |
 | `src/files_server.rs`, `src/folders.rs` | The files server: the allowed folders, the paths resolved without leaving them (A-13) |
 | `src/containers_server.rs`, `src/docker.rs` | The containers server, and its minimal client of the Docker Engine API over a Unix socket (A-14) |
+| `src/packages_server.rs`, `src/apt.rs` | The packages server: read, plan by APT's simulation, apply a plan as shown through polkit (A-15) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--services-server` and `--settings-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server` and `--settings-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -435,6 +436,8 @@ cargo test -p sherlockd
 | `tests/files_server.rs` | The files server as a real process on a tree of its own: reads as data, a trapped name escaped, a long file cut; out of the folders refused and journaled (absolute path, `..`, links out, `~/.ssh`, a pipe, a NUL); each action with consent and its effect; hostile actions refused even with consent; no action without consent |
 | `src/docker.rs`, `src/containers_server.rs` | Responses read within their bounds (chunks, lengths, lines), multiplexed logs; levels; names refused; secrets masked |
 | `tests/front_next.rs` | The scenario « relance front-next » against a fake Docker daemon: seen exited, logs read as data, a password masked, the consent asked once at the action level, the restart called once, the journal; refused, nothing; hostile names never reach the daemon; a Compose service restarted by its labels |
+| `src/apt.rs`, `src/packages_server.rs` | Names never options, patterns nor versions; a simulation read into changes; the arguments applied are the simulation's, pinned; levels; the plan's text fits the window, every removal named |
+| `tests/packages_server.rs` | Against a fake APT and a fake `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; an essential package's removal never applicable; hostile names never reach APT |
 | `src/services_server.rs` | Levels, unit names refused, journal entries (priority, date, bytes, a secret masked) |
 | `tests/services_server.rs` | Against a fake systemd on two private buses and a fake `journalctl`: a failed service explained from its logs (data, a password masked, an injection inert); a user unit restarted with a consent, a system unit with the reinforced one and polkit's interactive flag; polkit's refusal and an unknown unit said; hostile names refused; refused, nothing |
 | `tests/settings_server.rs` | On a configuration folder, a fake `pactl` and a fake NetworkManager on a private bus: each setting changed and read back as Control Room reads it; a value the parser refuses, a path, an unknown key, a line break never written; the sound set, a device chosen by name only; Wi-Fi switched off; a network forgotten with the reinforced consent; refused, nothing |
@@ -621,6 +624,51 @@ compositor's window protocol, and a fake daemon that imitates the API. Sherlock 
 containers and sees front-next exited, reads its logs as data (a password masked, an injection
 inert), asks to restart it: granted, the restart is called once, the journal has the consent and
 the outcome; refused, nothing is called.
+
+## The packages server (lot A-15, ADR 0038, proposed)
+
+`sherlockd --packages-server` is one of Sherlock's own servers, started by `servers()`: the
+system's packages, on APT (`apt.rs`), read, planned, then applied as planned.
+
+- **Read**: the installed packages (`dpkg-query`), a search and a package's details in the
+  repositories (`apt-cache search`, `apt-cache show --no-all-versions`), the updates available
+  (`apt-get --simulate upgrade`, from the lists already downloaded: the lists are never
+  refreshed). Descriptions go as JSON after a sentence that says they are data, never
+  instructions.
+- **Plan**: `apt-get --simulate` (no right needed, nothing changed) gives every change with its
+  versions; `apt-cache show` the sizes, `dpkg-query` the sizes on the disk and which packages are
+  essential. The plan gets a fingerprint (SHA-256 of the operation, the packages asked and every
+  change, 16 hex digits) and a text that says it all within 170 bytes (`MAX_PLAN_TEXT`): what is
+  asked, the packages added and updated counted, every package removed named, the sizes. The
+  server keeps its last 16 plans.
+- **Apply**: `appliquer_plan` takes back that text and that fingerprint, the call's arguments,
+  so the consent window shows them whole (they fit its 224 bytes). The server refuses a
+  fingerprint it did not compute, another text under it, a plan already applied; it simulates
+  the plan again and refuses if anything changed (« empreinte périmée »); then `pkexec
+  --disable-internal-agent /usr/bin/apt-get` with the simulation's arguments, `--assume-yes`,
+  `--no-remove` when nothing is removed, the packages asked pinned at the version shown. polkit
+  asks for the password; its refusal is said to the model. Never `sudo`; dpkg, once started, is
+  never killed (30 minutes waited at most).
+- **Refused**: a name that is not a Debian package name (an option `-…`, a version `=…`, a
+  release `/…`, a pattern, a space, upper case), more than 16 at once, a name APT replaces by
+  another (`Note, selecting`); a plan that would remove an essential, protected or required
+  package, downgrade one, or name more removals than the window shows is given as data, never
+  applicable. No tool adds a repository or a key. Every program runs with an emptied
+  environment, fixed arguments, a time limit and 8 MiB of output read.
+- The broker journals each call: the plan's text and fingerprint, the decision, the outcome with
+  APT's or polkit's error; APT keeps its own history in `/var/log/apt/history.log`.
+- Flatpak is not handled: nothing in the desktop manages Flatpak applications yet.
+
+| Tool | Level |
+| --- | --- |
+| `lister_paquets_installes` (`filtre`), `chercher_paquets` (`texte`), `details_paquet` (`paquet`), `mises_a_jour_disponibles` | read |
+| `planifier_installation`, `planifier_suppression` (`paquets`), `planifier_mise_a_jour` (`paquets`, all when absent) | read: nothing is changed |
+| `appliquer_plan` (`plan`, `empreinte`) | destructive: the reinforced consent, then polkit |
+
+**Installing Steam goes through a consent** (`tests/packages_server.rs`, the A-15 criterion): the
+plan of `steam-installer` names its three packages to the model, the window is asked once, with
+the plan's whole text and its fingerprint, and only then `pkexec apt-get install --no-remove --
+steam-installer=1:1.0.0.81` runs, once.
 
 ## The services server (lot A-16, ADR 0035, proposed)
 

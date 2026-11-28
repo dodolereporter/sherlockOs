@@ -8,6 +8,7 @@
 //! - [`proxy`]: `sherlockd` as an MCP server, in front of Sherlock's servers.
 //! - [`claude_code`]: the provider that hands the conversation to Claude Code.
 //! - [`process`]: started processes never outlive sherlockd.
+//! - [`packages_server`], [`apt`]: the MCP server of the packages, on APT (A-15).
 //! - [`services_server`]: the MCP server of the systemd units and their journal (A-16).
 //! - [`settings_server`]: the MCP server of the settings, by Control Room's functions (A-17).
 //! - [`test_server`]: a test MCP server, with no effect on the system.
@@ -20,6 +21,7 @@
 //! Architecture and rules: `docs/sherlockd.md`.
 
 pub mod agent;
+pub mod apt;
 pub mod broker;
 pub mod claude_code;
 pub mod containers_server;
@@ -29,6 +31,7 @@ pub mod folders;
 pub mod mcp;
 pub mod model;
 pub mod own_server;
+pub mod packages_server;
 pub mod process;
 pub mod proxy;
 pub mod scripted;
