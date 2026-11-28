@@ -1126,3 +1126,84 @@ fn a_dropdown_opens_its_list_in_a_popup() {
         );
     }
 }
+
+/// The bounds of the first glass of a view that asks for the blur behind it (lot CR-01c).
+struct BlurredGlass;
+
+impl iced_test::selector::Selector for BlurredGlass {
+    type Output = iced::Rectangle;
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        match candidate {
+            iced_test::selector::Candidate::Custom { state, bounds, .. }
+                if state
+                    .downcast_ref::<iced_exwlshell::BlurRegions>()
+                    .is_some() =>
+            {
+                Some(bounds)
+            }
+            _ => None,
+        }
+    }
+
+    fn description(&self) -> String {
+        String::from("glass asking for the blur")
+    }
+}
+
+/// Lot CR-01c: the wide window's sidebar is glass asking for the blur behind the window, as
+/// the Finder's; folded over the page (narrow), it stays opaque; the list's popup asks for the
+/// blur behind its menu. Captures of the window at two sizes (`control-room-captures/glass-*`).
+#[test]
+fn the_sidebar_and_the_lists_ask_for_the_blur() {
+    let _theme = in_theme(Theme::Dark);
+    let (_tmp, mut app) = bench("glass", Vec::new());
+    app.main = Some(iced::window::Id::unique());
+    let _ = app.update(Message::Go(Page::Lock));
+    app.settle();
+    let mut ui = simulator(&app, SIZES[0].0);
+    let sidebar = ui.find(BlurredGlass).expect("the sidebar's glass");
+    assert_eq!((sidebar.x, sidebar.width), (0.0, cr::SIDEBAR_WIDTH));
+    drop(ui);
+    let mut ui = simulator(&app, SIZES[1].0);
+    assert!(
+        ui.find(BlurredGlass).is_err(),
+        "folded, the sidebar is opaque"
+    );
+    drop(ui);
+    // A list's popup.
+    let minutes = app.settings.lock.idle_minutes;
+    let mut ui = simulator(&app, cr::WINDOW);
+    ui.click(Delay(minutes).to_string().as_str())
+        .expect("the field of the delay");
+    let open = ui
+        .into_messages()
+        .find(|m| matches!(m, Message::OpenList(_)))
+        .expect("the list opens");
+    let _ = app.update(open);
+    let (popup, _) = app.list.clone().expect("the list's popup");
+    let view = app.list_view(popup).expect("its view");
+    let settings = IcedSettings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..IcedSettings::default()
+    };
+    let mut ui = Simulator::with_size(settings.clone(), (400.0, 600.0), view);
+    assert!(ui.find(BlurredGlass).is_ok(), "the list's glass");
+    drop(ui);
+    let _ = app.update(Message::Escape);
+    let dir = std::env::temp_dir().join("control-room-captures");
+    fs::create_dir_all(&dir).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (size, name) in SIZES {
+        let mut ui = Simulator::with_size(settings.clone(), size, app.view());
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let _ = fs::remove_file(dir.join(format!("glass-{name}-{renderer}.png")));
+        assert!(
+            snapshot
+                .matches_image(dir.join(format!("glass-{name}.png")))
+                .expect("writing")
+        );
+    }
+}
