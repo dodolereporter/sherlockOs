@@ -468,6 +468,11 @@ pub fn init(
     )?;
     // What keeps the session awake: videos, the bus, logind (lot D-43).
     state.watch_inhibitors(&event_loop.handle(), None, None)?;
+    // logind's inhibitor during a fullscreen video or game, or a presentation (lot D-47): the
+    // automatic updates and the suspend after inactivity wait. Not on the login screen.
+    if !state.is_greeter() {
+        state.keep_awake_through_logind(&event_loop.handle(), None)?;
+    }
     // The media keys, through the machine's sound, logind and players (lot D-35).
     state.enable_media_keys(crate::media_keys::Controls::system());
     let mut switcher = session.clone();
