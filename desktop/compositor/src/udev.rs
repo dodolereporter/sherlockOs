@@ -173,6 +173,13 @@ struct Head {
     shown: bool,
 }
 
+/// The name of the renderer's chip, as GL says it: `llvmpipe` for the processor.
+fn backend_renderer_name(renderer: &mut GlesRenderer) -> String {
+    renderer
+        .with_context(crate::blur::renderer_name)
+        .unwrap_or_default()
+}
+
 /// What a change of another card calls for (lot D-16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Decision {
@@ -433,6 +440,14 @@ pub fn init(
     }));
     // The screens' saved settings, and the hardware's part of a configuration (ADR 0025).
     state.remember_screens(desktop_config::displays::config_file(var));
+    // The light mode chosen by itself, judged on the first frames (lot D-26q).
+    let renderer_name = backend_renderer_name(&mut backend.borrow_mut().renderer);
+    let software = ["llvmpipe", "softpipe", "swrast", "lavapipe"]
+        .iter()
+        .any(|s| renderer_name.contains(s));
+    if !state.is_greeter() {
+        state.enable_light_probe(software, appearance_config::path(), true);
+    }
     // Do not disturb for the time of a projection, Super + P (lot D-39).
     state.set_projection_notifications(notifications_config::path());
     let weak = Rc::downgrade(&backend);
@@ -1287,6 +1302,7 @@ impl Backend {
                 Ok(()) => {
                     head.pacing.drawn(epoch, true, animating);
                     head.lock_queued = locked;
+                    state.light_frame(started.elapsed());
                     head.shown = true;
                     // A new picture: the screen captures waiting for one are due (lot D-28b).
                     state.screen_changed(&head.output);
