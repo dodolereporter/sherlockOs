@@ -2501,3 +2501,75 @@ fn a_server_offers_to_connect_as_someone() {
     bench.send(Message::Go(Location::Folder(bench.path("nas/private"))));
     assert!(bench.app.login.as_ref().is_some_and(|l| l.host == host));
 }
+
+/// The bounds of the first glass of a view that asks for the blur behind it (lot UI-12).
+struct BlurredGlass;
+
+impl iced_test::selector::Selector for BlurredGlass {
+    type Output = iced::Rectangle;
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        match candidate {
+            iced_test::selector::Candidate::Custom { state, bounds, .. }
+                if state
+                    .downcast_ref::<iced_exwlshell::BlurRegions>()
+                    .is_some() =>
+            {
+                Some(bounds)
+            }
+            _ => None,
+        }
+    }
+
+    fn description(&self) -> String {
+        String::from("glass asking for the blur")
+    }
+}
+
+/// Lot UI-12: the sidebar is glass that asks the compositor for the blur behind the window,
+/// as the Finder's; the right-click menu's popup asks for it behind its menu. Captures of the
+/// window at two sizes (`evidence-captures/glass-*`).
+#[test]
+fn the_sidebar_and_the_popups_ask_for_the_blur() {
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let mut bench = bench_with_files("glass", 3);
+    bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let mut ui =
+        simulator::Simulator::with_size(settings.clone(), (1366.0, 768.0), bench.app.view());
+    let sidebar = ui.find(BlurredGlass).expect("the sidebar's glass");
+    assert_eq!((sidebar.x, sidebar.width), (0.0, metrics::SIDEBAR_WIDTH));
+    drop(ui);
+    // The menu's popup.
+    bench.app.pretend_wayland();
+    bench.send(Message::Cursor(iced::Point::new(400.0, 300.0)));
+    bench.send(Message::RightClick(None));
+    bench.app.settle();
+    let (popup, _) = bench.app.popups.menu.expect("menu popup");
+    let view = bench.app.popup_view(popup).expect("its view");
+    let mut ui = simulator::Simulator::with_size(settings.clone(), (400.0, 400.0), view);
+    let menu = ui.find(BlurredGlass).expect("the menu's glass");
+    assert!(menu.width >= metrics::CONTEXT_MENU_WIDTH);
+    drop(ui);
+    bench.press(Named::Escape);
+    bench.app.settle();
+    bench.send(Message::Inert);
+    let out = std::env::temp_dir().join("evidence-captures");
+    fs::create_dir_all(&out).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (width, height) in [(1366.0, 768.0), (720.0, 460.0)] {
+        bench.send(Message::Resized(iced::Size::new(width, height)));
+        bench.app.settle();
+        let mut ui =
+            simulator::Simulator::with_size(settings.clone(), (width, height), bench.app.view());
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let path = out.join(format!("glass-{width}.png"));
+        let _ = fs::remove_file(out.join(format!("glass-{width}-{renderer}.png")));
+        assert!(snapshot.matches_image(&path).expect("writing the capture"));
+    }
+}
