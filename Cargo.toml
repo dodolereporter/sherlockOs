@@ -18,6 +18,7 @@ members = [
     "desktop/evidence",
     "desktop/greeter",
     "desktop/icon-theme",
+    "desktop/install-engine",
     "desktop/launcher",
     "desktop/lock",
     "desktop/mime-apps",
