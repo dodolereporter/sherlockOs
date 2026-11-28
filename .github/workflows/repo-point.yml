@@ -1,5 +1,5 @@
 # Points the index of the [sherlockos] repository at a dated release already published: going
-# back after a bad release, by hand only (docs/publishing.md, ADR 0044). Nothing is rebuilt.
+# back after a bad release, by hand only (docs/publishing.md, ADR 0045). Nothing is rebuilt.
 name: Repository index
 
 on:
