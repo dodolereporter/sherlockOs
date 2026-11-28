@@ -67,5 +67,9 @@ firmware (OVMF) draws its own logo and publishes it as a BGRT, so the screenshot
 placement under a firmware logo; the boot marker prints what `/sys/firmware/acpi/bgrt` holds. It
 checks that plymouth's theme is `sherlockos` and that it is in the initramfs of `linux`.
 
-Not tried in the bench: the LUKS password (the disk is not encrypted), a machine without a
-firmware logo, the reference machine's cards.
+The copies of the disk that `distro/tests/disk-variant.sh` writes for the boot menu's screenshots
+add `bgrt_disable` to the command line: the one at 800 by 600 runs long enough to show the
+splash without a firmware logo.
+
+Not tried in the bench: the LUKS password (the disk is not encrypted), the reference machine's
+cards.
