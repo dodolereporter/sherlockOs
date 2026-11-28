@@ -1,0 +1,14 @@
+# remove from airootfs!
+# Generates the locales of /etc/locale.gen (French, and English as a fallback) while the image is
+# built; removed from the image by zzzz99-remove-custom-hooks-from-airootfs.hook.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = glibc
+
+[Action]
+Description = Generating the locales of /etc/locale.gen...
+When = PostTransaction
+Depends = glibc
+Exec = /usr/bin/locale-gen

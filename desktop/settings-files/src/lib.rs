@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
-use desktop_config::{clipboard, graphics, keyboard, lock, pointer, touchpad, wallpaper};
+use desktop_config::{alerts, clipboard, graphics, keyboard, lock, pointer, touchpad, wallpaper};
 use dock_config::DockConfig;
 
 /// Where each file is, and where the installed wallpapers are.
@@ -26,6 +26,8 @@ pub struct Paths {
     pub wallpaper_dirs: Vec<PathBuf>,
     pub lock: PathBuf,
     pub clipboard: PathBuf,
+    /// Sherlock's alerts (lot A-22).
+    pub alerts: PathBuf,
     /// The card that renders the session (lot D-40).
     pub graphics: PathBuf,
     /// Where the applications and `mimeapps.list` are, the current desktops (lower case,
@@ -52,6 +54,7 @@ impl Paths {
             pointer: desktop.join(pointer::FILE),
             lock: desktop.join(lock::FILE),
             clipboard: desktop.join(clipboard::FILE),
+            alerts: desktop.join(alerts::FILE),
             graphics: desktop.join(graphics::FILE),
             wallpaper_dirs,
             apps: mime_apps::Dirs {
@@ -78,6 +81,7 @@ impl Paths {
         Some(Self {
             lock: lock::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
+            alerts: alerts::config_file(var)?,
             graphics: graphics::config_file(var)?,
             apps: mime_apps::Dirs::from_env(&home),
             desktops,
@@ -106,6 +110,7 @@ pub enum File {
     Lock,
     Clipboard,
     Graphics,
+    Alerts,
 }
 
 impl Paths {
@@ -121,6 +126,7 @@ impl Paths {
             File::Lock => &self.lock,
             File::Clipboard => &self.clipboard,
             File::Graphics => &self.graphics,
+            File::Alerts => &self.alerts,
         }
     }
 }
@@ -135,7 +141,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -145,6 +151,7 @@ impl File {
         Self::Lock,
         Self::Clipboard,
         Self::Graphics,
+        Self::Alerts,
     ];
 }
 
@@ -160,6 +167,7 @@ pub struct Settings {
     pub lock: lock::Config,
     pub clipboard: clipboard::Config,
     pub graphics: graphics::Config,
+    pub alerts: alerts::Config,
 }
 
 impl Settings {
@@ -234,6 +242,11 @@ impl Settings {
                 self.graphics = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Alerts => {
+                let (config, problems) = alerts::Config::parse_lenient(text);
+                self.alerts = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -253,6 +266,7 @@ impl Settings {
             File::Lock => self.lock = other.lock.clone(),
             File::Clipboard => self.clipboard = other.clipboard,
             File::Graphics => self.graphics = other.graphics,
+            File::Alerts => self.alerts = other.alerts,
         }
     }
 
@@ -298,6 +312,7 @@ impl Settings {
             File::Lock => self.lock.write_into(text),
             File::Clipboard => self.clipboard.write_into(text),
             File::Graphics => self.graphics.write_into(text),
+            File::Alerts => self.alerts.write_into(text),
         }
     }
 

@@ -607,6 +607,7 @@ fn captures_of_the_pages_in_both_themes() {
             (Page::Clipboard, "clipboard"),
             (Page::Accessibility, "accessibility"),
             (Page::DefaultApps, "default-apps"),
+            (Page::Sherlock, "sherlock"),
         ] {
             let (tmp, mut app) = bench("capture", dirs.clone());
             let _ = app.update(Message::Thumbnails(found.clone()));
@@ -1045,4 +1046,84 @@ fn a_file_changed_elsewhere_shows_unless_a_change_of_ours_waits() {
     assert!(!app.settings.touchpad.natural_scroll);
     app.finish_writes();
     assert!(!Settings::load(&app.paths).0.touchpad.natural_scroll);
+}
+
+/// Lot CR-01b: on Wayland a dropdown's list is a popup of its own, under its field: a press on
+/// the field opens it, a choice in it sets the value and closes it, a click elsewhere (the
+/// compositor closing the popup) closes it too. Captures of the list's popup at two sizes.
+#[test]
+fn a_dropdown_opens_its_list_in_a_popup() {
+    let _theme = in_theme(Theme::Dark);
+    let (_tmp, mut app) = bench("list-popup", Vec::new());
+    app.main = Some(iced::window::Id::unique());
+    let _ = app.update(Message::Go(Page::Lock));
+    app.settle();
+    let minutes = app.settings.lock.idle_minutes;
+    let mut ui = simulator(&app, cr::WINDOW);
+    ui.click(Delay(minutes).to_string().as_str())
+        .expect("the field of the delay");
+    let messages: Vec<Message> = ui.into_messages().collect();
+    let open = messages
+        .into_iter()
+        .find(|m| matches!(m, Message::OpenList(_)))
+        .expect("the list opens");
+    let _ = app.update(open);
+    let (popup, list) = app.list.clone().expect("the list's popup");
+    assert_eq!(
+        list.chosen.map(|i| list.labels[i].clone()),
+        Some(Delay(minutes).to_string())
+    );
+    assert!(list.field.y > 0.0, "under its field");
+    assert!(app.list_view(popup).is_some());
+    // A choice: the setting changes, the list closes.
+    let other = list
+        .labels
+        .iter()
+        .position(|l| *l != Delay(minutes).to_string())
+        .expect("another delay");
+    let _ = app.update(list.picks[other].clone());
+    assert!(app.list.is_none());
+    assert_ne!(app.settings.lock.idle_minutes, minutes);
+    // Opened again, then closed by the compositor.
+    let _ = app.update(Message::OpenList(Box::new(list.clone())));
+    let (popup, _) = app.list.clone().expect("open again");
+    let _ = app.update(Message::WindowClosed(popup));
+    assert!(app.list.is_none());
+    // Captures of the list's popup, at the widths of two dropdowns.
+    for (width, name) in [
+        (cr::DELAY_WIDTH, "list-delay"),
+        (cr::APP_MENU_WIDTH, "list-app"),
+    ] {
+        let list = sherlock_ui::list_button::List {
+            width,
+            ..list.clone()
+        };
+        let _ = app.update(Message::OpenList(Box::new(list)));
+        let (popup, list) = app.list.clone().expect("open");
+        let margins = sherlock_ui::surface::Elevation::Menu.margins();
+        let size = (
+            width + margins.left + margins.right,
+            sherlock_ui::list_button::list_height(list.labels.len(), crate::lists::ROWS)
+                + margins.top
+                + margins.bottom,
+        );
+        let settings = IcedSettings {
+            fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+            default_font: typography::UI,
+            default_text_size: Pixels(typography::UI_SIZE),
+            ..IcedSettings::default()
+        };
+        let view = app.list_view(popup).expect("its view");
+        let mut ui = Simulator::with_size(settings, size, view);
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let dir = std::env::temp_dir().join("control-room-captures");
+        fs::create_dir_all(&dir).expect("captures folder");
+        let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+        let _ = fs::remove_file(dir.join(format!("{name}-{renderer}.png")));
+        assert!(
+            snapshot
+                .matches_image(dir.join(format!("{name}.png")))
+                .expect("writing")
+        );
+    }
 }

@@ -16,7 +16,7 @@ impl App {
         let kb = &self.settings.keyboard;
         let chosen = LayoutChoice::of(kb);
         let layout = match self.can_change(File::Keyboard) {
-            true => ui::dropdown(
+            true => self.dropdown(
                 LayoutChoice::offered(),
                 Some(chosen),
                 |choice| Message::Set(Change::Layout(choice)),
