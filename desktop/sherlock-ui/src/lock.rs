@@ -176,6 +176,9 @@ pub mod screen {
     /// While a key comes in the field, and this long after the last one, Sherlock looks down
     /// at it, head and eyes, whatever his mood (lot D-24d).
     pub const TYPING_GAZE: Duration = Duration::from_millis(1500);
+    /// The form going to the screen of the pointer: it fades out where it was and fades in,
+    /// rising, there, in this long (lot Q-62).
+    pub const FORM_MOVE: Duration = Duration::from_millis(320);
     /// The picture behind the screen fades in once read, over the same picture the compositor
     /// shows (lot D-24d): nothing jumps when it is ready.
     pub const PICTURE_FADE: Duration = motion::THEME_FADE;
