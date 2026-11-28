@@ -1491,13 +1491,15 @@ impl Backend {
         // The pointer sinks at a click shown (lot C-01).
         let (press, sinking) = state.click_sink(now);
         animating |= sinking;
+        // A mirror shows the pointer where it is on the screen it mirrors (lot Q-82).
+        let (pointed, pointer_view) = state.shown_as(&output, view);
         if let (Some(icon), Some(at)) = (state.cursor_shape(), pointer)
-            && state.space.output_under(at).any(|o| *o == output)
+            && state.space.output_under(at).any(|o| *o == pointed)
             && let Some((cursor, next)) = self.cursors.element(
                 &mut self.renderer,
                 icon,
-                view.point(at),
-                (view.scale, press),
+                pointer_view.point(at),
+                (pointer_view.scale, press),
                 now,
             )
         {
