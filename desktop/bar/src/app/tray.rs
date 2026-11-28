@@ -9,9 +9,7 @@ use std::time::Duration;
 
 use iced::futures::channel::oneshot;
 use iced::mouse::ScrollDelta;
-use iced::widget::{
-    Column, Row, Stack, column, container, image, mouse_area, opaque, row, scrollable,
-};
+use iced::widget::{Column, Row, Stack, column, container, image, mouse_area, opaque, row};
 use iced::window::Id;
 use iced::{Alignment, Element, Length, Padding, Rectangle, Task, window};
 use iced_exwlshell::actions::{IcedNewPopupSettings, RegionActionCB};
@@ -613,7 +611,7 @@ impl Bar {
                     rows = rows.push(Row::with_children(line).spacing(look::GAP));
                 }
                 // Within the screen, the rows that do not fit scroll above the tooltip line.
-                let grid = scrollable(rows).height(Length::Fill);
+                let grid = sherlock_ui::scroll::scroll(rows).height(Length::Fill);
                 column![grid, self.tray_tip()].into()
             };
             let glass = container(content)
