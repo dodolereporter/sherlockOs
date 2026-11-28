@@ -41,9 +41,13 @@ mod tests {
     };
 
     const BTN_LEFT: u32 = 0x110;
-    // xkb codes: evdev + 8, in the compositor's French layout (« a » where QWERTY has « q »).
+    // xkb codes: evdev + 8. The keys used are where they are in both the US and the French
+    // layouts (the compositor takes the layout of the machine): the selection is made with
+    // Shift+Home, not Ctrl+A.
     const KEY_CTRL: u32 = 37;
-    const KEY_A: u32 = 24;
+    const KEY_SHIFT: u32 = 50;
+    const KEY_HOME: u32 = 110;
+    const KEY_END: u32 = 115;
     const KEY_C: u32 = 54;
     const KEY_F: u32 = 41;
     const KEY_V: u32 = 55;
@@ -389,6 +393,20 @@ mod tests {
             self.pump(Duration::from_millis(200));
         }
 
+        /// Selects the field's text: Shift+Home, the cursor being at its end.
+        fn select_all(&mut self) {
+            self.key(KEY_END);
+            self.time += 1;
+            self.state
+                .keyboard_key(Keycode::new(KEY_SHIFT), KeyState::Pressed, self.time);
+            self.pump(Duration::from_millis(60));
+            self.key(KEY_HOME);
+            self.time += 1;
+            self.state
+                .keyboard_key(Keycode::new(KEY_SHIFT), KeyState::Released, self.time);
+            self.pump(Duration::from_millis(100));
+        }
+
         fn click(&mut self, at: (f64, f64)) {
             self.time += 1;
             self.state.pointer_motion(at.into(), self.time);
@@ -510,7 +528,7 @@ mod tests {
         for key in [KEY_S, KEY_O, KEY_N] {
             bench.key(key);
         }
-        bench.ctrl(KEY_A);
+        bench.select_all();
         bench.ctrl(KEY_C);
         assert_eq!(
             read_selection(&mut bench, "text/plain;charset=utf-8"),
@@ -533,9 +551,9 @@ mod tests {
         bench.pump(Duration::from_millis(300));
         bench.click(inside);
         bench.ctrl(KEY_F);
-        bench.ctrl(KEY_A);
+        bench.select_all();
         bench.ctrl(KEY_V);
-        bench.ctrl(KEY_A);
+        bench.select_all();
         bench.ctrl(KEY_C);
         assert_eq!(
             read_selection(&mut bench, "text/plain;charset=utf-8"),
