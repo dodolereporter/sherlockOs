@@ -20,7 +20,10 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   arrow, the line of the error under it, then the machine buttons: « Veille », « Redémarrer »,
   « Éteindre ». The pill and the buttons move to the screen the pointer enters, or the one that
   gets the keyboard; the compositor gives the keyboard to the lock surface of the screen under
-  the pointer.
+  the pointer, as soon as the pointer gets there (lot Q-61). The form goes there in a fade
+  (lot Q-62, `src/moving.rs`): it fades out where it was and fades in, rising, on the new screen,
+  in `FORM_MOVE` (320 ms); a new move starts from where it is on each screen; what is typed stays;
+  with « Réduire les animations », it jumps.
 - **The bottom corner** (lot D-25i, `src/status.rs`), with the form, discreet, in the secondary
   color: the network (Wi-Fi with its signal, a cable, or none), the keyboard layout (« FR »,
   picked as the compositor picks it: `keyboard.conf`, `XKB_DEFAULT_LAYOUT`, the system's, then

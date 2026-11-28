@@ -53,7 +53,14 @@ pub struct Chooser {
     notifications: Option<PathBuf>,
     /// Do not disturb was switched on by a projection: switched off again when it ends.
     switched_on: bool,
+    /// A presentation runs, « Dupliquer » or « Étendre » chosen with Super + P: notifications
+    /// show on the laptop's screen only (lot D-39b).
+    presenting: bool,
 }
+
+/// The anchored surfaces that show on the laptop's screen only during a presentation: the
+/// notifications' bubbles (lot D-39b).
+const MAIN_SCREEN_ONLY: [&str; 1] = ["notifications"];
 
 /// What the panel is on a screen: its rectangle, the tiles, the line of Do not disturb.
 #[derive(Debug, Clone)]
@@ -243,6 +250,8 @@ impl State {
         match self.apply_screens(&wanted) {
             Ok(()) => {
                 tracing::info!(choice = choice.as_str(), "projection");
+                self.projection.presenting =
+                    matches!(choice, Projection::Duplicate | Projection::Extend);
                 if let Some((_, second)) = self.projection_screens() {
                     self.remember_projection(&second, choice);
                 }
@@ -387,6 +396,26 @@ impl State {
             }
             state.projection_quiet(false);
         });
+    }
+
+    /// The laptop's screen while a presentation runs (« Dupliquer » or « Étendre » chosen with
+    /// Super + P, both screens still there): where notifications go (lot D-39b).
+    pub fn presentation_screen(&self) -> Option<Output> {
+        if !self.projection.presenting {
+            return None;
+        }
+        let (laptop, _) = self.projection_screens()?;
+        self.space.outputs().any(|o| *o == laptop).then_some(laptop)
+    }
+
+    /// The screen of a new anchored surface that names none: the one under the pointer, but
+    /// the laptop's for the notifications during a presentation (lot D-39b).
+    pub fn screen_for_layer(&self, namespace: &str) -> Option<Output> {
+        MAIN_SCREEN_ONLY
+            .contains(&namespace)
+            .then(|| self.presentation_screen())
+            .flatten()
+            .or_else(|| self.pointer_output())
     }
 
     /// The panel on `output`, while it is open.
