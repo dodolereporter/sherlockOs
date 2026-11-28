@@ -189,8 +189,9 @@ pub fn sources() -> app::Sources {
     let terminal = mime_apps::pick_terminal(std::env::var("TERMINAL").ok().as_deref());
     let data: Vec<PathBuf> = dirs.data().cloned().collect();
     let theme = icon_theme::user_theme(&dirs.config_home);
+    // SherlockOS's theme first, then the user's (lot UI-13).
     let icons =
-        icon_theme::Lookup::new(&data, Some(&home), theme.as_deref()).context("Applications");
+        icon_theme::session_lookup(&data, Some(&home), theme.as_deref()).context("Applications");
     let locales = locales();
     let apps = startup::timed("desktop entries read", || {
         Apps::load(&dirs, &locales, terminal.clone())
