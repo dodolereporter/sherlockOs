@@ -50,6 +50,10 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
     "fmt",
 ] }
 
+# The primary selection of the fields (lot E-17): `zwp_primary_selection_v1`, served on the
+# runtime's connection with the text clipboard. Already in the lock; `unstable` adds it.
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
+
 [dev-dependencies]
 # Headless rendering for the captures and the navigation tests, as Evidence.
 iced_test = "=0.14.0"
@@ -57,7 +61,6 @@ iced_test = "=0.14.0"
 # another application, as Evidence's (lot Q-63). Same versions.
 compositor = { path = "../compositor" }
 smithay = { version = "=0.7.0", default-features = false }
-wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true
