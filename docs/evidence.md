@@ -174,8 +174,8 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   contains the current folder is active; Home only for the home folder itself.
 - Folders are filled (lot E-16, `sherlock_ui::folder`), everywhere: grid, list, columns,
   gallery, preview, sidebar, the completions and the folded crumbs of the path bar, the picture
-  of a drag. The home, the folders of xdg-user-dirs (Bureau, Documents, Téléchargements,
-  Images, Musique, Vidéos, `places::faces`) and the trash carry their pictogram engraved; any
+  of a drag. The home, the folders of xdg-user-dirs (desktop, documents, downloads, pictures,
+  music, videos, `places::faces`) and the trash carry their pictogram engraved; any
   other folder is plain. Same square as the glyph they replace, centered, at every scale.
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
