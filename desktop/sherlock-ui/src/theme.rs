@@ -195,6 +195,21 @@ pub fn dropdown(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     }
 }
 
+/// The closed field of a dropdown whose list is a popup (lot CR-01b), as `dropdown` at rest:
+/// the hover comes from `animated::hoverable`.
+pub fn list_field(theme: &Theme) -> container::Style {
+    let p = palette(theme);
+    container::Style {
+        text_color: Some(p.text_primary.into()),
+        border: outline(
+            metrics::BORDER_WIDTH,
+            p.secondary_border,
+            metrics::BUTTON_RADIUS,
+        ),
+        ..container::Style::default()
+    }
+}
+
 /// The choices of an open dropdown menu: a menu's glass, the choice under the pointer on the
 /// selection's blue.
 pub fn dropdown_menu(theme: &Theme) -> dropdown_list::Style {
