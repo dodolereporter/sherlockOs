@@ -811,6 +811,25 @@ action asks the launcher, once, and a closed bubble is forgotten).
 **Sherlock launches a game and reads its Proton logs** (`tests/games_server.rs`, the A-18
 criterion).
 
+## Sherlock's state (lot A-24)
+
+One state, which the three presences of Sherlock show alike (the mascot of the panel, the
+companion on the screen, the head in the bar): `rest`, `listening`, `thinking`,
+`waiting-consent`, `success`, `failure`, `alert` (crate `sherlock-state`). It is one word in
+`$XDG_RUNTIME_DIR/sherlock/state` (the folder 0700, the file 0600), written whole.
+
+- `sherlockd --ask` writes it from the events of the conversation (`shell::mascot`): thinking
+  from its start and its plan, waiting while a step waits for the agreement, thinking again
+  once it is given or refused, then success with the answer or failure.
+- The launcher writes `listening` while its panel waits for a request, and `rest` when the
+  panel goes, unless a request runs.
+- The watchers (A-22) will write `alert` when they show one.
+
+Success and failure go back to rest by themselves after 4 s, an alert after a minute, counted
+from the file's change: a presence started later sees the same. `sherlock_state::follow`
+reads the file on a thread of its own every 250 ms (one `stat`, the file read only when it
+changed) and sends each change once.
+
 ## The local memory (lot A-23, ADR 0041, accepted)
 
 `sherlockd --memory-server` is one of Sherlock's own servers, started by `servers()`, on the

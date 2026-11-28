@@ -191,6 +191,21 @@ pub mod texts {
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
+
+    // « Sherlock » (lot A-23b): its memory, which the user reads, changes and erases.
+    pub const MEMORY: Tr = Tr("cr-memory");
+    pub const MEMORY_ABOUT: Tr = Tr("cr-memory-about");
+    pub const MEMORY_EMPTY: Tr = Tr("cr-memory-empty");
+    pub const MEMORY_LOADING: Tr = Tr("cr-memory-loading");
+    pub const MEMORY_EDIT: Tr = Tr("cr-memory-edit");
+    pub const MEMORY_FORGET: Tr = Tr("cr-memory-forget");
+    pub const MEMORY_SAVE: Tr = Tr("cr-memory-save");
+    pub const MEMORY_FORGET_ALL: Tr = Tr("cr-memory-forget-all");
+    pub const MEMORY_FORGET_ALL_SURE: Tr = Tr("cr-memory-forget-all-sure");
+    pub const MEMORY_LENGTH: Tr = Tr("cr-memory-length");
+    pub const MEMORY_HIDDEN: Tr = Tr("cr-memory-hidden");
+    pub const MEMORY_MARK: Tr = Tr("cr-memory-mark");
+    pub const MEMORY_NOT_WRITTEN: Tr = Tr("cr-memory-not-written");
     pub const ALERT_DISK: Tr = Tr("cr-alert-disk");
     pub const ALERT_DISK_HELP: Tr = Tr("cr-alert-disk-help");
     pub const ALERT_DISK_PERCENT: Tr = Tr("cr-alert-disk-percent");

@@ -773,6 +773,11 @@ changes, not its content.
     and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence » when the folder
     holds more (`Stack::total`). The grid and the list stay one right click away
     (« Présenter le contenu comme »). On a dock on a side, the grid.
+  - Only its items, each its name and its icon, and the button over them take the pointer
+    (Q-81, `stack::fan_targets`): the fan's popup gets that input region
+    (`wl_surface.set_input_region`) as it opens, and the rest of its surface lets clicks
+    through. A click beside an item reaches what is below, and the compositor closes the popup
+    as it closes any menu of the shell on a click outside it; Escape closes it too.
 
 ![The fan of 3, 10 and 40 downloads](../desktop/dock/screenshots/fan-40.png)
 - An item of the content, in any presentation, is dragged out to an application (lot D-21k2):

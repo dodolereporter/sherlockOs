@@ -1,0 +1,349 @@
+//! The plan of an installation: what the installer's window asked for, or what a test gives,
+//! as JSON (`docs/installer.md`). Nothing is written on a disk before the plan is checked here.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// The version of the plan's format this engine reads.
+pub const PLAN_VERSION: u32 = 1;
+
+/// A checked plan. Build it with [`Plan::parse`]: a value read without it was never checked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    pub version: u32,
+    pub target: Target,
+    pub system: System,
+    pub account: Account,
+}
+
+/// The disk SherlockOS goes on, and what happens to what it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Target {
+    /// The whole disk, as `/dev/nvme0n1` or `/dev/sda`.
+    pub device: PathBuf,
+    pub layout: Layout,
+}
+
+/// What happens to the disk's content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Layout {
+    /// Everything on the disk is erased: a new partition table, SherlockOS alone.
+    Erase,
+}
+
+/// The settings of the installed system.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct System {
+    pub language: Language,
+    /// A layout of [`KEYBOARDS`], by its XKB name.
+    pub keyboard: String,
+    /// A time zone of the tz database, as `Europe/Paris`.
+    pub timezone: String,
+    pub hostname: String,
+}
+
+/// The languages of the interface (ADR 0047).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    Fr,
+    En,
+}
+
+impl Language {
+    /// The locale written in `/etc/locale.conf`; both are generated on the image.
+    pub fn locale(self) -> &'static str {
+        match self {
+            Self::Fr => "fr_FR.UTF-8",
+            Self::En => "en_US.UTF-8",
+        }
+    }
+}
+
+/// The user's account, an administrator (`wheel`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Account {
+    pub user: String,
+    pub full_name: String,
+    /// The password as `crypt(5)` gives it (yescrypt `$y$` or SHA-512 `$6$`): the plan never
+    /// holds the password itself.
+    pub password_hash: String,
+}
+
+impl std::fmt::Debug for Account {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Account")
+            .field("user", &self.user)
+            .field("full_name", &self.full_name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A keyboard layout: its XKB name and variant, and the console's keymap that matches it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Keyboard {
+    pub id: &'static str,
+    pub xkb_layout: &'static str,
+    pub xkb_variant: &'static str,
+    pub console: &'static str,
+}
+
+const fn keyboard(
+    id: &'static str,
+    layout: &'static str,
+    variant: &'static str,
+    console: &'static str,
+) -> Keyboard {
+    Keyboard {
+        id,
+        xkb_layout: layout,
+        xkb_variant: variant,
+        console,
+    }
+}
+
+/// The layouts the installer offers. French AZERTY is the default.
+pub const KEYBOARDS: &[Keyboard] = &[
+    keyboard("fr", "fr", "", "fr"),
+    keyboard("us", "us", "", "us"),
+    keyboard("gb", "gb", "", "uk"),
+    keyboard("de", "de", "", "de-latin1"),
+    keyboard("be", "be", "", "be-latin1"),
+    keyboard("ch-fr", "ch", "fr", "fr_CH"),
+    keyboard("es", "es", "", "es"),
+    keyboard("it", "it", "", "it"),
+];
+
+/// Accounts of the system that the user's account may not take.
+const RESERVED_USERS: &str = "root bin daemon mail ftp http nobody dbus polkitd greeter live \
+    avahi git rtkit colord uuidd alpm systemd-network systemd-resolve systemd-timesync \
+    systemd-journal-remote systemd-coredump systemd-oom";
+
+/// Why a plan is refused.
+#[derive(Debug, thiserror::Error)]
+pub enum PlanError {
+    #[error("the plan is not valid JSON for this engine: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("plan version {0}, this engine reads version {PLAN_VERSION}")]
+    Version(u32),
+    #[error("the target must be a whole disk under /dev: {0}")]
+    Device(String),
+    #[error("unknown keyboard layout: {0}")]
+    Keyboard(String),
+    #[error("not a time zone name: {0}")]
+    Timezone(String),
+    #[error("not a valid host name: {0}")]
+    Hostname(String),
+    #[error("not a valid user name: {0}")]
+    User(String),
+    #[error("the full name holds a character /etc/passwd cannot keep")]
+    FullName,
+    #[error("the password must be given as a yescrypt or SHA-512 crypt(5) hash")]
+    PasswordHash,
+}
+
+impl Plan {
+    /// Reads and checks a plan.
+    pub fn parse(text: &str) -> Result<Self, PlanError> {
+        let plan: Self = serde_json::from_str(text)?;
+        plan.check()?;
+        Ok(plan)
+    }
+
+    fn check(&self) -> Result<(), PlanError> {
+        if self.version != PLAN_VERSION {
+            return Err(PlanError::Version(self.version));
+        }
+        check_device(&self.target.device)?;
+        if self.keyboard().is_none() {
+            return Err(PlanError::Keyboard(self.system.keyboard.clone()));
+        }
+        check_timezone(&self.system.timezone)?;
+        check_hostname(&self.system.hostname)?;
+        check_user(&self.account.user)?;
+        let name = &self.account.full_name;
+        if name.chars().count() > 128
+            || name.chars().any(|c| c == ':' || c == ',' || c.is_control())
+        {
+            return Err(PlanError::FullName);
+        }
+        let hash = &self.account.password_hash;
+        let known = hash.starts_with("$y$") || hash.starts_with("$6$");
+        if !known || hash.len() < 20 || hash.chars().any(|c| c == ':' || c.is_whitespace()) {
+            return Err(PlanError::PasswordHash);
+        }
+        Ok(())
+    }
+
+    /// The keyboard of the plan, from [`KEYBOARDS`].
+    pub fn keyboard(&self) -> Option<&'static Keyboard> {
+        KEYBOARDS.iter().find(|k| k.id == self.system.keyboard)
+    }
+}
+
+fn check_device(device: &Path) -> Result<(), PlanError> {
+    let shown = device.display().to_string();
+    let name = device
+        .strip_prefix("/dev")
+        .ok()
+        .and_then(|rest| rest.to_str())
+        .filter(|rest| !rest.is_empty() && !rest.contains(".."));
+    match name {
+        Some(rest)
+            if rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/-_".contains(c)) =>
+        {
+            Ok(())
+        }
+        _ => Err(PlanError::Device(shown)),
+    }
+}
+
+fn check_timezone(zone: &str) -> Result<(), PlanError> {
+    let parts_ok = zone.split('/').all(|part| {
+        !part.is_empty()
+            && part != "."
+            && part != ".."
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_+-".contains(c))
+    });
+    if zone.is_empty() || zone.len() > 64 || !parts_ok {
+        return Err(PlanError::Timezone(zone.to_owned()));
+    }
+    Ok(())
+}
+
+fn check_hostname(name: &str) -> Result<(), PlanError> {
+    let ok = !name.is_empty()
+        && name.len() <= 63
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if ok {
+        Ok(())
+    } else {
+        Err(PlanError::Hostname(name.to_owned()))
+    }
+}
+
+fn check_user(name: &str) -> Result<(), PlanError> {
+    let mut chars = name.chars();
+    let first_ok = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c == '_');
+    let rest_ok =
+        chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+    if first_ok
+        && rest_ok
+        && name.len() <= 32
+        && !RESERVED_USERS.split_whitespace().any(|r| r == name)
+    {
+        Ok(())
+    } else {
+        Err(PlanError::User(name.to_owned()))
+    }
+}
+
+/// A plan for the tests.
+#[cfg(test)]
+pub(crate) const EXAMPLE: &str = r#"{
+        "version": 1,
+        "target": { "device": "/dev/vdb", "layout": { "kind": "erase" } },
+        "system": { "language": "fr", "keyboard": "fr", "timezone": "Europe/Paris",
+                    "hostname": "sherlockos" },
+        "account": { "user": "alice", "full_name": "Alice",
+                     "password_hash": "$6$abcdefgh$0123456789abcdefghijklmnopqrstuvwxyz" }
+    }"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with(change: impl FnOnce(&mut serde_json::Value)) -> Result<Plan, PlanError> {
+        let mut value: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        change(&mut value);
+        Plan::parse(&value.to_string())
+    }
+
+    #[test]
+    fn the_example_is_read() {
+        let plan = Plan::parse(EXAMPLE).unwrap();
+        assert_eq!(plan.target.layout, Layout::Erase);
+        assert_eq!(plan.system.language.locale(), "fr_FR.UTF-8");
+        assert_eq!(plan.keyboard().unwrap().console, "fr");
+    }
+
+    #[test]
+    fn unknown_fields_and_versions_are_refused() {
+        assert!(matches!(
+            with(|v| v["extra"] = 1.into()),
+            Err(PlanError::Json(_))
+        ));
+        assert!(matches!(
+            with(|v| v["version"] = 2.into()),
+            Err(PlanError::Version(2))
+        ));
+        let layout = serde_json::json!({ "kind": "shrink-everything" });
+        assert!(matches!(
+            with(|v| v["target"]["layout"] = layout),
+            Err(PlanError::Json(_))
+        ));
+    }
+
+    #[test]
+    fn the_device_must_be_under_dev() {
+        for device in [
+            "/home/disk.img",
+            "/dev/../etc/passwd",
+            "/dev",
+            "vdb",
+            "/dev/sd a",
+        ] {
+            let result = with(|v| v["target"]["device"] = device.into());
+            assert!(matches!(result, Err(PlanError::Device(_))), "{device}");
+        }
+        assert!(with(|v| v["target"]["device"] = "/dev/nvme0n1".into()).is_ok());
+    }
+
+    #[test]
+    fn names_are_checked() {
+        for user in ["root", "Alice", "1abc", "a:b", "", "live"] {
+            assert!(matches!(
+                with(|v| v["account"]["user"] = user.into()),
+                Err(PlanError::User(_))
+            ));
+        }
+        for host in ["-a", "a b", "UPPER", ""] {
+            let result = with(|v| v["system"]["hostname"] = host.into());
+            assert!(matches!(result, Err(PlanError::Hostname(_))));
+        }
+        for zone in ["../../etc/shadow", "Europe/", "Europe Paris"] {
+            let result = with(|v| v["system"]["timezone"] = zone.into());
+            assert!(matches!(result, Err(PlanError::Timezone(_))));
+        }
+        let result = with(|v| v["account"]["full_name"] = "A:B".into());
+        assert!(matches!(result, Err(PlanError::FullName)));
+        let result = with(|v| v["system"]["keyboard"] = "dvorak-klingon".into());
+        assert!(matches!(result, Err(PlanError::Keyboard(_))));
+    }
+
+    #[test]
+    fn the_password_is_only_taken_hashed() {
+        for hash in ["hunter2", "$1$short", "$6$abc def ghijklmnopqrstuvwxyz"] {
+            let result = with(|v| v["account"]["password_hash"] = hash.into());
+            assert!(matches!(result, Err(PlanError::PasswordHash)), "{hash}");
+        }
+        let plan = Plan::parse(EXAMPLE).unwrap();
+        assert!(!format!("{plan:?}").contains("$6$"));
+    }
+}
