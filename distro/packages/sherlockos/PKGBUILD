@@ -1,0 +1,177 @@
+# The programs of SherlockOS, built from this repository (ADR 0040, lot S-12).
+#
+# One build of the workspace, split into the packages of the [sherlockos] repository. Run by
+# distro/packages/build.sh in the Arch container, which puts the source archive beside this file
+# (`git archive` of the commit) and sets SHERLOCKOS_PKGVER. How to use it: docs/packages.md.
+#
+# The session's programs go to /usr/lib/sherlockos (Arch packages never install into
+# /usr/local), their data to /usr/share/sherlockos: sherlockos-session finds both from its own
+# folder. The paths written in the code for /usr/local/libexec/sherlockos (greeter, compositor
+# tests) move with lot S-17.
+
+pkgbase=sherlockos
+pkgname=(
+  sherlockos-compositor
+  sherlockos-shell
+  sherlockos-evidence
+  sherlockos-control-room
+  sherlockos-portal
+  sherlockos-themes
+  sherlockos-wallpapers
+  sherlockd
+)
+pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
+pkgrel=1
+pkgdesc='The desktop of SherlockOS'
+arch=('x86_64')
+url='https://github.com/dodolereporter/sherlockOs'
+license=('GPL-3.0-or-later')
+groups=('sherlockos')
+makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm)
+# No debug package, no LTO flags given to the C parts: the Rust profile decides.
+options=(!debug !lto)
+source=("sherlockos-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+# The binaries of the workspace that the packages ship.
+_programs=(
+  compositor bar dock launcher apps clipboard-panel notifications lock autostart
+  evidence control-room portal sherlockd toolkit-theme
+)
+
+prepare() {
+  cd "sherlockos-$pkgver"
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "sherlockos-$pkgver"
+  export CARGO_TARGET_DIR=target
+  local package packages=()
+  for package in "${_programs[@]}"; do
+    packages+=(-p "$package")
+  done
+  cargo build --frozen --release "${packages[@]}"
+  # Data generated at build time: the cursor themes and the wallpaper variants.
+  cargo run --frozen --release -p cursor-theme --features render -- \
+    build assets/cursors target/cursors
+  cargo run --frozen --release -p desktop-config --features variants --bin wallpaper-variants -- \
+    assets/wallpapers target/wallpapers
+}
+
+# Installs programs of the release build into /usr/lib/sherlockos.
+_install_programs() {
+  local program
+  for program in "$@"; do
+    install -Dm755 "target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
+  done
+}
+
+# Moves a path of the developer install (just install-session) to the packaged one.
+_packaged_paths() {
+  sed -e 's|/usr/local/libexec/sherlockos|/usr/lib/sherlockos|g' "$1"
+}
+
+package_sherlockos-compositor() {
+  pkgdesc='Wayland compositor of SherlockOS'
+  depends=(libgcc glibc libxkbcommon libinput seatd systemd-libs mesa xorg-xwayland)
+  cd "sherlockos-$pkgver"
+  _install_programs compositor
+  # No program of the user may trace the lock screen or the compositor (lot D-25k).
+  install -Dm644 distro/sysctl.d/60-sherlockos-ptrace.conf \
+    "$pkgdir/usr/lib/sysctl.d/60-sherlockos-ptrace.conf"
+}
+
+package_sherlockos-shell() {
+  pkgdesc='Session of SherlockOS: bar, dock, launcher, notifications, lock screen'
+  depends=(sherlockos-compositor sherlockos-themes libgcc glibc sh pam dbus wayland libxkbcommon
+    vulkan-icd-loader mesa)
+  optdepends=(
+    'sherlockos-evidence: the file manager'
+    'sherlockos-control-room: the settings'
+    'sherlockos-portal: screen sharing'
+    'sherlockos-wallpapers: the wallpapers of the collection'
+    'sherlockd: Sherlock, from the launcher'
+    'xdg-desktop-portal-gtk: the file chooser and the other portals'
+    'gnome-keyring: the secrets of the applications'
+    'polkit-kde-agent: the password asked by administration actions'
+  )
+  backup=(etc/pam.d/sherlockos-lock)
+  cd "sherlockos-$pkgver"
+  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard notifications \
+    sherlockos-lock sherlockos-autostart
+  install -Dm755 desktop/compositor/session/sherlockos-session \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-session"
+  _packaged_paths desktop/compositor/session/sherlockos.desktop |
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
+  install -Dm644 desktop/compositor/session/sherlockos-portals.conf \
+    "$pkgdir/usr/share/sherlockos/xdg-desktop-portal/sherlockos-portals.conf"
+  install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/lock" assets/lock/lock-dark.jpg \
+    assets/lock/lock-light.jpg
+  # The application icons, a hicolor theme that only the session sees.
+  install -d "$pkgdir/usr/share/sherlockos/icons"
+  cp -r --no-preserve=ownership desktop/sherlock-ui/icons/hicolor \
+    "$pkgdir/usr/share/sherlockos/icons/"
+}
+
+package_sherlockos-evidence() {
+  pkgdesc='Evidence, the file manager of SherlockOS'
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa)
+  cd "sherlockos-$pkgver"
+  _install_programs evidence
+  # The one program meant for the user, in the PATH: its desktop entry runs `evidence`.
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/evidence "$pkgdir/usr/bin/evidence"
+  install -Dm644 desktop/evidence/evidence.desktop "$pkgdir/usr/share/applications/evidence.desktop"
+}
+
+package_sherlockos-control-room() {
+  pkgdesc='Control Room, the settings of SherlockOS'
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa)
+  cd "sherlockos-$pkgver"
+  _install_programs control-room
+  install -Dm644 desktop/control-room/control-room.desktop \
+    "$pkgdir/usr/share/applications/control-room.desktop"
+}
+
+package_sherlockos-portal() {
+  pkgdesc='Screen sharing portal of SherlockOS'
+  depends=(libgcc glibc xdg-desktop-portal libpipewire wayland libxkbcommon vulkan-icd-loader
+    mesa)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlock-portal
+  install -Dm644 desktop/portal/session/sherlockos.portal \
+    "$pkgdir/usr/share/xdg-desktop-portal/portals/sherlockos.portal"
+  _packaged_paths desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service |
+    install -Dm644 /dev/stdin \
+      "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service"
+}
+
+package_sherlockos-themes() {
+  pkgdesc='Cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
+  depends=(libgcc glibc)
+  cd "sherlockos-$pkgver"
+  _install_programs toolkit-theme
+  # The cursor themes, their aliases kept as links.
+  install -d "$pkgdir/usr/share/icons"
+  cp -a --no-preserve=ownership target/cursors/sherlockos target/cursors/sherlockos-light \
+    "$pkgdir/usr/share/icons/"
+}
+
+package_sherlockos-wallpapers() {
+  pkgdesc='Wallpapers of SherlockOS, at 1920, 2560 and 3840 pixels wide'
+  arch=('any')
+  depends=()
+  cd "sherlockos-$pkgver"
+  install -d "$pkgdir/usr/share/sherlockos"
+  cp -r --no-preserve=ownership target/wallpapers "$pkgdir/usr/share/sherlockos/wallpapers"
+}
+
+package_sherlockd() {
+  pkgdesc="Sherlock's daemon: the agent loop and its MCP servers"
+  depends=(libgcc glibc)
+  cd "sherlockos-$pkgver"
+  # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
+  _install_programs sherlockd
+}
