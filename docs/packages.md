@@ -54,15 +54,6 @@ Arch's each time `filesystem` or `sherlockos-release` is installed or upgraded: 
 `filesystem` from Arch never brings the name back. `pacman -Qkk filesystem` reports the file as
 changed, which is expected.
 
-## The name of the system
-
-Arch's `filesystem` package owns `/usr/lib/os-release`, which `/etc/os-release` links to. Rather
-than rebuilding `filesystem`, `sherlockos-release` keeps its own file in
-`/usr/lib/sherlockos/os-release` and a pacman hook (`sherlockos-release.hook`) copies it over
-Arch's each time `filesystem` or `sherlockos-release` is installed or upgraded: a new
-`filesystem` from Arch never brings the name back. `pacman -Qkk filesystem` reports the file as
-changed, which is expected.
-
 ## Commands
 
 | Command | What it does |
