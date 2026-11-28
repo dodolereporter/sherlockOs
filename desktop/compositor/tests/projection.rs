@@ -235,4 +235,54 @@ mod tests {
         h.state.project(Projection::Laptop, false);
         assert_eq!(h.state.presentation_screen(), None);
     }
+
+    /// Lot Q-67: the chooser shows in front of everything on each screen, at that screen's
+    /// scale and inside it, and stays open until a choice: Super released, the pointer moving,
+    /// time passing and other keys close nothing.
+    #[test]
+    fn the_chooser_shows_on_each_screen_and_stays_until_a_choice() {
+        let event_loop = EventLoop::try_new().unwrap();
+        let mut state = State::new(&event_loop).unwrap();
+        state.add_output((2560, 1600).into(), 1.5);
+        state.add_output((1920, 1080).into(), 1.0);
+        let mut h = Harness {
+            event_loop,
+            state,
+            dir: std::env::temp_dir().join(format!("projection-q67-{}", std::process::id())),
+            time: 0,
+        };
+        h.key(KEY_SUPER, true);
+        h.tap(KEY_P);
+        h.key(KEY_SUPER, false);
+        h.state.pointer_motion((2000.0, 500.0).into(), 1);
+        h.tap(57 + 8 + 100); // a key of no use to it
+        h.turn();
+        assert!(h.state.projection_open(), "open until a choice");
+        let later = h.state.now() + Duration::from_secs(2);
+        for (output, view) in h.state.views() {
+            let (items, _) = render::items(&h.state, (&output, &view), None, false, later);
+            let first = format!("{:?}", items.first().unwrap());
+            assert!(
+                first.contains("Projection"),
+                "{}: in front of everything: {first}",
+                output.name()
+            );
+            let panel = h.state.projection_layout(&output).unwrap().panel;
+            let rect = view.rect(panel);
+            assert!(
+                view.frame.contains_rect(rect),
+                "{}: {rect:?} out of {:?}",
+                output.name(),
+                view.frame
+            );
+            let expected = (panel.size.w * view.scale).round() as i32;
+            assert!(
+                (rect.size.w - expected).abs() <= 1,
+                "{}: at its scale",
+                output.name()
+            );
+        }
+        h.tap(KEY_ENTER);
+        assert!(!h.state.projection_open());
+    }
 }

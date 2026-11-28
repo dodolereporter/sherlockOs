@@ -849,14 +849,21 @@ How it is built: `Scroll` wraps an iced `Scrollable` whose own scrollbar is hidd
 keeps the offset, the clipping, `on_scroll` and the `id` that the programs' `scroll_to` reach.
 The wrapper reads the offset through iced's scrollable operation at every event (an offset that
 changed is a scroll, whoever made it), moves it through the same operation (drag, page jump),
-draws the stretched content translated, and draws the scroller itself on a layer above. Its
+draws the stretched content translated, and draws the scroller itself on a layer above. The
+stretched content stays clipped to the area (lot Q-70): iced's clips do not nest, an inner one
+replaces the outer one, and the wrapped scrollable clips to its bounds met with the viewport it
+is given, moved with the content; so it is given the visible part of the area moved the other
+way (`moved_viewport`, `clip_while_stretched`), never the window's, and nothing it draws reaches
+the title bar, a toolbar or a sidebar. Its
 state is pure and timed (`Presence`, `Stretch`, `knob`, `offset_at`, `rubber`), so the tests set
 the time. Like `animated`, it asks for frames only while something moves, and for one frame at
 the end of the linger.
 
-Use it as iced's: `scroll(column).id(LIST).on_scroll(...).height(Length::Fill)`;
+Use it as iced's: `scroll(column).id(LIST).on_scroll(...).height(Length::Fill)`, and
+`.anchor_bottom()` for a conversation;
 `.elastic(false)` turns the stretch off for one area. It scrolls vertically only: no area of the
-desktop scrolls sideways.
+desktop scrolls sideways. The launcher's conversation and notes, the portal's chooser and the
+bar's tray grid use it too: no vertical area keeps iced's own scrollable.
 
 "Reduce motion": the desktop has no such setting yet. The switch is `motion::set_reduced`, one
 per process, off by default; the program that will read the setting (from the appearance file,
@@ -867,7 +874,10 @@ and drag widen it; reduce motion switches at once), the knob's length and place 
 minimum, absent when the content fits, squeezed by a stretch, the offset a drag gives back) and
 the rubber band. `tests/scroll.rs` drives the widget headless: content that fits leaves the
 wheel alone, the wheel stretches at the top then scrolls, a click in the rail jumps by a page,
-the knob drags the content; and it captures a window with a sidebar and a page, each its own
+the knob drags the content, the list stretched past its end then past its start, by wheel
+notches and by touchpad pixels, never draws over the bars above and below its area (checked
+pixel by pixel, captured as `bounce-*` at 400 × 400 and 1366 × 768), and the spring back comes
+to its limit frame by frame without passing it; and it captures a window with a sidebar and a page, each its own
 scroll area, at rest, while scrolling and hovered, dark and light, at 1280 × 800 and
 1920 × 1080, into `target/tmp/scroll/`.
 
