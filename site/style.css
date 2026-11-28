@@ -204,7 +204,6 @@ h1 {
 .feature-text { flex: 1 1 380px; min-width: 0; }
 .feature-solo .feature-text { max-width: 760px; }
 .feature-shot { flex: 0 1 600px; min-width: 0; }
-#gaming .feature { flex-direction: row-reverse; }
 .eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-weight: 600; font-size: 15px; }
 .eyebrow-green { color: var(--green); }
 .eyebrow-amber { color: var(--amber); }
@@ -240,7 +239,7 @@ h1 {
 .c-title { color: var(--title); }
 
 /* Under the hood, status */
-.grid-small { margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 18px; }
+.grid-small { margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; }
 .tile { padding: 26px; border-radius: 18px; background: var(--card); }
 .tile h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .tile p, .step p:last-child { font-size: 15px; }
