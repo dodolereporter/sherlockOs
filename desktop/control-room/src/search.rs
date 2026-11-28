@@ -24,10 +24,11 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Sherlock,
 }
 
 impl Page {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -39,6 +40,7 @@ impl Page {
         Self::Clipboard,
         Self::Accessibility,
         Self::DefaultApps,
+        Self::Sherlock,
     ];
 
     pub fn name(self) -> &'static str {
@@ -54,6 +56,7 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD,
             Self::Accessibility => t::ACCESSIBILITY,
             Self::DefaultApps => t::DEFAULT_APPS,
+            Self::Sherlock => t::SHERLOCK,
         }
     }
 
@@ -71,6 +74,7 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT,
             Self::Accessibility => t::ACCESSIBILITY_ABOUT,
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT,
+            Self::Sherlock => t::SHERLOCK_ABOUT,
         }
     }
 
@@ -88,6 +92,7 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Sherlock => "sherlock",
         }
     }
 
@@ -108,6 +113,7 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
+            Self::Sherlock => Icon::Inspector,
         }
     }
 }
@@ -163,10 +169,16 @@ pub enum Setting {
     IncreaseContrast,
     Effects,
     App(Kind),
+    AlertDisk,
+    AlertDiskPercent,
+    AlertUnits,
+    AlertBattery,
+    AlertBatteryPercent,
+    AlertUpdates,
 }
 
 impl Setting {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 61] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -222,6 +234,12 @@ impl Setting {
         Self::App(Kind::Images),
         Self::App(Kind::Video),
         Self::App(Kind::Music),
+        Self::AlertDisk,
+        Self::AlertDiskPercent,
+        Self::AlertUnits,
+        Self::AlertBattery,
+        Self::AlertBatteryPercent,
+        Self::AlertUpdates,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -278,6 +296,12 @@ impl Setting {
             Self::IncreaseContrast => (Accessibility, t::INCREASE_CONTRAST, t::CONTRAST_WORDS),
             Self::Effects => (Accessibility, t::EFFECTS, t::EFFECTS_WORDS),
             Self::App(kind) => (DefaultApps, kind.texts().0, t::APPS_WORDS),
+            Self::AlertDisk => (Sherlock, t::ALERT_DISK, t::ALERT_WORDS),
+            Self::AlertDiskPercent => (Sherlock, t::ALERT_DISK_PERCENT, t::ALERT_WORDS),
+            Self::AlertUnits => (Sherlock, t::ALERT_UNITS, t::ALERT_WORDS),
+            Self::AlertBattery => (Sherlock, t::ALERT_BATTERY, t::ALERT_WORDS),
+            Self::AlertBatteryPercent => (Sherlock, t::ALERT_BATTERY_PERCENT, t::ALERT_WORDS),
+            Self::AlertUpdates => (Sherlock, t::ALERT_UPDATES, t::ALERT_WORDS),
         }
     }
 
@@ -304,6 +328,7 @@ impl Setting {
             },
             Page::Lock => File::Lock,
             Page::Clipboard => File::Clipboard,
+            Page::Sherlock => File::Alerts,
             Page::Accessibility => File::Appearance,
             Page::Displays if self == Self::MainCard => File::Graphics,
             Page::Displays | Page::Sound | Page::Bluetooth | Page::Network | Page::DefaultApps => {

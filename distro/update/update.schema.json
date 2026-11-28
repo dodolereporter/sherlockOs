@@ -28,7 +28,7 @@
       "x-control-room": true
     },
     "index_url": {
-      "description": "Address of the signed index that names the release of the repository (ADR 0044). https, or file for the tests.",
+      "description": "Address of the signed index that names the release of the repository (ADR 0045). https, or file for the tests.",
       "type": "string",
       "pattern": "^(https|file)://",
       "default": "https://github.com/dodolereporter/sherlockOs/releases/download/repo-current/sherlockos-index.asc"

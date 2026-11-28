@@ -1,7 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
 # development build otherwise; then the install key with archiso, booted in the QEMU bench; then,
-# on main, the signed repository published as a GitHub release (ADR 0044).
+# on main, the signed repository published as a GitHub release (ADR 0045).
 # What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 

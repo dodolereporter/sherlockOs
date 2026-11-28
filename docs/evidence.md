@@ -69,9 +69,15 @@ completion list) and the tooltips' popups, over their rounded shape; and the sid
 the palette (`theme::sidebar_glass`) over the desktop blurred behind the window, as the
 Finder's: the window's body is painted around it, not under it. With « Réduire la
 transparence », without alpha (software rendering) or on a chip too slow, the glass is opaque or
-the compositor lays its veil, as everywhere. The sheets (connection, « Aller au dossier »,
-conflicts, Quick Look) are still drawn inside the window: their region asks for nothing
-visible yet, they become popups of their own in lot UI-12b. Test:
+the compositor lays its veil, as everywhere. The sheets and dialogs (connection, « Aller
+au dossier », copy conflicts, emptying the trash, « Autre application… », Quick Look) are, on
+Wayland, a popup as large as the window, over it (lot UI-12b): their veil darkens the window and
+their glass asks for the window blurred behind it, as macOS's sheets. The popup takes the
+keyboard (a grab), as a modal sheet; it is made again when the window's size changes, goes
+with the last sheet, and a click in another application (`popup_done`) closes the sheets as
+« Annuler » would. Under winit they are drawn in the window. Test:
+`the_sheets_are_a_popup_over_the_window` (captures of the sheet's popup at 1366 × 768 and
+720 × 460). Test:
 `the_sidebar_and_the_popups_ask_for_the_blur` (the regions declared, captures at 1366 × 768 and
 720 × 460).
 ## Architecture
@@ -349,9 +355,17 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   sideways (the wheel, the arrows; no bar, as the Finder's), of which only the tiles in sight
   are built. It always shows an item: the first when none is selected. Left and Right go from
   item to item; a click on a tile shows it; the lasso does nothing there. The preview's pane
-  slides away, as in the columns. Captures:
-  `the_grid_renders_headless`, `the_columns_render_headless` and
-  `the_gallery_renders_headless`, at 1366 × 768 and 720 × 460.
+  slides away, as in the columns.
+  In the list (lot E-13d), a folder has a triangle before its icon: pressed, the folder
+  unfolds, its items show under it a step to the right, read off the interface thread (its
+  first 2000, 16 levels at most), and pressed again it folds, its unfolded subfolders with it.
+  Right unfolds the folder selected alone, Left folds it, or goes up to the folder an item is
+  in. The items unfolded are items like the others: selected, opened, copied, dragged. They
+  show in the list only, not while searching, and fold when another folder opens; a refresh
+  reads them again. Captures:
+  `the_grid_renders_headless`, `the_columns_render_headless`,
+  `the_gallery_renders_headless` and `the_unfolded_list_renders_headless`, at 1366 × 768 and
+  720 × 460.
 - Network (lot E-07): a « Réseau » section of the sidebar lists the file servers of the local
   network, found without any tool installed (`network`): a multicast DNS question for
   `_smb._tcp.local` (Samba, macOS and NAS boxes, announced by Avahi or mDNSResponder) and a

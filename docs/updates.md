@@ -1,6 +1,6 @@
 # Automatic updates
 
-An installed SherlockOS updates itself from the `[sherlockos]` repository (ADR 0044) and Arch's,
+An installed SherlockOS updates itself from the `[sherlockos]` repository (ADR 0045) and Arch's,
 as `sherlockos-update`, a script run as root by a systemd service (lot S-19). It never leaves
 the system half updated, and never installs a kernel without the NVIDIA modules built for it
 (ADR 0042).

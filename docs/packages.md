@@ -147,7 +147,7 @@ namcap cannot see them, so they stay.
 
 ## Not done yet
 
-- **S-12b** (`docs/publishing.md`, ADR 0044): the `sherlockos-keyring` package, and the
+- **S-12b** (`docs/publishing.md`, ADR 0045): the `sherlockos-keyring` package, and the
   repository published as GitHub releases behind a signed index.
 - **S-17**: the greeter and the mascot in packages, the paths of the code moved to
   `/usr/lib/sherlockos`, the scripts written for Debian (`apt install`, the polkit agent's path)

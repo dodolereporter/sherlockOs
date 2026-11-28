@@ -55,6 +55,7 @@ pub mod popup_anim;
 pub mod power;
 pub mod projection;
 pub mod render;
+pub mod scanout;
 pub mod screencast;
 mod screensaver;
 pub mod screenshot_thumbnail;
@@ -62,6 +63,7 @@ pub mod screenshot_tool;
 mod shell;
 pub mod sherlock_api;
 pub mod stats;
+pub mod syncobj;
 pub mod theme;
 pub mod touchpad;
 pub mod triggers;
@@ -193,6 +195,8 @@ pub struct State {
     shm_state: ShmState,
     /// GPU buffers (linux-dmabuf), offered once a renderer can import them.
     dmabuf: dmabuf::Dmabufs,
+    /// Explicit synchronization, offered by the real session (lot D-15).
+    syncobj: syncobj::Syncobj,
     _cursor_shape_state: CursorShapeManagerState,
     xwayland_shell_state: XWaylandShellState,
     layer_shell_state: WlrLayerShellState,
@@ -414,6 +418,7 @@ impl State {
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
             shm_state: ShmState::new::<Self>(&dh, vec![]),
             dmabuf: dmabuf::Dmabufs::default(),
+            syncobj: syncobj::Syncobj::default(),
             // Clients that know it name their cursor instead of drawing one.
             _cursor_shape_state: CursorShapeManagerState::new::<Self>(&dh),
             // Only XWayland sees this protocol: it associates its X11 windows with its surfaces.
