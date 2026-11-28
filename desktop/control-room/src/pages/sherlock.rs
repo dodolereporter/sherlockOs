@@ -31,7 +31,7 @@ impl App {
             self.row(
                 Setting::AlertDisk,
                 width,
-                t::ALERT_DISK_HELP,
+                t::ALERT_DISK_HELP.get(),
                 switch(config.disk, |on| {
                     Message::Set(Change::Alert(Alert::Disk(on)))
                 }),
@@ -40,7 +40,7 @@ impl App {
             self.row(
                 Setting::AlertDiskPercent,
                 width,
-                t::ALERT_DISK_PERCENT_HELP,
+                t::ALERT_DISK_PERCENT_HELP.get(),
                 menu(
                     &cr::ALERT_DISK_PERCENTS,
                     config.disk_percent,
@@ -52,7 +52,7 @@ impl App {
             self.row(
                 Setting::AlertUnits,
                 width,
-                t::ALERT_UNITS_HELP,
+                t::ALERT_UNITS_HELP.get(),
                 switch(config.units, |on| {
                     Message::Set(Change::Alert(Alert::Units(on)))
                 }),
@@ -61,7 +61,7 @@ impl App {
             self.row(
                 Setting::AlertBattery,
                 width,
-                t::ALERT_BATTERY_HELP,
+                t::ALERT_BATTERY_HELP.get(),
                 switch(config.battery, |on| {
                     Message::Set(Change::Alert(Alert::Battery(on)))
                 }),
@@ -70,7 +70,7 @@ impl App {
             self.row(
                 Setting::AlertBatteryPercent,
                 width,
-                t::ALERT_BATTERY_PERCENT_HELP,
+                t::ALERT_BATTERY_PERCENT_HELP.get(),
                 menu(
                     &cr::ALERT_BATTERY_PERCENTS,
                     config.battery_percent,
@@ -82,13 +82,13 @@ impl App {
             self.row(
                 Setting::AlertUpdates,
                 width,
-                t::ALERT_UPDATES_HELP,
+                t::ALERT_UPDATES_HELP.get(),
                 switch(config.updates, |on| {
                     Message::Set(Change::Alert(Alert::Updates(on)))
                 }),
                 false,
             ),
         ];
-        vec![self.card(Some(t::ALERTS), rows)]
+        vec![self.card(Some(t::ALERTS.get()), rows)]
     }
 }

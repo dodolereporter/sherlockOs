@@ -1135,8 +1135,8 @@ pub fn held_slider<'a, Message: Clone + 'a>(
 /// A segmented control: each choice with its label, whether it is the one chosen, and what
 /// choosing it does (nothing when it cannot be chosen). The cream thumb slides from one choice
 /// to the other on a spring (UI-01).
-pub fn segmented<'a, Message: Clone + 'a>(
-    choices: Vec<(&'a str, bool, Option<Message>)>,
+pub fn segmented<'a, Message: Clone + 'a, Label: Into<&'a str>>(
+    choices: Vec<(Label, bool, Option<Message>)>,
 ) -> Element<'a, Message> {
     use crate::panels::{SEGMENT_GAP, SEGMENT_HEIGHT, SEGMENT_RADIUS, SEGMENTED_PADDING};
     let count = choices.len();
@@ -1147,7 +1147,7 @@ pub fn segmented<'a, Message: Clone + 'a>(
         } else {
             typography::UI
         };
-        let label = ellipsis(label).font(font);
+        let label = ellipsis(label.into()).font(font);
         let content = container(label).center(Length::Fill);
         let mut control = Control::new(content, theme::segment(active), on_press, SEGMENT_RADIUS);
         control.button = control
