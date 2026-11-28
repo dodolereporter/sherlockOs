@@ -52,11 +52,14 @@ build() {
     packages+=(-p "$package")
   done
   cargo build --frozen --release "${packages[@]}"
-  # Data generated at build time: the cursor themes and the wallpaper variants.
+  # Data generated at build time: the cursor themes, the wallpaper variants and SherlockOS's
+  # icon theme (lot UI-13d: its sizes are not committed).
   cargo run --frozen --release -p cursor-theme --features render -- \
     build assets/cursors target/cursors
   cargo run --frozen --release -p desktop-config --features variants --bin wallpaper-variants -- \
     assets/wallpapers target/wallpapers
+  cargo run --frozen --release -p icon-theme --features render --bin icon-sizes -- \
+    assets/icons/source target/icons/sherlockos
 }
 
 # Installs programs of the release build into /usr/lib/sherlockos.
@@ -149,7 +152,7 @@ package_sherlockos-portal() {
 }
 
 package_sherlockos-themes() {
-  pkgdesc='Cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
+  pkgdesc='Cursor and icon themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
   depends=(libgcc glibc)
   cd "sherlockos-$pkgver"
   _install_programs toolkit-theme
@@ -157,6 +160,8 @@ package_sherlockos-themes() {
   install -d "$pkgdir/usr/share/icons"
   cp -a --no-preserve=ownership target/cursors/sherlockos target/cursors/sherlockos-light \
     "$pkgdir/usr/share/icons/"
+  # SherlockOS's icon theme, which the session's programs look in first.
+  cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
 }
 
 package_sherlockos-wallpapers() {

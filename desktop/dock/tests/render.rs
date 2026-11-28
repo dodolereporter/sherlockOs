@@ -996,7 +996,7 @@ fn the_trash_and_the_stack_sit_like_the_applications() {
 }
 
 /// Lot Q-73: the downloads open as a fan whatever their count, as macOS: its `FAN_MAX` newest,
-/// each the icon of its kind in the icon theme (SherlockOS's, from the repository, then those
+/// each the icon of its kind in the icon theme (SherlockOS's, made from its sources, then those
 /// of the machine), and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence »
 /// when the folder holds more. `dock-fan-<count>` and `dock-fan-<count>-light`.
 #[test]
@@ -1004,8 +1004,24 @@ fn the_downloads_open_as_a_fan_whatever_their_count() {
     let data = std::env::temp_dir().join(format!("dock-fan-icons-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     std::fs::create_dir_all(data.join("icons")).expect("folder");
-    let theme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/sherlockos");
-    std::os::unix::fs::symlink(theme, data.join("icons/SherlockOS")).expect("link");
+    // SherlockOS's theme, made from its sources as `just icons` makes it (UI-13d), for the kinds
+    // of the downloads, at the size of the fan.
+    let pictures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/source");
+    let only = icon_theme::make::Only {
+        names: Some(
+            [
+                "folder",
+                "package-x-generic",
+                "image-x-generic",
+                "text-x-generic",
+                "application-pdf",
+            ]
+            .map(String::from)
+            .to_vec(),
+        ),
+        sizes: Some(vec![48]),
+    };
+    icon_theme::make::build(&pictures, &data.join("icons/SherlockOS"), &only).expect("theme");
     for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
         let _theme = in_theme(which);
         for count in [3, 10, 40] {

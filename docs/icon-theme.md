@@ -37,8 +37,11 @@ let file = lookup.find("kitty", 30, 2);                         // Option<PathBu
 
 ## SherlockOS's theme
 
-`assets/icons/sherlockos/`, installed as `<data dir>/icons/SherlockOS` (`install.sh` of the
-session puts it in `/usr/local/share/icons`), lot UI-13. A freedesktop theme: `apps`
+Made by `just icons` in `target/icons/sherlockos/` from the sources of `assets/icons/source/`,
+installed as `<data dir>/icons/SherlockOS` (`install.sh` of the session puts it in
+`/usr/local/share/icons`, the package `sherlockos-themes` in `/usr/share/icons`), lot UI-13. Only
+the sources are committed (lot UI-13d): the package makes the theme at its build, and the tests
+that need it make what they need. A freedesktop theme: `apps`
 (`Applications`: the applications, `view-app-grid`, and the pages of Control Room, `cr-*`),
 `places` (`Places`), `mimetypes` (`MimeTypes`) and `status` (`Status`: `avatar-default`), each at 16, 24, 32, 48, 64,
 128, 256 and 512 pixels, at scale 1 and 2 (`48x48@2`), and `scalable`. Its index `Inherits`
@@ -66,7 +69,7 @@ family on the grid of the theme, centred, as macOS sizes its icons on a canvas o
 An SVG source (the applications') is placed the same way, in a new root. Then each picture is
 reduced to every size, at scale 1 and 2 (Lanczos, then a light unsharp mask up to 64 pixels, where
 a reduced picture blurs), compressed as much as the PNG encoder can, and `index.theme` is written;
-the result is committed. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
+the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
 is not square, is refused. 74 names are expected and 71 have their picture; only
@@ -91,14 +94,21 @@ corner before and after:
 ![A corner of Evidence before and after, enlarged three times](icon-theme/corner-evidence.png)
 ![A corner of the network page, its gradient kept](icon-theme/corner-cr-network.png)
 
-![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
+**The sources** (lot UI-13d) went once through `oxipng` 9.1.5 (`-o 4 --strip safe`), a lossless
+optimization: 59 MB became 42 MB, their pixels the same. `assets/icons/source/pixels.txt` records
+the SHA-256 of each source's pixels (`just icons-manifest` writes it again after a source is
+added or changed), and a test checks the sources against it; the theme made from the optimized
+sources is the one made before, byte for byte. Zopfli (`-Z`) saved 0.2 % more for a hundred times
+the time: not used.
 
-At 32, 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
+![Every icon at 64 and 32 pixels, on the dark and the light desktop](icon-theme/board.png)
+
+At 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
 read; on the sheets, the badges (PDF, script, font, package, executable) blur at 16, and the
 blank sheets (`text-x-generic`, `unknown`) barely stand out on the light desktop. Drawings made
 for 16 and 24, as macOS has, would fix it.
 
-![The same at 32, 24 and 16 pixels](icon-theme/board-small.png)
+![The same at 24 and 16 pixels](icon-theme/board-small.png)
 
 ## Lookup
 
@@ -127,9 +137,9 @@ a closer one, the `@2` folder at scale 2, a scalable folder's range, the closest
 context narrowing the folders, theme names and folders climbing out refused, absolute names, names with an extension, `$HOME/.icons` first, a
 missing theme, and the user's theme from GTK then from Plasma.
 
-`tests/sherlockos.rs`: every source of `assets/icons/source` is in the theme at every size and
-scale, its index is the one `index_theme` writes (`just icons` was run), and with the theme
-installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
+`tests/sherlockos.rs`: the sources have the pixels of `pixels.txt`; one icon of each family is
+made at two sizes, with its sides, the same bytes twice, its index the one `index_theme`
+writes; and with that theme installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
 missing one falls back to the user's theme (the trash), then to hicolor (the terminal).
 
 ## Limits
