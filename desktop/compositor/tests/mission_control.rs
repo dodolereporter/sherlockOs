@@ -512,6 +512,75 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// One plan, one consent (lot A-21): the whole plan shown once, « Autoriser » for it, and
+    /// each destructive step confirmed by its own held button.
+    #[test]
+    fn a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own() {
+        let (mut h, _shown) = two_windows();
+        let (dir, mut stream) = consent(&mut h);
+        let plan = r#"{"id":9,"plan":[
+            {"tool":"lister_dossier","level":"read","arguments":"{\"chemin\":\"~/Téléchargements\"}"},
+            {"tool":"deplacer","level":"action","arguments":"{\"de\":\"a.pdf\",\"vers\":\"PDF\"}"},
+            {"tool":"supprimer_definitivement","level":"destructive","arguments":"{\"chemin\":\"vieux.iso\"}"},
+            {"tool":"vider_corbeille","level":"destructive","arguments":"{}"}]}"#;
+        let line = format!("{}\n", plan.replace('\n', ""));
+        stream.write_all(line.as_bytes()).unwrap();
+        h.run_until("the plan", |_, s| s.consent_shown());
+        let layout = h.state.consent_layout(&h.output(0)).unwrap();
+        let text = layout.lines.join("\n");
+        for seen in [
+            "1. lister_dossier",
+            "2. deplacer",
+            "PDF",
+            "3. supprimer_definitivement",
+            "vieux.iso",
+            "4. vider_corbeille",
+        ] {
+            assert!(text.contains(seen), "{seen} in {text}");
+        }
+        assert_eq!(layout.steps.len(), 2, "a button for each destructive step");
+        std::thread::sleep(sherlock_ui::consent::ARMING);
+        // Step 3 held long enough; step 4 only clicked: not confirmed.
+        let middle = |i: usize| {
+            let rect = layout.steps[i].1;
+            rect.loc + rect.size.downscale(2.0).to_point()
+        };
+        let (third, fourth) = (middle(0), middle(1));
+        h.state.pointer_motion(third, 30);
+        h.button(true);
+        std::thread::sleep(sherlock_ui::consent::HOLD);
+        h.button(false);
+        h.click(fourth);
+        let layout = h.state.consent_layout(&h.output(0)).unwrap();
+        assert_eq!((layout.steps[0].2, layout.steps[1].2), (true, false));
+        assert!(h.state.consent_shown(), "a step's button answers nothing");
+        let allow = button_at(&h, true);
+        h.click(allow);
+        assert!(!h.state.consent_shown());
+        assert_eq!(
+            answers(&mut h, &mut stream),
+            "{\"decision\":\"granted\",\"held\":[false,false,true,false],\"id\":9}\n"
+        );
+        // Refused with Escape: nothing held. A plan of thirteen steps closes the connection.
+        stream
+            .write_all(line.replace(":9,", ":10,").as_bytes())
+            .unwrap();
+        h.run_until("the plan again", |_, s| s.consent_shown());
+        std::thread::sleep(sherlock_ui::consent::ARMING);
+        h.tap(KEY_ESCAPE);
+        let denied = answers(&mut h, &mut stream);
+        assert!(
+            denied.contains("denied") && denied.contains("[false,false,false,false]"),
+            "{denied}"
+        );
+        let step = r#"{"tool":"x","level":"action","arguments":"{}"}"#;
+        let long = format!("{{\"id\":11,\"plan\":[{}]}}\n", vec![step; 13].join(","));
+        stream.write_all(long.as_bytes()).unwrap();
+        h.sync();
+        assert!(!h.state.consent_shown());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn a_destructive_tool_asks_for_a_hold_and_a_gone_asker_withdraws_its_request() {
         let (mut h, _shown) = two_windows();
@@ -1154,6 +1223,103 @@ mod tests {
             assert_eq!(at, [accent.r, accent.g, accent.b], "{name}");
         }
         color::set_active(Theme::Dark);
+    }
+
+    /// Captures of a plan in the consent window (lot A-21), on a small screen and on a
+    /// 1920 × 1080 one, the third step confirmed: they go to `screenshots/`.
+    #[test]
+    #[ignore = "needs Mesa's EGL; writes the captures: run it with --ignored"]
+    fn captures_of_a_plan_in_the_consent_window() {
+        use compositor::{damage::Ids, render::Scene, wallpaper};
+        use sherlock_ui::color;
+        use smithay::backend::{
+            allocator::Fourcc,
+            egl::{EGLContext, EGLDevice, EGLDisplay},
+            renderer::{
+                Bind as _, ExportMem as _, Offscreen as _, TextureMapping as _,
+                damage::OutputDamageTracker,
+                gles::{GlesRenderer, GlesTexture},
+            },
+        };
+        use smithay::utils::Transform;
+
+        let mut device = EGLDevice::enumerate().unwrap();
+        let device = device
+            .find(EGLDevice::is_software)
+            .expect("no software EGL device");
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let scene = Scene::new(&mut renderer).unwrap();
+        let plan = r#"{"id":1,"plan":[{"tool":"lister_dossier","level":"read","arguments":"{\"chemin\":\"~/Téléchargements\"}"},{"tool":"creer_dossier","level":"action","arguments":"{\"chemin\":\"~/Téléchargements/PDF\"}"},{"tool":"deplacer","level":"action","arguments":"{\"de\":\"~/Téléchargements/facture.pdf\",\"vers\":\"~/Téléchargements/PDF\"}"},{"tool":"supprimer_definitivement","level":"destructive","arguments":"{\"chemin\":\"~/Téléchargements/vieux.iso\"}"}]}"#;
+        for ((w, h), name) in [((1366, 768), "1366x768"), ((1920, 1080), "1920x1080")] {
+            let mut harness = Harness::start(&[(w, h)]);
+            let p = color::palette();
+            let _shown = harness.open(
+                "Evidence — Téléchargements",
+                (820, 520),
+                p.window,
+                (200, 140),
+            );
+            harness.sync();
+            let (dir, mut stream) = consent(&mut harness);
+            stream.write_all(format!("{plan}\n").as_bytes()).unwrap();
+            harness.run_until("the plan", |_, s| s.consent_shown());
+            std::thread::sleep(sherlock_ui::consent::ARMING);
+            let layout = harness.state.consent_layout(&harness.output(0)).unwrap();
+            let step = layout.steps[0].1;
+            harness
+                .state
+                .pointer_motion(step.loc + step.size.downscale(2.0).to_point(), 30);
+            harness.button(true);
+            std::thread::sleep(sherlock_ui::consent::HOLD);
+            harness.button(false);
+            let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+            let views = harness.state.views();
+            let at = harness.state.now();
+            let state = &mut harness.state;
+            let drawn = scene.screens(
+                &mut renderer,
+                &mut ids,
+                state,
+                &mut textures,
+                &views,
+                None,
+                at,
+            );
+            let elements = drawn.0.into_iter().next().unwrap();
+            let mut texture: GlesTexture = renderer
+                .create_buffer(Fourcc::Abgr8888, (w, h).into())
+                .unwrap();
+            let mut target = renderer.bind(&mut texture).unwrap();
+            let mut tracker = OutputDamageTracker::new((w, h), 1.0, Transform::Normal);
+            let background = color::palette().desktop.premultiplied();
+            tracker
+                .render_output(&mut renderer, &mut target, 0, &elements, background)
+                .unwrap();
+            let region = smithay::utils::Rectangle::from_size((w, h).into());
+            let mapping = renderer
+                .copy_framebuffer(&target, region, Fourcc::Abgr8888)
+                .unwrap();
+            let mut pixels = renderer.map_texture(&mapping).unwrap().to_vec();
+            if !mapping.flipped() {
+                pixels = pixels
+                    .chunks(w as usize * 4)
+                    .rev()
+                    .flatten()
+                    .copied()
+                    .collect();
+            }
+            let path = format!(
+                "{}/screenshots/consent-plan-{name}.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            image::save_buffer(&path, &pixels, w as u32, h as u32, image::ColorType::Rgba8)
+                .unwrap();
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     // Sherlock's windows server (lot A-12) acts through the windows socket: a fake one here,

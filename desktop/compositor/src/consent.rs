@@ -13,9 +13,16 @@
 //! - **The reinforced consent** of a destructive tool: « Autoriser » held for `consent::HOLD`;
 //!   Enter does not grant it.
 //!
+//! - **A plan** (lot A-21): its steps one under the other, each with its tool, what it does and
+//!   its arguments; « Autoriser » accepts the whole, and each destructive step is confirmed by
+//!   its own button, held for `consent::HOLD`. A destructive step not confirmed is not covered:
+//!   `sherlockd` asks it again when it comes.
+//!
 //! Protocol: one JSON object per line. Asked: `{"id": 7, "tool": "empty_trash", "level":
-//! "destructive", "arguments": "{…}"}`, `level` being `action` or `destructive`. Answered:
-//! `{"id": 7, "decision": "granted"}` or `"denied"`. Anything else closes the connection.
+//! "destructive", "arguments": "{…}"}`, `level` being `action` or `destructive`, or a plan,
+//! `{"id": 8, "plan": [{"tool", "level", "arguments"}]}`, `level` also `read`, 12 steps at most.
+//! Answered: `{"id": 7, "decision": "granted"}` or `"denied"`, with `"held": [bool]` for a plan,
+//! each destructive step confirmed. Anything else closes the connection.
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
@@ -63,9 +70,10 @@ pub enum Peers {
 }
 
 /// What a request asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
+    Read,
     Action,
     Destructive,
 }
@@ -79,6 +87,31 @@ struct Asked {
     arguments: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskedStep {
+    tool: String,
+    level: Level,
+    arguments: String,
+}
+
+/// A plan asked at once (lot A-21).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskedPlan {
+    id: u64,
+    plan: Vec<AskedStep>,
+}
+
+/// A step of a plan, as shown, and whether its own button was held (a destructive step).
+#[derive(Debug)]
+struct Step {
+    tool: String,
+    level: Level,
+    arguments: String,
+    confirmed: bool,
+}
+
 /// A request waiting for the user, and the connection to answer on.
 #[derive(Debug)]
 struct Pending {
@@ -87,6 +120,8 @@ struct Pending {
     tool: String,
     level: Level,
     arguments: String,
+    /// The steps of a plan; empty for one call.
+    plan: Vec<Step>,
 }
 
 /// A button of the window.
@@ -94,6 +129,8 @@ struct Pending {
 pub enum Choice {
     Allow,
     Deny,
+    /// The button of a destructive step of a plan, from 0.
+    Step(usize),
 }
 
 /// The consent socket, its connections and the requests waiting, the first one shown.
@@ -106,7 +143,8 @@ pub(crate) struct Consents {
     next_conn: u64,
     /// When the first request was shown, for `ARMING`.
     shown_at: Option<Duration>,
-    /// « Autoriser » held down since.
+    /// The button pressed held down since: « Autoriser » of a destructive call, or a
+    /// destructive step of a plan.
     held: Option<Duration>,
     /// The button a press began on, once armed: a release grants or refuses only there.
     pressed: Option<Choice>,
@@ -279,12 +317,17 @@ impl State {
         if line.len() > MAX_LINE {
             return false;
         }
-        let Ok(asked) = serde_json::from_slice::<Asked>(line) else {
-            return false;
+        let asked = match serde_json::from_slice::<Asked>(line) {
+            Ok(asked) if asked.level != Level::Read => asked,
+            Ok(_) => return false,
+            Err(_) => match serde_json::from_slice::<AskedPlan>(line) {
+                Ok(plan) => return self.plan_asked(conn, plan),
+                Err(_) => return false,
+            },
         };
         let of_conn = self.consent.queue.iter().filter(|p| p.conn == conn).count();
         if of_conn >= MAX_PENDING || self.consent.queue.len() >= MAX_QUEUE {
-            self.consent_reply(conn, asked.id, false);
+            self.consent_reply(conn, asked.id, false, None);
             return true;
         }
         let was_shown = self.consent_shown();
@@ -295,6 +338,49 @@ impl State {
             tool: cut(&visible(&asked.tool), MAX_TOOL),
             level: asked.level,
             arguments: asked.arguments,
+            plan: Vec::new(),
+        });
+        if !was_shown {
+            self.consent_appears();
+        }
+        true
+    }
+
+    /// A plan from connection `conn` (lot A-21), queued like one request: 1 to
+    /// `MAX_PLAN_STEPS` steps, or the connection closes.
+    fn plan_asked(&mut self, conn: u64, plan: AskedPlan) -> bool {
+        if !(1..=ui::MAX_PLAN_STEPS).contains(&plan.plan.len()) {
+            return false;
+        }
+        let of_conn = self.consent.queue.iter().filter(|p| p.conn == conn).count();
+        if of_conn >= MAX_PENDING || self.consent.queue.len() >= MAX_QUEUE {
+            self.consent_reply(conn, plan.id, false, None);
+            return true;
+        }
+        let was_shown = self.consent_shown();
+        let level = plan
+            .plan
+            .iter()
+            .map(|s| s.level)
+            .max()
+            .unwrap_or(Level::Action);
+        let steps = plan
+            .plan
+            .into_iter()
+            .map(|s| Step {
+                tool: cut(&visible(&s.tool), MAX_TOOL),
+                level: s.level,
+                arguments: s.arguments,
+                confirmed: false,
+            })
+            .collect();
+        self.consent.queue.push_back(Pending {
+            conn,
+            id: plan.id,
+            tool: String::new(),
+            level,
+            arguments: String::new(),
+            plan: steps,
         });
         if !was_shown {
             self.consent_appears();
@@ -314,12 +400,14 @@ impl State {
         }
     }
 
-    fn consent_reply(&mut self, conn: u64, id: u64, granted: bool) {
+    /// Answers request `id` on `conn`; `held`: a plan's destructive steps confirmed.
+    fn consent_reply(&mut self, conn: u64, id: u64, granted: bool, held: Option<Vec<bool>>) {
         let decision = if granted { "granted" } else { "denied" };
-        let line = format!(
-            "{}\n",
-            serde_json::json!({ "id": id, "decision": decision })
-        );
+        let mut answer = serde_json::json!({ "id": id, "decision": decision });
+        if let Some(held) = held {
+            answer["held"] = serde_json::json!(held);
+        }
+        let line = format!("{answer}\n");
         let written = self.consent.conns.iter_mut().find(|c| c.0 == conn);
         if let Some((_, stream, _)) = written
             && let Err(error) = stream.write_all(line.as_bytes())
@@ -333,8 +421,20 @@ impl State {
         let Some(pending) = self.consent.queue.pop_front() else {
             return;
         };
-        tracing::info!(tool = pending.tool, granted, "consent answered");
-        self.consent_reply(pending.conn, pending.id, granted);
+        tracing::info!(
+            tool = pending.tool,
+            granted,
+            steps = pending.plan.len(),
+            "consent answered"
+        );
+        let held = (!pending.plan.is_empty()).then(|| {
+            pending
+                .plan
+                .iter()
+                .map(|s| granted && s.level == Level::Destructive && s.confirmed)
+                .collect()
+        });
+        self.consent_reply(pending.conn, pending.id, granted, held);
         self.consent_next();
     }
 
@@ -380,14 +480,14 @@ impl State {
         self.now().saturating_sub(shown) >= ui::ARMING
     }
 
-    /// A key while the window is shown: Escape refuses, Enter grants an action-level request.
+    /// A key while the window is shown: Escape refuses, Enter grants an action-level request,
+    /// or a plan (its destructive steps covered only when their own button was held).
     pub(crate) fn consent_key(&mut self, sym: Keysym) {
-        let level = self.consent.queue.front().map(|p| p.level);
+        let front = self.consent.queue.front();
+        let enter = front.is_some_and(|p| p.level == Level::Action || !p.plan.is_empty());
         match sym {
             Keysym::Escape if self.consent_armed() => self.consent_answer(false),
-            Keysym::Return | Keysym::KP_Enter
-                if self.consent_armed() && level == Some(Level::Action) =>
-            {
+            Keysym::Return | Keysym::KP_Enter if self.consent_armed() && enter => {
                 self.consent_answer(true);
             }
             _ => {}
@@ -399,7 +499,8 @@ impl State {
         let hovered = self.consent_target(at);
         if hovered != self.consent.hovered {
             self.consent.hovered = hovered;
-            if hovered != Some(Choice::Allow) {
+            // A hold counts only while the pointer stays on the button pressed.
+            if hovered != self.consent.pressed {
                 self.consent.held = None;
             }
             self.queue_redraw();
@@ -411,19 +512,36 @@ impl State {
     /// (a drag), released over « Autoriser », grants nothing.
     pub(crate) fn consent_button(&mut self, pressed: bool, at: Point<f64, Logical>) {
         let target = self.consent_target(at);
-        let level = self.consent.queue.front().map(|p| p.level);
+        let front = self.consent.queue.front();
+        let level = front.map(|p| p.level);
+        let plan = front.is_some_and(|p| !p.plan.is_empty());
         let now = self.now();
         if pressed {
             self.consent.pressed = target.filter(|_| self.consent_armed());
-            self.consent.held = (self.consent.pressed == Some(Choice::Allow)
-                && level == Some(Level::Destructive))
-            .then_some(now);
+            self.consent.held = match self.consent.pressed {
+                Some(Choice::Allow) => (!plan && level == Some(Level::Destructive)).then_some(now),
+                Some(Choice::Step(_)) => Some(now),
+                _ => None,
+            };
         } else {
             let began = self.consent.pressed.take();
             let held = self.consent.held.take();
+            let long_enough = held.is_some_and(|since| now.saturating_sub(since) >= ui::HOLD);
             match (target.filter(|t| began == Some(*t)), level) {
+                (Some(Choice::Step(index)), _) => {
+                    if long_enough
+                        && let Some(step) = self
+                            .consent
+                            .queue
+                            .front_mut()
+                            .and_then(|p| p.plan.get_mut(index))
+                    {
+                        step.confirmed = true;
+                    }
+                }
+                (Some(Choice::Allow), _) if plan => self.consent_answer(true),
                 (Some(Choice::Allow), Some(Level::Destructive)) => {
-                    if held.is_some_and(|since| now.saturating_sub(since) >= ui::HOLD) {
+                    if long_enough {
                         self.consent_answer(true);
                     }
                 }
@@ -440,8 +558,13 @@ impl State {
         let outputs: Vec<Output> = self.space.outputs().cloned().collect();
         outputs.iter().find_map(|output| {
             let layout = self.consent_layout(output)?;
+            let steps = layout
+                .steps
+                .iter()
+                .map(|(i, rect, _)| (Choice::Step(*i), *rect));
             [(Choice::Allow, layout.allow), (Choice::Deny, layout.deny)]
                 .into_iter()
+                .chain(steps)
                 .find(|(_, rect)| rect.contains(at))
                 .map(|(choice, _)| choice)
         })
@@ -455,19 +578,71 @@ impl State {
             .front()
             .filter(|_| self.consent_shown())?;
         let screen = self.space.output_geometry(output)?.to_f64();
-        let mut lines = vec![text::TITLE.to_owned(), text::tool(&pending.tool)];
-        lines.extend(argument_lines(&pending.arguments));
-        lines.push(match pending.level {
-            Level::Action => text::ACTION.to_owned(),
-            Level::Destructive => format!("{} {}", text::DESTRUCTIVE, text::HOLD),
-        });
+        // The lines; for a plan, the line of each destructive step, which has its button.
+        let mut lines;
+        let mut step_lines = Vec::new();
+        if pending.plan.is_empty() {
+            lines = vec![text::TITLE.to_owned(), text::tool(&pending.tool)];
+            lines.extend(argument_lines(&pending.arguments));
+            lines.push(match pending.level {
+                Level::Read | Level::Action => text::ACTION.to_owned(),
+                Level::Destructive => format!("{} {}", text::DESTRUCTIVE, text::HOLD),
+            });
+        } else {
+            lines = vec![text::PLAN_TITLE.to_owned()];
+            for (i, step) in pending.plan.iter().enumerate() {
+                let level = match step.level {
+                    Level::Read => text::READ,
+                    Level::Action => text::CHANGES,
+                    Level::Destructive => text::ERASES,
+                };
+                if step.level == Level::Destructive {
+                    step_lines.push((i, lines.len(), step.confirmed));
+                }
+                // The step's line leaves room for its button; its arguments on two lines at
+                // most (`sherlockd` already cut each long value in its middle).
+                lines.push(cut(&text::step(i + 1, &step.tool, level), 44));
+                let arguments = argument_lines(&step.arguments);
+                let kept = arguments.len().min(2);
+                for (n, part) in arguments.iter().take(kept).enumerate() {
+                    let more = n + 1 == kept && arguments.len() > kept;
+                    let part = if more {
+                        format!(
+                            "{}…",
+                            part.chars()
+                                .take(ui::ARGUMENT_COLUMNS - 1)
+                                .collect::<String>()
+                        )
+                    } else {
+                        part.clone()
+                    };
+                    lines.push(format!("  {part}"));
+                }
+            }
+            lines.push(text::PLAN_HINT.to_owned());
+            if !step_lines.is_empty() {
+                lines.push(text::PLAN_HOLD.to_owned());
+            }
+        }
         let line = f64::from(ui::LINE_HEIGHT + ui::LINE_GAP);
         let (padding, width) = (f64::from(ui::PADDING), f64::from(ui::WIDTH));
         let buttons = f64::from(ui::BUTTON_HEIGHT);
         let height = 2.0 * padding + lines.len() as f64 * line + padding + buttons;
         let x = screen.loc.x + (screen.size.w - width) / 2.0;
-        let y = screen.loc.y + (screen.size.h - height) / 2.0;
+        // A long plan on a small screen starts at its top rather than above it.
+        let y = screen.loc.y + ((screen.size.h - height) / 2.0).max(0.0);
         let panel = Rectangle::new((x, y).into(), (width, height).into());
+        let step_width = f64::from(ui::STEP_BUTTON_WIDTH);
+        let steps = step_lines
+            .into_iter()
+            .map(|(index, at, confirmed)| {
+                let top = y + padding + at as f64 * line;
+                let loc = (x + width - padding - step_width, top);
+                let rect =
+                    Rectangle::new(loc.into(), (step_width, f64::from(ui::LINE_HEIGHT)).into());
+                (index, rect, confirmed)
+            })
+            .collect();
         let (bw, gap) = (f64::from(ui::BUTTON_WIDTH), f64::from(ui::BUTTON_GAP));
         let by = y + height - padding - buttons;
         let allow = Rectangle::new((x + width - padding - bw, by).into(), (bw, buttons).into());
@@ -478,7 +653,8 @@ impl State {
             lines,
             allow,
             deny,
-            destructive: pending.level == Level::Destructive,
+            destructive: pending.plan.is_empty() && pending.level == Level::Destructive,
+            steps,
         })
     }
 }
@@ -492,6 +668,8 @@ pub struct ConsentLayout {
     pub allow: RectF,
     pub deny: RectF,
     pub destructive: bool,
+    /// The button of each destructive step of a plan: its step, where, whether confirmed.
+    pub steps: Vec<(usize, RectF, bool)>,
 }
 
 /// The window on `output`, in front of everything, and whether it moves (a hold under way).
@@ -555,10 +733,23 @@ pub(crate) fn push_items(
         colors.on_button,
     );
     label(items, layout.deny, text::DENY, colors.deny, colors.text);
-    if let Some(ratio) = held {
-        let mut fill = layout.allow;
+    for (_, rect, confirmed) in &layout.steps {
+        let (name, bg) = if *confirmed {
+            (text::CONFIRMED, colors.allow)
+        } else {
+            (text::HOLD_STEP, colors.danger)
+        };
+        label(items, *rect, name, bg, colors.on_button);
+    }
+    // The hold's fill, under the button being held.
+    let holding = match state.consent.pressed {
+        Some(Choice::Step(index)) => layout.steps.iter().find(|s| s.0 == index).map(|s| s.1),
+        _ => Some(layout.allow),
+    };
+    if let (Some(ratio), Some(button)) = (held, holding) {
+        let mut fill = button;
         fill.size.h = 4.0;
-        fill.loc.y += layout.allow.size.h - 4.0;
+        fill.loc.y += button.size.h - 4.0;
         fill.size.w *= ratio;
         shape(items, fill, colors.on_button, 2.0);
     }
