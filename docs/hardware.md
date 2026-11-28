@@ -9,7 +9,7 @@ try on the machine: the install key is booted on the author's laptop to check ea
 | Package | Content |
 | --- | --- |
 | `sherlockos-hardware` | `amd-ucode` and `intel-ucode` (loaded first, from the initramfs: `microcode` hook); the firmware of Arch's split packages `linux-firmware-amd`, `-amdgpu`, `-radeon`, `-intel`, `-mediatek`, `-realtek`, `-atheros`, `-broadcom`, `-cirrus`; `sof-firmware` and `alsa-ucm-conf` (sound); `bluez` and `bluez-utils` (Bluetooth, service enabled); `power-profiles-daemon` (enabled); `fwupd` (firmware updates, started when asked); `sherlockos-hardware-packages` |
-| `sherlockos-hw-asus` | Arch's `asusctl` (keyboard light, fans, charge limit, profiles; its daemon is started by its own udev rule on ASUS machines) and our `supergfxctl` 5.2.7 (graphics modes; MPL-2.0, built from asus-linux.org's sources at that version, `distro/packages/supergfxctl`), its daemon enabled with a condition that skips it outside an ASUS machine |
+| `sherlockos-hw-asus` | Proposed on ASUS machines, not in the image: Arch's `asusctl` (keyboard light, fans, charge limit, profiles; its daemon is started by its own udev rule on ASUS machines) and our `supergfxctl` 5.2.7 (graphics modes; MPL-2.0, built from asus-linux.org's sources at that version, `distro/packages/supergfxctl`), its daemon enabled by the package, with a condition that skips it outside an ASUS machine |
 
 **Why the split firmware packages.** The whole `linux-firmware` is about 830 MiB, mostly the
 firmware of server network cards (Mellanox, Marvell, QLogic, Netronome) and of phone and
@@ -18,13 +18,17 @@ graphics, Wi-Fi, Bluetooth, wired network and sound chips of laptops and desktop
 take their GSP firmware from `nvidia-utils` (ADR 0042), not from `linux-firmware-nvidia`, which is
 for nouveau. A machine that needs another one gets it from Arch: `pacman -S linux-firmware-<maker>`.
 
-**Maker's tools.** `sherlockos-hardware-packages` prints the packages a machine needs beyond the
-common ones, from `/sys/class/dmi/id/sys_vendor`: `sherlockos-hw-asus` on an ASUS machine. The
-installer (S-21) installs them. The install key carries `sherlockos-hw-asus` for every machine, so
-that it works on the author's laptop: outside ASUS, `asusd` is never started (its udev rule) and
-`supergfxd` is skipped (`ConditionFirmware=smbios-field(sys_vendor = "ASUSTeK COMPUTER INC.")`).
+**What belongs to a maker is proposed, not shipped.** The image carries what most machines need
+(the firmware above, microcode, sound, Bluetooth); the packages of a maker are downloaded when
+the machine needs them, after the user agrees, as Windows Update does for drivers. Their list
+comes from `sherlockos-hardware-packages`, which reads the machine's description of itself
+(`/sys/class/dmi/id/sys_vendor`): `sherlockos-hw-asus` on an ASUS machine. Lot S-23b turns that
+list into a notification and an install through pacman, never in silence; the NVIDIA modules of
+the kernel set will be proposed the same way when an NVIDIA card is present.
 
-## The reference laptop: ASUS ROG Zephyrus G14 (2024, GA403)
+## The author's laptops
+
+### ASUS ROG Zephyrus G14 (2024, GA403)
 
 | Component | Expected | Package | Check on the machine |
 | --- | --- | --- | --- |
@@ -39,12 +43,29 @@ that it works on the author's laptop: outside ASUS, `asusd` is never started (it
 | Graphics modes | Integrated, hybrid, dedicated | `supergfxctl` | `supergfxctl -g` gives the mode, `supergfxctl -m Integrated` switches |
 | Keyboard light, fans | Levels, fan curves | `asusctl` | `asusctl -k high`; `asusctl fan-curve -g` |
 | Firmware updates | The machine's firmware listed | `fwupd` | `fwupdmgr get-devices` |
+| ASUS tools | Proposed after the first boot, installed after the user's agreement | `sherlockos-hw-asus` | `sherlockos-hardware-packages` prints it |
+
+### ASUS ROG Strix G17 (G713IM): the author's test machine
+
+| Component | Expected | Package | Check on the machine |
+| --- | --- | --- | --- |
+| Processor, Ryzen 7 4800H | Microcode updated at boot | `amd-ucode` | `journalctl -k -b \| grep -i microcode` |
+| Graphics, Radeon of the Ryzen (Renoir) | `amdgpu` with its firmware, the internal screen | `linux-firmware-amdgpu`, Mesa | `journalctl -k -b \| grep amdgpu` without firmware error; `vulkaninfo --summary` lists RADV |
+| Graphics, RTX 3060 Laptop (Ampere) | `nvidia-open` of the kernel set, GSP firmware | `nvidia-open`, `nvidia-utils` (J-10, proposed by S-23b) | `nvidia-smi` sees the card, with each kernel |
+| Screen, 17.3 inches | Native mode and refresh rate | The compositor (D-26b) | Control Room's Displays page |
+| Wi-Fi, MediaTek MT7921 | `mt7921e` loads its firmware, NetworkManager connects | `linux-firmware-mediatek`, NetworkManager | `nmcli device wifi list` shows the networks |
+| Bluetooth, MediaTek MT7921 | `btusb` loads its firmware, `bluetoothd` runs | `linux-firmware-mediatek`, `bluez` | `bluetoothctl show` gives a controller |
+| Ethernet, Realtek | `r8169` with its firmware, NetworkManager connects | `linux-firmware-realtek` | `nmcli device` shows it connected |
+| Sound, Realtek codec | Speakers and headphones, volume keys | `alsa-ucm-conf`, PipeWire | The speakers play |
+| Power, keyboard light, fans | Profiles, charge limit, light | `power-profiles-daemon`, `asusctl` (proposed) | `powerprofilesctl list`; `asusctl -k high` |
+| Graphics modes | Integrated, hybrid | `supergfxctl` (proposed) | `supergfxctl -g` |
 
 ## The test in QEMU
 
 The boot marker (`docs/image.md`) checks what a virtual machine can show: `amd-ucode` and
-`intel-ucode` installed; the firmware files of the reference laptop present (`amdgpu/gc_11_0_1_*`,
-`mediatek/WIFI_RAM_CODE_MT7922_1.bin*`, `mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*`,
-`cirrus/cs35l41*`, `intel/sof*`); `bluetooth`, `power-profiles-daemon` and `supergfxd` enabled,
-`power-profiles-daemon` running, and `supergfxd` skipped by its condition (QEMU is not an ASUS
-machine). That a chip actually works is only seen on the machine.
+`intel-ucode` installed; the firmware files of the author's laptops present
+(`amdgpu/gc_11_0_1_*` and `amdgpu/renoir_*`, MT7922 and MT7921 Wi-Fi and Bluetooth,
+`cirrus/cs35l41*`, `rtl_nic/rtl8168*`, `intel/sof*`); `bluetooth` and `power-profiles-daemon`
+enabled, `power-profiles-daemon` running; `sherlockos-hw-asus` not installed, and what
+`sherlockos-hardware-packages` proposes for the machine (nothing in QEMU). That a chip actually
+works is only seen on the machine.

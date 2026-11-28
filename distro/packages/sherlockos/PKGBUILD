@@ -205,4 +205,8 @@ package_sherlockos-hw-asus() {
   cd "sherlockos-$pkgver"
   install -Dm644 distro/packages/sherlockos/hardware/supergfxd-asus.conf \
     "$pkgdir/usr/lib/systemd/system/supergfxd.service.d/sherlockos-asus.conf"
+  # supergfxd starts with the system once this package is installed (only proposed, on ASUS
+  # machines: docs/hardware.md).
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../supergfxd.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/supergfxd.service"
 }

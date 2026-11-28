@@ -26,15 +26,19 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
 
-# The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the reference
-# laptop (Radeon 780M, MediaTek MT7922 Wi-Fi and Bluetooth, Cirrus CS35L41 amplifiers), the
-# services enabled; supergfxd skipped outside an ASUS machine.
+# The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
+# laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
+# amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
+# maker only proposed, never installed by the image.
 hardware=1
 # The microcode is inside the initramfs (its microcode hook): the packages say it is there.
 pacman -Q amd-ucode intel-ucode >/dev/null 2>&1 || hardware=0
-for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' \
+for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/renoir_*' \
 	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7922_1.bin*' \
-	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*' '/usr/lib/firmware/cirrus/cs35l41*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7961_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
+	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
 	'/usr/lib/firmware/intel/sof*'; do
 	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
 	set -- $pattern
@@ -45,17 +49,14 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' \
 		hardware=0
 	fi
 done
-for unit in bluetooth.service power-profiles-daemon.service supergfxd.service; do
+for unit in bluetooth.service power-profiles-daemon.service; do
 	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
 done
 [ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
-supergfxd=$(systemctl show -p ConditionResult --value supergfxd.service)
-printf 'sherlockos: power profiles %s, supergfxd condition %s\n' \
-	"$(systemctl is-active power-profiles-daemon.service)" "$supergfxd" >"$serial"
-case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" in
-"ASUSTeK COMPUTER INC.") ;;
-*) [ "$supergfxd" = no ] || hardware=0 ;;
-esac
+pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
+printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
+	"$(systemctl is-active power-profiles-daemon.service)" \
+	"$(sherlockos-hardware-packages | tr '\n' ' ')" >"$serial"
 [ "$hardware" = 1 ] || ok=0
 
 # French and AZERTY by default, as systemd-localed reads them.
