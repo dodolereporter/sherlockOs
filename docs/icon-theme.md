@@ -75,6 +75,22 @@ back to the themes after it. The second lot of the author (the `cr-*` pages, fou
 `text-markdown`, `application-json`, `image-svg+xml`) comes from his originals of 1254 pixels
 with a margin.
 
+The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
+`sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
+measured where its diagonals cross half coverage (an arc of radius `r` crosses at `r (1 − 1/√2)`
+from the corner), and the superellipse of the same apparent radius replaces the arc. Each pixel
+of a corner takes the colour of the point of the old shape as far from its edge, on the same ray
+from the centre, over the outer 40 pixels (`WARPED`, the shift fading out over that band): where
+the new corner goes past the old one it is filled with the colour of the edge, and the rim, the
+light and the gradient follow the new edge; deeper, the drawing stays in place. The edge is
+anti-aliased from the exact distance to the new shape. A shape that is not a rounded square (its
+sides not drawn, or corners as big as a disc's) is left as drawn. The rounded rectangles of the
+SVG sources become paths with the same corners. `icon-sizes corner <source> <output>` draws a
+corner before and after:
+
+![A corner of Evidence before and after, enlarged three times](icon-theme/corner-evidence.png)
+![A corner of the network page, its gradient kept](icon-theme/corner-cr-network.png)
+
 ![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
 
 At 32, 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
