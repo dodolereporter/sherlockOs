@@ -306,10 +306,12 @@ impl Drop for Conversation {
 }
 
 /// The panel, `width` wide: Sherlock in his bubble and the title, the conversation (scrolled to
-/// its end), the field of the next request. `field` names the field, for the focus.
+/// its end), the field of the next request. `field` names the field, for the focus. `mascot`
+/// is `None` when Sherlock does not show in his panel (`panel = off`, lot A-24c): the title
+/// alone then.
 pub fn view<'a, M: Clone + 'a>(
     conversation: &'a Conversation,
-    model: Option<std::sync::Arc<sherlock_3d::Model>>,
+    mascot: Option<Option<std::sync::Arc<sherlock_3d::Model>>>,
     now: Duration,
     field: Field<'a, M>,
     journal: Journal<'a, M>,
@@ -320,15 +322,17 @@ pub fn view<'a, M: Clone + 'a>(
     use sherlock_ui::launcher as look;
     use sherlock_ui::{color, typography};
     let p = color::palette();
-    let bubble = container(
-        sherlock_3d::Sherlock3d::new(model)
-            .mood(conversation.mood(now))
-            .width(tokens::BUBBLE)
-            .height(tokens::BUBBLE),
-    )
-    .width(tokens::BUBBLE)
-    .height(tokens::BUBBLE)
-    .clip(true);
+    let bubble = mascot.map(|model| {
+        container(
+            sherlock_3d::Sherlock3d::new(model)
+                .mood(conversation.mood(now))
+                .width(tokens::BUBBLE)
+                .height(tokens::BUBBLE),
+        )
+        .width(tokens::BUBBLE)
+        .height(tokens::BUBBLE)
+        .clip(true)
+    });
     let title = column![
         text(tokens::text::TITLE)
             .size(look::QUERY_SIZE)
@@ -343,15 +347,14 @@ pub fn view<'a, M: Clone + 'a>(
         Some(_) => tokens::text::CONVERSATION,
         None => tokens::text::JOURNAL,
     };
-    let header = row![
-        bubble,
-        title,
-        ui::secondary_button(switch, Some(journal.toggle))
-    ]
-    .spacing(look::GAP)
-    .align_y(Alignment::Center)
-    .padding([0.0, look::SEARCH_PADDING])
-    .height(tokens::HEADER_HEIGHT);
+    let header = row![]
+        .push(bubble)
+        .push(title)
+        .push(ui::secondary_button(switch, Some(journal.toggle)))
+        .spacing(look::GAP)
+        .align_y(Alignment::Center)
+        .padding([0.0, look::SEARCH_PADDING])
+        .height(tokens::HEADER_HEIGHT);
     let words = |said: &'a str, tint: color::Color| {
         text(said)
             .size(tokens::TEXT_SIZE)

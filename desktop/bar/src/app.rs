@@ -261,6 +261,8 @@ pub enum Message {
     Tray(crate::tray::Event),
     /// Sherlock's state, and whether its head shows (lot A-24).
     Head(sherlock_state::State, bool),
+    /// A click on Sherlock's head: the launcher opens his panel (lot A-24c).
+    OpenSherlock,
     /// The chevron clicked: the popup opens, or closes.
     ToggleTray,
     /// Where the chevron is drawn in the bar surface.
@@ -389,6 +391,7 @@ impl Bar {
         match message {
             Message::Tray(event) => return self.tray_event(event),
             Message::Head(state, shown) => self.head.set(state, shown, animated::clock()),
+            Message::OpenSherlock => crate::head::open_panel(self.head.launcher.clone()),
             Message::ToggleTray => return self.toggle_tray(),
             Message::TrayChevron(bounds) => self.tray.chevron = Some(bounds),
             Message::TrayClick(key, click) => return self.tray_click(&key, click),
@@ -1377,8 +1380,9 @@ impl Bar {
             layers = layers.push(corner);
         }
         let label = crate::head::label(self.head.state);
+        // A click opens Sherlock's panel (lot A-24c).
         iced::widget::tooltip(
-            container(layers).padding(panels::BAR_BUTTON_PADDING),
+            panels::bar_button(layers, false, Some(Message::OpenSherlock)),
             ui::body(label),
             iced::widget::tooltip::Position::Bottom,
         )

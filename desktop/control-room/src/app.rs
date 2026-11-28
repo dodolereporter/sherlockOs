@@ -124,6 +124,14 @@ pub enum Alert {
     Updates(bool),
 }
 
+/// A presence of Sherlock on or off (lot A-24c, `sherlock.conf`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Panel(bool),
+    Companion(bool),
+    Bar(bool),
+}
+
 /// A threshold in percent, as the menus show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Percent(pub u8);
@@ -233,6 +241,8 @@ pub enum Change {
     ClipboardKeep(bool),
     /// Sherlock's alerts (lot A-22): a watcher on or off, a threshold.
     Alert(Alert),
+    /// Where Sherlock shows itself (lot A-24c).
+    Presence(Presence),
     MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
@@ -1109,6 +1119,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
         Change::Alert(_) => File::Alerts,
+        Change::Presence(_) => File::Sherlock,
         Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
@@ -1178,6 +1189,9 @@ fn apply(s: &mut Settings, change: Change) {
         Change::Alert(Alert::Battery(on)) => s.alerts.battery = on,
         Change::Alert(Alert::BatteryPercent(Percent(p))) => s.alerts.battery_percent = p,
         Change::Alert(Alert::Updates(on)) => s.alerts.updates = on,
+        Change::Presence(Presence::Panel(on)) => s.sherlock.panel = on,
+        Change::Presence(Presence::Companion(on)) => s.sherlock.companion = on,
+        Change::Presence(Presence::Bar(on)) => s.sherlock.bar = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
