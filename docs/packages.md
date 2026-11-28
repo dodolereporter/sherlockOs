@@ -141,7 +141,9 @@ archive that breaks shows within the week) and by hand. It:
    artifact, kept 5 days.
 
 `namcap`'s advice on each package is in the log of the build step, for information: it does not
-fail the job.
+fail the job. It calls the dependencies on Wayland, `libxkbcommon`, Vulkan, Mesa, PAM and
+PipeWire "maybe not needed": the programs load those libraries at run time (`dlopen`), where
+namcap cannot see them, so they stay.
 
 ## Not done yet
 

@@ -74,7 +74,7 @@ _packaged_paths() {
 
 package_sherlockos-compositor() {
   pkgdesc='Wayland compositor of SherlockOS'
-  depends=(gcc-libs glibc libxkbcommon libinput seatd systemd-libs mesa xorg-xwayland)
+  depends=(libgcc glibc libxkbcommon libinput seatd systemd-libs mesa xorg-xwayland)
   cd "sherlockos-$pkgver"
   _install_programs compositor
   # No program of the user may trace the lock screen or the compositor (lot D-25k).
@@ -84,7 +84,7 @@ package_sherlockos-compositor() {
 
 package_sherlockos-shell() {
   pkgdesc='Session of SherlockOS: bar, dock, launcher, notifications, lock screen'
-  depends=(sherlockos-compositor sherlockos-themes gcc-libs glibc pam dbus wayland libxkbcommon
+  depends=(sherlockos-compositor sherlockos-themes libgcc glibc sh pam dbus wayland libxkbcommon
     vulkan-icd-loader mesa)
   optdepends=(
     'sherlockos-evidence: the file manager'
@@ -117,7 +117,7 @@ package_sherlockos-shell() {
 
 package_sherlockos-evidence() {
   pkgdesc='Evidence, the file manager of SherlockOS'
-  depends=(gcc-libs glibc wayland libxkbcommon vulkan-icd-loader mesa)
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa)
   cd "sherlockos-$pkgver"
   _install_programs evidence
   # The one program meant for the user, in the PATH: its desktop entry runs `evidence`.
@@ -128,7 +128,7 @@ package_sherlockos-evidence() {
 
 package_sherlockos-control-room() {
   pkgdesc='Control Room, the settings of SherlockOS'
-  depends=(gcc-libs glibc wayland libxkbcommon vulkan-icd-loader mesa)
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa)
   cd "sherlockos-$pkgver"
   _install_programs control-room
   install -Dm644 desktop/control-room/control-room.desktop \
@@ -137,7 +137,7 @@ package_sherlockos-control-room() {
 
 package_sherlockos-portal() {
   pkgdesc='Screen sharing portal of SherlockOS'
-  depends=(gcc-libs glibc xdg-desktop-portal libpipewire wayland libxkbcommon vulkan-icd-loader
+  depends=(libgcc glibc xdg-desktop-portal libpipewire wayland libxkbcommon vulkan-icd-loader
     mesa)
   cd "sherlockos-$pkgver"
   _install_programs sherlock-portal
@@ -150,7 +150,7 @@ package_sherlockos-portal() {
 
 package_sherlockos-themes() {
   pkgdesc='Cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
-  depends=(gcc-libs glibc)
+  depends=(libgcc glibc)
   cd "sherlockos-$pkgver"
   _install_programs toolkit-theme
   # The cursor themes, their aliases kept as links.
@@ -170,7 +170,7 @@ package_sherlockos-wallpapers() {
 
 package_sherlockd() {
   pkgdesc="Sherlock's daemon: the agent loop and its MCP servers"
-  depends=(gcc-libs glibc)
+  depends=(libgcc glibc)
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
