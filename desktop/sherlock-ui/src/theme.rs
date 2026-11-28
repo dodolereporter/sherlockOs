@@ -644,6 +644,12 @@ pub fn sidebar(theme: &Theme) -> container::Style {
     plain(theme, palette(theme).sidebar, 0.0)
 }
 
+/// Sidebar of glass, the desktop blurred behind it, as the Finder's (lot UI-12). Opaque with
+/// « Réduire la transparence » or without alpha, as every glass of the palette.
+pub fn sidebar_glass(theme: &Theme) -> container::Style {
+    plain(theme, palette(theme).glass, 0.0)
+}
+
 /// Application badge, in its title bar.
 pub fn app_badge(theme: &Theme) -> container::Style {
     plain(theme, palette(theme).blue_dark, metrics::APP_BADGE_RADIUS)

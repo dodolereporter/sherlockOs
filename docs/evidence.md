@@ -61,6 +61,19 @@ smallest size on the window (`xdg_toplevel.set_min_size`), so `MIN_WINDOW` holds
 X11, and it has no resize from the edges of a client-side decorated window
 (`xdg_toplevel.resize`); winit had none either for a window without decorations.
 
+
+Glass blurred behind (lot UI-12a): Evidence takes sherlock-ui's `layer-shell` feature, so that
+its glass asks the compositor for the blur behind it (`ext_background_effect_v1`, lot D-37):
+every popup over its shadow (the right-click menu and its submenu, the menu of « … », the
+completion list) and the tooltips' popups, over their rounded shape; and the sidebar, glass of
+the palette (`theme::sidebar_glass`) over the desktop blurred behind the window, as the
+Finder's: the window's body is painted around it, not under it. With « Réduire la
+transparence », without alpha (software rendering) or on a chip too slow, the glass is opaque or
+the compositor lays its veil, as everywhere. The sheets (connection, « Aller au dossier »,
+conflicts, Quick Look) are still drawn inside the window: their region asks for nothing
+visible yet, they become popups of their own in lot UI-12b. Test:
+`the_sidebar_and_the_popups_ask_for_the_blur` (the regions declared, captures at 1366 × 768 and
+720 × 460).
 ## Architecture
 
 | Module | Role | iced |

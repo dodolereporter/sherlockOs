@@ -26,7 +26,9 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 libc = "=0.2.191"
 # Installed applications, file types and default applications (workspace crate).
 mime-apps = { path = "../mime-apps" }
-sherlock-ui = { path = "../sherlock-ui" }
+# `layer-shell`: the glass asks the compositor for the blur behind it (lot UI-12): the menus
+# and the other popups over their shadow, the sidebar.
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # The theme of the appearance file, followed live (workspace crate).
 appearance-config = { path = "../appearance-config" }
 # UDisks2 on the system D-Bus: disks, USB keys, cards, mount, unmount, eject. Pure Rust, no
