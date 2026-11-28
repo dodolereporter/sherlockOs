@@ -118,9 +118,10 @@ cp -r "$root/usr/lib/grub/x86_64-efi" "$work/esp/grub/"
 "$repo/distro/packages/sherlockos/boot/sherlockos-grub-config" --root-uuid "$root_uuid" --subvol @ \
     --template "$repo/distro/packages/sherlockos/boot/grub.cfg.in" --cmdline "$root/etc/kernel/cmdline" \
     "$work/esp/grub/grub.cfg"
-# Its theme beside it, at scale 1: the bench's screen is small (lot S-19). The installer lets
-# sherlockos-boot-theme read the machine's screen.
-"$root/usr/bin/sherlockos-boot-theme" --root "$root" --grub-dir "$work/esp/grub" --scale 1 --no-probe
+# Its theme beside it, at scale 1 on the bench's 1920 by 1080 screen (lot S-19). The installer
+# lets sherlockos-boot-theme read the machine's screen.
+"$root/usr/bin/sherlockos-boot-theme" --root "$root" --grub-dir "$work/esp/grub" --scale 1 \
+    --gfxmode 1920x1080,auto --no-probe
 # shellcheck disable=SC2016 # $root and $prefix are GRUB's variables.
 printf 'search --no-floppy --fs-uuid --set=root %s\nset prefix=($root)/grub\nconfigfile $prefix/grub.cfg\n' \
     "$esp_uuid" >"$work/early.cfg"

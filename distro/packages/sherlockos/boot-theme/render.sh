@@ -95,6 +95,7 @@ EOF
 
     fonts="$dir/fonts"
     mono="$(make_font 'JetBrains Mono:style=Regular' $((16 * s)) "$fonts/mono.pf2")"
+    printf 'set gfxterm_font="%s"\n' "$mono" >"$fonts/terminal.cfg"
     small="$(make_font 'Inter:style=Regular' $((13 * s)) "$fonts/small.pf2")"
     item="$(make_font 'Inter:style=Medium' $((17 * s)) "$fonts/item.pf2")"
     selected="$(make_font 'Inter:style=SemiBold' $((17 * s)) "$fonts/selected.pf2")"
