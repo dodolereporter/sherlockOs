@@ -36,6 +36,21 @@ mod grid;
 mod path;
 mod search;
 
+/// An icon of the theme, `size` square, centered.
+fn themed<'a>(icon: &crate::icons::AppIcon, size: f32) -> Element<'a, Message> {
+    match icon {
+        crate::icons::AppIcon::Vector(handle) => iced::widget::svg(handle.clone())
+            .width(size)
+            .height(size)
+            .into(),
+        crate::icons::AppIcon::Raster(handle) => iced::widget::image(handle.clone())
+            .width(size)
+            .height(size)
+            .content_fit(iced::ContentFit::Contain)
+            .into(),
+    }
+}
+
 /// Vertical rule between two panels.
 /// The header of a group of the list (lot E-15b): its name, over a rule, a row high.
 fn group_header<'a>(label: &'static str) -> Element<'a, Message> {
@@ -348,18 +363,10 @@ impl App {
     pub(crate) fn entry_picture<'a>(&self, entry: &Entry, size: f32) -> Element<'a, Message> {
         match entry.kind {
             Kind::Folder => {
-                folder::icon(crate::places::face(&self.config.faces, &entry.path), size)
+                self.folder_picture(crate::places::face(&self.config.faces, &entry.path), size)
             }
             _ => match self.type_icon(entry) {
-                Some(crate::icons::AppIcon::Vector(handle)) => iced::widget::svg(handle.clone())
-                    .width(size)
-                    .height(size)
-                    .into(),
-                Some(crate::icons::AppIcon::Raster(handle)) => iced::widget::image(handle.clone())
-                    .width(size)
-                    .height(size)
-                    .content_fit(iced::ContentFit::Contain)
-                    .into(),
+                Some(icon) => themed(icon, size),
                 None => ui::icon(
                     self.type_glyph(entry),
                     size,
@@ -367,6 +374,19 @@ impl App {
                 )
                 .into(),
             },
+        }
+    }
+
+    /// A folder, `size` square: SherlockOS's own picture when its theme has one, else the
+    /// drawing (lot E-16).
+    pub(crate) fn folder_picture<'a>(
+        &self,
+        face: folder::Folder,
+        size: f32,
+    ) -> Element<'a, Message> {
+        match self.folder_icon(face) {
+            Some((_, icon)) => themed(icon, size),
+            None => folder::icon(face, size),
         }
     }
 
@@ -384,7 +404,7 @@ impl App {
             let go = exists.then_some(Message::Go(here));
             let face = crate::places::face(&self.config.faces, &place.path);
             nav = nav.push(ui::nav_item_with(
-                folder::icon(face, metrics::ICON_SIZE),
+                self.folder_picture(face, metrics::ICON_SIZE),
                 place.label,
                 None,
                 active == Some(i),
@@ -449,7 +469,7 @@ impl App {
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
             nav = nav.push(ui::nav_item_with(
-                folder::icon(folder::Folder::Trash, metrics::ICON_SIZE),
+                self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
                 t::TRASH,
                 None,
                 active,
