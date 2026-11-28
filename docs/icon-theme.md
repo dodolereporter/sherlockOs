@@ -75,7 +75,10 @@ and nothing shows an icon that big. `icon-sizes report` prints each drawing and 
 is not square, is refused. 74 names are expected and all 74 have their picture, which a test
 checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
 `application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
-`application-x-sqlite3`) comes from his originals of 1254 pixels with a margin.
+`application-x-sqlite3`) comes from his originals of 1254 pixels with a margin. His third lot
+redraws the 23 documents (the `mimetypes` sheets) with a thin slate outline, so that they stay
+visible on the light desktop at 16 and 24 pixels (`board-small.png` below); its removable drive
+was not taken, the first one stays.
 
 The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
 `sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
