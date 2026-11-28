@@ -435,7 +435,12 @@ are ours (application icons, line icons as symbolic ones, a round pixmap): no ot
   name without queueing nor replacing (`DO_NOT_QUEUE`): where Plasma's watcher owns it, the bar
   registers there as a host (`org.kde.StatusNotifierHost-<pid>`) and gets the same items. The
   freedesktop name (`org.freedesktop.StatusNotifierWatcher`) is not served: none of these
-  libraries looks for it.
+  libraries looks for it. The name is asked for only once zbus reads the watcher's calls
+  (`system_services::bus::objects_listening`, lot Q-59b): served on the bar's connection already
+  open, the watcher waited for zbus to subscribe, and an item registered at that moment was
+  lost (14 runs out of 3,200 of `an_item_registered_at_once_is_answered`, 32 at a time; 0 out of
+  3,200 since). The same wait is in Bluetooth's pairing agent (`system-services`), and
+  Evidence's menus are served from the builder, as the registrar's (lot Q-59).
 - **Items.** An item registers by its bus name (its object is then at `/StatusNotifierItem`), or
   by an object path on its own connection, as libappindicator does. The host reads each with one
   `GetAll` (`Id`, `Title`, `Status`, `IconName`, `IconThemePath`, `IconPixmap`, the attention and
