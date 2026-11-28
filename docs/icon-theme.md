@@ -47,8 +47,9 @@ put the user's theme right after it instead. The names it is to hold are in
 `icon_theme::sherlockos::CONTEXTS`: a name without a picture yet falls back to the themes after
 it.
 
-Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`
-at 1024 pixels on a transparent ground, named after the freedesktop name (`folder-documents.png`),
+Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`,
+a square on a transparent ground (1024 pixels, or any side from 512 to 4096, with or without a
+margin: the drawing is measured), named after the freedesktop name (`folder-documents.png`),
 with `<name>.svg` beside it when there is one. The sources are drawn edge to edge; `just icons`
 leaves them as they are and first brings each drawing (what is not transparent) to the room of its
 family on the grid of the theme, centred, as macOS sizes its icons on a canvas of 1024
@@ -68,8 +69,11 @@ a reduced picture blurs), compressed as much as the PNG encoder can, and `index.
 the result is committed. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not 1024 pixels square, is refused. Every name of the list has its picture (56), the terminal
-and the places and file types included.
+is not square, is refused. 74 names are expected and 71 have their picture; only
+`application-x-appimage`, `text-calendar` and `application-x-sqlite3` are still to come, and fall
+back to the themes after it. The second lot of the author (the `cr-*` pages, four folders,
+`text-markdown`, `application-json`, `image-svg+xml`) comes from his originals of 1254 pixels
+with a margin.
 
 ![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
 

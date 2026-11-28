@@ -1,7 +1,8 @@
 //! Makes SherlockOS's icon theme from its sources (lots UI-13, UI-13b).
 //!
 //! - `icon-sizes <source folder> <theme folder>`: for each `<source>/<name>.png` whose name the
-//!   theme expects (`sherlockos::CONTEXTS`), a picture of 1024 pixels on a transparent ground.
+//!   theme expects (`sherlockos::CONTEXTS`), a square picture on a transparent ground (1024
+//!   pixels, or any side from 512 to 4096, with or without a margin).
 //!   Its drawing (what is not transparent) is first brought to the room of its family on the
 //!   grid of the theme (`sherlockos::Family`, as macOS's icons: a rounded square 824 wide, a
 //!   folder 880, a sheet 720 by 880, an object 820, a round avatar 900), centred: the sources
@@ -110,13 +111,23 @@ fn build(source: &Path, theme: &Path) -> Result<Report> {
     Ok(Report { made, missing })
 }
 
-/// The source at `path`, 1024 pixels square.
+/// The longest side of a source taken: larger, it is refused rather than decoded.
+const MAX_SOURCE_SIDE: u32 = 4096;
+
+/// The source at `path`: a square picture of any size up to `MAX_SOURCE_SIDE`, with or without
+/// a margin around its drawing; what is drawn is measured, never assumed.
 fn source_picture(path: &Path) -> Result<RgbaImage> {
     let picture = image::open(path)
         .map_err(|err| format!("{}: {err}", path.display()))?
         .to_rgba8();
-    if picture.dimensions() != (SOURCE_SIDE, SOURCE_SIDE) {
-        return Err(format!("{}: {SOURCE_SIDE} pixels square expected", path.display()).into());
+    let (width, height) = picture.dimensions();
+    if width != height || !(SOURCE_SIDE / 2..=MAX_SOURCE_SIDE).contains(&width) {
+        return Err(format!(
+            "{}: a square picture of {} to {MAX_SOURCE_SIDE} pixels expected, not {width} by {height}",
+            path.display(),
+            SOURCE_SIDE / 2
+        )
+        .into());
     }
     Ok(picture)
 }
