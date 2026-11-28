@@ -44,6 +44,7 @@ those that do not, or not always.
 | `gnome-keyring-secrets`, `gnome-keyring-daemon`, `kwalletd5`, `kwalletd6`, `org.kde.kwalletd5`, `org.kde.kwalletd6`, `pam_kwallet_init` | The session starts the keyring itself, on its own bus |
 | `nm-applet`, `nm-tray`, `blueman`, `blueman-applet` | The bar shows the network and Bluetooth |
 | `xembedsniproxy`, `org.kde.plasmashell`, `org.kde.kded6` | Parts of the Plasma session |
+| `org.kde.xwaylandvideobridge`, `xwaylandvideobridge` | KDE's bridge for X11 screen sharing: it opens a screen share through the portal as soon as it starts (a white window, a tray icon with a red dot); X11 applications reach our portal themselves (lots D-28d, D-28g) |
 
 ## How it starts them
 

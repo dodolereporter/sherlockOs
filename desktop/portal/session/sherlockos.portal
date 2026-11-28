@@ -1,3 +1,6 @@
 [portal]
 DBusName=org.freedesktop.impl.portal.desktop.sherlockos
 Interfaces=org.freedesktop.impl.portal.ScreenCast;
+# Read by older readers of portal files (flatpak-portal), which require it, whatever the case
+# they compare in; sherlockos-portals.conf decides.
+UseIn=SherlockOS;sherlockos;
