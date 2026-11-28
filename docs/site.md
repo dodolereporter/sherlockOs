@@ -83,7 +83,7 @@ and publishes it. To publish again without a change, go to Actions, then Site, t
 Run workflow.
 
 On a pull request it does not publish. It builds the site, then runs Lighthouse with the desktop
-and mobile presets. It fails if performance, accessibility or best practices score under 95. It
+and mobile presets, three runs each, and keeps the run with the median performance score. It fails if performance, accessibility or best practices score under 95. It
 also checks the widths from 360 to 2560 px and keeps the reports and screenshots for 14 days.
 
 Before the first publication, enable Pages once, in the settings of the repository:
