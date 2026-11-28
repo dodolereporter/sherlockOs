@@ -22,8 +22,8 @@ not install them yet.
 Our modules (`distro/packages/nvidia-open/PKGBUILD`) are built as Arch builds its own: `dkms
 build` on NVIDIA's sources (Arch's `nvidia-open-dkms` at the same version), against the headers
 of each kernel, in the build container. Each package depends on the **exact** version of its
-kernel and of `nvidia-utils`, and carries the epoch of Arch's `nvidia-open-lts`, so that it never
-looks older than Arch's.
+kernel and of `nvidia-utils`. They carry no epoch (Arch's `nvidia-open-lts` has one): the CI's
+artifacts refuse a colon in a file's name, and ours win by the order of the repositories anyway.
 
 ## Why Arch's kernel never gets ahead
 

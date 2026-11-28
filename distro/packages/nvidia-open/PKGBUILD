@@ -14,8 +14,8 @@ _nvidia="${SHERLOCKOS_NVIDIA:-0-1}"
 pkgver="${_nvidia%-*}"
 # The release of NVIDIA's packages, then ours: a new kernel set gives a new release.
 pkgrel="${_nvidia##*-}.1"
-# Arch's nvidia-open-lts carries an epoch: ours too, both packages, so that ours never look older.
-epoch=1
+# No epoch, although Arch's nvidia-open-lts has one: it would put a colon in the file's name, which
+# the CI's artifacts refuse. Ours win by the order of the repositories, not by their version.
 pkgdesc='NVIDIA open kernel modules, for the kernels of SherlockOS'
 arch=('x86_64')
 url='https://github.com/NVIDIA/open-gpu-kernel-modules'
