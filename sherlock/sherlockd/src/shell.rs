@@ -18,7 +18,8 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::claude_code::ClaudeCodeError;
+use crate::claude_code::{ClaudeCodeError, TOOL_PREFIX};
+use crate::mcp::PLAN_TOOL;
 use crate::model::{Message, ModelReply};
 
 /// Longest input read on standard input.
@@ -32,13 +33,14 @@ pub const MAX_PLAN_STEPS: usize = 12;
 const MAX_TITLE: usize = 120;
 const MAX_DESCRIPTION: usize = 300;
 
-/// What the model is asked, in the system instructions of `--ask` (lot A-19e): announce its
-/// plan first, in a block the shell reads. In French, since the model reads it.
-pub const PLAN_INSTRUCTIONS: &str = "Avant d'appeler le moindre outil, annonce ton plan une seule fois, dans un \
-     bloc <plan>…</plan> qui contient seulement une liste JSON d'étapes, chacune \
-     {\"title\": …, \"description\": …, \"tool\": …} (l'outil que l'étape appellera, sans \
-     préfixe). Écris le bloc avant tout autre texte, puis agis. Sans outil à appeler, pas de \
-     bloc.";
+/// What the model is asked, in the system instructions of `--ask` (lots A-19e and A-21): propose
+/// its plan first, the exact calls, through the plan tool, which the user accepts at once. In
+/// French, since the model reads it.
+pub const PLAN_INSTRUCTIONS: &str = "Avant d'appeler un outil qui change quelque chose, appelle une seule fois \
+     l'outil proposer_plan avec la liste exacte des appels que tu feras, chacun {\"outil\": …, \
+     \"arguments\": {…}} avec ses arguments exacts : l'utilisateur accepte le plan entier en \
+     une fois. Fais ensuite exactement ces appels ; un appel hors du plan, ou un argument \
+     changé, lui redemande son accord. Les outils de lecture n'ont pas besoin de plan.";
 
 /// Longest journal line read; a longer one is skipped.
 const MAX_JOURNAL_LINE: usize = 8 * 1024;
@@ -194,6 +196,30 @@ pub fn plan(text: &str) -> Option<(Vec<Value>, String)> {
     Some((steps, rest.trim().to_owned()))
 }
 
+/// The steps of a plan proposed through the plan tool (A-21), as the panel shows a plan: the
+/// tool, its exact arguments, bounded.
+fn proposed(arguments: &Value) -> Vec<Value> {
+    let steps = arguments.get("etapes").and_then(Value::as_array);
+    steps
+        .into_iter()
+        .flatten()
+        .take(MAX_PLAN_STEPS)
+        .map(|step| {
+            let tool = step
+                .get("outil")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let tool = tool.strip_prefix(TOOL_PREFIX).unwrap_or(tool);
+            let arguments = step.get("arguments").cloned().unwrap_or(json!({}));
+            json!({
+                "title": cut(tool, MAX_TITLE),
+                "description": cut(&arguments.to_string(), MAX_DESCRIPTION),
+                "tool": cut(tool, MAX_TITLE),
+            })
+        })
+        .collect()
+}
+
 impl Events {
     /// The events a message of the conversation gives.
     pub fn message(&mut self, message: &Message) -> Vec<Value> {
@@ -223,6 +249,15 @@ impl Events {
             Message::Assistant(ModelReply::ToolCalls(calls)) => calls
                 .iter()
                 .map(|call| {
+                    // The plan proposed through the plan tool (A-21): its exact calls.
+                    if call.name == PLAN_TOOL && self.plan.is_empty() {
+                        let steps = proposed(&call.arguments);
+                        self.plan = steps
+                            .iter()
+                            .map(|s| (s["tool"].as_str().unwrap_or_default().to_owned(), false))
+                            .collect();
+                        return json!({ "event": "plan", "steps": steps });
+                    }
                     self.steps.push_back(Step {
                         id: call.id.clone(),
                         tool: call.name.clone(),
@@ -281,6 +316,14 @@ impl Events {
         let session = entry.get("session").and_then(Value::as_str);
         if self.session.is_some() && session != self.session.as_deref() {
             return Vec::new();
+        }
+        // The user's answer to the plan (A-21): which steps it covers.
+        if entry.get("kind").and_then(Value::as_str) == Some("plan") {
+            return vec![json!({
+                "event": "plan_decision",
+                "decision": entry.get("decision").cloned().unwrap_or(Value::Null),
+                "covered": entry.get("covered").cloned().unwrap_or(Value::Null),
+            })];
         }
         let (Some(tool), Some(decision)) = (
             entry.get("tool").and_then(Value::as_str),
@@ -498,6 +541,36 @@ b"}"#,
             events.message(&result("2", true)).is_empty(),
             "refused stays"
         );
+    }
+
+    #[test]
+    fn the_plan_proposed_through_the_plan_tool_is_shown_with_its_answer() {
+        let mut events = Events::default();
+        let proposed = ToolCall {
+            id: "p".into(),
+            name: PLAN_TOOL.into(),
+            arguments: json!({ "etapes": [
+                { "outil": "mcp__sherlock__list", "arguments": {} },
+                { "outil": "restart", "arguments": { "unite": "front-next" } },
+            ] }),
+        };
+        let shown = events.message(&Message::Assistant(ModelReply::ToolCalls(vec![proposed])));
+        assert_eq!(shown[0]["event"], "plan");
+        assert_eq!(shown[0]["steps"][0]["tool"], "list");
+        assert_eq!(
+            shown[0]["steps"][1]["description"],
+            r#"{"unite":"front-next"}"#
+        );
+        let answer = r#"{"id":1,"kind":"plan","decision":"granted","covered":[true,false]}"#;
+        let decided = events.journal(answer);
+        assert_eq!(decided[0]["event"], "plan_decision");
+        assert_eq!(decided[0]["covered"], json!([true, false]));
+        let restart = Message::Assistant(ModelReply::ToolCalls(vec![ToolCall {
+            id: "r".into(),
+            name: "restart".into(),
+            arguments: json!({ "unite": "front-next" }),
+        }]));
+        assert_eq!(events.message(&restart)[0]["plan"], 1);
     }
 
     #[test]
