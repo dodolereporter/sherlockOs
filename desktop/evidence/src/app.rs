@@ -1477,6 +1477,8 @@ impl App {
             Message::Catalog(catalog) => {
                 crate::startup::first(&CATALOG, "applications read");
                 self.catalog = Some(catalog.clone());
+                // The types and icons are found again with what was read (lot E-16).
+                self.type_icons.reset();
                 return Task::perform(
                     async move { Arc::new(crate::icons::load_all(&catalog)) },
                     Message::Icons,
