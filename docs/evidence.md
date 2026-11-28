@@ -69,9 +69,15 @@ completion list) and the tooltips' popups, over their rounded shape; and the sid
 the palette (`theme::sidebar_glass`) over the desktop blurred behind the window, as the
 Finder's: the window's body is painted around it, not under it. With « Réduire la
 transparence », without alpha (software rendering) or on a chip too slow, the glass is opaque or
-the compositor lays its veil, as everywhere. The sheets (connection, « Aller au dossier »,
-conflicts, Quick Look) are still drawn inside the window: their region asks for nothing
-visible yet, they become popups of their own in lot UI-12b. Test:
+the compositor lays its veil, as everywhere. The sheets and dialogs (connection, « Aller
+au dossier », copy conflicts, emptying the trash, « Autre application… », Quick Look) are, on
+Wayland, a popup as large as the window, over it (lot UI-12b): their veil darkens the window and
+their glass asks for the window blurred behind it, as macOS's sheets. The popup takes the
+keyboard (a grab), as a modal sheet; it is made again when the window's size changes, goes
+with the last sheet, and a click in another application (`popup_done`) closes the sheets as
+« Annuler » would. Under winit they are drawn in the window. Test:
+`the_sheets_are_a_popup_over_the_window` (captures of the sheet's popup at 1366 × 768 and
+720 × 460). Test:
 `the_sidebar_and_the_popups_ask_for_the_blur` (the regions declared, captures at 1366 × 768 and
 720 × 460).
 ## Architecture

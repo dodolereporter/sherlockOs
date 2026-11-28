@@ -12,7 +12,7 @@ impl App {
     pub(crate) fn lock(&self, width: f32) -> Vec<Element<'_, Message>> {
         let minutes = self.settings.lock.idle_minutes;
         let menu = match self.can_change(File::Lock) {
-            true => ui::dropdown(
+            true => self.dropdown(
                 delays(minutes),
                 Some(Delay(minutes)),
                 |delay| Message::Set(Change::LockAfter(delay)),
@@ -25,7 +25,7 @@ impl App {
         // countdown; it means nothing when the session never locks.
         let seconds = self.settings.lock.warn_seconds;
         let warning = match self.can_change(File::Lock) && minutes > 0 {
-            true => ui::dropdown(
+            true => self.dropdown(
                 warnings(seconds),
                 Some(Warning(seconds)),
                 |warning| Message::Set(Change::LockWarning(warning)),

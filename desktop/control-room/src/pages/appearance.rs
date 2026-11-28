@@ -37,7 +37,7 @@ impl App {
                 if !self.can_change(File::Appearance) {
                     return ui::description(chosen.to_string()).into();
                 }
-                ui::dropdown(
+                self.dropdown(
                     hours(current, other),
                     Some(chosen),
                     move |hour| Message::Set(change(hour)),

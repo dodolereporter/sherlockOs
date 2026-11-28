@@ -94,6 +94,12 @@ pub fn run(config: Config) -> Result<(), iced_exwlshell::Error> {
     iced_exwlshell::daemon(boot, namespace, App::update, App::view_window)
         .title(|app: &App, _| Some(app.title()))
         .theme(|_: &App, _| Some(theme::window_theme()))
+        // Every surface starts transparent (as Evidence's, lot Q-57): the window paints its
+        // body, a list's popup keeps the room of its shadow clear.
+        .style(|_: &App, _| iced::theme::Style {
+            background_color: sherlock_ui::color::TRANSPARENT.into(),
+            text_color: sherlock_ui::color::palette().text_primary.into(),
+        })
         .subscription(App::subscription)
         .settings(Settings {
             fonts: typography::FONTS.map(std::borrow::Cow::Borrowed).to_vec(),
