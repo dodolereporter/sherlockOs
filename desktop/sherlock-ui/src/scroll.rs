@@ -372,6 +372,12 @@ impl<'a, Message: 'a> Scroll<'a, Message> {
         self
     }
 
+    /// Keeps the end of the content in sight as it grows, as a conversation does.
+    pub fn anchor_bottom(mut self) -> Self {
+        self.inner = self.inner.anchor_bottom();
+        self
+    }
+
     /// Whether the area stretches at its limits (on by default).
     pub fn elastic(mut self, elastic: bool) -> Self {
         self.elastic = elastic;
@@ -496,6 +502,29 @@ fn zone(bounds: Rectangle) -> Rectangle {
         width: ZONE.min(bounds.width),
         ..bounds
     }
+}
+
+/// The viewport to give the content moved up by `stretch` (down when negative), so that its
+/// clip, moved with it, stays within `visible`, the part of the area shown.
+pub fn moved_viewport(visible: Rectangle, stretch: f32) -> Rectangle {
+    Rectangle {
+        y: visible.y + stretch,
+        ..visible
+    }
+}
+
+/// Where the content drawn in an area of `bounds` stretched by `stretch` is clipped, as the
+/// wrapped scrollable clips it: its bounds met with the viewport it is given, then moved.
+pub fn clip_while_stretched(
+    bounds: Rectangle,
+    visible: Rectangle,
+    stretch: f32,
+) -> Option<Rectangle> {
+    let clip = bounds.intersection(&moved_viewport(visible, stretch))?;
+    Some(Rectangle {
+        y: clip.y - stretch,
+        ..clip
+    })
 }
 
 /// The cursor the content sees: none over the scroller, and moved with the stretch.
@@ -728,11 +757,13 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
                 viewport,
             );
         } else {
+            // The content moves by the stretch, but the area does not (lot Q-70). The wrapped
+            // scrollable clips to its bounds met with the viewport it is given, then moved
+            // with it; and iced's clips do not nest: an inner one replaces the outer one. So
+            // the viewport given is the visible part moved the other way, which brings its
+            // clip back within the area: never over the title bar or a bar above it.
             let shift = Vector::new(0.0, -stretch);
-            let moved = Rectangle {
-                y: viewport.y + stretch,
-                ..*viewport
-            };
+            let moved = moved_viewport(visible, stretch);
             iced::advanced::Renderer::with_layer(renderer, visible, |renderer| {
                 iced::advanced::Renderer::with_translation(renderer, shift, |renderer| {
                     self.inner.draw(
@@ -983,6 +1014,70 @@ mod tests {
         assert!((offset_at(AREA, 800.0, middle.y) - 200.0).abs() < 0.01);
         assert_eq!(offset_at(AREA, 800.0, -50.0), 0.0);
         assert_eq!(offset_at(AREA, 800.0, 1.0e4), 400.0);
+    }
+
+    #[test]
+    fn the_stretched_content_never_leaves_its_area() {
+        // An area under a title bar, in a window of 800.
+        let bounds = Rectangle::new(Point::new(0.0, 100.0), Size::new(400.0, 500.0));
+        let window = Rectangle::new(Point::ORIGIN, Size::new(800.0, 800.0));
+        let visible = bounds.intersection(&window).unwrap();
+        for stretch in [-180.0, -60.0, -1.0, 1.0, 60.0, 180.0] {
+            let clip = clip_while_stretched(bounds, visible, stretch).unwrap();
+            assert!(
+                clip.y >= bounds.y,
+                "{stretch}: over the bar above: {clip:?}"
+            );
+            assert!(
+                clip.y + clip.height <= bounds.y + bounds.height + 0.01,
+                "{stretch}: below the area: {clip:?}"
+            );
+        }
+        // Before, the viewport given was the window's moved: the clip went up with the content.
+        let before = bounds
+            .intersection(&Rectangle {
+                y: window.y + 60.0,
+                ..window
+            })
+            .unwrap();
+        assert!(before.y - 60.0 < bounds.y, "the former clip left the area");
+    }
+
+    #[test]
+    fn the_spring_back_comes_to_its_limit_without_passing_it() {
+        let area = 500.0;
+        for (wheel, sign) in [
+            (vec![mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 }], 1.0),
+            (
+                vec![mouse::ScrollDelta::Pixels { x: 0.0, y: 40.0 }; 6],
+                -1.0,
+            ),
+        ] {
+            let mut s = Stretch::default();
+            let mut now = Duration::ZERO;
+            for delta in wheel {
+                s.push(super::wheel(delta), now, area);
+                now += Duration::from_millis(16);
+            }
+            let pulled = s.shown(now, area);
+            assert!(
+                pulled * sign > 0.0,
+                "stretched the way it was pulled: {pulled}"
+            );
+            // Frame by frame after the release: towards the limit, never past it.
+            let mut last = pulled.abs();
+            let mut frames = 0;
+            while s.tick(now, area).is_some() && frames < 300 {
+                now += Duration::from_millis(16);
+                let shown = s.shown(now, area);
+                assert!(shown * sign >= -0.01, "past the limit: {shown}");
+                assert!(shown.abs() <= last + 0.01, "away from the limit: {shown}");
+                last = shown.abs();
+                frames += 1;
+            }
+            assert!(s.shown(now, area).abs() < 0.5, "back at its limit");
+            assert!(frames < 120, "within two seconds: {frames} frames");
+        }
     }
 
     #[test]

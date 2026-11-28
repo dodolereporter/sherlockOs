@@ -206,3 +206,121 @@ fn the_scroller_renders_at_rest_while_scrolling_and_hovered() {
     }
     color::set_active(color::Theme::Dark);
 }
+
+/// A blue list in a scroll area between a red bar above and a green bar below (lot Q-70).
+fn between_bars() -> Element<'static, Msg> {
+    let bar = |r, g, b| {
+        container(iced::widget::space().width(Length::Fill).height(60.0)).style(move |_| {
+            container::Style {
+                background: Some(iced::Background::Color(iced::Color::from_rgb8(r, g, b))),
+                ..container::Style::default()
+            }
+        })
+    };
+    let blue = Column::with_children((0..30).map(|_| {
+        container(iced::widget::space().width(Length::Fill).height(ROW - 2.0))
+            .style(|_| container::Style {
+                background: Some(iced::Background::Color(iced::Color::from_rgb8(0, 0, 255))),
+                ..container::Style::default()
+            })
+            .into()
+    }))
+    .spacing(2.0);
+    iced::widget::column![
+        bar(255, 0, 0),
+        scroll(blue).height(Length::Fill),
+        bar(0, 255, 0)
+    ]
+    .into()
+}
+
+/// Whether any pixel of rows `rows` of the capture at `path` is blue: the list drawn there.
+fn blue_in(
+    path: &std::path::Path,
+    width: f32,
+    rows: std::ops::Range<u32>,
+) -> Result<bool, Box<dyn Error>> {
+    let picture = resvg::tiny_skia::Pixmap::load_png(path)?;
+    let scale = picture.width() as f32 / width;
+    let rows = (rows.start as f32 * scale) as u32..(rows.end as f32 * scale) as u32;
+    Ok(rows.into_iter().any(|y| {
+        (0..picture.width()).any(|x| {
+            picture
+                .pixel(x, y)
+                .is_some_and(|p| p.blue() > 200 && p.red() < 60 && p.green() < 60)
+        })
+    }))
+}
+
+/// Lot Q-70: stretched past its end, then past its start, by the wheel's notches as by the
+/// touchpad, the list never draws over the bars around its area; captures while it is
+/// stretched (`target/tmp/scroll/bounce-*`).
+#[test]
+fn the_stretched_list_stays_inside_its_area() -> Result<(), Box<dyn Error>> {
+    for (width, height) in [SIZE, (1366.0, 768.0)] {
+        let bottom = height as u32 - 60;
+        for (name, deltas) in [
+            (
+                "bounce-wheel",
+                vec![mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 }; 30],
+            ),
+            (
+                "bounce-touchpad",
+                vec![mouse::ScrollDelta::Pixels { x: 0.0, y: -60.0 }; 30],
+            ),
+        ] {
+            let name = format!("{name}-{width}");
+            let mut ui = ui((width, height), between_bars());
+            let at = Point::new(200.0, 200.0);
+            ui.point_at(at);
+            let _ = ui.simulate([moved(at)]);
+            // Down to the end, and past it: stretched upwards, under the red bar.
+            let events: Vec<Event> = deltas
+                .iter()
+                .map(|delta| Event::Mouse(mouse::Event::WheelScrolled { delta: *delta }))
+                .collect();
+            let _ = ui.simulate(events);
+            let end = capture(&mut ui, &format!("{name}-end"))?;
+            assert!(
+                !blue_in(&end, width, 0..60)?,
+                "{name}: the list over the bar above"
+            );
+            assert!(
+                blue_in(&end, width, 60..bottom)?,
+                "{name}: the list in its area"
+            );
+            // Up to the start, and past it: stretched downwards, over the green bar.
+            let up: Vec<Event> = deltas
+                .iter()
+                .map(|delta| {
+                    let delta = match *delta {
+                        mouse::ScrollDelta::Lines { x, y } => {
+                            mouse::ScrollDelta::Lines { x, y: -y }
+                        }
+                        mouse::ScrollDelta::Pixels { x, y } => {
+                            mouse::ScrollDelta::Pixels { x, y: -y }
+                        }
+                    };
+                    Event::Mouse(mouse::Event::WheelScrolled { delta })
+                })
+                .chain(std::iter::repeat_n(
+                    Event::Mouse(mouse::Event::WheelScrolled {
+                        delta: mouse::ScrollDelta::Lines { x: 0.0, y: 10.0 },
+                    }),
+                    6,
+                ))
+                .collect();
+            let _ = ui.simulate(up);
+            let start = capture(&mut ui, &format!("{name}-start"))?;
+            assert!(
+                !blue_in(&start, width, bottom..height as u32)?,
+                "{name}: the list over the bar below"
+            );
+            assert!(
+                !blue_in(&start, width, 0..60)?,
+                "{name}: the list over the bar above"
+            );
+        }
+    }
+    Ok(())
+}
