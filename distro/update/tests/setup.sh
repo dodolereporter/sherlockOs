@@ -40,18 +40,22 @@ release() {
     cp "$pool"/sherlockos-keyring-*.pkg.tar.zst "$download/$tag/"
     sign_repo "$download/$tag" >/dev/null
 }
-# index TAG [KEY]: the signed index naming TAG, with the next serial.
+# index TAG [KEY] [DATE]: the signed index naming TAG and the date of the Arch Linux Archive
+# (that of distro/arch/snapshot by default, which the container is at), with the next serial.
+snapshot_date="$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
 index() {
     serial=$((serial + 1))
     install -d "$download/repo-current"
-    printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\n' "$serial" "$1" "$(printf '0%.0s' {1..40})" |
+    printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\n' "$serial" "$1" \
+        "$(printf '0%.0s' {1..40})" "${3:-$snapshot_date}" |
         gpg --batch --yes --clearsign --local-user "${2:-$KEY_ID}!" \
             --output "$download/repo-current/sherlockos-index.asc"
 }
 
-# [sherlockos] before [core], from the mirrorlist the service writes, signatures required.
-sed -i '/^\[core\]/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrorlist\n' \
-    /etc/pacman.conf
+# [sherlockos] before [core], and Arch's repositories, from the mirrorlists the service writes,
+# as on an installed system (docs/updates.md); signatures required for ours.
+sed -i -e '/^\[core\]/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
+    -e 's|^Include = /etc/pacman.d/mirrorlist$|Include = /etc/pacman.d/sherlockos-mirrors/arch|' /etc/pacman.conf
 export SHERLOCKOS_UPDATE_CONF="$root/update.conf"
 # settings LINE...: the settings file, with these lines and the addresses of the fake releases.
 settings() {
@@ -76,6 +80,6 @@ state() {
     sed -n "s/^$1=//p" /var/lib/sherlockos-update/state
 }
 server() {
-    sed -n 's|^Server = file://.*/||p' /etc/pacman.d/sherlockos-mirrorlist
+    sed -n 's|^Server = file://.*/||p' /etc/pacman.d/sherlockos-mirrors/sherlockos
 }
 
