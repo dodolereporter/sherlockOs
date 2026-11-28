@@ -40,6 +40,7 @@ Without it, the compositor still starts, and only Wayland applications show up.
 | `src/output.rs` | Screens: place in the space and in the host frame, scale, `wp_fractional_scale_v1`, `wp_viewporter`. `View` turns space coordinates into frame pixels |
 | `src/displays.rs`, `src/output_management.rs`, `src/edid.rs` | Changing the screens (ADR 0025): checked then applied configurations, `wlr-output-management`, the EDID names, `displays.conf` |
 | `src/inhibit.rs`, `src/screensaver.rs` | What keeps the session awake: idle inhibitors, `org.freedesktop.ScreenSaver`, logind (lot D-43) |
+| `src/keep_awake.rs` | logind's `idle` inhibitor during a fullscreen video or game, or a presentation (lot D-47) |
 | `src/xwayland.rs` | XWayland: startup and shutdown, X11 window manager (`X11Wm`), surface association, clipboard as seen from X11 |
 | `src/clipboard_history/` | Clipboard history of Super + V: what is read of each copy, off the loop, and the history (lot D-42) |
 | `src/x11_paste.rs` | Non-text X11 selections pasted in Wayland, read by the compositor as an X11 client (lot D-29) |
@@ -3180,6 +3181,22 @@ own), applied strictly: the security model is ADR 0023. Code: `src/lock.rs`; col
   inhibitors remain. The veil, the screens off and the lock on inactivity (lot D-38) all wait
   on `State::idle_inhibited`. Tests: `tests/idle_inhibit.rs` (a visible video, a
   minimized one, Super + L, a cookie whose holder leaves, a fake logind, on a private bus).
+- **Keeping the machine awake through logind (lot D-47, `src/keep_awake.rs`).** The compositor
+  takes logind's `idle` inhibitor itself (`Inhibit("idle", "SherlockOS", why, "block")`), so
+  that whatever reads logind waits: the automatic updates (`sherlockos-update`, lot S-19),
+  logind's suspend after inactivity, and the compositor's own inactivity, through
+  `BlockInhibited`. It holds it:
+  - while the front fullscreen window of a screen plays a video or a game: one of its surfaces
+    holds an idle inhibitor, or says `video` or `game` through `wp_content_type_v1` (offered
+    from this lot: mpv, SDL, Proton). A fullscreen terminal or document does not count;
+  - while a presentation runs (« Dupliquer » or « Étendre » with Super + P, both screens there).
+
+  The state is looked at every 2 s, and the inhibitor is given back as soon as the reason
+  ends. Only `idle`, never `sleep`: a suspend asked for (the lid, the menu) still happens. The
+  descriptor is held by a thread of its own, `keep-awake`, connected to the system bus at the
+  first reason. The real session only, not the login screen. `systemd-inhibit --list` shows it
+  with the reason, « Une vidéo ou un jeu en plein écran » or « Une présentation en cours ». The
+  log says `the session is kept awake why=…`, then `the session is no longer kept awake`.
 - **What is drawn.** Each screen shows its lock surface, in front of the background of the
   system screens (`#0A1424` in the dark theme), or that background alone. Nothing else, except
   the on-screen display of the volume and brightness keys: no window, bar, dock, menu, Mission
