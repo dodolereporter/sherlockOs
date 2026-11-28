@@ -13,6 +13,8 @@
 # Environment variables:
 #   BOOT_TIMEOUT   seconds given to the boot, 90 by default
 #   BOOT_MEMORY    memory of the virtual machine in MiB, 1024 by default
+#   BOOT_KERNEL    a kernel that QEMU starts itself, instead of the boot loader of the image,
+#                  with BOOT_INITRD (its initramfs) and BOOT_APPEND (its command line)
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 set -euo pipefail
@@ -46,6 +48,15 @@ log="$output/serial.log"
 screenshot="$output/screenshot.png"
 rm -f "$log" "$screenshot"
 : >"$log"
+
+# A kernel started by QEMU (through the firmware), for a kernel that the menu of the image does not
+# start by default.
+direct=()
+if [[ -n "${BOOT_KERNEL:-}" ]]; then
+    [[ -f "$BOOT_KERNEL" && -f "${BOOT_INITRD:-}" ]] || usage "BOOT_KERNEL and BOOT_INITRD must be files"
+    direct=(-kernel "$BOOT_KERNEL" -initrd "$BOOT_INITRD" -append "${BOOT_APPEND:-}")
+    printf 'boot: kernel %s started by QEMU\n' "$BOOT_KERNEL"
+fi
 
 # The format is read rather than guessed by QEMU, which refuses to write to a guessed raw image.
 format="$(qemu-img info --output=json "$image" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
@@ -82,6 +93,7 @@ qemu-system-x86_64 \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
+    "${direct[@]}" \
     -no-reboot &
 qemu_pid=$!
 printf 'boot: %s starts, %s s given for the %s line\n' "$name" "$timeout" "$marker"
