@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Pull request: build, Lighthouse and screenshots; the reports are an artifact of the run.
+  # Pull request: build, Lighthouse and screenshots; the reports and the built site are an
+  # artifact of the run.
   check:
     name: check
     if: github.event_name == 'pull_request'
@@ -84,7 +85,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-reports
-          path: reports/
+          path: |
+            reports/
+            _site/
           retention-days: 14
 
   # Main branch: build and publish.

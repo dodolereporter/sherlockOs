@@ -1,7 +1,7 @@
 """Build the SherlockOS site from site/ into a folder ready for GitHub Pages.
 
 What it does (docs/site.md):
-- copies index.html and style.css, writes the address of the site into the Open Graph tags;
+- copies index.html with style.css inline, writes the address of the site into the Open Graph tags;
 - turns every raw capture of site/captures-brutes/ (<name>-dark.png, and <name>-light.png when
   there is one) into AVIF, WebP and PNG at several widths, and replaces each
   <img data-capture="<name>"> of index.html by the matching <picture>;
@@ -164,8 +164,13 @@ def build_page(out, captures, site_url):
 
     page = re.sub(r'<img data-capture="([\w-]+)"([^>]*)>', expand, page)
     page = page.replace("{{SITE_URL}}", site_url)
+    # The styles go inline: one request less before the first paint on a slow phone.
+    link = '<link rel="stylesheet" href="style.css">'
+    if link not in page:
+        raise BuildError(f"index.html: {link} not found")
+    styles = (SITE / "style.css").read_text(encoding="utf-8")
+    page = page.replace(link, f"<style>\n{styles}</style>")
     (out / "index.html").write_text(page, encoding="utf-8")
-    shutil.copy(SITE / "style.css", out / "style.css")
 
 
 def build_fonts(out):

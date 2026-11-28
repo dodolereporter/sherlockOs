@@ -27,7 +27,7 @@ def main():
                 page.evaluate("document.querySelectorAll('img[loading=lazy]').forEach(i => i.loading = 'eager')")
                 page.wait_for_load_state("networkidle")
                 page.evaluate("document.fonts.ready.then(() => true)")
-                page.screenshot(path=str(out / f"site-{label}-{scheme}.jpg"), full_page=True, quality=85)
+                page.screenshot(path=str(out / f"site-{label}-{scheme}.jpg"), full_page=True, type="jpeg", quality=85)
                 page.close()
             for width in WIDTHS:
                 page = browser.new_page(viewport={"width": width, "height": 900}, color_scheme=scheme)

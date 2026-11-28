@@ -10,7 +10,7 @@ English, HTML and CSS without a framework or JavaScript, and its theme follows t
 | Path | Content |
 | --- | --- |
 | `site/index.html` | The page. Each capture is written as `<img data-capture="<name>" alt="…" data-sizes="…">`, and the build replaces it with a `<picture>` |
-| `site/style.css` | Styles. Colors are tokens on `:root`, redefined for the light theme |
+| `site/style.css` | Styles, inlined into the page by the build. Colors are tokens on `:root`, redefined for the light theme |
 | `site/captures-brutes/` | The raw captures, as PNG: `<name>-dark.png`, and `<name>-light.png` when there is one. They are never published as they are |
 | `site/tools/build.py` | Builds the page into `_site/` |
 | `site/tools/screenshots.py` | Full-page screenshots at 1440 and 390 px, dark and light. It also checks that no width from 360 to 2560 px scrolls sideways |
@@ -57,7 +57,7 @@ planned, and the page says so.
    the name. Both themes need the same proportions.
 3. If what the capture shows has changed, update its `alt` in `site/index.html`.
 4. Open a pull request. The `Site` workflow builds the page, runs Lighthouse and takes the
-   screenshots. Its reports are the `site-reports` artifact of the run.
+   screenshots. Its reports, its screenshots and the built site are the `site-reports` artifact of the run.
 5. Once the pull request is merged into main, the workflow publishes the site again.
 
 A new capture follows the same path. Add `<img data-capture="<new name>" alt="…"
