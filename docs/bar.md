@@ -755,13 +755,13 @@ edges of the screen (`SlideX | SlideY` of `xdg_positioner`), never to flip it ab
 ### Quick settings
 
 The control centre, after the right column of the Panels board: three tiles (« Wi-Fi », « Bluetooth »,
-« Ne pas déranger »), the volume and brightness sliders, the keyboard backlight
-slider on a machine that has one, the energy choices, then the user and the
-session buttons (`quick.rs`, services in `system/`; sound, brightnesses and their watchers in the
-`system-services` crate, shared with the media keys of the compositor). The panel keeps room for
-the keyboard row (`panels::KEYBOARD_ROW`): without one, it is left empty above the user row.
+« Ne pas déranger »), the volume slider with the chevron of the sound's page, the brightness
+slider, the energy choices, then the user and the session buttons (`quick.rs`, services in
+`system/`; sound, brightnesses and their watchers in the `system-services` crate, shared with the
+media keys of the compositor). Since Q-72 the volume row no longer names the output under it,
+and the keyboard backlight has no slider here: its keys and Control Room set it.
 
-![The control centre of a machine with a keyboard backlight](../desktop/bar/screenshots/control-centre-keyboard.png)
+![The control centre](../desktop/bar/screenshots/control-centre-q72.png)
 
 | Control | Service | Read | Written |
 | --- | --- | --- | --- |
@@ -850,12 +850,19 @@ entrées ») opens the page of the sound (`quick/sound.rs`), as the Sound module
 « Sortie », the outputs of `pactl list sinks` (speakers, HDMI, a Bluetooth headset), and
 « Entrée », the inputs of `pactl list sources` without the monitors of the outputs, 16 each at
 most, the one in use checked. A click moves the sound to another (`set-default-sink`,
-`set-default-source`), checked at once. Under the inputs, the slider of the microphone in use
-and its mute button (`set-source-volume`, `set-source-mute`), one call at a time, the latest
+`set-default-source`), checked at once, and the streams playing or recording now go along
+(`move-sink-input`, `move-source-output`, `Pactl::set_default_moving`, Q-72), as macOS does:
+a stream that remembers another device would stay there otherwise. Above the outputs, the
+output's volume and its mute button, as on the main page (Q-72); above the inputs, the slider
+of the microphone in use and its mute button (`set-source-volume`, `set-source-mute`), one call at a time, the latest
 value winning, and a read meanwhile never moves it while it is held. Every call runs on a
 thread of its own. While the page is open, `pactl subscribe` (the watcher of D-35d, which now
 also follows the inputs: `on source #`) reads it again: a headset plugged in, an output chosen
 elsewhere. Without an input, « Aucun micro ».
+
+![The sound's page: the output's slider over its devices, the microphone's over its own](../desktop/bar/screenshots/control-centre-sound.png)
+![The same in the light theme](../desktop/bar/screenshots/control-centre-sound-light.png)
+![The same on a 1366 × 768 screen at 1.25](../desktop/bar/screenshots/control-centre-sound-614.png)
 
 ![The outputs and the inputs](../desktop/bar/screenshots/sound-devices.png)
 
@@ -906,8 +913,7 @@ them.
 
 **Live.** While the control centre is open, the bar follows `PropertiesChanged` of
 NetworkManager's main object, `StateChanged` of its devices, `PropertiesChanged` of BlueZ and of
-power-profiles-daemon, and UPower's `BrightnessChanged` of the keyboard backlight, on the system
-bus (`quick::watch`), and reads that service again. Sound and screen brightness follow what
+and power-profiles-daemon, on the system bus (`quick::watch`), and reads that service again. Sound and screen brightness follow what
 changes elsewhere, a key or another application (lot D-35d, `system_services::watch`, merged in
 `quick::watch` by `quick::local`), without polling:
 
@@ -1051,11 +1057,7 @@ steps of that closing, from `the_panels_close_with_their_last_image` (`tests/ren
 ![The control centre closing on a click elsewhere, six steps over 150 ms](../desktop/bar/screenshots/control-centre-closing.png)
 ![The notification centre closing the same way](../desktop/bar/screenshots/notifications-closing.png)
 
-**UI-04.** The icons fade with the panel (see « Icons that fade » in `docs/sherlock-ui.md`), and
-the control centre leaves out the row of the keyboard backlight on a machine without one: the
-panel opens shorter by that row (`panel::reserve_keyboard`, from the last read of the
-backlight), instead of keeping it empty. A backlight found while the panel is open shows the
-next time it opens.
+**UI-04.** The icons fade with the panel (see « Icons that fade » in `docs/sherlock-ui.md`).
 
 ![The control centre halfway through its opening](../desktop/bar/screenshots/control-centre-opening.png)
 
@@ -1241,8 +1243,7 @@ Clicks and keys for a test (XTest) go to `:5` only, after checking the display n
   chosen by kind, set through logind, never below 1 %; the profiles under the older name of
   the daemon, without performance; each service refusing (polkit's `AccessDenied`) and absent;
   a `StateChanged` of NetworkManager reaching the bar. A fake `pactl` for the sound. In
-  `quick.rs`: a held slider that does not jump under a change made elsewhere, the keyboard row
-  only with a keyboard backlight, a fake `pactl subscribe` and a fake sysfs followed
+  `quick.rs`: a held slider that does not jump under a change made elsewhere, a fake `pactl subscribe` and a fake sysfs followed
   (`quick::local`), the slider throttle, the session rules (lock at once, a second click too soon,
   cancelled, confirmed), Do not disturb written to a temporary file, a refusal under its tile.
   In `tests/render.rs`: the clicks on the tiles, a profile, and nothing from the game mode or
