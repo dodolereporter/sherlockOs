@@ -19,6 +19,8 @@ pkgname=(
   sherlockos-themes
   sherlockos-wallpapers
   sherlockd
+  sherlockos-hardware
+  sherlockos-hw-asus
 )
 pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
 pkgrel=1
@@ -174,4 +176,33 @@ package_sherlockd() {
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
+}
+
+package_sherlockos-hardware() {
+  pkgdesc='Microcode, firmware, sound, Bluetooth, power profiles and firmware updates for real machines'
+  arch=('any')
+  # The microcode of both makers, loaded early from the initramfs (its microcode hook). Arch's
+  # firmware packages split by maker: those of the graphics, Wi-Fi, Bluetooth, network and sound
+  # chips of laptops and desktops (about 300 MiB), not the whole linux-firmware (about 830 MiB,
+  # mostly server network cards and phone chips). Those of nouveau are left out: NVIDIA cards
+  # take their GSP firmware from nvidia-utils (ADR 0042). docs/hardware.md.
+  depends=(
+    amd-ucode intel-ucode
+    linux-firmware-amd linux-firmware-amdgpu linux-firmware-radeon linux-firmware-intel
+    linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
+    linux-firmware-broadcom linux-firmware-cirrus
+    sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
+  )
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/hardware/sherlockos-hardware-packages \
+    "$pkgdir/usr/bin/sherlockos-hardware-packages"
+}
+
+package_sherlockos-hw-asus() {
+  pkgdesc='ASUS laptops: asusctl (keyboard light, fans, charge limit) and supergfxctl (graphics modes)'
+  arch=('any')
+  depends=(sherlockos-hardware asusctl supergfxctl)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/hardware/supergfxd-asus.conf \
+    "$pkgdir/usr/lib/systemd/system/supergfxd.service.d/sherlockos-asus.conf"
 }

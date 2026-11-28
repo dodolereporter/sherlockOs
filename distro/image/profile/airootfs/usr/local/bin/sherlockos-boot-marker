@@ -2,8 +2,8 @@
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
 # the system, the kernel, our packages, the language, the account and the network, then the
 # BOOT-OK line, only if every unit started, our packages are installed, the system is in French
-# with an AZERTY keyboard, the key's account is an administrator and the network is up when the
-# machine has one; on an installed system (root on btrfs), also only if the root is the @
+# with an AZERTY keyboard, the key's account is an administrator, the network is up when the
+# machine has one, and the firmware and the hardware services are there; on an installed system (root on btrfs), also only if the root is the @
 # subvolume, snapper takes a snapshot and grub-btrfs lists it (docs/boot-tests.md, docs/image.md,
 # docs/disk.md).
 serial=/dev/ttyS0
@@ -25,6 +25,38 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf 'sherlockos: kernel %s\n' "$(uname -r)"
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
+
+# The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the reference
+# laptop (Radeon 780M, MediaTek MT7922 Wi-Fi and Bluetooth, Cirrus CS35L41 amplifiers), the
+# services enabled; supergfxd skipped outside an ASUS machine.
+hardware=1
+# The microcode is inside the initramfs (its microcode hook): the packages say it is there.
+pacman -Q amd-ucode intel-ucode >/dev/null 2>&1 || hardware=0
+for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7922_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*' '/usr/lib/firmware/cirrus/cs35l41*' \
+	'/usr/lib/firmware/intel/sof*'; do
+	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
+	set -- $pattern
+	if [ -e "$1" ]; then
+		printf 'sherlockos: firmware %s\n' "$pattern" >"$serial"
+	else
+		printf 'sherlockos: firmware missing: %s\n' "$pattern" >"$serial"
+		hardware=0
+	fi
+done
+for unit in bluetooth.service power-profiles-daemon.service supergfxd.service; do
+	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+done
+[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+supergfxd=$(systemctl show -p ConditionResult --value supergfxd.service)
+printf 'sherlockos: power profiles %s, supergfxd condition %s\n' \
+	"$(systemctl is-active power-profiles-daemon.service)" "$supergfxd" >"$serial"
+case "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" in
+"ASUSTeK COMPUTER INC.") ;;
+*) [ "$supergfxd" = no ] || hardware=0 ;;
+esac
+[ "$hardware" = 1 ] || ok=0
 
 # French and AZERTY by default, as systemd-localed reads them.
 locale=$(localectl status 2>&1)

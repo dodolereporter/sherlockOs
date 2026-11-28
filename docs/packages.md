@@ -12,6 +12,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
+| `distro/packages/<name>/PKGBUILD` | The recipes of the other programs we build, from their authors' sources (`supergfxctl`); `build.sh` builds each one after ours |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
 | `distro/packages/sign.sh` | Signs the packages and the database, in the container |
 | `distro/output/repo/` | The result, ignored by git |
@@ -31,6 +32,9 @@ them all.
 | `sherlockos-themes` | The cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
+| `sherlockos-hardware` | Microcode, firmware, sound, Bluetooth, power profiles, firmware updates, and `sherlockos-hardware-packages` (`docs/hardware.md`) |
+| `sherlockos-hw-asus` | `asusctl` (Arch) and `supergfxctl` (ours), for ASUS machines (`docs/hardware.md`) |
+| `supergfxctl` | Built from asus-linux.org's sources at a pinned version and checksum (`distro/packages/supergfxctl`): not in Arch's repositories |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`
