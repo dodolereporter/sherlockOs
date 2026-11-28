@@ -34,6 +34,16 @@ smithay-clipboard, which would read the same socket with a second state of the p
 primary selection (pasting with the middle button) is not served there. The screens page keeps
 its own connection for `wlr-output-management`, a client of its own (ADR 0025).
 
+The dropdowns' lists are popups of their own on Wayland (lot CR-01b, `src/lists.rs`, sherlock-ui's
+`list_button`): a press on the closed field (the chosen value and a chevron, as the `pick_list`
+it replaces) gives the list and where the field is; the list opens under it in an `xdg_popup`,
+its menu over its shadow, flipped above it or slid at the screen's edges by the compositor,
+twelve rows at most before they scroll. The popup takes the keyboard (a grab); a choice sets the
+value and closes it, as Escape and a click elsewhere do. The surfaces start transparent and the
+window paints its body, as Evidence's (lot Q-57). Under winit the dropdowns stay iced's
+`pick_list`. Test: `a_dropdown_opens_its_list_in_a_popup` (the field pressed, the list opened,
+a choice, the compositor's dismissal; captures of the list at two widths).
+
 Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes
 back read by the compositor; another application's text comes into the field (Ctrl+V).
@@ -56,6 +66,7 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | Every application |
 | « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | Compositor (D-25a, D-25o) |
 | « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
+| « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), security updates, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
 | « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | Every program that opens a file or a link |
 
 A file is only written once a setting changes: until then, the programs keep their own

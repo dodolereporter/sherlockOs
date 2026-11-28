@@ -18,6 +18,7 @@
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
 //! - [`own_server`]: what Sherlock's own MCP servers share.
 //! - [`windows_server`]: the MCP server of the session's windows (A-12).
+//! - [`watch`]: the watchers and their alerts (A-22).
 //!
 //! Architecture and rules: `docs/sherlockd.md`.
 
@@ -42,5 +43,6 @@ pub mod services_server;
 pub mod settings_server;
 pub mod shell;
 pub mod test_server;
+pub mod watch;
 pub mod window;
 pub mod windows_server;

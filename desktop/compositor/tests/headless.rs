@@ -4768,4 +4768,107 @@ mod tests {
         );
         h.state.pointer_button(BTN_LEFT, ButtonState::Released, 8);
     }
+
+    /// Lot D-15: a fullscreen window alone in front of its screen is offered for direct
+    /// scan-out: its element comes first, covers the screen and gives the client's buffer as
+    /// is. A window with its corners never does, and the overlay in front takes the offer
+    /// back. Without a card (headless), explicit synchronization is not offered.
+    #[test]
+    fn a_fullscreen_window_alone_in_front_is_offered_for_direct_scan_out() {
+        use compositor::render::{Scene, SceneElement};
+        use compositor::scanout::{Why, front_covers};
+        use compositor::{damage::Ids, output::View, wallpaper};
+        use smithay::backend::renderer::element::RenderElement as _;
+        use smithay::utils::Rectangle;
+
+        let software = EGLDevice::enumerate()
+            .ok()
+            .and_then(|mut d| d.find(EGLDevice::is_software));
+        let Some(device) = software else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "the CI has Mesa's EGL (libegl-mesa0): its software device must be found"
+            );
+            return;
+        };
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let scene = Scene::new(&mut renderer).unwrap();
+        // The front of the screen's scene at `at`: whether it covers the screen, and whether
+        // it gives a buffer to show as is.
+        let front = |state: &mut State, renderer: &mut GlesRenderer, at: Duration| {
+            let (output, view) = state.views()[0].clone();
+            let size = view.frame.size;
+            let view = View {
+                frame: Rectangle::from_size(size),
+                frame_size: size,
+                ..view
+            };
+            let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+            let screen = [(output, view)];
+            // A first frame now starts the transitions, the second sees them over.
+            let mut elements = Vec::new();
+            for at in [state.now(), at] {
+                let drawn =
+                    scene.screens(renderer, &mut ids, state, &mut textures, &screen, None, at);
+                elements = drawn.0.into_iter().next().unwrap();
+            }
+            let refs: Vec<&SceneElement> = elements.iter().collect();
+            let covers = front_covers(&refs, view.frame);
+            let storage = match elements.first() {
+                Some(SceneElement::Window(window)) => window.underlying_storage(renderer).is_some(),
+                _ => false,
+            };
+            (covers, storage)
+        };
+
+        let mut h = Harness::start();
+        // Without the opening's fade and zoom: the window at rest at once.
+        h.state.set_window_animations(false);
+        assert!(!h.state.syncobj_offered());
+        assert!(
+            !h.client
+                .globals
+                .iter()
+                .any(|g| g.1 == "wp_linux_drm_syncobj_manager_v1")
+        );
+        let shown = h.show_window();
+        let output = h.state.space.outputs().next().unwrap().clone();
+        let later = h.state.now() + Duration::from_secs(5);
+        assert_eq!(
+            h.state.scanout_blocked(&output, later),
+            Some(Why::NoFullscreen)
+        );
+        assert_eq!(
+            front(&mut h.state, &mut renderer, later),
+            (false, false),
+            "a window with its corners and its shadow"
+        );
+
+        shown.toplevel.set_fullscreen(None);
+        h.wait_size("fullscreen", 800, 600);
+        let _file = h.redraw(&shown, 800, 600);
+        let later = h.state.now() + Duration::from_secs(5);
+        assert_eq!(h.state.scanout_blocked(&output, later), None);
+        assert_eq!(front(&mut h.state, &mut renderer, later), (true, true));
+
+        // The overlay layer (an on-screen display) stays in front: composed.
+        let _osd = anchor(
+            &mut h,
+            Spec {
+                layer: Layer::Overlay,
+                anchor: Anchor::Bottom,
+                size: (200, 60),
+                zone: 0,
+                margin: (0, 0, 40, 0),
+                keyboard: KeyboardInteractivity::None,
+            },
+        );
+        let later = h.state.now() + Duration::from_secs(5);
+        assert_eq!(h.state.scanout_blocked(&output, later), None);
+        assert!(!front(&mut h.state, &mut renderer, later).0);
+    }
 }
