@@ -94,6 +94,12 @@ impl Ran {
             .chain(self.stdout.lines())
             .filter(|l| l.starts_with("E: "))
             .collect();
+        if lines.is_empty() {
+            return match self.code {
+                Some(code) => format!("sortie en erreur (code {code})"),
+                None => String::from("arrêté par un signal"),
+            };
+        }
         plain(&lines.join(" ; "), 400)
     }
 }
