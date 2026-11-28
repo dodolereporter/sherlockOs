@@ -183,9 +183,15 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   of a drag. The home, the folders of xdg-user-dirs (desktop, documents, downloads, pictures,
   music, videos, `places::faces`) and the trash carry their pictogram engraved; any
   other folder is plain. Same square as the glyph they replace, centered, at every scale.
+  When SherlockOS's icon theme (lot UI-13) holds a picture of the folder (`folder`,
+  `user-home`, `user-desktop`, `folder-documents`, `folder-download`, `folder-pictures`,
+  `folder-music`, `folder-videos`, `user-trash`: `Folder::theme_name`), that picture is shown
+  instead; the folders of other themes do not replace the drawing. They are looked up once per
+  catalog read, off the interface thread.
 - Files show the icon of their type (lot E-16b): the type comes from the name
-  (shared-mime-info, as « Ouvrir avec »), the icon from the icon theme chosen (GTK's or
-  Plasma's setting, then `hicolor`) through the `icon-theme` crate, in its `MimeTypes` folders.
+  (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
+  (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
+  Plasma's setting, then `hicolor`), in the `MimeTypes` folders.
   The names tried, in order (`MimeDb::icon_names`): the type's own icon (`mime/icons`, else
   `application-pdf` for `application/pdf`), the same for each type it derives from
   (`text/x-csrc`, then `text/plain`), then its generic icon (`mime/generic-icons`, else
@@ -789,7 +795,9 @@ user's; no test calls the real UDisks.
 - `scenarios::the_files_show_the_icon_of_their_type` (lot E-16b): a MIME database and a
   hicolor theme of the bench; a PDF, a text, a C source (through `text/plain` to
   `text-x-generic`) and a `.desktop` file find their icon, an MP3 without one shows the music
-  glyph; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
+  glyph; SherlockOS's theme wins where it has the icon (the text, the music folder), the others
+  answer where it has none (the PDF), and a folder it lacks stays drawn, even when another
+  theme has one; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
 - `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
   xdg-user-dirs, the folders filled in the grid and the list; captures
   `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
