@@ -1,7 +1,7 @@
 # Publishing the [sherlockos] repository
 
 The signed `[sherlockos]` pacman repository (`docs/packages.md`) is published as the assets of
-GitHub releases, behind a signed index that installed systems follow (ADR 0044). Lot S-12b brings
+GitHub releases, behind a signed index that installed systems follow (ADR 0045). Lot S-12b brings
 the key to installed systems, in the `sherlockos-keyring` package; lot S-12c publishes.
 
 ## Layout
@@ -38,7 +38,7 @@ curl -fsSLO https://raw.githubusercontent.com/dodolereporter/sherlockOs/main/dis
 gpg --show-keys sherlockos.key                 # compare the fingerprint with the one published
 sudo pacman-key --add sherlockos.key
 sudo pacman-key --lsign-key <primary fingerprint>
-sudo pacman -Sy sherlockos-keyring             # with [sherlockos] in pacman.conf (ADR 0044)
+sudo pacman -Sy sherlockos-keyring             # with [sherlockos] in pacman.conf (ADR 0045)
 ```
 
 `sherlockos-keyring` installs `/usr/share/pacman/keyrings/sherlockos.gpg`, `sherlockos-trusted`

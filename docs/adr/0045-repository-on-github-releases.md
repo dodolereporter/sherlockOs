@@ -1,4 +1,4 @@
-# ADR 0044: The [sherlockos] repository on GitHub Releases, behind a signed index
+# ADR 0045: The [sherlockos] repository on GitHub Releases, behind a signed index
 
 - Status: proposed
 - Date: 2026-11-28
