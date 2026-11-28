@@ -2,3 +2,4 @@
 Type=Application
 Name=Gestionnaire de paquets et de mises à jour
 Exec=example-packages
+Categories=System;PackageManager;
