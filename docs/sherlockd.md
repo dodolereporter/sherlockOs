@@ -743,7 +743,7 @@ setting Control Room shows, by the same functions.
 | `changer_reglage` (`domaine`, `reglage`, `valeur`), `regler_son`, `choisir_appareil_son`, `activer_wifi`, `activer_bluetooth` | action |
 | `oublier_reseau` (`ssid`): its password goes with it; `changer_reglage_de_securite`: a setting that lowers the session's protection, never locking again (`verrouillage` `idle-minutes` 0) or the clipboard history kept on the disk (`presse_papiers` `keep-on-disk` on), which `changer_reglage` refuses (the A-20 review) | destructive |
 
-## The games server (lot A-18, ADR 0039, proposed)
+## The games server (lot A-18, ADR 0044, proposed)
 
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
 `servers()`: the games the launchers have installed, and a game launched by its launcher.

@@ -1,4 +1,4 @@
-# ADR 0039: The games server, from the launchers' own files, a game launched by its launcher
+# ADR 0044: The games server, from the launchers' own files, a game launched by its launcher
 
 - Status: proposed
 - Date: 2026-11-28
