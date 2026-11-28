@@ -1,6 +1,6 @@
 # ADR 0040: The base is Arch Linux, our packages in a signed pacman repository, the image built with archiso
 
-- Status: proposed; its open points on the kernel, the boot loader and the network are decided
+- Status: accepted (2026-11-28); its open points on the kernel, the boot loader and the network are decided
   by ADR 0042 and ADR 0043 (2026-11-28)
 - Date: 2026-11-28
 - Lot: Q-34

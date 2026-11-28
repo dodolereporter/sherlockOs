@@ -157,6 +157,12 @@ pub struct Dock {
     pub sherlock: bool,
     pub(crate) sources: Sources,
     glyphs: HashMap<String, Glyph>,
+    /// The icons of the kinds of the stack's items in the icon theme, by name, for its fan (lot
+    /// Q-73); `None`: the theme has none, the glyph of the kind is drawn.
+    pub(crate) fan_icons: HashMap<&'static str, Option<iced::widget::svg::Handle>>,
+    /// The button over the fan: « Ouvrir dans Evidence », or « 30 de plus dans Evidence » when
+    /// the folder holds more than it shows (lot Q-73).
+    pub(crate) fan_label: String,
     pub geometry: Geometry,
     /// The trash at the end of the dock, full or empty, once its watcher said (lot D-21j).
     pub trash: Option<bool>,
@@ -241,6 +247,8 @@ impl Dock {
             sherlock: sources.config.sherlock,
             sources,
             glyphs: HashMap::new(),
+            fan_icons: HashMap::new(),
+            fan_label: String::new(),
             geometry,
             trash: None,
             stack: None,
@@ -797,6 +805,7 @@ impl Dock {
                 let moved = self.stack.as_ref().map(|s| (&s.folder, &s.name, &s.pile))
                     != stack.as_ref().map(|s| (&s.folder, &s.name, &s.pile));
                 self.stack = stack;
+                self.find_fan_icons();
                 if !moved {
                     return Task::none();
                 }
@@ -876,6 +885,8 @@ impl Dock {
                 if theme == self.sources.config.icon_theme {
                     self.sources.lookup = *lookup;
                     self.glyphs.clear();
+                    self.fan_icons.clear();
+                    self.find_fan_icons();
                     return self.refresh(self.geometry);
                 }
             }
@@ -1817,13 +1828,34 @@ impl Dock {
         self.show_menu(target, entries, icon, None)
     }
 
+    /// Looks up, once each, the icons of the kinds of the stack's items in the icon theme: a
+    /// few `stat`s for the handful of kinds a folder holds.
+    fn find_fan_icons(&mut self) {
+        let Some(stack) = &self.stack else {
+            return;
+        };
+        let shown = stack.items.len().min(dock::FAN_MAX);
+        self.fan_label = match stack.total.max(stack.items.len()).saturating_sub(shown) {
+            0 => dock::text::OPEN_IN_EVIDENCE.to_owned(),
+            more => dock::text::more_in_evidence(more),
+        };
+        let side = dock::FAN_ICON as u32;
+        for item in &stack.items {
+            if !self.fan_icons.contains_key(item.theme_icon) {
+                let found = self.sources.lookup.find_place(item.theme_icon, side);
+                let handle = found.map(iced::widget::svg::Handle::from_path);
+                self.fan_icons.insert(item.theme_icon, handle);
+            }
+        }
+    }
+
     /// Opens the grid of the stack of icon `index` over it, as a menu (lot D-21k).
     fn open_grid(&mut self, index: usize) -> Task<Message> {
         let count = self.stack.as_ref().map_or(0, |s| s.items.len());
         // A fresh content: nothing under the pointer until it says so.
         self.stack_drag = crate::stack::DragOut::default();
         let bottom = self.geometry.position == Edge::Bottom;
-        let shown = crate::stack::presentation(self.sources.config.stack.view, count, bottom);
+        let shown = crate::stack::presentation(self.sources.config.stack.view, bottom);
         let count = match shown {
             crate::stack::Presentation::Fan => count.min(dock::FAN_MAX),
             _ => count,

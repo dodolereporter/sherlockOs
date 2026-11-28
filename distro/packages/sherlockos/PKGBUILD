@@ -25,7 +25,7 @@ pkgname=(
   sherlockos-game-scheduler
   sherlockos-desktop
 )
-pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
+pkgver="${SHERLOCKOS_PKGVER:-0}"
 pkgrel=1
 pkgdesc='The desktop of SherlockOS'
 arch=('x86_64')
@@ -172,8 +172,18 @@ package_sherlockos-release() {
   cd "sherlockos-$pkgver"
   # Arch's filesystem package owns /usr/lib/os-release: ours is kept beside it, and the hook
   # copies it over at each install or upgrade of either package.
-  install -Dm644 distro/packages/sherlockos/release/os-release \
-    "$pkgdir/usr/lib/sherlockos/os-release"
+  # The version of VERSION and the codename of its major (ADR 0046): VERSION="2027.0.1 (Lisbon)",
+  # VERSION_ID=2027.0, VERSION_CODENAME=lisbon; BUILD_ID is the version of the packages.
+  . distro/packages/version.sh
+  local version="${SHERLOCKOS_VERSION:-0}" names name codename shown
+  names="$(version_codename "$version" distro/packages/sherlockos/release/codenames)"
+  name="${names%%$'\t'*}"
+  codename="${names#*$'\t'}"
+  shown="$version${name:+ ($name)}"
+  sed -e "s|@VERSION@|$shown|" -e "s|@VERSION_ID@|$(version_id "$version")|" \
+    -e "s|@CODENAME@|$codename|" -e "s|@BUILD_ID@|$pkgver|" -e '/^VERSION_CODENAME=$/d' \
+    distro/packages/sherlockos/release/os-release.in |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/sherlockos/os-release"
   install -Dm644 distro/packages/sherlockos/release/sherlockos-release.hook \
     "$pkgdir/usr/share/libalpm/hooks/sherlockos-release.hook"
   install -Dm644 desktop/sherlock-ui/logo/logo-transparent.svg \

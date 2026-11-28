@@ -656,6 +656,7 @@ fn downloads(count: usize) -> dock::stack::Stack {
                 name: name.to_owned(),
                 folder,
                 icon,
+                theme_icon: dock::stack::theme_icon_of(name, folder),
             }
         })
         .collect();
@@ -668,6 +669,7 @@ fn downloads(count: usize) -> dock::stack::Stack {
     dock::stack::Stack {
         folder: PathBuf::from("/home/me/Downloads"),
         name: String::from("Downloads"),
+        total: items.len(),
         items,
         pile,
     }
@@ -878,14 +880,14 @@ fn the_stack_menu_sorts_shows_and_removes_it() {
 fn the_stack_opens_as_a_fan_a_grid_or_a_list() {
     use dock::stack::{Presentation, presentation};
     use dock_config::stack::View;
-    assert_eq!(presentation(View::Automatic, 6, true), Presentation::Fan);
-    assert_eq!(presentation(View::Automatic, 30, true), Presentation::Grid);
+    assert_eq!(presentation(View::Automatic, true), Presentation::Fan);
+    assert_eq!(presentation(View::Grid, true), Presentation::Grid);
     assert_eq!(
-        presentation(View::Automatic, 6, false),
+        presentation(View::Automatic, false),
         Presentation::Grid,
         "fan at the bottom only"
     );
-    assert_eq!(presentation(View::List, 6, true), Presentation::List);
+    assert_eq!(presentation(View::List, true), Presentation::List);
     let _theme = in_theme(Theme::Dark);
     let mut dock = sample();
     let _ = dock.update(Message::Surface(Id::unique()));
@@ -991,4 +993,53 @@ fn the_trash_and_the_stack_sit_like_the_applications() {
         let name = format!("dock-places-full-{icon_size}");
         assert!(capture(ui, &name).expect("screenshot") > 2_000);
     }
+}
+
+/// Lot Q-73: the downloads open as a fan whatever their count, as macOS: its `FAN_MAX` newest,
+/// each the icon of its kind in the icon theme (SherlockOS's, from the repository, then those
+/// of the machine), and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence »
+/// when the folder holds more. `dock-fan-<count>` and `dock-fan-<count>-light`.
+#[test]
+fn the_downloads_open_as_a_fan_whatever_their_count() {
+    let data = std::env::temp_dir().join(format!("dock-fan-icons-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    std::fs::create_dir_all(data.join("icons")).expect("folder");
+    let theme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/sherlockos");
+    std::os::unix::fs::symlink(theme, data.join("icons/SherlockOS")).expect("link");
+    for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
+        let _theme = in_theme(which);
+        for count in [3, 10, 40] {
+            let mut sources = sources(DockConfig::default());
+            let dirs = [
+                data.clone(),
+                fixtures().join("data"),
+                PathBuf::from("/usr/share"),
+            ];
+            sources.lookup = IconLookup::new(&dirs, None, None);
+            let mut dock = Dock::new(sources);
+            let Placeholder(windows) = Placeholder::new("terminal", Some("terminal"));
+            let _ = dock.update(Message::Windows(windows));
+            let _ = dock.update(Message::Surface(Id::unique()));
+            let _ = dock.update(Message::Stack(Some(downloads(count))));
+            let _ = dock.tick(Duration::from_secs(5));
+            let index = dock.items.len() - 1;
+            let _ = dock.press_icon(index);
+            unfolded(&mut dock);
+            let shown = count.min(sherlock_ui::dock::FAN_MAX);
+            let (width, height) = sherlock_ui::dock::fan_size(shown);
+            let mut ui = Simulator::with_size(
+                dock::settings(),
+                (width, height),
+                on_desktop(dock.view_menu()),
+            );
+            let top = match count - shown {
+                0 => String::from("Ouvrir dans Evidence"),
+                more => format!("{more} de plus dans Evidence"),
+            };
+            assert!(ui.find(top.as_str()).is_ok(), "{top}");
+            let name = format!("dock-fan-{count}{suffix}");
+            assert!(capture(ui, &name).expect("screenshot") > 2_000);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&data);
 }
