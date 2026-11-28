@@ -124,6 +124,7 @@ mod tests {
         client: Option<(Connection, EventQueue<Seen>, wl_registry::WlRegistry)>,
         seen: Seen,
         _file: Option<File>,
+        toplevel: Option<XdgToplevel>,
     }
 
     impl Harness {
@@ -145,6 +146,7 @@ mod tests {
                 client: None,
                 seen: Seen::default(),
                 _file: None,
+                toplevel: None,
             }
         }
 
@@ -227,6 +229,7 @@ mod tests {
             self.bind::<ZwpIdleInhibitManagerV1>()
                 .create_inhibitor(&surface, &qh, ());
             self.wait("the inhibitor", |h| h.state.idle_inhibited());
+            self.toplevel = Some(toplevel);
             self.state.space.elements().next().cloned().unwrap()
         }
 
@@ -428,5 +431,113 @@ mod tests {
         *blocked.lock().unwrap() = String::from("sleep");
         h.wait("logind no longer blocking", |h| !h.state.idle_inhibited());
         h.wait("the lock after inactivity", |h| h.state.is_locked());
+    }
+
+    /// The arguments of each `Inhibit` call, with the read end of the pipe handed back.
+    type Taken = Vec<([String; 4], std::io::PipeReader)>;
+
+    /// logind as lot D-47 sees it: each `Inhibit` call, with the other end of the descriptor
+    /// it gave, which reads its end once the inhibitor is given back.
+    struct Inhibitors(Arc<Mutex<Taken>>);
+
+    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
+    impl Inhibitors {
+        fn inhibit(
+            &self,
+            what: String,
+            who: String,
+            why: String,
+            mode: String,
+        ) -> zbus::fdo::Result<zbus::zvariant::OwnedFd> {
+            let (reader, writer) =
+                std::io::pipe().map_err(|e| zbus::fdo::Error::IOError(e.to_string()))?;
+            self.0
+                .lock()
+                .unwrap()
+                .push(([what, who, why, mode], reader));
+            Ok(std::os::fd::OwnedFd::from(writer).into())
+        }
+    }
+
+    /// Whether the inhibitor of `reader` was given back: its other end is closed.
+    fn given_back(reader: &std::io::PipeReader) -> bool {
+        use smithay::reexports::rustix::{fs, io};
+        fs::fcntl_setfl(reader, fs::OFlags::NONBLOCK).unwrap();
+        let mut byte = [0u8; 1];
+        matches!(io::read(reader, &mut byte), Ok(0))
+    }
+
+    /// Lot D-47: a fullscreen video takes logind's `idle` inhibitor, given back when the video
+    /// leaves fullscreen; a video in a window does not; a presentation does.
+    #[test]
+    fn a_fullscreen_video_or_a_presentation_holds_logind_s_idle_inhibitor() {
+        use compositor::keep_awake::Reason;
+        let bus = bus("keep-awake");
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let _logind = zbus::blocking::connection::Builder::address(bus.address.as_str())
+            .unwrap()
+            .serve_at("/org/freedesktop/login1", Inhibitors(calls.clone()))
+            .unwrap()
+            .name("org.freedesktop.login1")
+            .unwrap()
+            .build()
+            .unwrap();
+        let mut h = Harness::start();
+        let handle = h.event_loop.handle();
+        h.state
+            .keep_awake_through_logind(&handle, Some(bus.address.clone()))
+            .unwrap();
+        h.show_video();
+        // In a window: the inactivity waits (D-43), but nothing is asked of logind.
+        assert_eq!(h.state.keep_awake_reason(), None);
+        h.state.update_keep_awake();
+        assert_eq!(h.state.keep_awake_held(), None);
+
+        h.toplevel.as_ref().unwrap().set_fullscreen(None);
+        h.wait("fullscreen", |h| {
+            h.state.keep_awake_reason() == Some(Reason::Fullscreen)
+        });
+        h.state.update_keep_awake();
+        h.wait("logind's inhibitor", |_| !calls.lock().unwrap().is_empty());
+        {
+            let calls = calls.lock().unwrap();
+            let [what, who, why, mode] = &calls[0].0;
+            assert_eq!(
+                (what.as_str(), who.as_str(), mode.as_str()),
+                ("idle", "SherlockOS", "block")
+            );
+            assert_eq!(why, Reason::Fullscreen.why());
+            assert!(
+                !given_back(&calls[0].1),
+                "held while the video is fullscreen"
+            );
+        }
+
+        h.toplevel.as_ref().unwrap().unset_fullscreen();
+        h.wait("out of fullscreen", |h| {
+            h.state.keep_awake_reason().is_none()
+        });
+        h.state.update_keep_awake();
+        h.wait("the inhibitor given back", |_| {
+            given_back(&calls.lock().unwrap()[0].1)
+        });
+        assert_eq!(calls.lock().unwrap().len(), 1);
+
+        // « Dupliquer » with Super + P: a presentation, held until it ends.
+        h.state.add_output((1920, 1080).into(), 1.0);
+        h.state
+            .project(desktop_config::displays::Projection::Duplicate, true);
+        assert_eq!(h.state.keep_awake_reason(), Some(Reason::Presentation));
+        h.state.update_keep_awake();
+        h.wait("the presentation's inhibitor", |_| {
+            calls.lock().unwrap().len() == 2
+        });
+        assert_eq!(calls.lock().unwrap()[1].0[2], Reason::Presentation.why());
+        h.state
+            .project(desktop_config::displays::Projection::Laptop, true);
+        h.state.update_keep_awake();
+        h.wait("the presentation's end", |_| {
+            given_back(&calls.lock().unwrap()[1].1)
+        });
     }
 }

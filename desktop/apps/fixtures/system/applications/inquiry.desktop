@@ -3,3 +3,4 @@ Type=Application
 Name=Inquiry
 Exec=inquiry
 Icon=inquiry
+Categories=System;TerminalEmulator;

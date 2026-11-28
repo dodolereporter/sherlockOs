@@ -1,0 +1,17 @@
+[package]
+name = "sherlock-memory"
+description = "Sherlock's local memory file, read and written the same way by sherlockd and Control Room"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Out of sherlockd (lot A-23), without tokio, so that Control Room's Sherlock page shows,
+# changes and erases the memory by the same functions.
+[dependencies]
+# O_NOFOLLOW and O_CLOEXEC: the version the desktop already pins.
+libc = "=0.2.191"
+
+[lints]
+workspace = true
