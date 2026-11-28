@@ -69,6 +69,14 @@ pub fn disable_clipboard() {
     clipboard::set_disabled();
 }
 
+pub use clipboard::TextClipboard;
+
+/// Serves the text clipboard with the application's own `TextClipboard`, made by `make` for
+/// each window, instead of smithay-clipboard (SherlockOS patch, `SHERLOCKOS.md`).
+pub fn set_text_clipboard(make: fn() -> Box<dyn TextClipboard>) {
+    clipboard::set_custom(make);
+}
+
 pub use actions::InputRegion;
 
 pub type Result = std::result::Result<(), error::Error>;

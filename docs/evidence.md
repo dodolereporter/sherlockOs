@@ -380,6 +380,27 @@ that starts a drag), `wl_keyboard` (the serial of the key that copies) and data 
 interface sends it commands and gets events back (`app/drag.rs`). Under X11 (the author's Plasma
 session), none of this starts: Evidence keeps its own clipboard.
 
+One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
+Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
+thread of the drag and drop reads it on a queue of its own, as one state of the protocol. The
+text clipboard of the fields and of « Copier le chemin » is served by the same thread
+(`dnd::SessionText`, through `iced_exwlshell::set_text_clipboard`, a patch of
+`third_party/iced_exwlshell`) instead of smithay-clipboard. Before, the thread
+(`from_foreign_display`) and smithay-clipboard each read the runtime's socket with a state of
+their own and a data device each: on the author's laptop, a `wl_data_offer` the compositor
+created (another application's clipboard, a copy) reached a state that did not expect it
+(`not a valid new object id`), the connection broke, and Evidence stopped; the drag and drop
+did not work either. The primary selection (pasting with the middle button) is not served under
+`iced_exwlshell`. On winit (an old compositor), the thread still uses `from_foreign_display`.
+
+Tests: `tests/wayland.rs` runs the real program against the compositor without a screen and
+another application: a selection the compositor offers, then Ctrl+C on a PDF and « Copier le
+chemin » read back through the compositor; another application owning the clipboard with five
+types, three times while Evidence takes the focus, then Ctrl+V; a PDF dragged onto the other
+window and a file of the other dragged into Evidence's folder. The laptop's failure did not show
+in the headless session, before the change either: the tests guard the paths, the single state
+of the protocol removes its cause.
+
 - **Dragging out.** A press on the name of a selected row, moved by more than
   `drag::THRESHOLD` (6 px), becomes a drag of the whole selection (a plain press on a multiple
   selection keeps it until the release, as in the Finder). It offers
