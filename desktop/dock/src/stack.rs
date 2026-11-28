@@ -191,6 +191,42 @@ pub struct Shown {
     pub theme_icon: &'static str,
 }
 
+/// Where the fan of a stack takes the pointer, in its surface (Q-81): each item, its name in
+/// its pill and its icon, and the button over them, `footer`. `names` go from the item nearest
+/// the dock's icon up, as the fan shows them. The rest of the surface lets clicks through, so a
+/// click beside the items reaches what is below and closes the fan, as on macOS.
+pub fn fan_targets(names: &[&str], footer: &str) -> Vec<iced::Rectangle> {
+    use sherlock_ui::{dock, ellipsis, metrics, typography};
+    let rows = names.len();
+    let width = 2.0 * dock::FAN_HALF;
+    // The right edge of the icon of the row `from_bottom`, as `Dock::view_fan` lays it out.
+    let right = |from_bottom: usize| {
+        width - (dock::FAN_HALF - dock::FAN_ICON / 2.0 - dock::fan_offset(from_bottom, rows))
+    };
+    let mut targets = Vec::with_capacity(rows + 1);
+    let label = ellipsis::width(footer, typography::UI, typography::UI_SIZE);
+    let button = label + 2.0 * metrics::BUTTON_PADDING;
+    let end = right(rows.saturating_sub(1)).min(width);
+    targets.push(iced::Rectangle::new(
+        iced::Point::new(end - button, 0.0),
+        iced::Size::new(button, metrics::BUTTON_HEIGHT),
+    ));
+    for (from_bottom, name) in names.iter().enumerate() {
+        let text = ellipsis::width(name, typography::UI, dock::LABEL_SIZE);
+        let pill = (text + 2.0 * dock::LABEL_PADDING.1).min(dock::FAN_LABEL_MAX);
+        let span = pill + dock::FAN_LABEL_GAP + dock::FAN_ICON;
+        let from_top = rows - 1 - from_bottom;
+        let top = dock::STACK_FOOTER
+            + from_top as f32 * dock::FAN_ROW
+            + (dock::FAN_ROW - dock::FAN_ICON) / 2.0;
+        targets.push(iced::Rectangle::new(
+            iced::Point::new(right(from_bottom) - span, top),
+            iced::Size::new(span, dock::FAN_ICON),
+        ));
+    }
+    targets
+}
+
 /// The downloads stack, each time its folder changes; `None` without a downloads folder. The
 /// thread stops when the stream is dropped.
 pub fn watch(home: PathBuf, config_home: PathBuf, sort: Sort) -> impl Stream<Item = Option<Stack>> {
