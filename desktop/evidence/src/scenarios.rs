@@ -1131,7 +1131,7 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
             MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.to_owned()),
             MenuItem::Submenu(Sub::View) => Some(more::VIEW.to_owned()),
             MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.to_owned()),
-            MenuItem::Tags => Some(t::TAGS.to_owned()),
+            MenuItem::Tags(_) => Some(t::TAGS.to_owned()),
             MenuItem::App(_) | MenuItem::Separator => None,
         })
         .collect()
@@ -3462,4 +3462,70 @@ fn a_colour_tag_is_given_shown_and_taken_away() {
     assert_eq!(crate::tags::read(&file), [bench.app.tag_names.0[4].clone()]);
     bench.send(Message::Run(Command::ToggleTag(4)));
     assert!(crate::tags::read(&file).is_empty());
+}
+
+/// Lot E-18b: the sidebar's « Étiquettes » search a tag through the home folder and its
+/// subfolders; the search's « Étiquette » token keeps the tagged items of a folder; a colour
+/// renamed keeps its files. Captures of the sidebar and of the menu's dots, dark and light, in
+/// `target/tmp/tags-sidebar-*`.
+#[test]
+fn the_tags_are_searched_filtered_and_renamed() {
+    use crate::app::{Command, ViewMode};
+    let mut bench = views_bench("tags-search", 3);
+    fs::create_dir_all(bench.path("projet/dossier/loin")).expect("folder");
+    fs::write(bench.path("projet/dossier/loin/note.md"), "x").expect("write");
+    let red = bench.app.tag_names.0[0].clone();
+    crate::tags::write(
+        &bench.path("projet/dossier/loin/note.md"),
+        std::slice::from_ref(&red),
+    )
+    .expect("tag");
+    crate::tags::write(
+        &bench.path("projet/fichier-02.txt"),
+        std::slice::from_ref(&red),
+    )
+    .expect("tag");
+    // The sidebar's red: everything red under the home folder, however deep.
+    bench.send(Message::ShowTag(0));
+    let mut found: Vec<&str> = bench.names();
+    found.sort_unstable();
+    assert_eq!(found, ["fichier-02.txt", "note.md"]);
+    // The token, in a folder: only its red items.
+    bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+    assert_eq!(bench.names().len(), 4);
+    bench.send(Message::Run(Command::FilterTag(0)));
+    assert_eq!(bench.names(), ["fichier-02.txt"]);
+    for (which, theme) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = crate::testing::in_theme(which);
+        bench.ctrl("2");
+        assert_eq!(bench.app.view_mode, ViewMode::List);
+        for size in [(1366.0, 768.0), (720.0, 460.0)] {
+            bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+            bench.app.settle();
+            let _ = capture_at(
+                &bench.app,
+                &format!("tags-sidebar-{theme}-{}", size.0),
+                size,
+            );
+        }
+    }
+    // Red renamed « Urgent »: the name is kept, and so is the file's tag, under its new name.
+    bench.send(Message::RenameTag(0));
+    bench.send(Message::RenameTagInput(String::from("Urgent")));
+    bench.send(Message::RenameTagSubmit);
+    assert_eq!(bench.app.tag_names.0[0], "Urgent");
+    assert_eq!(
+        crate::tags::read(&bench.path("projet/dossier/loin/note.md")),
+        ["Urgent"]
+    );
+    let file = bench.app.tag_names_file.clone().expect("names file");
+    assert_eq!(crate::tags::Names::read(&file).0[0], "Urgent");
+    // A name with a comma, or another colour's, is refused.
+    bench.send(Message::RenameTag(1));
+    bench.send(Message::RenameTagInput(String::from("Urgent")));
+    bench.send(Message::RenameTagSubmit);
+    assert_eq!(
+        bench.app.tag_names.0[1],
+        sherlock_ui::texts::evidence::TAG_NAMES[1]
+    );
 }
