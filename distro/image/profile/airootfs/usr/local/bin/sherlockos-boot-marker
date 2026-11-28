@@ -1,6 +1,6 @@
 #!/bin/sh
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
-# the system, the kernel, our packages, the language, the account and the network, then the
+# the system, the kernel, our packages, the system's name, the language, the account and the network, then the
 # BOOT-OK line, only if every unit started, our packages are installed, the system is in French
 # with an AZERTY keyboard, the key's account is an administrator, the network is up when the
 # machine has one, and the firmware and the hardware services are there; on an installed system (root on btrfs), also only if the root is the @
@@ -58,6 +58,15 @@ printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n'
 	"$(systemctl is-active power-profiles-daemon.service)" \
 	"$(sherlockos-hardware-packages | tr '\n' ' ')" >"$serial"
 [ "$hardware" = 1 ] || ok=0
+
+# The system's name, from os-release (sherlockos-release).
+release=$(grep -E '^(ID|NAME)=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: os-release %s\n' "$release" >"$serial"
+[ "$release" = 'ID=sherlockos NAME="SherlockOS" ' ] || ok=0
+# Its version (ADR 0046): VERSION_ID is YEAR.MAJOR, the betas of 2027 are named Lisbon.
+version=$(grep -E '^VERSION(_ID|_CODENAME)?=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: version %s\n' "$version" >"$serial"
+printf '%s\n' "$version" | grep -qE '^VERSION="20[0-9]{2}\.[0-9.]+(-beta\.[0-9]+)? \(Lisbon\)" VERSION_CODENAME=lisbon VERSION_ID=20[0-9]{2}\.[0-9]+ $' || ok=0
 
 # French and AZERTY by default, as systemd-localed reads them.
 locale=$(localectl status 2>&1)
