@@ -432,23 +432,12 @@ impl Installer {
             border: Border::default().rounded(ui::SAYING_RADIUS),
             ..container::Style::default()
         });
-        // The name and the logo, small, at the top of the stage, as the header of a first start.
-        let wordmark = image(image::Handle::from_bytes(sherlock_ui::logo::wordmark::png(
-            color::active(),
-            2.0,
-        )))
-        .height(Length::Fixed(sherlock_ui::logo::wordmark::HEIGHT));
         let stage = column![sherlock, saying]
             .spacing(ui::ROW_GAP * 2.0)
             .align_x(Alignment::Center);
-        let stage = column![
-            container(wordmark).width(Length::Fill),
-            container(stage).center(Length::Fill),
-        ];
         container(stage)
             .padding(ui::STAGE_PADDING)
-            .width(Length::Fill)
-            .height(Length::Fill)
+            .center(Length::Fill)
             .style(|_| container::Style {
                 background: Some(Background::Color(color::palette().inset.into())),
                 ..container::Style::default()
