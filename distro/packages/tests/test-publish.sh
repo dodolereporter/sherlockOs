@@ -77,6 +77,7 @@ check "a release that does not exist is refused" not "$publish" point "repo-$day
 FAKE_GH_STATE="$root/github" gh release create "repo-$day-7" --draft --repo x
 check "a release with a draft left behind" "$publish" release
 check "the draft is removed" absent "repo-$day-7"
+check "a number of the day is never given twice" published "repo-$day-8"
 check "the release the index names is never removed" published "repo-$day-2"
 
 touch "$root/repo/DEVELOPMENT"

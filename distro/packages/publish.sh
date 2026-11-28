@@ -155,13 +155,12 @@ while read -r tag draft; do
     fi
 done <<<"$listing"
 
-# repo-<date>-<n>: the n-th release of the day, so that tags sort by date, then by number.
+# repo-<date>-<n>: one more than the greatest number of the day, so that tags sort by date,
+# then by number, and a tag is never used twice, even after its release was removed (the newest
+# release is always kept, so its number is the greatest ever given).
 day="$(date -u +%Y.%m.%d)"
-number=1
-while grep -q "^repo-$day-$number " <<<"$listing"; do
-    number=$((number + 1))
-done
-tag="repo-$day-$number"
+number="$(sed -n "s/^repo-${day//./\\.}-\([0-9]*\) .*/\1/p" <<<"$listing" | sort -n | tail -n 1)"
+tag="repo-$day-$((${number:-0} + 1))"
 
 # A draft first: nobody sees the release before every asset is in it.
 say "creating $tag with ${#assets[@]} files"
