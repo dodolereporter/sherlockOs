@@ -744,6 +744,38 @@ setting Control Room shows, by the same functions.
 | `changer_reglage` (`domaine`, `reglage`, `valeur`), `regler_son`, `choisir_appareil_son`, `activer_wifi`, `activer_bluetooth` | action |
 | `oublier_reseau` (`ssid`): its password goes with it; `changer_reglage_de_securite`: a setting that lowers the session's protection, never locking again (`verrouillage` `idle-minutes` 0) or the clipboard history kept on the disk (`presse_papiers` `keep-on-disk` on), which `changer_reglage` refuses (the A-20 review) | destructive |
 
+## The watchers (lot A-22)
+
+`sherlockd --watch`, started by the session beside the bar and the dock (`sherlockos-session`,
+kept alive like them), looks every ten minutes at what only a few alerts are worth
+(`src/watch.rs`):
+
+| Watcher | Alert when | Key |
+| --- | --- | --- |
+| Disks | `/` or the home folder has less than 10 % free (each disk once, by `statvfs`) | `disk:<folder>` |
+| Units | a systemd unit failed, the system's or the user's (`ListUnitsFiltered(["failed"])`) | `unit:<system or user>:<unit>` |
+| Battery | a battery holds less than 70 % of its design capacity (`energy_full` or `charge_full` of `/sys/class/power_supply`) | `battery:<name>` |
+| Security updates | APT's simulation of an upgrade takes packages from a security repository (`Debian-Security:`, `…-security`), asked every six hours as the user (`Apt::security_updates`) | `updates:security` |
+
+Each alert is a notification of « Sherlock » with one action, « Sherlock peut s'en occuper »
+(texts in `sherlock_ui::texts::alerts`). That action, and no other, sends `ask <request>` to the
+launcher's service: Sherlock's panel opens with a request written in it, not sent. Nothing is
+done without the plan the user then accepts (decision 2 of J4). The other clicks on the bubble
+leave it waiting; a bubble closed without its action forgets its request.
+
+Anti-repetition: `$XDG_STATE_HOME/sherlock/alerts.json` (mode 0600) keeps when each alert was
+last shown. An alert whose cause lasts is shown again after a day; once its cause is gone it is
+forgotten, so that it alerts at once when it comes back.
+
+Settings: `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`desktop_config::alerts`), read again at
+each round: each watcher on or off, the thresholds of the disk (10 % by default) and of the
+battery (70 %). Control Room's « Sherlock » page writes it.
+
+Tests: `watch::tests` (a disk under its share, a worn battery from its energy or its charge, the
+anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake notification
+daemon on a private bus and a fake launcher socket: the notification and its action, only that
+action asks the launcher, once, and a closed bubble is forgotten).
+
 ## The games server (lot A-18, ADR 0039, proposed)
 
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by

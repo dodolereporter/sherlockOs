@@ -113,6 +113,37 @@ pub(crate) fn warnings(current: u32) -> Vec<Warning> {
     warnings
 }
 
+/// A change of Sherlock's alerts (lot A-22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alert {
+    Disk(bool),
+    DiskPercent(Percent),
+    Units(bool),
+    Battery(bool),
+    BatteryPercent(Percent),
+    Updates(bool),
+}
+
+/// A threshold in percent, as the menus show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Percent(pub u8);
+
+impl std::fmt::Display for Percent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&texts::threshold(self.0))
+    }
+}
+
+/// The thresholds of `offered`, and `current` if it is another one, in order.
+pub(crate) fn percents(offered: &[u8], current: u8) -> Vec<Percent> {
+    let mut all: Vec<u8> = offered.to_vec();
+    if !all.contains(&current) {
+        all.push(current);
+        all.sort_unstable();
+    }
+    all.into_iter().map(Percent).collect()
+}
+
 /// The delays the lock page offers, and `current` if it is another one.
 pub(crate) fn delays(current: u32) -> Vec<Delay> {
     let mut delays: Vec<Delay> = cr::LOCK_DELAYS.iter().copied().map(Delay).collect();
@@ -200,6 +231,8 @@ pub enum Change {
     LockWarning(Warning),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
+    /// Sherlock's alerts (lot A-22): a watcher on or off, a threshold.
+    Alert(Alert),
     MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
@@ -218,6 +251,11 @@ pub enum WindowAction {
 #[iced_exwlshell::to_layer_message(multi)]
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// A dropdown's field pressed: its list opens in a popup (lot CR-01b); a choice in it; a
+    /// window closed by the compositor (a popup on a click elsewhere, or the window).
+    OpenList(Box<sherlock_ui::list_button::List<Message>>),
+    Picked(Box<Message>),
+    WindowClosed(window::Id),
     Go(Page),
     Search(String),
     /// Enter in the search field: the first setting found.
@@ -367,7 +405,9 @@ pub struct App {
     /// The Wi-Fi, while the « Réseau » page is open.
     pub(crate) network: Net,
     /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
-    main: Option<window::Id>,
+    pub(crate) main: Option<window::Id>,
+    /// The open dropdown list, in its popup (lot CR-01b).
+    pub(crate) list: Option<(window::Id, sherlock_ui::list_button::List<Message>)>,
 }
 
 impl App {
@@ -392,9 +432,9 @@ impl App {
         }
     }
 
-    /// The view of a window of the Wayland daemon: the main window only, so far.
-    pub fn view_window(&self, _window: window::Id) -> iced::Element<'_, Message> {
-        self.view()
+    /// The view of a window of the Wayland daemon: the main window, or a dropdown's list.
+    pub fn view_window(&self, window: window::Id) -> iced::Element<'_, Message> {
+        self.list_view(window).unwrap_or_else(|| self.view())
     }
 
     pub fn new(config: Config) -> (Self, Task<Message>) {
@@ -402,6 +442,7 @@ impl App {
         let dirs = config.paths.wallpaper_dirs.clone();
         let app = Self {
             main: None,
+            list: None,
             paths: config.paths,
             settings,
             page: config.page,
@@ -552,8 +593,10 @@ impl App {
             false => Subscription::none(),
         };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
+        // A popup the compositor closed, or the window (lot CR-01b).
+        let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
-            frames, tab, keys, appearance, screens, files, sound, bluetooth, network, asked,
+            frames, tab, keys, appearance, screens, files, sound, bluetooth, network, asked, closed,
         ])
     }
 
@@ -656,6 +699,18 @@ impl App {
                 let shown = !self.sidebar.shown();
                 self.sidebar.show(now, shown);
             }
+            Message::OpenList(list) => return self.open_list(*list),
+            Message::Picked(choice) => {
+                let close = self.close_list();
+                return Task::batch([close, self.handle(*choice)]);
+            }
+            Message::WindowClosed(id) => {
+                if self.main == Some(id) {
+                    return iced::exit();
+                }
+                self.popup_closed(id);
+            }
+            Message::Escape if self.list.is_some() => return self.close_list(),
             Message::Escape => {
                 if self.sidebar.shown() {
                     self.sidebar.show(now, false);
@@ -1040,6 +1095,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
+        Change::Alert(_) => File::Alerts,
         Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
@@ -1103,6 +1159,12 @@ fn apply(s: &mut Settings, change: Change) {
         Change::LockAfter(Delay(minutes)) => s.lock.idle_minutes = minutes,
         Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
+        Change::Alert(Alert::Disk(on)) => s.alerts.disk = on,
+        Change::Alert(Alert::DiskPercent(Percent(p))) => s.alerts.disk_percent = p,
+        Change::Alert(Alert::Units(on)) => s.alerts.units = on,
+        Change::Alert(Alert::Battery(on)) => s.alerts.battery = on,
+        Change::Alert(Alert::BatteryPercent(Percent(p))) => s.alerts.battery_percent = p,
+        Change::Alert(Alert::Updates(on)) => s.alerts.updates = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
