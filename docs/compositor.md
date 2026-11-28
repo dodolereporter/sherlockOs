@@ -3095,6 +3095,11 @@ own), applied strictly: the security model is ADR 0023. Code: `src/lock.rs`; col
   unlock, every 5 s while locked (`LOG_SYNC`) and when a hung program is killed, a thread of the
   compositor has it written to disk (`fsync`, `log_sync.rs`), 300 ms later so that the pipe's
   reader has appended the last lines: a forced restart no longer loses the end of a lock.
+- **The keyboard follows the pointer's screen** (lot Q-61). The lock program shows its form on
+  the screen of the pointer: the keyboard goes to that screen's lock surface as soon as the
+  pointer reaches it, before any key. The same for an anchored surface with an exclusive
+  keyboard (the login screen's, one per screen): the one of the pointer's screen has it.
+  Tested on two screens in `tests/session_lock.rs`.
 - **The input while locked** (lot D-25g). Each key or click while locked gives the keyboard back
   to the lock surface of the screen if anything took it (logged), and the first one is logged
   with the surface that has the keyboard. After a key that types (a key of the main block or of
@@ -3219,7 +3224,9 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
 
 - **One program, fullscreen.** Each window gets the fullscreen state and the size of its screen
   in its first configure, and keeps it (`unset_fullscreen` is ignored). Anchored surfaces show
-  as usual: `sherlockos-greeter` uses overlay surfaces, one per screen.
+  as usual: `sherlockos-greeter` uses overlay surfaces, one per screen, each with an exclusive
+  keyboard: the one of the pointer's screen, where the greeter shows its form, has it, and it
+  follows the pointer from screen to screen (lot Q-61).
 - **No shortcut of the desktop.** Every key goes to the greeter: Super alone, Super + Tab,
   Space, L, the arrows, the digits, F4 and Print Screen do nothing in the compositor; touchpad
   gestures do nothing either. The compositor still takes Ctrl + Alt + F1 to F12, Ctrl + Alt +
