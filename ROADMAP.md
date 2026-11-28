@@ -20,9 +20,9 @@ developed first on an existing distribution, running on the project's own base.
 | J0 Foundations | Repository, CI, build container, QEMU bench, toolkit choice | CI green, a minimal image boots in QEMU unattended | Reached |
 | J1 Nested compositor | Windows, moving, corners, shadows, XWayland | A browser and a terminal run in the compositor, in a window | Reached |
 | J2 Shell | Bar, dock, launcher, notifications, component library | The desktop of the design is reproduced, animated dock included | Reached |
-| J3 Real session | DRM, login, lock, portals, settings, files | A week of daily work on it without going back to another desktop | In progress |
-| J4 Sherlock v1 | Daemon, consents, journal, five MCP servers, animated mascot | The "restart front-next" scenario works end to end, consent included | Started |
-| J5 Bootable base | Arch Linux base, our signed pacman repository, archiso image factory | The image rebuilds from scratch in CI and takes a package update | Started |
+| J3 Real session | DRM, login, lock, portals, settings, files | A week of daily work on it without going back to another desktop | In progress: features nearly all done, the week of daily work to check |
+| J4 Sherlock v1 | Daemon, consents, journal, five MCP servers, animated mascot | The "restart front-next" scenario works end to end, consent included | Nearly done: the mascot's presences and the real trials remain |
+| J5 Bootable base | Arch Linux base, our signed pacman repository, archiso image factory | The image rebuilds from scratch in CI and takes a package update | In progress: the image builds and boots in CI; the signed repository and the updates are in review |
 | J6 Desktop on our base | Arch's graphics stack, sound, network, our session by default | The desktop starts on our base in QEMU, then on real hardware | Planned |
 | J7 NVIDIA, Steam, Proton | Driver, 32-bit libraries, Steam, gamepads | Three Proton games start on an NVIDIA card | Planned |
 | J8 Game mode | Games app, fullscreen session, NVIDIA profile, containers paused | From boot to a game with a gamepad, without touching the keyboard | Planned |
@@ -93,6 +93,9 @@ developed first on an existing distribution, running on the project's own base.
 
 ## J3: real session (in progress)
 
+The features of the milestone are in `main` but a few; its exit criterion, a week of daily work
+on the desktop, is still to be checked on the reference laptop.
+
 ### Session, security and power
 
 | ID | Item | State |
@@ -102,40 +105,46 @@ developed first on an existing distribution, running on the project's own base.
 | D-35a, D-35c | Media keys with an on-screen display, simple screenshot | Done |
 | D-35b | XWayland on by default, polkit agent, keyring, file portal | Done |
 | D-35d | Elastic on-screen display, keyboard backlight | Done |
-| D-25a, D-25b, D-25c | Secure lock: strict `ext-session-lock-v1`, PAM off the UI thread, Sherlock in 3D, rescue mode (ADR 0023) | Done |
-| D-25d | Sherlock's bubble follows the theme | In review |
-| D-25e | The lock comes down like a curtain | In review |
-| D-25f | A hung lock program is replaced, PAM time limit, log on disk | In review |
-| D-25g | Input watched while locked, a lock blind to keys is replaced | In review |
-| D-25h | Lock watchdog tolerant of a slow start under heavy load | Planned |
-| D-25i | Network, keyboard layout and battery at the bottom of the lock; Sherlock waves before power off | Planned |
-| D-38 | Screens off like an old television, a veil before inactivity, sleep and wake | In review |
-| D-43 | No lock on inactivity while a video plays (idle-inhibit) | In review |
-| D-44 | XDG autostart | In review |
-| - | Failed attempts limit (`pam_faillock`) for the lock, which runs with the user's rights | Open question |
+| D-25a, D-25b, D-25c | Secure lock: strict `ext-session-lock-v1`, PAM off the UI thread, Sherlock in 3D, rescue mode, lock on inactivity, before sleep and on the lid (ADR 0023) | Done |
+| D-25d | Sherlock's bubble follows the theme | Done |
+| D-25e | The lock comes down like a curtain | Done (#247) |
+| D-25f | A hung lock program is replaced, PAM time limit, log on disk | Done |
+| D-25g | Input watched while locked, a lock blind to keys is replaced | Done (#247) |
+| D-25h to D-25m | Lock watchdog tolerant of a slow start under load, and the lock's follow-ups | Done (#247) |
+| D-25i | Network, keyboard layout and battery at the bottom of the lock; Sherlock waves before power off | Done |
+| D-25n | Wrong passwords counted and slowed by the lock itself, never locked for good (`pam_faillock` cannot work with the user's rights) | Done |
+| D-25o | The screens darken with a countdown before inactivity locks the session | Done |
+| D-38 | Screens off like an old television, a veil before inactivity, sleep and wake | Done (#247) |
+| D-43 | No lock on inactivity while a video plays (idle-inhibit) | Done (#247) |
+| D-47 | logind's idle inhibitor held during a fullscreen video, a game or a presentation | Done |
+| D-44 | XDG autostart | Done |
+| D-46, Q-39 | Layer-shell offered on the shell socket only; the session's programs out of `PATH` | Done (#247) |
 
 ### Login
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-24a | The compositor's greeter mode and a greetd client (ADR 0026, to approve) | In review |
-| D-24b | Login screen: users, sessions (Desktop or Game mode), Sherlock | In review |
-| D-24c | `just install-greeter`, arrival of the bar and the dock | In review |
-| D-24d | A single bubble, Sherlock looks at the field, elements enter and leave one by one | In review |
-| D-24e | The curtain: login, session and lock on one frozen picture | In review |
-| D-24f | Windows reappear one by one, wallpaper from blurred to sharp, reopen the last session's applications | Planned |
-| D-24g | "Switch user" from the lock screen, two sessions open | Planned |
+| D-24a | The compositor's greeter mode and a greetd client (ADR 0026) | Done (#247) |
+| D-24b | Login screen: users, sessions (Desktop or Game mode), Sherlock | Done (#247) |
+| D-24c | `just install-greeter`, arrival of the bar and the dock | Done (#247) |
+| D-24d | A single bubble, Sherlock looks at the field, elements enter and leave one by one | Done (#247) |
+| D-24e | The curtain: login, session and lock on one frozen picture | Done (#247) |
+| D-24f | Session command quoted for greetd, bounded waits | Done (#247) |
+| D-24g | The desktop revealed: the wallpaper zooms back under the blurred curtain, the windows reappear one by one | Done |
+| Q-61, Q-62 | The keyboard and the form on the screen that shows it, the form follows the pointer's screen | Done |
+| - | Reopen the last session's applications | Planned |
+| - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`) | Planned |
 
-### Bar
+### Bar and notifications
 
 | ID | Item | State |
 | --- | --- | --- |
 | D-36a to D-36d | Global menu (DBusMenu, registrar), Sherlock menu wired to Control Room, lock and power | Done |
 | D-36e | Global menu of GTK applications (`org.gtk.Menus`) | Planned |
-| D-45 | Notification area behind a chevron, our own StatusNotifierWatcher and host | In review |
-| D-45a | Tray icon menus, icons kept in the bar by drag and drop | In review |
-| D-45b | Old X11 tray icons through `xembedsniproxy` | In review |
-| Q-27 | Wi-Fi and battery icons as large as the Bluetooth one | In review |
+| D-45, D-45a, D-45b, D-45c | Notification area behind a chevron, our own StatusNotifierWatcher and host, tray menus, icons kept by drag and drop, old X11 icons through `xembedsniproxy` | Done |
+| Q-27, Q-48, Q-49, Q-59b | Bar icons sized alike, tray clicks and chevron fixed, no first call lost by the tray watcher | Done |
+| D-20e, D-20f, D-20g, Q-72 | Control centre: Wi-Fi passwords asked again and hidden networks, Control Room opened on the right page, sound outputs, inputs and microphone | Done |
+| D-23c to D-23f | Notification bubbles: texts and actions inside, close and swipe, piles by application, notification centre, Do not disturb, the macOS « × » badge | Done |
 | D-32 | Battery, brightness and power profiles: in the bar (done), in Control Room (planned) | Partly done |
 
 ### Dock
@@ -145,153 +154,196 @@ developed first on an existing distribution, running on the project's own base.
 | D-21c1 | One icon per application, window list, "New window" | Done |
 | D-21e | A fullscreen window covers the bar and the dock | Done |
 | D-21g | A hidden dock reserves no space | Done |
-| D-21d | Several windows of one application, reveal over fullscreen, pinning by drag with a "poof" | In review |
-| D-21c2 | App Expose from the dock | In review |
-| D-21f | The gap below the dock is part of it (Fitts's law) | In review |
-| D-21h | Sherlock moves and leaves the dock like any pinned application, the dock's own menu | In review |
-| D-21i | App Expose with minimized windows and other workspaces; one dot per window, three at most | Planned |
+| D-21d | Several windows of one application, reveal over fullscreen, pinning by drag with a "poof" | Done |
+| D-21c2 | App Expose from the dock | Done |
+| D-21f | The gap below the dock is part of it (Fitts's law) | Done |
+| D-21h | Sherlock moves and leaves the dock like any pinned application, the dock's own menu | Done |
+| D-21i | The dock's menu has its options, Hide and Force quit | Done |
+| - | App Expose with minimized windows and other workspaces; one dot per window, three at most | Planned |
+| D-21j, D-21k, D-21k2a to D-21k2d | The trash and the downloads stack at the end of the dock, as macOS's: menu, stack icon, fan, grid or list, drag out of the stack | Done |
+| D-21l, D-21m | Icons shrink when they do not fit, a click on Sherlock opens the launcher | Done |
+| Q-60, Q-69, Q-73 | The dock's saver, theme icons for the trash and the stack, the downloads as a fan whatever their count | Done |
 
 ### Launcher and applications view
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-41a, D-41b | Applications view: dock button, F4, search, pages, "Keep in Dock" | Done |
+| D-41a, D-41b | Applications view: dock button, F4, search, "Keep in Dock" | Done |
 | P-02a, P-02b | Launcher and applications view kept resident, open in about 10 ms | Done |
 | Q-21 | Launcher centered | Done |
-| P-02c | Applications view after Launchpad: blurred wallpaper, centered grid, zoom in and out | In review |
-| P-02d | Launcher results slide, its height and selection follow | In review |
-| D-41c | Four-finger pinch opens the applications view | Planned |
-| D-41d | Drag an icon from the view or the launcher to the dock | Planned |
+| P-02c, P-02d, P-02e | Blurred wallpaper, zoom in and out, launcher results slide, the panel fits every screen above the dock | Done |
+| D-41c | Four-finger pinch opens the applications view | Done |
+| D-41d | Drag an icon from the view or the launcher to the dock | Done |
+| UI-15 | The applications view as macOS Tahoe's Apps: a floating glass panel, category chips, recent applications, a grid or a list | Done |
 
 ### Compositor
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-29 | Clipboard between Wayland and X11: images, large data, primary selection | Done |
+| D-29, D-29b | Clipboard between Wayland and X11: images, large data, primary selection, bounded pastes | Done |
 | Q-22 | Touchpad scrolling stops cleanly | Done |
 | Q-26 | Fix of the XWayland test | Done |
-| D-19d | A window raised from behind another comes forward with an animation | In review |
-| D-19c | Board of the genie with the real dock | In review |
-| D-37a | Blur behind glass, asked with `ext-background-effect-v1` (ADR 0027, to approve) | In review |
-| D-37b | Blur everywhere translucent: notifications, on-screen display, menus, our glass windows; `org_kde_kwin_blur`; "Reduce transparency" | In review |
-| D-28b | Screen capture for screen sharing, `ext-image-copy-capture-v1` (ADR 0028, to approve) | In review |
-| D-28c | Window capture, cursor, dmabuf | Planned |
-| D-28d | Our own screen-sharing portal, with PipeWire and our picker | Planned |
-| D-29c | Drag and drop between X11 and Wayland (XDND) | Planned |
-| D-35e | Screenshot v2: area, window or screen, timer, magnifier, handles, floating thumbnail | In review |
-| D-42 | Clipboard history with Super+V: search, pins, privacy (password managers ignored, nothing while locked) | Planned |
-| D-33c | Mission Control follow-ups from its review | Planned |
-| Q-31 | Super+comma opens Control Room | Planned |
+| D-19c, D-19d, D-19e | A window raised from behind comes forward with an animation; the genie with the real dock, into the edge of a hidden dock | Done |
+| D-37a, D-37b | Blur behind glass, asked with `ext-background-effect-v1` (ADR 0027); blur everywhere translucent, `org_kde_kwin_blur`, "Reduce transparency" | Done |
+| D-28b, D-28c | Screen and window capture for screen sharing, `ext-image-copy-capture-v1`, cursor, dmabuf (ADR 0028) | Done |
+| D-28d1 to D-28d4, D-28f, D-28g | Our own screen-sharing portal: PipeWire, our picker, « Arrêter le partage » in the bar, stale portals restarted | Done |
+| D-29c | Drag and drop between X11 and Wayland (XDND) | Done |
+| D-35e1 to D-35e3 | Screenshot v2: area, window or screen, timer, magnifier, handles, floating thumbnail | Done |
+| D-42a to D-42d | Clipboard history with Super+V: search, pins, privacy, its Control Room page (ADR 0030) | Done |
+| D-33b to D-33f | Mission Control: workspace strip and gesture, titles and close button, workspaces added and removed, three-finger swipe | Done |
+| Q-31 | Super+comma opens Control Room | Done |
+| Q-52 to Q-52d | An application brings its window forward (`xdg-activation-v1`, `_NET_ACTIVE_WINDOW`), else asks for attention; launches carry the click's token | Done |
+| Q-57, Q-58, Q-63, Q-65 | Popups: the room around a menu kept clear, menus closing on a click elsewhere, one Wayland connection per application, a popup going away keeps the bar | Done |
+| UI-14a, UI-14b | Continuous corners, in the compositor and in every component | Done |
 | Q-35 | Check and fix: invisible but clickable X11 windows, Super+click through the top layer | Planned |
 | - | Text input method and accent input beyond dead keys | Open question |
-| - | GlobalShortcuts portal (push-to-talk) and key forwarding to XWayland applications | Planned (with D-28 and J-16) |
+| - | GlobalShortcuts portal (push-to-talk) and key forwarding to XWayland applications | Planned (with J-16) |
 
 ### Evidence
 
 | ID | Item | State |
 | --- | --- | --- |
-| E-04 | Path bar | In review |
-| E-02 | Menus, submenus, lists and tooltips as real popups that leave the window, in all our applications | Planned |
-| E-03 | Drag and drop out of and into Evidence, copy and paste of files between applications | Planned |
-| D-27b | Tabs and more views | Planned |
-| - | Icons from the shared icon theme, folder watching, cancelling a copy | Planned |
+| E-01a, E-01b | Multiple selection drawn as one block, right-click menu | Done |
+| E-02a to E-02c | Menus, submenus, completion lists and tooltips as real popups on Wayland (ADR 0029) | Done |
+| E-03 | Drag and drop out of and into Evidence, copy and paste of files between applications | Done |
+| E-04a to E-04d | Path bar: breadcrumb, field with completion, "Go to folder", folded folders | Done |
+| E-05 to E-12 | Folding columns, safer files, network servers through gvfs, preview, folder watching, undo and redo, copies with progress, Quick Look | Done |
+| D-27b | Tabs and more views | Done |
+| E-13a to E-13d, E-14 | Icons, columns, gallery and list views remembered per folder, thumbnails in the freedesktop cache | Done |
+| E-15a, E-15b | Search tokens; group and sort from a « Présentation » menu | In review (#429, #430) |
+| E-16a to E-16c | Filled folders, file-type icons from the theme, SherlockOS's theme first | In review (#470, #473, #487) |
+| E-17a, E-17b | Primary selection in Evidence's and Control Room's fields | Done |
+| E-18a, E-18b | Colour tags as the Finder's, in the sidebar and the search | In review (#545, #546) |
+| UI-12a, UI-12b | Blur behind Evidence's popups, sidebar and sheets | Done |
 
 ### Control Room
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-26a | Appearance, touchpad, sound, lock, default applications; every setting survives a restart | Done |
-| D-26a3 | ADR 0025: display configuration through `wlr-output-management` | In review |
-| D-26b | Displays page: resolution, scale, refresh rate, layout (compositor side included) | Planned |
-| D-26c | Keyboard page (layout, repeat) and gesture settings | Planned |
-| D-26d | "Visual effects": full, reduced, none; light mode for older PCs | Planned |
-| D-26 | Network, Bluetooth, dock and bar, Sherlock, containers, games and graphics card, updates, users, about | Planned |
+| D-26a, D-26a2 | Appearance, touchpad, sound, lock, default applications; every setting survives a restart | Done |
+| D-26a3, D-26b1 to D-26b5 | Displays page: resolution, scale, refresh rate, layout, a change undone after 15 s, through `wlr-output-management` (ADR 0025) | Done |
+| D-26c1, D-26c2 | Keyboard page (layout, repeat) and gesture settings | Done |
+| D-26p, D-26q | Accessibility page: reduce motion and transparency, contrast, "Visual effects" (full, reduced, none); light mode by itself on a slow machine | Done |
+| D-26d, D-26i, D-26j | Changes made elsewhere followed, files off the interface thread, search that scrolls to the setting | Done |
+| D-26n1 to D-26n3, D-26o1, D-26o2 | Network and Bluetooth pages, shared with the bar through `system-services` | Done |
+| CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
+| D-26 | Dock and bar, containers, games and graphics card, updates, users, about (Sherlock's page: A-22c) | Planned |
+
+### Design system and icons
+
+| ID | Item | State |
+| --- | --- | --- |
+| UI-01 to UI-09 | Toggles, ellipsis, pointer shapes, panels under the bar, animated menus and panels, smooth icons, panels that fit the screen, GPU rendering on Intel and NVIDIA | Done |
+| UI-11 | An overlay scrollbar in the manner of macOS, in every scroll area | Done |
+| UI-12c | Blur behind the clipboard panel and the screen-share picker | Done |
+| UI-13, UI-13b, UI-13c | SherlockOS's icon theme from 1024-pixel sources, the author's 49 icons, the desktop's continuous corners | Done |
+| UI-13d | The icon theme made at the build, sources optimized without loss | In review (#540) |
 
 ### Sherlock's mascot
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-30a to D-30d | `sherlock-3d`: glTF, wgpu, clips, gaze driven by code, one eye open, lights (ADR 0024, to approve) | Done |
-| D-30e | Softer lights, the face no longer turns white | In review |
-| Q-33 | The still fallback picture stays within its frame in software rendering | Planned |
+| D-30a to D-30d | `sherlock-3d`: glTF, wgpu, clips, gaze driven by code, one eye open, lights (ADR 0024) | Done |
+| D-30e | Softer lights, the face no longer turns white | Done |
+| Q-33, Q-50 | The still fallback picture stays in its frame; the eyes turn together | Done |
 | - | Seasonal variants chosen by the date | Planned |
 
 ### Hardware
 
 | ID | Item | State |
 | --- | --- | --- |
-| D-15 | Explicit synchronization and direct scan-out in fullscreen | Planned |
-| D-16 | Several GPUs: compositor on the integrated chip, games and external screens on the dedicated card | Planned |
-| D-39 | Super+P projection picker: laptop only, duplicate, extend, second screen only | Planned |
-| D-40 | NVIDIA as the main card | Planned |
-| - | GPU rendering of the shell on Intel and on discrete AMD cards (software rendering today) | Planned |
-| - | Performance detection for older PCs | Planned |
+| D-15 | Explicit synchronization and direct scan-out in fullscreen | Done |
+| D-16 | Several GPUs: the HDMI screen on the NVIDIA card drawn on the AMD chip, the card opened only while a screen is plugged in | Done |
+| D-39, D-39b | Super+P projection picker, remembered per screen; notifications only on the laptop while presenting | Done |
+| D-40 | NVIDIA as the main card | Done |
+| Q-67, Q-68 | The projection picker and each screen's frames in the log, tests of duplicated screens | Done |
+| UI-09 | GPU rendering of the shell on Intel and NVIDIA chips | Done |
+| D-26q | Performance detection for older PCs: the light mode by itself | Done |
 
-### Quality
+### Quality and project
 
 | ID | Item | State |
 | --- | --- | --- |
-| Q-18, Q-19, Q-20, Q-23, Q-24, Q-28 | Flaky tests, hotfixes, installer copies, Flatpak applications seen, CI duration | Done |
-| Q-18b | Flaky tests fixed at their cause, tests side by side in CI | In review |
-| Q-29 | Tests use a made-up user name | In review |
-| Q-30 | Flaky D-Bus menu test of the bar | In review |
-| Q-32 | Investigate a dock panic at start without a screen | Planned |
-| Q-34 | The Arch Linux base decision: ADR 0040, ADRs 0002 and 0013 amended, plan | In review |
-| Q-36 | Public repository: README, license, roadmap, contributing | In review |
+| Q-18 to Q-30, Q-30b | Flaky tests fixed at their cause, made-up user name in tests, hotfixes, CI duration | Done |
+| Q-32 | Investigate a dock panic at start without a screen | Done |
+| Q-34 | The Arch Linux base decision: ADR 0040, ADRs 0002 and 0013 amended, plan | Done |
+| Q-36, Q-36b | Public repository: README, license, roadmap, contributing, code of conduct, security policy | Done |
+| Q-37 to Q-46 | Bounded reading of every file and stream, one atomic writer, nothing on the interface threads, fixes of the lock's input and the launcher's field | Done |
+| Q-53 to Q-56, Q-59, Q-70, Q-71, Q-74, Q-75, Q-77 | `sherlock-ui` without iced checked in CI, ADRs accepted, every CI test bounded to five minutes, tests without timing the machine | Done |
+| Q-76 | The rules gathered in `CONTRIBUTING.md`, identity and design in `docs` | In review (#544) |
+| Q-78 | The preview tested without timing the machine | In review (#557) |
+| I-01a, I-01b | Translations: ADR 0047 and their infrastructure, Evidence in French and English | In review (#554, #556) |
+| W-01 | The project's site, built and published with GitHub Pages | In review (#548, #549) |
 
 ---
 
-## J4: Sherlock v1 (started)
+## J4: Sherlock v1 (nearly done)
+
+Every lot of the milestone is in `main` but the mascot's presences (A-24, in review) and the
+real trials (A-25); the "restart front-next" scenario passes end to end against a fake Docker
+daemon, and is to be tried with the real Claude Code and Docker.
 
 | ID | Item | State |
 | --- | --- | --- |
 | A-10 | `sherlockd`: agent loop, MCP client, model provider interface (ADR 0015) | Done |
 | A-10b | The model provider drives the real Claude Code with the user's subscription (ADR 0016) | Done |
-| A-11 | Consent broker: three levels (read, act, destructive), window drawn by the compositor, append-only journal | Planned |
-| A-12 | MCP server: windows | Planned |
-| A-13 | MCP server: files, limited to the allowed folders | Planned |
-| A-14 | MCP server: containers, on the Docker API | Planned |
-| A-15 | MCP server: packages (read, plan, apply) | Planned |
-| A-16 | MCP server: services and system logs | Planned |
-| A-17 | MCP server: settings, network, sound | Planned |
-| A-18 | MCP server: games | Planned |
-| A-19 | "Ask Sherlock" panel: request, plan, consents; one window for the launcher and Sherlock on Super+Space | Planned |
-| A-20 | Security review: hidden instructions in files or pages, dry runs in a sandbox | Planned |
+| A-11a to A-11d | Consent broker: three levels (read, act, destructive), window drawn by the compositor, append-only journal, end to end (ADR 0031) | Done |
+| A-12 | MCP server: windows, through a private socket of the compositor | Done |
+| A-13 | MCP server: files, limited to the allowed folders | Done |
+| A-14 | MCP server: containers, on the Docker API; the "restart front-next" scenario | Done |
+| A-15 | MCP server: packages (read, plan, apply through polkit) (ADR 0038) | Done |
+| A-16 | MCP server: services and system logs | Done |
+| A-17 | MCP server: settings, network, sound | Done |
+| A-18 | MCP server: games, and the compositor's activation token (ADR 0044) | Done |
+| A-19a to A-19e2 | "Ask Sherlock" panel in the launcher: the conversation, the plan and the state of its steps, the journal | Done |
+| A-20a to A-20g | Security review: a corpus of hidden instructions, the consent window's arguments, consent fatigue, sessions in the journal | Done |
+| A-21 | One plan, one consent: the whole plan shown once, each destructive step held on its own (ADR 0031 amended) | Done |
+| A-22a to A-22c | Useful alerts only: full disk, failed unit, worn battery, security updates; set in Control Room's Sherlock page | Done |
+| A-23 | Local memory: a file of the user's, a fact kept with a consent on its exact sentence (ADR 0041) | Done |
+| A-24a, A-24b | Sherlock's single state, published by `sherlockd`; his head in the bar shows it | In review (#491, #492) |
+| A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | Planned |
+| A-25 | Real trials on the laptop: Claude Code, Docker (front-next), apt, games, the showcase scenarios | Planned |
 | - | Sandboxes and notifications MCP servers | Planned |
 | - | Sherlock searches the clipboard history, with consent | Planned |
+| - | Control Room's page to see, change and erase Sherlock's memory | Planned |
 
 ## J5 and J6: our own base
 
-The base is Arch Linux (ADR 0040, proposed; kernels, NVIDIA modules and boot in ADR 0042, network
-in ADR 0043): Arch's packages as they are, read from the Arch
-Linux Archive at a pinned date; our programs in our own signed pacman repository `[sherlockos]`,
-listed before Arch's; the image built with archiso and started in the QEMU bench of Q-04. It
-amends ADR 0002 (no more rebuilding the system from source) and ADR 0013 (the editor and the
-browser are Arch packages). The lots below follow that decision.
+The base is Arch Linux (ADR 0040; kernels, NVIDIA modules and boot in ADR 0042, network in
+ADR 0043): Arch's packages as they are, read from the Arch Linux Archive at a pinned date; our
+programs in our own signed pacman repository `[sherlockos]`, listed before Arch's; the image
+built with archiso and started in the QEMU bench of Q-04. It amends ADR 0002 (no more
+rebuilding the system from source) and ADR 0013 (the editor and the browser are Arch
+packages). The lots below follow that decision.
+
+J5 is in progress: the image and the disk build in CI and boot in the bench; the signed
+repository, the update service and the desktop's packages are in review.
 
 | ID | Item | State |
 | --- | --- | --- |
 | S-10 | Base system: reduced to the package list of the image profile (Arch's `base`, `linux`) | Paused (taken by S-15) |
-| S-11 | Kernels: Arch's `linux` and `linux-lts` as the fallback, entries « SherlockOS » and « Démarrage de secours »; GRUB on btrfs with snapper and grub-btrfs for an installed system (ADR 0042) | In review (ADR) |
-| S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container, unsigned development build | In review |
-| S-12b | Signing with the project's key from the CI secrets, `sherlockos-keyring` package, publication of the repository on the author's server, update service, snapshots (lot of the automatic updates) | Planned |
-| S-13 | NetworkManager (ADR 0043), users, French and AZERTY by default | Planned |
-| S-14 | Graphics stack from Arch: Mesa, Vulkan (RADV, ANV, lavapipe), libinput, fonts, PipeWire with WirePlumber, portals, in `sherlockos-desktop` | In review |
-| S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
+| S-11, S-11a, S-11b | Kernels: Arch's `linux` and `linux-lts` as the fallback; the disk of an installed system with GRUB, btrfs and snapper, booted with each kernel (ADR 0042) | Done |
+| S-11c, S-11d | `/` from the default btrfs subvolume so that a snapper rollback boots; the disk image and the download retries fixed | In review (#525, #551) |
+| S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container | Done |
+| S-12b, S-12c | `sherlockos-keyring` and ADR 0045: the signed repository published as a GitHub release, behind a signed index | In review (#502, #505) |
+| S-13 | NetworkManager (ADR 0043), the account, wheel administrators, French and AZERTY by default | Done |
+| S-14 | `sherlockos-desktop`: the graphics stack, PipeWire, the portals and the fonts | In review (#517) |
+| S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
-| S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | In review |
-| S-17 | Our desktop in packages, default session: greeter and mascot packaged, greetd with our greeter by default, `/usr/lib/sherlockos` in the files and tests, the install key up to the login screen | In review |
+| S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | In review (#519, #520) |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
+| S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | In review (#509, #510, #511, #521) |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
-| S-23 | Generic hardware: Arch's modular kernel, full firmware (`linux-firmware`), GPU detection | Planned |
+| S-23a | Generic hardware: microcode, firmware, sound, Bluetooth, power profiles, fwupd; `asusctl` and `supergfxctl` on ASUS machines | In review (#552) |
+| S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | Done |
+| S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION` 2027.0.0, `os-release` « 2027.0.0 (Lisbon) » | Done |
 | - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
-| - | The pinned date of the Arch Linux Archive moved every week, through the CI (with Q-06) | Planned |
 
 ## J7 and J8: NVIDIA, Steam and game mode
 
 | ID | Item | State |
 | --- | --- | --- |
-| J-10 | NVIDIA modules without DKMS: `nvidia-open` and `nvidia-open-lts` built by our CI for both kernels, published in `[sherlockos]` with their kernel only after the boot test, kernels, modules and `nvidia-utils` locked together (ADR 0042) | Planned |
+| J-10 | NVIDIA modules without DKMS: `nvidia-open` and `nvidia-open-lts` built by our CI for both kernels, published in `[sherlockos]` with their kernel only after the boot test, kernels, modules and `nvidia-utils` locked together (ADR 0042) | In review (#508) |
 | J-11 | Compositor on NVIDIA: explicit sync, variable refresh rate, switching between cards | Planned |
 | J-12 | Steam: package, gamepad rules, user namespaces | Planned |
 | J-13 | Proton: test matrix, shader cache | Planned |
@@ -300,7 +352,7 @@ browser are Arch packages). The lots below follow that decision.
 | J-16 | Game mode session: fullscreen, notifications off, containers paused, frame limiter; voice chat overlay | Planned |
 | J-17 | NVIDIA profile: driver settings, power, Proton options, measured before and after | Planned |
 | J-18 | Power: the NVIDIA card sleeps outside games | Planned |
-| J-19 | sched_ext: game mode switches `scx_lavd` on and off when it ends; Arch's `scx-scheds` in the image (ADR 0042) | Planned |
+| J-19 | sched_ext: game mode switches `scx_lavd` on and off when it ends; Arch's `scx-scheds` in the image (ADR 0042) | In review (#522) |
 
 ## J9: Lab
 
@@ -318,8 +370,7 @@ browser are Arch packages). The lots below follow that decision.
 | ID | Item | State |
 | --- | --- | --- |
 | - | Dual-boot install, updates, hardware tests | Planned |
-| S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION`, the packages, `os-release`, the betas `2027.0.x` | In review |
-| S-19 | Boot menu theme | Planned |
+| - | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Graphical installer in six steps: language, disk, account, profile, summary, install | Planned |
 
