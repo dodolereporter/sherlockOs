@@ -144,6 +144,8 @@ pub struct Bar {
     heights: HashMap<Id, f32>,
     /// The notification area: its icons, its chevron and its popup (lot D-45).
     pub tray: Tray,
+    /// Sherlock's head among the indicators (lot A-24).
+    pub head: crate::head::Head,
 }
 
 /// An indicator of the bar. Together they make one button, which opens the control centre.
@@ -257,6 +259,8 @@ pub enum Message {
     CloseAppMenus,
     /// The notification area learnt something (lot D-45).
     Tray(crate::tray::Event),
+    /// Sherlock's state, and whether its head shows (lot A-24).
+    Head(sherlock_state::State, bool),
     /// The chevron clicked: the popup opens, or closes.
     ToggleTray,
     /// Where the chevron is drawn in the bar surface.
@@ -320,6 +324,7 @@ impl Bar {
             || self.global.running()
             || self.share_unfold.running()
             || self.tray.running()
+            || self.head.running()
             || (self.panel.is_some() && (self.unfold.running() || self.quick.running() || swapping))
     }
 
@@ -366,6 +371,7 @@ impl Bar {
             Subscription::run(crate::screen_share::watch).map(Message::Sharing),
             Subscription::run(|| watch(Auto::default(), "workspaces")).map(Message::Desktop),
             Subscription::run(crate::tray::watch).map(Message::Tray),
+            Subscription::run(crate::head::watch).map(|(state, shown)| Message::Head(state, shown)),
             self.shell_events
                 .as_ref()
                 .map_or_else(Subscription::none, |events| {
@@ -382,6 +388,7 @@ impl Bar {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tray(event) => return self.tray_event(event),
+            Message::Head(state, shown) => self.head.set(state, shown, animated::clock()),
             Message::ToggleTray => return self.toggle_tray(),
             Message::TrayChevron(bounds) => self.tray.chevron = Some(bounds),
             Message::TrayClick(key, click) => return self.tray_click(&key, click),
@@ -1329,6 +1336,56 @@ impl Bar {
     /// The indicators, one button with one pill around them all, which opens the control centre
     /// (UI-02: one by one they opened the same panel), then the date and time, which open the
     /// calendar: ghost buttons, whose padding the gaps give back.
+    /// Sherlock's head (lot A-24): its tile, and the dot of its state at its lower right
+    /// corner, ringed with the bar's glass.
+    fn view_head(&self) -> Element<'static, Message> {
+        use iced::widget::{Space, container, stack, svg};
+        use sherlock_ui::presence::{DOT, DOT_RING, HEAD};
+        let palette = color::palette();
+        let tile = svg(svg::Handle::from_memory(
+            sherlock_ui::app_icon::AppIcon::Sherlock.svg().as_bytes(),
+        ))
+        .width(HEAD)
+        .height(HEAD);
+        let mut layers = stack![tile].width(HEAD).height(HEAD);
+        if let Some(fill) = self.head.dot().color(palette) {
+            let elapsed = animated::clock().saturating_sub(self.head.since);
+            let alpha = self
+                .head
+                .dot()
+                .opacity(elapsed, sherlock_ui::motion::reduced());
+            let ring = palette.top_bar_glass;
+            let dot =
+                container(Space::new().width(DOT).height(DOT)).style(move |_| container::Style {
+                    background: Some(iced::Background::Color(
+                        color::Color {
+                            a: fill.a * alpha,
+                            ..fill
+                        }
+                        .into(),
+                    )),
+                    border: iced::Border::default()
+                        .rounded(DOT)
+                        .width(DOT_RING)
+                        .color(color::Color { a: 1.0, ..ring }),
+                    ..container::Style::default()
+                });
+            let corner = container(dot)
+                .width(HEAD + DOT_RING)
+                .height(HEAD + DOT_RING)
+                .align_right(HEAD + DOT_RING)
+                .align_bottom(HEAD + DOT_RING);
+            layers = layers.push(corner);
+        }
+        let label = crate::head::label(self.head.state);
+        iced::widget::tooltip(
+            container(layers).padding(panels::BAR_BUTTON_PADDING),
+            ui::body(label),
+            iced::widget::tooltip::Position::Bottom,
+        )
+        .into()
+    }
+
     fn view_indicators(
         &self,
         ring: &impl Fn(ui::Control<'static, Message>, Target) -> ui::Control<'static, Message>,
@@ -1345,6 +1402,9 @@ impl Bar {
         }
         if let Some(chevron) = self.view_chevron() {
             buttons = buttons.push(chevron);
+        }
+        if self.head.shown {
+            buttons = buttons.push(self.view_head());
         }
         let status: Vec<_> = self
             .indicators()

@@ -15,6 +15,7 @@ pub mod keyboard;
 pub mod lock;
 pub mod pointer;
 pub mod power;
+pub mod sherlock;
 pub mod touchpad;
 pub mod wallpaper;
 

@@ -30,6 +30,25 @@ desktop and its three discs: 7.9 to 8.6 at rest, 6.5 to 7.1 under the hover veil
 under the open veil. The contrast test of `sherlock-ui` checks it in every state. The cream dot
 is at 8.8 or more.
 
+
+## Sherlock's head (lot A-24)
+
+Among the indicators, before the status button, Sherlock's tile at the size of the status
+icons (`sherlock_ui::presence::HEAD`, 18 px), with a dot at its lower right corner, ringed with
+the bar's glass, that says what Sherlock does: none at rest, blue while it listens, green while
+it thinks (breathing over 1.4 s, still under « Réduire les animations »), amber while a step
+waits for the agreement or a watcher alerts, green for a success, salmon for a failure. Its
+tooltip says it in words. It follows Sherlock's single state (`sherlock-state`, see
+`docs/sherlockd.md`) and `bar = on` of `sherlock.conf`, both on a thread of their own
+(`head.rs`); off, nothing shows.
+
+![The head, Sherlock waiting for an agreement](../desktop/bar/screenshots/head-waiting.png)
+![The head on a 1366 screen, Sherlock thinking](../desktop/bar/screenshots/head-1366-thinking.png)
+
+Test: `render::sherlock_s_head_shows_its_state_in_the_bar` (rest, thinking, waiting, failure,
+at two widths, and hidden), `head::tests`, `presence::tests` (the dot breathes only while
+Sherlock thinks, never with reduced motion).
+
 ## What it shows
 
 | Place | Content | Source |
