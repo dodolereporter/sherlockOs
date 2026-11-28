@@ -32,6 +32,7 @@ them all.
 | `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
+| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`

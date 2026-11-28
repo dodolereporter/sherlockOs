@@ -31,6 +31,16 @@ release=$(grep -E '^(ID|NAME)=' /etc/os-release | sort | tr '\n' ' ')
 printf 'sherlockos: os-release %s\n' "$release" >"$serial"
 [ "$release" = 'ID=sherlockos NAME="SherlockOS" ' ] || ok=0
 
+# The graphics stack (lot S-14): lavapipe, the Vulkan driver of a machine without a card for
+# it (QEMU), and the fonts.
+for file in /usr/share/vulkan/icd.d/lvp_icd.x86_64.json /usr/share/vulkan/icd.d/radeon_icd.x86_64.json; do
+	[ -f "$file" ] || ok=0
+done
+font=$(fc-match -f '%{family[0]}' sans-serif 2>&1)
+printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
+	"$(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')" "$font" >"$serial"
+case "$font" in Noto*) ;; *) ok=0 ;; esac
+
 # French and AZERTY by default, as systemd-localed reads them.
 locale=$(localectl status 2>&1)
 printf '%s\n' "$locale" | sed 's/^ */sherlockos: /' >"$serial"

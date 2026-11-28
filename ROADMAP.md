@@ -276,7 +276,7 @@ browser are Arch packages). The lots below follow that decision.
 | S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container, unsigned development build | In review |
 | S-12b | Signing with the project's key from the CI secrets, `sherlockos-keyring` package, publication of the repository on the author's server, update service, snapshots (lot of the automatic updates) | Planned |
 | S-13 | NetworkManager (ADR 0043), users, French and AZERTY by default | Planned |
-| S-14 | Graphics stack from Arch: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
+| S-14 | Graphics stack from Arch: Mesa, Vulkan (RADV, ANV, lavapipe), libinput, fonts, PipeWire with WirePlumber, portals, in `sherlockos-desktop` | In review |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
 | S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | In review |

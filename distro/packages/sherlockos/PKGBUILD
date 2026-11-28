@@ -20,6 +20,7 @@ pkgname=(
   sherlockos-wallpapers
   sherlockd
   sherlockos-release
+  sherlockos-desktop
 )
 pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
 pkgrel=1
@@ -194,4 +195,22 @@ package_sherlockd() {
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
+}
+
+package_sherlockos-desktop() {
+  pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
+  arch=('any')
+  # Ours, then Arch's (lot S-14): Mesa with the Vulkan drivers of AMD and Intel cards and
+  # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
+  # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
+  # the polkit agent the session starts; Noto for the applications, and the families of
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications.
+  depends=(
+    sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
+    sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release
+    mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
+    pipewire pipewire-pulse pipewire-alsa wireplumber
+    xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
+    noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+  )
 }
