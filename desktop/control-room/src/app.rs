@@ -113,6 +113,37 @@ pub(crate) fn warnings(current: u32) -> Vec<Warning> {
     warnings
 }
 
+/// A change of Sherlock's alerts (lot A-22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alert {
+    Disk(bool),
+    DiskPercent(Percent),
+    Units(bool),
+    Battery(bool),
+    BatteryPercent(Percent),
+    Updates(bool),
+}
+
+/// A threshold in percent, as the menus show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Percent(pub u8);
+
+impl std::fmt::Display for Percent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&texts::threshold(self.0))
+    }
+}
+
+/// The thresholds of `offered`, and `current` if it is another one, in order.
+pub(crate) fn percents(offered: &[u8], current: u8) -> Vec<Percent> {
+    let mut all: Vec<u8> = offered.to_vec();
+    if !all.contains(&current) {
+        all.push(current);
+        all.sort_unstable();
+    }
+    all.into_iter().map(Percent).collect()
+}
+
 /// The delays the lock page offers, and `current` if it is another one.
 pub(crate) fn delays(current: u32) -> Vec<Delay> {
     let mut delays: Vec<Delay> = cr::LOCK_DELAYS.iter().copied().map(Delay).collect();
@@ -200,6 +231,8 @@ pub enum Change {
     LockWarning(Warning),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
+    /// Sherlock's alerts (lot A-22): a watcher on or off, a threshold.
+    Alert(Alert),
     MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
@@ -1040,6 +1073,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
+        Change::Alert(_) => File::Alerts,
         Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
@@ -1103,6 +1137,12 @@ fn apply(s: &mut Settings, change: Change) {
         Change::LockAfter(Delay(minutes)) => s.lock.idle_minutes = minutes,
         Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
+        Change::Alert(Alert::Disk(on)) => s.alerts.disk = on,
+        Change::Alert(Alert::DiskPercent(Percent(p))) => s.alerts.disk_percent = p,
+        Change::Alert(Alert::Units(on)) => s.alerts.units = on,
+        Change::Alert(Alert::Battery(on)) => s.alerts.battery = on,
+        Change::Alert(Alert::BatteryPercent(Percent(p))) => s.alerts.battery_percent = p,
+        Change::Alert(Alert::Updates(on)) => s.alerts.updates = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,

@@ -607,6 +607,7 @@ fn captures_of_the_pages_in_both_themes() {
             (Page::Clipboard, "clipboard"),
             (Page::Accessibility, "accessibility"),
             (Page::DefaultApps, "default-apps"),
+            (Page::Sherlock, "sherlock"),
         ] {
             let (tmp, mut app) = bench("capture", dirs.clone());
             let _ = app.update(Message::Thumbnails(found.clone()));
