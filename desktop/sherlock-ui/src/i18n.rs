@@ -76,7 +76,7 @@ impl Language {
 }
 
 /// The translations, by language and domain, compiled in.
-pub const SOURCES: [(Language, &str, &str); 2] = [
+pub const SOURCES: [(Language, &str, &str); 6] = [
     (
         Language::French,
         "common",
@@ -86,6 +86,26 @@ pub const SOURCES: [(Language, &str, &str); 2] = [
         Language::English,
         "common",
         include_str!("../locales/en/common.ftl"),
+    ),
+    (
+        Language::French,
+        "compositor",
+        include_str!("../locales/fr/compositor.ftl"),
+    ),
+    (
+        Language::English,
+        "compositor",
+        include_str!("../locales/en/compositor.ftl"),
+    ),
+    (
+        Language::French,
+        "lock",
+        include_str!("../locales/fr/lock.ftl"),
+    ),
+    (
+        Language::English,
+        "lock",
+        include_str!("../locales/en/lock.ftl"),
     ),
 ];
 
@@ -216,6 +236,14 @@ impl Tr {
         let text: &'static str = Box::leak(translate(self.0, &[]).into_boxed_str());
         kept.insert((language, self.0), text);
         text
+    }
+
+    /// The text in `language`, whatever the interface's: a name looked for in every language
+    /// (a folder made in another session, lot I-04). French when `language` lacks it.
+    pub fn in_language(self, language: Language) -> String {
+        format(language, self.0, None)
+            .or_else(|| format(Language::FALLBACK, self.0, None))
+            .unwrap_or_else(|| self.0.to_owned())
     }
 }
 

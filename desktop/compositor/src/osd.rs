@@ -483,9 +483,9 @@ pub fn draw(look: &Look) -> Option<Pixmap> {
         }
     } else if let Some(font) = font() {
         let text = if look.muted {
-            ui::MICROPHONE_OFF
+            ui::MICROPHONE_OFF.get()
         } else {
-            ui::MICROPHONE_ON
+            ui::MICROPHONE_ON.get()
         };
         raster::title(&mut pixmap, font, text, (left, wf, middle), s, colors.icon);
     }
