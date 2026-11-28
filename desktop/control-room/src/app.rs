@@ -432,9 +432,10 @@ impl App {
         }
     }
 
-    /// The view of a window of the Wayland daemon: the main window, or a dropdown's list.
+    /// The view of a window of the Wayland daemon: the main window, or a dropdown's list. Its
+    /// fields have the primary selection (lot E-17).
     pub fn view_window(&self, window: window::Id) -> iced::Element<'_, Message> {
-        self.list_view(window).unwrap_or_else(|| self.view())
+        sherlock_ui::primary::primary(self.list_view(window).unwrap_or_else(|| self.view())).into()
     }
 
     pub fn new(config: Config) -> (Self, Task<Message>) {

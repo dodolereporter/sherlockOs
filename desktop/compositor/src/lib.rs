@@ -34,6 +34,7 @@ pub use handlers::{SECRET_HINT, SelectionOrigin, is_secret};
 pub mod headless;
 pub mod inhibit;
 mod input;
+pub mod keep_awake;
 pub mod keyboard;
 pub mod launcher;
 mod layer;
@@ -324,6 +325,8 @@ pub struct State {
     activation: activation::Activation,
     /// What keeps the session awake: a visible video, the bus, logind (lot D-43).
     inhibitors: inhibit::Inhibitors,
+    /// logind's inhibitor held during a fullscreen video or game, or a presentation (D-47).
+    keep_awake: keep_awake::KeepAwake,
     /// The screens off, like an old television (lot D-38).
     power: power::Power,
     /// What was copied, for Super + V (lot D-42).
@@ -507,6 +510,7 @@ impl State {
                 smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh),
             ),
             inhibitors: inhibit::Inhibitors::new(&dh),
+            keep_awake: keep_awake::KeepAwake::new(&dh),
             power: power::Power::new(),
             clipboard: clipboard_history::ClipboardHistory::default(),
             loop_signal: event_loop.get_signal(),

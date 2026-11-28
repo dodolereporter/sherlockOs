@@ -1,7 +1,8 @@
 //! The text clipboard of Control Room's fields on Wayland (lot CR-01), as Evidence serves its
 //! own (lot Q-63): a thread with a data device of its own on the runtime's Wayland connection,
 //! on a queue of its own, instead of smithay-clipboard's second state of the protocol over the
-//! same socket. Only the clipboard: the primary selection (the middle button) is not served.
+//! same socket. The primary selection (lot E-17: selecting copies, the middle button pastes)
+//! is served by the same thread, with `zwp_primary_selection_v1`.
 
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
@@ -16,11 +17,18 @@ use wayland_client::protocol::{
     wl_data_offer::{self, WlDataOffer},
     wl_data_source::{self, WlDataSource},
     wl_keyboard::{self, WlKeyboard},
+    wl_pointer::{self, WlPointer},
     wl_registry::{self, WlRegistry},
     wl_seat::{self, WlSeat},
 };
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child,
+};
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1 as PrimaryManager,
+    zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1 as PrimaryDevice},
+    zwp_primary_selection_offer_v1::{self, ZwpPrimarySelectionOfferV1 as PrimaryOffer},
+    zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1 as PrimarySource},
 };
 
 /// The text types offered and read, the preferred first.
@@ -32,8 +40,8 @@ const MAX_BYTES: usize = 1 << 20;
 
 /// What the fields ask of the thread.
 enum Command {
-    Write(String),
-    Read(mpsc::Sender<Option<String>>),
+    Write(Kind, String),
+    Read(Kind, mpsc::Sender<Option<String>>),
 }
 
 /// The runtime's connection, given by `shell::run`.
@@ -72,20 +80,15 @@ impl Session {
 
 impl iced_exwlshell::TextClipboard for Session {
     fn read(&self, kind: Kind) -> Option<String> {
-        if kind != Kind::Standard {
-            return None;
-        }
         let (reply, answer) = mpsc::channel();
-        if !Self::send(Command::Read(reply)) {
+        if !Self::send(Command::Read(kind, reply)) {
             return None;
         }
         answer.recv_timeout(PATIENCE).ok().flatten()
     }
 
     fn write(&mut self, kind: Kind, contents: String) {
-        if kind == Kind::Standard {
-            Self::send(Command::Write(contents));
-        }
+        Self::send(Command::Write(kind, contents));
     }
 }
 
@@ -112,8 +115,14 @@ struct Worker {
     device: Option<WlDataDevice>,
     /// The serial of the keyboard's last enter or key: what a selection is set with.
     keyed: Option<u32>,
+    /// The serial of the last key or button: what the primary selection is set with.
+    input: Option<u32>,
     offers: Vec<(WlDataOffer, Vec<String>)>,
     selection: Option<WlDataOffer>,
+    primary_manager: Option<PrimaryManager>,
+    primary_device: Option<PrimaryDevice>,
+    primary_offers: Vec<(PrimaryOffer, Vec<String>)>,
+    primary: Option<PrimaryOffer>,
 }
 
 fn run(connection: &Connection, commands: &mpsc::Receiver<Command>) {
@@ -141,6 +150,13 @@ fn run(connection: &Connection, commands: &mpsc::Receiver<Command>) {
         let manager: WlDataDeviceManager = registry.bind(id, version.min(3), &qh, ());
         worker.device = Some(manager.get_data_device(seat, &qh, ()));
         worker.manager = Some(manager);
+    }
+    if let (Some((id, version)), Some(seat)) =
+        (find(PrimaryManager::interface().name), &worker.seat)
+    {
+        let manager: PrimaryManager = registry.bind(id, version.min(1), &qh, ());
+        worker.primary_device = Some(manager.get_device(seat, &qh, ()));
+        worker.primary_manager = Some(manager);
     }
     loop {
         if let Err(error) = queue.dispatch_pending(&mut worker) {
@@ -170,7 +186,29 @@ fn run(connection: &Connection, commands: &mpsc::Receiver<Command>) {
 impl Worker {
     fn command(&mut self, command: Command, qh: &QueueHandle<Self>) {
         match command {
-            Command::Write(text) => {
+            Command::Write(Kind::Primary, text) => {
+                let (Some(manager), Some(device), Some(serial)) =
+                    (&self.primary_manager, &self.primary_device, self.input)
+                else {
+                    return;
+                };
+                let source = manager.create_source(qh, Given(text));
+                TEXTS.iter().for_each(|t| source.offer((*t).to_owned()));
+                device.set_selection(Some(&source), serial);
+            }
+            Command::Read(Kind::Primary, reply) => {
+                let found = self.primary.as_ref().and_then(|offer| {
+                    let types = self.primary_offers.iter().find(|o| o.0 == *offer)?;
+                    Some((offer.clone(), text_type(&types.1)?))
+                });
+                match found {
+                    Some((offer, mime)) => receive(reply, |fd| offer.receive(mime.into(), fd)),
+                    None => {
+                        let _ = reply.send(None);
+                    }
+                }
+            }
+            Command::Write(Kind::Standard, text) => {
                 let (Some(manager), Some(device), Some(serial)) =
                     (&self.manager, &self.device, self.keyed)
                 else {
@@ -181,33 +219,43 @@ impl Worker {
                 TEXTS.iter().for_each(|t| source.offer((*t).to_owned()));
                 device.set_selection(Some(&source), serial);
             }
-            Command::Read(reply) => {
+            Command::Read(Kind::Standard, reply) => {
                 let found = self.selection.as_ref().and_then(|offer| {
                     let types = self.offers.iter().find(|o| o.0 == *offer)?;
-                    let mime = TEXTS.into_iter().find(|t| types.1.iter().any(|s| s == t))?;
-                    Some((offer.clone(), mime))
+                    Some((offer.clone(), text_type(&types.1)?))
                 });
-                let Some((offer, mime)) = found else {
-                    let _ = reply.send(None);
-                    return;
-                };
-                let Ok((reader, writer)) = std::io::pipe() else {
-                    let _ = reply.send(None);
-                    return;
-                };
-                offer.receive(mime.to_owned(), writer.as_fd());
-                drop(writer);
-                // Read off this thread: the owner may be slow, or never write.
-                let _ = thread::Builder::new()
-                    .name("control-room-paste".into())
-                    .spawn(move || {
-                        let text = read_bounded(OwnedFd::from(reader))
-                            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-                        let _ = reply.send(text);
-                    });
+                match found {
+                    Some((offer, mime)) => receive(reply, |fd| offer.receive(mime.into(), fd)),
+                    None => {
+                        let _ = reply.send(None);
+                    }
+                }
             }
         }
     }
+}
+
+/// The preferred text type among `types`.
+fn text_type(types: &[String]) -> Option<&'static str> {
+    TEXTS.into_iter().find(|t| types.iter().any(|s| s == t))
+}
+
+/// Asks the owner to write into a pipe (`ask`), and reads it off this thread: the owner may be
+/// slow, or never write.
+fn receive(reply: mpsc::Sender<Option<String>>, ask: impl FnOnce(std::os::fd::BorrowedFd<'_>)) {
+    let Ok((reader, writer)) = std::io::pipe() else {
+        let _ = reply.send(None);
+        return;
+    };
+    ask(writer.as_fd());
+    drop(writer);
+    let _ = thread::Builder::new()
+        .name("control-room-paste".into())
+        .spawn(move || {
+            let text = read_bounded(OwnedFd::from(reader))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            let _ = reply.send(text);
+        });
 }
 
 /// Up to `MAX_BYTES`, each piece awaited `PATIENCE` at most.
@@ -279,9 +327,14 @@ impl Dispatch<WlSeat, ()> for Worker {
         if let wl_seat::Event::Capabilities {
             capabilities: WEnum::Value(capabilities),
         } = event
-            && capabilities.contains(wl_seat::Capability::Keyboard)
         {
-            seat.get_keyboard(qh, ());
+            if capabilities.contains(wl_seat::Capability::Keyboard) {
+                seat.get_keyboard(qh, ());
+            }
+            // The serial of a press: what a selection made with the mouse is copied with.
+            if capabilities.contains(wl_seat::Capability::Pointer) {
+                seat.get_pointer(qh, ());
+            }
         }
     }
 }
@@ -296,8 +349,10 @@ impl Dispatch<WlKeyboard, ()> for Worker {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Enter { serial, .. } | wl_keyboard::Event::Key { serial, .. } => {
+            wl_keyboard::Event::Enter { serial, .. } => worker.keyed = Some(serial),
+            wl_keyboard::Event::Key { serial, .. } => {
                 worker.keyed = Some(serial);
+                worker.input = Some(serial);
             }
             // The keymap is the runtime's business: its file is closed here.
             wl_keyboard::Event::Keymap { fd, .. } => drop(fd),
@@ -370,13 +425,7 @@ impl Dispatch<WlDataSource, Given> for Worker {
             wl_data_source::Event::Send { mime_type, fd }
                 if TEXTS.contains(&mime_type.as_str()) =>
             {
-                let text = given.0.clone();
-                // Written off this thread: the reader may be slow, or never read.
-                let _ = thread::Builder::new()
-                    .name("control-room-copy".into())
-                    .spawn(move || {
-                        let _ = std::fs::File::from(fd).write_all(text.as_bytes());
-                    });
+                write_off_thread(fd, given.0.clone());
             }
             wl_data_source::Event::Cancelled => source.destroy(),
             _ => {}
@@ -385,3 +434,95 @@ impl Dispatch<WlDataSource, Given> for Worker {
 }
 
 delegate_noop!(Worker: WlDataDeviceManager);
+delegate_noop!(Worker: PrimaryManager);
+
+impl Dispatch<WlPointer, ()> for Worker {
+    fn event(
+        worker: &mut Self,
+        _: &WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_pointer::Event::Button { serial, .. } = event {
+            worker.input = Some(serial);
+        }
+    }
+}
+
+impl Dispatch<PrimaryDevice, ()> for Worker {
+    fn event(
+        worker: &mut Self,
+        _: &PrimaryDevice,
+        event: zwp_primary_selection_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_primary_selection_device_v1::Event::DataOffer { offer } => {
+                worker.primary_offers.push((offer, Vec::new()));
+            }
+            zwp_primary_selection_device_v1::Event::Selection { id } => {
+                if let Some(old) = std::mem::replace(&mut worker.primary, id) {
+                    worker.primary_offers.retain(|o| o.0 != old);
+                    old.destroy();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    event_created_child!(Worker, PrimaryDevice, [
+        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (PrimaryOffer, ()),
+    ]);
+}
+
+impl Dispatch<PrimaryOffer, ()> for Worker {
+    fn event(
+        worker: &mut Self,
+        offer: &PrimaryOffer,
+        event: zwp_primary_selection_offer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event
+            && let Some((_, types)) = worker.primary_offers.iter_mut().find(|(o, _)| o == offer)
+            && types.len() < 64
+        {
+            types.push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<PrimarySource, Given> for Worker {
+    fn event(
+        _: &mut Self,
+        source: &PrimarySource,
+        event: zwp_primary_selection_source_v1::Event,
+        given: &Given,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_primary_selection_source_v1::Event::Send { mime_type, fd }
+                if TEXTS.contains(&mime_type.as_str()) =>
+            {
+                write_off_thread(fd, given.0.clone());
+            }
+            zwp_primary_selection_source_v1::Event::Cancelled => source.destroy(),
+            _ => {}
+        }
+    }
+}
+
+/// Writes `text` into `fd` off this thread: the reader may be slow, or never read.
+fn write_off_thread(fd: OwnedFd, text: String) {
+    let _ = thread::Builder::new()
+        .name("control-room-copy".into())
+        .spawn(move || {
+            let _ = std::fs::File::from(fd).write_all(text.as_bytes());
+        });
+}

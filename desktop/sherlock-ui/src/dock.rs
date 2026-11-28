@@ -173,6 +173,12 @@ pub mod text {
     pub const EMPTY_TRASH_CONFIRM: &str = "Reclique pour vider";
     // The downloads stack (D-21k).
     pub const OPEN_IN_EVIDENCE: &str = "Ouvrir dans Evidence";
+
+    /// Over a fan that shows fewer than the folder holds (lot Q-73): « 12 de plus dans
+    /// Evidence ».
+    pub fn more_in_evidence(more: usize) -> String {
+        format!("{more} de plus dans Evidence")
+    }
     pub const STACK_EMPTY: &str = "Aucun fichier";
     // The menu of the stack, as macOS's (D-21k2): its headings, their choices.
     pub const SORT_BY: &str = "Trier par";
@@ -239,11 +245,12 @@ pub fn applications_icon() -> String {
         .collect();
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><defs><clipPath id=\"tile\">\
-         <rect width=\"24\" height=\"24\" rx=\"5.28\"/></clipPath></defs><g clip-path=\"url(#tile)\">\
-         <rect width=\"24\" height=\"24\" fill=\"{tile}\"/>{squares}</g><rect x=\".09\" y=\".09\" \
-         width=\"23.82\" height=\"23.82\" rx=\"5.19\" fill=\"none\" stroke=\"white\" \
-         stroke-opacity=\".1\" stroke-width=\".18\"/></svg>",
+         <path d=\"{shape}\"/></clipPath></defs><g clip-path=\"url(#tile)\">\
+         <rect width=\"24\" height=\"24\" fill=\"{tile}\"/>{squares}</g><path d=\"{edge}\" \
+         fill=\"none\" stroke=\"white\" stroke-opacity=\".1\" stroke-width=\".18\"/></svg>",
         tile = hex(crate::color::TILE_APPLICATIONS),
+        shape = tile_shape(),
+        edge = tile_edge(),
     )
 }
 
@@ -362,17 +369,29 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// The tile of the icons the dock draws, on their 24 grid: radius 5.28 as the application
+/// icons, with the continuous corner of every surface (lot UI-14b).
+fn tile_shape() -> String {
+    crate::corner::svg_path(0.0, 0.0, 24.0, 24.0, 5.28)
+}
+
+/// Its faint white edge, half a stroke inside.
+fn tile_edge() -> String {
+    crate::corner::svg_path(0.09, 0.09, 23.82, 23.82, 5.19)
+}
+
 /// A dock tile with `path` stroked in cream over it, then `extra` (lots D-21j, D-21k).
 fn stroked_tile(path: &str, extra: &str) -> String {
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><rect width=\"24\" \
-         height=\"24\" rx=\"5.28\" fill=\"{tile}\"/><g transform=\"translate(2.4 2.4) scale(.8)\" \
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"{shape}\" \
+         fill=\"{tile}\"/><g transform=\"translate(2.4 2.4) scale(.8)\" \
          fill=\"none\" stroke=\"{ink}\" stroke-width=\"1.6\" stroke-linecap=\"round\" \
-         stroke-linejoin=\"round\"><path d=\"{path}\"/></g>{extra}<rect x=\".09\" y=\".09\" \
-         width=\"23.82\" height=\"23.82\" rx=\"5.19\" fill=\"none\" stroke=\"white\" \
-         stroke-opacity=\".1\" stroke-width=\".18\"/></svg>",
+         stroke-linejoin=\"round\"><path d=\"{path}\"/></g>{extra}<path d=\"{edge}\" \
+         fill=\"none\" stroke=\"white\" stroke-opacity=\".1\" stroke-width=\".18\"/></svg>",
         tile = hex(crate::color::TILE_APPLICATIONS),
         ink = hex(crate::color::CREAM),
+        shape = tile_shape(),
+        edge = tile_edge(),
     )
 }
 

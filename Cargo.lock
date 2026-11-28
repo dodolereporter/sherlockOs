@@ -89,7 +89,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "appearance-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "libc",
  "mime-apps",
@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "apps"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "desktop-config",
  "dock",
@@ -312,7 +312,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "autostart"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "mime-apps",
  "sherlock-ui",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "bar"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "dock-config",
@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-panel"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "compositor"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "ab_glyph",
  "appearance-config",
@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "control-room"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
@@ -848,7 +848,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "cursor-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "resvg",
  "sherlock-ui",
@@ -897,7 +897,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "desktop-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
@@ -942,7 +942,7 @@ dependencies = [
 
 [[package]]
 name = "dock"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "dock-config",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "dock-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "mime-apps",
  "sherlock-ui",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "evidence"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
@@ -1485,6 +1485,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gl_generator"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1578,7 +1588,7 @@ dependencies = [
 
 [[package]]
 name = "greeter"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
@@ -1888,8 +1898,6 @@ dependencies = [
 [[package]]
 name = "iced_tiny_skia"
 version = "0.14.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c267596d742714b1853cc10c3983a367762816fc4836bd3b79f76ce76787d6f8"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -1922,8 +1930,6 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff144a999b0ca0f8a10257934500060240825c42e950ec0ebee9c8ae30561c13"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -1974,7 +1980,7 @@ dependencies = [
 
 [[package]]
 name = "icon-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
@@ -1995,6 +2001,9 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif 0.14.2",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png 0.18.1",
@@ -2196,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "launcher"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "dock",
@@ -2328,7 +2337,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "lock"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "desktop-config",
@@ -2428,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "mime-apps"
-version = "0.0.0"
+version = "2027.0.0"
 
 [[package]]
 name = "miniz_oxide"
@@ -2550,7 +2559,7 @@ dependencies = [
 
 [[package]]
 name = "notifications"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "iced",
@@ -2570,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "notifications-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "dock-config",
  "mime-apps",
@@ -3069,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "portal"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "async-io",
@@ -3308,7 +3317,7 @@ version = "0.45.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a8928798c0a55e03c9ca6c4c6846f76377427d2c1e1f7e6de3c06ae57942df43"
 dependencies = [
- "gif",
+ "gif 0.13.3",
  "image-webp",
  "log",
  "pico-args",
@@ -3507,7 +3516,7 @@ dependencies = [
 
 [[package]]
 name = "settings-files"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "desktop-config",
@@ -3538,7 +3547,7 @@ dependencies = [
 
 [[package]]
 name = "shell-protocol"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "wayland-backend",
  "wayland-client",
@@ -3548,7 +3557,7 @@ dependencies = [
 
 [[package]]
 name = "sherlock-3d"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -3564,8 +3573,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-memory"
+version = "2027.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "sherlock-ui"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "iced",
@@ -3579,7 +3595,7 @@ dependencies = [
 
 [[package]]
 name = "sherlockd"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "anyhow",
  "appearance-config",
@@ -3591,6 +3607,7 @@ dependencies = [
  "serde_json",
  "settings-files",
  "sha2",
+ "sherlock-memory",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
@@ -3984,7 +4001,7 @@ dependencies = [
 
 [[package]]
 name = "system-services"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "async-io",
  "futures",
@@ -4162,7 +4179,7 @@ dependencies = [
 
 [[package]]
 name = "toolkit-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "cursor-theme",

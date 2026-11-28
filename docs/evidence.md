@@ -366,6 +366,20 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   `the_grid_renders_headless`, `the_columns_render_headless`,
   `the_gallery_renders_headless` and `the_unfolded_list_renders_headless`, at 1366 × 768 and
   720 × 460.
+- Thumbnails (lot E-14, `thumbs`, `app/thumbnails`): the grid's tiles and the gallery's
+  strip show a picture of what a file holds instead of its icon. Pictures (PNG, JPEG, WebP,
+  GIF) are decoded with the bounds of the preview (lot E-06: size read from the header first,
+  sides, pixels and allocation limited); a PDF's first page comes from `pdftoppm` (Poppler) and
+  a video's frame from `ffmpegthumbnailer`, when they are installed, else the icon stays;
+  each outside tool gets 5 s, writes into a folder of its own that is removed after, and its
+  picture is decoded with the same bounds. Thumbnails are kept in the freedesktop cache shared
+  with Nautilus, Dolphin and the others, `$XDG_CACHE_HOME/thumbnails/large/<MD5 of the
+  URI>.png` (256 pixels), with `Thumb::URI` and `Thumb::MTime`: a kept one is used while the
+  file's date is the same, a new one is written beside then renamed, readable by its owner
+  only (0600, folders 0700). Files of the cache itself are never kept again. They are made off
+  the interface thread, three at a time, for the items in sight first (the grid's lines and
+  the strip's tiles in sight, nearest first); what scrolled away is not asked. The last 600
+  stay in memory; a file whose date changes gets a new one.
 - Network (lot E-07): a « Réseau » section of the sidebar lists the file servers of the local
   network, found without any tool installed (`network`): a multicast DNS question for
   `_smb._tcp.local` (Samba, macOS and NAS boxes, announced by Avahi or mDNSResponder) and a
@@ -430,14 +444,21 @@ text clipboard of the fields and of « Copier le chemin » is served by the same
 their own and a data device each: on the author's laptop, a `wl_data_offer` the compositor
 created (another application's clipboard, a copy) reached a state that did not expect it
 (`not a valid new object id`), the connection broke, and Evidence stopped; the drag and drop
-did not work either. The primary selection (pasting with the middle button) is not served under
-`iced_exwlshell`. On winit (an old compositor), the thread still uses `from_foreign_display`.
+did not work either. The primary selection (lot E-17) is served by the same thread, with
+`zwp_primary_selection_v1` on the same connection: the text selected in a field (the path field,
+the search, a sheet's fields) is copied as the primary selection, and the middle button pastes
+another application's selection into the field under it, where it is pressed
+(`sherlock_ui::primary` around each window's view, `Command::SelectText` and `ReadSelected`). It
+is set with the serial of the last key or button. On winit (an old compositor), the thread still
+uses `from_foreign_display`.
 
 Tests: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: a selection the compositor offers, then Ctrl+C on a PDF and « Copier le
 chemin » read back through the compositor; another application owning the clipboard with five
 types, three times while Evidence takes the focus, then Ctrl+V; a PDF dragged onto the other
-window and a file of the other dragged into Evidence's folder. The laptop's failure did not show
+window and a file of the other dragged into Evidence's folder; Ctrl+L, whose selected folder
+becomes the primary selection, and another application's selection pasted into the path field
+with the middle button (lot E-17). The laptop's failure did not show
 in the headless session, before the change either: the tests guard the paths, the single state
 of the protocol removes its cause.
 
@@ -612,9 +633,11 @@ Lot E-01, after Evidence took more than 10 s to show its window in the author's 
   `folder listed`, `applications read`, `devices read`, counted from the start of the
   process (`startup`). In a hidden window on the reference laptop, debug build: first view at
   202 ms, window at 396 ms, folder and applications at 500 ms.
-- Test: a bus socket that takes connections and never says a word; the application and its
-  first view are ready in less than 500 ms, the devices are left out after the delay
-  (`a_silent_bus_never_delays_the_first_view`).
+- Test: a bus socket that takes connections and never says a word, given up after 5 s; the
+  application and its first view are ready before the bus is given up, the devices still
+  unknown, and the devices are left out after the delay
+  (`a_silent_bus_never_delays_the_first_view`). It does not depend on the machine's speed
+  (lot Q-75): a first view that waited for the bus could not come before its delay.
 
 The start in the author's session also had Mesa's shader cache threads (`disk`) running: if
 the log shows the time going between `first view` and `window opened`, the renderer (wgpu
