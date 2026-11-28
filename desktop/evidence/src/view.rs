@@ -486,8 +486,9 @@ impl App {
                 Some(Message::Go(Location::Trash)),
             ));
         }
+        nav = self.tags_section(nav);
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;
-        let sidebar = container(nav)
+        let sidebar = container(scroll(nav).height(Length::Fill))
             .width(metrics::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding(Padding {
@@ -1364,22 +1365,27 @@ impl App {
 
     /// The tags' row of the menu (lot E-18): a dot per colour, ringed when every selected item
     /// has its tag; a press gives the tag, or takes it away.
-    fn tags_row<'a>(&self) -> Element<'a, Message> {
+    fn tags_row<'a>(&self, row: crate::app::TagRow) -> Element<'a, Message> {
+        use crate::app::TagRow;
         let p = color::palette();
         let dots = sherlock_ui::evidence::TAG_COLORS
             .iter()
             .enumerate()
             .map(|(i, dot)| {
-                let ring = if self.selection_tagged(i) {
-                    p.text_primary
-                } else {
-                    p.menu_glass
+                let on = match row {
+                    TagRow::Give => self.selection_tagged(i),
+                    TagRow::Filter => self.filters.tags.contains(&self.tag_names.0[i]),
                 };
+                let command = match row {
+                    TagRow::Give => Command::ToggleTag(i),
+                    TagRow::Filter => Command::FilterTag(i),
+                };
+                let ring = if on { p.text_primary } else { p.menu_glass };
                 let dot = ui::tag_dots(&[*dot], more::TAG_DOT_MENU, ring);
                 iced::widget::button(dot)
                     .padding(0)
                     .style(iced::widget::button::text)
-                    .on_press(Message::Run(Command::ToggleTag(i)))
+                    .on_press(Message::Run(command))
                     .into()
             });
         container(
@@ -1412,7 +1418,7 @@ impl App {
         match item {
             MenuItem::Separator => ui::menu_separator(),
             MenuItem::Disabled(label) => ui::menu_item(label, Trailing::None, None).into(),
-            MenuItem::Tags => self.tags_row(),
+            MenuItem::Tags(row) => self.tags_row(row),
             MenuItem::App(index) => {
                 let Some(app) = self.open_with.get(index) else {
                     return space().into();
