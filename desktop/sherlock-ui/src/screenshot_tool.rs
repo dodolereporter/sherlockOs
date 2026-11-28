@@ -219,7 +219,7 @@ pub const HOVER: Duration = motion::FADE;
 /// back after a drag that did not throw it away.
 pub const SETTLE_SPRING: Spring = motion::SNAP_SPRING;
 /// Past an edge, the area moves less and less, as a rubber band (the formula of iOS).
-pub const RUBBER: f64 = crate::scroll::ELASTICITY as f64;
+pub const RUBBER: f64 = 0.55;
 
 const _: () = {
     assert!(BUTTON_HEIGHT + 2.0 * BAR_PADDING == BAR_HEIGHT);
