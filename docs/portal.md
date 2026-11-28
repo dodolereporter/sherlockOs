@@ -103,6 +103,9 @@ bus, and calls `StopAll` without starting the portal. It grows in and fades in, 
 - the program in `/usr/local/libexec/sherlockos/`;
 - `sherlockos.portal` in `/usr/share/xdg-desktop-portal/portals/`, where `xdg-desktop-portal`
   reads its backends;
+  Its `UseIn=SherlockOS` is for older readers of portal files, such as `flatpak-portal`, which
+  log an error without it; `sherlockos-portals.conf` is what `xdg-desktop-portal` 1.20 follows
+  (lot D-28g).
 - the D-Bus service file in `/usr/local/share/dbus-1/services/`, so the bus starts it;
 - `sherlockos-portals.conf` gives it `org.freedesktop.impl.portal.ScreenCast`, in the SherlockOS
   session only (`XDG_CURRENT_DESKTOP=SherlockOS`).
