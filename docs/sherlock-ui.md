@@ -825,6 +825,18 @@ already (`apps/src/icons.rs`), now with `rasterize_file`.
   the blur for the veil. See "Blur behind glass" in
   `docs/compositor.md` and ADR 0027.
 
+## The primary selection (E-17)
+
+iced's fields know neither half of the primary selection of Linux desktops. `primary::primary`,
+around a whole window's view, adds both: after a release of the left button or of a key, the
+focused field's selection (read from the tree of widgets: `text_input::State::cursor`), when not
+empty and changed, is written as `clipboard::Kind::Primary`; a press of the middle button over a
+field reads `Kind::Primary` and, when it holds text, gives the field a click there then the text
+as an input method's commit, each in a shell of its own (a widget skips an event already
+captured), so that it lands where the button was pressed. A password's dots are never copied.
+The clipboard is the runtime's: Evidence and Control Room serve it on Wayland. Tests:
+`tests/primary.rs` (a selection copied, a paste over the field and none under it).
+
 ## Scroll areas (UI-11)
 
 The author: « je n'aime pas les barres de défilement, elles ne font pas macOS ». iced's default
@@ -902,3 +914,55 @@ then hovered at 1920 × 1080 (the sidebar, not scrolled, shows nothing):
   which also records what was learnt about `iced_exwlshell` 0.21. The bar components (`chip`,
   `sherlock_button`, `status`, `menu_header`) are not in the gallery: the bar has its own
   headless screenshot (`desktop/bar/tests/render.rs`).
+
+## Continuous corners (UI-14)
+
+The corners of the desktop are superellipses, not circular arcs: the curvature grows from the
+straight edge instead of jumping where the arc starts, as on macOS and iOS. One token shapes them
+all: `corner::CORNER_SMOOTHING` (0.6, iOS's; 0 gives the circular arcs back).
+
+**The shape.** A corner of radius `r` and smoothing `s` spans `R = r × (1 + s)` along each edge
+and follows `|x / R|^n + |y / R|^n = 1`, with `n = 2 + 2 s`. At 0.6 it cuts the diagonal about
+where the arc of radius `r` did, so the radii of `metrics` keep their meaning: a corner looks as
+big as before, only smoother. When the side lacks room, the smoothing gives way: a pill or a disc
+stays round.
+
+**One function, several uses** (`corner.rs`):
+
+| Use | Function |
+| --- | --- |
+| A box's signed distance | `signed_distance` |
+| The same distance in GLSL, for the compositor's shaders | `GLSL` |
+| The rows of a region (`blur::rounded_region`, the glass of the blur) | `Corner::inset` |
+| The outline of a path (tiny-skia, SVG) | `outline`, `outline_with` |
+
+Lot UI-14a puts it in the compositor (see "Continuous corners" in `docs/compositor.md`).
+
+**In iced (lot UI-14b).** iced draws every background, border and shadow of a component as a
+quad, rounded with circular arcs. Its two renderers are patched copies in `third_party`, used
+through `[patch.crates-io]` and described in each `SHERLOCKOS.md`:
+
+- `iced_wgpu`: `rounded_box_sdf` of `quad.wgsl`;
+- `iced_tiny_skia` (software, and every capture of `iced_test`): `rounded_rectangle` and the
+  distance of its shadows.
+
+Both hold a copy of the token, which `tests/quad_corner.rs` checks. So every component takes
+the continuous corner with no change of its own: buttons, fields, menus, popups, panels,
+notifications, dock tiles, the bar.
+
+**Also on the curve:**
+
+- the dock's tiles drawn as SVG (`dock::applications_icon`, the trash and the downloads), via
+  `corner::svg_path`;
+- the regions of the glass (`blur::rounded_region`).
+
+**Tests.**
+
+- `tests/quad_corner.rs` runs the patched WGSL with wgpu on the machine's Vulkan driver
+  (lavapipe in the CI) and compares each pixel with `signed_distance`.
+- `tests/corner_captures.rs` (ignored, `--ignored`) writes `screenshots/corners-<before|after>-
+  <small|large>.png`: a card, a glass panel, a menu and a dock tile, at two sizes. « Before » is
+  made on the main branch with `CORNERS_CAPTURE=before`.
+
+**Not yet on the curve.** The application icons of `assets/icons/source` keep `rx="5.28"`:
+their tile is still a circular arc.

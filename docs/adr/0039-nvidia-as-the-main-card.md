@@ -1,6 +1,6 @@
 # ADR 0039: The NVIDIA card as the card that renders, when its screen is the one in use
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: D-40
 
