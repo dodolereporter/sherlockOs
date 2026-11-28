@@ -75,28 +75,22 @@ impl Language {
     }
 }
 
-/// The translations, by language and domain, compiled in.
-pub const SOURCES: [(Language, &str, &str); 4] = [
-    (
-        Language::French,
-        "common",
-        include_str!("../locales/fr/common.ftl"),
-    ),
-    (
-        Language::English,
-        "common",
-        include_str!("../locales/en/common.ftl"),
-    ),
-    (
-        Language::French,
-        "evidence",
-        include_str!("../locales/fr/evidence.ftl"),
-    ),
-    (
-        Language::English,
-        "evidence",
-        include_str!("../locales/en/evidence.ftl"),
-    ),
+/// The files of a domain, in every language: `locales/<lang>/<domain>.ftl`.
+macro_rules! domains {
+    ($($domain:literal),* $(,)?) => {
+        &[$(
+            (Language::French, $domain, include_str!(concat!("../locales/fr/", $domain, ".ftl"))),
+            (Language::English, $domain, include_str!(concat!("../locales/en/", $domain, ".ftl"))),
+        )*]
+    };
+}
+
+/// The translations, by language and domain, compiled in. A program's lot adds its domain, one
+/// per line.
+#[rustfmt::skip]
+pub const SOURCES: &[(Language, &str, &str)] = domains![
+    "common",
+    "evidence",
 ];
 
 /// The language chosen, 0 until read from the session.
