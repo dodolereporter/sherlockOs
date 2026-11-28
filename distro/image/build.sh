@@ -34,8 +34,9 @@ arch_setup archiso git
 
 # The version and the date of the image are those of the commit, as for the packages.
 git=(git -c safe.directory="$repo" -C "$repo")
-workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
-SHERLOCKOS_VERSION="$workspace.r$("${git[@]}" rev-list --count HEAD).g$("${git[@]}" rev-parse --short=10 HEAD)"
+# shellcheck source=distro/packages/version.sh
+. "$repo/distro/packages/version.sh"
+SHERLOCKOS_VERSION="$(version_build "$repo")" || fail "VERSION is not YEAR.MAJOR.MINOR[-beta.N]"
 SOURCE_DATE_EPOCH="$("${git[@]}" log -1 --format=%ct HEAD)"
 export SHERLOCKOS_VERSION SOURCE_DATE_EPOCH
 printf 'image: version %s\n' "$SHERLOCKOS_VERSION"
@@ -62,7 +63,8 @@ with_repository() {
         fi
     done <"$file"
 }
-with_repository "$repo/distro/image/profile/pacman.conf" >"$work/profile/pacman.conf"
+with_repository "$repo/distro/image/profile/pacman.conf" |
+    sed "/^\[options\]/a $SHERLOCKOS_XFER" >"$work/profile/pacman.conf"
 grep -q '^\[sherlockos\]$' "$work/profile/pacman.conf" || fail "pacman.conf lost its #SHERLOCKOS-REPOSITORY# line"
 
 # The booted system reads Arch at the same date as the build: `pacman -Syu` brings it to the date

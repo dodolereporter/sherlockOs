@@ -28,7 +28,7 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --packages-server | --games-server [<socket>] | --watch";
+     | --packages-server | --games-server [<socket>] | --watch | --memory-server";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -203,6 +203,15 @@ fn main() -> anyhow::Result<()> {
             };
             packages_server::run(&apt).context("packages server")
         }
+        // Started by sherlockd itself, on the user's local memory (A-23).
+        ["--memory-server"] => {
+            let path = sherlockd::memory::default_path().context("no state folder")?;
+            sherlockd::memory::run(&path).context("memory server")
+        }
+        // For the tests: a memory file of their own.
+        ["--memory-server", "--file", file] => {
+            sherlockd::memory::run(std::path::Path::new(file)).context("memory server")
+        }
         _ => bail!("{USAGE}"),
     }
 }
@@ -290,6 +299,14 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("services tools")?,
         Err(error) => tracing::warn!(%error, "no services server"),
+    }
+    // The user's local memory (A-23): read freely, a fact kept with a consent.
+    let config = ServerConfig::new("memory", &exe, &["--memory-server"])
+        .timeout(Duration::from_secs(10))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("memory tools")?,
+        Err(error) => tracing::warn!(%error, "no memory server"),
     }
     // Every setting of Control Room, by its functions (A-17).
     let config = ServerConfig::new("settings", &exe, &["--settings-server"])
@@ -391,6 +408,10 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
             .proxy_args
             .extend(["--session".into(), session.clone()]);
         let mut claude = ClaudeCode::new(config);
+        // The user's local memory, as data before the request (A-23).
+        if let Some(path) = sherlockd::memory::default_path() {
+            claude.with_memory(sherlockd::memory::as_data(&sherlockd::memory::facts(&path)));
+        }
         for (request, answer) in &input.history {
             claude.remember(request, answer);
         }

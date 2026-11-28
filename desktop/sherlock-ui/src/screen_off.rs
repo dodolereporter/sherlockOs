@@ -51,3 +51,9 @@ pub fn locking_in(seconds: u64) -> String {
 
 /// What fills the screen around the picture: black, as a television off.
 pub const BLACK: Color = Color::rgb(0, 0, 0);
+
+/// Who keeps the session awake through logind, and why (lot D-47): what `systemd-inhibit
+/// --list` and the automatic updates show.
+pub const KEEP_AWAKE_WHO: &str = "SherlockOS";
+pub const KEEP_AWAKE_FULLSCREEN: &str = "Une vidéo ou un jeu en plein écran";
+pub const KEEP_AWAKE_PRESENTATION: &str = "Une présentation en cours";

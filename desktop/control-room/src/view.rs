@@ -59,19 +59,30 @@ impl App {
             }
             stack(layers).into()
         } else {
+            // A sidebar of glass beside the page, the desktop blurred behind it, as the
+            // Finder's (lot CR-01c): the window's body is painted beside it, not under it.
             let page = size.width - cr::SIDEBAR_WIDTH - metrics::BORDER_WIDTH;
-            row![self.sidebar(), vline(), self.page_area(page)].into()
+            let sidebar = self.sidebar_with(theme::sidebar_glass);
+            let page = container(self.page_area(page))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::window);
+            row![sherlock_ui::glass::glass(sidebar, 0.0), vline(), page].into()
         };
-        let page = column![
-            self.title_bar(compact),
-            ui::divider(),
-            container(body).height(Length::Fill)
-        ];
-        // The window's body is painted here: on Wayland its surface starts transparent.
-        container(page)
+        // The window's body is painted here, but under the wide sidebar: on Wayland its surface
+        // starts transparent.
+        let top = container(column![self.title_bar(compact), ui::divider()])
+            .width(Length::Fill)
+            .style(theme::window);
+        let body = container(body).height(Length::Fill);
+        let body = if compact {
+            body.width(Length::Fill).style(theme::window)
+        } else {
+            body
+        };
+        column![top, body]
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(theme::window)
             .into()
     }
 
@@ -123,6 +134,14 @@ impl App {
 
     /// The search, then the pages, or the settings found while a query is typed.
     fn sidebar(&self) -> Element<'_, Message> {
+        self.sidebar_with(theme::sidebar)
+    }
+
+    /// The sidebar, in `style`: opaque over the page, glass beside it (lot CR-01c).
+    fn sidebar_with(
+        &self,
+        style: fn(&iced::Theme) -> iced::widget::container::Style,
+    ) -> Element<'_, Message> {
         let mut nav = Column::new().spacing(cr::NAV_GAP).push(
             container(ui::search_field(
                 t::SEARCH,
@@ -171,7 +190,7 @@ impl App {
             .width(cr::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding([vertical, side])
-            .style(theme::sidebar)
+            .style(style)
             .into()
     }
 

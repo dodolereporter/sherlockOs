@@ -3,6 +3,9 @@
 # Archive at the date of distro/arch/snapshot, brings the container to that date, installs the
 # packages given to arch_setup, and creates the unprivileged `builder` user with the host's uid.
 
+# How pacman downloads, here and in the pacman.conf of the images' builds: curl, trying again.
+export SHERLOCKOS_XFER='XferCommand = /usr/bin/curl --fail --silent --show-error --location --retry 8 --retry-delay 15 --retry-all-errors --connect-timeout 30 --speed-limit 1024 --speed-time 60 --continue-at - --output %o %u'
+
 # arch_setup PACKAGE...
 arch_setup() {
     local snapshot
@@ -15,6 +18,10 @@ arch_setup() {
     # shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
     printf 'Server = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' "$snapshot" \
         >/etc/pacman.d/mirrorlist
+
+    # The archive slows down under load (several CI runs at once): pacman downloads through curl,
+    # which tries each file again, rather than giving up after 10 s without a byte.
+    sed -i "/^XferCommand/d; /^\\[options\\]/a $SHERLOCKOS_XFER" /etc/pacman.conf
 
     pacman-key --init >/dev/null
     pacman-key --populate archlinux >/dev/null

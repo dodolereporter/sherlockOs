@@ -1,0 +1,13 @@
+# Puts SherlockOS's os-release in place of Arch's, which the filesystem package installs, every
+# time that package or this one is installed or upgraded (lot S-24, docs/packages.md).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+Target = sherlockos-release
+
+[Action]
+Description = Naming the system SherlockOS in /usr/lib/os-release...
+When = PostTransaction
+Exec = /usr/bin/install -m 644 /usr/lib/sherlockos/os-release /usr/lib/os-release

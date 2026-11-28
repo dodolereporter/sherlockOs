@@ -67,6 +67,8 @@ pub mod list_button;
 #[cfg(feature = "iced")]
 pub mod pointer;
 #[cfg(feature = "iced")]
+pub mod primary;
+#[cfg(feature = "iced")]
 pub mod raster;
 #[cfg(feature = "iced")]
 pub mod scroll;

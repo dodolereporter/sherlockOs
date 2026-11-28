@@ -3,3 +3,4 @@ Type=Application
 Name=Installeur
 Exec=installer
 Icon=installer
+Categories=System;
