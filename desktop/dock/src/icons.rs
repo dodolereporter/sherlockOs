@@ -12,9 +12,10 @@ use sherlock_ui::dock;
 pub struct IconLookup(Lookup);
 
 impl IconLookup {
-    /// Looks in `data_dirs`, theme `theme` first (with what it inherits), then `hicolor`.
+    /// Looks in `data_dirs`: SherlockOS's theme first (lot UI-13), then theme `theme` (with
+    /// what it inherits), then `hicolor`.
     pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
-        Self(Lookup::new(data_dirs, home, theme).context("Applications"))
+        Self(icon_theme::session_lookup(data_dirs, home, theme).context("Applications"))
     }
 
     /// The themes searched, in order.

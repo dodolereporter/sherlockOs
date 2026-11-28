@@ -3,11 +3,14 @@
 //! each theme an exact size (and scale) wins, else the closest one. No `icon-theme.cache`: the
 //! files are looked for directly. See `docs/icon-theme.md`.
 //!
-//! The launcher and the dock use it; Evidence (`desktop/evidence/src/icons.rs`) still carries
-//! its own copy and is meant to move onto this crate.
+//! The bar, the dock, the launcher, the Applications view and Evidence use it, through
+//! `session_lookup`: SherlockOS's own theme first (`sherlockos`, lot UI-13), then the theme the
+//! user chose.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+pub mod sherlockos;
 
 /// File formats looked for, in the order of the specification. XPM is left out: nothing in
 /// the desktop draws it.
@@ -202,6 +205,19 @@ impl Lookup {
         lookup
     }
 
+    /// Puts theme `name` first, before the chosen one and what it inherits, when it is
+    /// installed and not searched already. Its own `Inherits` is not followed: the themes after
+    /// it answer for what it lacks.
+    pub fn first(mut self, name: &str) -> Self {
+        if !is_inside(name) || self.themes.iter().any(|t| t.name == name) {
+            return self;
+        }
+        if let Some(index) = self.index(name) {
+            self.themes.insert(0, Theme::read(name.to_owned(), &index));
+        }
+        self
+    }
+
     /// Only looks in the folders of this `Context` (`Applications`, `MimeTypes`…): far fewer
     /// files to try for an application icon.
     pub fn context(mut self, context: &str) -> Self {
@@ -297,6 +313,17 @@ fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
         .iter()
         .map(|ext| dir.join(format!("{name}.{ext}")))
         .find(|p| p.is_file())
+}
+
+/// The lookup of the session's programs (lot UI-13): SherlockOS's theme first, then the theme
+/// the user chose (`user`, from `user_theme`) and what it inherits, then `hicolor`. Without a
+/// chosen theme, SherlockOS's and what its `index.theme` inherits. A theme that is not installed
+/// is skipped: everything is then found as before.
+pub fn session_lookup(data_dirs: &[PathBuf], home: Option<&Path>, user: Option<&str>) -> Lookup {
+    match user.filter(|u| *u != sherlockos::THEME) {
+        Some(user) => Lookup::new(data_dirs, home, Some(user)).first(sherlockos::THEME),
+        None => Lookup::new(data_dirs, home, Some(sherlockos::THEME)),
+    }
 }
 
 /// The icon theme the user chose: GTK's (`gtk-icon-theme-name` in

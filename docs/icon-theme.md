@@ -2,9 +2,9 @@
 
 `desktop/icon-theme` finds the file of an icon from its name (the `Icon` key of a desktop
 entry), as the freedesktop Icon Theme specification describes it. It is meant for every
-program of the desktop that shows application icons: the launcher uses it since D-22b, the
-dock since D-03; Evidence (`desktop/evidence/src/icons.rs`) still carries its own lookup and is
-meant to move onto it in a later batch. It depends on the standard library only.
+program of the desktop that shows icons: the launcher since D-22b, the dock since D-03, the
+bar's notification area, the Applications view, and Evidence since UI-13. It depends on the
+standard library only (the generator below adds `image`, behind the feature `render`).
 
 ## API
 
@@ -28,6 +28,32 @@ let file = lookup.find("kitty", 30, 2);                         // Option<PathBu
   `/` in it finds nothing.
 - `user_theme(config_home)`: `gtk-icon-theme-name` of `gtk-3.0/settings.ini` (then `gtk-4.0`),
   which Plasma writes too, else `Theme` in the `[Icons]` group of `kdeglobals`.
+
+- `session_lookup(data_dirs, home, user)` (lot UI-13): what the session's programs use.
+  SherlockOS's theme first, then the user's theme `user` and what it inherits, then `hicolor`
+  (`Lookup::first` puts a theme before the chain without following its own `Inherits`). Without
+  a chosen theme: SherlockOS's and what its index inherits. Not installed, it is skipped and
+  everything is found as before.
+
+## SherlockOS's theme
+
+`assets/icons/sherlockos/`, installed as `<data dir>/icons/SherlockOS` (`install.sh` of the
+session puts it in `/usr/local/share/icons`), lot UI-13. A freedesktop theme: `apps`
+(`Applications`), `places` (`Places`) and `mimetypes` (`MimeTypes`), each at 16, 24, 32, 48, 64,
+128, 256 and 512 pixels, at scale 1 and 2 (`48x48@2`), and `scalable`. Its index `Inherits`
+Adwaita, then breeze, then hicolor, for the programs that read it themselves; the session's own
+put the user's theme right after it instead. The names it is to hold are in
+`icon_theme::sherlockos::CONTEXTS`: a name without a picture yet falls back to the themes after
+it.
+
+Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`
+at 1024 pixels on a transparent ground, named after the freedesktop name (`folder-documents.png`),
+with `<name>.svg` beside it when there is one (copied to `scalable/`). `just icons` reduces each
+source to every size and scale (Lanczos, then a light unsharp mask up to 64 pixels, where a
+reduced picture blurs) and writes `index.theme`; the result is committed. A source whose name the
+theme does not expect, or that is not 1024 pixels square, is refused. For now: the seven
+application icons (Evidence, Control Room, Sherlock, Lab, Games, Installer, Inquiry); `terminal`
+and the places and file types are to come.
 
 ## Lookup
 
@@ -55,6 +81,11 @@ before its parent before `hicolor` before `pixmaps`, a loop of `Inherits`, an ex
 a closer one, the `@2` folder at scale 2, a scalable folder's range, the closest fixed size, a
 context narrowing the folders, theme names and folders climbing out refused, absolute names, names with an extension, `$HOME/.icons` first, a
 missing theme, and the user's theme from GTK then from Plasma.
+
+`tests/sherlockos.rs`: every source of `assets/icons/source` is in the theme at every size and
+scale, its index is the one `index_theme` writes (`just icons` was run), and with the theme
+installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
+missing one falls back to the user's theme (the trash), then to hicolor (the terminal).
 
 ## Limits
 
