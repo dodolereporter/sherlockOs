@@ -32,7 +32,8 @@ must say how recent a release is, order correctly for pacman, and leave room for
   `.r…` suffix.
 - **One codename per major**, in this order: « Lisbon » (`lisbon`) for 2027, its betas `2027.0.x`
   and its stable `2027.1`; then « Cho » (`cho`), « Rigsby » (`rigsby`), « Van Pelt » (`vanpelt`),
-  « Abbott » (`abbott`), « Wylie » (`wylie`), « Fischer » (`fischer`).
+  « Minelli » (`minelli`), « Hightower » (`hightower`), « LaRoche » (`laroche`), « Bertram »
+  (`bertram`), « Abbott » (`abbott`), « Wylie » (`wylie`), « Fischer » (`fischer`).
 - **`/etc/os-release`**: `VERSION="2027.0.1 (Lisbon)"`, `VERSION_ID=2027.0` (year and major),
   `VERSION_CODENAME=lisbon`.
 - **The repository's releases stay apart.** The releases `repo-YYYY.MM.DD-n` of the pacman
