@@ -27,14 +27,15 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `linux`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
-| Boot | systemd-boot from the EFI partition, 3 s menu, archiso's initramfs, the root file system in squashfs (zstd) |
+| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
+| Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
-| Network | Wired DHCP with `systemd-networkd` and `systemd-resolved`, until S-13 chooses the network service |
+| Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
-| `root` | No password, as on Arch's own key; nothing listens on the network |
+| Accounts | `live` (« SherlockOS »), logged in on the first console, in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
+| Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
 | pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
 
 The locales are generated while the image is built, by a pacman hook of the profile that removes
@@ -53,8 +54,14 @@ boot (`systemctl is-system-running --wait`), lowers the kernel's console level l
 image, then writes on `ttyS0`:
 
 - `sherlockos: system <state>`, then the failed units, if any;
-- `sherlockos: package <name> <version>` for each of our packages;
-- `BOOT-OK`, only if the state is `running` (no unit failed) and our packages are installed.
+- `sherlockos: kernel <release>`, then `sherlockos: package <name> <version>` for each of our
+  packages;
+- the language and the keyboard as `localectl status` gives them;
+- the groups of the `live` account, on the key;
+- the state of NetworkManager and of the devices, when the machine has a network card;
+- `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
+  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
+  `wheel`, and NetworkManager is `connected` when there is a card.
 
 The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
 A line ending is written first, in case a login prompt of the serial port is waiting on its line.
@@ -67,7 +74,8 @@ own:
 1. downloads the repository built by `packages`;
 2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
-   `just test-boot` on the ISO, with 2048 MiB and 240 s;
+   `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
+   network (`BOOT_NETWORK=1`);
 4. uploads the serial log and the screenshot as `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with

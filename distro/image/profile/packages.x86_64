@@ -1,7 +1,11 @@
 # Arch's packages, at the date of distro/arch/snapshot.
 base
 linux
+linux-lts
 mkinitcpio
+networkmanager
+polkit
+sudo
 mkinitcpio-archiso
 # Ours, from the [sherlockos] repository built by the CI (docs/packages.md).
 sherlockd

@@ -1,0 +1,3 @@
+# The administrators of SherlockOS are the members of wheel, for sudo as for polkit (Arch's
+# default rule), with their own password.
+%wheel ALL=(ALL:ALL) ALL

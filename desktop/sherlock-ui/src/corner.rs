@@ -17,6 +17,8 @@
 //!
 //! `GLSL` is the same function for the shaders.
 
+use std::fmt::Write as _;
+
 /// The smoothing of every corner: 0 for circular arcs, 1 the smoothest. 0.6 is iOS's.
 pub const CORNER_SMOOTHING: f32 = 0.6;
 
@@ -136,6 +138,21 @@ pub fn outline_with(
     points
 }
 
+/// The SVG path data (`M … L … Z`) of a `width` × `height` box at (`x`, `y`) with continuous
+/// corners of `radius` (`CORNER_SMOOTHING`): the dock's tiles drawn as SVG (lot UI-14b).
+pub fn svg_path(x: f32, y: f32, width: f32, height: f32, radius: f32) -> String {
+    let points = outline(width, height, radius, CORNER_SMOOTHING, 12);
+    let mut path = String::new();
+    for (i, (px, py)) in points.iter().enumerate() {
+        let command = if i == 0 { 'M' } else { 'L' };
+        let round = |v: f32| (v * 1000.0).round() / 1000.0;
+        let (px, py) = (round(x + px), round(y + py));
+        let _ = write!(path, "{command}{px} {py}");
+    }
+    path.push('Z');
+    path
+}
+
 /// `signed_distance` for the shaders, as `float corner_box(vec2 p, vec2 half_size, float r)`
 /// with a `uniform float smoothing`. Only the pixels of the corners pay for the powers.
 pub const GLSL: &str = r#"
@@ -234,5 +251,14 @@ mod tests {
         // Starts on the top edge, near the right end; goes clockwise.
         assert!((points[0].1).abs() < 1e-3 && points[0].0 > 80.0);
         assert!(points[9].0 > 99.0 && points[9].1 > 30.0);
+    }
+
+    #[test]
+    fn the_svg_path_goes_around_the_tile() {
+        let path = svg_path(0.0, 0.0, 24.0, 24.0, 5.28);
+        assert!(path.starts_with('M') && path.ends_with('Z'));
+        assert_eq!(path.matches('L').count(), 4 * 13 - 1);
+        let moved = svg_path(0.09, 0.09, 23.82, 23.82, 5.19);
+        assert!(moved.starts_with("M"), "{moved}");
     }
 }

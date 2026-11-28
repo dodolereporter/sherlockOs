@@ -1,0 +1,2 @@
+# The snapper configurations to use (snapper, snap-pac, grub-btrfs): the root file system.
+SNAPPER_CONFIGS="root"

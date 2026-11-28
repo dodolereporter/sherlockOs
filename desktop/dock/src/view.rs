@@ -313,7 +313,8 @@ impl Dock {
         let shown = &items[..count.min(items.len())];
         let rows = shown.len();
         let mut column = iced::widget::Column::new().width(Length::Fill);
-        let footer = ui::secondary_button(dock::text::OPEN_IN_EVIDENCE, Some(Message::StackFolder));
+        // « 30 de plus dans Evidence » when the folder holds more than the fan shows (Q-73).
+        let footer = ui::secondary_button(&self.fan_label, Some(Message::StackFolder));
         // Over the column, its right side on the top item's.
         let top =
             dock::FAN_HALF - dock::FAN_ICON / 2.0 - dock::fan_offset(rows.saturating_sub(1), rows);
@@ -324,13 +325,19 @@ impl Dock {
         column = column.push(footer);
         // Top to bottom: the last of the items first, the first one nearest the icon.
         for (index, item) in shown.iter().enumerate().rev() {
-            let picture = container(ui::icon(
-                item.icon,
-                dock::STACK_ICON,
-                color::palette().text_secondary,
-            ))
-            .center(dock::FAN_ICON)
-            .style(dock::fan_tile);
+            // The icon of its kind in the icon theme (Q-73); without one, its glyph on a tile.
+            let themed = self.fan_icons.get(item.theme_icon).cloned().flatten();
+            let picture: Element<'_, Message> = match themed {
+                Some(handle) => sherlock_ui::raster::icon(&handle, dock::FAN_ICON).into(),
+                None => container(ui::icon(
+                    item.icon,
+                    dock::STACK_ICON,
+                    color::palette().text_secondary,
+                ))
+                .center(dock::FAN_ICON)
+                .style(dock::fan_tile)
+                .into(),
+            };
             let name = container(
                 sherlock_ui::ellipsis::ellipsis(item.name.as_str()).size(dock::LABEL_SIZE),
             )
