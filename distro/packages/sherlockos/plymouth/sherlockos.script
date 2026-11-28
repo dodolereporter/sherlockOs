@@ -1,0 +1,161 @@
+# SherlockOS's splash (lot S-20), after the board docs/design/planches/Demarrage.dc.html: the logo
+# floating in its disc on the background of the system screens, a cream dot that circles the
+# disc as a magnifying glass searching, the bar going back and forth below, and the disk's
+# password in the style of the login screen. The same screen at shutdown and reboot, without the
+# hint. Sizes of the board at 1440 by 900, scaled to the screen. docs/splash.md.
+
+width = Window.GetWidth();
+height = Window.GetHeight();
+scale = Math.Min(width / 1440, height / 900);
+if (scale < 0.75) { scale = 0.75; }
+if (scale > 3) { scale = 3; }
+# The pictures are rendered at 1x and 2x: the nearest, scaled to the screen.
+if (scale > 1.4) { pictures = "2x"; ratio = scale / 2; } else { pictures = "1x"; ratio = scale; }
+
+fun sized(image, factor) {
+    return image.Scale(Math.Int(image.GetWidth() * factor + 0.5),
+                       Math.Int(image.GetHeight() * factor + 0.5));
+}
+
+fun picture(name) {
+    return sized(Image(name + "-" + global.pictures + ".png"), global.ratio);
+}
+
+Window.SetBackgroundTopColor(0.039, 0.078, 0.141);
+Window.SetBackgroundBottomColor(0.039, 0.078, 0.141);
+
+# The two large discs of the system screens, placed as on the board's frame, centred; flat
+# colours, so a single size scales without showing it.
+frame.x = (width - 1440 * scale) / 2;
+frame.y = (height - 900 * scale) / 2;
+fun disc(name, x, y) {
+    image = sized(Image(name + ".png"), global.scale);
+    sprite = Sprite(image);
+    sprite.SetPosition(Math.Int(global.frame.x + x * global.scale - image.GetWidth() / 2),
+                       Math.Int(global.frame.y + y * global.scale - image.GetHeight() / 2), 0);
+    return sprite;
+}
+low_disc = disc("disc-low", 230, 970);
+high_disc = disc("disc-high", 1380, 0);
+
+# The disc and its ring, centred 100 px above the middle.
+center.x = width / 2;
+center.y = height / 2 - 100 * scale;
+halo.image = picture("halo");
+halo.sprite = Sprite(halo.image);
+halo.sprite.SetPosition(Math.Int(center.x - halo.image.GetWidth() / 2),
+                        Math.Int(center.y - halo.image.GetHeight() / 2), 1);
+
+logo.image = picture("logo");
+logo.sprite = Sprite(logo.image);
+logo.x = Math.Int(center.x - logo.image.GetWidth() / 2);
+logo.y = center.y - logo.image.GetHeight() / 2;
+logo.sprite.SetPosition(logo.x, Math.Int(logo.y), 2);
+
+dot.image = picture("dot");
+dot.sprite = Sprite(dot.image);
+dot.radius = 193 * scale;
+
+# The bar: its track, and the green part, shown only inside the track.
+track.image = picture("track");
+track.sprite = Sprite(track.image);
+track.x = Math.Int(center.x - track.image.GetWidth() / 2);
+track.y = Math.Int(height / 2 + 150 * scale);
+track.sprite.SetPosition(track.x, track.y, 2);
+segment.image = picture("segment");
+segment.sprite = Sprite();
+segment.sprite.SetPosition(track.x, track.y, 3);
+
+hint.image = picture("hint");
+hint.sprite = Sprite(hint.image);
+hint.sprite.SetPosition(Math.Int(center.x - hint.image.GetWidth() / 2),
+                        Math.Int(track.y + track.image.GetHeight() + 16 * scale), 2);
+mode = Plymouth.GetMode();
+if (mode != "boot" && mode != "resume") { hint.sprite.SetOpacity(0); }
+
+# The disk's password: its label, its field, a dot per character.
+prompt.image = picture("password");
+prompt.sprite = Sprite(prompt.image);
+field.image = picture("field");
+field.sprite = Sprite(field.image);
+field.x = Math.Int(center.x - field.image.GetWidth() / 2);
+field.y = Math.Int(height / 2 + 140 * scale);
+prompt.sprite.SetPosition(field.x, Math.Int(field.y - prompt.image.GetHeight() - 6 * scale), 4);
+field.sprite.SetPosition(field.x, field.y, 4);
+bullet.image = picture("bullet");
+bullet.space = 14 * scale;
+bullet.most = Math.Int((field.image.GetWidth() - 32 * scale) / bullet.space);
+asking = 0;
+
+fun show_password(visible) {
+    global.asking = visible;
+    global.prompt.sprite.SetOpacity(visible);
+    global.field.sprite.SetOpacity(visible);
+    global.track.sprite.SetOpacity(1 - visible);
+    global.segment.sprite.SetOpacity(1 - visible);
+    if (global.mode == "boot" || global.mode == "resume") { global.hint.sprite.SetOpacity(1 - visible); }
+    if (!visible) { show_bullets(0); }
+}
+
+fun show_bullets(count) {
+    for (i = 0; i < global.bullet.most; i = i + 1) {
+        if (!global.bullets[i]) { global.bullets[i] = Sprite(global.bullet.image); }
+        global.bullets[i].SetPosition(Math.Int(global.field.x + 16 * global.scale + i * global.bullet.space),
+            Math.Int(global.field.y + (global.field.image.GetHeight() - global.bullet.image.GetHeight()) / 2), 5);
+        if (i < count) { global.bullets[i].SetOpacity(1); } else { global.bullets[i].SetOpacity(0); }
+    }
+}
+
+show_password(0);
+
+# The movements, at the 50 frames a second plymouth refreshes at. An ease in and out for each,
+# as the board's CSS animations: the logo floats up 8 px and back in 4.5 s, the bar's green part
+# crosses the track in 1.8 s, the dot circles the disc in 6 s.
+ticks = 0;
+
+fun ease(t) {
+    return (1 - Math.Cos(Math.Pi * t)) / 2;
+}
+
+fun refresh() {
+    global.ticks = global.ticks + 1;
+    t = global.ticks / 50;
+
+    rise = t / 4.5 - Math.Int(t / 4.5);
+    global.logo.sprite.SetY(Math.Int(global.logo.y - 8 * global.scale * (1 - Math.Cos(2 * Math.Pi * rise)) / 2));
+
+    turn = t / 6 - Math.Int(t / 6);
+    angle = 2 * Math.Pi * ease(turn) - Math.Pi / 2;
+    global.dot.sprite.SetPosition(
+        Math.Int(global.center.x + global.dot.radius * Math.Cos(angle) - global.dot.image.GetWidth() / 2),
+        Math.Int(global.center.y + global.dot.radius * Math.Sin(angle) - global.dot.image.GetHeight() / 2), 3);
+
+    if (!global.asking) {
+        span = global.track.image.GetWidth();
+        piece = global.segment.image.GetWidth();
+        cross = t / 1.8 - Math.Int(t / 1.8);
+        left = ease(cross) * (span + piece) - piece;
+        right = left + piece;
+        if (left < 0) { left = 0; }
+        if (right > span) { right = span; }
+        shown = Math.Int(right - left);
+        if (shown >= 1) {
+            global.segment.sprite.SetImage(global.segment.image.Scale(shown, global.segment.image.GetHeight()));
+            global.segment.sprite.SetX(Math.Int(global.track.x + left));
+            global.segment.sprite.SetOpacity(1);
+        } else {
+            global.segment.sprite.SetOpacity(0);
+        }
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun display_password(text, count) {
+    show_password(1);
+    show_bullets(count);
+}
+fun display_normal() {
+    show_password(0);
+}
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayNormalFunction(display_normal);

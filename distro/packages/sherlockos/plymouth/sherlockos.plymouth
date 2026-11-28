@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=SherlockOS
+Description=The splash of SherlockOS: the logo, the magnifying glass, the bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/sherlockos
+ScriptFile=/usr/share/plymouth/themes/sherlockos/sherlockos.script

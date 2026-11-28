@@ -52,10 +52,10 @@ if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
     printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
 fi
 
-# The recipe and the source archive of the commit, in the builder's home.
+# The recipe, its install scripts and the source archive of the commit, in the builder's home.
 rm -rf "$work"
 install -d -o builder -g builder "$work"
-install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$work/"
+install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$recipe"/*.install "$work/"
 "${git[@]}" archive --format=tar.gz --prefix="sherlockos-$SHERLOCKOS_PKGVER/" \
     --output="$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz" HEAD
 chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
