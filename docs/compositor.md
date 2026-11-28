@@ -795,6 +795,11 @@ does nothing.
   in again, it is projected on the same way without a key.
 - **Never black.** When the last screen lit is unplugged while the laptop's is off (« Second écran
   seul »), the laptop's lights again.
+- **Notifications on the laptop's screen** (lot D-39b). While a presentation runs (« Dupliquer »
+  or « Étendre » chosen with Super + P, both screens there), a new bubble of the notifications
+  (layer namespace `notifications`, `projection::MAIN_SCREEN_ONLY`) goes to the laptop's screen
+  rather than the pointer's, and the display of the media keys shows there only: nothing pops up
+  on the projected screen. Bubbles already open when it starts stay where they are.
 - **Do not disturb.** Proposed for the time of a projection (the line under the choices, Space or
   a click switches it): applied with any choice but the laptop's screen alone, through
   `notifications.conf` as the bar's quick settings do, and switched off again when the projection
@@ -804,7 +809,8 @@ Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next 
 the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
 and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
 is off, the laptop's lights again; one screen, no panel; the choice saved and taken again when
-the projector is plugged in again; Do not disturb on during the projection, off after.
+the projector is plugged in again; Do not disturb on during the projection, off after; the
+notifications' screen while presenting, the pointer on the projector (lot D-39b).
 
 ## XWayland
 

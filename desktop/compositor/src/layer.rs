@@ -49,7 +49,8 @@ impl WlrLayerShellHandler for State {
         &mut self.layer_shell_state
     }
 
-    /// A surface without a screen of its own goes to the one under the pointer. It is placed
+    /// A surface without a screen of its own goes to the one under the pointer (the
+    /// notifications to the laptop's during a presentation, lot D-39b). It is placed
     /// at its first commit, when its anchors and size are known.
     fn new_layer_surface(
         &mut self,
@@ -61,7 +62,7 @@ impl WlrLayerShellHandler for State {
         let Some(output) = output
             .as_ref()
             .and_then(Output::from_resource)
-            .or_else(|| self.pointer_output())
+            .or_else(|| self.screen_for_layer(&namespace))
         else {
             surface.send_close();
             return;
