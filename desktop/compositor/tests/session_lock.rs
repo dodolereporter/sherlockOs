@@ -989,6 +989,127 @@ mod tests {
         h
     }
 
+    /// The id of the surface that has the keyboard, as its client knows it.
+    fn keyboard_on(h: &Harness) -> Option<u32> {
+        h.state.keyboard_focus().map(|s| s.id().protocol_id())
+    }
+
+    /// Lot Q-61: the lock shows its form on the screen of the pointer; the keys go to that
+    /// screen's lock surface, from the moment the pointer gets there.
+    #[test]
+    fn locked_on_two_screens_the_keyboard_follows_the_pointer() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let locker = h.connect_program();
+        let peer = &h.peers[locker];
+        let qh = peer.qh();
+        let seat: WlSeat = peer.bind();
+        let _keyboard = seat.get_keyboard(&qh, ());
+        let _pointer = seat.get_pointer(&qh, ());
+        let _wm_base: XdgWmBase = peer.bind();
+        let manager: ExtSessionLockManagerV1 = peer.bind();
+        let lock = manager.lock(&qh, ());
+        let outputs: Vec<(u32, u32)> = peer
+            .seen
+            .globals
+            .iter()
+            .filter(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .collect();
+        let mut surfaces = Vec::new();
+        for (name, version) in outputs {
+            let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+            let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+            let _lock_surface = lock.get_lock_surface(&surface, &output, &qh, ());
+            surfaces.push(surface);
+        }
+        h.run_until("a configure per screen", |h| {
+            h.peers[locker].seen.lock_sizes.len() == 2
+        });
+        for (surface, (w, h_)) in surfaces.iter().zip(h.peers[locker].seen.lock_sizes.clone()) {
+            h.peers[locker].show(surface, w as i32, h_ as i32);
+        }
+        h.show_locked_frame();
+        h.settle();
+        let ids: Vec<u32> = surfaces.iter().map(|s| s.id().protocol_id()).collect();
+        h.state.pointer_motion((400.0, 300.0).into(), 1);
+        h.key(KEY_A);
+        h.settle();
+        assert_eq!(keyboard_on(&h), Some(ids[0]), "the first screen's");
+        // The pointer on the second screen: the keyboard goes there at once.
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 2);
+        assert_eq!(keyboard_on(&h), Some(ids[1]), "the second screen's");
+        h.peers[locker].seen.keys.clear();
+        h.key(KEY_A);
+        h.settle();
+        assert!(h.peers[locker].seen.keys.contains(&evdev(KEY_A)));
+        assert_eq!(keyboard_on(&h), Some(ids[1]));
+        // And back.
+        h.state.pointer_motion((10.0, 10.0).into(), 3);
+        assert_eq!(keyboard_on(&h), Some(ids[0]));
+    }
+
+    /// Lot Q-61: the login screen covers every screen with an overlay that takes the keyboard,
+    /// and shows its form on the pointer's; the keys go to the surface of that screen.
+    #[test]
+    fn the_exclusive_overlay_of_the_pointers_screen_has_the_keyboard() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let greeter = h.connect_shell();
+        let peer = &h.peers[greeter];
+        let qh = peer.qh();
+        let seat: WlSeat = peer.bind();
+        let _keyboard = seat.get_keyboard(&qh, ());
+        let _pointer = seat.get_pointer(&qh, ());
+        let shell: ZwlrLayerShellV1 = peer.bind();
+        let outputs: Vec<(u32, u32)> = peer
+            .seen
+            .globals
+            .iter()
+            .filter(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .collect();
+        let mut surfaces = Vec::new();
+        let mut layers = Vec::new();
+        for (name, version) in outputs {
+            let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+            let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+            let layer = shell.get_layer_surface(
+                &surface,
+                Some(&output),
+                Layer::Overlay,
+                "greeter".into(),
+                &qh,
+                (),
+            );
+            layer.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+            layer.set_keyboard_interactivity(
+                zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
+            );
+            surface.commit();
+            surfaces.push(surface);
+            layers.push(layer);
+        }
+        h.run_until("the overlays configured", |h| {
+            h.peers[greeter].seen.layer_configured
+        });
+        h.settle();
+        h.peers[greeter].show(&surfaces[0], 800, 600);
+        h.peers[greeter].show(&surfaces[1], 1920, 1080);
+        h.settle();
+        let ids: Vec<u32> = surfaces.iter().map(|s| s.id().protocol_id()).collect();
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 1);
+        h.state.pointer_motion((400.0, 300.0).into(), 1);
+        assert_eq!(keyboard_on(&h), Some(ids[0]));
+        h.state.pointer_motion((800.0 + 960.0, 540.0).into(), 2);
+        assert_eq!(keyboard_on(&h), Some(ids[1]), "the form's screen");
+        h.peers[greeter].seen.keys.clear();
+        h.key(KEY_A);
+        h.settle();
+        assert!(h.peers[greeter].seen.keys.contains(&evdev(KEY_A)));
+        assert_eq!(keyboard_on(&h), Some(ids[1]));
+    }
+
     #[test]
     fn every_screen_gets_a_lock_surface_of_its_own_size() {
         let mut h = start_on_every_screen(&["sleep", "5"], &["false"]);
