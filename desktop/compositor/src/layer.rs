@@ -305,7 +305,7 @@ impl State {
 
     /// Anchored surface of `layers` under `pos`, with the surface hit and its origin.
     pub(crate) fn layer_hit(&self, pos: Point<f64, Logical>, layers: &[Layer]) -> Option<Hit> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let origin = self.space.output_geometry(output)?.loc;
         let map = layer_map_for_output(output);
         let local = pos - origin.to_f64();
