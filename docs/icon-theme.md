@@ -49,12 +49,36 @@ it.
 
 Its pictures are made, never drawn by hand: one source per icon, `assets/icons/source/<name>.png`
 at 1024 pixels on a transparent ground, named after the freedesktop name (`folder-documents.png`),
-with `<name>.svg` beside it when there is one (copied to `scalable/`). `just icons` reduces each
-source to every size and scale (Lanczos, then a light unsharp mask up to 64 pixels, where a
-reduced picture blurs) and writes `index.theme`; the result is committed. A source whose name the
-theme does not expect, or that is not 1024 pixels square, is refused. For now: the seven
-application icons (Evidence, Control Room, Sherlock, Lab, Games, Installer, Inquiry); `terminal`
-and the places and file types are to come.
+with `<name>.svg` beside it when there is one. The sources are drawn edge to edge; `just icons`
+leaves them as they are and first brings each drawing (what is not transparent) to the room of its
+family on the grid of the theme, centred, as macOS sizes its icons on a canvas of 1024
+(`sherlockos::Family`, lot UI-13b), so that they look the same size side by side:
+
+| Family | Icons | Room |
+| --- | --- | --- |
+| Rounded square | the applications, `view-app-grid`, the pages of Control Room (`cr-*`) | 824 × 824 |
+| Folder | `folder*`, `user-home`, `user-desktop` | 880 wide |
+| Sheet | the file types | 720 × 880 |
+| Object | the drives, the media, `network-server`, the trash | 820 × 820 |
+| Round | `avatar-default` | 900 × 900 |
+
+An SVG source (the applications') is placed the same way, in a new root. Then each picture is
+reduced to every size, at scale 1 and 2 (Lanczos, then a light unsharp mask up to 64 pixels, where
+a reduced picture blurs), compressed as much as the PNG encoder can, and `index.theme` is written;
+the result is committed. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
+and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
+`icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
+is not 1024 pixels square, is refused. Every name of the list has its picture (56), the terminal
+and the places and file types included.
+
+![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
+
+At 32, 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
+read; on the sheets, the badges (PDF, script, font, package, executable) blur at 16, and the
+blank sheets (`text-x-generic`, `unknown`) barely stand out on the light desktop. Drawings made
+for 16 and 24, as macOS has, would fix it.
+
+![The same at 32, 24 and 16 pixels](icon-theme/board-small.png)
 
 ## Lookup
 

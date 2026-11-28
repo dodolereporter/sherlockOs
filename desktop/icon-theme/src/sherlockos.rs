@@ -15,6 +15,13 @@ pub const INHERITS: [&str; 3] = ["Adwaita", "breeze", "hicolor"];
 /// The sizes of its fixed folders, each at scale 1 and 2.
 pub const SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
 
+/// The scales of fixed size `size`: 1 and 2, but 512 at scale 1 only. At scale 2 it would be
+/// the source itself, 1024 pixels, some 27 MB for the theme, and nothing shows an icon that big
+/// (lot UI-13b): the `scalable` picture, or the 512 one, answers.
+pub fn scales(size: u32) -> &'static [u32] {
+    if size >= 512 { &[1] } else { &[1, 2] }
+}
+
 /// Up to this size (at scale 1 or 2, in pixels), a reduced picture is sharpened.
 pub const SHARPEN_UP_TO: u32 = 64;
 
@@ -118,6 +125,68 @@ pub fn context_of(name: &str) -> Option<&'static Context> {
     CONTEXTS.iter().find(|c| c.icons.contains(&name))
 }
 
+/// The shape of an icon, which sets its optical size on the grid of the theme (lot UI-13b): the
+/// sources are drawn edge to edge, and each family is brought back to the room the icons of
+/// macOS give it on a canvas of 1024, so that they look the same size side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Family {
+    /// A rounded square: the applications, the pages of Control Room.
+    Squircle,
+    /// A folder, the places that are folders.
+    Folder,
+    /// A sheet: the file types.
+    Document,
+    /// An object alone: the drives, the media, the server, the trash.
+    Object,
+    /// A round picture: the default avatar.
+    Avatar,
+}
+
+impl Family {
+    /// The box its drawing fits in, width then height, on a canvas of `SOURCE_SIDE`.
+    pub fn room(self) -> (u32, u32) {
+        match self {
+            Self::Squircle => (824, 824),
+            Self::Folder => (880, 880),
+            Self::Document => (720, 880),
+            Self::Object => (820, 820),
+            Self::Avatar => (900, 900),
+        }
+    }
+}
+
+/// Side of a source picture, and of the canvas its drawing is placed on.
+pub const SOURCE_SIDE: u32 = 1024;
+
+/// The family of icon `name`.
+pub fn family(name: &str) -> Family {
+    let folder = name.starts_with("folder") || matches!(name, "user-home" | "user-desktop");
+    let object = name.starts_with("drive-")
+        || name.starts_with("media-")
+        || name.starts_with("user-trash")
+        || name == "network-server";
+    match context_of(name).map(|c| c.folder) {
+        _ if name == "avatar-default" => Family::Avatar,
+        _ if folder => Family::Folder,
+        _ if object => Family::Object,
+        Some("mimetypes") => Family::Document,
+        _ => Family::Squircle,
+    }
+}
+
+/// Where a drawing of `width` by `height` goes on the canvas to fill `family`'s room, its
+/// proportions kept, centred: left, top, width, height.
+pub fn placement(family: Family, width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let (room_w, room_h) = family.room();
+    let scale = f64::min(
+        f64::from(room_w) / f64::from(width.max(1)),
+        f64::from(room_h) / f64::from(height.max(1)),
+    );
+    let w = (f64::from(width) * scale).round() as u32;
+    let h = (f64::from(height) * scale).round() as u32;
+    ((SOURCE_SIDE - w) / 2, (SOURCE_SIDE - h) / 2, w, h)
+}
+
 /// The folder of a fixed size: `48x48`, or `48x48@2` at scale 2.
 pub fn size_folder(size: u32, scale: u32) -> String {
     match scale {
@@ -133,7 +202,7 @@ pub fn index_theme() -> String {
     let mut groups = String::new();
     for context in &CONTEXTS {
         for size in SIZES {
-            for scale in [1, 2] {
+            for &scale in scales(size) {
                 let folder = format!("{}/{}", size_folder(size, scale), context.folder);
                 groups.push_str(&format!(
                     "\n[{folder}]\nSize={size}\nScale={scale}\nContext={}\nType=Fixed\n",
@@ -161,6 +230,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_family_has_its_room_and_a_drawing_is_centred_in_it() {
+        assert_eq!(family("evidence"), Family::Squircle);
+        assert_eq!(family("cr-network"), Family::Squircle);
+        assert_eq!(family("folder-music"), Family::Folder);
+        assert_eq!(family("user-home"), Family::Folder);
+        assert_eq!(family("user-trash-full"), Family::Object);
+        assert_eq!(family("media-optical"), Family::Object);
+        assert_eq!(family("application-pdf"), Family::Document);
+        assert_eq!(family("avatar-default"), Family::Avatar);
+        // Edge to edge: brought back to 824, in the middle.
+        assert_eq!(
+            placement(Family::Squircle, 1024, 1024),
+            (100, 100, 824, 824)
+        );
+        // A sheet taller than wide: its height fills the room.
+        let (x, y, w, h) = placement(Family::Document, 800, 1000);
+        assert_eq!((h, w), (880, 704));
+        assert_eq!((x, y), ((1024 - 704) / 2, (1024 - 880) / 2));
+    }
+
+    #[test]
     fn every_name_has_one_context_and_the_index_lists_every_folder() {
         let mut seen = std::collections::HashSet::new();
         for context in &CONTEXTS {
@@ -179,7 +269,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(
             directories.split(',').count(),
-            CONTEXTS.len() * (SIZES.len() * 2 + 1)
+            CONTEXTS.len() * (SIZES.len() * 2 - 1 + 1)
         );
     }
 }
