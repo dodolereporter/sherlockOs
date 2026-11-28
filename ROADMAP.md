@@ -280,7 +280,7 @@ browser are Arch packages). The lots below follow that decision.
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
 | S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | In review |
-| S-17 | Our desktop in packages, default session: code paths moved from `/usr/local/libexec/sherlockos` to `/usr/lib/sherlockos`, scripts written for Debian moved to Arch | Planned |
+| S-17 | Our desktop in packages, default session: greeter and mascot packaged, greetd with our greeter by default, `/usr/lib/sherlockos` in the files and tests, the install key up to the login screen | In review |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
 | S-23 | Generic hardware: Arch's modular kernel, full firmware (`linux-firmware`), GPU detection | Planned |
