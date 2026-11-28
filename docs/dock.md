@@ -767,7 +767,14 @@ changes, not its content.
   - « Grille »: the glass grid, four columns; past four rows it scrolls (UI-11).
   - « Liste »: a menu of its items with their glyphs, a folder marked with a chevron; an item
     opens as in the grid. The submenus of the folders are not there yet.
-  - « Automatique » (the default): the fan for ten items at most, else the grid.
+  - « Automatique » (the default): the fan, whatever the count, as macOS (lot Q-73): its ten
+    newest (`FAN_MAX`), each the icon of its kind in the icon theme (`stack::theme_icon_of`, the
+    names SherlockOS's theme draws, looked up once per kind; without one, its glyph on a tile),
+    and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence » when the folder
+    holds more (`Stack::total`). The grid and the list stay one right click away
+    (« Présenter le contenu comme »). On a dock on a side, the grid.
+
+![The fan of 3, 10 and 40 downloads](../desktop/dock/screenshots/fan-40.png)
 - An item of the content, in any presentation, is dragged out to an application (lot D-21k2):
   pressed on it, the pointer goes `DRAG_THRESHOLD` away. `dnd` starts the drag from the popup
   under the pointer, offering the file's `file://` address in `text/uri-list` and
