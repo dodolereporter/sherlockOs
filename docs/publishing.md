@@ -9,12 +9,12 @@ the key to installed systems, in the `sherlockos-keyring` package; lot S-12c pub
 | Path | Content |
 | --- | --- |
 | `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.key` |
-| `distro/packages/build-keyring.sh` | Builds `sherlockos-keyring` into `distro/output/repo`, after `build.sh` (`just packages`) |
+| `distro/packages/build-any.sh` | Builds `sherlockos-keyring` (and `sherlockos-update`, `docs/updates.md`) into `distro/output/repo`, after `build.sh` (`just packages`) |
 | `distro/packages/publish.sh` | Publishes `distro/output/repo` as a release, points the index at it, removes old releases |
 | `distro/packages/tests/` | `test-keyring.sh`, `test-publish.sh` with a fake `gh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
 | `.github/workflows/repo-point.yml` | Points the index at an older release, by hand |
 
-Without `sherlockos.key`, `build-keyring.sh` builds nothing and says so; a repository without
+Without `sherlockos.key`, `build-any.sh` builds no keyring and says so; a repository without
 `sherlockos-keyring` is never published.
 
 ## On GitHub

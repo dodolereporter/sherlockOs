@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Shows a notification of the updates in the user's session, as the user: started by
+# sherlockos-update (as root) through `systemd-run --user --machine=<user>@.host`
+# (docs/updates.md). Its texts are interface text, in French.
+#
+#   sherlockos-update-notify installed|restart|ready|problems|error|held [COUNT] [SNAPSHOT]
+#
+# The restart action restarts the machine (logind lets the user of the active session do it);
+# the install action starts sherlockos-update-now.service (allowed by 50-sherlockos-update.rules).
+set -euo pipefail
+
+kind="${1:-}"
+count="${2:-0}"
+snapshot="${3:-}"
+[[ "$count" =~ ^[0-9]{1,5}$ ]] || count=0
+[[ "$snapshot" =~ ^[0-9]{1,7}$ ]] || snapshot=""
+
+plural=""
+[[ "$count" -le 1 ]] || plural=s
+# check-language: allow-next-line
+updates="$count mise$plural à jour"
+# check-language: allow-next-line
+back="Pour revenir en arrière, choisis « Avant la mise à jour » dans le menu de démarrage."
+# check-language: allow-next-line
+[[ -z "$snapshot" ]] || back="${back%.} (instantané $snapshot)."
+action=()
+urgency=normal
+case "$kind" in
+    installed)
+        # check-language: allow-next-line
+        title="SherlockOS est à jour"
+        # check-language: allow-next-line
+        body="$updates installée$plural."
+        urgency=low
+        ;;
+    restart)
+        # check-language: allow-next-line
+        title="Redémarre pour finir la mise à jour"
+        # check-language: allow-next-line
+        body="$updates installée$plural. Le nouveau système démarrera au prochain redémarrage."
+        # check-language: allow-next-line
+        action=(--action=restart=Redémarrer)
+        ;;
+    ready)
+        # check-language: allow-next-line
+        title="Mises à jour prêtes"
+        # check-language: allow-next-line
+        body="$updates téléchargée$plural, prête$plural à installer."
+        action=(--action=install=Installer)
+        ;;
+    problems)
+        # check-language: allow-next-line
+        title="Mise à jour installée, avec un problème"
+        # check-language: allow-next-line
+        body="Un service ne fonctionne plus comme avant. $back"
+        urgency=critical
+        ;;
+    error)
+        # check-language: allow-next-line
+        title="La mise à jour a échoué"
+        # check-language: allow-next-line
+        body="Ton système n'a pas été modifié, ou il peut revenir en arrière. $back"
+        urgency=critical
+        ;;
+    held)
+        # check-language: allow-next-line
+        title="Mise à jour en attente"
+        # check-language: allow-next-line
+        body="Le nouveau noyau attend son pilote NVIDIA vérifié. Rien n'est installé d'ici là."
+        urgency=low
+        ;;
+    *)
+        printf 'usage: sherlockos-update-notify installed|restart|ready|problems|error|held [COUNT] [SNAPSHOT]\n' >&2
+        exit 2
+        ;;
+esac
+
+options=(--app-name=SherlockOS --icon=system-software-update --urgency="$urgency")
+if [[ ${#action[@]} -eq 0 ]]; then
+    notify-send "${options[@]}" "$title" "$body"
+    exit 0
+fi
+answer="$(notify-send "${options[@]}" "${action[@]}" --wait "$title" "$body")" || exit 0
+case "$answer" in
+    restart) systemctl reboot ;;
+    install) systemctl start --no-block sherlockos-update-now.service ;;
+esac
