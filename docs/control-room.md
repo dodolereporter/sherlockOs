@@ -34,6 +34,16 @@ smithay-clipboard, which would read the same socket with a second state of the p
 primary selection (pasting with the middle button) is not served there. The screens page keeps
 its own connection for `wlr-output-management`, a client of its own (ADR 0025).
 
+The dropdowns' lists are popups of their own on Wayland (lot CR-01b, `src/lists.rs`, sherlock-ui's
+`list_button`): a press on the closed field (the chosen value and a chevron, as the `pick_list`
+it replaces) gives the list and where the field is; the list opens under it in an `xdg_popup`,
+its menu over its shadow, flipped above it or slid at the screen's edges by the compositor,
+twelve rows at most before they scroll. The popup takes the keyboard (a grab); a choice sets the
+value and closes it, as Escape and a click elsewhere do. The surfaces start transparent and the
+window paints its body, as Evidence's (lot Q-57). Under winit the dropdowns stay iced's
+`pick_list`. Test: `a_dropdown_opens_its_list_in_a_popup` (the field pressed, the list opened,
+a choice, the compositor's dismissal; captures of the list at two widths).
+
 Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes
 back read by the compositor; another application's text comes into the field (Ctrl+V).
