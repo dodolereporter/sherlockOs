@@ -59,7 +59,11 @@ mod tests {
             recorded,
             "just icons-manifest"
         );
-        assert!(drawn().len() >= 71, "the author's icons are there");
+        // The theme is complete: every name it expects has its picture.
+        let pictures = drawn();
+        for name in sherlockos::CONTEXTS.iter().flat_map(|c| c.icons.iter()) {
+            assert!(pictures.iter().any(|p| p == name), "{name}: its picture");
+        }
         for name in drawn() {
             assert!(
                 sherlockos::context_of(&name).is_some(),

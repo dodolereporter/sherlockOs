@@ -72,11 +72,10 @@ a reduced picture blurs), compressed as much as the PNG encoder can, and `index.
 the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not square, is refused. 74 names are expected and 71 have their picture; only
-`application-x-appimage`, `text-calendar` and `application-x-sqlite3` are still to come, and fall
-back to the themes after it. The second lot of the author (the `cr-*` pages, four folders,
-`text-markdown`, `application-json`, `image-svg+xml`) comes from his originals of 1254 pixels
-with a margin.
+is not square, is refused. 74 names are expected and all 74 have their picture, which a test
+checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
+`application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
+`application-x-sqlite3`) comes from his originals of 1254 pixels with a margin.
 
 The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
 `sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
