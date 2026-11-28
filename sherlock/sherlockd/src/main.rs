@@ -10,6 +10,7 @@ use serde_json::json;
 use sherlockd::agent::{Agent, AgentConfig};
 use sherlockd::broker::{Broker, Consent, Journal, Nobody};
 use sherlockd::claude_code::{ClaudeCode, ClaudeCodeConfig};
+use sherlockd::games::Places as GamePlaces;
 use sherlockd::mcp::{McpClient, McpServers, ServerConfig, ToolHost};
 use sherlockd::model::{Message, ModelReply, ModelRequest, ToolCall};
 use sherlockd::proxy;
@@ -17,12 +18,13 @@ use sherlockd::scripted::ScriptedProvider;
 use sherlockd::test_server::{self, Mode};
 use sherlockd::window::CompositorWindow;
 use sherlockd::windows_server::{self, Compositor};
-use sherlockd::{containers_server, files_server, services_server, settings_server};
+use sherlockd::{containers_server, files_server, games_server, services_server, settings_server};
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
-     | --containers-server [--socket <path>] | --services-server | --settings-server";
+     | --containers-server [--socket <path>] | --services-server | --settings-server \
+     | --games-server [<socket>]";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -138,6 +140,37 @@ fn main() -> anyhow::Result<()> {
             };
             settings_server::run(&places).context("settings server")
         }
+        // Started by sherlockd itself, with the compositor's windows socket for the activation
+        // tokens when there is one (A-18).
+        ["--games-server"] => {
+            let places = GamePlaces::of_session().context("no home folder")?;
+            games_server::run(&places, None).context("games server")
+        }
+        ["--games-server", socket] => {
+            let places = GamePlaces::of_session().context("no home folder")?;
+            let compositor = Compositor::at(std::path::Path::new(socket));
+            games_server::run(&places, Some(&compositor)).context("games server")
+        }
+        // For the tests: a home, a /sys, fake launchers and a fake compositor of their own.
+        [
+            "--games-server",
+            "--home",
+            home,
+            "--sys",
+            sys,
+            "--path",
+            path,
+            "--any-peer",
+            socket,
+        ] => {
+            let places = GamePlaces::at(
+                std::path::Path::new(home),
+                std::path::Path::new(sys),
+                std::path::Path::new(path),
+            );
+            let compositor = Compositor::at(std::path::Path::new(socket)).trusting_any_program();
+            games_server::run(&places, Some(&compositor)).context("games server")
+        }
         _ => bail!("{USAGE}"),
     }
 }
@@ -157,8 +190,8 @@ fn exe() -> anyhow::Result<String> {
     Ok(exe.to_owned())
 }
 
-/// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), services (A-16)
-/// and settings (A-17) servers and, in a Wayland session, the windows server (A-12), all ours: their
+/// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), services (A-16),
+/// settings (A-17) and games (A-18) servers and, in a Wayland session, the windows server (A-12), all ours: their
 /// annotations are trusted (ADR 0015).
 async fn servers(
     window: Option<CompositorWindow>,
@@ -223,6 +256,16 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("settings tools")?,
         Err(error) => tracing::warn!(%error, "no settings server"),
+    }
+    // The games and their launchers (A-18), the windows socket giving the activation tokens.
+    let socket = windows.as_deref().and_then(std::path::Path::to_str);
+    let args: Vec<&str> = std::iter::once("--games-server").chain(socket).collect();
+    let config = ServerConfig::new("games", &exe, &args)
+        .timeout(Duration::from_secs(60))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("games tools")?,
+        Err(error) => tracing::warn!(%error, "no games server"),
     }
     if let Some(socket) = windows.as_deref().and_then(std::path::Path::to_str) {
         let config = ServerConfig::new("windows", &exe, &["--windows-server", socket])

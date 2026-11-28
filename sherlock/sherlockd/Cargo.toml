@@ -43,6 +43,9 @@ desktop-config = { path = "../../desktop/desktop-config" }
 notifications-config = { path = "../../desktop/notifications-config" }
 settings-files = { path = "../../desktop/settings-files" }
 system-services = { path = "../../desktop/system-services" }
+# The games server (A-18): the visual effects (the light mode), read as every program of the
+# desktop reads them (workspace crate, already under settings-files).
+appearance-config = { path = "../../desktop/appearance-config" }
 # Prints logs on standard error, level set by RUST_LOG.
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",
