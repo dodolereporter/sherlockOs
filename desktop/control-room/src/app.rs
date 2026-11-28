@@ -76,6 +76,20 @@ impl std::fmt::Display for Delay {
     }
 }
 
+/// The card that renders the session, in its menu (lot D-40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MainCardChoice(pub desktop_config::graphics::MainCard);
+
+impl std::fmt::Display for MainCardChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let at = desktop_config::graphics::MainCard::ALL
+            .iter()
+            .position(|m| *m == self.0)
+            .unwrap_or(0);
+        f.write_str(texts::MAIN_CARDS[at])
+    }
+}
+
 /// The seconds the screens darken before the lock (lot D-25o): « Non » for none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Warning(pub u32);
@@ -186,6 +200,7 @@ pub enum Change {
     LockWarning(Warning),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
+    MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
     IncreaseContrast(bool),
@@ -415,7 +430,7 @@ impl App {
             closing: false,
             theme: ThemeFade::default(),
             origin: Instant::now(),
-            displays: Displays::default(),
+            displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
         };
         let load = Task::perform(async move { thumbnails::load(&dirs) }, |found| {
@@ -1025,6 +1040,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
+        Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
 }
@@ -1088,6 +1104,7 @@ fn apply(s: &mut Settings, change: Change) {
         Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
+        Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
         Change::ReduceTransparency(on) => s.appearance.accessibility.reduce_transparency = on,
         Change::IncreaseContrast(on) => s.appearance.accessibility.increase_contrast = on,

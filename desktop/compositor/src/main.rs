@@ -35,9 +35,14 @@ use tracing_subscriber::EnvFilter;
 fn main() -> Result<(), Error> {
     let options = Options::parse(std::env::args_os().skip(1))?;
     options.check_environment(|key| std::env::var_os(key))?;
-    if !options.nested {
+    // The card that renders the real session, chosen before the first thread (lot D-40).
+    let plan = (!options.nested && !options.headless)
+        .then(|| compositor::card::plan(|key| std::env::var_os(key)));
+    let nvidia_renders = matches!(&plan, Some(Ok((plan, _))) if plan.nvidia);
+    if !options.nested && !nvidia_renders {
         // The real session renders with Mesa only, and so do the programs it launches: NVIDIA's
         // EGL library is never loaded (it comes first on Debian), so that the card stays asleep.
+        // When the NVIDIA card renders (lot D-40), its own EGL is needed, and it is awake anyway.
         // SAFETY: no thread exists yet: only the arguments and the environment have been read.
         unsafe { mesa::restrict_egl_to_mesa() };
     }
@@ -88,7 +93,11 @@ fn main() -> Result<(), Error> {
         compositor::winit::init(&event_loop, &mut state, &options.scales)?;
         None
     } else {
-        Some(udev::init(&event_loop, &mut state, &options)?)
+        let (plan, setting) = plan
+            .unwrap_or_else(|| Err("no card chosen".into()))
+            .map_err(Error::Session)?;
+        tracing::info!(setting = setting.as_str(), "main card setting");
+        Some(udev::init(&event_loop, &mut state, &options, &plan)?)
     };
     tracing::info!(socket = ?socket, "compositor ready");
 
