@@ -108,13 +108,18 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
 /// Serves `com.canonical.AppMenu.Registrar` on the session bus, the registrations going to the
 /// compositor. Without a session bus, or with another registrar on it, nothing is served.
 fn start_registrar() {
+    // The registrar's own connection to the session bus, kept for the life of the bar.
+    static REGISTRAR: std::sync::OnceLock<zbus::Connection> = std::sync::OnceLock::new();
     let sink: registrar::Sink = std::sync::Arc::new(source::shell::app_menu);
     let served = zbus::block_on(async {
-        let bus = bus::session().await?;
-        registrar::serve(&bus, sink).await
+        let builder = zbus::connection::Builder::session()?.method_timeout(bus::TIMEOUT);
+        registrar::serve(builder, sink).await
     });
-    if let Err(error) = served {
-        tracing::warn!(%error, "no global menu registrar");
+    match served {
+        Ok((bus, _)) => {
+            let _ = REGISTRAR.set(bus);
+        }
+        Err(error) => tracing::warn!(%error, "no global menu registrar"),
     }
 }
 
