@@ -8,10 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use apps::app::{Entry, Key, Message, View};
-use apps::backdrop::Picture;
 use apps::catalog::Catalog;
-use iced::mouse::ScrollDelta;
-use iced::widget::container;
 use iced::{Element, Length, Point, Size};
 use iced_test::simulator::Simulator;
 use launcher::apps::Apps;
@@ -40,43 +37,30 @@ fn terminal() -> Option<Vec<OsString>> {
     Some(vec!["test-terminal".into(), "-e".into()])
 }
 
-/// A `hicolor` theme holding the desktop's own application icons (`sherlock-ui/icons`).
-/// Written once per test process: tests running side by side used to copy the files again while
-/// another one read them, and found an icon missing now and then.
+/// SherlockOS's icon theme as the session installs it (`assets/icons/sherlockos` as
+/// `icons/SherlockOS`), looked up as the session does: in it first (lot UI-13). Linked once per
+/// test process.
 fn icons() -> icon_theme::Lookup {
-    static WRITTEN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    let data = WRITTEN.get_or_init(|| {
+    static LINKED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let data = LINKED.get_or_init(|| {
         let data = std::env::temp_dir().join(format!("apps-icons-{}", std::process::id()));
-        if let Err(error) = write_icons(&data) {
-            panic!("cannot copy the icons: {error}");
+        let theme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/sherlockos");
+        let _ = std::fs::remove_dir_all(&data);
+        let linked = std::fs::create_dir_all(data.join("icons"))
+            .and_then(|()| std::os::unix::fs::symlink(theme, data.join("icons/SherlockOS")));
+        if let Err(error) = linked {
+            panic!("cannot link the icon theme: {error}");
         }
         data
     });
-    icon_theme::Lookup::new(std::slice::from_ref(data), None, None)
-}
-
-fn write_icons(data: &std::path::Path) -> std::io::Result<()> {
-    let theme = data.join("icons/hicolor");
-    let apps = theme.join("scalable/apps");
-    std::fs::create_dir_all(&apps)?;
-    std::fs::write(
-        theme.join("index.theme"),
-        "[Icon Theme]\nName=Hicolor\nDirectories=scalable/apps\n\n[scalable/apps]\nSize=128\n\
-         MinSize=1\nMaxSize=512\nContext=Applications\nType=Scalable\n",
-    )?;
-    let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../sherlock-ui/icons/hicolor/scalable/apps");
-    for file in std::fs::read_dir(ours)?.flatten() {
-        std::fs::copy(file.path(), apps.join(file.file_name()))?;
-    }
-    Ok(())
+    icon_theme::session_lookup(std::slice::from_ref(data), None, None)
 }
 
 fn catalog() -> Catalog {
     let apps = Apps::load(&dirs(), &["fr_FR".into(), "fr".into()], terminal())
-        .with_icons(icons())
+        .with_icons(icons().context("Applications"))
         .with_icon_size(look::ICON_LOOKUP, look::ICON_SCALE);
-    Catalog::new(apps)
+    Catalog::new(apps).with_fallback(icons())
 }
 
 /// `count` applications named « Application 001 » and on.
@@ -185,11 +169,8 @@ fn every_application_once_by_name_in_its_language() {
         .expect("top");
     assert_eq!(top.command.program, OsString::from("test-terminal"));
     let evidence = &catalog.tiles()[3];
-    assert!(
-        catalog
-            .icon(evidence)
-            .is_some_and(|p| p.ends_with("evidence.svg"))
-    );
+    let icon = catalog.icon(evidence).expect("evidence's icon");
+    assert!(icon.ends_with("64x64@2/apps/evidence.png"), "{icon:?}");
     assert_eq!(catalog.icon(&catalog.tiles()[4]), None, "Firefox has none");
 }
 
@@ -295,38 +276,72 @@ fn the_search_filters_as_the_launcher_does() {
     assert!(view.closing);
 }
 
+/// Lot UI-15: the arrows go along the lines, the recent ones first; Tab goes round the chips.
 #[test]
-fn the_pages_hold_seven_by_five() {
-    let (mut view, _) = recorded(many(80));
-    assert_eq!(view.pager.count(), 3);
-    // The arrows: the first one selects, Right goes on to the next page.
+fn the_keyboard_moves_on_the_lines_and_the_chips() {
+    use apps::app::Mode;
+    use apps::categories::Category;
+    let (view, _) = recorded(many(30));
+    let mut view = view.with_recents(vec!["app5".into(), "gone".into(), "app2".into()]);
+    let _ = view.update(Message::Resized(Size::new(1920.0, 1080.0)));
+    assert_eq!(view.layout().columns, 7);
+    assert_eq!(view.recent.len(), 2, "the recent ones still installed");
+    assert_eq!(names(&view)[..2], ["Application 005", "Application 002"]);
+    // The first arrow selects the first recent one; Down goes to the grid, same column.
     let _ = view.update(Message::Key(Key::Down));
     assert_eq!(view.selected, Some(0));
-    for _ in 0..34 {
+    let _ = view.update(Message::Key(Key::Right));
+    let _ = view.update(Message::Key(Key::Down));
+    assert_eq!(view.selected, Some(2 + 1));
+    let _ = view.update(Message::Key(Key::Down));
+    assert_eq!(view.selected, Some(2 + 7 + 1));
+    // Up from the grid's first line to the recent ones; to their last when it is shorter.
+    for _ in 0..5 {
         let _ = view.update(Message::Key(Key::Right));
     }
-    assert_eq!((view.selected, view.pager.page()), (Some(34), 0));
-    // Down stays on the page.
-    let _ = view.update(Message::Key(Key::Down));
-    assert_eq!(view.selected, Some(34));
-    let _ = view.update(Message::Key(Key::Right));
-    assert_eq!((view.selected, view.pager.page()), (Some(35), 1));
+    assert_eq!(view.selected, Some(2 + 7 + 6));
     let _ = view.update(Message::Key(Key::Up));
-    assert_eq!(view.selected, Some(35), "first row of its page");
-    // A wheel notch, a dot.
-    let _ = view.update(Message::Scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 }));
-    assert_eq!(view.pager.page(), 2);
-    let _ = view.update(Message::Page(0));
-    assert_eq!(view.pager.page(), 0);
-    // A smaller screen: six by four.
+    let _ = view.update(Message::Key(Key::Up));
+    assert_eq!(view.selected, Some(1));
+    // Left and Right go from a line to the next; nothing past the ends.
+    let _ = view.update(Message::Key(Key::Right));
+    assert_eq!(view.selected, Some(2));
+    let _ = view.update(Message::Key(Key::Left));
+    let _ = view.update(Message::Key(Key::Left));
+    let _ = view.update(Message::Key(Key::Left));
+    assert_eq!(view.selected, Some(0));
+    let _ = view.update(Message::Key(Key::Up));
+    assert_eq!(view.selected, Some(0));
+    // The last line is shorter: Down lands on its last tile.
+    let _ = view.update(Message::Key(Key::Right));
+    let _ = view.update(Message::Key(Key::Down));
+    for _ in 0..5 {
+        let _ = view.update(Message::Key(Key::Right));
+    }
+    assert_eq!(view.selected, Some(2 + 6));
+    for _ in 0..4 {
+        let _ = view.update(Message::Key(Key::Down));
+    }
+    assert_eq!(view.selected, Some(2 + 29));
+    // The list: one per line, no recent row.
+    let _ = view.update(Message::Mode(Mode::List));
+    assert!(view.recent.is_empty() && view.selected.is_none());
+    let _ = view.update(Message::Key(Key::Down));
+    let _ = view.update(Message::Key(Key::Down));
+    assert_eq!(view.selected, Some(1));
+    // Tab and Shift+Tab go round the chips: « Toutes », then « Autres » here.
+    assert_eq!(view.categories, [Category::All, Category::Other]);
+    let _ = view.update(Message::Key(Key::Tab));
+    assert_eq!(view.category, Category::Other);
+    let _ = view.update(Message::Key(Key::Tab));
+    assert_eq!(view.category, Category::All);
+    let _ = view.update(Message::Key(Key::BackTab));
+    assert_eq!(view.category, Category::Other);
+    assert_eq!(view.shown.len(), 30);
+    // A smaller screen: fewer columns.
     let _ = view.update(Message::Resized(Size::new(800.0, 600.0)));
-    assert_eq!((view.pager.count(), view.pager.page()), (4, 0));
-    // A search starts on its first page.
-    let _ = view.update(Message::Page(3));
-    let _ = view.update(Message::Query("application 07".into()));
-    assert_eq!((view.pager.count(), view.pager.page()), (1, 0));
+    assert!(view.layout().columns < 7);
 }
-
 #[test]
 fn enter_starts_the_first_result_once() {
     let (mut view, started) = recorded(catalog());
@@ -344,27 +359,32 @@ fn enter_starts_the_first_result_once() {
     assert_eq!(view.launched, Some(0));
 }
 
+/// Where the cell at `column` of the first line of the grid is, without recent ones and with
+/// one row of chips.
+fn cell_at(view: &View, column: usize) -> Point {
+    let layout = view.layout();
+    let inside = look::PADDING + sherlock_ui::metrics::BORDER_WIDTH;
+    let left = (view.size.width - layout.width) / 2.0 + inside + look::GRID_PADDING;
+    let chips = 2.0 * look::CHIPS_PADDING + look::CHIP_HEIGHT;
+    let top = layout.top + inside + look::SEARCH_HEIGHT + sherlock_ui::metrics::BORDER_WIDTH;
+    Point::new(
+        left + look::CELL_WIDTH * (column as f32 + 0.5),
+        top + chips + look::cell_height() / 2.0,
+    )
+}
+
 #[test]
 fn a_click_starts_a_tile_and_a_click_beside_closes() {
     for (width, height) in SCREENS {
         let (mut view, _) = recorded(catalog());
         let _ = view.update(Message::Resized(Size::new(width, height)));
         let view = view.opened();
-        let layout = view.layout();
-        let grid = (
-            layout.columns as f32 * layout.cell.0,
-            layout.rows as f32 * layout.cell.1,
-        );
-        let left = (width - grid.0) / 2.0;
-        let tile = Point::new(
-            left + layout.cell.0 * 1.5,
-            layout.grid_top + layout.cell.1 / 2.0,
-        );
         let mut ui =
             Simulator::with_size(launcher::settings(), (width, height), view.view_screen());
-        ui.point_at(tile);
+        ui.point_at(cell_at(&view, 1));
         let _ = ui.simulate(iced_test::simulator::click());
-        ui.point_at(Point::new(20.0, layout.grid_top + grid.1 + 10.0));
+        // Beside the glass, in a corner of the screen.
+        ui.point_at(Point::new(10.0, height - 10.0));
         let _ = ui.simulate(iced_test::simulator::click());
         // The tile under the pointer is followed for a drag to the dock (D-41d).
         let messages: Vec<Message> = ui
@@ -377,7 +397,6 @@ fn a_click_starts_a_tile_and_a_click_beside_closes() {
         );
     }
 }
-
 /// Lot D-41d: a press on a tile that moves away drags the application to the dock, through
 /// the Wayland thread of the surface. Without Wayland (here), nothing starts: the view stays,
 /// and the tile still starts on a click.
@@ -412,26 +431,58 @@ fn a_view_fading_out_opens_no_menu() {
     assert!(started.lock().unwrap().is_empty());
 }
 
+/// « Réduire les animations » is global to the process: the tests of the motion, one at a time.
+static MOTION: Mutex<()> = Mutex::new(());
+
 #[test]
 fn nothing_is_drawn_at_rest() {
+    let _motion = MOTION.lock().unwrap_or_else(PoisonError::into_inner);
     let (mut view, _) = recorded(many(80));
     assert!(view.animating(), "it opens");
     let _ = view.update(later(2));
     assert!(!view.animating(), "open: no frame asked for");
     assert!((view.presence() - 1.0).abs() < look::OPEN_PRECISION);
-    // Typing, arrows and resizes draw once, and ask for no frame.
+    // Typing, arrows, chips and resizes draw once, and ask for no frame.
     let _ = view.update(Message::Query("app".into()));
     let _ = view.update(Message::Key(Key::Right));
+    let _ = view.update(Message::Key(Key::Tab));
     assert!(!view.animating());
-    // A page turn moves until it settles.
-    let _ = view.update(Message::Scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 }));
-    assert!(view.animating());
-    let _ = view.update(later(4));
-    assert!(!view.animating());
-    // Closing fades out, and the last frame ends the program.
+    // Closing springs out, and the last frame ends the program.
     let _ = view.update(Message::Dismiss);
     assert!(view.animating());
     assert!(view.update(later(6)).units() > 0, "exit");
+}
+
+/// The glass springs in and out, past its size and back; with « Réduire les animations », it
+/// is there and gone at once.
+#[test]
+fn the_glass_springs_unless_motion_is_reduced() {
+    use launcher::service::Request;
+    let _motion = MOTION.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut view = resident(many(5));
+    let _ = view.update(Message::Service(Request::Toggle));
+    assert!(view.animating() && view.presence() < 0.5, "it springs in");
+    let peak = (1..40)
+        .map(|ms| {
+            let _ = view.update(Message::Frame(
+                Instant::now() + Duration::from_millis(ms * 10),
+            ));
+            view.presence()
+        })
+        .fold(0.0, f64::max);
+    assert!(peak > 1.0, "past its size: {peak}");
+    let _ = view.update(later(2));
+    let _ = view.update(Message::Service(Request::Toggle));
+    assert!(view.animating(), "it springs out");
+    let _ = view.update(later(4));
+    sherlock_ui::motion::set_reduced(true);
+    let _ = view.update(Message::Service(Request::Toggle));
+    let shown = (view.presence(), view.animating());
+    let _ = view.update(Message::Service(Request::Toggle));
+    let gone = (view.presence(), view.animating());
+    sherlock_ui::motion::set_reduced(false);
+    assert_eq!(shown, (1.0, false), "at once");
+    assert_eq!(gone.0, 0.0);
 }
 
 /// A capture sets the active theme: one at a time.
@@ -443,9 +494,11 @@ fn in_theme(which: Theme) -> MutexGuard<'static, ()> {
     guard
 }
 
-/// The view over the desktop background.
+/// The view over the desktop background, as the launcher's captures: the glass is dense
+/// enough that the wallpaper and the compositor's blur behind it change little, and the
+/// captures stay small.
 fn on_desktop(element: Element<'_, Message>) -> Element<'_, Message> {
-    container(element)
+    iced::widget::container(element)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::desktop)
@@ -490,64 +543,61 @@ fn wallpaper() -> PathBuf {
         .join(name)
 }
 
-/// The wallpaper of the active theme blurred for a screen of `width` by `height`, computed once.
-fn backdrop(width: f32, height: f32) -> Picture {
-    type Blurred = Vec<((PathBuf, u32, u32), Picture)>;
-    static DONE: Mutex<Blurred> = Mutex::new(Vec::new());
-    let key = (wallpaper(), width as u32, height as u32);
-    let mut done = DONE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, picture)) = done.iter().find(|(k, _)| *k == key) {
-        return picture.clone();
-    }
-    let picture = match apps::backdrop::blur(&key.0, (key.1, key.2)) {
-        Ok(picture) => picture,
-        Err(error) => panic!("cannot blur the wallpaper: {error}"),
-    };
-    done.push((key, picture.clone()));
-    picture
-}
+/// Applications started lately, in the captures.
+const RECENT: [&str; 4] = ["inquiry", "evidence", "org.example.Calculator", "firefox"];
 
-/// The opened view of the fixtures on a screen of `width` by `height`, over the blurred
-/// wallpaper of the active theme.
+/// The opened view of the fixtures on a screen of `width` by `height`, with recent ones.
 fn opened(width: f32, height: f32) -> View {
     let (mut view, _) = recorded(catalog());
     let _ = view.update(Message::Surface(iced::window::Id::unique()));
     let _ = view.update(Message::Resized(Size::new(width, height)));
-    view.with_backdrop(backdrop(width, height)).opened()
+    view.with_recents(RECENT.map(String::from).to_vec())
+        .opened()
 }
 
 #[test]
 fn the_view_renders_on_every_screen_in_both_themes() {
-    let _theme = in_theme(Theme::Dark);
-    for ((width, height), name) in SCREENS
-        .into_iter()
-        .zip(["1366x768", "1920x1080", "2560x1600"])
-    {
-        let view = opened(width, height);
-        assert!(shows(&view, "Calculatrice"));
-        let name = format!("apps-{name}");
-        assert!(capture(&view, &name).expect("screenshot written") > 10_000);
-    }
-    // Two pages: their dots.
-    let (mut view, _) = recorded(many(50));
-    let _ = view.update(Message::Resized(Size::new(1366.0, 768.0)));
-    let view = view.opened();
-    assert_eq!(view.pager.count(), 2);
-    assert!(capture(&view, "apps-pages").expect("screenshot written") > 10_000);
+    use apps::app::Mode;
+    use apps::categories::Category;
     for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
-        color::set_active(which);
-        let mut view = opened(1920.0, 1080.0);
-        if which == Theme::Light {
-            assert!(capture(&view, "apps-light").expect("screenshot written") > 10_000);
+        let _theme = in_theme(which);
+        for ((width, height), name) in
+            SCREENS
+                .into_iter()
+                .zip(["1366x768", "1920x1080", "2560x1600"])
+        {
+            let view = opened(width, height);
+            assert!(shows(&view, "Calculatrice"));
+            assert!(shows(&view, &texts::RECENT.to_uppercase()));
+            let name = format!("apps-{name}{suffix}");
+            assert!(capture(&view, &name).expect("screenshot written") > 10_000);
         }
+        // A search, an arrow pressed: the recent ones go.
+        let mut view = opened(1920.0, 1080.0);
         let _ = view.update(Message::Query("e".into()));
         let _ = view.update(Message::Key(Key::Right));
+        assert!(view.recent.is_empty());
         let name = format!("apps-search{suffix}");
         assert!(capture(&view, &name).expect("screenshot written") > 10_000);
         let _ = view.update(Message::Query("zzz".into()));
         assert!(shows(&view, texts::NOTHING));
+        // The list, a chip chosen.
+        let mut view = opened(1366.0, 768.0);
+        let _ = view.update(Message::Mode(Mode::List));
+        let _ = view.update(Message::Category(Category::System));
+        let _ = view.update(Message::Key(Key::Down));
+        let name = format!("apps-list{suffix}");
+        assert!(capture(&view, &name).expect("screenshot written") > 10_000);
     }
     color::set_active(Theme::Dark);
+    let _theme = in_theme(Theme::Dark);
+    // A small screen, and many applications with their icons, scrolled by the arrows.
+    let view = opened(800.0, 600.0);
+    assert!(capture(&view, "apps-800x600").expect("screenshot written") > 10_000);
+    let (mut view, _) = recorded(full_page());
+    let _ = view.update(Message::Resized(Size::new(1920.0, 1080.0)));
+    let view = view.opened();
+    assert!(capture(&view, "apps-many").expect("screenshot written") > 10_000);
 }
 
 /// The place of the tile named `name` among those shown.
@@ -613,13 +663,8 @@ fn a_right_click_opens_the_menu() {
     let (mut view, _) = recorded(catalog());
     let _ = view.update(Message::Resized(Size::new(1920.0, 1080.0)));
     let view = view.opened();
-    let layout = view.layout();
-    let left = (1920.0 - layout.columns as f32 * layout.cell.0) / 2.0;
     let mut ui = Simulator::with_size(launcher::settings(), (1920.0, 1080.0), view.view_screen());
-    ui.point_at(Point::new(
-        left + layout.cell.0 * 2.5,
-        layout.grid_top + layout.cell.1 / 2.0,
-    ));
+    ui.point_at(cell_at(&view, 2));
     let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
         iced::mouse::Button::Right,
     ))]);
@@ -635,8 +680,15 @@ fn the_menu_renders_in_both_themes() {
     for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
         let _theme = in_theme(which);
         let mut view = opened(1920.0, 1080.0);
-        let _ = view.update(Message::Pointer(Point::new(1180.0, 220.0)));
+        // On Firefox, the fourth of the recent ones, under their label.
+        let at = cell_at(&view, 3);
+        let label = sherlock_ui::launcher::label_height();
+        let _ = view.update(Message::Pointer(Point::new(
+            at.x + 20.0,
+            at.y + label + 10.0,
+        )));
         let firefox = place(&view, "Firefox");
+        assert_eq!(firefox, 3);
         let _ = view.update(Message::Menu(firefox));
         assert!(shows(&view, sherlock_ui::dock::text::KEEP));
         let name = format!("apps-menu{suffix}");
@@ -654,8 +706,9 @@ fn resident(catalog: Catalog) -> View {
 }
 
 #[test]
-fn a_resident_view_toggles_and_opens_afresh_on_its_first_page() {
+fn a_resident_view_toggles_and_opens_afresh_on_all() {
     use launcher::service::Request;
+    let _motion = MOTION.lock().unwrap_or_else(PoisonError::into_inner);
     let mut view = resident(many(80));
     assert!(!view.shown() && !view.animating(), "hidden, nothing drawn");
     let _ = view.update(Message::Service(Request::Toggle));
@@ -663,17 +716,17 @@ fn a_resident_view_toggles_and_opens_afresh_on_its_first_page() {
     let _ = view.update(Message::Resized(Size::new(1366.0, 768.0)));
     let _ = view.update(Message::Query("application 0".into()));
     let _ = view.update(Message::Key(Key::Right));
-    let _ = view.update(Message::Page(1));
+    let _ = view.update(Message::Key(Key::Tab));
     // The second press hides it: it fades out, then its surface goes, the program stays.
     let _ = view.update(Message::Service(Request::Toggle));
     assert!(!view.shown() && view.closing);
     assert!(view.update(later(3)).units() > 0, "the surface removed");
     assert!(!view.animating(), "hidden: nothing drawn");
-    // Shown again: the search is empty, the first page, nothing selected.
+    // Shown again: the search is empty, « Toutes », nothing selected.
     let _ = view.update(Message::Service(Request::Toggle));
     assert!(view.shown());
     assert_eq!(view.query, "");
-    assert_eq!((view.pager.page(), view.selected), (0, None));
+    assert_eq!((view.category, view.selected), (Default::default(), None));
     assert_eq!(view.tiles().count(), 80);
     // The launcher opening hides it.
     let _ = view.update(Message::Service(Request::Hide));
@@ -747,22 +800,36 @@ fn full_page() -> Catalog {
         "lab",
         "sherlock",
     ];
+    // One of each chip.
+    const KINDS: [&str; 9] = [
+        "Office;",
+        "Graphics;",
+        "Development;",
+        "Network;",
+        "Game;",
+        "AudioVideo;",
+        "Utility;",
+        "System;",
+        "Education;",
+    ];
     let entries: Vec<DesktopEntry> = NAMES
         .iter()
         .enumerate()
         .filter_map(|(i, name)| {
             let icon = ICONS[i % ICONS.len()];
+            let kind = KINDS[i % KINDS.len()];
             let text = format!(
-                "[Desktop Entry]\nType=Application\nName={name}\nExec=app{i}\nIcon={icon}\n"
+                "[Desktop Entry]\nType=Application\nName={name}\nExec=app{i}\nIcon={icon}\n\
+                 Categories={kind}\n"
             );
             let path = PathBuf::from(format!("/apps/app{i}.desktop"));
             mime_apps::entry::parse(&format!("app{i}.desktop"), &path, &text, &[])
         })
         .collect();
     let apps = Apps::new(entries, None)
-        .with_icons(icons())
+        .with_icons(icons().context("Applications"))
         .with_icon_size(look::ICON_LOOKUP, look::ICON_SCALE);
-    Catalog::new(apps)
+    Catalog::new(apps).with_fallback(icons())
 }
 
 /// The board of the opening (lot P-02c): for each theme and screen, a row of six frames of the
@@ -792,7 +859,6 @@ fn the_opening_board() {
             iced::widget::image::Handle::from_rgba(sharp.width(), sharp.height(), sharp.into_raw());
         for (width, height) in screens {
             let (mut view, _) = recorded(full_page());
-            view = view.with_backdrop(backdrop(width, height));
             let _ = view.update(Message::Surface(iced::window::Id::unique()));
             let _ = view.update(Message::Resized(Size::new(width, height)));
             let base = Instant::now();

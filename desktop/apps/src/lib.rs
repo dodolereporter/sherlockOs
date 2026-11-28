@@ -1,15 +1,16 @@
-//! Applications view: every installed application in a grid of pages, after the Launchpad of
-//! macOS, to start one or to find it again. A program started on demand, shown over the whole
-//! screen with layer-shell (ADR 0005), written with iced 0.14 like the launcher, whose reading
-//! of the applications, search and start it reuses. See `docs/apps.md`.
+//! Applications view: every installed application in a floating glass panel, after the Apps of
+//! macOS Tahoe, to start one or to find it again: a search, chips of categories, the recent
+//! ones, a grid or a list. A resident program, its surface over the whole screen with
+//! layer-shell (ADR 0005), written with iced 0.14 like the launcher, whose reading of the
+//! applications, search, start and glass it reuses. See `docs/apps.md`.
 
 pub mod app;
 pub mod backdrop;
 pub mod catalog;
 pub mod categories;
 pub mod icons;
-pub mod pager;
 pub mod recents;
+pub mod reveal;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -88,8 +89,7 @@ pub fn catalog() -> Catalog {
 /// it is resident (`inbox`, lot P-02).
 pub fn run(inbox: Option<Inbox>) -> Result<(), iced_exwlshell::Error> {
     startup::timed("theme read", launcher::apply_theme);
-    let view = View::new(catalog(), Arc::new(launcher::launch::spawn_with))
-        .with_backdrop_loader(app::session_backdrop());
+    let view = new_view();
     let layer = match inbox {
         Some(_) => LayerShellSettings {
             start_mode: StartMode::Background,
@@ -107,10 +107,7 @@ pub fn run(inbox: Option<Inbox>) -> Result<(), iced_exwlshell::Error> {
             .lock()
             .ok()
             .and_then(|mut v| v.take())
-            .unwrap_or_else(|| {
-                View::new(catalog(), Arc::new(launcher::launch::spawn_with))
-                    .with_backdrop_loader(app::session_backdrop())
-            });
+            .unwrap_or_else(new_view);
         let task = match inbox.clone() {
             Some(inbox) => {
                 view = view
@@ -141,6 +138,14 @@ pub fn run(inbox: Option<Inbox>) -> Result<(), iced_exwlshell::Error> {
             ..ExWlSettings::default()
         })
         .run()
+}
+
+/// The view of this session: its applications, their start, the blurred wallpaper of a
+/// surface drawn in software, the recent applications' file.
+fn new_view() -> View {
+    View::new(catalog(), Arc::new(launcher::launch::spawn_with))
+        .with_backdrop_loader(app::session_backdrop())
+        .with_recents_file(recents::file(|key| std::env::var_os(key)))
 }
 
 fn namespace() -> String {
