@@ -43,6 +43,13 @@ use wayland_client::{
     },
 };
 
+use wayland_protocols::wp::primary_selection::zv1::client::{
+    zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1 as PrimaryManager,
+    zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1 as PrimaryDevice},
+    zwp_primary_selection_offer_v1::{self, ZwpPrimarySelectionOfferV1 as PrimaryOffer},
+    zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1 as PrimarySource},
+};
+
 use crate::transfer::{self, Mode};
 
 /// Longest wait for the other application to write the next piece of a list.
@@ -77,6 +84,10 @@ pub enum Command {
     /// this text to the clipboard; the clipboard's text, to `reply`.
     ClipText(String),
     ReadText(mpsc::Sender<Option<String>>),
+    /// The same for the primary selection (lot E-17): the text selected in a field; the text
+    /// another application selected, for the middle button.
+    SelectText(String),
+    ReadSelected(mpsc::Sender<Option<String>>),
     /// The action wanted for a drop on the window, from the keys held: copy with Ctrl.
     Prefer(Action),
     /// A drop on the window cannot land where the pointer is (not a folder, the folder dragged
@@ -197,8 +208,8 @@ static TEXT_LINK: std::sync::Mutex<Option<mpsc::Sender<Command>>> = std::sync::M
 
 /// The text clipboard of the fields under `iced_exwlshell` (lot Q-63): served by this thread,
 /// on the runtime's own connection, instead of smithay-clipboard's second state of the
-/// protocol over the same socket. Only the clipboard: the primary selection (the middle
-/// button) is not served.
+/// protocol over the same socket. The primary selection (selecting copies, the middle button
+/// pastes, lot E-17) goes the same way, with `zwp_primary_selection_v1`.
 pub struct SessionText;
 
 impl SessionText {
@@ -210,20 +221,22 @@ impl SessionText {
 
 impl iced_exwlshell::TextClipboard for SessionText {
     fn read(&self, kind: iced::advanced::clipboard::Kind) -> Option<String> {
-        if kind != iced::advanced::clipboard::Kind::Standard {
-            return None;
-        }
         let (reply, answer) = mpsc::channel();
-        if !Self::send(Command::ReadText(reply)) {
+        let command = match kind {
+            iced::advanced::clipboard::Kind::Standard => Command::ReadText(reply),
+            iced::advanced::clipboard::Kind::Primary => Command::ReadSelected(reply),
+        };
+        if !Self::send(command) {
             return None;
         }
         answer.recv_timeout(TEXT_PATIENCE).ok().flatten()
     }
 
     fn write(&mut self, kind: iced::advanced::clipboard::Kind, contents: String) {
-        if kind == iced::advanced::clipboard::Kind::Standard {
-            Self::send(Command::ClipText(contents));
-        }
+        Self::send(match kind {
+            iced::advanced::clipboard::Kind::Standard => Command::ClipText(contents),
+            iced::advanced::clipboard::Kind::Primary => Command::SelectText(contents),
+        });
     }
 }
 
@@ -247,6 +260,13 @@ struct Worker {
     /// Serial of the last press of the pointer on the window, and of the last key.
     pressed: Option<u32>,
     keyed: Option<u32>,
+    /// Serial of the last key or button: what the primary selection is set with.
+    input: Option<u32>,
+    primary_manager: Option<PrimaryManager>,
+    primary_device: Option<PrimaryDevice>,
+    /// Types of the primary selection's offers, and its current one.
+    primary_offers: Vec<(PrimaryOffer, Vec<String>)>,
+    primary: Option<PrimaryOffer>,
     /// Types of the offers received, by offer.
     offers: Vec<(WlDataOffer, Vec<String>)>,
     /// The clipboard's offer.
@@ -300,6 +320,11 @@ fn run(
         manager: None,
         pressed: None,
         keyed: None,
+        input: None,
+        primary_manager: None,
+        primary_device: None,
+        primary_offers: Vec::new(),
+        primary: None,
         offers: Vec::new(),
         selection: None,
         over: None,
@@ -390,6 +415,13 @@ impl Worker {
             }
             self.manager = Some(manager);
         }
+        if let Some((id, _)) = find(PrimaryManager::interface().name) {
+            let manager: PrimaryManager = registry.bind(id, 1, qh, ());
+            if let Some(seat) = &self.seat {
+                self.primary_device = Some(manager.get_device(seat, qh, ()));
+            }
+            self.primary_manager = Some(manager);
+        }
     }
 
     fn send(&self, event: Event) {
@@ -457,6 +489,40 @@ impl Worker {
                         let _ = reply.send(None);
                     }
                 }
+            }
+            Command::SelectText(text) => {
+                let (Some(manager), Some(device), Some(serial)) =
+                    (&self.primary_manager, &self.primary_device, self.input)
+                else {
+                    return;
+                };
+                let source = manager.create_source(qh, Selected(text));
+                TEXTS.iter().for_each(|t| source.offer(t.to_string()));
+                device.set_selection(Some(&source), serial);
+            }
+            Command::ReadSelected(reply) => {
+                let found = self.primary.as_ref().and_then(|offer| {
+                    let types = &self.primary_offers.iter().find(|o| o.0 == *offer)?.1;
+                    let mime = TEXTS.into_iter().find(|t| types.iter().any(|s| s == t))?;
+                    Some((offer.clone(), mime))
+                });
+                let Some((offer, mime)) = found else {
+                    let _ = reply.send(None);
+                    return;
+                };
+                let Ok((reader, writer)) = std::io::pipe() else {
+                    let _ = reply.send(None);
+                    return;
+                };
+                offer.receive(mime.to_string(), writer.as_fd());
+                drop(writer);
+                let _ = thread::Builder::new()
+                    .name("evidence-receive".into())
+                    .spawn(move || {
+                        let text = read_bounded(OwnedFd::from(reader))
+                            .map(|d| String::from_utf8_lossy(&d).into_owned());
+                        let _ = reply.send(text);
+                    });
             }
             Command::Prefer(action) => {
                 self.preferred = action;
@@ -731,6 +797,7 @@ impl Dispatch<WlPointer, ()> for Worker {
             ..
         } = event
         {
+            worker.input = Some(serial);
             worker.pressed = match state {
                 wl_pointer::ButtonState::Pressed => Some(serial),
                 _ => None,
@@ -749,8 +816,10 @@ impl Dispatch<WlKeyboard, ()> for Worker {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Enter { serial, .. } | wl_keyboard::Event::Key { serial, .. } => {
+            wl_keyboard::Event::Enter { serial, .. } => worker.keyed = Some(serial),
+            wl_keyboard::Event::Key { serial, .. } => {
                 worker.keyed = Some(serial);
+                worker.input = Some(serial);
             }
             // The keymap is winit's business: its file is closed here.
             wl_keyboard::Event::Keymap { fd, .. } => drop(fd),
@@ -942,3 +1011,91 @@ wayland_client::delegate_noop!(Worker: ignore WlSurface);
 wayland_client::delegate_noop!(Worker: ignore WlShm);
 wayland_client::delegate_noop!(Worker: ignore WlShmPool);
 wayland_client::delegate_noop!(Worker: ignore WlDataDeviceManager);
+
+/// The text selected in a field, given as the primary selection (lot E-17).
+struct Selected(String);
+
+impl Dispatch<PrimaryManager, ()> for Worker {
+    fn event(
+        _: &mut Self,
+        _: &PrimaryManager,
+        _: <PrimaryManager as Proxy>::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+impl Dispatch<PrimaryDevice, ()> for Worker {
+    fn event(
+        worker: &mut Self,
+        _: &PrimaryDevice,
+        event: zwp_primary_selection_device_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_primary_selection_device_v1::Event::DataOffer { offer } => {
+                worker.primary_offers.push((offer, Vec::new()));
+            }
+            zwp_primary_selection_device_v1::Event::Selection { id } => {
+                if let Some(old) = std::mem::replace(&mut worker.primary, id) {
+                    worker.primary_offers.retain(|o| o.0 != old);
+                    old.destroy();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    event_created_child!(Worker, PrimaryDevice, [
+        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (PrimaryOffer, ()),
+    ]);
+}
+
+impl Dispatch<PrimaryOffer, ()> for Worker {
+    fn event(
+        worker: &mut Self,
+        offer: &PrimaryOffer,
+        event: zwp_primary_selection_offer_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event
+            && let Some((_, types)) = worker.primary_offers.iter_mut().find(|(o, _)| o == offer)
+            && types.len() < 64
+        {
+            types.push(mime_type);
+        }
+    }
+}
+
+impl Dispatch<PrimarySource, Selected> for Worker {
+    fn event(
+        _: &mut Self,
+        source: &PrimarySource,
+        event: zwp_primary_selection_source_v1::Event,
+        selected: &Selected,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_primary_selection_source_v1::Event::Send { mime_type, fd }
+                if TEXTS.contains(&mime_type.as_str()) =>
+            {
+                let text = selected.0.clone();
+                // Written off this thread: the reader may be slow, or never read.
+                let _ = thread::Builder::new()
+                    .name("evidence-send".into())
+                    .spawn(move || {
+                        let _ = File::from(fd).write_all(text.as_bytes());
+                    });
+            }
+            zwp_primary_selection_source_v1::Event::Cancelled => source.destroy(),
+            _ => {}
+        }
+    }
+}
