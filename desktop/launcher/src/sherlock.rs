@@ -314,7 +314,7 @@ pub fn view<'a, M: Clone + 'a>(
     field: Field<'a, M>,
     journal: Journal<'a, M>,
 ) -> iced::Element<'a, M> {
-    use iced::widget::{Space, column, container, row, scrollable, text, text_input};
+    use iced::widget::{Space, column, container, row, text, text_input};
     use iced::{Alignment, Length};
     use sherlock_ui::component as ui;
     use sherlock_ui::launcher as look;
@@ -481,10 +481,12 @@ pub fn view<'a, M: Clone + 'a>(
             .align_y(Alignment::Center);
             list = list.push(line);
         }
-        let notes = scrollable(list).height(Length::Fill).width(Length::Fill);
+        let notes = sherlock_ui::scroll::scroll(list)
+            .height(Length::Fill)
+            .width(Length::Fill);
         return column![header, notes].height(Length::Fill).into();
     }
-    let talk = scrollable(body)
+    let talk = sherlock_ui::scroll::scroll(body)
         .anchor_bottom()
         .height(Length::Fill)
         .width(Length::Fill);
