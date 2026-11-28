@@ -307,7 +307,8 @@ read from Claude Code's stream (`ClaudeCode::ask_with`):
 | Event | Fields | When |
 | --- | --- | --- |
 | `started` | | The request is taken |
-| `plan` | `steps`: `title`, `description`, `tool` | The plan announced before acting (lot A-19e), once |
+| `plan` | `steps`: `title`, `description`, `tool` | The plan proposed before acting (lots A-19e, A-21), once |
+| `plan_decision` | `decision`, `covered`: for each step, whether the consent covers it | The user's answer to the plan (A-21) |
 | `text` | `text` | A text of Sherlock |
 | `step` | `id`, `tool`, `summary` (160 bytes), `state`: `waiting`, `plan`: the step of the plan it takes, or `null` | A call of a tool |
 | `state` | `id`, `state`, `level` (with a decision) | `granted` or `refused` by the broker, then `done` or `failed` |
@@ -497,6 +498,21 @@ server's `tools/call`:
   agent), nothing more is asked: every call beyond read is refused at once, journaled
   `stopped`, and the model is told not to insist (`McpError::StoppedAsking`). A model obeying a
   hidden instruction cannot ask again and again until a tired user grants.
+
+**One plan, one consent** (lot A-21, the amendment of ADR 0031). `McpServers::offering_plans`
+adds `proposer_plan`, answered by `McpServers` itself: the model gives the exact calls it will
+make (`{"etapes": [{"outil", "arguments"}]}`, 12 at most, known tools, arguments of 16 KiB at
+most, Claude Code's `mcp__sherlock__` prefix taken off). `Broker::propose` asks the whole plan
+at once (`Consent::ask_plan`, 120 s): granted, each action is covered, each destructive step only
+if its own button was held; each covered step then lets exactly one call through (same tool,
+level and arguments) without asking again. Anything else asks on its own: an argument changed,
+a step repeated or added, a destructive step not held. The journal keeps the plan (`"kind":
+"plan"`, `steps`, `decision`, `covered`) and each covered call's decision with its `plan` and
+`step`. A window that does not know plans (`Consent`'s default) covers nothing: each call is
+asked. `--ask` asks the model to propose its plan through the tool (`PLAN_INSTRUCTIONS`): the
+plan tool's call becomes the `plan` event, its exact steps; the plan's line of the journal the
+`plan_decision` event (`decision`, `covered`). `tests/plan.rs` checks it against the test
+server, through the agent loop obeying an injection.
 
 **Who asks: the compositor's window** (`window::CompositorWindow`, lot A-11c). One connection per
 request to `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY-consent`, the compositor's consent socket
@@ -726,6 +742,35 @@ setting Control Room shows, by the same functions.
 | `lire_reglages` (`domaine`: `apparence`, `clavier`, `pave_tactile`, `pointeur`, `verrouillage`, `presse_papiers`, `fond_ecran`, `dock`, `ne_pas_deranger`, `ecrans`, `son`, `wifi`, `bluetooth`) | read |
 | `changer_reglage` (`domaine`, `reglage`, `valeur`), `regler_son`, `choisir_appareil_son`, `activer_wifi`, `activer_bluetooth` | action |
 | `oublier_reseau` (`ssid`): its password goes with it; `changer_reglage_de_securite`: a setting that lowers the session's protection, never locking again (`verrouillage` `idle-minutes` 0) or the clipboard history kept on the disk (`presse_papiers` `keep-on-disk` on), which `changer_reglage` refuses (the A-20 review) | destructive |
+
+## The watchers (lot A-22)
+
+`sherlockd --watch`, started by the session beside the bar and the dock (`sherlockos-session`,
+kept alive like them), looks every ten minutes at what only a few alerts are worth
+(`src/watch.rs`):
+
+| Watcher | Alert when | Key |
+| --- | --- | --- |
+| Disks | `/` or the home folder has less than 10 % free (each disk once, by `statvfs`) | `disk:<folder>` |
+| Units | a systemd unit failed, the system's or the user's (`ListUnitsFiltered(["failed"])`) | `unit:<system or user>:<unit>` |
+| Battery | a battery holds less than 70 % of its design capacity (`energy_full` or `charge_full` of `/sys/class/power_supply`) | `battery:<name>` |
+
+Each alert is a notification of « Sherlock » with one action, « Sherlock peut s'en occuper »
+(texts in `sherlock_ui::texts::alerts`). That action, and no other, sends `ask <request>` to the
+launcher's service: Sherlock's panel opens with a request written in it, not sent. Nothing is
+done without the plan the user then accepts (decision 2 of J4). The other clicks on the bubble
+leave it waiting; a bubble closed without its action forgets its request.
+
+Anti-repetition: `$XDG_STATE_HOME/sherlock/alerts.json` (mode 0600) keeps when each alert was
+last shown. An alert whose cause lasts is shown again after a day; once its cause is gone it is
+forgotten, so that it alerts at once when it comes back. The thresholds are constants for now
+(`Settings::default`); Control Room's settings and the watcher of security updates come with
+part 3.
+
+Tests: `watch::tests` (a disk under its share, a worn battery from its energy or its charge, the
+anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake notification
+daemon on a private bus and a fake launcher socket: the notification and its action, only that
+action asks the launcher, once, and a closed bubble is forgotten).
 
 ## The games server (lot A-18, ADR 0039, proposed)
 

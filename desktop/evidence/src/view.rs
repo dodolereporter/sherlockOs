@@ -159,6 +159,20 @@ impl App {
         if let Some(suggestions) = self.path_suggestions() {
             layers.push(suggestions);
         }
+        // On Wayland the sheets are in a popup of their own, over the window (lot UI-12b).
+        if !self.menus_in_popups() {
+            layers.extend(self.sheet_layers());
+        }
+        // The pointer is read here rather than from a subscription, whose message would come
+        // after a press of the same batch of events: a menu opened right after the pointer
+        // moved opens where it is.
+        mouse_area(stack(layers)).on_move(Message::Cursor).into()
+    }
+
+    /// The sheets and dialogs over the window, with their veils: drawn in it under winit, in
+    /// a popup as large as the window on Wayland, the window blurred behind their glass.
+    pub(crate) fn sheet_layers(&self) -> Vec<Element<'_, Message>> {
+        let mut layers = Vec::new();
         if let Some(sheet) = self.go_to_sheet() {
             layers.push(sheet);
         }
@@ -171,17 +185,13 @@ impl App {
         if let Some(login) = &self.login {
             layers.push(self.login_sheet(login));
         }
-
         if let Some((_, _, _, names)) = &self.pending_paste {
             layers.push(self.taken_dialog(names));
         }
         if let Some(search) = &self.chooser {
             layers.push(self.chooser(search));
         }
-        // The pointer is read here rather than from a subscription, whose message would come
-        // after a press of the same batch of events: a menu opened right after the pointer
-        // moved opens where it is.
-        mouse_area(stack(layers)).on_move(Message::Cursor).into()
+        layers
     }
 
     fn title_bar(&self) -> Element<'_, Message> {
@@ -683,10 +693,32 @@ impl App {
                 .width(Length::Fill)
                 .into(),
         };
-        let name = row![ui::icon(entry.icon(), metrics::LIST_ICON, tint), name]
-            .spacing(metrics::GAP_ICON)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
+        // The triangle of a folder, turned down once unfolded, a step to the right for each
+        // level (lot E-13d).
+        let triangle: Element<'a, Message> = if entry.kind == Kind::Folder {
+            let turn = if self.is_unfolded(&entry.path) {
+                Icon::ChevronDown
+            } else {
+                Icon::Chevron
+            };
+            let glyph = ui::icon(turn, more::DISCLOSURE, color::palette().text_tertiary);
+            mouse_area(container(glyph).center(more::DISCLOSURE))
+                .on_press(Message::Disclose(entry.path.clone()))
+                .interaction(iced::mouse::Interaction::Pointer)
+                .into()
+        } else {
+            space().width(more::DISCLOSURE).into()
+        };
+        let indent = space().width(f32::from(entry.depth) * more::DISCLOSURE_INDENT);
+        let name = row![
+            indent,
+            triangle,
+            ui::icon(entry.icon(), metrics::LIST_ICON, tint),
+            name
+        ]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
         let [w_date, w_size, w_kind, w_last] = metrics::LIST_COLUMNS;
         let last: Element<'a, Message> = match (&entry.origin, entry.git) {
             (Some(origin), _) => ellipsis(self.origin_label(origin))

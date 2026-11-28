@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-use crate::broker::{Consent, Decision, Request};
+use crate::broker::{Consent, Decision, PlanDecision, PlanRequest, Request};
 use crate::mcp::Level;
 
 /// Bytes of an answer at most: more is not an answer.
@@ -112,7 +112,68 @@ impl CompositorWindow {
     }
 }
 
+impl CompositorWindow {
+    /// Sends `line` and reads the one-line answer for `id`.
+    async fn exchange(&self, line: &Value, id: u64) -> Option<Value> {
+        let stream = UnixStream::connect(&self.path).await.ok()?;
+        if !peer_is(&stream, self.peer.as_deref()) {
+            tracing::error!(path = ?self.path, "consent socket held by another program");
+            return None;
+        }
+        let (read, mut write) = stream.into_split();
+        write.write_all(format!("{line}\n").as_bytes()).await.ok()?;
+        let mut reader = BufReader::new(read).take(MAX_ANSWER as u64);
+        let mut answer = String::new();
+        reader.read_line(&mut answer).await.ok()?;
+        let answer: Value = serde_json::from_str(answer.trim()).ok()?;
+        (answer["id"].as_u64() == Some(id)).then_some(answer)
+    }
+
+    /// A plan (lot A-21): `{"id", "plan": [{"tool", "level", "arguments"}]}`, answered
+    /// `{"id", "decision", "held": [bool]}`, `held` naming each destructive step whose own
+    /// button was held. A compositor that does not know plans closes the connection: nobody
+    /// was asked, each call will be.
+    async fn ask_plan_once(&self, plan: &PlanRequest) -> Option<PlanDecision> {
+        let steps: Vec<Value> = plan
+            .steps
+            .iter()
+            .map(|s| {
+                let level = match s.level {
+                    Level::Read => "read",
+                    Level::Action => "action",
+                    Level::Destructive => "destructive",
+                };
+                json!({ "tool": s.tool, "level": level, "arguments": s.shown })
+            })
+            .collect();
+        let answer = self
+            .exchange(&json!({ "id": plan.id, "plan": steps }), plan.id)
+            .await?;
+        let held: Vec<bool> = (0..plan.steps.len())
+            .map(|i| answer["held"].get(i).and_then(Value::as_bool) == Some(true))
+            .collect();
+        Some(PlanDecision {
+            decision: match answer["decision"].as_str() {
+                Some("granted") => Decision::Granted,
+                _ => Decision::Denied,
+            },
+            held,
+        })
+    }
+}
+
 impl Consent for CompositorWindow {
+    fn ask_plan<'a>(
+        &'a mut self,
+        plan: &'a PlanRequest,
+    ) -> Pin<Box<dyn Future<Output = PlanDecision> + Send + 'a>> {
+        Box::pin(async move {
+            self.ask_plan_once(plan)
+                .await
+                .unwrap_or_else(|| PlanDecision::refused(Decision::Unavailable, plan.steps.len()))
+        })
+    }
+
     fn ask<'a>(
         &'a mut self,
         request: &'a Request,
