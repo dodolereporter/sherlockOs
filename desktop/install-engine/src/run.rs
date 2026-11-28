@@ -13,8 +13,9 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    plan::Plan,
-    steps::{self, Step},
+    disks::{self, Kind},
+    plan::{Layout, Plan, Shrink},
+    steps::{self, Step, Table},
 };
 
 /// Where things are, outside the plan: they belong to the key, not to the user's choices.
@@ -134,6 +135,11 @@ pub fn install(plan: &Plan, paths: &Paths, events: &mut dyn Write) -> Result<(),
 #[derive(Debug, Default)]
 struct State {
     image_bytes: u64,
+    /// The EFI partition and SherlockOS's, once known.
+    efi: String,
+    root: String,
+    /// The disk's table beside another system, read by the check.
+    table: Option<Table>,
     root_uuid: String,
     efi_uuid: String,
     mounted: bool,
@@ -161,6 +167,19 @@ impl Runner<'_> {
         steps::partition_path(self.device(), number)
             .display()
             .to_string()
+    }
+
+    fn beside(&self) -> Option<Option<&Shrink>> {
+        match &self.plan.target.layout {
+            Layout::Erase => None,
+            Layout::Beside { shrink } => Some(shrink.as_ref()),
+        }
+    }
+
+    fn read_table(&mut self) -> Result<Table, RunError> {
+        let device = self.device().display().to_string();
+        let json = self.command("sfdisk", &["--json", &device])?;
+        steps::table(&json).map_err(|err| RunError::Refused(format!("sfdisk --json: {err}")))
     }
 
     fn target(&self, inner: &str) -> PathBuf {
@@ -234,6 +253,8 @@ impl Runner<'_> {
     fn run_step(&mut self, step: Step, state: &mut State) -> Result<(), RunError> {
         match step {
             Step::Check => self.check(state),
+            Step::Shrink => self.shrink(state),
+            Step::Partition if self.beside().is_some() => self.add_partition(state),
             Step::Partition => {
                 let device = self.device().display().to_string();
                 self.command("wipefs", &["--all", "--force", &device])?;
@@ -243,16 +264,18 @@ impl Runner<'_> {
                 for number in [1, 2] {
                     wait_for(&steps::partition_path(self.device(), number))?;
                 }
+                state.efi = self.partition(1);
+                state.root = self.partition(2);
                 Ok(())
             }
             Step::FormatEfi => {
-                let efi = self.partition(1);
+                let efi = state.efi.clone();
                 self.command("mkfs.fat", &["-F", "32", "-n", "SHERLOCKOS", &efi])
                     .map(drop)
             }
             Step::WriteSystem => self.write_system(state),
             Step::Identity => {
-                let root = self.partition(2);
+                let root = state.root.clone();
                 state.root_uuid = fs::read_to_string("/proc/sys/kernel/random/uuid")
                     .map_err(io_error("/proc/sys/kernel/random/uuid"))?
                     .trim()
@@ -260,7 +283,7 @@ impl Runner<'_> {
                 // The image's UUID is the same on every installed disk: two of them in one
                 // machine, or a key beside its install, would be mistaken for each other.
                 self.command("btrfstune", &["-f", "-U", &state.root_uuid, &root])?;
-                let efi = self.partition(1);
+                let efi = state.efi.clone();
                 state.efi_uuid = self
                     .command("blkid", &["-s", "UUID", "-o", "value", &efi])?
                     .trim()
@@ -284,7 +307,7 @@ impl Runner<'_> {
                 .map(drop)
             }
             Step::Initramfs => self.chroot(&["mkinitcpio", "-P"]).map(drop),
-            Step::Bootloader => self.bootloader(),
+            Step::Bootloader => self.bootloader(state),
             Step::Finish => {
                 let copy = self.target("/var/log/sherlockos-install.log");
                 self.note("== the journal ends here, copied into the installed system");
@@ -306,7 +329,7 @@ impl Runner<'_> {
         let device = self.device().to_path_buf();
         let size = block_size(&device)?;
         let needed = steps::minimum_disk(state.image_bytes);
-        if size < needed {
+        if self.beside().is_none() && size < needed {
             return Err(RunError::Refused(format!(
                 "{} holds {size} bytes, SherlockOS needs {needed}",
                 device.display()
@@ -323,11 +346,143 @@ impl Runner<'_> {
                 "{shown} is in use (mounted or swap)"
             )));
         }
+        match self.beside() {
+            None => Ok(()),
+            Some(shrink) => {
+                let shrink = shrink.cloned();
+                self.check_beside(state, shrink.as_ref())
+            }
+        }
+    }
+
+    /// Beside another system: the disk's EFI partition, Windows' partition shrinkable as asked,
+    /// then room enough for SherlockOS; the firmware's entries writable, since the disk's
+    /// fallback path stays Windows'.
+    fn check_beside(&mut self, state: &mut State, shrink: Option<&Shrink>) -> Result<(), RunError> {
+        if !Path::new("/sys/firmware/efi/efivars").is_dir() {
+            return Err(RunError::Refused(
+                "beside another system, the firmware's boot entries must be writable (UEFI)"
+                    .to_owned(),
+            ));
+        }
+        let shown = self.device().display().to_string();
+        let listing = self.command(
+            "lsblk",
+            &[
+                "--json",
+                "--bytes",
+                "--output",
+                disks::LSBLK_COLUMNS,
+                &shown,
+            ],
+        )?;
+        let disk = disks::parse(&listing)
+            .ok()
+            .and_then(|list| list.into_iter().next())
+            .ok_or_else(|| RunError::Refused(format!("{shown} cannot be read")))?;
+        let efi = disk
+            .partitions
+            .iter()
+            .find(|p| p.kind == Kind::Efi)
+            .ok_or_else(|| RunError::Refused(format!("{shown} has no EFI partition to share")))?;
+        state.efi = efi.path.display().to_string();
+        let mut table = self.read_table()?;
+        if let Some(shrink) = shrink {
+            let part = shrink.partition.display().to_string();
+            let windows = disk.partitions.iter().find(|p| p.path == shrink.partition);
+            match windows.and_then(|p| p.fstype.as_deref()) {
+                Some("ntfs") => {}
+                Some("BitLocker") => {
+                    return Err(RunError::Refused(format!(
+                        "{part} is encrypted by BitLocker: suspend it in Windows first"
+                    )));
+                }
+                _ => {
+                    return Err(RunError::Refused(format!(
+                        "{part} is not an NTFS partition"
+                    )));
+                }
+            }
+            // A dry run: ntfsresize refuses a volume Windows left hibernated or to be checked.
+            let bytes = shrink.bytes.to_string();
+            self.command(
+                "ntfsresize",
+                &["--no-action", "--no-progress-bar", "--size", &bytes, &part],
+            )?;
+            table = table.shrunk(
+                &shrink.partition,
+                steps::sectors_for(shrink.bytes, table.sectorsize),
+            );
+        }
+        let room = table.largest_gap_bytes();
+        let needed = state.image_bytes + steps::FREE_MIB * 1024 * 1024;
+        if room < needed {
+            return Err(RunError::Refused(format!(
+                "{room} bytes free on {shown}, SherlockOS needs {needed}"
+            )));
+        }
+        state.table = Some(table);
+        Ok(())
+    }
+
+    /// Shrinks NTFS, then its partition, keeping its start (ADR 0049).
+    fn shrink(&mut self, state: &mut State) -> Result<(), RunError> {
+        let Some(Some(shrink)) = self.beside().map(|s| s.cloned()) else {
+            return Ok(());
+        };
+        let part = shrink.partition.display().to_string();
+        let bytes = shrink.bytes.to_string();
+        // ntfsresize asks before it writes.
+        self.command_with_input(
+            "ntfsresize",
+            &["--no-progress-bar", "--size", &bytes, &part],
+            Some("y\n"),
+        )?;
+        let table = self.read_table()?;
+        let sectors = steps::sectors_for(shrink.bytes, table.sectorsize);
+        let number = steps::partition_number(&shrink.partition)
+            .ok_or_else(|| RunError::Refused(format!("no number in {part}")))?
+            .to_string();
+        let device = self.device().display().to_string();
+        self.command_with_input(
+            "sfdisk",
+            &["-N", &number, &device],
+            Some(&format!(",{sectors}\n")),
+        )?;
+        self.command("udevadm", &["settle"])?;
+        // Read again, as a check that Windows' file system is whole.
+        self.command("ntfsresize", &["--info", "--no-progress-bar", &part])?;
+        state.table = Some(self.read_table()?);
+        Ok(())
+    }
+
+    /// A partition for SherlockOS in the largest free space, numbered by sfdisk.
+    fn add_partition(&mut self, state: &mut State) -> Result<(), RunError> {
+        let table = match state.table.take() {
+            Some(table) => table,
+            None => self.read_table()?,
+        };
+        let (start, count) = table
+            .largest_gap()
+            .ok_or_else(|| RunError::Refused("no free space on the disk".to_owned()))?;
+        let device = self.device().display().to_string();
+        let line = format!("start={start}, size={count}, type=linux, name=\"SherlockOS\"\n");
+        self.command_with_input("sfdisk", &["--append", &device], Some(&line))?;
+        self.command("udevadm", &["settle"])?;
+        let node = self
+            .read_table()?
+            .partitions
+            .into_iter()
+            .find(|p| p.start == start)
+            .map(|p| p.node)
+            .ok_or_else(|| RunError::Refused("the new partition is not in the table".to_owned()))?;
+        wait_for(&node)?;
+        state.root = node.display().to_string();
         Ok(())
     }
 
     fn write_system(&mut self, state: &State) -> Result<(), RunError> {
-        let root = self.partition(2);
+        let root = state.root.clone();
         let image_path = self.paths.system_image.clone();
         let size = block_size(Path::new(&root))?;
         if size < state.image_bytes {
@@ -371,8 +526,8 @@ impl Runner<'_> {
     }
 
     fn mount(&mut self, state: &mut State) -> Result<(), RunError> {
-        let root = self.partition(2);
-        let efi = self.partition(1);
+        let root = state.root.clone();
+        let efi = state.efi.clone();
         let target = self.paths.target.display().to_string();
         fs::create_dir_all(&self.paths.target).map_err(io_error(&target))?;
         // The image's own fstab says which subvolume goes where (docs/disk.md); it is read from
@@ -507,19 +662,33 @@ impl Runner<'_> {
         Ok(())
     }
 
-    fn bootloader(&mut self) -> Result<(), RunError> {
+    fn bootloader(&mut self, state: &State) -> Result<(), RunError> {
         let efi = "--efi-directory=/efi";
         let target = "--target=x86_64-efi";
-        // The firmware's own entry, when its variables can be written; then the fallback path,
-        // which every firmware boots, the disk being SherlockOS's alone.
+        // The firmware's own entry, when its variables can be written.
         let efivars = Path::new("/sys/firmware/efi/efivars").is_dir();
         let mut first = vec!["grub-install", target, efi, "--bootloader-id=SherlockOS"];
         if !efivars {
             first.push("--no-nvram");
         }
         self.chroot(&first)?;
-        self.chroot(&["grub-install", target, efi, "--removable"])
-            .map(drop)
+        if self.beside().is_none() {
+            // The fallback path, which every firmware boots: the disk is SherlockOS's alone.
+            return self
+                .chroot(&["grub-install", target, efi, "--removable"])
+                .map(drop);
+        }
+        // Beside Windows, its fallback path stays its own; its boot manager joins GRUB's menu.
+        if self
+            .target("/efi/EFI/Microsoft/Boot/bootmgfw.efi")
+            .is_file()
+        {
+            let menu = self.target("/boot/grub/grub.cfg");
+            let mut text = fs::read_to_string(&menu).map_err(io_error(menu.display()))?;
+            text.push_str(&steps::windows_entry(&state.efi_uuid));
+            self.write("/boot/grub/grub.cfg", &text)?;
+        }
+        Ok(())
     }
 }
 
