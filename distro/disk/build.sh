@@ -153,6 +153,9 @@ btrfs_img="$work/root.img"
 truncate -s "${used_mib}M" "$btrfs_img"
 mkfs.btrfs --quiet -L sherlockos -U "$root_uuid" --rootdir "$top" --compress zstd:3 \
     --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
+# mkfs.btrfs enlarges the file when the files need it: the partition takes its final size, or
+# the kernel refuses a file system larger than its device.
+used_mib=$((($(stat -c %s "$btrfs_img") + 1048575) / 1048576))
 
 # The disk: GPT, the EFI partition from 1 MiB, btrfs after it, 1 MiB left for the backup table.
 disk="$output/sherlockos.img"
