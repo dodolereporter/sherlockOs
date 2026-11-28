@@ -1059,7 +1059,8 @@ mod tests {
         let clock = bar + BELOW_BAR + CALENDAR_HEIGHT + PANEL_GAP + CENTER_HEIGHT;
         assert!(clock < metrics::REFERENCE_SCREEN.1 - 150.0, "{clock}");
         const { assert!(CALENDAR_WIDTH <= CENTER_WIDTH) };
-        const { assert!(CALENDAR_HEIGHT < CONTROL_HEIGHT) };
+        // Since Q-72 the control centre may be shorter than the calendar alone: the popup that
+        // holds both takes the taller of each side (`panel::room`).
     }
 
     #[test]
