@@ -1450,7 +1450,7 @@ impl Bar {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
             let mut entries = vec![
-                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN),
+                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
                 ui::menu_separator(),
             ];
             for (i, action) in Action::ALL.into_iter().enumerate() {

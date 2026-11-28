@@ -909,7 +909,7 @@ mod tests {
                 (width as f32, height as f32),
                 bar.view_tray(),
             );
-            assert!(ui.find(look::text::EMPTY).is_ok());
+            assert!(ui.find(look::text::EMPTY.get()).is_ok());
         }
         let _ = bar.update(Message::MenuKey(menu::Key::Close));
         let _ = frame_in(&mut bar, second);

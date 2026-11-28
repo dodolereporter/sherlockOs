@@ -242,6 +242,45 @@ fn the_bar_shows_time_date_and_workspaces() {
     assert!(matches!(messages[..], [Message::SelectWorkspace(1)]));
 }
 
+/// The bar and its Sherlock menu in English when the session is (I-02c): the date, the
+/// percentage, the menu's entries, a shortcut's keys. `bar-en`, `sherlock-menu-en`.
+#[test]
+fn the_bar_and_its_menu_speak_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        let mut ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
+        for text in ["21:46", "Tue 24 Nov", "82%", "3 · Jeu"] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the bar");
+        }
+        assert_written(capture(ui, "bar-en"));
+        state.cursor = Some(1);
+        let size = menu_size(&state);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_menu());
+        for text in [
+            "Signed in",
+            "About This Computer",
+            "Settings",
+            "Lock",
+            "Shut Down",
+        ] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the menu");
+        }
+        assert_written(capture(ui, "sherlock-menu-en"));
+    });
+    let keys = vec![vec![
+        String::from("Control"),
+        String::from("Shift"),
+        String::from("Return"),
+    ]];
+    assert_eq!(
+        sherlock_ui::strings::top_bar::shortcut(&keys),
+        "Ctrl+Shift+Return"
+    );
+    set_thread_language(None);
+}
+
 #[test]
 fn a_click_in_the_menu_picks_its_entry() {
     let state = sample();

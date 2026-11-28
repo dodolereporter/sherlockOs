@@ -1052,14 +1052,22 @@ tiles move in both.
 The panels speak the session's language (ADR 0047): `sherlock_ui::panels::text` holds `Tr` keys,
 the months, the days and the choices as arrays of keys, and its formatted texts (`more`, `until`,
 `battery`, `devices`, `month_title`…) go through `t!`; the messages live in
-`desktop/sherlock-ui/locales/{fr,en}/panel.ftl`. French stays the default. The top of the bar, its
-Sherlock menu and the notification area follow in I-02c.
+`desktop/sherlock-ui/locales/{fr,en}/panel.ftl`. French stays the default.
+
+The top of the bar follows (I-02c, `bar.ftl`): the short date (« mar. 24 nov. », « Tue 24 Nov »,
+the day before the month in both), the entries of the Sherlock menu, the names of the keys in
+the shortcuts of the global menu (« Maj », « Shift »), the notification area's texts, and the
+percentage (`common-percent`: « 82 % » with a narrow no-break space, « 82% »). The time follows
+the regional formats (`Region::clock`: « 21:46 », or « 9:46 PM » for `en_US`). `main` calls
+`sherlock_ui::i18n::init()` before anything is drawn.
 
 | French | English |
 | --- | --- |
 | ![The calendar in French](../desktop/bar/screenshots/calendar.png) | ![The calendar in English](../desktop/bar/screenshots/calendar-en.png) |
 | ![The quick settings in French](../desktop/bar/screenshots/control-centre.png) | ![The quick settings in English](../desktop/bar/screenshots/control-centre-en.png) |
 | ![The Wi-Fi networks in French](../desktop/bar/screenshots/wifi-networks.png) | ![The Wi-Fi networks in English](../desktop/bar/screenshots/wifi-networks-en.png) |
+| ![The bar in French](../desktop/bar/screenshots/bar.png) | ![The bar in English](../desktop/bar/screenshots/bar-en.png) |
+| ![The Sherlock menu in French](../desktop/bar/screenshots/sherlock-menu.png) | ![The Sherlock menu in English](../desktop/bar/screenshots/sherlock-menu-en.png) |
 
 ## Running and checking by hand
 
@@ -1233,6 +1241,8 @@ Clicks and keys for a test (XTest) go to `:5` only, after checking the display n
   shows « November 2026 », « Mo » and « Clear All », the quick settings « Focus » (« Do Not
   Disturb » does not fit its tile) and « Balanced », the network page « Other Network… », the
   battery « … · 3 h 12 min left ».
+  The bar shows « Tue 24 Nov » and « 82% », its menu « Signed in », « About This Computer »,
+  « Shut Down »; a shortcut reads « Ctrl+Shift+Return » (I-02c).
 - **Quick settings** (`tests/quick.rs`): fake NetworkManager, BlueZ, logind and
   power-profiles-daemon on a private bus started by the test, never the system bus: the Wi-Fi
   read (devices, networks merged by name, security), switched, a saved network joined, a new
