@@ -9,6 +9,7 @@ btrfs in subvolumes, snapper and grub-btrfs (lot S-11).
 | Command | What it does |
 | --- | --- |
 | `just packages` | Builds our packages first, in `distro/output/repo/` |
+| `just kernels` | Builds the kernel set (`docs/kernels.md`) |
 | `just disk` | Builds `distro/output/disk/sherlockos.img`, and the fallback kernel's files for its test |
 | `BOOT_MEMORY=2048 BOOT_TIMEOUT=240 just test-boot distro/output/disk/sherlockos.img` | Boots it through GRUB |
 
@@ -31,7 +32,7 @@ written.
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
 | Subvolumes | `@` on `/`, `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
-| Kernels | Arch's `linux` and `linux-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
+| Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`) with our `nvidia-open` and `nvidia-open-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/@/boot/grub` by the UUID of btrfs |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
@@ -49,7 +50,7 @@ snapper takes a snapshot, and that grub-btrfs then writes its entries (`/boot/gr
 `BOOT-OK` only comes when all of them pass, and the kernel's release is written before it, so that
 the log says which kernel booted.
 
-The CI job `disk` (`.github/workflows/ci-distro.yml`, after `packages`) builds the disk and boots
+The CI job `disk` (`.github/workflows/ci-distro.yml`, after `packages` and `kernels`) builds the disk and boots
 it twice: through GRUB, whose default entry starts `linux`, with a network card, then `linux-lts` started by QEMU with
 the command line of the « Démarrage de secours » entry. The menu itself is not driven in the
 bench: choosing its second entry is tried on the author's machine. The serial logs and the
@@ -57,5 +58,4 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 
 ## Not done yet
 
-- The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
 - GRUB's own theme (S-19), and `grub-mkconfig` set up for our two entries (with the installer).

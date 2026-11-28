@@ -85,7 +85,8 @@ Without a key, the repository is a **development build**: no signature, a `DEVEL
 its root, and the CI artifact is called `sherlockos-repo-development`. It is never published as
 the release repository. This is the case of every pull request.
 
-With the key, on `main`, the CI signs every package (`<package>.sig`) and the database
+With the key, on `main`, the CI signs every package of ours (`<package>.sig`; the packages of
+the kernel set copied from Arch keep Arch's signature) and the database
 (`sherlockos.db.sig`), removes `DEVELOPMENT` and uploads `sherlockos-repo`. `sign.sh` runs in a
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
@@ -131,14 +132,19 @@ author's machine.
 
 ## In the CI
 
-The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs when `distro/` or the
-workflow changes in a pull request, on every commit of `main`, every Monday (a date of the
-archive that breaks shows within the week) and by hand. It:
+The workflow `.github/workflows/ci-distro.yml` runs when `distro/` or the workflow changes in a
+pull request, on every commit of `main`, every Monday (a date of the archive that breaks shows
+within the week) and by hand. Its jobs:
 
-1. runs `just packages` (a release build of the workspace, then the wallpapers: the longest part);
-2. on `main`, runs `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set;
-3. uploads `distro/output/repo/` as the `sherlockos-repo` or `sherlockos-repo-development`
-   artifact, kept 5 days.
+1. `packages` runs `just packages` (a release build of the workspace, then the wallpapers: the
+   longest part), and hands the packages to the next jobs (`packages-build`, kept 1 day);
+2. `kernels` builds the kernel set (`docs/kernels.md`), handed on as `kernel-set`;
+3. `image` and `disk` build the install key and the disk from both, and boot them
+   (`docs/image.md`, `docs/disk.md`);
+4. `repository`, only when all of them passed: adds the kernel set to the repository, runs
+   `just sign-packages` on `main` if the `PACMAN_SIGNING_KEY` secret is set, and uploads
+   `distro/output/repo/` as the `sherlockos-repo` or `sherlockos-repo-development` artifact, kept
+   5 days. This is the repository to publish.
 
 `namcap`'s advice on each package is in the log of the build step, for information: it does not
 fail the job. It calls the dependencies on Wayland, `libxkbcommon`, Vulkan, Mesa, PAM and

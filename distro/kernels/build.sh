@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Builds the kernel set of [sherlockos] (ADR 0042) in the Arch container (distro/arch/container.sh,
+# as root): downloads Arch's kernels and NVIDIA's libraries at the versions of distro/kernels/set,
+# checks Arch's signatures, then builds our nvidia-open and nvidia-open-lts for those two
+# kernels. Called by `just kernels` and by the CI. How to use it: docs/kernels.md.
+#
+# Writes distro/output/kernels/: the packages, with Arch's signatures beside its own. Nothing is
+# published from here: the CI adds them to the repository only once the images boot with them.
+set -euo pipefail
+
+repo=/repo
+output="$repo/distro/output/kernels"
+recipe="$repo/distro/packages/nvidia-open"
+work=/home/builder/nvidia-open
+archive=https://archive.archlinux.org/packages
+
+# shellcheck source=distro/arch/setup.sh
+. "$repo/distro/arch/setup.sh"
+
+fail() {
+    printf 'kernels: %s\n' "$*" >&2
+    exit 1
+}
+
+[[ -f "$recipe/PKGBUILD" ]] || fail "run in the Arch container, repository on /repo (just kernels)"
+
+give_back() {
+    chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$repo/distro/output" /var/cache/pacman/pkg \
+        2>/dev/null || true
+}
+trap give_back EXIT
+
+# The set: name=version lines, nothing else.
+declare -A set=()
+while IFS='=' read -r name version; do
+    [[ "$name" =~ ^(linux|linux_lts|nvidia)$ && "$version" =~ ^[0-9A-Za-z.:+_-]+$ ]] ||
+        fail "distro/kernels/set: unexpected line \"$name=$version\""
+    set[$name]="$version"
+done < <(grep -v '^#' "$repo/distro/kernels/set" | grep -v '^$')
+for name in linux linux_lts nvidia; do
+    [[ -n "${set[$name]:-}" ]] || fail "distro/kernels/set has no $name"
+done
+printf 'kernels: linux %s, linux-lts %s, nvidia %s\n' "${set[linux]}" "${set[linux_lts]}" "${set[nvidia]}"
+
+arch_setup dkms
+
+# Arch's packages of the set, from the archive, which keeps every version. lib32-* need
+# [multilib] to be installed (S-16): they are carried, not installed by the images yet.
+rm -rf "$output"
+install -d "$output"
+fetched=(
+    "linux:${set[linux]}" "linux-headers:${set[linux]}"
+    "linux-lts:${set[linux_lts]}" "linux-lts-headers:${set[linux_lts]}"
+    "nvidia-utils:${set[nvidia]}" "opencl-nvidia:${set[nvidia]}"
+    "lib32-nvidia-utils:${set[nvidia]}" "lib32-opencl-nvidia:${set[nvidia]}"
+    "nvidia-open-dkms:${set[nvidia]}"
+)
+for entry in "${fetched[@]}"; do
+    name="${entry%%:*}"
+    file="$name-${entry#*:}-x86_64.pkg.tar.zst"
+    for suffix in "" .sig; do
+        curl --fail --silent --show-error --location --retry 5 \
+            --output "$output/$file$suffix" "$archive/${name:0:1}/$name/$file$suffix"
+    done
+    pacman-key --verify "$output/$file.sig" "$output/$file" >/dev/null 2>&1 ||
+        fail "$file: Arch's signature does not match"
+    printf 'kernels: %s, signed by Arch\n' "$file"
+done
+
+# The headers of both kernels and NVIDIA's sources, to build against; dkms only runs here, in
+# the container, never on a machine.
+pacman -U --noconfirm --needed --asdeps "$output"/linux-headers-*.pkg.tar.zst \
+    "$output"/linux-lts-headers-*.pkg.tar.zst "$output"/nvidia-utils-*.pkg.tar.zst \
+    "$output"/nvidia-open-dkms-*.pkg.tar.zst
+# Only a build dependency: not published.
+rm -f "$output"/nvidia-open-dkms-*
+
+rm -rf "$work"
+install -d -o builder -g builder "$work"
+install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$work/"
+(cd "$work" && runuser -u builder -- env SHERLOCKOS_LINUX="${set[linux]}" \
+    SHERLOCKOS_LINUX_LTS="${set[linux_lts]}" SHERLOCKOS_NVIDIA="${set[nvidia]}" \
+    makepkg --force --noconfirm --nodeps)
+cp "$work"/*.pkg.tar.zst "$output/"
+
+printf 'kernels: the set in distro/output/kernels:\n'
+ls -l "$output"

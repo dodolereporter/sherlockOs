@@ -11,6 +11,7 @@ disk comes with the installer (S-21).
 | Command | What it does |
 | --- | --- |
 | `just packages` | Builds our packages first, in `distro/output/repo/` |
+| `just kernels` | Builds the kernel set, in `distro/output/kernels/` (`docs/kernels.md`) |
 | `just image` | Builds the key in `distro/output/image/sherlockos-<version>-x86_64.iso` |
 | `just test-boot distro/output/image/<file>.iso` | Boots it in the QEMU bench (`docs/boot-tests.md`) |
 
@@ -27,7 +28,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
+| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`); all our packages |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
@@ -71,7 +72,8 @@ A line ending is written first, in case a login prompt of the serial port is wai
 The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a machine of its
 own:
 
-1. downloads the repository built by `packages`;
+1. downloads the packages built by `packages` and the kernel set built by `kernels`, and adds the
+   set to the repository (`distro/kernels/merge.sh`);
 2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
    `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user

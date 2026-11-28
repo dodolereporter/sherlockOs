@@ -32,6 +32,10 @@ trap give_back EXIT
 
 arch_setup archiso git
 
+# The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, added to
+# our repository: Arch's never get in first (ADR 0042).
+"$repo/distro/kernels/merge.sh"
+
 # The version and the date of the image are those of the commit, as for the packages.
 git=(git -c safe.directory="$repo" -C "$repo")
 workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"

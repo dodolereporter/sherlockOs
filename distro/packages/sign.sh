@@ -35,7 +35,9 @@ printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
 unset PACMAN_SIGNING_KEY
 
 cd "$output"
+# Ours only: the packages of the kernel set copied from Arch keep Arch's signature.
 for package in ./*.pkg.tar.zst; do
+    [[ -f "$package.sig" ]] && continue
     gpg --batch --yes --detach-sign --no-armor --local-user "$key!" "$package"
 done
 # The database again, from scratch, with the signatures of the packages and its own.

@@ -199,3 +199,7 @@ image:
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
+
+# Builds the kernel set (Arch's kernels and NVIDIA libraries at the versions of distro/kernels/set, our NVIDIA modules for both kernels) in the Arch container: distro/output/kernels (docs/kernels.md)
+kernels:
+    distro/arch/container.sh distro/kernels/build.sh

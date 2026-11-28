@@ -15,6 +15,10 @@ snapper
 snap-pac
 grub-btrfs
 inotify-tools
+# The kernel set of [sherlockos] (ADR 0042): the kernels above, their NVIDIA modules.
+nvidia-open
+nvidia-open-lts
+nvidia-utils
 # Ours, from the [sherlockos] repository built by the CI (docs/packages.md).
 sherlockd
 sherlockos-compositor

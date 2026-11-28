@@ -1,7 +1,9 @@
-# CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
-# container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
-# development build otherwise; then the install key with archiso, booted in the QEMU bench.
-# What it does and how to run it locally: docs/packages.md and docs/image.md.
+# CI distro: builds our packages and the kernel set (kernels, NVIDIA modules) in the Arch Linux
+# container (ADR 0040, ADR 0042); builds the install key and the disk of an installed system
+# from them and boots them in the QEMU bench; only then publishes the [sherlockos] repository as
+# an artifact, signed on main when the key is in the secrets, unsigned and marked as a
+# development build otherwise. How to run it locally: docs/packages.md, docs/kernels.md,
+# docs/image.md and docs/disk.md.
 name: CI distro
 
 # Heavy (a release build of the workspace): only when the distribution or this workflow changes,
@@ -31,8 +33,6 @@ jobs:
     name: packages
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      artifact: ${{ steps.name.outputs.artifact }}
     steps:
       # The whole history: the version of the packages counts the commits.
       - name: Check out the repository
@@ -49,41 +49,47 @@ jobs:
       - name: just packages
         run: just packages
 
-      # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
-      # The key goes to this step alone, never to the one that runs the recipe.
-      - name: Sign the repository
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
-          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
-        run: |
-          if [[ -z "$PACMAN_SIGNING_KEY" ]]; then
-            echo "no signing key in the secrets: the repository stays a development build"
-            exit 0
-          fi
-          just sign-packages
-
-      - name: Name of the artifact
-        id: name
-        run: |
-          if [[ -f distro/output/repo/DEVELOPMENT ]]; then
-            echo "artifact=sherlockos-repo-development" >>"$GITHUB_OUTPUT"
-          else
-            echo "artifact=sherlockos-repo" >>"$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload the repository
+      # For the jobs below only: the repository is published by `repository`, once they passed.
+      - name: Upload the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.name.outputs.artifact }}
+          name: packages-build
           path: distro/output/repo/
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 1
 
-  # The install key, from the repository of the job above, booted in the bench of lot Q-04.
+  # Arch's kernels and NVIDIA's libraries at the versions of distro/kernels/set, and our NVIDIA
+  # modules built for both kernels.
+  kernels:
+    name: kernels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: just kernels
+        run: just kernels
+
+      - name: Upload the kernel set
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-set
+          path: distro/output/kernels/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The install key, from our packages and the kernel set, booted in the bench of lot Q-04.
   image:
     name: image
-    needs: packages
+    needs: [packages, kernels]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -102,11 +108,17 @@ jobs:
         with:
           tool: just@1.59.0
 
-      - name: Download the repository
+      - name: Download the packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.packages.outputs.artifact }}
+          name: packages-build
           path: distro/output/repo
+
+      - name: Download the kernel set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel-set
+          path: distro/output/kernels
 
       - name: just image
         run: just image
@@ -171,7 +183,7 @@ jobs:
   # The disk of an installed system (GRUB, btrfs, snapper), booted with each of its two kernels.
   disk:
     name: disk
-    needs: packages
+    needs: [packages, kernels]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -189,11 +201,17 @@ jobs:
         with:
           tool: just@1.59.0
 
-      - name: Download the repository
+      - name: Download the packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.packages.outputs.artifact }}
+          name: packages-build
           path: distro/output/repo
+
+      - name: Download the kernel set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel-set
+          path: distro/output/kernels
 
       - name: just disk
         run: just disk
@@ -249,3 +267,66 @@ jobs:
             distro/tests/output/boot-disk*/serial.log
           if-no-files-found: warn
           retention-days: 3
+
+  # The repository, published only when both images booted with it (ADR 0042).
+  repository:
+    name: repository
+    needs: [packages, kernels, image, disk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages-build
+          path: distro/output/repo
+
+      - name: Download the kernel set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel-set
+          path: distro/output/kernels
+
+      - name: Add the kernel set to the repository
+        run: distro/arch/container.sh distro/kernels/merge.sh
+
+      # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
+      # The key goes to this step alone, never to a job that runs a recipe.
+      - name: Sign the repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
+        run: |
+          if [[ -z "$PACMAN_SIGNING_KEY" ]]; then
+            echo "no signing key in the secrets: the repository stays a development build"
+            exit 0
+          fi
+          just sign-packages
+
+      - name: Name of the artifact
+        id: name
+        run: |
+          if [[ -f distro/output/repo/DEVELOPMENT ]]; then
+            echo "artifact=sherlockos-repo-development" >>"$GITHUB_OUTPUT"
+          else
+            echo "artifact=sherlockos-repo" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload the repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: distro/output/repo/
+          if-no-files-found: error
+          retention-days: 5

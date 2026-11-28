@@ -1,0 +1,67 @@
+# NVIDIA's open kernel modules for the two kernels of the kernel set (ADR 0042, lot J-10).
+#
+# Built by distro/kernels/build.sh, which installs the headers of both kernels and NVIDIA's
+# sources (Arch's nvidia-open-dkms) at the versions of distro/kernels/set, and passes those
+# versions here. As Arch's own nvidia-open, but for our two kernels at once, and depending on
+# the exact version of each kernel: pacman refuses a kernel that comes without its module.
+# dkms runs here only, in the build container; a machine never builds a module.
+
+pkgbase=sherlockos-nvidia-open
+pkgname=(nvidia-open nvidia-open-lts)
+_linux="${SHERLOCKOS_LINUX:-0-1}"
+_linux_lts="${SHERLOCKOS_LINUX_LTS:-0-1}"
+_nvidia="${SHERLOCKOS_NVIDIA:-0-1}"
+pkgver="${_nvidia%-*}"
+# The release of NVIDIA's packages, then ours: a new kernel set gives a new release.
+pkgrel="${_nvidia##*-}.1"
+# Arch's nvidia-open-lts carries an epoch: ours too, both packages, so that ours never look older.
+epoch=1
+pkgdesc='NVIDIA open kernel modules, for the kernels of SherlockOS'
+arch=('x86_64')
+url='https://github.com/NVIDIA/open-gpu-kernel-modules'
+license=('MIT AND GPL-2.0-only')
+makedepends=(dkms "nvidia-open-dkms=$_nvidia" "linux-headers=$_linux"
+  "linux-lts-headers=$_linux_lts")
+options=(!strip !debug)
+groups=('sherlockos-kernels')
+
+# The release of the kernel whose headers a package installed, as /usr/lib/modules names it.
+_release() {
+  pacman -Qlq "$1" | sed -n 's|^/usr/lib/modules/\([^/]*\)/build/$|\1|p' | head -n 1
+}
+
+build() {
+  local headers release
+  for headers in linux-headers linux-lts-headers; do
+    release="$(_release "$headers")"
+    [[ -n "$release" ]] || return 1
+    fakeroot dkms build --dkmstree "$srcdir" -m "nvidia/$pkgver" -k "$release"
+  done
+}
+
+# Installs the modules built for the kernel of the given headers, as the given package.
+_package_for() {
+  local release
+  release="$(_release "$1")"
+  install -Dt "$pkgdir/usr/lib/modules/$release/extramodules" -m644 \
+    "$srcdir/nvidia/$pkgver/$release/$CARCH/module/"*.ko
+  find "$pkgdir" -name '*.ko' -exec zstd --quiet --rm -19 {} +
+  install -Dm644 /usr/share/licenses/nvidia-open-dkms/LICENSE \
+    "$pkgdir/usr/share/licenses/$2/LICENSE"
+}
+
+package_nvidia-open() {
+  pkgdesc='NVIDIA open kernel modules, for the linux kernel of SherlockOS'
+  depends=("linux=$_linux" "nvidia-utils=$pkgver" libglvnd)
+  conflicts=(nvidia)
+  provides=(NVIDIA-MODULE)
+  _package_for linux-headers nvidia-open
+}
+
+package_nvidia-open-lts() {
+  pkgdesc='NVIDIA open kernel modules, for the linux-lts kernel of SherlockOS'
+  depends=("linux-lts=$_linux_lts" "nvidia-utils=$pkgver" libglvnd)
+  conflicts=(nvidia-lts)
+  provides=(NVIDIA-MODULE)
+  _package_for linux-lts-headers nvidia-open-lts
+}

@@ -38,6 +38,10 @@ trap give_back EXIT
 
 arch_setup arch-install-scripts btrfs-progs dosfstools mtools grub util-linux
 
+# The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, added to
+# our repository: Arch's never get in first (ADR 0042).
+"$repo/distro/kernels/merge.sh"
+
 # Our repository first, as on an installed system (ADR 0040), read from the disk.
 conf="$work/pacman.conf"
 rm -rf "$work"
