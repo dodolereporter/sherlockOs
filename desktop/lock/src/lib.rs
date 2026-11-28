@@ -8,6 +8,7 @@ pub mod app;
 pub mod background;
 pub mod form;
 pub mod machine;
+pub mod moving;
 pub mod pam;
 pub mod status;
 pub mod throttle;

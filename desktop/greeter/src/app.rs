@@ -129,6 +129,8 @@ pub struct Greeter {
     surfaces: Vec<window::Id>,
     sizes: HashMap<window::Id, Size>,
     primary: Option<window::Id>,
+    /// The form going from one screen to another (lot Q-62).
+    moving: Option<lock::moving::Move>,
     clock: Clock,
     armed: Armed,
     /// The line of the bottom corner, once read (lot D-25i).
@@ -192,6 +194,7 @@ impl Greeter {
             surfaces: Vec::new(),
             sizes: HashMap::new(),
             primary: None,
+            moving: None,
             clock: Clock::now().unwrap_or_default(),
             armed: Armed::default(),
             status: None,
@@ -338,6 +341,7 @@ impl Greeter {
             || recent(picture, screen::PICTURE_FADE)
             || phase
             || self.departure.is_some_and(|d| d.animating(t))
+            || self.moving.is_some_and(|m| m.running(t))
             || self.theme.running()
     }
 
@@ -468,6 +472,16 @@ impl Greeter {
             }
             Message::Here(id) => {
                 if self.primary != Some(id) && self.surfaces.contains(&id) {
+                    if let Some(old) = self.primary {
+                        let reduced = sherlock_ui::motion::reduced();
+                        self.moving = lock::moving::Move::begin(
+                            self.moving,
+                            old,
+                            id,
+                            self.elapsed(),
+                            reduced,
+                        );
+                    }
                     self.primary = Some(id);
                     return self.focus();
                 }
@@ -757,19 +771,22 @@ impl Greeter {
         .align_x(Alignment::Center)
         .width(Length::Fill)
         .height(Length::Fill);
-        if self.primary.is_none_or(|p| p == id) {
+        // The form on its screen, or still leaving this one, or arriving (lot Q-62).
+        let shift = self.moving.and_then(|m| m.presence(id, self.elapsed()));
+        let presence = |index| self.presence(index) * shift.unwrap_or(1.0);
+        if self.primary.is_none_or(|p| p == id) || shift.is_some() {
             page = page
-                .push(rise(self.bubble(size, &colors), self.presence(1)))
+                .push(rise(self.bubble(size, &colors), presence(1)))
                 .push(Space::new().height(screen::BUBBLE_GAP))
-                .push(rise(self.identity(&colors), self.presence(2)))
+                .push(rise(self.identity(&colors), presence(2)))
                 .push(Space::new().height(screen::NAME_GAP))
-                .push(rise(self.pill(&colors), self.presence(3)))
+                .push(rise(self.pill(&colors), presence(3)))
                 .push(Space::new().height(screen::HINT_GAP))
                 .push(self.hint(&colors))
                 .push(Space::new().height(ui::SESSION_GAP))
-                .push(rise(self.sessions(&colors), self.presence(4)))
+                .push(rise(self.sessions(&colors), presence(4)))
                 .push(Space::new().height(screen::machine_gap(height)))
-                .push(rise(self.machines(&colors), self.presence(5)))
+                .push(rise(self.machines(&colors), presence(5)))
                 .push(Space::new().height(screen::bottom(height)));
         }
         // The pictures, faded in over the compositor's own; never a plain background.
