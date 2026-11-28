@@ -26,6 +26,7 @@ pub mod drag;
 pub mod evidence;
 pub mod gpu;
 pub mod greeter;
+pub mod i18n;
 pub mod icon;
 pub mod launcher;
 pub mod light;
