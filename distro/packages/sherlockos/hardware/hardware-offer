@@ -1,0 +1,25 @@
+#!/bin/sh
+# In the user's session (XDG autostart): when the machine needs packages beyond the image that
+# the repositories have, says so in a notification, and installs them only if the user asks
+# (lot S-23b, docs/hardware.md). « Plus tard » stays silent until the list changes.
+set -u
+state="${XDG_STATE_HOME:-$HOME/.local/state}/sherlockos"
+seen="$state/hardware-offered"
+
+packages=$(sherlockos-hardware-packages --missing | tr '\n' ' ' | sed 's/ $//')
+[ -n "$packages" ] || exit 0
+[ "$(cat "$seen" 2>/dev/null)" = "$packages" ] && exit 0
+
+# What the user reads, in French (check-language: allow-next-line)
+title="Des pilotes sont disponibles pour ton matériel"
+# check-language: allow-next-line
+body="Ils améliorent cette machine : $packages. Ils ne s'installent qu'avec ton accord."
+answer=$(notify-send --app-name=SherlockOS --icon=sherlockos --wait \
+	--action=install=Installer --action=later="Plus tard" "$title" "$body" 2>/dev/null)
+case "$answer" in
+install) pkexec /usr/lib/sherlockos/hardware-install ;;
+later)
+	mkdir -p "$state"
+	printf '%s\n' "$packages" >"$seen"
+	;;
+esac

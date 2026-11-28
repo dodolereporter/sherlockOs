@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installs the packages this machine needs beyond the image (lot S-23b), once the user agreed to
+# the notification of hardware-offer: run through pkexec, which asks for an administrator's
+# password (org.sherlockos.hardware.install). The list is read again here, as root: nothing
+# given on the command line is installed.
+set -eu
+packages=$(sherlockos-hardware-packages --missing)
+[ -n "$packages" ] || exit 0
+# shellcheck disable=SC2086 # One package per word.
+exec pacman -S --needed --noconfirm $packages

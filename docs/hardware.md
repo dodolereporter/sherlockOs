@@ -26,6 +26,21 @@ comes from `sherlockos-hardware-packages`, which reads the machine's description
 list into a notification and an install through pacman, never in silence; the NVIDIA modules of
 the kernel set will be proposed the same way when an NVIDIA card is present.
 
+## Drivers proposed after the first boot (lot S-23b)
+
+| Piece | Role |
+| --- | --- |
+| `sherlockos-hardware-packages` | What the machine needs beyond the image, one package per line: `sherlockos-hw-asus` when the DMI maker is ASUS; `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` (the kernel set, ADR 0042) when a PCI device of NVIDIA (vendor `0x10de`) is a display or 3D controller (class `0x03xx`). `--missing`: only those not installed that the repositories have |
+| `/etc/xdg/autostart/sherlockos-hardware.desktop` | Starts `/usr/lib/sherlockos/hardware-offer` in the session |
+| `hardware-offer` | When the list is not empty, a notification « Des pilotes sont disponibles pour ton matériel », with « Installer » and « Plus tard »; « Plus tard » stays silent until the list changes (`~/.local/state/sherlockos/hardware-offered`) |
+| `hardware-install`, through `pkexec` | « Installer »: an administrator's password (polkit action `org.sherlockos.hardware.install`, asked every time), then `pacman -S --needed` of the list it reads again itself, as root: nothing given by the session is installed |
+
+Nothing is installed in silence. The update engine (lot of the updates) and a section of Control
+Room may take over the install later, with the same list: `sherlockos-hardware-packages --missing`
+is the interface. `distro/tests/hardware.sh` checks the list on fake machines (the author's two
+laptops, QEMU, an NVIDIA audio function alone, a desktop with an NVIDIA card);
+`distro/packages/build.sh` runs it.
+
 ## The author's laptops
 
 ### ASUS ROG Zephyrus G14 (2024, GA403)

@@ -285,6 +285,7 @@ browser are Arch packages). The lots below follow that decision.
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
 | S-23 | Generic hardware: Arch's modular kernel, full firmware (`linux-firmware`), GPU detection | Planned |
 | S-23a | Microcode, firmware for laptops and desktops, sound, Bluetooth, power profiles, fwupd; `asusctl` and `supergfxctl` on ASUS machines; the reference laptop's components in `docs/hardware.md` | In review |
+| S-23b | Drivers proposed after the first boot: the maker's tools and NVIDIA's modules detected (DMI, PCI), a notification, an install after the user's agreement through pkexec and pacman | In review |
 | - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
 | - | The pinned date of the Arch Linux Archive moved every week, through the CI (with Q-06) | Planned |
 

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pilotes de SherlockOS
+Comment=Propose les pilotes propres à ce matériel
+Exec=/usr/lib/sherlockos/hardware-offer
+NoDisplay=true
+X-GNOME-Autostart-Phase=Applications

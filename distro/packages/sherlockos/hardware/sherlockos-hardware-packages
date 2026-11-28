@@ -1,8 +1,42 @@
 #!/bin/sh
-# Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
-# its firmware's description of itself (lot S-23a, docs/hardware.md). They are proposed, never
-# installed by this script.
-vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
-case "$vendor" in
-"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
+# Prints the packages of SherlockOS this machine needs beyond the image, one per line, from what
+# the machine says of itself (lot S-23a, S-23b, docs/hardware.md): its maker (DMI) and its PCI
+# devices. They are proposed to the user, never installed by this script.
+#
+#   sherlockos-hardware-packages            every package the machine needs
+#   sherlockos-hardware-packages --missing  those not installed yet that the repositories have
+#
+# SHERLOCKOS_SYSFS: another /sys, for the tests (distro/tests/hardware.sh).
+sysfs="${SHERLOCKOS_SYSFS:-/sys}"
+
+needed() {
+	# The maker's tools.
+	case "$(cat "$sysfs/class/dmi/id/sys_vendor" 2>/dev/null)" in
+	"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
+	esac
+	# An NVIDIA graphics card (vendor 0x10de, class display 0x03xx): the modules of the kernel set
+	# for both kernels, and NVIDIA's libraries (ADR 0042).
+	for device in "$sysfs"/bus/pci/devices/*; do
+		[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
+		case "$(cat "$device/class" 2>/dev/null)" in
+		0x03*)
+			printf '%s\n' nvidia-open nvidia-open-lts nvidia-utils
+			break
+			;;
+		esac
+	done
+}
+
+case "${1:-}" in
+"") needed ;;
+--missing)
+	needed | while read -r package; do
+		pacman -Q "$package" >/dev/null 2>&1 && continue
+		pacman -Si "$package" >/dev/null 2>&1 && echo "$package"
+	done
+	;;
+*)
+	echo "usage: sherlockos-hardware-packages [--missing]" >&2
+	exit 2
+	;;
 esac

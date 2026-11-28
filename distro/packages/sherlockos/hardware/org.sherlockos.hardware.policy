@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Installing the packages this machine needs beyond the image (lot S-23b): an administrator's
+     password, every time. -->
+<policyconfig>
+  <action id="org.sherlockos.hardware.install">
+    <description>Install the drivers of this hardware</description>
+    <!-- What the user reads, in French (check-language: allow-next-line) -->
+    <message xml:lang="fr">Installer les pilotes de ton matériel demande le mot de passe d'un administrateur</message>
+    <message>Installing the drivers of this hardware needs an administrator's password</message>
+    <icon_name>sherlockos</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/sherlockos/hardware-install</annotate>
+  </action>
+</policyconfig>

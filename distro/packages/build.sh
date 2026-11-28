@@ -41,6 +41,7 @@ fi
 # of a commit tagged v<VERSION> carry it alone, the others <version>.r<commits>.g<commit>, which
 # grows with every commit, so that pacman -Syu takes the new build.
 "$repo/distro/tests/versions.sh" >/dev/null || fail "the tests of the version numbers fail: distro/tests/versions.sh"
+"$repo/distro/tests/hardware.sh" >/dev/null || fail "the tests of the hardware detection fail: distro/tests/hardware.sh"
 SHERLOCKOS_VERSION="$(<"$repo/VERSION")"
 version_check "$SHERLOCKOS_VERSION" || fail "VERSION is not YEAR.MAJOR.MINOR[-beta.N]: $SHERLOCKOS_VERSION"
 workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
