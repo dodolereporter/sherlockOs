@@ -49,7 +49,8 @@ impl WlrLayerShellHandler for State {
         &mut self.layer_shell_state
     }
 
-    /// A surface without a screen of its own goes to the one under the pointer. It is placed
+    /// A surface without a screen of its own goes to the one under the pointer (the
+    /// notifications to the laptop's during a presentation, lot D-39b). It is placed
     /// at its first commit, when its anchors and size are known.
     fn new_layer_surface(
         &mut self,
@@ -61,7 +62,7 @@ impl WlrLayerShellHandler for State {
         let Some(output) = output
             .as_ref()
             .and_then(Output::from_resource)
-            .or_else(|| self.pointer_output())
+            .or_else(|| self.screen_for_layer(&namespace))
         else {
             surface.send_close();
             return;
@@ -250,9 +251,15 @@ impl State {
     }
 
     /// The anchored surface that keeps the keyboard: exclusive keyboard, on the overlay or top
-    /// layer, with content.
+    /// layer, with content. The one of the screen under the pointer first: the login screen
+    /// has one on each screen, and shows its form on the pointer's (lot Q-61).
     pub(crate) fn exclusive_layer(&self) -> Option<WlSurface> {
-        self.space.outputs().find_map(|output| {
+        let pointer = self.pointer_output();
+        let others = self
+            .space
+            .outputs()
+            .filter(|o| Some(*o) != pointer.as_ref());
+        pointer.iter().chain(others).find_map(|output| {
             let map = layer_map_for_output(output);
             [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
                 map.layers_on(layer)

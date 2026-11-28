@@ -35,7 +35,8 @@ its tests side by side: the whole was the sum of the binaries, about three minut
 optimized the software renderer, and one test of a single binary (the lock screen's captures)
 held a minute alone. `cargo-nextest` runs every test in a process of its own, the tests of all
 binaries side by side on the four processors of the machine. Its settings are in
-`.config/nextest.toml`, profile `ci`: every failure reported, a test slower than a minute named,
+`.config/nextest.toml`, profile `ci`: every failure reported, a test slower than a minute named
+(and killed, failed, after five: lot Q-59),
 and the tests that measure time against a fake service (the media keys, the session lock and
 logind, the frame cycle, the watchers of `system-services`) running alone, so that the drawing
 tests beside them do not slow those services down. A test that keeps a global of the process
