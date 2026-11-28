@@ -1,0 +1,2 @@
+# The key's account has no password to type (key only).
+live ALL=(ALL:ALL) NOPASSWD: ALL
