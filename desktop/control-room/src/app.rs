@@ -287,6 +287,8 @@ pub enum Message {
     SoundChanged,
     /// The « Réseau » page.
     Network(NetworkChange),
+    /// Sherlock's memory on its page (lot A-23b).
+    Memory(crate::memory::Change),
     /// Another `control-room` asked for a page: this window shows it.
     Show(Page),
     /// Text typed in the field where the keyboard is tried.
@@ -404,6 +406,8 @@ pub struct App {
     pub(crate) displays: Displays,
     /// The Wi-Fi, while the « Réseau » page is open.
     pub(crate) network: Net,
+    /// Sherlock's memory, read when its page opens (lot A-23b).
+    pub(crate) memory: crate::memory::Memory,
     /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
     pub(crate) main: Option<window::Id>,
     /// The open dropdown list, in its popup (lot CR-01b).
@@ -474,6 +478,7 @@ impl App {
             origin: Instant::now(),
             displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
+            memory: crate::memory::Memory::at(sherlock_memory::default_path()),
         };
         let load = Task::perform(async move { thumbnails::load(&dirs) }, |found| {
             Message::Thumbnails(Arc::new(found))
@@ -636,6 +641,7 @@ impl App {
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
+            Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
                 let hits = search::search(&query);
                 // A new list of results comes in, one after the other.
@@ -906,6 +912,12 @@ impl App {
             if page == Page::Network {
                 self.sidebar.show(now, false);
                 return self.open_network();
+            }
+            // Sherlock's memory, read again each time its page opens: Sherlock may have added
+            // to it (lot A-23b).
+            if page == Page::Sherlock {
+                self.sidebar.show(now, false);
+                return self.memory.read();
             }
         }
         self.sidebar.show(now, false);
