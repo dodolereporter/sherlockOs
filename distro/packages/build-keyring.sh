@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the sherlockos-keyring package and adds it to distro/output/repo, after build.sh, in the
 # Arch container (distro/arch/container.sh, as root). Called by `just packages` and by the CI.
-# Without the public key (sherlockos-keyring/sherlockos.asc) it builds nothing and says so: the
+# Without the public key (sherlockos-keyring/sherlockos.key) it builds nothing and says so: the
 # repository is then never published (docs/publishing.md).
 set -euo pipefail
 
@@ -17,9 +17,9 @@ fail() {
 
 [[ -f "$recipe/PKGBUILD" ]] || fail "run in the Arch container, repository on /repo (just packages)"
 [[ -f "$output/sherlockos.db.tar.zst" ]] || fail "no repository in distro/output/repo: build.sh first"
-if [[ ! -f "$recipe/sherlockos.asc" ]]; then
+if [[ ! -f "$recipe/sherlockos.key" ]]; then
     printf 'keyring: no public key in %s yet: no sherlockos-keyring package\n' \
-        "distro/packages/sherlockos-keyring/sherlockos.asc"
+        "distro/packages/sherlockos-keyring/sherlockos.key"
     exit 0
 fi
 
@@ -35,7 +35,7 @@ arch_setup gnupg
 rm -rf "$work"
 install -d -o builder -g builder "$work"
 install -m 644 -o builder -g builder \
-    "$recipe/PKGBUILD" "$recipe/sherlockos-keyring.install" "$recipe/sherlockos.asc" "$work/"
+    "$recipe/PKGBUILD" "$recipe/sherlockos-keyring.install" "$recipe/sherlockos.key" "$work/"
 (cd "$work" && runuser -u builder -- makepkg --force --noconfirm --nodeps)
 
 cp "$work"/sherlockos-keyring-*.pkg.tar.zst "$output/"
