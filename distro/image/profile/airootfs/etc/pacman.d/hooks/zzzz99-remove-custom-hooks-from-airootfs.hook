@@ -1,0 +1,17 @@
+# remove from airootfs!
+# The hooks marked as this one are only for the build of the image: removed at the end of it, so
+# that pacman does not run them on the booted system (as archiso's own profiles do, FS#49347).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Package
+Target = *
+
+[Action]
+Description = Removing the hooks used only to build the image...
+When = PostTransaction
+Depends = sh
+Depends = coreutils
+Depends = grep
+Exec = /bin/sh -c "rm -- $(grep -Frl 'remove from airootfs' /etc/pacman.d/hooks/)"

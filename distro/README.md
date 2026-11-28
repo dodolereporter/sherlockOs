@@ -5,7 +5,8 @@ pacman repository on top of Arch's, and the image built with archiso (ADR 0040).
 | --- | --- |
 | `arch/` | The Arch Linux container and the pinned date of the Arch Linux Archive (`docs/packages.md`) |
 | `packages/` | The recipes of our packages and the build of the `[sherlockos]` repository (`docs/packages.md`) |
+| `image/` | The archiso profile of the install key and its build (`docs/image.md`) |
 | `builder/` | The Debian build container of the boot bench (`docs/build.md`) |
 | `tests/` | The QEMU boot bench and its witness image (`docs/boot-tests.md`) |
 
-The image profile comes with lot S-15. The lots are listed in `ROADMAP.md`, J5 and J6.
+The lots are listed in `ROADMAP.md`, J5 and J6.
