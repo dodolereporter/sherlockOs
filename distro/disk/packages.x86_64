@@ -4,6 +4,9 @@ base
 linux
 linux-lts
 mkinitcpio
+networkmanager
+polkit
+sudo
 btrfs-progs
 dosfstools
 grub
