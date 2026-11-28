@@ -4,6 +4,7 @@
 
 pub mod disks;
 pub mod plan;
+pub mod probe;
 pub mod run;
 pub mod steps;
 
