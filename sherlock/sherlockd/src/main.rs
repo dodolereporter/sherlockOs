@@ -28,7 +28,7 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --packages-server | --games-server [<socket>]";
+     | --packages-server | --games-server [<socket>] | --watch";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -73,6 +73,12 @@ fn main() -> anyhow::Result<()> {
             Some(CompositorWindow::at(std::path::Path::new(path))),
             Some(session),
         ),
+        // Started by the session: the watchers and their alerts (A-22).
+        ["--watch"] => sherlockd::watch::run(
+            &sherlockd::watch::Places::of_session(),
+            &sherlockd::watch::Settings::default(),
+        )
+        .context("watchers"),
         ["--test-server"] => test_server::run(Mode::Normal).context("test server"),
         ["--test-server", "--trace", trace] => {
             test_server::run_traced(Mode::Normal, Some(std::path::Path::new(trace)))
@@ -249,7 +255,8 @@ async fn servers(
         Some(window) => Box::new(window),
         None => Box::new(Nobody),
     };
-    let mut servers = McpServers::with_broker(Broker::new(consent, journal));
+    // A plan proposed by the model is accepted at once (A-21).
+    let mut servers = McpServers::with_broker(Broker::new(consent, journal)).offering_plans();
     servers.add(client).await.context("tool discovery")?;
     // The files of the allowed folders (A-13).
     let config = ServerConfig::new("files", &exe, &["--files-server"])
