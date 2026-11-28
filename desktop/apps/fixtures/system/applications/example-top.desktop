@@ -3,3 +3,4 @@ Type=Application
 Name=Top
 Exec=top
 Terminal=true
+Categories=System;Monitor;

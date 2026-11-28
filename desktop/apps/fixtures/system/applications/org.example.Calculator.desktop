@@ -4,3 +4,4 @@ Name=Calculator
 Name[fr]=Calculatrice
 Exec=example-calculator
 Path=/tmp
+Categories=Utility;Calculator;
