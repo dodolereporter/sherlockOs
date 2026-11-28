@@ -1431,14 +1431,15 @@ impl View {
                     .next()
                     .and_then(|c| c.to_uppercase().next())
                     .unwrap_or('?');
-                container(
+                let body = side * look::ICON_BODY;
+                let tile = container(
                     text(initial.to_string())
                         .font(typography::UI_SEMIBOLD)
-                        .size(look::letter_size(side)),
+                        .size(look::letter_size(body)),
                 )
-                .center(side)
-                .style(look::tile(look::tile_radius(side)))
-                .into()
+                .center(body)
+                .style(look::tile(look::tile_radius(body)));
+                container(tile).center(side).into()
             }
         }
     }

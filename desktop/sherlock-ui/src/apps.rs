@@ -26,6 +26,10 @@ pub const CHIPS_PADDING: f32 = 10.0;
 pub const ICON: f32 = 64.0;
 pub const ICON_LOOKUP: u32 = ICON as u32;
 pub const ICON_SCALE: u32 = 2;
+/// The rounded square of an application icon on its canvas: 824 of 1024, as macOS sizes its
+/// icons and SherlockOS's theme draws them (lot UI-13b). The tile of an application without
+/// icon takes the same room, so that it looks the same size beside the others.
+pub const ICON_BODY: f32 = 824.0 / 1024.0;
 /// Tile of an application without icon: radius as a share of the icon, initial as a share.
 pub const TILE_RADIUS_RATIO: f32 = crate::metrics::DOCK_ICON_RADIUS_RATIO;
 pub const LETTER_RATIO: f32 = 0.42;

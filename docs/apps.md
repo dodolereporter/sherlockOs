@@ -48,7 +48,7 @@ identity rules of `docs/contexte.md` and the Apps of macOS Tahoe.
 | Grid | Cells of 112 by 108: an icon of 64, its name under it, centered and cut with « … » (`ellipsis`) past 96; up to 7 columns |
 | List | The launcher's rows: 46 high, the icon at 30, the name in medium weight, the generic name (or the category) under it in secondary text |
 | Hovered, pressed, selected cell or row | The palette's hover and press veils, the selection blue for the keyboard's; radius 14 for a cell, 10 for a row |
-| Application without icon | Its initial on the launcher's blue tile, radius 27 % like the dock, only when no theme has an icon for it (see Icons) |
+| Application without icon | Its initial on the launcher's blue tile, radius 27 % like the dock, as large as the theme's rounded squares, only when no theme has an icon for it (see Icons) |
 | Nothing found | « Aucune application » in secondary text |
 | Scrolling | The desktop's scroll area (`sherlock_ui::scroll`, lot UI-11): an overlay scroller, hidden at rest, shown while scrolling; a rubber band at the ends |
 | Around the panel | The desktop, untouched; a click there closes the view and goes no further, as Spotlight does |
@@ -303,8 +303,12 @@ categories (`terminal` and `utilities-terminal` for a `TerminalEmulator`, `web-b
 `accessories-text-editor`, `accessories-calculator`, `system-file-manager`, `internet-mail`), in
 the themes' `Applications` folders, then by its category's (`applications-games`…), in their
 `Categories` folders. Its initial shows only when no theme has any of them. Each tile looks its
-icon up once, off the interface's thread. The captures still show initials: the fixtures name no
-icon, and the test's theme holds only our seven applications, as the SherlockOS theme does.
+icon up once, off the interface's thread. In the captures, Kitty and Konsole, whose fixtures name
+no icon, show the theme's `terminal` through their `TerminalEmulator`; Firefox, the calculator,
+the editor, the package manager and `top` keep their initial, since the SherlockOS theme has none
+of their names yet and the test reads no other theme. The initial's tile takes the room of an
+icon's rounded square on its canvas, 824 of 1024 (`apps::ICON_BODY`, the grid of lot UI-13b), so
+that it looks the same size beside the theme's icons.
 
 ## Animations
 

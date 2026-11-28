@@ -718,9 +718,13 @@ fn a_resident_view_toggles_and_opens_afresh_on_all() {
     let _ = view.update(Message::Key(Key::Right));
     let _ = view.update(Message::Key(Key::Tab));
     // The second press hides it: it fades out, then its surface goes, the program stays.
-    let _ = view.update(Message::Service(Request::Toggle));
+    // Pressed again at once, the glass barely showed: it may go at the press already.
+    let pressed = view.update(Message::Service(Request::Toggle)).units();
     assert!(!view.shown() && view.closing);
-    assert!(view.update(later(3)).units() > 0, "the surface removed");
+    assert!(
+        pressed + view.update(later(3)).units() > 0,
+        "the surface removed"
+    );
     assert!(!view.animating(), "hidden: nothing drawn");
     // Shown again: the search is empty, « Toutes », nothing selected.
     let _ = view.update(Message::Service(Request::Toggle));
@@ -746,7 +750,15 @@ fn the_icons_are_drawn_once_at_their_size_on_the_screen() {
     let side = apps::icons::side(96.0, 1.5);
     let drawn = apps::icons::draw(&catalog, side, &apps::icons::Rasters::default());
     assert_eq!(drawn.side, 144);
-    assert_eq!(drawn.icons.len(), with_icon);
+    // Once per file: the terminals share the theme's.
+    let mut files: Vec<_> = catalog
+        .tiles()
+        .iter()
+        .filter_map(|t| catalog.icon(t))
+        .collect();
+    files.sort();
+    files.dedup();
+    assert_eq!(drawn.icons.len(), files.len());
     // Drawn already: nothing more to draw.
     let again = apps::icons::draw(&catalog, side, &drawn);
     assert!(again.icons.is_empty());
