@@ -805,6 +805,12 @@ does nothing.
   `notifications.conf` as the bar's quick settings do, and switched off again when the projection
   ends, if it was the projection that switched it on.
 
+**In the log** (lot Q-67): `Super + P: the projection chooser opens` (the two screens, the
+current configuration, the choice under the highlight), `projection chooser drawn` once per
+screen and opening (its scale, the panel's rectangle in its frame), `Super + P again`, how it
+closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
+`a screen plugged in: projected on as last time` when a choice is taken again without a key.
+
 Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
 the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
 and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
