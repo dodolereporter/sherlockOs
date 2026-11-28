@@ -148,7 +148,10 @@ mod tests {
         assert!(s.out("pkill").contains("-x"), "{log}");
         assert!(s.out("pkill").contains("sherlock-portal"), "{log}");
         let restarted = s.out("systemctl");
-        assert_eq!(restarted.trim(), "--user try-restart xdg-desktop-portal.service");
+        assert_eq!(
+            restarted.trim(),
+            "--user try-restart xdg-desktop-portal.service"
+        );
         assert_eq!(s.out("args").split_whitespace().next(), Some("--xwayland"));
         assert_eq!(s.out("keyring").trim(), "--start --components=secrets");
         let env = s.out("env");
