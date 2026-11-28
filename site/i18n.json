@@ -9,7 +9,7 @@
         "label": "EN",
         "lang": "en",
         "href": "en/",
-        "aria": "Read in English"
+        "aria": "EN, English version"
       }
     },
     "en": {
@@ -21,7 +21,7 @@
         "label": "FR",
         "lang": "fr",
         "href": "../",
-        "aria": "Lire en français"
+        "aria": "FR, version française"
       }
     }
   },
