@@ -34,7 +34,7 @@ written.
 | Kernels | Arch's `linux` and `linux-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
-| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
+| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
 | The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); greetd and our login screen; the journal on disk |
 
@@ -70,5 +70,5 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 ## Not done yet
 
 - The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
-- GRUB's own theme (S-19).
+- The other systems and the hidden menu, tried on a real machine (`docs/boot-theme.md`).
 - A real `snapper rollback` then a reboot: the bench boots once; tried by the lot of the updates.

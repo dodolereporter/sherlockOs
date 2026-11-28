@@ -4,7 +4,8 @@
 # system is named SherlockOS; the Vulkan drivers and the fonts are there; French and AZERTY;
 # the key's account is an administrator; the network is up when the machine has a card; on an
 # installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
-# menu follows it, snapper takes a snapshot and grub-btrfs lists it; scx_lavd starts and stops;
+# menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's theme is
+# there and was used; scx_lavd starts and stops;
 # the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
 # docs/game-scheduler.md).
 serial=/dev/ttyS0
@@ -100,6 +101,24 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	else
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0
+	fi
+fi
+
+# The boot menu's theme (lot S-19), on an installed system: on the EFI partition at its scale;
+# when GRUB booted this system (BOOT_IMAGE= on the command line), its « SherlockOS » entry gave
+# the quiet command line of the theme and wrote boot_success=0, then sherlockos-boot-done.service
+# wrote 1 for the next boot.
+if pacman -Q sherlockos-boot-theme >/dev/null 2>&1; then
+	scale=$(sed -n 's/^set sherlockos_scale=//p' /efi/grub/sherlockos/settings.cfg 2>/dev/null)
+	marked=$(cat /run/sherlockos-boot-done 2>/dev/null)
+	now=$(grub-editenv /efi/grub/grubenv list 2>/dev/null | sed -n 's/^boot_success=//p')
+	printf 'sherlockos: boot theme at scale %s, boot_success %s, now %s\n' \
+		"${scale:-none}" "${marked:-unmarked}" "${now:-none}" >"$serial"
+	[ -f "/efi/grub/sherlockos/theme-${scale}x.txt" ] || ok=0
+	[ "$now" = 1 ] || ok=0
+	if grep -q 'BOOT_IMAGE=' /proc/cmdline; then
+		grep -qw splash /proc/cmdline || ok=0
+		[ "$marked" = previous=0 ] || ok=0
 	fi
 fi
 

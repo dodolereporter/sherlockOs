@@ -229,6 +229,8 @@ jobs:
         env:
           BOOT_OUTPUT: distro/tests/output/boot-disk
           BOOT_NETWORK: "1"
+          # The boot menu and the splash, every second (lot S-19).
+          BOOT_CAPTURES: "1"
         run: just test-boot distro/output/disk/sherlockos.img
 
       # The fallback kernel, linux-lts, started by QEMU with the command line of its GRUB entry.
@@ -246,6 +248,7 @@ jobs:
           name: disk-boot
           path: |
             distro/tests/output/boot-disk*/screenshot.png
+            distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/serial.log
           if-no-files-found: warn
           retention-days: 3

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Says to GRUB that this boot reached the login screen (lot S-19): boot_success=1 in its
+# environment block, so that the next boot hides the menu when SherlockOS is the only system.
+# Then looks for the other systems again, for the next menu. Run by sherlockos-boot-done.service.
+# docs/boot-theme.md.
+set -euo pipefail
+
+grubenv=/efi/grub/grubenv
+[[ -f "$grubenv" ]] || exit 0
+# What GRUB wrote at this boot: 0 when its theme's entries ran (the boot marker reads it).
+previous="$(grub-editenv "$grubenv" list | sed -n 's/^boot_success=//p')"
+grub-editenv "$grubenv" set boot_success=1
+printf 'previous=%s\n' "${previous:-none}" >/run/sherlockos-boot-done
+sherlockos-boot-theme
