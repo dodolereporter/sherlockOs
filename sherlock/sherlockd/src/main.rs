@@ -255,7 +255,8 @@ async fn servers(
         Some(window) => Box::new(window),
         None => Box::new(Nobody),
     };
-    let mut servers = McpServers::with_broker(Broker::new(consent, journal));
+    // A plan proposed by the model is accepted at once (A-21).
+    let mut servers = McpServers::with_broker(Broker::new(consent, journal)).offering_plans();
     servers.add(client).await.context("tool discovery")?;
     // The files of the allowed folders (A-13).
     let config = ServerConfig::new("files", &exe, &["--files-server"])

@@ -75,8 +75,8 @@ than its name, or hand `sherlockd` a socket inherited from the compositor instea
   reaches a server without a consent the user gave for that call, with those arguments.
 - Until the window exists (A-11b and A-11c), `sherlockd` has nobody to ask: actions stay refused,
   as before, and every decision is journaled.
-- Each action costs the user an answer: the grouping of calls into one plan, consented once, is
-  for the interface lot (A-19).
+- Each action costs the user an answer, unless it is a step of a plan accepted at once (the
+  amendment below, lot A-21).
 - The setting through which the user grants another level to a tool of a third-party server stays
   for later (ADR 0015).
 - A program of the session that wants to act without the user's consent can: the consent
@@ -89,3 +89,32 @@ than its name, or hand `sherlockd` a socket inherited from the compositor instea
 - The answer delay or the hold of the reinforced consent prove too short or too long in use.
 - Sherlock must resist a malicious program of the session: a service under a user of its own,
   with its own ADR.
+
+## Amendment: one plan, one consent (lot A-21, proposed)
+
+Decision 1 of J4, taken with the author on 28/11: the whole plan is shown once, its steps with
+their exact arguments; one consent covers exactly those calls; each destructive step keeps its own
+button to hold; a call outside the plan asks again.
+
+- **The plan is a tool of `sherlockd`'s own**, `proposer_plan`, offered by `McpServers` beside
+  the servers' tools (read level: it changes nothing, it asks). Its argument is the list of the
+  exact calls, `{"etapes": [{"outil", "arguments"}]}`, 12 at most, each tool known, its
+  arguments an object of 16 KiB at most. Each step takes the level of its tool.
+- **The broker asks the plan at once** (`Broker::propose`, `Consent::ask_plan`), within 120 s
+  (`PLAN_TIMEOUT`). The answer is the whole (`granted` or not) and, for each step, whether its
+  own button was held. A step is covered when the plan is granted: a read always, an action by
+  the plan's consent, a destructive step only when its own button was held.
+- **A covered step is a permit waiting for exactly one call**: the same tool, level and
+  arguments, once (`Broker::authorize`). Any other call (another tool, an argument changed, a
+  step repeated or added, a destructive step not held) is asked on its own, as before: an
+  injection that changes or adds a step cannot ride on the plan's consent.
+- **Refused by default, as before**: a plan refused, unanswered, or that cannot be journaled
+  covers nothing; a refusal counts towards `MAX_REFUSALS`. A window that does not know plans
+  closes the connection: the plan covers nothing, each call is asked on its own.
+- **The journal** keeps the plan (`"kind": "plan"`, its steps with their levels and arguments,
+  the decision, `covered`), then each covered call's decision under its plan and step
+  (`"plan"`, `"step"`), then its outcome.
+- **The window** gets `{"id", "plan": [{"tool", "level", "arguments"}]}` on the consent socket
+  and answers `{"id", "decision", "held": [bool]}`. It shows the whole plan, each step with its
+  arguments as `Request::shown` gives them; the plan's « Autoriser » covers the actions, and
+  each destructive step has its own button to hold (A-21b).
