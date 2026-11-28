@@ -1,5 +1,6 @@
 //! The installer drawn without a screen: every page, in French and in English, in the dark and
-//! the light theme, on 1920 × 1080 (and the disk page on 1366 × 768 too), with made-up disks.
+//! the light theme, on 1920 × 1080 (and three states on 1366 × 768 too), with made-up disks,
+//! over the lock screen's blurred wallpapers.
 //! Nothing runs the engine: the installation's page is fed its events by hand. The screenshots
 //! go to `target/tmp/installer/`. In software, Sherlock is his still picture.
 
@@ -55,8 +56,20 @@ mod tests {
         ]
     }
 
+    /// The blurred wallpapers of the lock screen behind the card, as on the key.
+    fn show_pictures(installer: &mut Installer) {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/lock");
+        let blurred = |name| lock::background::blurred(&assets.join(name)).unwrap();
+        let pictures = lock::background::Pictures {
+            dark: blurred(lock::background::DARK),
+            light: blurred(lock::background::LIGHT),
+        };
+        let _ = installer.update(Message::Background(pictures));
+    }
+
     fn installer() -> Installer {
         let mut installer = Installer::new(disks(), 10 * GIB, false);
+        show_pictures(&mut installer);
         let _ = installer.update(Message::Disk(0));
         let _ = installer.update(Message::FullName("Alex Martin".into()));
         let _ = installer.update(Message::Password("motdepasse".into()));
@@ -136,6 +149,7 @@ mod tests {
     fn small_screen_and_problems() {
         i18n::set_thread_language(Some(i18n::Language::French));
         let mut installer = Installer::new(disks(), 10 * GIB, true);
+        show_pictures(&mut installer);
         installer.show(Page::Account);
         let _ = installer.update(Message::Next);
         assert_eq!(installer.page(), Page::Account);

@@ -1,21 +1,24 @@
-//! The installer's window: one sheet of glass over the system screen, Sherlock above it with his
-//! sentence for the page, the page's title, text and choices, then « Retour » and « Continuer »
-//! with the dots of the steps between them. A page slides in on a spring.
+//! The installer's window, laid out as the first start of Windows 11 in SherlockOS's identity:
+//! one large card of glass over the blurred wallpaper, Sherlock animated on its left, reacting to
+//! each step, the question on its right with its large choices and the buttons at the bottom
+//! right. A question slides in on a spring.
 
 use std::time::{Duration, Instant};
 
+use iced::widget::image;
 use iced::widget::{Space, button, column, container, row, stack, text};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Subscription, Task, window};
+use iced::{
+    Alignment, Background, Border, Element, Length, Padding, Point, Subscription, Task, window,
+};
 use install_engine::Step;
 use install_engine::disks::{Disk, Kind};
 use install_engine::plan::{KEYBOARDS, Language};
 use lock::app::Mascot;
-use lock::view::{Avatar, bubble};
-use sherlock_3d::Mood;
+use lock::background::{Picture, Pictures};
+use sherlock_3d::{Camera, Cut, Mood, Sherlock3d};
 use sherlock_ui::i18n::{self, Tr};
 use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
-use sherlock_ui::lock::screen::Colors;
 use sherlock_ui::motion::Animation;
 use sherlock_ui::{color, component, t, texts, typography};
 
@@ -26,6 +29,8 @@ use crate::system::{self, Event};
 pub enum Message {
     Frame(Instant),
     Mascot(Option<Mascot>),
+    /// The blurred wallpaper behind the card, dark and light, as the lock screen's.
+    Background(Pictures),
     Disks(Vec<Disk>),
     Online(bool),
     Language(Language),
@@ -36,6 +41,8 @@ pub enum Message {
     Password(String),
     Confirm(String),
     Typed(String),
+    /// The disk erased: the only way until « beside Windows » comes (ADR 0049).
+    Erase,
     Next,
     Back,
     Install,
@@ -83,6 +90,7 @@ pub struct Installer {
     problem: Option<Problem>,
     typed: String,
     mascot: Option<Mascot>,
+    background: Option<(image::Handle, image::Handle)>,
     start: Instant,
     now: Duration,
     /// From 1 to 0 as a page arrives; its sign tells from which side.
@@ -109,6 +117,7 @@ impl Installer {
             problem: None,
             typed: String::new(),
             mascot: None,
+            background: None,
             start: Instant::now(),
             now: Duration::ZERO,
             slide: Animation::new(ui::PAGE_SPRING, 1.0, 0.0, Duration::ZERO),
@@ -140,9 +149,15 @@ impl Installer {
                 ))
             },
         );
+        let background = lock::in_background("background", system::backdrop, |pictures| {
+            pictures.map(Message::Background)
+        });
         let fullscreen =
             window::latest().and_then(|id| window::set_mode(id, window::Mode::Fullscreen));
-        (installer, Task::batch([disks, online, mascot, fullscreen]))
+        (
+            installer,
+            Task::batch([disks, online, mascot, background, fullscreen]),
+        )
     }
 
     pub fn page(&self) -> Page {
@@ -187,6 +202,15 @@ impl Installer {
         match message {
             Message::Frame(at) => self.now = at.saturating_duration_since(self.start),
             Message::Mascot(mascot) => self.mascot = mascot,
+            Message::Background(Pictures { dark, light }) => {
+                let handle =
+                    |Picture {
+                         width,
+                         height,
+                         rgba,
+                     }| { image::Handle::from_rgba(width, height, rgba) };
+                self.background = Some((handle(dark), handle(light)));
+            }
             Message::Disks(disks) => {
                 // One disk only: it is chosen for you, as macOS does.
                 if disks.len() == 1 && self.choices.disk.is_none() {
@@ -209,6 +233,7 @@ impl Installer {
             Message::Password(password) => self.choices.password = password,
             Message::Confirm(confirm) => self.choices.confirm = confirm,
             Message::Typed(typed) => self.typed = typed,
+            Message::Erase => {}
             Message::Next => match self.choices.check(self.page, self.minimum) {
                 Err(problem) => self.problem = Some(problem),
                 Ok(()) => {
@@ -297,14 +322,57 @@ impl Installer {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
+        let card = row![
+            container(self.stage()).width(Length::FillPortion(ui::STAGE_PORTION)),
+            container(self.question()).width(Length::FillPortion(ui::QUESTION_PORTION)),
+        ]
+        .height(Length::Fill);
+        let card = container(card)
+            .max_width(ui::CARD_MAX_WIDTH)
+            .max_height(ui::CARD_MAX_HEIGHT)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .clip(true)
+            .style(|_| {
+                let palette = color::palette();
+                container::Style {
+                    background: Some(Background::Color(palette.glass.into())),
+                    border: Border::default()
+                        .rounded(ui::CARD_RADIUS)
+                        .width(1.0)
+                        .color(palette.border),
+                    ..container::Style::default()
+                }
+            });
+        let plain = container(Space::new().width(Length::Fill).height(Length::Fill)).style(|_| {
+            container::Style {
+                background: Some(Background::Color(color::palette().system_screen.into())),
+                ..container::Style::default()
+            }
+        });
+        stack![
+            plain,
+            lock::view::backdrop(self.background.as_ref(), 1.0),
+            container(card)
+                .padding(ui::CARD_MARGIN)
+                .center(Length::Fill),
+        ]
+        .into()
+    }
+
+    /// The stage: Sherlock, whole, animated, his sentence under him.
+    fn stage(&self) -> Element<'_, Message> {
         let palette = color::palette();
-        let colors = Colors::of(palette);
-        let avatar = Avatar {
-            mascot: self.mascot.as_ref(),
-            mood: self.mood(),
-            gaze: None,
-            paused: false,
-        };
+        // On the pages of lists he looks at them, on the right.
+        let gaze = matches!(self.page, Page::Keyboard | Page::Disk | Page::Summary)
+            .then(|| Point::new(1200.0, 400.0));
+        let sherlock = Sherlock3d::new(self.mascot.as_ref().map(|m| m.0.clone()))
+            .camera(Camera::FULL_BODY)
+            .cut(Cut::None)
+            .mood(self.mood())
+            .look_at(gaze)
+            .width(Length::Fixed(ui::SHERLOCK_SIZE))
+            .height(Length::Fixed(ui::SHERLOCK_SIZE));
         let saying = container(
             text(self.saying())
                 .size(ui::SAYING_SIZE)
@@ -317,9 +385,21 @@ impl Installer {
             border: Border::default().rounded(ui::SAYING_RADIUS),
             ..container::Style::default()
         });
-        let sherlock = row![bubble(avatar, ui::MASCOT, 1.0, &colors), saying]
-            .spacing(ui::MASCOT_GAP)
-            .align_y(Alignment::Center);
+        let stage = column![sherlock, saying]
+            .spacing(ui::ROW_GAP * 2.0)
+            .align_x(Alignment::Center);
+        container(stage)
+            .padding(ui::STAGE_PADDING)
+            .center(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(color::palette().inset.into())),
+                ..container::Style::default()
+            })
+            .into()
+    }
+
+    /// The question: title, text, choices, problem, then the buttons at the bottom right.
+    fn question(&self) -> Element<'_, Message> {
         let offset = self.slide.value(self.now) as f32 * ui::PAGE_SLIDE * self.direction;
         let page = container(self.page_view())
             .padding(
@@ -328,32 +408,10 @@ impl Installer {
                     .right((-offset).max(0.0)),
             )
             .height(Length::Fill);
-        let sheet = container(column![page, self.buttons()].spacing(ui::CONTENT_GAP))
-            .padding(ui::SHEET_PADDING)
-            .width(Length::Fixed(ui::SHEET_WIDTH))
-            .height(Length::Fixed(ui::SHEET_HEIGHT))
-            .style(|_| {
-                let palette = color::palette();
-                container::Style {
-                    background: Some(Background::Color(palette.glass.into())),
-                    border: Border::default()
-                        .rounded(ui::SHEET_RADIUS)
-                        .width(1.0)
-                        .color(palette.border),
-                    ..container::Style::default()
-                }
-            });
-        let content = column![sherlock, sheet]
-            .spacing(ui::MASCOT_GAP)
-            .align_x(Alignment::Center);
-        let background =
-            container(Space::new().width(Length::Fill).height(Length::Fill)).style(|_| {
-                container::Style {
-                    background: Some(Background::Color(color::palette().system_screen.into())),
-                    ..container::Style::default()
-                }
-            });
-        stack![background, container(content).center(Length::Fill)].into()
+        column![page, self.buttons()]
+            .spacing(ui::CONTENT_GAP)
+            .padding(ui::QUESTION_PADDING)
+            .into()
     }
 
     fn page_view(&self) -> Element<'_, Message> {
@@ -372,7 +430,9 @@ impl Installer {
             text(Tr(title).get())
                 .font(typography::TITLE)
                 .size(ui::TITLE_SIZE),
-            component::description(Tr(intro).get()),
+            text(Tr(intro).get())
+                .size(ui::INTRO_SIZE)
+                .color(color::palette().text_secondary),
         ]
         .spacing(ui::TEXT_GAP);
         let body: Element<'_, Message> = match self.page {
@@ -406,18 +466,26 @@ impl Installer {
     }
 
     fn languages(&self) -> Element<'_, Message> {
-        let choice = |language: Language, label: &'static str| {
+        let choice = |language: Language, label: &'static str, detail: &'static str| {
             choice(
-                Icon::Person,
-                label,
                 None,
+                label,
+                Some(Tr(detail).get().to_owned()),
                 self.choices.language == language,
                 Message::Language(language),
             )
         };
         column![
-            choice(Language::Fr, Tr("installer-language-fr").get()),
-            choice(Language::En, Tr("installer-language-en").get())
+            choice(
+                Language::Fr,
+                Tr("installer-language-fr").get(),
+                "installer-language-fr-detail"
+            ),
+            choice(
+                Language::En,
+                Tr("installer-language-en").get(),
+                "installer-language-en-detail"
+            ),
         ]
         .spacing(ui::ROW_GAP)
         .into()
@@ -429,7 +497,7 @@ impl Installer {
             let label = Tr(keyboard_key(keyboard.id)).get();
             let chosen = self.choices.keyboard == keyboard.id;
             list = list.push(choice(
-                Icon::Keyboard,
+                Some(Icon::Keyboard),
                 label,
                 None,
                 chosen,
@@ -442,9 +510,12 @@ impl Installer {
             Some(Message::Typed),
         )
         .width(Length::Fixed(ui::FIELD_WIDTH));
-        column![iced::widget::scrollable(list).height(Length::Fill), field]
-            .spacing(ui::ROW_GAP)
-            .into()
+        column![
+            container(iced::widget::scrollable(list)).max_height(ui::LIST_MAX_HEIGHT),
+            field
+        ]
+        .spacing(ui::ROW_GAP)
+        .into()
     }
 
     fn disks(&self) -> Element<'_, Message> {
@@ -465,19 +536,43 @@ impl Installer {
                 Icon::Drive
             };
             list = list.push(choice(
-                icon,
+                Some(icon),
                 disk_name(disk),
                 Some(detail),
                 chosen,
                 Message::Disk(index),
             ));
         }
-        let mut page = column![list].spacing(ui::CONTENT_GAP);
+        // How: erasing for now; beside Windows once its engine is in (ADR 0049).
+        let modes = component::segmented(vec![
+            (
+                Tr("installer-disk-mode-erase").get(),
+                true,
+                Some(Message::Erase),
+            ),
+            (Tr("installer-disk-mode-beside").get(), false, None),
+        ]);
+        let mut page = column![list, modes].spacing(ui::ROW_GAP * 2.0);
         if let Some(disk) = &self.choices.disk {
+            let warning = if disk.has_windows() {
+                "installer-disk-erase-windows"
+            } else if disk.is_blank() {
+                ""
+            } else {
+                "installer-disk-erase-data"
+            };
+            if !warning.is_empty() {
+                let palette = color::palette();
+                page = page.push(
+                    row![
+                        component::icon(Icon::Trash, ui::CHOICE_ICON, palette.salmon),
+                        text(Tr(warning).get()).color(palette.salmon_text),
+                    ]
+                    .spacing(ui::ROW_GAP)
+                    .align_y(Alignment::Center),
+                );
+            }
             page = page.push(before_after(disk));
-            page = page.push(component::description(
-                Tr("installer-disk-beside-soon").get(),
-            ));
         }
         page.into()
     }
@@ -584,73 +679,56 @@ impl Installer {
         page.into()
     }
 
+    /// At the bottom right, as on Windows' first start: « Retour », « Passer » when the step
+    /// may be skipped, then the step's own answer.
     fn buttons(&self) -> Element<'_, Message> {
-        let back = self
-            .page
-            .back(self.online)
-            .map(|_| component::secondary_button(Tr("installer-back").get(), Some(Message::Back)));
-        let (label, message) = match self.page {
-            Page::Summary => ("installer-install", Some(Message::Install)),
-            Page::Installing => ("installer-continue", None),
-            Page::Done => ("installer-restart", Some(Message::Restart)),
-            Page::Network if !self.online => ("installer-skip", Some(Message::Next)),
-            _ => ("installer-continue", Some(Message::Next)),
-        };
-        let forward = if self.page == Page::Summary {
-            component::danger_button(Tr(label).get(), message)
-        } else {
-            component::primary_button(Tr(label).get(), message)
-        };
-        let left: Element<'_, Message> = match back {
-            Some(back) => back.width(Length::Fixed(ui::BUTTON_WIDTH)).into(),
-            None => Space::new().width(Length::Fixed(ui::BUTTON_WIDTH)).into(),
-        };
-        row![
-            left,
-            container(self.dots()).center_x(Length::Fill),
-            forward.width(Length::Fixed(ui::BUTTON_WIDTH)),
-        ]
-        .align_y(Alignment::Center)
-        .into()
-    }
-
-    fn dots(&self) -> Element<'_, Message> {
-        let mut dots = row![].spacing(ui::DOT_GAP);
-        for page in Page::ALL {
-            let current = page == self.page;
-            dots = dots.push(
-                container(Space::new())
-                    .width(ui::DOT)
-                    .height(ui::DOT)
-                    .style(move |_| {
-                        let palette = color::palette();
-                        let fill = if current {
-                            palette.accent
-                        } else {
-                            palette.divider
-                        };
-                        container::Style {
-                            background: Some(Background::Color(fill.into())),
-                            border: Border::default().rounded(ui::DOT / 2.0),
-                            ..container::Style::default()
-                        }
-                    }),
+        let mut buttons = row![Space::new().width(Length::Fill)]
+            .spacing(ui::BUTTON_GAP)
+            .align_y(Alignment::Center);
+        if self.page.back(self.online).is_some() {
+            buttons = buttons.push(
+                component::secondary_button(Tr("installer-back").get(), Some(Message::Back))
+                    .width(Length::Fixed(ui::BUTTON_WIDTH)),
             );
         }
-        dots.into()
+        if self.page == Page::Network && !self.online {
+            buttons = buttons.push(
+                component::secondary_button(Tr("installer-skip").get(), Some(Message::Next))
+                    .width(Length::Fixed(ui::BUTTON_WIDTH * 1.4)),
+            );
+            return buttons.into();
+        }
+        let forward = match self.page {
+            Page::Summary => {
+                component::danger_button(Tr("installer-install").get(), Some(Message::Install))
+            }
+            Page::Installing if self.progress.failed.is_none() => {
+                return buttons.into();
+            }
+            Page::Installing | Page::Done => {
+                component::primary_button(Tr("installer-restart").get(), Some(Message::Restart))
+            }
+            Page::Keyboard => {
+                component::primary_button(Tr("installer-yes").get(), Some(Message::Next))
+            }
+            _ => component::primary_button(Tr("installer-next").get(), Some(Message::Next)),
+        };
+        buttons
+            .push(forward.width(Length::Fixed(ui::BUTTON_WIDTH)))
+            .into()
     }
 }
 
 /// A card of a list of choices: green border and check once chosen.
 fn choice<'a>(
-    icon: Icon,
+    icon: Option<Icon>,
     label: impl text::IntoFragment<'a>,
     detail: Option<String>,
     chosen: bool,
     message: Message,
 ) -> Element<'a, Message> {
     let palette = color::palette();
-    let mut texts = column![text(label)];
+    let mut texts = column![text(label).size(ui::CHOICE_TITLE_SIZE)];
     if let Some(detail) = detail {
         texts = texts.push(
             text(detail)
@@ -663,14 +741,14 @@ fn choice<'a>(
     } else {
         Space::new().width(ui::CHOICE_ICON).into()
     };
-    let content = row![
-        component::icon(icon, ui::CHOICE_ICON, palette.blue_light),
-        container(texts).width(Length::Fill),
-        mark
-    ]
-    .spacing(ui::ROW_GAP)
-    .align_y(Alignment::Center);
-    button(content)
+    let mut content = row![].spacing(ui::ROW_GAP).align_y(Alignment::Center);
+    if let Some(icon) = icon {
+        content = content.push(component::icon(icon, ui::CHOICE_ICON, palette.blue_light));
+    }
+    let content = content
+        .push(container(texts).width(Length::Fill))
+        .push(mark);
+    button(container(content).center_y(Length::Fill))
         .padding(ui::CHOICE_PADDING)
         .width(Length::Fill)
         .height(Length::Fixed(ui::CHOICE_HEIGHT))
@@ -704,71 +782,100 @@ fn choice<'a>(
 /// The disk before and after: its partitions as they are, then EFI and SherlockOS alone.
 fn before_after<'a>(disk: &Disk) -> Element<'a, Message> {
     let palette = color::palette();
-    let segment = |share: f32, fill: color::Color, label: String| {
-        let portion = (share * 1000.0).round().max(1.0) as u16;
-        container(
-            text(label)
-                .size(ui::DISK_LABEL_SIZE)
-                .color(palette.text_on_cream),
-        )
-        .center_y(Length::Fixed(ui::DISK_BAR_HEIGHT))
-        .padding(Padding::default().left(ui::DISK_LABEL_PADDING))
-        .width(Length::FillPortion(portion))
-        .clip(true)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(fill.into())),
-            ..container::Style::default()
-        })
-    };
-    let total = disk.bytes.max(1) as f32;
-    let mut before = row![].spacing(ui::DISK_BAR_GAP);
-    if disk.partitions.is_empty() {
-        before = before.push(segment(
-            1.0,
+    let total = disk.bytes.max(1);
+    // Each part: its share of the disk, its color, its name and size for the legend.
+    let mut parts: Vec<(u64, color::Color, String)> = Vec::new();
+    for part in &disk.partitions {
+        let (fill, name) = match part.kind {
+            Kind::Windows => (palette.blue, "Windows".to_owned()),
+            Kind::Efi => (palette.blue_dark, "EFI".to_owned()),
+            Kind::WindowsSystem => (palette.blue_dark, "Windows".to_owned()),
+            Kind::Linux => (
+                palette.amber,
+                part.label.clone().unwrap_or_else(|| "Linux".to_owned()),
+            ),
+            _ => (palette.divider, Tr("installer-disk-other").get().to_owned()),
+        };
+        parts.push((part.bytes, fill, name));
+    }
+    let used: u64 = parts.iter().map(|(bytes, _, _)| bytes).sum();
+    if used < total {
+        parts.push((
+            total - used,
             palette.divider,
-            Tr("installer-disk-blank").get().into(),
+            Tr("installer-disk-free").get().to_owned(),
         ));
     }
-    for part in &disk.partitions {
-        let fill = match part.kind {
-            Kind::Windows => palette.blue,
-            Kind::Efi | Kind::WindowsSystem => palette.blue_dark,
-            Kind::Linux => palette.amber,
-            _ => palette.divider,
-        };
-        let name = part
-            .label
-            .clone()
-            .or_else(|| part.fstype.clone())
-            .unwrap_or_default();
-        before = before.push(segment(part.bytes as f32 / total, fill, name));
-    }
-    let efi_share = (install_engine::steps::EFI_MIB * 1024 * 1024) as f32 / total;
-    let after = row![
-        segment(
-            efi_share.max(0.02),
-            palette.blue_dark,
-            // Too narrow for its name.
-            String::new()
+    let efi = install_engine::steps::EFI_MIB * 1024 * 1024;
+    let after = vec![
+        (efi, palette.blue_dark, "EFI".to_owned()),
+        (
+            total.saturating_sub(efi),
+            palette.accent,
+            "SherlockOS".to_owned(),
         ),
-        segment(1.0 - efi_share, palette.accent, "SherlockOS".into()),
-    ]
-    .spacing(ui::DISK_BAR_GAP);
-    let bar = |label: &'static str, content: iced::widget::Row<'a, Message>| {
+    ];
+    let bar = |label: &'static str, parts: Vec<(u64, color::Color, String)>| {
+        let mut segments = row![].spacing(ui::DISK_BAR_GAP);
+        // The legend gathers the parts of one name: Windows' small partitions with Windows.
+        let mut legend: Vec<(color::Color, String, u64)> = Vec::new();
+        for (bytes, fill, name) in parts {
+            let portion = ((bytes as f64 / total as f64) * 1000.0).round().max(4.0) as u16;
+            segments = segments.push(
+                container(Space::new())
+                    .width(Length::FillPortion(portion))
+                    .height(Length::Fixed(ui::DISK_BAR_HEIGHT))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(fill.into())),
+                        ..container::Style::default()
+                    }),
+            );
+            match legend.iter_mut().find(|(_, n, _)| *n == name) {
+                Some(entry) => entry.2 += bytes,
+                None => legend.push((fill, name, bytes)),
+            }
+        }
+        let mut keys = row![].spacing(ui::LEGEND_GAP).align_y(Alignment::Center);
+        for (fill, name, bytes) in legend {
+            let dot = container(Space::new())
+                .width(ui::LEGEND_DOT)
+                .height(ui::LEGEND_DOT)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(fill.into())),
+                    border: Border::default().rounded(ui::LEGEND_DOT / 2.0),
+                    ..container::Style::default()
+                });
+            let shown = t!(
+                "installer-disk-legend",
+                name = name,
+                size = texts::size(bytes)
+            );
+            keys = keys.push(
+                row![
+                    dot,
+                    text(shown)
+                        .size(ui::LEGEND_SIZE)
+                        .color(palette.text_secondary)
+                ]
+                .spacing(ui::TEXT_GAP / 2.0)
+                .align_y(Alignment::Center),
+            );
+        }
         column![
             component::section_label(Tr(label).get()),
-            container(content).clip(true).style(|_| container::Style {
+            container(segments).clip(true).style(|_| container::Style {
                 border: Border::default().rounded(ui::DISK_BAR_RADIUS),
                 ..container::Style::default()
             }),
+            keys,
         ]
         .spacing(ui::TEXT_GAP)
     };
     column![
-        bar("installer-disk-before", before),
+        bar("installer-disk-before", parts),
         bar("installer-disk-after", after)
     ]
-    .spacing(ui::ROW_GAP)
+    .spacing(ui::ROW_GAP * 1.5)
     .into()
 }
 

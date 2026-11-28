@@ -15,19 +15,24 @@ and LUKS, come next.
 ## The window
 
 It opens by itself in the key's session (`/etc/xdg/autostart/sherlockos-installer.desktop`, the
-package being on the key only), full screen: a sheet of glass over the system screen's color,
-Sherlock above it in his bubble with a sentence for each page, the page's title, text and
-choices, then « Retour » and « Continuer » with a dot per page between them. Each page slides in
-on a spring. Its sizes are in `sherlock_ui::installer`, its texts in
+package being on the key only), full screen, laid out as the first start of Windows 11 in
+SherlockOS's identity: one large card of glass over the lock screen's picture, blurred and
+darkened; on its left a stage where Sherlock stands, animated as on the lock screen
+(`sherlock-3d`, whole body; his still picture in software), with a sentence for each step and a
+mood (he waves, looks at the list, thinks while installing, rejoices at the end, is sorry on an
+error); on its right the step's question as a title, its large choices (squircle cards, a check
+once chosen), and the buttons at the bottom right: « Retour », « Passer » when the step may be
+skipped, and the step's answer (« Oui », « Suivant », « Installer », « Redémarrer »). A question
+slides in on a spring. Its sizes are in `sherlock_ui::installer`, its texts in
 `desktop/sherlock-ui/locales/{fr,en}/installer.ftl` (ADR 0047): the language chosen on the first
-page applies at once.
+step applies at once.
 
 | Page | What it asks |
 | --- | --- |
 | Welcome | The language: French or English |
 | Keyboard | The layout (`KEYBOARDS`), with a field to try it |
 | Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
-| Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; Windows found is said; the disk before and after |
+| Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
 | Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
 | Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
 | Installing | The engine's steps, each with its name, and the progress of the copy |

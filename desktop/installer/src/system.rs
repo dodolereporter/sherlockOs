@@ -37,6 +37,31 @@ pub fn disks() -> Vec<Disk> {
     }
 }
 
+/// The picture behind the card: the lock screen's, blurred and darkened as the login screen
+/// shows the wallpaper, so that the card reads over it.
+pub fn backdrop() -> Option<lock::background::Pictures> {
+    use lock::background::{self as bg, Source};
+    let blur = |path: &std::path::Path| {
+        bg::blurred(path)
+            .inspect_err(|err| tracing::warn!(path = %path.display(), "backdrop: {err}"))
+            .ok()
+    };
+    match bg::source(|key| std::env::var_os(key))? {
+        Source::Themed { dark, light } => Some(bg::Pictures {
+            dark: blur(&dark)?,
+            light: blur(&light)?,
+        }),
+        Source::Single(path) => {
+            let picture = blur(&path)?;
+            Some(bg::Pictures {
+                dark: picture.clone(),
+                light: picture,
+            })
+        }
+        source @ Source::Blurred(_) => bg::pictures(&source, (1920, 1080)).ok(),
+    }
+}
+
 /// Whether NetworkManager says the machine is online.
 pub fn online() -> bool {
     Command::new("nmcli")
