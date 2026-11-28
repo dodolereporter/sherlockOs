@@ -210,6 +210,7 @@ check() {
 [[ $# -ge 1 ]] || { log "usage: sherlockos-update check"; exit 2; }
 [[ "$(id -u)" == 0 ]] || { log "sherlockos-update runs as root"; exit 2; }
 read_settings
+mkdir -p "$state"
 case "$1" in
     check)
         take_lock
