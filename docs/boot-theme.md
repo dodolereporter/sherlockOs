@@ -18,8 +18,9 @@ partition, and so is the theme.
 | « Réglages du firmware » | `boot-firmware.png` | The UEFI settings, when the firmware can open them (`fwsetup`) |
 
 The menu waits 3 s. As on a Mac, it does not show when SherlockOS is the only system and the last
-boot reached the login screen: GRUB then waits one second on the background colour, and Escape,
-F4 or Shift held shows the menu. GRUB writes `boot_success=0` in its environment block
+boot reached the login screen: GRUB then waits one second without drawing anything, so that the
+maker's logo the firmware showed stays until the splash takes it over (`docs/splash.md`), and
+Escape, F4 or Shift held shows the menu, GRUB's plain one. GRUB writes `boot_success=0` in its environment block
 (`/efi/grub/grubenv`) at each boot; `sherlockos-boot-done.service` writes `1` once the login screen
 is started, then runs `sherlockos-boot-theme` again, which looks for the other systems.
 
