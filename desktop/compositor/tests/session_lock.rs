@@ -1110,6 +1110,67 @@ mod tests {
         assert_eq!(keyboard_on(&h), Some(ids[1]));
     }
 
+    /// Lot Q-68: duplicated (Super + P), two screens of different sizes over the same place:
+    /// the anchored surface of each screen, as the dock's, still gets its frame callbacks.
+    #[test]
+    fn duplicated_the_anchored_surface_of_each_screen_gets_its_frames() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let dock = h.connect_shell();
+        let peer = &h.peers[dock];
+        let qh = peer.qh();
+        let shell: ZwlrLayerShellV1 = peer.bind();
+        let outputs: Vec<(u32, u32)> = peer
+            .seen
+            .globals
+            .iter()
+            .filter(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .collect();
+        let mut surfaces = Vec::new();
+        let mut layers = Vec::new();
+        for (name, version) in outputs {
+            let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+            let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+            let layer = shell.get_layer_surface(
+                &surface,
+                Some(&output),
+                Layer::Top,
+                "dock".into(),
+                &qh,
+                (),
+            );
+            layer.set_anchor(Anchor::Bottom);
+            layer.set_size(400, 60);
+            surface.commit();
+            surfaces.push(surface);
+            layers.push(layer);
+        }
+        h.run_until("the docks configured", |h| {
+            h.peers[dock].seen.layer_configured
+        });
+        h.settle();
+        for surface in &surfaces {
+            h.peers[dock].show(surface, 400, 60);
+        }
+        h.settle();
+        h.state
+            .project(desktop_config::displays::Projection::Duplicate, false);
+        h.settle();
+        let outputs = h.state.outputs();
+        assert_eq!(outputs.len(), 2);
+        for (surface, output) in surfaces.iter().zip(&outputs) {
+            let before = h.peers[dock].seen.frames;
+            let _callback = surface.frame(&h.peers[dock].qh(), ());
+            surface.commit();
+            h.settle();
+            h.state.send_frames(output);
+            h.run_until("the frame callback of this screen's dock", |h| {
+                h.peers[dock].seen.frames > before
+            });
+        }
+    }
+
     #[test]
     fn every_screen_gets_a_lock_surface_of_its_own_size() {
         let mut h = start_on_every_screen(&["sleep", "5"], &["false"]);
