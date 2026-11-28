@@ -1,4 +1,4 @@
-//! Sherlock's games server (lot A-18, ADR 0039), started by `sherlockd --games-server` as one
+//! Sherlock's games server (lot A-18, ADR 0044), started by `sherlockd --games-server` as one
 //! of Sherlock's own MCP servers: the launchers found (Steam, Lutris, Heroic, native or
 //! Flatpak), their installed games with their play time, the graphics cards and the light mode,
 //! Proton's log of a Steam game; and a game launched by its launcher.

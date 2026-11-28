@@ -1,6 +1,6 @@
 # ADR 0038: The packages server, a plan simulated by APT, applied as shown through polkit
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: A-15
 
