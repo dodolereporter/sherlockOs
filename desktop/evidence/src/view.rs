@@ -171,6 +171,20 @@ impl App {
         if let Some(suggestions) = self.path_suggestions() {
             layers.push(suggestions);
         }
+        // On Wayland the sheets are in a popup of their own, over the window (lot UI-12b).
+        if !self.menus_in_popups() {
+            layers.extend(self.sheet_layers());
+        }
+        // The pointer is read here rather than from a subscription, whose message would come
+        // after a press of the same batch of events: a menu opened right after the pointer
+        // moved opens where it is.
+        mouse_area(stack(layers)).on_move(Message::Cursor).into()
+    }
+
+    /// The sheets and dialogs over the window, with their veils: drawn in it under winit, in
+    /// a popup as large as the window on Wayland, the window blurred behind their glass.
+    pub(crate) fn sheet_layers(&self) -> Vec<Element<'_, Message>> {
+        let mut layers = Vec::new();
         if let Some(sheet) = self.go_to_sheet() {
             layers.push(sheet);
         }
@@ -183,17 +197,13 @@ impl App {
         if let Some(login) = &self.login {
             layers.push(self.login_sheet(login));
         }
-
         if let Some((_, _, _, names)) = &self.pending_paste {
             layers.push(self.taken_dialog(names));
         }
         if let Some(search) = &self.chooser {
             layers.push(self.chooser(search));
         }
-        // The pointer is read here rather than from a subscription, whose message would come
-        // after a press of the same batch of events: a menu opened right after the pointer
-        // moved opens where it is.
-        mouse_area(stack(layers)).on_move(Message::Cursor).into()
+        layers
     }
 
     fn title_bar(&self) -> Element<'_, Message> {
