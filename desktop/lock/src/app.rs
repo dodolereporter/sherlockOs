@@ -198,6 +198,8 @@ pub struct Lock {
     surfaces: Vec<window::Id>,
     sizes: HashMap<window::Id, Size>,
     primary: Option<window::Id>,
+    /// The form going from one screen to another (lot Q-62).
+    moving: Option<crate::moving::Move>,
     clock: Clock,
     armed: Armed,
     /// The line of the bottom corner, once read (lot D-25i).
@@ -259,6 +261,7 @@ impl Lock {
             surfaces: Vec::new(),
             sizes: HashMap::new(),
             primary: None,
+            moving: None,
             clock: Clock::now().unwrap_or_default(),
             armed: Armed::default(),
             status: None,
@@ -369,6 +372,12 @@ impl Lock {
         self.phase
     }
 
+    /// How present the form is on the screen `id` while it moves between screens (lot Q-62);
+    /// `None` when it does not move there.
+    pub fn form_moving(&self, id: window::Id) -> Option<f32> {
+        self.moving.and_then(|m| m.presence(id, self.elapsed()))
+    }
+
     pub fn primary(&self) -> Option<window::Id> {
         self.primary
     }
@@ -436,7 +445,8 @@ impl Lock {
             Phase::Leaving(_) => true,
         };
         let departure = self.departure.is_some_and(|d| d.animating(t));
-        entrance || form || phase || gaze || picture || departure || self.theme.running()
+        let moving = self.moving.is_some_and(|m| m.running(t));
+        entrance || form || phase || gaze || picture || departure || moving || self.theme.running()
     }
 
     /// Reads the background once the screens are known, or again for a larger screen: at the
@@ -517,6 +527,16 @@ impl Lock {
             Message::Theme(theme) => self.theme.set(theme, Instant::now()),
             Message::Here(id) => {
                 if self.primary != Some(id) && self.surfaces.contains(&id) {
+                    if let Some(old) = self.primary {
+                        let reduced = sherlock_ui::motion::reduced();
+                        self.moving = crate::moving::Move::begin(
+                            self.moving,
+                            old,
+                            id,
+                            self.elapsed(),
+                            reduced,
+                        );
+                    }
                     self.primary = Some(id);
                     return self.focus_field();
                 }
@@ -825,7 +845,10 @@ impl Lock {
             .copied()
             .unwrap_or(Size::new(1920.0, 1080.0));
         let height = size.height;
-        let primary = self.primary.is_none_or(|p| p == id);
+        // The form on its screen, or still leaving this one, or arriving (lot Q-62).
+        let shift = self.moving.and_then(|m| m.presence(id, self.elapsed()));
+        let primary = self.primary.is_none_or(|p| p == id) || shift.is_some();
+        let presence = |index| self.presence(index) * shift.unwrap_or(1.0);
         let time = rise(
             column![
                 text(
@@ -852,18 +875,18 @@ impl Lock {
         let form = self.form.shown() || self.presence(1) > 0.01 || self.presence(4) > 0.01;
         if primary && form {
             page = page
-                .push(rise(self.bubble(height, &colors), self.presence(1)))
+                .push(rise(self.bubble(height, &colors), presence(1)))
                 .push(Space::new().height(ui::BUBBLE_GAP))
                 .push(rise(
-                    view::name(self.user.as_str(), fade(colors.text, self.presence(2))),
-                    self.presence(2),
+                    view::name(self.user.as_str(), fade(colors.text, presence(2))),
+                    presence(2),
                 ))
                 .push(Space::new().height(ui::NAME_GAP))
-                .push(rise(self.pill(&colors), self.presence(3)))
+                .push(rise(self.pill(&colors), presence(3)))
                 .push(Space::new().height(ui::HINT_GAP))
                 .push(self.hint(&colors))
                 .push(Space::new().height(ui::machine_gap(height)))
-                .push(rise(self.machines(&colors), self.presence(4)))
+                .push(rise(self.machines(&colors), presence(4)))
                 .push(Space::new().height(ui::bottom(height)));
         }
         // The pictures, faded in over the compositor's own; never a plain background.
