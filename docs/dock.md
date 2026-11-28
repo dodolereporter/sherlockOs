@@ -368,6 +368,9 @@ reading at startup and the watcher's start is not missed.
 `DockConfig::update` reads the file again, changes the list alone and writes it (Q-40). It does
 so on a thread of its own (`save::Saver`, Q-42): reading, writing and flushing take what the disk
 wants, the dock keeps drawing meanwhile, and of several changes waiting only the last is written.
+After each write the thread signals how many changes it is done with and whether the last write
+failed (Q-60): the tests wait on that signal (`Saver::wait`, `Dock::saved`, 60 s at most) rather
+than read the file every 10 ms for 10 s, and a failed write says why instead of « never written ».
 The icons of a new icon theme are looked up on a thread too, the old ones shown meanwhile. A file
 that cannot be read (not UTF-8, no permission), at startup or now, is never written over: the
 change is logged and the file keeps its other keys and its comments, and a change Control Room
