@@ -16,6 +16,7 @@
 //! - [`window`]: the compositor's consent window, which the broker asks (A-11c).
 //! - [`containers_server`], [`docker`]: the MCP server of the containers, on the Docker API (A-14).
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
+//! - [`memory`]: Sherlock's local memory and its MCP server (A-23).
 //! - [`own_server`]: what Sherlock's own MCP servers share.
 //! - [`windows_server`]: the MCP server of the session's windows (A-12).
 //!
@@ -32,6 +33,7 @@ pub mod folders;
 pub mod games;
 pub mod games_server;
 pub mod mcp;
+pub mod memory;
 pub mod model;
 pub mod own_server;
 pub mod packages_server;
