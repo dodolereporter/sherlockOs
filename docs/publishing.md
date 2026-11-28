@@ -8,11 +8,11 @@ the key to installed systems, in the `sherlockos-keyring` package; lot S-12c pub
 
 | Path | Content |
 | --- | --- |
-| `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.asc` |
+| `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.key` |
 | `distro/packages/build-keyring.sh` | Builds `sherlockos-keyring` into `distro/output/repo`, after `build.sh` (`just packages`) |
 | `distro/packages/tests/` | `test-keyring.sh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
 
-Without `sherlockos.asc`, `build-keyring.sh` builds nothing and says so; a repository without
+Without `sherlockos.key`, `build-keyring.sh` builds nothing and says so; a repository without
 `sherlockos-keyring` is never published.
 
 ## What the author does
@@ -22,7 +22,7 @@ Without `sherlockos.asc`, `build-keyring.sh` builds nothing and says so; a repos
 2. The public key in the repository, in a pull request:
 
    ```sh
-   gpg --armor --export <primary fingerprint> >distro/packages/sherlockos-keyring/sherlockos.asc
+   gpg --armor --export <primary fingerprint> >distro/packages/sherlockos-keyring/sherlockos.key
    ```
 
    and `pkgver` of `distro/packages/sherlockos-keyring/PKGBUILD` set to the day's date. The same
@@ -34,9 +34,9 @@ An installed SherlockOS gets `sherlockos-keyring` from its image. On another Arc
 first time, the key is trusted by hand, then the package keeps it current:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/dodolereporter/sherlockOs/main/distro/packages/sherlockos-keyring/sherlockos.asc
-gpg --show-keys sherlockos.asc                 # compare the fingerprint with the one published
-sudo pacman-key --add sherlockos.asc
+curl -fsSLO https://raw.githubusercontent.com/dodolereporter/sherlockOs/main/distro/packages/sherlockos-keyring/sherlockos.key
+gpg --show-keys sherlockos.key                 # compare the fingerprint with the one published
+sudo pacman-key --add sherlockos.key
 sudo pacman-key --lsign-key <primary fingerprint>
 sudo pacman -Sy sherlockos-keyring             # with [sherlockos] in pacman.conf (ADR 0044)
 ```

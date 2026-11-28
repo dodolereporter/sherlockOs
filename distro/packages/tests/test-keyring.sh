@@ -21,7 +21,7 @@ build="$root/build"
 install -d "$build"
 cp "$repo/distro/packages/sherlockos-keyring/PKGBUILD" \
     "$repo/distro/packages/sherlockos-keyring/sherlockos-keyring.install" "$build/"
-cp "$KEY_PUBLIC" "$build/sherlockos.asc"
+cp "$KEY_PUBLIC" "$build/sherlockos.key"
 chown -R builder:builder "$build"
 (cd "$build" && runuser -u builder -- makepkg --noconfirm --nodeps >/dev/null)
 package="$(ls "$build"/sherlockos-keyring-*-any.pkg.tar.zst)"
