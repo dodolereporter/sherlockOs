@@ -38,6 +38,7 @@ impl Bench {
             start: project,
             start_trash: false,
             favorites: places::favorites(tmp.path(), None),
+            faces: places::faces(tmp.path(), None),
             trash: Some(Trash::at(&tmp.path().join("donnees/Trash"))),
             measure: None,
             maximized: false,
@@ -422,6 +423,7 @@ fn window_renders_headless() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: Some(Trash::at(&tmp.path().join("donnees/Trash"))),
         measure: None,
         maximized: false,
@@ -636,6 +638,7 @@ fn frame_cost() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -723,6 +726,7 @@ fn devices_mount_open_unmount_and_eject_through_their_source() {
         start: tmp.path().to_path_buf(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -815,6 +819,7 @@ fn open_with_lists_installed_applications_and_remembers_a_default() {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -1462,6 +1467,7 @@ fn a_silent_bus_never_delays_the_first_view() {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -1523,6 +1529,7 @@ fn bench_with_apps(name: &str, names: &[String]) -> Bench {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2335,6 +2342,7 @@ fn views_bench(name: &str, count: usize) -> Bench {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2437,6 +2445,7 @@ fn the_grid_renders_headless() {
         start: dir,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2554,6 +2563,7 @@ fn the_columns_render_headless() {
         start: dir.join("src"),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2651,6 +2661,7 @@ fn the_gallery_renders_headless() {
         start: dir,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2762,6 +2773,7 @@ fn the_unfolded_list_renders_headless() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2817,6 +2829,7 @@ fn the_grid_shows_the_thumbnails_of_what_is_in_sight() {
         start: photos.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -3183,4 +3196,53 @@ fn the_sheets_are_a_popup_over_the_window() {
     let (sheet, _) = bench.app.popups.sheet.expect("the sheets' popup");
     bench.send(Message::WindowClosed(sheet));
     assert!(bench.app.login.is_none() && bench.app.popups.sheet.is_none());
+}
+
+/// Lot E-16: the folders are filled, the folders of the user with their pictogram, in the grid,
+/// the list, the sidebar; captures in `target/tmp/folders-*`, grid and list, at
+/// 1366 × 768 and 720 × 460.
+#[test]
+fn the_folders_are_filled_with_their_face() {
+    use crate::app::ViewMode;
+    use sherlock_ui::folder::{BODY, Folder};
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let mut bench = views_bench("faces", 2);
+    let names = [
+        sherlock_ui::texts::evidence::DESKTOP,
+        sherlock_ui::texts::evidence::DOCUMENTS,
+        sherlock_ui::texts::evidence::DOWNLOADS,
+        sherlock_ui::texts::evidence::PICTURES,
+        sherlock_ui::texts::evidence::MUSIC,
+        sherlock_ui::texts::evidence::VIDEOS,
+    ];
+    for name in names {
+        fs::create_dir_all(bench.path(name)).expect("folder");
+    }
+    fs::write(bench.path("note.txt"), "x").expect("write");
+    let faces = &bench.app.config.faces;
+    assert_eq!(places::face(faces, &bench.path("Musique")), Folder::Music);
+    assert_eq!(places::face(faces, &bench.path("projet")), Folder::Plain);
+    bench.send(Message::Go(Location::Folder(
+        bench.tmp.path().to_path_buf(),
+    )));
+    for (key, mode, name) in [
+        ("1", ViewMode::Icons, "grid"),
+        ("2", ViewMode::List, "list"),
+    ] {
+        bench.ctrl(key);
+        assert_eq!(bench.app.view_mode, mode);
+        for size in [(1366.0, 768.0), (720.0, 460.0)] {
+            bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+            bench.app.settle();
+            let (picture, _) = capture_at(&bench.app, &format!("folders-{name}-{}", size.0), size);
+            let body = picture
+                .pixels()
+                .filter(|p| p.0 == [BODY.r, BODY.g, BODY.b])
+                .count();
+            assert!(
+                body > 200,
+                "{name} {size:?}: the folders are filled ({body})"
+            );
+        }
+    }
 }

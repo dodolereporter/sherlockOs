@@ -95,6 +95,8 @@ pub struct Config {
     /// Opens on the trash (`trash:///` as argument, lot D-21j), when there is one.
     pub start_trash: bool,
     pub favorites: Vec<Place>,
+    /// The folders with a face of their own: home, desktop, documents… (lot E-16).
+    pub faces: Vec<(PathBuf, sherlock_ui::folder::Folder)>,
     pub trash: Option<Trash>,
     /// `--measure <folder> [--maximized]`: measures smoothness on this folder, then quits.
     pub measure: Option<PathBuf>,
@@ -139,7 +141,9 @@ impl Config {
                 .and_then(|p| std::path::absolute(p).ok())
                 .unwrap_or_else(|| home.clone()),
         };
-        let favorites = places::favorites(&home, places::read_user_dirs(&home).as_deref());
+        let user_dirs = places::read_user_dirs(&home);
+        let favorites = places::favorites(&home, user_dirs.as_deref());
+        let faces = places::faces(&home, user_dirs.as_deref());
         let home_for_xdg = home.clone();
         let home_for_cache = home.clone();
         Self {
@@ -147,6 +151,7 @@ impl Config {
             start,
             start_trash,
             favorites,
+            faces,
             trash: Trash::user(),
             measure,
             maximized,
