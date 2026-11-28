@@ -121,6 +121,7 @@ pub enum Setting {
     Scale,
     Rotation,
     MainDisplay,
+    MainCard,
     DisplayOn,
     Wifi,
     Networks,
@@ -165,13 +166,14 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
         Self::Scale,
         Self::Rotation,
         Self::MainDisplay,
+        Self::MainCard,
         Self::DisplayOn,
         Self::Wifi,
         Self::Networks,
@@ -232,6 +234,7 @@ impl Setting {
             Self::Scale => (Displays, t::SCALE, t::DISPLAY_WORDS),
             Self::Rotation => (Displays, t::ROTATION, t::DISPLAY_WORDS),
             Self::MainDisplay => (Displays, t::MAIN_DISPLAY, t::DISPLAY_WORDS),
+            Self::MainCard => (Displays, t::MAIN_CARD, t::GRAPHICS_WORDS),
             Self::DisplayOn => (Displays, t::DISPLAY_ON, t::DISPLAY_WORDS),
             Self::Wifi => (Network, t::WIFI, t::NETWORK_WORDS),
             Self::Networks => (Network, t::NETWORKS, t::NETWORK_WORDS),
@@ -302,6 +305,7 @@ impl Setting {
             Page::Lock => File::Lock,
             Page::Clipboard => File::Clipboard,
             Page::Accessibility => File::Appearance,
+            Page::Displays if self == Self::MainCard => File::Graphics,
             Page::Displays | Page::Sound | Page::Bluetooth | Page::Network | Page::DefaultApps => {
                 return None;
             }

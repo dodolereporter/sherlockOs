@@ -1,7 +1,7 @@
-//! Application icons for the « Ouvrir avec » submenu and the chooser: found in the hicolor
-//! theme, the pixmaps folder or at an absolute path, and decoded off the interface thread.
-//! Other icon themes (Breeze…) are not searched: most applications also install a hicolor
-//! icon.
+//! Application icons for the « Ouvrir avec » submenu and the chooser: found as the rest of the
+//! session finds them (`icon_theme::session_lookup`: SherlockOS's theme, then the user's, then
+//! hicolor and the pixmaps folder, lot UI-13), or at an absolute path, and decoded off the
+//! interface thread.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -15,10 +15,9 @@ const DECODED: u32 = 32;
 const MAX_ICON_FILE: u64 = 1024 * 1024;
 const MAX_ICON_SIDE: u32 = 1024;
 const MAX_ICON_ALLOC: u64 = 16 * 1024 * 1024;
-/// hicolor sizes to look in, the closest to what is shown first.
-const SIZES: [&str; 8] = [
-    "scalable", "32x32", "48x48", "24x24", "64x64", "16x16", "128x128", "256x256",
-];
+/// The size icons are looked up for: 16 px, at scale 2.
+const SIZE: u32 = 16;
+const SCALE: u32 = 2;
 
 /// An icon ready to draw.
 #[derive(Debug, Clone)]
@@ -27,29 +26,15 @@ pub enum AppIcon {
     Vector(svg::Handle),
 }
 
+/// The lookup of the session, in `data_dirs`, with the theme the user chose in `config_home`.
+pub fn lookup(data_dirs: &[PathBuf], config_home: &Path) -> icon_theme::Lookup {
+    let theme = icon_theme::user_theme(config_home);
+    icon_theme::session_lookup(data_dirs, None, theme.as_deref()).context("Applications")
+}
+
 /// The file of an icon name, if one can be found.
-pub fn find(name: &str, data_dirs: &[PathBuf]) -> Option<PathBuf> {
-    let direct = Path::new(name);
-    if direct.is_absolute() {
-        return direct.is_file().then(|| direct.to_path_buf());
-    }
-    for dir in data_dirs {
-        for size in SIZES {
-            for extension in ["svg", "png"] {
-                let path = dir.join(format!("icons/hicolor/{size}/apps/{name}.{extension}"));
-                if path.is_file() {
-                    return Some(path);
-                }
-            }
-        }
-        for extension in ["svg", "png"] {
-            let path = dir.join(format!("pixmaps/{name}.{extension}"));
-            if path.is_file() {
-                return Some(path);
-            }
-        }
-    }
-    None
+pub fn find(name: &str, lookup: &icon_theme::Lookup) -> Option<PathBuf> {
+    lookup.find(name, SIZE, SCALE)
 }
 
 fn load(path: &Path) -> Option<AppIcon> {
@@ -80,11 +65,12 @@ fn load(path: &Path) -> Option<AppIcon> {
 /// The icon of every application of the catalog that has one, by desktop id.
 pub fn load_all(catalog: &Catalog) -> HashMap<String, AppIcon> {
     let data_dirs: Vec<PathBuf> = catalog.dirs.data().cloned().collect();
+    let lookup = lookup(&data_dirs, &catalog.dirs.config_home);
     catalog
         .applications
         .iter()
         .filter_map(|app| {
-            let path = find(app.icon.as_deref()?, &data_dirs)?;
+            let path = find(app.icon.as_deref()?, &lookup)?;
             Some((app.id.clone(), load(&path)?))
         })
         .collect()
@@ -105,11 +91,30 @@ mod tests {
         let png = data.join("pixmaps/code.png");
         std::fs::create_dir_all(png.parent().expect("parent")).expect("folder");
         ::image::RgbaImage::new(64, 64).save(&png).expect("png");
-        let dirs = [data];
-        assert_eq!(find("kate", &dirs), Some(svg_icon));
-        assert_eq!(find("code", &dirs), Some(png.clone()));
-        assert_eq!(find(&png.to_string_lossy(), &[]), Some(png.clone()));
-        assert_eq!(find("absent", &dirs), None);
+        std::fs::write(
+            data.join("icons/hicolor/index.theme"),
+            "[Icon Theme]\nName=Hicolor\nDirectories=scalable/apps\n\n\
+             [scalable/apps]\nSize=128\nMinSize=8\nMaxSize=512\nContext=Applications\n\
+             Type=Scalable\n",
+        )
+        .expect("index");
+        // SherlockOS's theme first (lot UI-13): its Evidence wins over hicolor's.
+        let ours = data.join("icons/SherlockOS/scalable/apps/kate.svg");
+        let dirs = [data.clone()];
+        let config = tmp.path().join("config");
+        assert_eq!(find("kate", &lookup(&dirs, &config)), Some(svg_icon));
+        std::fs::create_dir_all(ours.parent().expect("parent")).expect("folder");
+        std::fs::write(&ours, "<svg xmlns='http://www.w3.org/2000/svg'/>").expect("write");
+        std::fs::write(
+            data.join("icons/SherlockOS/index.theme"),
+            icon_theme::sherlockos::index_theme(),
+        )
+        .expect("index");
+        let lookup = lookup(&dirs, &config);
+        assert_eq!(find("kate", &lookup), Some(ours));
+        assert_eq!(find("code", &lookup), Some(png.clone()));
+        assert_eq!(find(&png.to_string_lossy(), &lookup), Some(png.clone()));
+        assert_eq!(find("absent", &lookup), None);
         assert!(matches!(load(&png), Some(AppIcon::Raster(_))));
     }
 }

@@ -2549,6 +2549,46 @@ theme. Each console switch logs `session paused` and `session active again`.
   D-28b), the portal backend not yet (lot D-28d, see "Screen capture").
 - `DmabufBlocker` in the real session (see "GPU buffers").
 
+### The card that renders (lot D-40, ADR 0039, proposed)
+
+On a machine with an NVIDIA card, the card that renders the session is chosen once, when the
+session opens, before the first thread (`card::plan`). The order of what counts:
+
+- `SHERLOCKOS_MAIN_CARD` (`auto`, `integrated`, `nvidia`), for one session started from a
+  console;
+- otherwise `main-card` in `~/.config/sherlockos/graphics.conf`, which Control Room writes from
+  its « Écrans » page;
+- otherwise `auto`.
+
+**`auto`.** The NVIDIA card renders when a screen is plugged into it and the laptop's screen is
+out of use. It is out of use when one of these holds:
+
+- the lid is closed (`/proc/acpi/button/lid/*/state`);
+- the internal screen of the integrated chip is saved switched off in `displays.conf`;
+- the NVIDIA card's screen was last projected on alone (Super + P).
+
+Screens are recognised by the EDID the kernel keeps under `/sys/class/drm/cardN-*/edid`. The
+NVIDIA card also renders when it is the only card. Otherwise the integrated chip renders.
+
+**NVIDIA's own driver only.** The card must be bound to `nvidia`, with `nvidia-drm.modeset=1`.
+Otherwise, whatever the setting, the integrated chip renders and the log says why.
+
+**Falling back.** If the NVIDIA card fails at DRM, GBM, EGL or renderer, it goes back to the
+seat, and the integrated chip renders in the same session.
+
+**When the NVIDIA card renders:**
+
+- EGL is not restricted to Mesa's (`mesa.rs`);
+- the integrated chip becomes « another card » (lot D-16), and its internal screen is shown
+  through it (PRIME, linear buffers drawn on the NVIDIA card).
+
+**In the log:**
+
+- `main card setting setting=…`;
+- `the card that renders card=… nvidia=… why=…`;
+- `real session card=… renderer=…`: the GL renderer's name;
+- on a fallback, `the NVIDIA card cannot render, the integrated chip does`.
+
 ### Explicit synchronization and direct scan-out (lot D-15)
 
 **Explicit synchronization (`linux-drm-syncobj-v1`, `syncobj.rs`).**
