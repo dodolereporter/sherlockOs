@@ -40,9 +40,11 @@ mod hint;
 mod path;
 mod popup;
 pub use hint::HintTarget;
+mod columns;
 mod tabs;
 mod view_mode;
 pub use crate::views::ViewMode;
+pub use columns::DirColumn;
 pub use path::{FoldedMenu, PathEdit};
 pub use popup::Popups;
 use std::collections::HashMap;
@@ -71,6 +73,8 @@ pub(crate) static FIRST_VIEW: AtomicBool = AtomicBool::new(false);
 
 /// Identifiers of the widgets the application drives.
 pub const LIST: &str = "list";
+/// The gallery's strip (lot E-13c).
+pub const STRIP: &str = "gallery-strip";
 pub const SEARCH: &str = "search";
 pub const RENAME: &str = "rename";
 pub const CHOOSER_SEARCH: &str = "chooser-search";
@@ -328,6 +332,14 @@ pub enum Message {
     /// The slider of the icons' size, moved, then let go (it is remembered then).
     IconSize(u8),
     IconSizeDone,
+    /// The columns view (lot E-13b): the folders above the one shown, read for the listing of
+    /// this generation; the content of the folder selected; a click in either.
+    Columns(u64, Vec<DirColumn>),
+    Peeked(DirColumn),
+    ColumnClick(usize, usize),
+    PeekClick(usize),
+    /// The gallery's strip scrolled sideways (lot E-13c).
+    StripScrolled(f32),
     Key(keyboard::Event),
     Modifiers(Modifiers),
     /// The pointer, in the window, read by the view itself: it arrives before a press in the
@@ -500,6 +512,11 @@ pub struct App {
     pub(crate) view_mode: ViewMode,
     pub(crate) view_memory: crate::views::Memory,
     views_file: Option<PathBuf>,
+    /// The columns above the folder shown, and the one on its right (lot E-13b).
+    pub(crate) column_dirs: Vec<DirColumn>,
+    pub(crate) peek: Option<DirColumn>,
+    /// How far the gallery's strip is scrolled (lot E-13c).
+    strip_offset: f32,
     /// The large preview is open, and its zoom in or out (lot E-12).
     pub(crate) looking: bool,
     pub(crate) look_fade: Option<Fade>,
@@ -634,6 +651,9 @@ impl App {
             view_mode: ViewMode::List,
             view_memory: crate::views::Memory::default(),
             views_file: None,
+            column_dirs: Vec::new(),
+            peek: None,
+            strip_offset: 0.0,
             looking: false,
             look_fade: None,
             preview_pinned: false,
@@ -848,7 +868,10 @@ impl App {
 
     /// The panes and columns the window's width leaves room for (lot E-05).
     pub fn panes(&self) -> crate::layout::Panes {
-        crate::layout::Panes::at(self.size.width, self.show_preview, self.preview_pinned)
+        // The columns show the preview in their last column (lot E-13b): no pane beside.
+        let preview =
+            self.show_preview && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Gallery);
+        crate::layout::Panes::at(self.size.width, preview, self.preview_pinned)
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -1041,7 +1064,8 @@ impl App {
             Task::none()
         };
         let popups = self.sync_popups();
-        Task::batch([task, self.preview_task(), reread, popups])
+        let peek = self.peek_task();
+        Task::batch([task, self.preview_task(), reread, popups, peek])
     }
 
     /// Requests the preview of the selected item, if it changed.
@@ -1110,6 +1134,11 @@ impl App {
             Message::SetView(mode) => return self.set_view(mode),
             Message::IconSize(value) => self.set_icon_slider(value),
             Message::IconSizeDone => return self.save_views(),
+            Message::Columns(generation, columns) => self.columns_read(generation, columns),
+            Message::Peeked(column) => self.peeked(column),
+            Message::ColumnClick(depth, index) => return self.column_click(depth, index),
+            Message::PeekClick(index) => return self.peek_click(index),
+            Message::StripScrolled(x) => self.strip_offset = x,
             Message::Back => {
                 if let Some(previous) = self.history.pop() {
                     let current = std::mem::replace(&mut self.location, previous);
@@ -1692,7 +1721,9 @@ impl App {
             async move { places.iter().map(|p| p.is_dir()).collect() },
             Message::Places,
         );
-        Task::batch([listing, git, check])
+        // The folders above it, in the columns view (lot E-13b).
+        let columns = self.load_columns();
+        Task::batch([listing, git, check, columns])
     }
 
     /// The content of the location has arrived.
@@ -1715,6 +1746,13 @@ impl App {
         self.refilter();
         let pending = std::mem::take(&mut self.pending);
         self.select_paths(&pending);
+        // The gallery always shows an item large (lot E-13c).
+        if self.view_mode == ViewMode::Gallery
+            && self.selection.is_empty()
+            && !self.entries.is_empty()
+        {
+            self.select_only(0);
+        }
         if std::mem::take(&mut self.fresh) {
             self.highlight = None;
             self.content_fade = Some(Fade::new(0.0, 1.0, self.now(), motion::FADE));
@@ -1789,6 +1827,9 @@ impl App {
         } else {
             self.select_only(index);
         }
+        if self.view_mode == ViewMode::Gallery {
+            return self.reveal_in_strip(index);
+        }
         let (top, row) = self.item_span(index);
         let (offset, height) = self.scroll;
         let y = if top < offset {
@@ -1821,7 +1862,7 @@ impl App {
     }
 
     /// Height of the visible part of the listing.
-    fn list_height(&self) -> f32 {
+    pub(crate) fn list_height(&self) -> f32 {
         let below = metrics::BORDER_WIDTH + metrics::STATUS_BAR_HEIGHT;
         self.size.height - self.list_origin().y - below
     }
@@ -1868,6 +1909,8 @@ impl App {
         if lasso.dragging {
             let (top, row) = (metrics::LIST_TOP_GAP, metrics::LIST_ROW_HEIGHT);
             self.selection = match self.view_mode {
+                // The gallery has no lasso: its strip is a single line.
+                ViewMode::Gallery => lasso.base.clone(),
                 ViewMode::Icons => {
                     let rect = lasso.rect();
                     let lasso = lasso.clone();
@@ -2427,12 +2470,26 @@ impl App {
             Key::Character(c) if ctrl && let Some(mode) = ViewMode::from_digit(c) => {
                 self.set_view(mode)
             }
+            // In the columns, right opens the folder selected and left goes up (lot E-13b).
+            Key::Named(Named::ArrowRight)
+                if self.view_mode == ViewMode::Columns
+                    && self.single().is_some_and(|e| e.kind == Kind::Folder) =>
+            {
+                self.run(Command::Open)
+            }
+            Key::Named(Named::ArrowLeft) if self.view_mode == ViewMode::Columns => {
+                self.update(Message::Up)
+            }
             // In the grid, the arrows go from tile to tile, a line up or down.
-            Key::Named(Named::ArrowRight) if self.view_mode == ViewMode::Icons => {
+            Key::Named(Named::ArrowRight)
+                if matches!(self.view_mode, ViewMode::Icons | ViewMode::Gallery) =>
+            {
                 let to = self.selection.cursor().map_or(0, |c| c + 1);
                 self.move_cursor(to, shift)
             }
-            Key::Named(Named::ArrowLeft) if self.view_mode == ViewMode::Icons => {
+            Key::Named(Named::ArrowLeft)
+                if matches!(self.view_mode, ViewMode::Icons | ViewMode::Gallery) =>
+            {
                 let to = self.selection.cursor().map_or(0, |c| c.saturating_sub(1));
                 self.move_cursor(to, shift)
             }

@@ -26,6 +26,8 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 libc = "=0.2.191"
 # Installed applications, file types and default applications (workspace crate).
 mime-apps = { path = "../mime-apps" }
+# Icon lookup as the rest of the session does it: SherlockOS's theme first (lot UI-13).
+icon-theme = { path = "../icon-theme" }
 # `layer-shell`: the glass asks the compositor for the blur behind it (lot UI-12): the menus
 # and the other popups over their shadow, the sidebar.
 sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
@@ -61,6 +63,11 @@ futures = "=0.3.34"
 # Reads the UDisks2 objects recorded with `busctl --json` for the device tests. Same version
 # as sherlockd.
 serde_json = "=1.0.154"
+# The Wayland test (lots Q-63, Q-64): the real program against the compositor without a
+# screen, and another application, as the compositor's own tests do. Same versions.
+compositor = { path = "../compositor" }
+smithay = { version = "=0.7.0", default-features = false }
+wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true

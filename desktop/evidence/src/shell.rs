@@ -76,6 +76,16 @@ fn window() -> IcedXdgWindowSettings {
 
 /// Runs Evidence on Wayland until its window closes.
 pub fn run(config: impl Fn() -> Config + 'static) -> Result<(), iced_exwlshell::Error> {
+    // One Wayland connection for the whole program (lot Q-63): the runtime's, which the drag
+    // and drop and the clipboard of files use too, on a queue of their own. Two connection
+    // states over one socket mix up the objects the compositor creates (`wl_data_offer`).
+    let connection = wayland_client::Connection::connect_to_env().ok();
+    if let Some(connection) = &connection {
+        crate::dnd::share(connection.clone());
+        // The text clipboard too, on this connection (smithay-clipboard opens a second
+        // state of the protocol over the socket).
+        iced_exwlshell::set_text_clipboard(|| Box::new(crate::dnd::SessionText));
+    }
     let boot = move || {
         let (mut app, task) = App::new(config());
         let open = app.open_window(window());
@@ -98,6 +108,7 @@ pub fn run(config: impl Fn() -> Config + 'static) -> Result<(), iced_exwlshell::
                 start_mode: StartMode::Background,
                 ..LayerShellSettings::default()
             },
+            with_connection: connection.map(Into::into),
             ..ExWlSettings::default()
         })
         .run()

@@ -1,0 +1,697 @@
+//! Evidence on Wayland, the real program, against the compositor without a screen (lots Q-63
+//! and Q-64): the clipboard of files and the drag and drop with another application, both
+//! ways, while the compositor creates the objects that carry them (`wl_data_offer`).
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::{AsFd as _, OwnedFd};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant};
+
+    use compositor::State;
+    use smithay::backend::input::{ButtonState, KeyState};
+    use smithay::input::keyboard::Keycode;
+    use smithay::reexports::calloop::EventLoop;
+    use smithay::utils::{Logical, Rectangle};
+    use smithay::wayland::selection::data_device::request_data_device_client_selection;
+    use wayland_client::protocol::{
+        wl_buffer::WlBuffer,
+        wl_compositor::WlCompositor,
+        wl_data_device::{self, WlDataDevice},
+        wl_data_device_manager::{DndAction, WlDataDeviceManager},
+        wl_data_offer::{self, WlDataOffer},
+        wl_data_source::{self, WlDataSource},
+        wl_keyboard::WlKeyboard,
+        wl_pointer::{self, WlPointer},
+        wl_registry::{self, WlRegistry},
+        wl_seat::{self, WlSeat},
+        wl_shm::{Format, WlShm},
+        wl_shm_pool::WlShmPool,
+        wl_surface::WlSurface,
+    };
+    use wayland_client::{
+        Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop, event_created_child,
+    };
+    use wayland_protocols::xdg::shell::client::{
+        xdg_surface::{self, XdgSurface},
+        xdg_toplevel::XdgToplevel,
+        xdg_wm_base::{self, XdgWmBase},
+    };
+
+    /// A small but real PDF.
+    const PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
+    2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n\
+    3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n\
+    trailer<</Root 1 0 R>>\n%%EOF\n";
+
+    const BTN_LEFT: u32 = 0x110;
+    // xkb codes: evdev + 8.
+    const KEY_DOWN: u32 = 116;
+    const KEY_CTRL: u32 = 37;
+    const KEY_C: u32 = 54;
+    const KEY_SHIFT: u32 = 50;
+    const KEY_V: u32 = 55;
+
+    /// The other application: a window of 120 × 90, a data device.
+    #[derive(Default)]
+    struct Other {
+        globals: Vec<(u32, String, u32)>,
+        configured: Option<u32>,
+        pressed: Option<u32>,
+        /// The serial of its keyboard's last enter.
+        keyed: Option<u32>,
+        offers: Vec<(WlDataOffer, Vec<String>)>,
+        /// The drag over its window: the offer, and whether it was dropped.
+        over: Option<WlDataOffer>,
+        dropped: bool,
+    }
+
+    impl Dispatch<WlRegistry, ()> for Other {
+        fn event(
+            state: &mut Self,
+            _: &WlRegistry,
+            event: wl_registry::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } = event
+            {
+                state.globals.push((name, interface, version));
+            }
+        }
+    }
+
+    impl Dispatch<XdgWmBase, ()> for Other {
+        fn event(
+            _: &mut Self,
+            base: &XdgWmBase,
+            event: xdg_wm_base::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let xdg_wm_base::Event::Ping { serial } = event {
+                base.pong(serial);
+            }
+        }
+    }
+
+    impl Dispatch<XdgSurface, ()> for Other {
+        fn event(
+            state: &mut Self,
+            surface: &XdgSurface,
+            event: xdg_surface::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let xdg_surface::Event::Configure { serial } = event {
+                surface.ack_configure(serial);
+                state.configured = Some(serial);
+            }
+        }
+    }
+
+    impl Dispatch<WlSeat, ()> for Other {
+        fn event(
+            _: &mut Self,
+            seat: &WlSeat,
+            event: wl_seat::Event,
+            _: &(),
+            _: &Connection,
+            qh: &QueueHandle<Self>,
+        ) {
+            if let wl_seat::Event::Capabilities {
+                capabilities: WEnum::Value(c),
+            } = event
+            {
+                if c.contains(wl_seat::Capability::Pointer) {
+                    seat.get_pointer(qh, ());
+                }
+                if c.contains(wl_seat::Capability::Keyboard) {
+                    seat.get_keyboard(qh, ());
+                }
+            }
+        }
+    }
+
+    impl Dispatch<WlPointer, ()> for Other {
+        fn event(
+            state: &mut Self,
+            _: &WlPointer,
+            event: wl_pointer::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_pointer::Event::Button { serial, .. } = event {
+                state.pressed = Some(serial);
+            }
+        }
+    }
+
+    impl Dispatch<WlDataDevice, ()> for Other {
+        fn event(
+            state: &mut Self,
+            _: &WlDataDevice,
+            event: wl_data_device::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            match event {
+                wl_data_device::Event::DataOffer { id } => state.offers.push((id, Vec::new())),
+                wl_data_device::Event::Enter {
+                    serial,
+                    id: Some(offer),
+                    ..
+                } => {
+                    offer.accept(serial, Some("text/uri-list".into()));
+                    offer.set_actions(DndAction::Copy, DndAction::Copy);
+                    state.over = Some(offer);
+                }
+                wl_data_device::Event::Drop => state.dropped = true,
+                _ => {}
+            }
+        }
+
+        event_created_child!(Other, WlDataDevice, [
+            wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, ()),
+        ]);
+    }
+
+    impl Dispatch<WlDataOffer, ()> for Other {
+        fn event(
+            state: &mut Self,
+            offer: &WlDataOffer,
+            event: wl_data_offer::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_data_offer::Event::Offer { mime_type } = event
+                && let Some((_, types)) = state.offers.iter_mut().find(|(o, _)| o == offer)
+            {
+                types.push(mime_type);
+            }
+        }
+    }
+
+    /// What the other application drags: a list with one file.
+    struct Dragged(String);
+
+    impl Dispatch<WlDataSource, Dragged> for Other {
+        fn event(
+            _: &mut Self,
+            _: &WlDataSource,
+            event: wl_data_source::Event,
+            dragged: &Dragged,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let wl_data_source::Event::Send { fd, mime_type } = event {
+                // GNOME's list says first whether to copy or move.
+                let data = match mime_type.as_str() {
+                    "x-special/gnome-copied-files" => {
+                        format!("copy\n{}", dragged.0.trim_end())
+                    }
+                    _ => dragged.0.clone(),
+                };
+                let _ = std::fs::File::from(fd).write_all(data.as_bytes());
+            }
+        }
+    }
+
+    delegate_noop!(Other: WlCompositor);
+    delegate_noop!(Other: ignore WlSurface);
+    delegate_noop!(Other: ignore WlShm);
+    delegate_noop!(Other: WlShmPool);
+    delegate_noop!(Other: ignore WlBuffer);
+    impl Dispatch<WlKeyboard, ()> for Other {
+        fn event(
+            state: &mut Self,
+            _: &WlKeyboard,
+            event: wayland_client::protocol::wl_keyboard::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            match event {
+                wayland_client::protocol::wl_keyboard::Event::Enter { serial, .. } => {
+                    state.keyed = Some(serial);
+                }
+                wayland_client::protocol::wl_keyboard::Event::Leave { .. } => state.keyed = None,
+                _ => {}
+            }
+        }
+    }
+    delegate_noop!(Other: WlDataDeviceManager);
+    delegate_noop!(Other: ignore XdgToplevel);
+
+    /// The compositor, Evidence in a folder holding `rapport.pdf`, and the other application.
+    struct Bench {
+        event_loop: EventLoop<'static, State>,
+        state: State,
+        evidence: Child,
+        log: PathBuf,
+        folder: PathBuf,
+        conn: Connection,
+        queue: EventQueue<Other>,
+        other: Other,
+        time: u32,
+    }
+
+    impl Bench {
+        fn start(name: &str) -> Self {
+            let tmp = std::env::temp_dir()
+                .join(format!("evidence-wayland-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&tmp);
+            let (home, runtime) = (tmp.join("home"), tmp.join("run"));
+            let folder = home.join("Documents");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::create_dir_all(&runtime).unwrap();
+            std::fs::write(folder.join("rapport.pdf"), PDF).unwrap();
+            let event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap();
+            let mut state = State::new(&event_loop).unwrap();
+            state.add_output((1440, 900).into(), 1.0);
+            let socket = runtime.join("wayland-test");
+            state.listen_at(socket.clone(), &event_loop).unwrap();
+            let log = tmp.join("evidence.log");
+            let out = std::fs::File::create(&log).unwrap();
+            let evidence = Command::new(env!("CARGO_BIN_EXE_evidence"))
+                .arg(&folder)
+                .env_clear()
+                .env("HOME", &home)
+                .env("XDG_RUNTIME_DIR", &runtime)
+                .env("WAYLAND_DISPLAY", &socket)
+                .env("PATH", "/usr/bin:/bin")
+                .env("RUST_LOG", "info,evidence=debug")
+                .stdout(out.try_clone().unwrap())
+                .stderr(out)
+                .spawn()
+                .unwrap();
+            let conn =
+                Connection::from_socket(std::os::unix::net::UnixStream::connect(&socket).unwrap())
+                    .unwrap();
+            let queue = conn.new_event_queue();
+            let mut bench = Self {
+                event_loop,
+                state,
+                evidence,
+                log,
+                folder,
+                conn,
+                queue,
+                other: Other::default(),
+                time: 0,
+            };
+            bench.wait("Evidence's window", |b| b.evidence_window().is_some());
+            bench
+        }
+
+        /// Runs the compositor and the other application for `span`.
+        fn pump(&mut self, span: Duration) {
+            let start = Instant::now();
+            while start.elapsed() < span {
+                self.turn();
+            }
+        }
+
+        fn turn(&mut self) {
+            let _ = self.conn.flush();
+            self.event_loop
+                .dispatch(Some(Duration::from_millis(5)), &mut self.state)
+                .unwrap();
+            self.state.refresh();
+            if let Some(guard) = self.queue.prepare_read() {
+                let _ = guard.read();
+            }
+            self.queue.dispatch_pending(&mut self.other).unwrap();
+        }
+
+        fn wait(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+            let start = Instant::now();
+            while !done(self) {
+                assert!(self.alive(), "Evidence stopped:\n{}", self.log_tail());
+                assert!(
+                    start.elapsed() < Duration::from_secs(30),
+                    "timed out: {what}\n{}",
+                    self.log_tail()
+                );
+                self.turn();
+            }
+        }
+
+        fn alive(&mut self) -> bool {
+            self.evidence.try_wait().ok().flatten().is_none()
+        }
+
+        fn log_tail(&self) -> String {
+            let text = std::fs::read_to_string(&self.log).unwrap_or_default();
+            let lines: Vec<&str> = text.lines().collect();
+            lines[lines.len().saturating_sub(40)..].join("\n")
+        }
+
+        /// Evidence's window, once it shows something.
+        fn evidence_window(&self) -> Option<Rectangle<i32, Logical>> {
+            self.state
+                .space
+                .elements()
+                .filter(|w| State::title(w).as_deref() == Some("Evidence"))
+                .find_map(|w| self.state.space.element_geometry(w))
+                .filter(|r| r.size.w > 0)
+        }
+
+        /// Where the first row of the listing is, in the screen: on its name.
+        fn first_row(&self) -> (f64, f64) {
+            use sherlock_ui::metrics as m;
+            let window = self.evidence_window().unwrap();
+            let x =
+                m::SIDEBAR_WIDTH + m::BORDER_WIDTH + m::LIST_PADDING + m::LIST_ROW_PADDING + 60.0;
+            let y = m::TITLE_BAR_HEIGHT
+                + m::TOOLBAR_HEIGHT
+                + m::LIST_HEADER_HEIGHT
+                + 3.0 * m::BORDER_WIDTH
+                + m::LIST_TOP_GAP
+                + m::LIST_ROW_HEIGHT / 2.0;
+            (
+                f64::from(window.loc.x) + f64::from(x),
+                f64::from(window.loc.y) + f64::from(y),
+            )
+        }
+
+        fn key(&mut self, code: u32, state: KeyState) {
+            self.time += 1;
+            self.state
+                .keyboard_key(Keycode::new(code), state, self.time);
+        }
+
+        fn press(&mut self, at: (f64, f64)) {
+            self.time += 1;
+            self.state.pointer_motion(at.into(), self.time);
+            self.time += 1;
+            self.state
+                .pointer_button(BTN_LEFT, ButtonState::Pressed, self.time);
+        }
+
+        fn release(&mut self) {
+            self.time += 1;
+            self.state
+                .pointer_button(BTN_LEFT, ButtonState::Released, self.time);
+        }
+
+        /// Moves the pointer to `to` in a few steps, button held or not.
+        fn move_to(&mut self, from: (f64, f64), to: (f64, f64)) {
+            for step in 1..=10 {
+                let t = f64::from(step) / 10.0;
+                let at = (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+                self.time += 1;
+                self.state.pointer_motion(at.into(), self.time);
+                self.pump(Duration::from_millis(30));
+            }
+        }
+
+        /// The other application's window, 120 × 90, its data device.
+        fn open_other(&mut self) -> (WlSurface, WlDataDevice, WlDataDeviceManager) {
+            let qh = self.queue.handle();
+            let _registry = self.conn.display().get_registry(&qh, ());
+            self.wait("the globals", |b| {
+                b.other.globals.iter().any(|g| g.1 == "wl_shm")
+            });
+            let bind = |b: &Self, name: &str, max: u32| {
+                let (id, _, v) = b
+                    .other
+                    .globals
+                    .iter()
+                    .find(|g| g.1 == name)
+                    .cloned()
+                    .unwrap();
+                (id, v.min(max))
+            };
+            let registry = _registry;
+            let (id, v) = bind(self, "wl_compositor", 4);
+            let compositor: WlCompositor = registry.bind(id, v, &qh, ());
+            let (id, v) = bind(self, "xdg_wm_base", 2);
+            let wm_base: XdgWmBase = registry.bind(id, v, &qh, ());
+            let (id, _) = bind(self, "wl_shm", 1);
+            let shm: WlShm = registry.bind(id, 1, &qh, ());
+            let (id, v) = bind(self, "wl_seat", 5);
+            let seat: WlSeat = registry.bind(id, v, &qh, ());
+            let (id, v) = bind(self, "wl_data_device_manager", 3);
+            let manager: WlDataDeviceManager = registry.bind(id, v, &qh, ());
+            let device = manager.get_data_device(&seat, &qh, ());
+            let surface = compositor.create_surface(&qh, ());
+            let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+            let toplevel = xdg.get_toplevel(&qh, ());
+            toplevel.set_title("Autre".into());
+            surface.commit();
+            self.wait("its configure", |b| b.other.configured.is_some());
+            let (w, h) = (120, 90);
+            let size = w * h * 4;
+            let file = tempfile_of(size as u64);
+            let pool = shm.create_pool(file.as_fd(), size, &qh, ());
+            let buffer = pool.create_buffer(0, w, h, w * 4, Format::Argb8888, &qh, ());
+            surface.attach(Some(&buffer), 0, 0);
+            surface.commit();
+            std::mem::forget(file);
+            self.wait("its window", |b| b.other_window().is_some());
+            // Beside Evidence's window, below it: a press on either never hides the other.
+            let window = self
+                .state
+                .space
+                .elements()
+                .find(|w| State::title(w).as_deref() == Some("Autre"))
+                .cloned()
+                .unwrap();
+            self.state.space.map_element(window, (1310, 800), true);
+            self.pump(Duration::from_millis(100));
+            eprintln!(
+                "evidence {:?}, other {:?}, focused {:?}, keyed {:?}",
+                self.evidence_window(),
+                self.other_window(),
+                self.state.focused_window().map(|w| State::title(&w)),
+                self.other.keyed
+            );
+            (surface, device, manager)
+        }
+
+        fn other_window(&self) -> Option<Rectangle<i32, Logical>> {
+            self.state
+                .space
+                .elements()
+                .filter(|w| State::title(w).as_deref() == Some("Autre"))
+                .find_map(|w| self.state.space.element_geometry(w))
+                .filter(|r| r.size.w > 0)
+        }
+    }
+
+    impl Drop for Bench {
+        fn drop(&mut self) {
+            let _ = self.evidence.kill();
+            let _ = self.evidence.wait();
+            self.state.shutdown();
+        }
+    }
+
+    /// A file of `size` bytes for a shared memory buffer.
+    fn tempfile_of(size: u64) -> std::fs::File {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("evidence-wayland-shm-{}-{n}", std::process::id()));
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
+        file.set_len(size).unwrap();
+        file
+    }
+
+    /// Reads what the selection holds as `mime`, through the compositor.
+    fn read_selection(bench: &mut Bench, mime: &str) -> String {
+        let (mut reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        request_data_device_client_selection(&bench.state.seat, mime.into(), OwnedFd::from(writer))
+            .expect("a selection");
+        bench.pump(Duration::from_millis(500));
+        reader.set_nonblocking(true).unwrap();
+        let mut text = String::new();
+        let _ = reader.read_to_string(&mut text);
+        text
+    }
+
+    fn uri(path: &Path) -> String {
+        format!("file://{}", path.display())
+    }
+
+    /// Lot Q-63: the compositor offers a selection of its own (a `wl_data_offer` it creates)
+    /// while Evidence runs, then Ctrl+C on a PDF: Evidence lives on, and its selection holds the
+    /// file.
+    #[test]
+    fn a_copy_of_a_pdf_and_the_offers_of_the_compositor() {
+        let mut bench = Bench::start("copy");
+        bench.state.copy_png(std::sync::Arc::from(vec![0u8; 16]));
+        bench.pump(Duration::from_secs(1));
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+        bench.key(KEY_DOWN, KeyState::Pressed);
+        bench.key(KEY_DOWN, KeyState::Released);
+        bench.pump(Duration::from_millis(500));
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        bench.pump(Duration::from_secs(1));
+        let pdf = bench.folder.join("rapport.pdf");
+        let list = read_selection(&mut bench, "text/uri-list");
+        assert_eq!(list.trim(), uri(&pdf));
+        // « Copier le chemin » (Ctrl+Maj+C): the text clipboard, served on the same
+        // connection as the files.
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.key(KEY_SHIFT, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Released);
+        bench.key(KEY_SHIFT, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        bench.pump(Duration::from_secs(1));
+        let text = read_selection(&mut bench, "text/plain;charset=utf-8");
+        assert_eq!(text, pdf.display().to_string());
+        // Offered again by the compositor, then by Evidence: it lives on.
+        bench.state.copy_png(std::sync::Arc::from(vec![0u8; 16]));
+        bench.pump(Duration::from_secs(1));
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot Q-64: a file of Evidence dragged onto another application's window arrives there; a
+    /// file of the other application dragged into Evidence is copied into its folder.
+    #[test]
+    fn files_are_dragged_both_ways() {
+        let mut bench = Bench::start("drag");
+        let (surface, device, manager) = bench.open_other();
+        let qh = bench.queue.handle();
+        let other = bench.other_window().unwrap();
+        let target = (
+            f64::from(other.loc.x + other.size.w / 2),
+            f64::from(other.loc.y + other.size.h / 2),
+        );
+        // Out of Evidence: press on the PDF's row, move over the other window, let go.
+        let row = bench.first_row();
+        bench.press(row);
+        bench.pump(Duration::from_millis(300));
+        bench.move_to(row, target);
+        bench.wait("the drag over the other window", |b| b.other.over.is_some());
+        bench.release();
+        bench.wait("the drop", |b| b.other.dropped);
+        let offer = bench.other.over.clone().unwrap();
+        let (mut reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        offer.receive("text/uri-list".into(), writer.as_fd());
+        drop(writer);
+        bench.pump(Duration::from_millis(500));
+        reader.set_nonblocking(true).unwrap();
+        let mut list = String::new();
+        let _ = reader.read_to_string(&mut list);
+        assert_eq!(list.trim(), uri(&bench.folder.join("rapport.pdf")));
+        offer.finish();
+        offer.destroy();
+        bench.pump(Duration::from_millis(300));
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+
+        // Into Evidence: a file of the other application, dropped on Evidence's empty listing.
+        let outside = bench.folder.parent().unwrap().join("note.txt");
+        std::fs::write(&outside, "une note").unwrap();
+        bench.other.pressed = None;
+        bench.press(target);
+        bench.wait("the press in the other window", |b| {
+            b.other.pressed.is_some()
+        });
+        let serial = bench.other.pressed.unwrap();
+        let source = manager.create_data_source(&qh, Dragged(format!("{}\r\n", uri(&outside))));
+        source.offer("text/uri-list".into());
+        source.set_actions(DndAction::Copy | DndAction::Move);
+        device.start_drag(Some(&source), &surface, None, serial);
+        bench.pump(Duration::from_millis(200));
+        let window = bench.evidence_window().unwrap();
+        let empty = (
+            f64::from(window.loc.x) + f64::from(sherlock_ui::metrics::SIDEBAR_WIDTH) + 200.0,
+            f64::from(window.loc.y + window.size.h) - 120.0,
+        );
+        bench.move_to(target, empty);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        let copied = bench.folder.join("note.txt");
+        bench.wait("the file copied into Evidence's folder", |_| {
+            copied.exists()
+        });
+        assert_eq!(std::fs::read_to_string(&copied).unwrap(), "une note");
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot Q-63, as on the laptop: another application owns the clipboard with several types;
+    /// Evidence takes the focus and gets its offer, on each of its data devices; the other one
+    /// changes it while Evidence is shown. Evidence lives on, and pastes the other's file.
+    #[test]
+    fn another_application_owns_the_clipboard() {
+        let mut bench = Bench::start("selection");
+        let (_surface, device, manager) = bench.open_other();
+        let qh = bench.queue.handle();
+        let other = bench.other_window().unwrap();
+        let inside = (
+            f64::from(other.loc.x + other.size.w / 2),
+            f64::from(other.loc.y + other.size.h / 2),
+        );
+        let outside = bench.folder.parent().unwrap().join("photo.txt");
+        std::fs::write(&outside, "une photo").unwrap();
+        let list = format!("{}\r\n", uri(&outside));
+        for round in 0..3 {
+            // The other window takes the keyboard, and sets the clipboard.
+            bench.press(inside);
+            bench.release();
+            bench.wait("the other window's keyboard", |b| b.other.keyed.is_some());
+            let source = manager.create_data_source(&qh, Dragged(list.clone()));
+            for mime in [
+                "text/uri-list",
+                "x-special/gnome-copied-files",
+                "text/plain;charset=utf-8",
+                "text/plain",
+                "UTF8_STRING",
+            ] {
+                source.offer(mime.into());
+            }
+            device.set_selection(Some(&source), bench.other.keyed.unwrap());
+            bench.pump(Duration::from_millis(300));
+            // Evidence takes the focus: the offer comes to it.
+            let window = bench.evidence_window().unwrap();
+            let empty = (
+                f64::from(window.loc.x) + f64::from(sherlock_ui::metrics::SIDEBAR_WIDTH) + 200.0,
+                f64::from(window.loc.y + window.size.h) - 120.0,
+            );
+            bench.press(empty);
+            bench.release();
+            bench.pump(Duration::from_secs(1));
+            assert!(
+                bench.alive(),
+                "round {round}, Evidence stopped:\n{}",
+                bench.log_tail()
+            );
+        }
+        let held = read_selection(&mut bench, "text/uri-list");
+        assert_eq!(held, list, "the other application's clipboard");
+        // Ctrl+V: the other's file is copied into Evidence's folder.
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.key(KEY_V, KeyState::Pressed);
+        bench.key(KEY_V, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        let copied = bench.folder.join("photo.txt");
+        bench.wait("the file pasted", |_| copied.exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+}

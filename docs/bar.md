@@ -406,6 +406,14 @@ behind a chevron, before the indicators, as the hidden icons of Windows do: a cl
 chevron opens a glass popup under it, a grid of those icons. No board draws it: the measures
 are in `sherlock_ui::tray`, choices of the lot to review with the design.
 
+Only the bar's own surface draws the bar (Q-65). A popup dropped to open another one (a panel
+replaced by the chevron's popup, or the other way round) keeps drawing what it showed until its
+surface is closed: the compositor keeps that last image to fade it out (UI-06). It used to draw
+the bar instead, laid out at the popup's size, and the chevron then reported its place in that
+popup as its place in the bar: the next popup opened far to the left, the compositor fading the
+bar's image out on the way. Any other surface the bar does not know draws nothing. Test
+`tests/chevron.rs`.
+
 ![The popup open on a 1920 × 1080 screen, the pointer on « VPN »](../desktop/bar/screenshots/tray-1920.png)
 ![The same in the light theme](../desktop/bar/screenshots/tray-1920-light.png)
 ![The same on a 1366 × 768 screen](../desktop/bar/screenshots/tray-1366.png)
@@ -435,7 +443,12 @@ are ours (application icons, line icons as symbolic ones, a round pixmap): no ot
   name without queueing nor replacing (`DO_NOT_QUEUE`): where Plasma's watcher owns it, the bar
   registers there as a host (`org.kde.StatusNotifierHost-<pid>`) and gets the same items. The
   freedesktop name (`org.freedesktop.StatusNotifierWatcher`) is not served: none of these
-  libraries looks for it.
+  libraries looks for it. The name is asked for only once zbus reads the watcher's calls
+  (`system_services::bus::objects_listening`, lot Q-59b): served on the bar's connection already
+  open, the watcher waited for zbus to subscribe, and an item registered at that moment was
+  lost (14 runs out of 3,200 of `an_item_registered_at_once_is_answered`, 32 at a time; 0 out of
+  3,200 since). The same wait is in Bluetooth's pairing agent (`system-services`), and
+  Evidence's menus are served from the builder, as the registrar's (lot Q-59).
 - **Items.** An item registers by its bus name (its object is then at `/StatusNotifierItem`), or
   by an object path on its own connection, as libappindicator does. The host reads each with one
   `GetAll` (`Id`, `Title`, `Status`, `IconName`, `IconThemePath`, `IconPixmap`, the attention and

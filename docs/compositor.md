@@ -805,6 +805,12 @@ does nothing.
   `notifications.conf` as the bar's quick settings do, and switched off again when the projection
   ends, if it was the projection that switched it on.
 
+**In the log** (lot Q-67): `Super + P: the projection chooser opens` (the two screens, the
+current configuration, the choice under the highlight), `projection chooser drawn` once per
+screen and opening (its scale, the panel's rectangle in its frame), `Super + P again`, how it
+closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
+`a screen plugged in: projected on as last time` when a choice is taken again without a key.
+
 Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
 the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
 and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
@@ -982,9 +988,11 @@ consent is asked before, by `sherlockd`'s broker; this side only checks who asks
   `sherlockd`; anything else is closed at once. Four connections at most.
 - **One JSON object per line**, answered at once: `{"id", "op", "window", "workspace",
   "output", "side"}`, `op` one of `list`, `focus`, `maximize`, `minimize`, `workspace` (from
-  1), `output` (a screen's name), `snap` (`left` or `right`), `arrange` and `close`. Answered
-  `{"id", "ok": true}`, with `windows` for `list`, or `{"id", "ok": false, "error"}`, a French
-  sentence the model reads (« aucun bureau 9 »).
+  1), `output` (a screen's name), `snap` (`left` or `right`), `arrange`, `close` and `token`
+  (lot A-18: an activation token for a program Sherlock starts after a consent, a game,
+  granted like a click's for 10 s, once). Answered `{"id", "ok": true}`, with `windows` for
+  `list` and `token` for `token`, or `{"id", "ok": false, "error"}`, a French sentence the
+  model reads (« aucun bureau 9 »).
 - **Bounded**: a line past 4 KiB, a malformed one or one with an unknown field closes the
   connection. A title and an application id are given on one line, without control characters, line
   separators nor zero-width or bidirectional marks, cut to 200 characters (« … » after): a title is
@@ -2473,6 +2481,34 @@ behaviour before this lot without reinstalling anything: `touch
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
 
+### Frames of each screen in the log (lot Q-68)
+
+While there are several screens, each one's frames since the last report go to the log every
+10 s (`frames in the last 10 s`: queued, shown at their vertical blank, without damage, failed,
+the elements of the last one, one still waiting, switched off), and a frame that waits more than
+a second for its vertical blank is said once (`a frame waits for its vertical blank`, with the
+phase of its pacing). After each projection, every screen's area and scale (`projection: the
+screen shows`). A screen that queues frames without showing them holds the frame callbacks of
+what it shows (the dock's, a window's), which then stop drawing.
+
+### Light mode (lot D-26q)
+
+Old machines are judged once, on the first 60 frames of the real session (`src/light.rs`,
+thresholds in `sherlock_ui::light`). The machine is slow when its renderer is the processor's
+(`llvmpipe`, `softpipe`, `swrast`, `lavapipe`, as GL names it), it has less than 4 GB
+(`MemTotal` under 4 GiB), fewer than four threads, or the median time to draw those frames is
+over 12 ms. Then « Effets visuels » becomes « Réduits » in `appearance.conf` (`Effects=reduced`,
+written with `mime_apps::write_atomically`), which every program follows live: a fade instead
+of the genie, Sherlock still, Mission Control without live thumbnails. **A choice is never
+changed**: a file that already says `Effects` is left alone, and the key written here counts as
+a choice at the next session, so the user who puts « Complets » back keeps it. A notification
+says why, and its click opens Control Room on its Accessibility page (`control-room --page
+accessibility`). Not on the login screen.
+
+Tests: `light::tests` (each reason, the meminfo line, a choice kept, a comment not a choice) and
+`tests/light.rs` (the processor's renderer reduces once and never over a choice; 20 ms frames
+reduce, fast ones keep, on a machine with enough memory and threads).
+
 ### When something goes wrong
 
 - **Nothing answers.** Ctrl + Alt + Backspace stops the compositor, and the session with it: SDDM
@@ -2514,6 +2550,46 @@ theme. Each console switch logs `session paused` and `session active again`.
 - Screen sharing and screenshots through the portals: the capture protocol is there (lot
   D-28b), the portal backend not yet (lot D-28d, see "Screen capture").
 - `DmabufBlocker` in the real session (see "GPU buffers").
+
+### The card that renders (lot D-40, ADR 0039, proposed)
+
+On a machine with an NVIDIA card, the card that renders the session is chosen once, when the
+session opens, before the first thread (`card::plan`). The order of what counts:
+
+- `SHERLOCKOS_MAIN_CARD` (`auto`, `integrated`, `nvidia`), for one session started from a
+  console;
+- otherwise `main-card` in `~/.config/sherlockos/graphics.conf`, which Control Room writes from
+  its « Écrans » page;
+- otherwise `auto`.
+
+**`auto`.** The NVIDIA card renders when a screen is plugged into it and the laptop's screen is
+out of use. It is out of use when one of these holds:
+
+- the lid is closed (`/proc/acpi/button/lid/*/state`);
+- the internal screen of the integrated chip is saved switched off in `displays.conf`;
+- the NVIDIA card's screen was last projected on alone (Super + P).
+
+Screens are recognised by the EDID the kernel keeps under `/sys/class/drm/cardN-*/edid`. The
+NVIDIA card also renders when it is the only card. Otherwise the integrated chip renders.
+
+**NVIDIA's own driver only.** The card must be bound to `nvidia`, with `nvidia-drm.modeset=1`.
+Otherwise, whatever the setting, the integrated chip renders and the log says why.
+
+**Falling back.** If the NVIDIA card fails at DRM, GBM, EGL or renderer, it goes back to the
+seat, and the integrated chip renders in the same session.
+
+**When the NVIDIA card renders:**
+
+- EGL is not restricted to Mesa's (`mesa.rs`);
+- the integrated chip becomes « another card » (lot D-16), and its internal screen is shown
+  through it (PRIME, linear buffers drawn on the NVIDIA card).
+
+**In the log:**
+
+- `main card setting setting=…`;
+- `the card that renders card=… nvidia=… why=…`;
+- `real session card=… renderer=…`: the GL renderer's name;
+- on a fallback, `the NVIDIA card cannot render, the integrated chip does`.
 
 ### Frames of the real session (lot P-01)
 

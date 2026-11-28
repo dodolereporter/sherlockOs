@@ -330,7 +330,7 @@ fn textures(
     Ok(textures)
 }
 
-fn renderer_name(gl: &ffi::Gles2) -> String {
+pub(crate) fn renderer_name(gl: &ffi::Gles2) -> String {
     // SAFETY: the context is current inside `with_context`; GL returns a static string or null.
     let name = unsafe { gl.GetString(ffi::RENDERER) };
     if name.is_null() {

@@ -161,8 +161,10 @@ pub async fn serve(bus: &Connection) -> zbus::Result<bool> {
     let watcher = Watcher {
         registered: Arc::clone(&registered),
     };
-    // The object first: a caller that sees the name gets an answer.
+    // The object first: a caller that sees the name gets an answer, once zbus reads its calls
+    // (lot Q-59b: an item registered at once was lost, and never showed).
     bus.object_server().at(PATH, watcher).await?;
+    system_services::bus::objects_listening(bus).await?;
     let flags = RequestNameFlags::DoNotQueue.into();
     match bus.request_name_with_flags(NAME, flags).await {
         Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => {}

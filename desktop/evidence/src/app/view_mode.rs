@@ -8,14 +8,14 @@ use sherlock_ui::evidence as more;
 use sherlock_ui::metrics;
 use sherlock_ui::motion::Fade;
 
-use super::{App, LIST, Location, Message};
+use super::{App, LIST, Location, Message, STRIP};
 use crate::views::{ViewMode, clamp_icon};
 
 impl App {
-    /// The views the window can show now: the columns and the gallery come with lots E-13b
-    /// and E-13c.
+    /// The views the window can show now: all of them since lot E-13c.
     pub fn view_available(&self, mode: ViewMode) -> bool {
-        matches!(mode, ViewMode::List | ViewMode::Icons)
+        let _ = mode;
+        true
     }
 
     /// Shows the folder as `mode`, fading in, and remembers it for this folder.
@@ -23,23 +23,42 @@ impl App {
         if !self.view_available(mode) || mode == self.view_mode {
             return Task::none();
         }
+        let from = self.preview_level();
         self.view_mode = mode;
         self.highlight = None;
+        // The preview's pane slides away into the columns, and back (lot E-13b).
+        let to = if self.panes().preview { 1.0 } else { 0.0 };
+        if (to - from).abs() > f32::EPSILON {
+            self.preview_slide = Some(Fade::new(from, to, self.now(), more::PREVIEW_SLIDE));
+        }
         self.content_fade = Some(Fade::new(0.0, 1.0, self.now(), more::VIEW_SWITCH));
         if let Location::Folder(dir) = &self.location {
             self.view_memory.set(dir, mode);
         }
         self.scroll.0 = 0.0;
+        // The gallery always shows an item large: the first, when none is selected.
+        if mode == ViewMode::Gallery && self.selection.is_empty() && !self.entries.is_empty() {
+            self.select_only(0);
+        }
         Task::batch([
             operation::scroll_to(LIST, scrollable::AbsoluteOffset { x: 0.0, y: 0.0 }),
             self.save_views(),
+            self.load_columns(),
         ])
     }
 
-    /// The view remembered for the folder just opened, else the list.
+    /// The view remembered for the folder just opened, else the list (the columns while
+    /// browsing in them).
     pub(super) fn recall_view(&mut self) {
+        // The columns are a way of browsing: they stay while one goes down and up in them,
+        // unless the folder has its own view (lot E-13b).
+        let browsing = self.view_mode == ViewMode::Columns;
         let mode = match &self.location {
-            Location::Folder(dir) => self.view_memory.get(dir).unwrap_or_default(),
+            Location::Folder(dir) => match self.view_memory.get(dir) {
+                Some(mode) => mode,
+                None if browsing => ViewMode::Columns,
+                None => ViewMode::List,
+            },
             Location::Trash => ViewMode::List,
         };
         self.view_mode = if self.view_available(mode) {
@@ -89,7 +108,7 @@ impl App {
     }
 
     /// Width of the listing's content.
-    fn content_width(&self) -> f32 {
+    pub fn content_width(&self) -> f32 {
         let panes = self.panes();
         (self.size.width
             - panes.sidebar_width()
@@ -150,11 +169,55 @@ impl App {
     pub fn item_at(&self, x: f32, y: f32) -> Option<usize> {
         match self.view_mode {
             ViewMode::Icons => self.tile_at(x, y),
+            // In the gallery, the tiles of the strip at the bottom of the listing.
+            ViewMode::Gallery => {
+                let top = self.list_height() - more::GALLERY_STRIP + more::GALLERY_STRIP_PADDING;
+                let step = more::GALLERY_TILE + more::GRID_GAP;
+                // Each tile comes after a gap, the first one too.
+                let x = x + self.strip_offset - more::GRID_GAP;
+                let index = (x.max(0.0) / step) as usize;
+                let inside = x >= 0.0
+                    && y >= top
+                    && y < top + more::GALLERY_TILE
+                    && x - index as f32 * step < more::GALLERY_TILE;
+                (inside && index < self.entries.len()).then_some(index)
+            }
+            // Only the column of the folder shown holds the items.
+            ViewMode::Columns
+                if x < self.shown_column_left()
+                    || x >= self.shown_column_left() + more::COLUMN_WIDTH =>
+            {
+                None
+            }
             _ => {
                 let row = ((y - metrics::LIST_TOP_GAP) / metrics::LIST_ROW_HEIGHT).floor();
                 (row >= 0.0 && (row as usize) < self.entries.len()).then_some(row as usize)
             }
         }
+    }
+
+    /// The tiles of the gallery's strip in sight, with a margin: first and past the last.
+    pub fn strip_range(&self) -> (usize, usize) {
+        let step = more::GALLERY_TILE + more::GRID_GAP;
+        let total = self.entries.len();
+        let first = ((self.strip_offset / step).floor().max(0.0) as usize).saturating_sub(2);
+        let last = ((self.strip_offset + self.content_width()) / step).ceil() as usize + 2;
+        (first.min(total), last.min(total))
+    }
+
+    /// Scrolls the gallery's strip so that tile `index` is in sight.
+    pub(super) fn reveal_in_strip(&mut self, index: usize) -> Task<Message> {
+        let step = more::GALLERY_TILE + more::GRID_GAP;
+        let (left, width) = (index as f32 * step, self.content_width());
+        let x = if left < self.strip_offset {
+            left
+        } else if left + step > self.strip_offset + width {
+            left + step - width
+        } else {
+            return Task::none();
+        };
+        self.strip_offset = x;
+        operation::scroll_to(STRIP, scrollable::AbsoluteOffset { x, y: 0.0 })
     }
 
     /// Items from one line to the next: a line of tiles in the grid, else one row.

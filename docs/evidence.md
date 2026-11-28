@@ -342,9 +342,22 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   view is remembered for each folder, the most recent 512, and the icons' size once, in
   `$XDG_CONFIG_HOME/evidence/views` (`views`): read with a bound before the first frame,
   written atomically off the interface thread; a folder whose name holds a tab or a line break
-  is not remembered. The trash always shows the list. The columns and the gallery come with
-  lots E-13b and E-13c: their buttons and entries are greyed until then. Captures:
-  `the_grid_renders_headless`, at 1366 × 768 and 720 × 460.
+  is not remembered. The trash always shows the list.
+  The columns (lot E-13b) show, from the left, the folders above the one shown, as many as
+  fit, each with the way down lit, then the folder shown, then what its item selected alone
+  holds: a folder's content, or the file's preview (the preview's pane slides away, its
+  content is in the last column). A click in a column above opens a folder there, or shows a
+  file selected in its folder; Right opens the folder selected, Left goes up. Every column but
+  the folder shown is read off the interface thread, its first 500 items. While browsing in
+  the columns, a folder without a view of its own keeps them.
+  The gallery (lot E-13c) shows the item selected large (an image fitted, a text's first
+  lines, else its icon), its name and kind under it, over a strip of every item that scrolls
+  sideways (the wheel, the arrows; no bar, as the Finder's), of which only the tiles in sight
+  are built. It always shows an item: the first when none is selected. Left and Right go from
+  item to item; a click on a tile shows it; the lasso does nothing there. The preview's pane
+  slides away, as in the columns. Captures:
+  `the_grid_renders_headless`, `the_columns_render_headless` and
+  `the_gallery_renders_headless`, at 1366 × 768 and 720 × 460.
 - Network (lot E-07): a « Réseau » section of the sidebar lists the file servers of the local
   network, found without any tool installed (`network`): a multicast DNS question for
   `_smb._tcp.local` (Samba, macOS and NAS boxes, announced by Avahi or mDNSResponder) and a
@@ -398,6 +411,27 @@ event queue of its own in a thread: its own `wl_seat`, `wl_pointer` (the serial 
 that starts a drag), `wl_keyboard` (the serial of the key that copies) and data device. The
 interface sends it commands and gets events back (`app/drag.rs`). Under X11 (the author's Plasma
 session), none of this starts: Evidence keeps its own clipboard.
+
+One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
+Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
+thread of the drag and drop reads it on a queue of its own, as one state of the protocol. The
+text clipboard of the fields and of « Copier le chemin » is served by the same thread
+(`dnd::SessionText`, through `iced_exwlshell::set_text_clipboard`, a patch of
+`third_party/iced_exwlshell`) instead of smithay-clipboard. Before, the thread
+(`from_foreign_display`) and smithay-clipboard each read the runtime's socket with a state of
+their own and a data device each: on the author's laptop, a `wl_data_offer` the compositor
+created (another application's clipboard, a copy) reached a state that did not expect it
+(`not a valid new object id`), the connection broke, and Evidence stopped; the drag and drop
+did not work either. The primary selection (pasting with the middle button) is not served under
+`iced_exwlshell`. On winit (an old compositor), the thread still uses `from_foreign_display`.
+
+Tests: `tests/wayland.rs` runs the real program against the compositor without a screen and
+another application: a selection the compositor offers, then Ctrl+C on a PDF and « Copier le
+chemin » read back through the compositor; another application owning the clipboard with five
+types, three times while Evidence takes the focus, then Ctrl+V; a PDF dragged onto the other
+window and a file of the other dragged into Evidence's folder. The laptop's failure did not show
+in the headless session, before the change either: the tests guard the paths, the single state
+of the protocol removes its cause.
 
 - **Dragging out.** A press on the name of a selected row, moved by more than
   `drag::THRESHOLD` (6 px), becomes a drag of the whole selection (a plain press on a multiple

@@ -623,6 +623,12 @@ impl Dock {
             || self.hide.running(self.busy())
     }
 
+    /// Waits until the pinned list handed to the writer is in the file, `patience` at most:
+    /// the outcome of the last write (lot Q-60). For the tests.
+    pub fn saved(&self, patience: Duration) -> Result<(), String> {
+        self.saver.wait(patience)
+    }
+
     pub fn subscription(&self) -> Subscription<Message> {
         let frames = if self.animating() {
             window::frames().map(Message::Frame)

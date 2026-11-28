@@ -8,8 +8,10 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use serde_json::json;
 use sherlockd::agent::{Agent, AgentConfig};
+use sherlockd::apt::Apt;
 use sherlockd::broker::{Broker, Consent, Journal, Nobody};
 use sherlockd::claude_code::{ClaudeCode, ClaudeCodeConfig};
+use sherlockd::games::Places as GamePlaces;
 use sherlockd::mcp::{McpClient, McpServers, ServerConfig, ToolHost};
 use sherlockd::model::{Message, ModelReply, ModelRequest, ToolCall};
 use sherlockd::proxy;
@@ -17,12 +19,16 @@ use sherlockd::scripted::ScriptedProvider;
 use sherlockd::test_server::{self, Mode};
 use sherlockd::window::CompositorWindow;
 use sherlockd::windows_server::{self, Compositor};
-use sherlockd::{containers_server, files_server, services_server, settings_server};
+use sherlockd::{
+    containers_server, files_server, games_server, packages_server, services_server,
+    settings_server,
+};
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
-     | --containers-server [--socket <path>] | --services-server | --settings-server";
+     | --containers-server [--socket <path>] | --services-server | --settings-server \
+     | --packages-server | --games-server [<socket>]";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -138,6 +144,59 @@ fn main() -> anyhow::Result<()> {
             };
             settings_server::run(&places).context("settings server")
         }
+        // Started by sherlockd itself, with the compositor's windows socket for the activation
+        // tokens when there is one (A-18).
+        ["--games-server"] => {
+            let places = GamePlaces::of_session().context("no home folder")?;
+            games_server::run(&places, None).context("games server")
+        }
+        ["--games-server", socket] => {
+            let places = GamePlaces::of_session().context("no home folder")?;
+            let compositor = Compositor::at(std::path::Path::new(socket));
+            games_server::run(&places, Some(&compositor)).context("games server")
+        }
+        // For the tests: a home, a /sys, fake launchers and a fake compositor of their own.
+        [
+            "--games-server",
+            "--home",
+            home,
+            "--sys",
+            sys,
+            "--path",
+            path,
+            "--any-peer",
+            socket,
+        ] => {
+            let places = GamePlaces::at(
+                std::path::Path::new(home),
+                std::path::Path::new(sys),
+                std::path::Path::new(path),
+            );
+            let compositor = Compositor::at(std::path::Path::new(socket)).trusting_any_program();
+            games_server::run(&places, Some(&compositor)).context("games server")
+        }
+        // Started by sherlockd itself, on the system's APT, through polkit (A-15).
+        ["--packages-server"] => packages_server::run(&Apt::default()).context("packages server"),
+        // For the tests: a fake APT and a fake pkexec.
+        [
+            "--packages-server",
+            "--apt-get",
+            apt_get,
+            "--apt-cache",
+            apt_cache,
+            "--dpkg-query",
+            dpkg_query,
+            "--pkexec",
+            pkexec,
+        ] => {
+            let apt = Apt {
+                apt_get: std::path::PathBuf::from(apt_get),
+                apt_cache: std::path::PathBuf::from(apt_cache),
+                dpkg_query: std::path::PathBuf::from(dpkg_query),
+                pkexec: std::path::PathBuf::from(pkexec),
+            };
+            packages_server::run(&apt).context("packages server")
+        }
         _ => bail!("{USAGE}"),
     }
 }
@@ -157,9 +216,9 @@ fn exe() -> anyhow::Result<String> {
     Ok(exe.to_owned())
 }
 
-/// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), services (A-16)
-/// and settings (A-17) servers and, in a Wayland session, the windows server (A-12), all ours: their
-/// annotations are trusted (ADR 0015).
+/// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), packages (A-15),
+/// services (A-16), settings (A-17) and games (A-18) servers and, in a Wayland session, the
+/// windows server (A-12), all ours: their annotations are trusted (ADR 0015).
 async fn servers(
     window: Option<CompositorWindow>,
     session: Option<&str>,
@@ -208,6 +267,15 @@ async fn servers(
         Ok(client) => servers.add(client).await.context("containers tools")?,
         Err(error) => tracing::warn!(%error, "no containers server"),
     }
+    // The packages of the system, on APT (A-15): applying a plan waits for polkit's password,
+    // the downloads and dpkg, 30 minutes at most.
+    let config = ServerConfig::new("packages", &exe, &["--packages-server"])
+        .timeout(Duration::from_secs(32 * 60))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("packages tools")?,
+        Err(error) => tracing::warn!(%error, "no packages server"),
+    }
     // The systemd units of the user and of the system, and their journal (A-16).
     let config = ServerConfig::new("services", &exe, &["--services-server"])
         .timeout(Duration::from_secs(120))
@@ -223,6 +291,16 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("settings tools")?,
         Err(error) => tracing::warn!(%error, "no settings server"),
+    }
+    // The games and their launchers (A-18), the windows socket giving the activation tokens.
+    let socket = windows.as_deref().and_then(std::path::Path::to_str);
+    let args: Vec<&str> = std::iter::once("--games-server").chain(socket).collect();
+    let config = ServerConfig::new("games", &exe, &args)
+        .timeout(Duration::from_secs(60))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("games tools")?,
+        Err(error) => tracing::warn!(%error, "no games server"),
     }
     if let Some(socket) = windows.as_deref().and_then(std::path::Path::to_str) {
         let config = ServerConfig::new("windows", &exe, &["--windows-server", socket])

@@ -27,6 +27,7 @@ pub mod gpu;
 pub mod greeter;
 pub mod icon;
 pub mod launcher;
+pub mod light;
 pub mod lock;
 pub mod logo;
 pub mod metrics;

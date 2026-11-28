@@ -10,7 +10,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{self, key::Named};
-use iced::widget::{Space, column, container, image, mouse_area, row, scrollable, stack, text};
+use iced::widget::{Space, column, container, image, mouse_area, row, stack, text};
 use iced::window::{self, Id};
 use iced::{Alignment, Element, Event, Length, Size, Subscription, Task, event};
 use iced_exwlshell::reexport::{Anchor, KeyboardInteractivity, Layer, LayerSize};
@@ -343,7 +343,9 @@ impl Picker {
             .padding(look::PADDING);
         let panel = container(content).width(width).style(theme::glass);
         let tall = self.size.height * look::HEIGHT_SHARE;
-        container(panel).max_height(tall).into()
+        // Glass, the desktop blurred behind it (lot UI-12).
+        let panel = container(panel).max_height(tall);
+        sherlock_ui::glass::glass(panel, metrics::PANEL_RADIUS).into()
     }
 
     fn view_grid(&self, width: f32) -> Element<'_, Message> {
@@ -362,7 +364,7 @@ impl Picker {
                 .into()
         });
         let grid = iced::widget::Column::with_children(rows).spacing(look::TILE_GAP);
-        scrollable(container(grid).center_x(Length::Fill))
+        sherlock_ui::scroll::scroll(container(grid).center_x(Length::Fill))
             .height(Length::Shrink)
             .into()
     }
@@ -540,6 +542,42 @@ mod tests {
                 screen("HDMI-A-1"),
             ],
         }
+    }
+
+    /// The bounds of the first glass of a view that asks for the blur behind it (lot UI-12).
+    struct Glass;
+
+    impl iced_test::selector::Selector for Glass {
+        type Output = iced::Rectangle;
+
+        fn select(
+            &mut self,
+            candidate: iced_test::selector::Candidate<'_>,
+        ) -> Option<Self::Output> {
+            match candidate {
+                iced_test::selector::Candidate::Custom { state, bounds, .. }
+                    if state
+                        .downcast_ref::<iced_exwlshell::BlurRegions>()
+                        .is_some() =>
+                {
+                    Some(bounds)
+                }
+                _ => None,
+            }
+        }
+
+        fn description(&self) -> String {
+            String::from("glass asking for the blur")
+        }
+    }
+
+    /// Lot UI-12: the picker's glass panel asks the compositor for the blur behind it.
+    #[test]
+    fn the_picker_asks_for_the_blur_behind_its_glass() {
+        let picker = Picker::new(request(MONITOR | WINDOW, false), Vec::new());
+        let mut ui = iced_test::simulator(picker.view(Id::unique()));
+        let bounds = ui.find(Glass).expect("a glass");
+        assert!(bounds.width > 0.0 && bounds.height > 0.0);
     }
 
     #[test]

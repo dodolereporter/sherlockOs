@@ -557,6 +557,7 @@ version = "0.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "launcher",
  "shell-protocol",
  "sherlock-ui",
@@ -677,18 +678,23 @@ name = "control-room"
 version = "0.0.0"
 dependencies = [
  "appearance-config",
+ "compositor",
  "desktop-config",
  "dock-config",
  "iced",
+ "iced_exwlshell",
  "iced_test",
  "image",
+ "libc",
  "mime-apps",
  "settings-files",
  "sherlock-ui",
+ "smithay",
  "system-services",
  "tracing",
  "tracing-subscriber",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
  "zbus",
 ]
@@ -1139,20 +1145,24 @@ name = "evidence"
 version = "0.0.0"
 dependencies = [
  "appearance-config",
+ "compositor",
  "futures",
  "iced",
  "iced_exwlshell",
  "iced_runtime",
  "iced_test",
+ "icon-theme",
  "image",
  "libc",
  "mime-apps",
  "serde_json",
  "sherlock-ui",
+ "smithay",
  "tracing",
  "tracing-subscriber",
  "wayland-backend",
  "wayland-client",
+ "wayland-protocols",
  "zbus",
 ]
 
@@ -1966,6 +1976,7 @@ dependencies = [
 name = "icon-theme"
 version = "0.0.0"
 dependencies = [
+ "image",
  "mime-apps",
 ]
 
@@ -3064,6 +3075,7 @@ dependencies = [
  "blocking",
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "libloading",
  "memmap2",
  "rustix 1.1.6",
@@ -3569,6 +3581,7 @@ name = "sherlockd"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "appearance-config",
  "desktop-config",
  "libc",
  "notifications-config",
@@ -3576,6 +3589,7 @@ dependencies = [
  "serde",
  "serde_json",
  "settings-files",
+ "sha2",
  "system-services",
  "thiserror 2.0.21",
  "tokio",

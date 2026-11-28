@@ -1272,6 +1272,11 @@ mod tests {
         assert_eq!(listed_one(&mut h, &mut stream, "Front")["workspace"], 2);
         assert_eq!(h.state.workspaces().active(), "1");
 
+        // An activation token for a program Sherlock starts (lot A-18).
+        let token = request(&mut h, &mut stream, r#"{"id":3,"op":"token"}"#).unwrap();
+        assert_eq!(token["ok"], true, "{token}");
+        assert_eq!(token["token"].as_str().unwrap().len(), 32);
+
         let closes = h.client.closes;
         assert_eq!(act(&mut h, &mut stream, "close", "Back", "")["ok"], true);
         assert_eq!(
@@ -1411,5 +1416,105 @@ mod tests {
             .unwrap();
         assert!(request(&mut h, &mut stream, r#"{"id":1,"op":"list"}"#).is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Lot Q-68: duplicated (Super + P), two screens of different sizes over the same place:
+    /// each draws the scene, the second scaled, as the real session draws each screen into a
+    /// frame of its own.
+    #[test]
+    fn duplicated_both_screens_draw_the_scene() {
+        use compositor::{damage::Ids, output::View, render::Scene, wallpaper};
+        use smithay::backend::{
+            allocator::Fourcc,
+            egl::{EGLContext, EGLDevice, EGLDisplay},
+            renderer::{
+                Bind as _, ExportMem as _, Offscreen as _,
+                damage::OutputDamageTracker,
+                gles::{GlesRenderer, GlesTexture},
+            },
+        };
+        use smithay::utils::{Rectangle, Transform};
+        let software = EGLDevice::enumerate()
+            .ok()
+            .and_then(|mut d| d.find(EGLDevice::is_software));
+        let Some(device) = software else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "the CI has Mesa's EGL (libegl-mesa0): its software device must be found"
+            );
+            return;
+        };
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let scene = Scene::new(&mut renderer).unwrap();
+        let mut h = Harness::start(&[(2560, 1600), (1920, 1080)]);
+        let _window = h.open("Window", (600, 400), Color::rgb(255, 0, 0), (200, 200));
+        h.sync();
+        h.state
+            .project(desktop_config::displays::Projection::Duplicate, false);
+        h.sync();
+        let mut red_seen = Vec::new();
+        for (output, view) in h.state.views() {
+            let size = view.frame.size;
+            let view = View {
+                frame: Rectangle::from_size(size),
+                frame_size: size,
+                ..view
+            };
+            let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+            let mut elements = Vec::new();
+            for at in [h.state.now(), h.later()] {
+                let screen = [(output.clone(), view)];
+                let drawn = scene.screens(
+                    &mut renderer,
+                    &mut ids,
+                    &mut h.state,
+                    &mut textures,
+                    &screen,
+                    None,
+                    at,
+                );
+                elements = drawn.0.into_iter().next().unwrap();
+            }
+            let mut texture: GlesTexture = renderer
+                .create_buffer(Fourcc::Abgr8888, (size.w, size.h).into())
+                .unwrap();
+            let mut target = renderer.bind(&mut texture).unwrap();
+            let mut tracker = OutputDamageTracker::new(size, 1.0, Transform::Normal);
+            tracker
+                .render_output(
+                    &mut renderer,
+                    &mut target,
+                    0,
+                    &elements,
+                    [0.0, 0.0, 0.0, 1.0],
+                )
+                .unwrap();
+            let mapping = renderer
+                .copy_framebuffer(
+                    &target,
+                    Rectangle::from_size((size.w, size.h).into()),
+                    Fourcc::Abgr8888,
+                )
+                .unwrap();
+            let pixels = renderer.map_texture(&mapping).unwrap().to_vec();
+            let red = pixels
+                .chunks(4)
+                .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
+                .count();
+            red_seen.push((output.name(), view.scale, red));
+        }
+        // The window of 600 × 400 points, on each screen at its scale.
+        for (name, scale, red) in &red_seen {
+            let expected = 600.0 * 400.0 * scale * scale;
+            let ratio = *red as f64 / expected;
+            assert!(
+                (0.8..1.2).contains(&ratio),
+                "{name} at {scale}: {red} red pixels, {red_seen:?}"
+            );
+        }
     }
 }

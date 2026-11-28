@@ -171,6 +171,34 @@ struct Head {
     /// the card is given up, so that it does not stay awake for a black screen (lot D-16).
     misses: u32,
     shown: bool,
+    /// What this screen did since the last report, for the log (lot Q-68).
+    tally: Tally,
+}
+
+/// Frames of a screen, counted for the log (lot Q-68): queued, shown at their vertical blank,
+/// without damage, failed, the elements of the last one, and when the one waiting for its
+/// vertical blank was queued.
+#[derive(Debug, Default)]
+struct Tally {
+    queued: u32,
+    shown: u32,
+    empty: u32,
+    failed: u32,
+    elements: usize,
+    waiting: Option<Instant>,
+    stall_logged: bool,
+}
+
+/// A frame waiting longer than this for its vertical blank is logged.
+const STALL: Duration = Duration::from_secs(1);
+/// How often the frames of each screen are reported, while there are several.
+const TALLY_EVERY: Duration = Duration::from_secs(10);
+
+/// The name of the renderer's chip, as GL says it: `llvmpipe` for the processor.
+fn backend_renderer_name(renderer: &mut GlesRenderer) -> String {
+    renderer
+        .with_context(crate::blur::renderer_name)
+        .unwrap_or_default()
 }
 
 /// What a change of another card calls for (lot D-16).
@@ -253,18 +281,28 @@ impl RealSession {
     }
 }
 
-/// Opens the session and the card, creates one screen per connector with a screen, and plugs
-/// input, screen changes, frames and console switches into the loop. Fails if no screen can be
-/// driven.
-pub fn init(
-    event_loop: &EventLoop<'static, State>,
-    state: &mut State,
-    options: &Options,
-) -> Result<RealSession, Error> {
-    let fail = |what: &str, err: &dyn std::fmt::Display| Error::Session(format!("{what}: {err}"));
-    let (session, notifier) = LibSeatSession::new().map_err(|e| fail("libseat", &e))?;
-    let path = card::primary().map_err(Error::Session)?;
-    let udev = UdevBackend::new(session.seat()).map_err(|e| fail("udev", &e))?;
+/// The card that renders, opened: its DRM and GBM devices, its renderer and the scene.
+struct Opened {
+    path: PathBuf,
+    device_id: Dev,
+    device: DrmDevice,
+    events: DrmDeviceNotifier,
+    gbm: GbmDevice<DrmDeviceFd>,
+    renderer: GlesRenderer,
+    scene: Scene,
+}
+
+/// Opens `card` through the seat and renders on it. A card that fails is given back to the
+/// seat, whatever step failed.
+fn open_main(
+    session: &mut LibSeatSession,
+    udev: &UdevBackend,
+    card: &card::Card,
+) -> Result<Opened, Error> {
+    let fail = |what: &str, err: &dyn std::fmt::Display| {
+        Error::Session(format!("{} ({what}): {err}", card.name))
+    };
+    let path = card::Plan::node(card);
     let device_id = udev
         .device_list()
         .find(|(_, p)| *p == path)
@@ -276,28 +314,101 @@ pub fn init(
                 session.seat()
             ))
         })?;
-    tracing::info!(card = %path.display(), seat = session.seat(), "real session");
+    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let fd = session
+        .open(&path, flags)
+        .map_err(|e| fail("opening the card", &e))?;
+    let fd = DeviceFd::from(fd);
+    let opened = (|| {
+        let drm_fd = DrmDeviceFd::new(fd.clone());
+        let (device, events) = DrmDevice::new(drm_fd.clone(), true).map_err(|e| fail("DRM", &e))?;
+        let gbm = GbmDevice::new(drm_fd).map_err(|e| fail("GBM", &e))?;
+        // SAFETY: the GBM device lives as long as the display, which keeps a clone of it.
+        let egl = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| fail("EGL", &e))?;
+        let context = EGLContext::new(&egl).map_err(|e| fail("EGL context", &e))?;
+        // SAFETY: the context is current on this thread only, the renderer's.
+        let mut renderer =
+            unsafe { GlesRenderer::new(context) }.map_err(|e| fail("renderer", &e))?;
+        let scene = Scene::new(&mut renderer)?;
+        Ok::<_, Error>((device, events, gbm, renderer, scene))
+    })();
+    match opened {
+        Ok((device, events, gbm, renderer, scene)) => Ok(Opened {
+            path,
+            device_id,
+            device,
+            events,
+            gbm,
+            renderer,
+            scene,
+        }),
+        Err(err) => {
+            // Everything that held the descriptor is dropped: it goes back to the seat.
+            match TryInto::<std::os::fd::OwnedFd>::try_into(fd) {
+                Ok(owned) => {
+                    if let Err(close) = session.close(owned) {
+                        tracing::warn!(card = card.name, "giving the card back: {close}");
+                    }
+                }
+                Err(_) => tracing::warn!(card = card.name, "the card is still held"),
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Opens the session and the card `plan` chose, or the integrated chip if the NVIDIA card
+/// cannot render (lot D-40), creates one screen per connector with a screen, and plugs input,
+/// screen changes, frames and console switches into the loop. Fails if no screen can be
+/// driven.
+pub fn init(
+    event_loop: &EventLoop<'static, State>,
+    state: &mut State,
+    options: &Options,
+    plan: &card::Plan,
+) -> Result<RealSession, Error> {
+    let fail = |what: &str, err: &dyn std::fmt::Display| Error::Session(format!("{what}: {err}"));
+    let (mut session, notifier) = LibSeatSession::new().map_err(|e| fail("libseat", &e))?;
+    let udev = UdevBackend::new(session.seat()).map_err(|e| fail("udev", &e))?;
+    tracing::info!(
+        card = plan.main.name,
+        nvidia = plan.nvidia,
+        why = plan.why,
+        "the card that renders"
+    );
+    let opened = match (open_main(&mut session, &udev, &plan.main), &plan.fallback) {
+        (Ok(opened), _) => opened,
+        (Err(err), Some(fallback)) => {
+            tracing::warn!(
+                card = plan.main.name,
+                fallback = fallback.name,
+                "the NVIDIA card cannot render, the integrated chip does: {err}"
+            );
+            open_main(&mut session, &udev, fallback)?
+        }
+        (Err(err), None) => return Err(err),
+    };
+    let Opened {
+        path,
+        device_id,
+        device,
+        events: drm_events,
+        gbm,
+        mut renderer,
+        scene,
+    } = opened;
+    tracing::info!(
+        card = %path.display(),
+        seat = session.seat(),
+        renderer = backend_renderer_name(&mut renderer),
+        "real session"
+    );
     // The other cards of the seat: opened only once a screen is plugged into them (lot D-16).
     let known: HashMap<Dev, PathBuf> = udev
         .device_list()
         .filter(|(id, _)| *id != device_id)
         .map(|(id, path)| (id, path.to_owned()))
         .collect();
-
-    let flags = OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
-    let mut opener = session.clone();
-    let fd = opener
-        .open(&path, flags)
-        .map_err(|e| fail("opening the card", &e))?;
-    let fd = DrmDeviceFd::new(DeviceFd::from(fd));
-    let (device, drm_events) = DrmDevice::new(fd.clone(), true).map_err(|e| fail("DRM", &e))?;
-    let gbm = GbmDevice::new(fd).map_err(|e| fail("GBM", &e))?;
-    // SAFETY: the GBM device lives as long as the display, which keeps a clone of it.
-    let egl = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| fail("EGL", &e))?;
-    let context = EGLContext::new(&egl).map_err(|e| fail("EGL context", &e))?;
-    // SAFETY: the context is current on this thread only, the renderer's.
-    let mut renderer = unsafe { GlesRenderer::new(context) }?;
-    let scene = Scene::new(&mut renderer)?;
 
     let mut libinput = Libinput::new_with_udev(LibinputSessionInterface::from(session.clone()));
     if libinput.udev_assign_seat(&session.seat()).is_err() {
@@ -433,6 +544,14 @@ pub fn init(
     }));
     // The screens' saved settings, and the hardware's part of a configuration (ADR 0025).
     state.remember_screens(desktop_config::displays::config_file(var));
+    // The light mode chosen by itself, judged on the first frames (lot D-26q).
+    let renderer_name = backend_renderer_name(&mut backend.borrow_mut().renderer);
+    let software = ["llvmpipe", "softpipe", "swrast", "lavapipe"]
+        .iter()
+        .any(|s| renderer_name.contains(s));
+    if !state.is_greeter() {
+        state.enable_light_probe(software, appearance_config::path(), true);
+    }
     // Do not disturb for the time of a projection, Super + P (lot D-39).
     state.set_projection_notifications(notifications_config::path());
     let weak = Rc::downgrade(&backend);
@@ -554,6 +673,12 @@ fn insert_sources(
         }
         state.perf.stop(perf::Phase::Screens, since);
     });
+    // The frames of each screen, in the log while there are several (lot Q-68).
+    let b = backend.clone();
+    let tally = handle.insert_source(Timer::from_duration(TALLY_EVERY), move |_, _, _| {
+        b.borrow_mut().report();
+        TimeoutAction::ToDuration(TALLY_EVERY)
+    });
     // Windows out of view get their frame callbacks even when no screen draws.
     let interval = HIDDEN_FRAME_INTERVAL;
     let timer = handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
@@ -565,6 +690,7 @@ fn insert_sources(
         drm?,
         udev.map_err(|e| e.error)?,
         timer.map_err(|e| e.error)?,
+        tally.map_err(|e| e.error)?,
     ])
 }
 
@@ -1022,6 +1148,7 @@ impl Backend {
             dark: false,
             misses: 0,
             shown: false,
+            tally: Tally::default(),
         };
         self.heads.insert((card, crtc), head);
         Ok(())
@@ -1141,6 +1268,9 @@ impl Backend {
                 tracing::warn!("DRM: {err}");
             }
             head.pacing.presented();
+            head.tally.shown += 1;
+            head.tally.waiting = None;
+            head.tally.stall_logged = false;
             if std::mem::take(&mut head.lock_queued) {
                 state.lock_frame_shown(&head.output);
             }
@@ -1179,6 +1309,31 @@ impl Backend {
         }
     }
 
+    /// Reports the frames of each screen since the last report, while there are several
+    /// (lot Q-68): a screen that queues frames without showing them, shows none, or draws
+    /// nothing is seen in the log.
+    fn report(&mut self) {
+        if self.heads.len() < 2 {
+            return;
+        }
+        for head in self.heads.values_mut() {
+            let t = std::mem::take(&mut head.tally);
+            tracing::info!(
+                screen = head.output.name(),
+                queued = t.queued,
+                shown = t.shown,
+                empty = t.empty,
+                failed = t.failed,
+                elements = t.elements,
+                waiting = t.waiting.is_some(),
+                off = head.off,
+                "frames in the last 10 s"
+            );
+            head.tally.waiting = t.waiting;
+            head.tally.stall_logged = t.stall_logged;
+        }
+    }
+
     fn render_all(&mut self, state: &mut State) {
         let crtcs: Vec<_> = self.heads.keys().copied().collect();
         for crtc in crtcs {
@@ -1213,6 +1368,19 @@ impl Backend {
         }
         if std::mem::take(&mut head.dark) {
             head.pacing.reset();
+        }
+        // A frame that waits too long for its vertical blank holds the screen and the frame
+        // callbacks of what it shows (lot Q-68): said once.
+        if let Some(since) = head.tally.waiting
+            && since.elapsed() > STALL
+            && !std::mem::replace(&mut head.tally.stall_logged, true)
+        {
+            tracing::warn!(
+                screen = head.output.name(),
+                waited_ms = since.elapsed().as_millis() as u64,
+                phase = ?head.pacing.phase(),
+                "a frame waits for its vertical blank"
+            );
         }
         if !head.pacing.wants_frame(epoch) || !self.session.is_active() {
             return;
@@ -1286,7 +1454,11 @@ impl Backend {
             Ok(frame) if !frame.is_empty => match head.compositor.queue_frame(()) {
                 Ok(()) => {
                     head.pacing.drawn(epoch, true, animating);
+                    head.tally.queued += 1;
+                    head.tally.elements = elements.len();
+                    head.tally.waiting = Some(Instant::now());
                     head.lock_queued = locked;
+                    state.light_frame(started.elapsed());
                     head.shown = true;
                     // A new picture: the screen captures waiting for one are due (lot D-28b).
                     state.screen_changed(&head.output);
@@ -1296,12 +1468,17 @@ impl Backend {
             },
             Ok(_) => {
                 head.pacing.drawn(epoch, false, animating);
+                head.tally.empty += 1;
+                head.tally.elements = elements.len();
                 None
             }
             Err(err) => Some(format!("render: {err}")),
         };
         state.perf.stop(perf::Phase::Draw, since);
         let period = head.period;
+        if failure.is_some() {
+            head.tally.failed += 1;
+        }
         let given_up = failure.is_some() && head.card != self.device_id && !head.shown && {
             head.misses += 1;
             head.misses >= SECONDARY_MISSES

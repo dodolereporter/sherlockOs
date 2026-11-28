@@ -7,10 +7,21 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The generator of SherlockOS's theme (`icon-sizes`) alone reduces pictures. The lookups do not.
+render = ["dep:image"]
+
 # Standard library only: `index.theme` and the settings files are small key files.
 [dependencies]
 # The bounded read of those files (workspace crate, standard library only).
 mime-apps = { path = "../mime-apps" }
+# Reduces the 1024-pixel sources of SherlockOS's theme to each size (Lanczos, unsharp mask).
+# The version the bar and the compositor already use: nothing new is built.
+image = { version = "=0.25.10", optional = true, default-features = false, features = ["png"] }
+
+[[bin]]
+name = "icon-sizes"
+required-features = ["render"]
 
 [lints]
 workspace = true

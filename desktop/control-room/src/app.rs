@@ -76,6 +76,20 @@ impl std::fmt::Display for Delay {
     }
 }
 
+/// The card that renders the session, in its menu (lot D-40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MainCardChoice(pub desktop_config::graphics::MainCard);
+
+impl std::fmt::Display for MainCardChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let at = desktop_config::graphics::MainCard::ALL
+            .iter()
+            .position(|m| *m == self.0)
+            .unwrap_or(0);
+        f.write_str(texts::MAIN_CARDS[at])
+    }
+}
+
 /// The seconds the screens darken before the lock (lot D-25o): « Non » for none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Warning(pub u32);
@@ -186,6 +200,7 @@ pub enum Change {
     LockWarning(Warning),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
+    MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
     IncreaseContrast(bool),
@@ -200,6 +215,7 @@ pub enum WindowAction {
     Close,
 }
 
+#[iced_exwlshell::to_layer_message(multi)]
 #[derive(Debug, Clone)]
 pub enum Message {
     Go(Page),
@@ -350,13 +366,42 @@ pub struct App {
     pub(crate) displays: Displays,
     /// The Wi-Fi, while the « Réseau » page is open.
     pub(crate) network: Net,
+    /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
+    main: Option<window::Id>,
 }
 
 impl App {
+    /// Opens the window on Wayland (`shell::run`, lot CR-01).
+    pub fn open_window(
+        &mut self,
+        settings: iced_exwlshell::actions::IcedXdgWindowSettings,
+    ) -> Task<Message> {
+        let (id, open) = Message::base_window_open(settings);
+        self.main = Some(id);
+        open
+    }
+
+    /// `act` on the window: the one opened on Wayland, else iced's only window.
+    fn on_window(
+        &self,
+        act: impl Fn(window::Id) -> Task<Message> + Send + 'static,
+    ) -> Task<Message> {
+        match self.main {
+            Some(id) => act(id),
+            None => window::latest().and_then(act),
+        }
+    }
+
+    /// The view of a window of the Wayland daemon: the main window only, so far.
+    pub fn view_window(&self, _window: window::Id) -> iced::Element<'_, Message> {
+        self.view()
+    }
+
     pub fn new(config: Config) -> (Self, Task<Message>) {
         let (settings, locked) = Settings::load(&config.paths);
         let dirs = config.paths.wallpaper_dirs.clone();
         let app = Self {
+            main: None,
             paths: config.paths,
             settings,
             page: config.page,
@@ -385,7 +430,7 @@ impl App {
             closing: false,
             theme: ThemeFade::default(),
             origin: Instant::now(),
-            displays: Displays::default(),
+            displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
         };
         let load = Task::perform(async move { thumbnails::load(&dirs) }, |found| {
@@ -543,7 +588,7 @@ impl App {
             Message::Go(page) => return self.go(page),
             Message::Show(page) => {
                 let shown = self.go(page);
-                let raise = window::latest().and_then(window::gain_focus);
+                let raise = self.on_window(window::gain_focus);
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
@@ -573,10 +618,8 @@ impl App {
                 let scroll = crate::scroll::find(setting).map(Message::ScrollTo);
                 return Task::batch([opened, scroll]);
             }
-            Message::ScrollTo(found) => {
-                if let Some((from, to)) = found {
-                    self.scroll = Some(Animation::new(cr::PAGE_SPRING, from, to, now));
-                }
+            Message::ScrollTo(Some((from, to))) => {
+                self.scroll = Some(Animation::new(cr::PAGE_SPRING, from, to, now));
             }
             Message::FilesChanged => {
                 // Our own changes, waiting or being written, are read back when written.
@@ -666,11 +709,12 @@ impl App {
                 return waiting.chain(close_window());
             }
             Message::Window(action) => {
-                return window::latest().and_then(move |id| match action {
+                return self.on_window(move |id| match action {
                     WindowAction::Drag => window::drag(id),
                     WindowAction::Minimize => window::minimize(id, true),
                     WindowAction::Maximize => window::toggle_maximize(id),
-                    WindowAction::Close => window::close(id),
+                    // The program ends with its window, on either runtime.
+                    WindowAction::Close => iced::exit(),
                 });
             }
             Message::Written(written) => return self.written(&written),
@@ -753,6 +797,9 @@ impl App {
                 );
                 return write.chain(reload);
             }
+            // The surface requests of `iced_exwlshell`, which its runtime takes before
+            // `update`.
+            _ => {}
         }
         Task::none()
     }
@@ -954,9 +1001,10 @@ impl Writes {
     }
 }
 
-/// Closes the window.
+/// Closes the window: the program ends with it, whichever runtime holds it (the Wayland
+/// daemon would otherwise go on with no window).
 fn close_window() -> Task<Message> {
-    window::latest().and_then(window::close)
+    iced::exit()
 }
 
 /// The screens of the compositor, from a thread of their own (`displays::run`), which stops
@@ -992,6 +1040,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
+        Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
 }
@@ -1055,6 +1104,7 @@ fn apply(s: &mut Settings, change: Change) {
         Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
+        Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
         Change::ReduceTransparency(on) => s.appearance.accessibility.reduce_transparency = on,
         Change::IncreaseContrast(on) => s.appearance.accessibility.increase_contrast = on,

@@ -131,6 +131,18 @@ impl State {
         }
     }
 
+    /// A token for a program Sherlock starts once the user has agreed in the consent window
+    /// (a game, lot A-18): granted like a click's, for `RECENT`, once; Wayland only (no X11
+    /// grant, which any X11 window could take).
+    pub fn sherlock_activation_token(&mut self) -> String {
+        let data = XdgActivationTokenData::default();
+        data.user_data.insert_if_missing_threadsafe(|| Granted);
+        let state = &mut self.activation.state;
+        state.retain_tokens(|_, d| d.timestamp.elapsed() < RECENT);
+        let (token, _) = state.create_external_token(data);
+        token.as_str().to_owned()
+    }
+
     /// Whether `window` asks for attention.
     pub fn needs_attention(&self, window: &Window) -> bool {
         self.activation.attention.contains(window)
