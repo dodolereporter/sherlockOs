@@ -1,0 +1,23 @@
+#!/bin/sh
+# Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
+# the system, our packages, then the BOOT-OK line, only if every unit started and our packages are
+# installed (docs/boot-tests.md, docs/image.md).
+serial=/dev/ttyS0
+
+# The kernel prints nothing but emergencies from now on, so that its messages stay out of the line.
+dmesg -n 1 || true
+
+state=$(systemctl is-system-running --wait)
+packages=$(pacman -Qg sherlockos 2>/dev/null)
+{
+	# A first line ending, in case a login prompt is waiting on the port.
+	printf '\nsherlockos: system %s\n' "$state"
+	systemctl --failed --no-legend --plain
+	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
+} >"$serial"
+
+if [ "$state" = running ] && [ -n "$packages" ]; then
+	printf 'BOOT-OK\n' >"$serial"
+else
+	printf 'sherlockos: no BOOT-OK, the boot did not end cleanly\n' >"$serial"
+fi

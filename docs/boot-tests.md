@@ -53,6 +53,7 @@ A few choices:
 | Variable | Default | Role |
 | --- | --- | --- |
 | `BOOT_TIMEOUT` | `90` | Seconds given to the boot |
+| `BOOT_MEMORY` | `1024` | Memory of the virtual machine, in MiB |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
 
 Example: `BOOT_TIMEOUT=30 just test-boot distro/tests/output/witness.img`.
@@ -65,7 +66,8 @@ Every run writes into its output folder:
 | `screenshot.png` | The virtual screen at the time of the verdict, pass or fail |
 
 An image that wants to pass the bench writes `BOOT-OK`, alone on its line, on the first serial port
-(`ttyS0`, 115200 baud) once booted. The real image (lots S-11 and S-15) will have to do it. To keep
+(`ttyS0`, 115200 baud) once booted. The SherlockOS install key (lot S-15) does it from a unit of
+its own, once its boot has ended cleanly (`docs/image.md`). To keep
 kernel messages out of the line, it first lowers the console log level (`dmesg -n 1`), and it keeps
 the kernel timestamps on (`CONFIG_PRINTK_TIME`), which let the bench recognise a message that still
 gets in.
