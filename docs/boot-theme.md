@@ -1,7 +1,7 @@
 # The boot menu's theme
 
 `sherlockos-boot-theme` gives GRUB the look of the board `docs/design/planches/MenuBoot.dc.html`
-(lot S-19): the background of the system screens with its two discs, the logo where the board has
+(lot S-19): the background of the system screens with its two discs, SherlockOS's wordmark where the board has
 Sherlock, the title « Que veux-tu démarrer ? », the entries as cards (the chosen one in cream),
 the countdown as a green bar, and the keys to use. It works with the menu that
 `sherlockos-grub-config` writes (`docs/disk.md`): GRUB's menu and modules are on the EFI
@@ -52,6 +52,17 @@ screen), 1 below (1920 by 1080). `--scale` forces it.
 
 A pacman hook runs `sherlockos-boot-theme` when the package, `grub` or `os-prober` change. It does
 nothing where `/efi/grub` does not exist (the install key, which boots with systemd-boot).
+
+## The wordmark
+
+SherlockOS's wordmark, the ring and « SherlockOS », is the author's picture, cut out of its black
+background and kept in one place for every screen that shows it (GRUB, the splash, the
+installer): `assets/logo/sherlockos-wordmark.png`, light letters for a dark background, and
+`assets/logo/sherlockos-wordmark-dark.png`, letters `#14233B` for a light one (1847 by 429, the
+identity's colours, transparent around the drawing). Each pixel was taken as one of the drawing's
+three colours over black: its alpha is how much of that colour it holds, so that no dark halo
+stays around the ring or the letters. GRUB takes it reduced to 260 and 520 px wide
+(`boot-theme/wordmark-1x.png`, `wordmark-2x.png`).
 
 ## The icons
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renders SherlockOS's GRUB theme (lot S-19) at scales 1 and 2: the fonts (Inter and JetBrains
-# Mono, through grub-mkfont), the background, the logo, the boxes of the entries and of the
+# Mono, through grub-mkfont), the background, the wordmark, the boxes of the entries and of the
 # countdown, the entries' icons, and the theme: <output>/1x/theme.txt and <output>/2x/theme.txt,
 # each folder with its pictures and fonts, since GRUB reads a theme's icons from its own folder.
 # Run by the recipe's build(), from the root of the sources. docs/boot-theme.md.
@@ -13,7 +13,7 @@ set -euo pipefail
 shopt -s inherit_errexit
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-logo="desktop/sherlock-ui/logo/logo-transparent.svg"
+logo="assets/logo/sherlockos-wordmark.png"
 out="${1:?usage: render.sh <output folder>}"
 [[ -f "$logo" ]] || { printf 'render: run from the root of the sources\n' >&2; exit 1; }
 for tool in rsvg-convert grub-mkfont fc-match od dd; do
@@ -83,7 +83,8 @@ for s in 1 2; do
 </svg>
 EOF
     install -m 644 "$here/icons/${s}x"/boot-{sherlockos,secours,snapshot,other-os,firmware}.png "$dir/icons/"
-    rsvg-convert --width $((168 * s)) --height $((168 * s)) --format png --output "$dir/logo.png" "$logo"
+    # SherlockOS's wordmark (assets/logo/), reduced at 260 and 520 px from the author's picture.
+    install -m 644 "$here/wordmark-${s}x.png" "$dir/wordmark.png"
     # An entry: a card of 60 by 700 with a radius of 14, the chosen one in cream, the others
     # outlined. 20 pixels on the sides, where the icon starts; 14 above and below.
     box item $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
@@ -99,7 +100,7 @@ EOF
     selected="$(make_font 'Inter:style=SemiBold' $((17 * s)) "$fonts/selected.pf2")"
     title="$(make_font 'Inter:style=SemiBold' $((34 * s)) "$fonts/title.pf2")"
 
-    # The board's column: 700 wide, 240 left of the middle; the logo where Sherlock stands.
+    # The board's column: 700 wide, 240 left of the middle; the wordmark where Sherlock stands.
     left="50%-$((240 * s))"
     width=$((700 * s))
     cat >"$dir/theme.txt" <<EOF
@@ -111,11 +112,11 @@ desktop-image-scale-method: "crop"
 terminal-font: "$mono"
 
 + image {
-    left = 50%-$((514 * s))
-    top = 50%-$((114 * s))
-    width = $((168 * s))
-    height = $((168 * s))
-    file = "logo.png"
+    left = 50%-$((530 * s))
+    top = 50%-$((30 * s))
+    width = $((260 * s))
+    height = $((60 * s + s / 2))
+    file = "wordmark.png"
 }
 
 + label {
