@@ -1,0 +1,152 @@
+# Packages and the [sherlockos] repository
+
+The base of SherlockOS is Arch Linux (ADR 0040): Arch's packages as they are, and our own
+programs in our own pacman repository, `[sherlockos]`, listed before Arch's. This page says how
+that repository is built, versioned and signed (lot S-12).
+
+## Layout
+
+| Path | Content |
+| --- | --- |
+| `distro/arch/snapshot` | The date of the Arch Linux Archive every build reads |
+| `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
+| `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
+| `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
+| `distro/packages/build.sh` | Builds the packages and the repository, in the container |
+| `distro/packages/sign.sh` | Signs the packages and the database, in the container |
+| `distro/output/repo/` | The result, ignored by git |
+
+## The packages
+
+All built from the same commit, all in the `sherlockos` group: `pacman -S sherlockos` installs
+them all.
+
+| Package | Content |
+| --- | --- |
+| `sherlockos-compositor` | `compositor`, and the `ptrace_scope` setting (`/usr/lib/sysctl.d`) |
+| `sherlockos-shell` | `sherlockos-session` and its entry for the login screen, bar, dock, launcher, applications view, clipboard panel, notifications, lock screen and its PAM service, autostart, application icons, lock pictures, portal setting |
+| `sherlockos-evidence` | Evidence, linked into `/usr/bin`, and its desktop entry |
+| `sherlockos-control-room` | Control Room and its desktop entry |
+| `sherlockos-portal` | `sherlock-portal`, its portal file and its D-Bus service |
+| `sherlockos-themes` | The cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
+| `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
+| `sherlockd` | Sherlock's daemon |
+
+The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
+`sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`
+and `/usr/local/share/sherlockos` after `just install-session`. Arch packages never install into
+`/usr/local`. The recipe moves the paths written in the session's entry and in the portal's D-Bus
+service; the paths written in the code (the greeter's session command, a test of the compositor)
+move with lot S-17. The greeter and the mascot's model are not packaged yet (S-17).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `just packages` | Builds the packages and the repository in `distro/output/repo/`, unsigned |
+| `just sign-packages` | Signs `distro/output/repo/` with the key of `PACMAN_SIGNING_KEY` and `PACMAN_SIGNING_KEY_ID` |
+
+They need Docker, like the build container (`docs/build.md`), and several GB of disk: the Arch image,
+Rust, the build of the workspace and the wallpapers. The downloaded packages and crates are kept
+in `ARCH_CACHE` (`~/.cache/sherlockos/arch` by default), outside the repository.
+
+`build.sh` builds the **last commit** (`git archive HEAD`), not the working tree: commit first.
+It says so when files are changed and not committed.
+
+To try the repository on an Arch machine, add it before `[core]` in `/etc/pacman.conf`:
+
+```ini
+[sherlockos]
+# Unsigned development build: never on a machine you rely on.
+SigLevel = Optional TrustAll
+Server = file:///path/to/sherlockOs/distro/output/repo
+```
+
+## Versions
+
+**Ours.** `<workspace version>.r<number of commits>.g<commit>`, for instance
+`0.0.0.r1234.g0123456789`: every commit of `main` gives a greater version, so that `pacman -Syu`
+takes it. The CI checks out the whole history for the count; a shallow clone is refused.
+
+**Arch's.** Every build reads the Arch Linux Archive at the date of `distro/arch/snapshot`
+(`https://archive.archlinux.org/repos/<date>/`), and the container image is pinned by its digest
+in `container.sh`. The same commit installs the same packages, Rust included (Arch's `rust`
+package, whose version must be at least the `rust-version` of `Cargo.toml`: cargo refuses an older
+one).
+
+To move to newer Arch packages: change the date in `distro/arch/snapshot`, in a pull request of
+its own, and let the CI rebuild and boot. To move the container image: read the digest of
+`archlinux:base-devel` on Docker Hub and change it in `container.sh`; it only has to bring
+pacman, the rest comes from the archive.
+
+## Signing
+
+Without a key, the repository is a **development build**: no signature, a `DEVELOPMENT` file at
+its root, and the CI artifact is called `sherlockos-repo-development`. It is never published as
+the release repository. This is the case of every pull request.
+
+With the key, on `main`, the CI signs every package (`<package>.sig`) and the database
+(`sherlockos.db.sig`), removes `DEVELOPMENT` and uploads `sherlockos-repo`. `sign.sh` runs in a
+container of its own, after the build: the key never enters the container where the recipe's
+code runs, and lives in a throwaway keyring.
+
+No key exists yet. What the author does, once, on a machine of his own:
+
+1. A primary key that only certifies, kept offline, and a signing subkey for the CI. The name
+   carries no address, since the public key will be in the repository:
+
+   ```sh
+   gpg --quick-generate-key "SherlockOS packages" ed25519 cert never
+   gpg --quick-add-key <primary fingerprint> ed25519 sign 2y
+   gpg --list-keys --with-subkey-fingerprints "SherlockOS packages"
+   ```
+
+2. The subkey alone, without a passphrase (the CI cannot type one), from a throwaway keyring:
+
+   ```sh
+   export GNUPGHOME="$(mktemp -d)"
+   gpg --export-secret-subkeys --armor <subkey fingerprint>! | gpg --import  # asks the passphrase
+   gpg --passwd <subkey fingerprint>                                          # empty passphrase
+   gpg --export-secret-subkeys --armor <subkey fingerprint>! >subkey.asc
+   ```
+
+   The two first commands read the author's usual keyring: run them with `GNUPGHOME` unset, or
+   export to a file first.
+
+3. The secrets of the GitHub repository, then the file and the throwaway keyring erased:
+
+   ```sh
+   gh secret set PACMAN_SIGNING_KEY <subkey.asc
+   gh secret set PACMAN_SIGNING_KEY_ID --body <subkey fingerprint, 40 digits>
+   shred -u subkey.asc && rm -rf "$GNUPGHOME"
+   ```
+
+4. The public key (`gpg --armor --export <primary fingerprint>`) goes into the repository with
+   lot S-12b, in a `sherlockos-keyring` package, so that installed systems trust it through
+   `pacman-key --populate sherlockos`.
+
+The subkey expires after two years: a new one is added with `gpg --quick-add-key`, and the
+secrets are replaced. A stolen subkey is revoked from the primary key, which never left the
+author's machine.
+
+## In the CI
+
+The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs when `distro/` or the
+workflow changes in a pull request, on every commit of `main`, every Monday (a date of the
+archive that breaks shows within the week) and by hand. It:
+
+1. runs `just packages` (a release build of the workspace, then the wallpapers: the longest part);
+2. on `main`, runs `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set;
+3. uploads `distro/output/repo/` as the `sherlockos-repo` or `sherlockos-repo-development`
+   artifact, kept 5 days.
+
+`namcap`'s advice on each package is in the log of the build step, for information: it does not
+fail the job.
+
+## Not done yet
+
+- **S-12b**: the `sherlockos-keyring` package, and where the repository is published (GitHub
+  Pages, the assets of a release, or a server), hence the `Server` line of an installed system.
+- **S-17**: the greeter and the mascot in packages, the paths of the code moved to
+  `/usr/lib/sherlockos`, the scripts written for Debian (`apt install`, the polkit agent's path)
+  moved to Arch.
