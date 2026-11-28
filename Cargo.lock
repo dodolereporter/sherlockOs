@@ -2074,6 +2074,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer"
+version = "2027.0.0"
+dependencies = [
+ "install-engine",
+ "serde_json",
+]
+
+[[package]]
 name = "io-lifetimes"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
