@@ -28,7 +28,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The scripts of the publication: shellcheck, then their tests in the Arch container.
+  # The scripts of the publication and of the updates: shellcheck, then their tests in the Arch
+  # container.
   scripts:
     name: scripts
     runs-on: ubuntu-24.04
@@ -52,6 +53,9 @@ jobs:
 
       - name: just test-publish
         run: just test-publish
+
+      - name: just test-update
+        run: just test-update
 
   packages:
     name: packages

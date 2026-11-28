@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dodolereporter/sherlockOs/distro/update/update.schema.json",
+  "title": "Settings of the automatic updates",
+  "description": "The keys of /etc/sherlockos/update.conf, one key=value per line, '#' starts a comment. Read by sherlockos-update (docs/updates.md); a value out of these bounds is ignored and the default kept. Control Room shows the keys marked x-control-room.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "description": "auto installs the updates at the time below; notify downloads them and tells the user, who installs from the notification or Control Room; never does nothing.",
+      "enum": ["auto", "notify", "never"],
+      "default": "auto",
+      "x-control-room": true
+    },
+    "time": {
+      "description": "Local time of day of the update, HH:MM. A machine off or busy at that time updates at the next occasion.",
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "default": "03:00",
+      "x-control-room": true
+    },
+    "min_battery": {
+      "description": "On battery, the least charge in percent to install; on mains power the update always runs.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 40,
+      "x-control-room": true
+    },
+    "index_url": {
+      "description": "Address of the signed index that names the release of the repository (ADR 0044). https, or file for the tests.",
+      "type": "string",
+      "pattern": "^(https|file)://",
+      "default": "https://github.com/dodolereporter/sherlockOs/releases/download/repo-current/sherlockos-index.asc"
+    },
+    "releases_url": {
+      "description": "Address under which the releases named by the index are, the tag appended.",
+      "type": "string",
+      "pattern": "^(https|file)://",
+      "default": "https://github.com/dodolereporter/sherlockOs/releases/download"
+    }
+  }
+}
