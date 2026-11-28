@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Installation test (lot S-21, docs/installer.md): boots the install key in QEMU beside a blank
-# virtual disk, with a plan given through fw_cfg, and waits for INSTALL-OK; then boots the
-# installed disk alone and waits for its BOOT-OK. Runs in the build container, as boot.sh.
+# Installation test (lot S-21, docs/installer.md): boots the install key in QEMU beside a target
+# disk, with a plan given through fw_cfg, and waits for INSTALL-OK; then boots the installed disk
+# and waits for its BOOT-OK. Runs in the build container, as boot.sh.
 #
 #   install.sh <iso> [plan]     the plan is distro/tests/install/erase.json by default
 #
-# Environment variables: BOOT_MEMORY and BOOT_TIMEOUT (the boot of the installed disk) as for
+# Beside Windows (INSTALL_DISK set, ADR 0049), the firmware's variables are kept between the
+# boots, as on a real machine: the installed system starts from the firmware's « SherlockOS »
+# entry (the disk's fallback path is Windows'), then GRUB's last entry starts Windows' boot
+# manager, which writes WINDOWS-OK.
+#
+# Environment variables: BOOT_MEMORY and BOOT_TIMEOUT (the boots of the installed disk) as for
 # boot.sh, and
 #   INSTALL_TIMEOUT    seconds given to the installation, 900 by default
+#   INSTALL_DISK       a disk image to install on (windows-disk.sh): it is left as it is, the
+#                      test writing on a copy-on-write layer; a blank disk by default
 #   INSTALL_DISK_SIZE  size of the blank disk, 24G by default
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
 set -euo pipefail
@@ -21,12 +28,31 @@ plan="${2:-$here/install/erase.json}"
 output="${INSTALL_OUTPUT:-$here/output/install}"
 mkdir -p "$output"
 disk="$output/disk.qcow2"
-rm -f "$disk"
-qemu-img create -q -f qcow2 "$disk" "${INSTALL_DISK_SIZE:-24G}"
+rm -f "$disk" "$output/vars.fd" "$output/nothing.qcow2"
+if [[ -n "${INSTALL_DISK:-}" ]]; then
+    [[ -f "$INSTALL_DISK" ]] || { printf 'install: %s not found\n' "$INSTALL_DISK" >&2; exit 2; }
+    qemu-img create -q -f qcow2 -F raw -b "$(realpath "$INSTALL_DISK")" "$disk"
+else
+    qemu-img create -q -f qcow2 "$disk" "${INSTALL_DISK_SIZE:-24G}"
+fi
 
-printf 'install: the key installs SherlockOS on a blank disk (%s)\n' "$plan"
-BOOT_MARKER=INSTALL-OK BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" \
+printf 'install: the key installs SherlockOS (%s)\n' "$plan"
+BOOT_MARKER=INSTALL-OK BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
 
-printf 'install: the installed disk boots alone\n'
-BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
+if [[ -z "${INSTALL_DISK:-}" ]]; then
+    printf 'install: the installed disk boots alone\n'
+    BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
+    exit 0
+fi
+
+# The disk where it was during the installation, behind an empty one, and the same firmware
+# variables: the firmware starts the entry the installer registered.
+qemu-img create -q -f qcow2 "$output/nothing.qcow2" 1G
+printf 'install: SherlockOS starts from the firmware entry\n'
+BOOT_DRIVE="$disk" BOOT_VARS="$output/vars.fd" BOOT_OUTPUT="$output/installed" \
+    "$here/boot.sh" "$output/nothing.qcow2"
+printf "install: GRUB's last entry starts Windows\n"
+BOOT_DRIVE="$disk" BOOT_VARS="$output/vars.fd" BOOT_OUTPUT="$output/windows" \
+    BOOT_MARKER=WINDOWS-OK BOOT_KEYS="end ret" BOOT_KEYS_AFTER="GNU GRUB" \
+    "$here/boot.sh" "$output/nothing.qcow2"

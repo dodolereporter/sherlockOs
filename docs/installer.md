@@ -37,7 +37,8 @@ sherlockos-install run -                # the plan on the standard input (the wi
 | Field | Values |
 | --- | --- |
 | `target.device` | A whole disk under `/dev` |
-| `target.layout.kind` | `erase`: a new GPT table, EFI (512 MiB) then SherlockOS on the rest |
+| `target.layout.kind` | `erase`: a new GPT table, EFI (512 MiB) then SherlockOS on the rest; `beside`: in the largest free space, after `shrink` (ADR 0049) |
+| `target.layout.shrink` | With `beside`: `{ "partition", "bytes" }`, Windows' NTFS partition of the same disk and its new size (16 GiB at least), or `null` |
 | `system.language` | `fr` or `en` (`fr_FR.UTF-8`, `en_US.UTF-8`) |
 | `system.keyboard` | `fr`, `us`, `gb`, `de`, `be`, `ch-fr`, `es`, `it` (`KEYBOARDS` in `plan.rs`) |
 | `system.timezone` | A name of the tz database, checked in the installed system |
@@ -70,6 +71,17 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `bootloader` | `grub-install`: the firmware's entry « SherlockOS », and the fallback path `EFI/BOOT/BOOTX64.EFI` | |
 | `finish` | The journal copied, everything unmounted | |
 
+### Beside Windows (ADR 0049, proposed)
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `check` | Also: the firmware's variables writable; the disk's EFI partition, shared if it has 64 MiB free; BitLocker refused; `ntfsfix --no-action` refuses a hibernated volume (fast startup) or one to be checked, saying what to do in Windows; `ntfsresize --no-action` at the size asked; room for the image and 4 GiB | |
+| `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info` | yes |
+| `partition` | In the largest free space: SherlockOS's own EFI partition first when Windows' is too full, then SherlockOS | |
+| `bootloader` | The firmware's entry only (the fallback path stays Windows'); each system `os-prober` finds on an EFI partition joins GRUB's menu | |
+
+The other steps are those of an erased disk.
+
 ## The system image
 
 `just image` puts the « SherlockOS » partition of `distro/output/disk/sherlockos.img` into the key
@@ -90,7 +102,13 @@ port. The installed disk then boots alone, and its boot marker writes `BOOT-OK`
 (`docs/image.md`). The bench passes the plan through `BOOT_DRIVE`, `BOOT_FW_CFG` and
 `BOOT_MARKER` (`docs/boot-tests.md`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs it. The serial logs
+`just test-install-beside <iso>` makes a fake Windows disk in the Arch container
+(`distro/tests/install/windows-disk.sh`: Windows' four partitions, an empty NTFS volume, a boot
+manager that writes WINDOWS-OK), installs with `beside.json` (NTFS shrunk to 16 GiB), then boots
+twice with the firmware's variables kept: SherlockOS from its firmware entry to `BOOT-OK`, then
+GRUB's last entry (the keys End and Enter, pressed through QMP) to WINDOWS-OK.
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs both. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 

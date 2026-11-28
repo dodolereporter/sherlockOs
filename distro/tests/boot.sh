@@ -22,6 +22,10 @@
 #                  target); none by default
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
+#   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
+#                  made from OVMF's when missing; a throwaway copy by default
+#   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
+#                  "end ret" to start the last entry of GRUB's menu)
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 set -euo pipefail
@@ -96,8 +100,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The UEFI variables must be writable: work on a throwaway copy.
-cp "$ovmf_vars" "$temp/vars.fd"
+# The UEFI variables must be writable: a throwaway copy, or the file kept between boots.
+vars="$temp/vars.fd"
+if [[ -n "${BOOT_VARS:-}" ]]; then
+    vars="$BOOT_VARS"
+    [[ -f "$vars" ]] || cp "$ovmf_vars" "$vars"
+else
+    cp "$ovmf_vars" "$vars"
+fi
 
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
     acceleration=(-accel kvm -cpu host)
@@ -112,7 +122,7 @@ fi
 qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
-    -drive "if=pflash,format=raw,unit=1,file=$temp/vars.fd" \
+    -drive "if=pflash,format=raw,unit=1,file=$vars" \
     -drive "if=virtio,format=$format,file=$image,snapshot=on" "${drive[@]}" \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
@@ -135,6 +145,7 @@ marker_seen() {
 }
 
 result=""
+keys_sent=0
 start=$SECONDS
 while [[ -z "$result" ]]; do
     if marker_seen; then
@@ -149,6 +160,11 @@ while [[ -z "$result" ]]; do
         else
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
+    elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
+        keys_sent=1
+        # shellcheck disable=SC2086 # one argument per key.
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
+        printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
     elif ((SECONDS - start >= timeout)); then
         result="no $marker line after $timeout s"
     else

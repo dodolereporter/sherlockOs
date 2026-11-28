@@ -276,14 +276,92 @@ pub fn ntfs_minimum(info: &str) -> Option<u64> {
         .ok()
 }
 
-/// GRUB's entry that starts Windows' boot manager from the shared EFI partition.
-pub fn windows_entry(efi_uuid: &str) -> String {
+/// What Windows' NTFS volume allows, as `ntfsfix --no-action` says it (ADR 0049).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WindowsState {
+    /// Shut down cleanly: it may be shrunk.
+    Ready,
+    /// Hibernated, or left by Windows' fast startup: its files may still change.
+    Hibernated,
+    /// Marked for a check by Windows (chkdsk).
+    Unclean,
+    /// Encrypted by BitLocker: unreadable from here.
+    BitLocker,
+}
+
+impl WindowsState {
+    /// The state from `ntfsfix --no-action`'s output and whether it succeeded.
+    pub fn from_ntfsfix(output: &str, succeeded: bool) -> Self {
+        let text = output.to_lowercase();
+        if text.contains("hibernat") || text.contains("fast restart") {
+            Self::Hibernated
+        } else if !succeeded
+            || text.contains("unclean")
+            || text.contains("inconsisten")
+            || text.contains("chkdsk")
+        {
+            Self::Unclean
+        } else {
+            Self::Ready
+        }
+    }
+
+    /// Why it cannot be shrunk, for the journal; the window has its own words.
+    pub fn refusal(self) -> Option<&'static str> {
+        match self {
+            Self::Ready => None,
+            Self::Hibernated => Some(
+                "Windows is hibernated or uses fast startup: start Windows, turn fast startup off, then shut it down fully",
+            ),
+            Self::Unclean => {
+                Some("Windows must check its disk first: run chkdsk in Windows, then shut it down")
+            }
+            Self::BitLocker => {
+                Some("the partition is encrypted by BitLocker: suspend BitLocker in Windows first")
+            }
+        }
+    }
+}
+
+/// The free room an EFI partition must have to be shared: GRUB and its modules.
+pub const EFI_FREE_MIN_MIB: u64 = 64;
+
+/// The systems `os-prober` found started from an EFI partition: the partition, the boot
+/// manager's path on it, and the system's long name (« Windows Boot Manager »).
+pub fn efi_systems(output: &str) -> Vec<(PathBuf, String, String)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.trim().split(':');
+            let location = fields.next()?;
+            let long = fields.next()?.to_owned();
+            let _short = fields.next()?;
+            (fields.next()? == "efi").then_some(())?;
+            let (partition, path) = location.split_once('@')?;
+            Some((PathBuf::from(partition), path.to_owned(), long))
+        })
+        .collect()
+}
+
+/// GRUB's entry that starts another system's boot manager from an EFI partition.
+pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
+    let id: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
     format!(
-        "\n# Windows, found on the EFI partition by the installer (ADR 0049).\n\
-         menuentry \"Windows\" --id windows {{\n    \
+        "\n# {name}, found by os-prober when SherlockOS was installed (ADR 0049).\n\
+         menuentry \"{name}\" --id {id} {{\n    \
          insmod part_gpt\n    insmod fat\n    insmod chain\n    \
          search --no-floppy --fs-uuid --set=root {efi_uuid}\n    \
-         chainloader /EFI/Microsoft/Boot/bootmgfw.efi\n}}\n"
+         chainloader {path}\n}}\n"
     )
 }
 
@@ -427,9 +505,35 @@ mod tests {
         let info = "ntfsresize v2022.10.3\nYou might resize at 5368709120 bytes or 5369 MB (freeing 3000 MB).\n";
         assert_eq!(ntfs_minimum(info), Some(5368709120));
         assert_eq!(ntfs_minimum("nothing"), None);
-        let entry = windows_entry("ABCD-1234");
+        let found = efi_systems(
+            "/dev/vdb1@/EFI/Microsoft/Boot/bootmgfw.efi:Windows Boot Manager:Windows:efi\n\
+             /dev/sda2:Debian GNU/Linux 12:Debian:linux\n",
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, Path::new("/dev/vdb1"));
+        let entry = efi_entry(&found[0].2, "ABCD-1234", &found[0].1);
+        assert!(entry.contains("menuentry \"Windows Boot Manager\" --id windows-boot-manager"));
         assert!(entry.contains("--fs-uuid --set=root ABCD-1234"));
         assert!(entry.contains("chainloader /EFI/Microsoft/Boot/bootmgfw.efi"));
+    }
+
+    #[test]
+    fn windows_states_are_read() {
+        let ok = "Mounting volume... OK\nProcessing of $MFT and $MFTMirr completed successfully.\n";
+        assert_eq!(WindowsState::from_ntfsfix(ok, true), WindowsState::Ready);
+        let hibernated =
+            "Windows is hibernated, refused to mount.\nThe disk contains an unclean file system";
+        assert_eq!(
+            WindowsState::from_ntfsfix(hibernated, false),
+            WindowsState::Hibernated
+        );
+        assert_eq!(
+            WindowsState::from_ntfsfix("Volume is unclean", true),
+            WindowsState::Unclean
+        );
+        assert_eq!(WindowsState::from_ntfsfix("", false), WindowsState::Unclean);
+        assert!(WindowsState::Ready.refusal().is_none());
+        assert!(WindowsState::BitLocker.refusal().is_some());
     }
 
     #[test]
