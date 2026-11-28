@@ -53,6 +53,8 @@ pub struct Chooser {
     notifications: Option<PathBuf>,
     /// Do not disturb was switched on by a projection: switched off again when it ends.
     switched_on: bool,
+    /// The screens the open panel was drawn on, for the log (lot Q-67).
+    drawn: std::cell::RefCell<Vec<String>>,
     /// A presentation runs, « Dupliquer » or « Étendre » chosen with Super + P: notifications
     /// show on the laptop's screen only (lot D-39b).
     presenting: bool,
@@ -160,12 +162,14 @@ impl State {
             open.previous = open.selected;
             open.selected = (open.selected + 1) % Projection::ALL.len();
             open.moved_at = now;
+            let selected = Projection::ALL[open.selected].as_str();
+            tracing::info!(selected, "Super + P again: the next choice");
             return;
         }
-        if self.projection_screens().is_none() {
-            tracing::debug!("Super + P: a single screen, nothing to project on");
+        let Some((laptop, second)) = self.projection_screens() else {
+            tracing::info!("Super + P: a single screen, nothing to project on");
             return;
-        }
+        };
         let current = self.projection_now().unwrap_or(Projection::Laptop);
         let at = Projection::ALL
             .iter()
@@ -179,6 +183,14 @@ impl State {
             moved_at: now.saturating_sub(ui::SLIDE),
             do_not_disturb: true,
         });
+        self.projection.drawn.borrow_mut().clear();
+        tracing::info!(
+            laptop = laptop.name(),
+            second = second.name(),
+            now = current.as_str(),
+            selected = Projection::ALL[selected].as_str(),
+            "Super + P: the projection chooser opens"
+        );
     }
 
     /// A key while the panel is open.
@@ -205,9 +217,13 @@ impl State {
             Keysym::Return | Keysym::KP_Enter => {
                 let (choice, quiet) = (Projection::ALL[open.selected], open.do_not_disturb);
                 self.projection.open = None;
+                tracing::info!(choice = choice.as_str(), "projection chooser: Enter");
                 self.project(choice, quiet);
             }
-            Keysym::Escape => self.projection.open = None,
+            Keysym::Escape => {
+                self.projection.open = None;
+                tracing::info!("projection chooser: closed by Escape");
+            }
             _ => {}
         }
     }
@@ -226,7 +242,12 @@ impl State {
         for layout in &layouts {
             if let Some(i) = layout.tiles.iter().position(|t| t.contains(at)) {
                 self.projection.open = None;
-                self.project(Projection::ALL[i], open.do_not_disturb);
+                let choice = Projection::ALL[i];
+                tracing::info!(
+                    choice = choice.as_str(),
+                    "projection chooser: a click on a choice"
+                );
+                self.project(choice, open.do_not_disturb);
                 return;
             }
             if layout.option.contains(at) {
@@ -240,6 +261,7 @@ impl State {
             }
         }
         self.projection.open = None;
+        tracing::info!("projection chooser: closed by a click outside");
     }
 
     /// Applies `choice`, and Do not disturb for the time of the projection when `quiet`.
@@ -364,6 +386,11 @@ impl State {
                 .projection_screens()
                 .is_some_and(|(_, second)| second == output)
             {
+                tracing::info!(
+                    screen = output.name(),
+                    choice = choice.as_str(),
+                    "a screen plugged in: projected on as last time"
+                );
                 state.project(choice, false);
             }
         });
@@ -481,6 +508,20 @@ pub(crate) fn push_items(
     else {
         return false;
     };
+    // Once per screen and opening, in the log: where the panel shows, and how (lot Q-67).
+    {
+        let mut drawn = state.projection.drawn.borrow_mut();
+        if !drawn.contains(&output.name()) {
+            drawn.push(output.name());
+            tracing::info!(
+                screen = output.name(),
+                scale = view.scale,
+                panel = ?view.rect(layout.panel),
+                frame = ?view.frame,
+                "projection chooser drawn"
+            );
+        }
+    }
     let colors = Colors::of(color::palette());
     let (appear, slide) = motion(&open, now);
     let grow = f64::from(ui::APPEAR_SCALE) + (1.0 - f64::from(ui::APPEAR_SCALE)) * appear;
