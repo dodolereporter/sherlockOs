@@ -56,6 +56,10 @@ index() {
 # as on an installed system (docs/updates.md); signatures required for ours.
 sed -i -e '/^\[core\]/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
     -e 's|^Include = /etc/pacman.d/mirrorlist$|Include = /etc/pacman.d/sherlockos-mirrors/arch|' /etc/pacman.conf
+# A package cache of its own: the shared one (ARCH_CACHE) may hold packages of the same names,
+# built and signed by the test run before, which pacman would take instead of these.
+install -d "$root/cache"
+sed -i "s|^#\?CacheDir *=.*|CacheDir = $root/cache/|" /etc/pacman.conf
 export SHERLOCKOS_UPDATE_CONF="$root/update.conf"
 # settings LINE...: the settings file, with these lines and the addresses of the fake releases.
 settings() {

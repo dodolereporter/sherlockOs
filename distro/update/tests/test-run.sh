@@ -110,7 +110,7 @@ release repo-2026.01.03-1 sherlockos-hello-1.2 linux-1.0 nvidia-open-1.0
 index repo-2026.01.03-1
 rm /var/lib/sherlockos-update/last-run
 check "mode notify: a scheduled run" test "$(status run --scheduled)" == 0
-check "downloads" test -f /var/cache/pacman/pkg/sherlockos-hello-1.2-1-any.pkg.tar.zst
+check "downloads" test -f "$root/cache/sherlockos-hello-1.2-1-any.pkg.tar.zst"
 check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
 check "the state says it is ready" test "$(state result)" == ready
 check "the user is told it is ready" test "$(told ready)" == 1
