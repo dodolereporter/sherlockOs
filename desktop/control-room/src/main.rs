@@ -33,6 +33,13 @@ fn main() -> iced::Result {
     }
     // The theme of the file before the first frame; the subscription follows it afterwards.
     sherlock_ui::color::set_active(appearance_config::theme_now(&config.paths.appearance));
+    // On Wayland, iced_exwlshell (lot CR-01); under X11 or on an old compositor, winit.
+    if control_room::shell::on_wayland() {
+        if let Err(error) = control_room::shell::run(config) {
+            tracing::error!(%error, "Control Room stopped");
+        }
+        return Ok(());
+    }
     let (width, height) = cr::WINDOW;
     let app = iced::application(move || App::new(config.clone()), App::update, App::view)
         .title(App::title)

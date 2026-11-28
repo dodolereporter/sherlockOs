@@ -677,18 +677,23 @@ name = "control-room"
 version = "0.0.0"
 dependencies = [
  "appearance-config",
+ "compositor",
  "desktop-config",
  "dock-config",
  "iced",
+ "iced_exwlshell",
  "iced_test",
  "image",
+ "libc",
  "mime-apps",
  "settings-files",
  "sherlock-ui",
+ "smithay",
  "system-services",
  "tracing",
  "tracing-subscriber",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-wlr",
  "zbus",
 ]

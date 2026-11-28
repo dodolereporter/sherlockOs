@@ -15,6 +15,29 @@ just install-control-room   # binary in ~/.local/bin, desktop entry, icon
 To try it without touching your own settings, give it a configuration folder of its own:
 `XDG_CONFIG_HOME=$(mktemp -d) cargo run --release -p control-room`.
 
+## Runtime (lot CR-01)
+
+On Wayland, Control Room runs on `iced_exwlshell`, as Evidence since lot E-02a (ADR 0029,
+`src/shell.rs`): at launch, a probe looks for a compositor with an `xdg_wm_base` of version 2 at
+least; its window is then an `xdg_toplevel` made with `NewBaseWindow` (app id `control-room`,
+client-side decorations). Under X11, or on an older compositor (WSLg's Weston), iced's own
+runtime on winit runs it as before. The title bar's buttons act on the window of either runtime;
+closing it, from its button or from the compositor, ends the program once the settings still
+waiting are written. The runtime offers no smallest size: the pages fold their columns, as
+before.
+
+One Wayland connection for the whole program, as Evidence's since lot Q-63: Control Room opens
+it and gives it to the runtime (`ExWlSettings::with_connection`), and its text clipboard (the
+search field, the text fields of the pages) is served on it by a thread with a data device of its
+own (`src/clipboard.rs`, through `iced_exwlshell::set_text_clipboard`), instead of
+smithay-clipboard, which would read the same socket with a second state of the protocol. The
+primary selection (pasting with the middle button) is not served there. The screens page keeps
+its own connection for `wlr-output-management`, a client of its own (ADR 0025).
+
+Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
+another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes
+back read by the compositor; another application's text comes into the field (Ctrl+V).
+
 ## Pages
 
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
