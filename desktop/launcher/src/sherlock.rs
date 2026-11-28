@@ -323,6 +323,9 @@ pub fn view<'a, M: Clone + 'a>(
     let bubble = container(
         sherlock_3d::Sherlock3d::new(model)
             .mood(conversation.mood(now))
+            // He follows the pointer over the panel's surface (lot M-01).
+            .follow_pointer(true)
+            .head_follows(!sherlock_ui::motion::reduced())
             .width(tokens::BUBBLE)
             .height(tokens::BUBBLE),
     )
