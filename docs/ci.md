@@ -54,7 +54,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
 be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
-the Arch container (`docs/publishing.md`).
+the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+publishes the signed repository as a GitHub release (`docs/publishing.md`).
 
 ## How it sets up
 
