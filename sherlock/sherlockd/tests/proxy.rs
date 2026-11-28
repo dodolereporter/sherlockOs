@@ -48,11 +48,15 @@ async fn relays_read_and_refuses_the_rest() {
         .collect();
     assert_eq!(replies.len(), 4);
 
-    let tools = &replies[1]["result"]["tools"];
-    assert_eq!(tools[0]["name"], "echo");
-    assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
-    assert_eq!(tools[1]["name"], "vider_corbeille");
-    assert_eq!(tools[1]["annotations"]["destructiveHint"], true);
+    let tools = replies[1]["result"]["tools"].as_array().unwrap();
+    let tool = |name: &str| tools.iter().find(|t| t["name"] == name).unwrap();
+    assert_eq!(tool("echo")["annotations"]["readOnlyHint"], true);
+    assert_eq!(
+        tool("vider_corbeille")["annotations"]["destructiveHint"],
+        true
+    );
+    // The plan tool of sherlockd itself (A-21), beside the servers' tools.
+    assert_eq!(tool("proposer_plan")["annotations"]["readOnlyHint"], true);
 
     let refusal = &replies[2]["result"];
     assert_eq!(refusal["isError"], true);

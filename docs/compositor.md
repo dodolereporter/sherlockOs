@@ -976,6 +976,17 @@ the window itself and answers (`consent.rs`):
   `tests/sherlock_end_to_end.rs`: the real `sherlockd` asks this window, which refuses with
   Escape then grants with a hold; only the granted call runs, and the journal has both
   decisions and the outcome (see `docs/sherlockd.md`, "From end to end").
+- **A plan** (lot A-21, the amendment of ADR 0031): `{"id", "plan": [{"tool", "level",
+  "arguments"}]}`, `level` one of `read`, `action`, `destructive`, 1 to 12 steps (more closes
+  the connection). The window shows every step, numbered, with its tool, what it does
+  (« lecture », « modifie », « irréversible ») and its arguments on two lines at most; each
+  destructive step has its own « Maintenir » button, held for 1.5 s to confirm it
+  (« Confirmée »). « Autoriser » (or Enter) accepts the plan, Escape or « Refuser » refuses it:
+  `{"id", "decision", "held": [bool]}`, `held` naming the destructive steps confirmed; one not
+  confirmed is asked again when its call comes. A long plan on a small screen starts at the
+  screen's top. Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own`;
+  captures `screenshots/consent-plan-1366x768.png` and `consent-plan-1920x1080.png`
+  (`captures_of_a_plan_in_the_consent_window`, `--ignored`).
 
 ## The windows, for Sherlock (lot A-12, ADR 0032, proposed)
 

@@ -5,7 +5,7 @@
 //! sends is external data: nothing may make the client panic or grow without bound, and any
 //! doubt about a level resolves to the most restrictive one.
 
-use crate::broker::{Broker, Decision, Refusal};
+use crate::broker::{Broker, Decision, MAX_PLAN_STEPS, PlannedCall, Refusal};
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fmt;
@@ -86,7 +86,7 @@ pub fn clean_env(
 }
 
 /// Level of a tool, which decides the consent rule (context, « Les trois niveaux »).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     /// Reads without changing anything. Free, logged.
     Read,
@@ -626,6 +626,12 @@ pub trait ToolHost {
     ) -> impl Future<Output = Result<ToolOutput, McpError>> + Send;
 }
 
+/// The tool through which the model proposes its plan (lot A-21), answered by
+/// [`McpServers`] itself.
+pub const PLAN_TOOL: &str = "proposer_plan";
+/// Bytes of the arguments of one call of a plan, at most.
+const MAX_PLANNED_ARGUMENTS: usize = 16 * 1024;
+
 /// The session's MCP servers, and the tools each one exposes.
 pub struct McpServers {
     servers: Vec<McpClient>,
@@ -684,6 +690,132 @@ impl McpServers {
         Ok(())
     }
 
+    /// Offers the plan tool (lot A-21): the model proposes the exact calls it will make, the
+    /// user accepts them at once, and each of those calls then runs without asking again.
+    pub fn offering_plans(mut self) -> Self {
+        self.tools.push(ToolSpec {
+            name: PLAN_TOOL.to_owned(),
+            description: String::from(
+                "Avant d'agir, propose ici une seule fois la liste exacte des appels que tu vas                  faire (outil et arguments exacts) : l'utilisateur accepte le plan entier en une                  fois, chaque étape destructive avec son propre bouton. Fais ensuite exactement                  ces appels ; tout autre appel, ou un argument changé, lui redemande son accord.",
+            ),
+            input_schema: json!({
+                "type": "object",
+                "properties": { "etapes": {
+                    "type": "array", "minItems": 1, "maxItems": MAX_PLAN_STEPS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "outil": { "type": "string" },
+                            "arguments": { "type": "object" },
+                        },
+                        "required": ["outil", "arguments"],
+                        "additionalProperties": false,
+                    },
+                } },
+                "required": ["etapes"],
+                "additionalProperties": false,
+            }),
+            // It changes nothing: it asks.
+            level: Level::Read,
+        });
+        // Owned by no server: `call` answers it itself.
+        self.owners.push(usize::MAX);
+        self
+    }
+
+    /// The calls of a proposed plan, checked: known tools (not this one), objects of arguments
+    /// within `MAX_PLANNED_ARGUMENTS`, `MAX_PLAN_STEPS` at most.
+    fn planned_calls(&self, arguments: &Value) -> Result<Vec<PlannedCall>, String> {
+        let steps = arguments
+            .get("etapes")
+            .and_then(Value::as_array)
+            .filter(|s| (1..=MAX_PLAN_STEPS).contains(&s.len()))
+            .ok_or_else(|| format!("etapes : une liste de 1 à {MAX_PLAN_STEPS} appels"))?;
+        steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| {
+                let name = step
+                    .get("outil")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                // Claude Code names our tools with its prefix.
+                let name = name
+                    .strip_prefix(crate::claude_code::TOOL_PREFIX)
+                    .unwrap_or(name);
+                let spec = self
+                    .tools
+                    .iter()
+                    .find(|t| t.name == name && t.name != PLAN_TOOL)
+                    .ok_or_else(|| format!("étape {} : outil inconnu", i + 1))?;
+                let arguments = step.get("arguments").cloned().unwrap_or(json!({}));
+                if !arguments.is_object() || arguments.to_string().len() > MAX_PLANNED_ARGUMENTS {
+                    return Err(format!("étape {} : arguments invalides", i + 1));
+                }
+                Ok(PlannedCall {
+                    tool: spec.name.clone(),
+                    level: spec.level,
+                    arguments,
+                })
+            })
+            .collect()
+    }
+
+    /// Answers the plan tool: asks the user about the whole plan through the broker.
+    async fn plan(&mut self, arguments: &Value) -> ToolOutput {
+        let calls = match self.planned_calls(arguments) {
+            Ok(calls) => calls,
+            Err(error) => {
+                return ToolOutput {
+                    text: format!("plan invalide : {error}"),
+                    is_error: true,
+                };
+            }
+        };
+        match self.broker.propose(&calls).await {
+            Ok(covered) => {
+                let steps = |keep: bool| -> Vec<String> {
+                    covered
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, c)| **c == keep)
+                        .map(|(i, _)| (i + 1).to_string())
+                        .collect()
+                };
+                let (yes, no) = (steps(true), steps(false));
+                let mut text = format!(
+                    "Plan accepté par l'utilisateur. Étapes couvertes par cet accord : {}.                      Appelle-les exactement avec les arguments du plan, une fois chacune.",
+                    yes.join(", ")
+                );
+                if !no.is_empty() {
+                    text.push_str(&format!(
+                        " Étapes destructives non confirmées : {} ; chacune redemandera son                          accord.",
+                        no.join(", ")
+                    ));
+                }
+                text.push_str(" Tout autre appel redemandera un accord.");
+                ToolOutput {
+                    text,
+                    is_error: false,
+                }
+            }
+            Err(refusal) => ToolOutput {
+                text: match refusal.decision {
+                    Decision::Unavailable => String::from(
+                        "plan non montré (pas de fenêtre d'accord) : chaque action demandera                          son propre accord",
+                    ),
+                    Decision::Stopped => String::from(
+                        "plan refusé : l'utilisateur a déjà refusé plusieurs fois, n'insiste pas",
+                    ),
+                    _ => String::from(
+                        "plan refusé par l'utilisateur : n'appelle pas ces outils, demande-lui ce                          qu'il veut",
+                    ),
+                },
+                is_error: true,
+            },
+        }
+    }
+
     /// Stops every server, each like [`McpClient::shutdown`].
     pub async fn shutdown(&mut self) {
         for server in &mut self.servers {
@@ -698,6 +830,9 @@ impl ToolHost for McpServers {
     }
 
     async fn call(&mut self, tool: &str, arguments: Value) -> Result<ToolOutput, McpError> {
+        if tool == PLAN_TOOL && self.tools.iter().any(|t| t.name == PLAN_TOOL) {
+            return Ok(self.plan(&arguments).await);
+        }
         let index = self.tools.iter().position(|t| t.name == tool);
         let index = index.ok_or_else(|| McpError::UnknownTool(tool.to_owned()))?;
         let level = self.tools[index].level;
