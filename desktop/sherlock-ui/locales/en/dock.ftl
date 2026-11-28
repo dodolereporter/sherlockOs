@@ -40,6 +40,6 @@ dock-show-sherlock = Show Sherlock in Dock
 dock-more-in-evidence = { $more } more in Evidence
 dock-open-folder = Open “{ $name }”
 dock-windows = { $count ->
-    [one] 1 window
+    [one] { $count } window
    *[other] { $count } windows
 }

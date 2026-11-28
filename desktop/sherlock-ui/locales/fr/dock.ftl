@@ -39,6 +39,6 @@ dock-show-sherlock = Afficher Sherlock dans le Dock
 dock-more-in-evidence = { $more } de plus dans Evidence
 dock-open-folder = Ouvrir « { $name } »
 dock-windows = { $count ->
-    [one] 1 fenêtre
+    [one] { $count } fenêtre
    *[other] { $count } fenêtres
 }
