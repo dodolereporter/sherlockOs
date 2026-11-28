@@ -25,6 +25,9 @@ from pathlib import Path
 # Kept in French on purpose, see ADR 0017: the author's design reference, the historical ADRs
 # (0000 to 0016), the plan and the context document (whose translation is still an open question).
 HISTORICAL_ADR = re.compile(r"docs/adr/00(0[0-9]|1[0-6])-")
+# The license and manifest of a crate copied from crates.io into third_party: as published, with
+# their authors' names. Our notes and changes there are checked like the rest.
+UPSTREAM_TEXT = re.compile(r"third_party/[^/]+/(LICENSE|Cargo\.toml(\.orig)?)$")
 EXCLUDED = (
     "docs/design/",
     "docs/plan.md",
@@ -109,6 +112,7 @@ INTERFACE_NAMES = {
     "activer_bluetooth", "oublier_reseau", "domaine", "reglage", "valeur", "apparence",
     "clavier", "pave_tactile", "pointeur", "verrouillage", "presse_papiers", "fond_ecran",
     "ne_pas_deranger", "ecrans", "son", "changer_reglage_de_securite",
+    "lire_memoire", "retenir", "phrase", "memoire",
     "proposer_plan", "etapes", "outil",
     "lister_paquets_installes", "chercher_paquets", "details_paquet", "mises_a_jour_disponibles",
     "planifier_installation", "planifier_suppression", "planifier_mise_a_jour", "appliquer_plan",
@@ -329,7 +333,7 @@ def main():
 
     skip = EXCLUDED + tuple(args.exclude)
     for path in sorted(files):
-        if path.startswith(skip) or HISTORICAL_ADR.match(path):
+        if path.startswith(skip) or HISTORICAL_ADR.match(path) or UPSTREAM_TEXT.match(path):
             continue
         if args.paths and not path.startswith(tuple(args.paths)):
             continue
