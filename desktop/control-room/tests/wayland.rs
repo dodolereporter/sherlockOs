@@ -1,6 +1,6 @@
 //! Control Room on Wayland, the real program, against the compositor without a screen (lot
 //! CR-01): its text clipboard, served on the runtime's own connection, with another
-//! application, both ways.
+//! application, both ways; and its primary selection (lot E-17).
 
 #[cfg(test)]
 mod tests {
@@ -16,6 +16,7 @@ mod tests {
     use smithay::reexports::calloop::EventLoop;
     use smithay::utils::{Logical, Rectangle};
     use smithay::wayland::selection::data_device::request_data_device_client_selection;
+    use smithay::wayland::selection::primary_selection::request_primary_client_selection;
     use wayland_client::protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
@@ -34,6 +35,12 @@ mod tests {
     use wayland_client::{
         Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop, event_created_child,
     };
+    use wayland_protocols::wp::primary_selection::zv1::client::{
+        zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1 as PrimaryManager,
+        zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1 as PrimaryDevice},
+        zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1 as PrimaryOffer,
+        zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1 as PrimarySource},
+    };
     use wayland_protocols::xdg::shell::client::{
         xdg_surface::{self, XdgSurface},
         xdg_toplevel::XdgToplevel,
@@ -41,6 +48,8 @@ mod tests {
     };
 
     const BTN_LEFT: u32 = 0x110;
+    const BTN_MIDDLE: u32 = 0x112;
+    const KEY_BACKSPACE: u32 = 22;
     // xkb codes: evdev + 8. The keys used are where they are in both the US and the French
     // layouts (the compositor takes the layout of the machine): the selection is made with
     // Shift+Home, not Ctrl+A.
@@ -254,6 +263,39 @@ mod tests {
         }
     }
     delegate_noop!(Other: WlDataDeviceManager);
+    delegate_noop!(Other: PrimaryManager);
+    delegate_noop!(Other: ignore PrimaryOffer);
+
+    impl Dispatch<PrimaryDevice, ()> for Other {
+        fn event(
+            _: &mut Self,
+            _: &PrimaryDevice,
+            _: zwp_primary_selection_device_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+
+        event_created_child!(Other, PrimaryDevice, [
+            zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (PrimaryOffer, ()),
+        ]);
+    }
+
+    impl Dispatch<PrimarySource, Dragged> for Other {
+        fn event(
+            _: &mut Self,
+            _: &PrimarySource,
+            event: zwp_primary_selection_source_v1::Event,
+            selected: &Dragged,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let zwp_primary_selection_source_v1::Event::Send { fd, .. } = event {
+                let _ = std::fs::File::from(fd).write_all(selected.0.as_bytes());
+            }
+        }
+    }
     delegate_noop!(Other: ignore XdgToplevel);
 
     /// The compositor, Control Room, and the other application.
@@ -270,8 +312,11 @@ mod tests {
 
     impl Bench {
         fn start() -> Self {
-            let tmp =
-                std::env::temp_dir().join(format!("control-room-wayland-{}", std::process::id()));
+            // One folder, socket and shared memory per bench: the tests run side by side.
+            static BENCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = BENCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let tmp = std::env::temp_dir()
+                .join(format!("control-room-wayland-{}-{n}", std::process::id()));
             let _ = std::fs::remove_dir_all(&tmp);
             let (home, runtime) = (tmp.join("home"), tmp.join("run"));
             std::fs::create_dir_all(&home).unwrap();
@@ -407,6 +452,16 @@ mod tests {
             self.pump(Duration::from_millis(100));
         }
 
+        fn middle(&mut self, at: (f64, f64)) {
+            self.time += 1;
+            self.state.pointer_motion(at.into(), self.time);
+            for state in [ButtonState::Pressed, ButtonState::Released] {
+                self.time += 1;
+                self.state.pointer_button(BTN_MIDDLE, state, self.time);
+            }
+            self.pump(Duration::from_millis(600));
+        }
+
         fn click(&mut self, at: (f64, f64)) {
             self.time += 1;
             self.state.pointer_motion(at.into(), self.time);
@@ -484,7 +539,10 @@ mod tests {
     }
 
     fn tempfile_of(size: u64) -> std::fs::File {
-        let path = std::env::temp_dir().join(format!("control-room-shm-{}", std::process::id()));
+        static FILES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = FILES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("control-room-shm-{}-{n}", std::process::id()));
         let file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -553,6 +611,95 @@ mod tests {
         bench.ctrl(KEY_F);
         bench.select_all();
         bench.ctrl(KEY_V);
+        bench.select_all();
+        bench.ctrl(KEY_C);
+        assert_eq!(
+            read_selection(&mut bench, "text/plain;charset=utf-8"),
+            "clavier"
+        );
+        assert!(bench.alive(), "Control Room stopped:\n{}", bench.log_tail());
+    }
+
+    fn read_primary(bench: &mut Bench) -> String {
+        let (mut reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        if let Err(error) = request_primary_client_selection(
+            &bench.state.seat,
+            "text/plain;charset=utf-8".into(),
+            OwnedFd::from(writer),
+        ) {
+            panic!("no primary selection: {error:?}\n{}", bench.log_tail());
+        }
+        bench.pump(Duration::from_millis(500));
+        reader.set_nonblocking(true).unwrap();
+        let mut text = String::new();
+        let _ = reader.read_to_string(&mut text);
+        text
+    }
+
+    /// Lot E-17: the text selected in Control Room's search field is the primary selection;
+    /// another application's selection comes into the field under the middle button.
+    #[test]
+    fn the_primary_selection_goes_both_ways() {
+        let mut bench = Bench::start();
+        let window = bench.window("Control Room").unwrap();
+        // The search field, at the top of the sidebar.
+        let field = (
+            f64::from(window.loc.x)
+                + f64::from(sherlock_ui::control_room::SIDEBAR_PADDING.1)
+                + 100.0,
+            f64::from(window.loc.y)
+                + f64::from(
+                    sherlock_ui::metrics::TITLE_BAR_HEIGHT
+                        + sherlock_ui::metrics::BORDER_WIDTH
+                        + sherlock_ui::control_room::SIDEBAR_PADDING.0
+                        + sherlock_ui::metrics::FIELD_HEIGHT / 2.0,
+                ),
+        );
+        bench.click(field);
+        for key in [KEY_S, KEY_O, KEY_N] {
+            bench.key(key);
+        }
+        bench.select_all();
+        assert_eq!(read_primary(&mut bench), "son");
+        // Another application selects a word.
+        let (_surface, _device, _manager) = bench.open_other();
+        let qh = bench.queue.handle();
+        let (id, version) = bench
+            .other
+            .globals
+            .iter()
+            .find(|g| g.1 == "zwp_primary_selection_device_manager_v1")
+            .map(|g| (g.0, g.2))
+            .expect("the compositor's primary selection");
+        let registry = bench.conn.display().get_registry(&qh, ());
+        let manager: PrimaryManager = registry.bind(id, version.min(1), &qh, ());
+        let (id, version) = bench
+            .other
+            .globals
+            .iter()
+            .find(|g| g.1 == "wl_seat")
+            .map(|g| (g.0, g.2))
+            .unwrap();
+        let seat: WlSeat = registry.bind(id, version.min(5), &qh, ());
+        let device = manager.get_device(&seat, &qh, ());
+        let other = bench.other_window().unwrap();
+        bench.click((
+            f64::from(other.loc.x + other.size.w / 2),
+            f64::from(other.loc.y + other.size.h / 2),
+        ));
+        bench.wait("the other window's keyboard", |b| b.other.keyed.is_some());
+        let source = manager.create_source(&qh, Dragged(String::from("clavier")));
+        for mime in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
+            source.offer(mime.into());
+        }
+        device.set_selection(Some(&source), bench.other.keyed.unwrap());
+        bench.pump(Duration::from_millis(300));
+        assert_eq!(read_primary(&mut bench), "clavier");
+        // Back in Control Room: the field emptied, the middle button pastes the other's word.
+        bench.click(field);
+        bench.select_all();
+        bench.key(KEY_BACKSPACE);
+        bench.middle(field);
         bench.select_all();
         bench.ctrl(KEY_C);
         assert_eq!(

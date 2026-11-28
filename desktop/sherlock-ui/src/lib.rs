@@ -18,6 +18,7 @@ pub mod clipboard;
 pub mod color;
 pub mod consent;
 pub mod control_room;
+pub mod corner;
 pub mod cursor;
 pub mod decorations;
 pub mod dock;
@@ -64,6 +65,8 @@ pub mod glass;
 pub mod list_button;
 #[cfg(feature = "iced")]
 pub mod pointer;
+#[cfg(feature = "iced")]
+pub mod primary;
 #[cfg(feature = "iced")]
 pub mod raster;
 #[cfg(feature = "iced")]
