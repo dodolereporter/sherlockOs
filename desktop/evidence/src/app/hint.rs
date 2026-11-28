@@ -261,6 +261,8 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(theme::tooltip);
+        // Glass, blurred behind on Wayland (lot UI-12).
+        let tip = sherlock_ui::glass::glass(tip, metrics::MENU_ITEM_RADIUS);
         let tip = sherlock_ui::animated::reveal(tip).opacity(level);
         Some(container(tip).padding(margins).into())
     }
