@@ -79,9 +79,17 @@ Server = file:///path/to/sherlockOs/distro/output/repo
 
 ## Versions
 
-**Ours.** `<workspace version>.r<number of commits>.g<commit>`, for instance
-`0.0.0.r1234.g0123456789`: every commit of `main` gives a greater version, so that `pacman -Syu`
-takes it. The CI checks out the whole history for the count; a shallow clone is refused.
+**Ours** (ADR 0046). The version of SherlockOS is in `VERSION` at the root, `2027.0.0` now
+(YEAR.MAJOR.MINOR, `-beta.N` for the betas of a later major); the workspace's `Cargo.toml` carries
+the same, which `build.sh` checks. The packages of a commit tagged `v<VERSION>` carry it alone
+(`2027.2.0-beta.1` becomes `2027.2.0beta1` for pacman); every other commit gives
+`<version>.r<commits>.g<commit>`, for instance `2027.0.0.r1234.g0123456789`, greater at each
+commit of `main`, so that `pacman -Syu` takes it. The CI checks out the whole history for the
+count; a shallow clone is refused. `distro/tests/versions.sh` checks these forms and the order
+`vercmp` gives them; `build.sh` runs it first. `sherlockos-release` writes the version into
+`os-release`: `VERSION="2027.0.0 (Lisbon)"`, `VERSION_ID=2027.0`, `VERSION_CODENAME=lisbon` (the
+codename of each major in `distro/packages/sherlockos/release/codenames`), `BUILD_ID=` the
+version of the packages.
 
 **Arch's.** Every build reads the Arch Linux Archive at the date of `distro/arch/snapshot`
 (`https://archive.archlinux.org/repos/<date>/`), and the container image is pinned by its digest

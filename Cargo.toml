@@ -34,7 +34,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.0"
+version = "2027.0.0"
 edition = "2024"
 rust-version = "1.100.0"
 # The code is under the GPL, version 3 or later (LICENSE); the name, the logo and the mascot are
