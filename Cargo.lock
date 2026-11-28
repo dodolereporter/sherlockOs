@@ -688,6 +688,7 @@ dependencies = [
  "libc",
  "mime-apps",
  "settings-files",
+ "sherlock-memory",
  "sherlock-ui",
  "smithay",
  "system-services",
