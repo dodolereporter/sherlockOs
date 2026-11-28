@@ -45,6 +45,8 @@ desktop-config = { path = "../../desktop/desktop-config" }
 notifications-config = { path = "../../desktop/notifications-config" }
 settings-files = { path = "../../desktop/settings-files" }
 system-services = { path = "../../desktop/system-services" }
+# The texts of the alerts (A-22), with the rest of the interface texts: tokens only, without iced.
+sherlock-ui = { path = "../../desktop/sherlock-ui", default-features = false }
 # Prints logs on standard error, level set by RUST_LOG.
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",

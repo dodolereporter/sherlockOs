@@ -26,7 +26,7 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --packages-server";
+     | --packages-server | --watch";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -71,6 +71,12 @@ fn main() -> anyhow::Result<()> {
             Some(CompositorWindow::at(std::path::Path::new(path))),
             Some(session),
         ),
+        // Started by the session: the watchers and their alerts (A-22).
+        ["--watch"] => sherlockd::watch::run(
+            &sherlockd::watch::Places::of_session(),
+            &sherlockd::watch::Settings::default(),
+        )
+        .context("watchers"),
         ["--test-server"] => test_server::run(Mode::Normal).context("test server"),
         ["--test-server", "--trace", trace] => {
             test_server::run_traced(Mode::Normal, Some(std::path::Path::new(trace)))
