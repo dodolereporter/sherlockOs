@@ -1240,6 +1240,14 @@ pub struct RoundedSurface<E = RescaleRenderElement<WaylandSurfaceRenderElement<G
     frame_size: Size<i32, Physical>,
 }
 
+impl<E: Element> RoundedSurface<E> {
+    /// Whether the clip leaves the surface as it is: no rounded corner, nothing cut.
+    pub fn clips_nothing(&self) -> bool {
+        let geometry = self.inner.geometry(Scale::from(1.0)).to_f64();
+        self.radius < 0.5 && self.clip.contains_rect(geometry)
+    }
+}
+
 impl<E: Element> Element for RoundedSurface<E> {
     fn id(&self) -> &Id {
         self.inner.id()
@@ -1322,9 +1330,12 @@ impl<E: RenderElement<GlesRenderer>> RenderElement<GlesRenderer> for RoundedSurf
         drawn
     }
 
-    // Never put as is on a screen plane: the clip would be lost.
-    fn underlying_storage(&self, _renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
-        None
+    // Put as is on a screen plane only when the clip changes nothing: no rounded corner, and
+    // all of it inside (a fullscreen window, lot D-15). Otherwise the clip would be lost.
+    fn underlying_storage(&self, renderer: &mut GlesRenderer) -> Option<UnderlyingStorage<'_>> {
+        self.clips_nothing()
+            .then(|| self.inner.underlying_storage(renderer))
+            .flatten()
     }
 }
 

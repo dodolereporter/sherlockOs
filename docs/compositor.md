@@ -976,6 +976,17 @@ the window itself and answers (`consent.rs`):
   `tests/sherlock_end_to_end.rs`: the real `sherlockd` asks this window, which refuses with
   Escape then grants with a hold; only the granted call runs, and the journal has both
   decisions and the outcome (see `docs/sherlockd.md`, "From end to end").
+- **A plan** (lot A-21, the amendment of ADR 0031): `{"id", "plan": [{"tool", "level",
+  "arguments"}]}`, `level` one of `read`, `action`, `destructive`, 1 to 12 steps (more closes
+  the connection). The window shows every step, numbered, with its tool, what it does
+  (« lecture », « modifie », « irréversible ») and its arguments on two lines at most; each
+  destructive step has its own « Maintenir » button, held for 1.5 s to confirm it
+  (« Confirmée »). « Autoriser » (or Enter) accepts the plan, Escape or « Refuser » refuses it:
+  `{"id", "decision", "held": [bool]}`, `held` naming the destructive steps confirmed; one not
+  confirmed is asked again when its call comes. A long plan on a small screen starts at the
+  screen's top. Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own`;
+  captures `screenshots/consent-plan-1366x768.png` and `consent-plan-1920x1080.png`
+  (`captures_of_a_plan_in_the_consent_window`, `--ignored`).
 
 ## The windows, for Sherlock (lot A-12, ADR 0032, proposed)
 
@@ -2590,6 +2601,46 @@ seat, and the integrated chip renders in the same session.
 - `the card that renders card=… nvidia=… why=…`;
 - `real session card=… renderer=…`: the GL renderer's name;
 - on a fallback, `the NVIDIA card cannot render, the integrated chip does`.
+
+### Explicit synchronization and direct scan-out (lot D-15)
+
+**Explicit synchronization (`linux-drm-syncobj-v1`, `syncobj.rs`).**
+
+- **When it is offered.** By the real session, on the card that renders, when its driver can wait
+  on a timeline with an eventfd (`supports_syncobj_eventfd`, as Mutter checks it). It is not
+  offered with `SHERLOCKOS_EXPLICIT_SYNC=0`.
+- **Acquire point.** A commit whose buffer carries one waits for it (a Smithay blocker): the
+  surface keeps its last state until the client's GPU is done, and the loop never stalls.
+- **Release point.** Signalled by Smithay once nothing holds the buffer any more.
+- **Bounds on a client.** Each point waited on holds an eventfd in the compositor:
+  - at most 64 per client (`MAX_WAITING`); beyond that, the client is disconnected with a
+    protocol error;
+  - the points of a client that left are removed at the next wait.
+
+**Direct scan-out of a fullscreen window (`scanout.rs`).**
+
+- **What is offered.** When a fullscreen window is alone in front of its screen, the frame is
+  offered for the primary plane (`ALLOW_PRIMARY_PLANE_SCANOUT_ANY`). The front element must be
+  the window, covering the screen, opaque, with no corner left to clip
+  (`RoundedSurface::clips_nothing`). The cursor is the exception: it keeps its own plane.
+- **When the buffer goes to the screen.** Smithay puts the client's buffer there only if the
+  card shows it as is: a dmabuf of the render node linux-dmabuf announces, a format and modifier
+  the plane takes, and an atomic test that passes. Otherwise the frame is composed as before.
+- **When it is never offered:**
+  - Mission Control is open;
+  - the veil before the inactivity is up, or the screens are going off;
+  - the session is locked, or the curtain is moving;
+  - a capture is in progress;
+  - anything is in front of the window: a menu, the overlay layer, the projection chooser…;
+  - the screen belongs to another card (lot D-16);
+  - `SHERLOCKOS_DIRECT_SCANOUT=0` is set.
+
+**In the log.** Once per change and per screen, not at every frame:
+
+- `explicit synchronization offered (linux-drm-syncobj-v1)`, or why not;
+- `direct scan-out: the fullscreen window goes to the screen`;
+- `direct scan-out offered, the window is composed: its buffer cannot be shown as is`;
+- `direct scan-out stops why=…`.
 
 ### Continuous corners (lot UI-14a)
 

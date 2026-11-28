@@ -71,6 +71,11 @@ impl CompositorHandler for State {
         }
     }
 
+    // A commit waits for the acquire point of its buffer (lot D-15).
+    fn new_surface(&mut self, surface: &WlSurface) {
+        self.wait_for_acquire(surface);
+    }
+
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
         self.lock_surface_committed(surface);
