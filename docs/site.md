@@ -1,19 +1,21 @@
 # Site
 
-Lot W-01. The public site of the project, published by GitHub Pages. It is one static page in
-English, HTML and CSS without a framework or JavaScript, and its theme follows the system
-(`prefers-color-scheme`). The reference for its layout, copy and palette is
+Lot W-01. The public site of the project, published by GitHub Pages. It is one static page, HTML
+and CSS without a framework or JavaScript, in French at `/` (the default) and in English at
+`/en/`. A FR/EN link in the header leads to the same page in the other language. Its theme follows
+the system (`prefers-color-scheme`). The reference for its layout, copy and palette is
 `docs/design/site/Site.dc.html`. The light palette comes from `docs/design/THEME-CLAIR.md`.
 
 ## Layout
 
 | Path | Content |
 | --- | --- |
-| `site/index.html` | The page. Each capture is written as `<img data-capture="<name>" alt="…" data-sizes="…">`, and the build replaces it with a `<picture>` |
+| `site/index.html` | The template of both pages, written in English. Text in double square brackets is translated; `{{name}}` is filled per language (`lang`, `root`, the address of the page, the FR/EN link). Each capture is written as `<img data-capture="<name>" alt="…" data-sizes="…">`, and the build replaces it with a `<picture>` |
+| `site/i18n.json` | The two languages (path, Open Graph locale and image, tagline, FR/EN link) and the French of every English text of the template |
 | `site/style.css` | Styles, inlined into the page by the build. Colors are tokens on `:root`, redefined for the light theme |
 | `site/captures-brutes/` | The raw captures, as PNG: `<name>-dark.png`, and `<name>-light.png` when there is one. They are never published as they are |
 | `site/tools/build.py` | Builds the page into `_site/` |
-| `site/tools/screenshots.py` | Full-page screenshots at 1440 and 390 px, dark and light. It also checks that no width from 360 to 2560 px scrolls sideways |
+| `site/tools/screenshots.py` | Full-page screenshots of both pages at 1440 and 390 px, dark and light. It also checks that no width from 360 to 2560 px scrolls sideways |
 | `site/tools/requirements.txt` | Pinned Python packages of the two tools: Pillow (images), fontTools and Brotli (WOFF2), Playwright (screenshots) |
 | `.github/workflows/site.yml` | Checks a pull request, and publishes the site from main |
 
@@ -30,7 +32,12 @@ What the build makes:
 
 - each raw capture in AVIF, WebP and PNG, at the widths 480, 800, 1120, 1600 and 2240 px that fit
   in the original;
-- the Open Graph image `og.png`, 1200 × 630, from the logo and the dark capture `evidence`.
+- the Open Graph images `og.png` (French) and `og-en.png` (English), 1200 × 630, from the logo, the
+  tagline and the dark capture `evidence`;
+- the two pages, `index.html` and `en/index.html`, with the styles inline.
+
+The build fails if a text of the template has no French in `site/i18n.json`. To change a text,
+change it in `index.html` and change its key and its French in `i18n.json` with it.
 
 The pictures in the hero load first. Every other capture loads lazily. In the light theme the page
 shows the `-light` capture, and the `-dark` one when there is no light one. The build fails if a
@@ -55,7 +62,8 @@ planned, and the page says so.
    folder.
 2. Overwrite `site/captures-brutes/<name>-dark.png`, and `<name>-light.png` if there is one. Keep
    the name. Both themes need the same proportions.
-3. If what the capture shows has changed, update its `alt` in `site/index.html`.
+3. If what the capture shows has changed, update its `alt` in `site/index.html`, and its French
+   in `site/i18n.json`.
 4. Open a pull request. The `Site` workflow builds the page, runs Lighthouse and takes the
    screenshots. Its reports, its screenshots and the built site are the `site-reports` artifact of the run.
 5. Once the pull request is merged into main, the workflow publishes the site again.
@@ -83,7 +91,8 @@ and publishes it. To publish again without a change, go to Actions, then Site, t
 Run workflow.
 
 On a pull request it does not publish. It builds the site, then runs Lighthouse with the desktop
-and mobile presets, three runs each, and keeps the run with the median performance score. It fails if performance, accessibility or best practices score under 95. It
+and mobile presets, on both pages, three runs each, and keeps the run with the median
+performance score. It fails if performance, accessibility or best practices score under 95. It
 also checks the widths from 360 to 2560 px and keeps the reports and screenshots for 14 days.
 
 Before the first publication, enable Pages once, in the settings of the repository:
@@ -95,4 +104,5 @@ Before the first publication, enable Pages once, in the settings of the reposito
 
 Until Pages is enabled, the `build` job of a push to main fails at « Read the Pages settings ».
 Once it is enabled, run the workflow again by hand. The site is then at
-`https://dodolereporter.github.io/sherlockOs/`.
+`https://dodolereporter.github.io/sherlockOs/`, and in English at
+`https://dodolereporter.github.io/sherlockOs/en/`.

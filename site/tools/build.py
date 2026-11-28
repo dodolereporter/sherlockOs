@@ -1,7 +1,9 @@
 """Build the SherlockOS site from site/ into a folder ready for GitHub Pages.
 
 What it does (docs/site.md):
-- copies index.html with style.css inline, writes the address of the site into the Open Graph tags;
+- renders the template site/index.html twice, in French at the root and in English in en/: text
+  in double square brackets is translated through site/i18n.json, {{name}} is filled per language,
+  style.css goes inline;
 - turns every raw capture of site/captures-brutes/ (<name>-dark.png, and <name>-light.png when
   there is one) into AVIF, WebP and PNG at several widths, and replaces each
   <img data-capture="<name>"> of index.html by the matching <picture>;
@@ -9,7 +11,7 @@ What it does (docs/site.md):
   uses, and copies their licences;
 - copies the favicon from desktop/sherlock-ui/logo/ and the pictures of Sherlock from
   docs/design/images/, unchanged;
-- draws the Open Graph image (1200 x 630) from the main capture and the logo;
+- draws the Open Graph image (1200 x 630) of each language from the main capture and the logo;
 - fails if a published image weighs more than 300 KB.
 
 Usage: python3 site/tools/build.py [--out _site] [--site-url https://.../]
@@ -19,6 +21,7 @@ Needs the packages of site/tools/requirements.txt.
 import argparse
 import html
 import io
+import json
 import re
 import shutil
 import sys
@@ -113,11 +116,11 @@ def build_capture(path, out_dir):
     return result
 
 
-def srcset(files):
-    return ", ".join(f"img/{name} {width}w" for width, _, name in files)
+def srcset(files, root):
+    return ", ".join(f"{root}img/{name} {width}w" for width, _, name in files)
 
 
-def picture(name, captures, attrs):
+def picture(name, captures, attrs, root):
     """The <picture> of one capture, in the dark and light themes."""
     if name not in captures:
         raise BuildError(f'index.html asks for the capture "{name}": no {name}-dark.png in {RAW}')
@@ -131,19 +134,19 @@ def picture(name, captures, attrs):
             w, h, _ = light[fmt][-1]
             lines.append(
                 f'<source media="(prefers-color-scheme: light)" type="image/{fmt}" '
-                f'srcset="{srcset(light[fmt])}" sizes="{sizes}" width="{w}" height="{h}">'
+                f'srcset="{srcset(light[fmt], root)}" sizes="{sizes}" width="{w}" height="{h}">'
             )
     for fmt in ("avif", "webp"):
         w, h, _ = dark[fmt][-1]
         lines.append(
-            f'<source type="image/{fmt}" srcset="{srcset(dark[fmt])}" sizes="{sizes}" '
+            f'<source type="image/{fmt}" srcset="{srcset(dark[fmt], root)}" sizes="{sizes}" '
             f'width="{w}" height="{h}">'
         )
     fallback = [f for f in dark["png"] if f[0] <= 1120] or dark["png"][:1]
     w, h, src = fallback[-1]
     loading = 'fetchpriority="high"' if eager else 'loading="lazy"'
     lines.append(
-        f'<img src="img/{src}" srcset="{srcset(dark["png"])}" sizes="{sizes}" width="{w}" '
+        f'<img src="{root}img/{src}" srcset="{srcset(dark["png"], root)}" sizes="{sizes}" width="{w}" '
         f'height="{h}" alt="{html.escape(attrs.get("alt", ""), quote=True)}" {loading} '
         f'decoding="async">'
     )
@@ -155,22 +158,62 @@ def parse_attrs(text):
     return {key: html.unescape(value or "") for key, value in re.findall(r'([\w-]+)(?:="([^"]*)")?', text)}
 
 
-def build_page(out, captures, site_url):
-    page = (SITE / "index.html").read_text(encoding="utf-8")
+def translate(page, lang, strings):
+    """The text in double square brackets, in one language."""
+    missing = []
 
-    def expand(match):
-        attrs = parse_attrs(match.group(2))
-        return picture(match.group(1), captures, attrs)
+    def one(match):
+        text = match.group(1)
+        if lang == "en":
+            return text
+        if text not in strings:
+            missing.append(text)
+            return text
+        return strings[text]
 
-    page = re.sub(r'<img data-capture="([\w-]+)"([^>]*)>', expand, page)
-    page = page.replace("{{SITE_URL}}", site_url)
-    # The styles go inline: one request less before the first paint on a slow phone.
-    link = '<link rel="stylesheet" href="style.css">'
-    if link not in page:
-        raise BuildError(f"index.html: {link} not found")
+    page = re.sub(r"\[\[(.*?)\]\]", one, page, flags=re.S)
+    if missing:
+        raise BuildError(f"site/i18n.json has no {lang} for:\n" + "\n".join(missing))
+    return page
+
+
+def build_page(out, captures, site_url, i18n):
+    template = (SITE / "index.html").read_text(encoding="utf-8")
+    # The comment that explains the template is not for the published pages.
+    template = re.sub(r"<!-- Template.*?-->\n", "", template, count=1, flags=re.S)
     styles = (SITE / "style.css").read_text(encoding="utf-8")
-    page = page.replace(link, f"<style>\n{styles}</style>")
-    (out / "index.html").write_text(page, encoding="utf-8")
+    link = '<link rel="stylesheet" href="style.css">'
+    if link not in template:
+        raise BuildError(f"index.html: {link} not found")
+    for lang, meta in i18n["languages"].items():
+        root = "../" * meta["path"].count("/")
+        page = translate(template, lang, i18n.get(lang, {}))
+
+        def expand(match, root=root):
+            return picture(match.group(1), captures, parse_attrs(match.group(2)), root)
+
+        page = re.sub(r'<img data-capture="([\w-]+)"([^>]*)>', expand, page)
+        values = {
+            "lang": lang,
+            "root": root,
+            "site_url": site_url,
+            "page_url": site_url + meta["path"],
+            "locale": meta["locale"],
+            "og_image": meta["og_image"],
+            "switch_href": meta["switch"]["href"],
+            "switch_lang": meta["switch"]["lang"],
+            "switch_label": meta["switch"]["label"],
+            "switch_aria": meta["switch"]["aria"],
+        }
+        page = re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), page)
+        # The styles go inline: one request less before the first paint on a slow phone.
+        page = page.replace(link, "<style>\n" + styles.replace('url("fonts/', f'url("{root}fonts/') + "</style>")
+        left = re.findall(r"\{\{\w+\}\}|\[\[|\]\]", page)
+        if left:
+            raise BuildError(f"{lang} page: left in the template: {sorted(set(left))}")
+        target = out / meta["path"]
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "index.html").write_text(page, encoding="utf-8")
 
 
 def build_fonts(out):
@@ -214,8 +257,8 @@ def variable_font(path, size, weight):
     return font
 
 
-def build_open_graph(out):
-    """1200 x 630: the logo and the name above the main capture."""
+def build_open_graph(out, name, tagline_text):
+    """1200 x 630: the logo, the name and the tagline above the main capture."""
     canvas = Image.new("RGB", (1200, 630), NIGHT)
     draw = ImageDraw.Draw(canvas)
     draw.ellipse((560, -380, 1460, 520), fill=DISC)
@@ -225,7 +268,7 @@ def build_open_graph(out):
     title = variable_font(FONTS / "SpaceGrotesk-Variable.ttf", 58, 600)
     tagline = variable_font(FONTS / "InterVariable.ttf", 30, 500)
     draw.text((176, 62), "SherlockOS", font=title, fill=TEXT)
-    draw.text((178, 128), "Linux, finished like a Mac.", font=tagline, fill=CREAM)
+    draw.text((178, 128), tagline_text, font=tagline, fill=CREAM)
     with Image.open(RAW / f"{MAIN_CAPTURE}-dark.png") as shot:
         shot = shot.convert("RGB")
     width = 1056
@@ -240,7 +283,7 @@ def build_open_graph(out):
     if len(data.getvalue()) > MAX_BYTES:
         data = io.BytesIO()
         canvas.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(data, "PNG", optimize=True)
-    (out / "og.png").write_bytes(data.getvalue())
+    (out / name).write_bytes(data.getvalue())
 
 
 def check_sizes(out):
@@ -275,10 +318,12 @@ def main():
         if "dark" not in variants:
             raise BuildError(f"{name}: {name}-light.png has no {name}-dark.png")
 
-    build_page(out, captures, site_url)
+    i18n = json.loads((SITE / "i18n.json").read_text(encoding="utf-8"))
+    build_page(out, captures, site_url, i18n)
     build_fonts(out)
     build_icons(out)
-    build_open_graph(out)
+    for meta in i18n["languages"].values():
+        build_open_graph(out, meta["og_image"], meta["tagline"])
     check_sizes(out)
     print(f"site built in {out}")
 

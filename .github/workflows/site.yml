@@ -46,23 +46,27 @@ jobs:
       - name: Build the site
         run: '"$RUNNER_TEMP/venv/bin/python" site/tools/build.py --out _site'
 
-      # The runner's Google Chrome and Node.js; Lighthouse is pinned. Desktop and mobile presets,
-      # three runs each: the run with the median performance is kept, since a shared runner
-      # adds noise to one run.
+      # The runner's Google Chrome and Node.js; Lighthouse is pinned. Both pages, desktop and
+      # mobile presets, three runs each: the run with the median performance is kept, since a
+      # shared runner adds noise to one run.
       - name: Run Lighthouse
         run: |
           python3 -m http.server 8000 --directory _site >/dev/null 2>&1 &
           sleep 2
           mkdir -p reports lighthouse
           export CHROME_PATH="$(command -v google-chrome)"
-          for preset in desktop mobile; do
-            extra=""
-            if [ "$preset" = desktop ]; then extra="--preset=desktop"; fi
-            for run in 1 2 3; do
-              npx --yes lighthouse@12.8.2 http://localhost:8000/ $extra \
-                --only-categories=performance,accessibility,best-practices,seo \
-                --chrome-flags="--headless=new --no-sandbox" \
-                --output=json --output=html --output-path="lighthouse/$preset-$run" --quiet
+          for lang in fr en; do
+            path=""
+            if [ "$lang" = en ]; then path="en/"; fi
+            for preset in desktop mobile; do
+              extra=""
+              if [ "$preset" = desktop ]; then extra="--preset=desktop"; fi
+              for run in 1 2 3; do
+                npx --yes lighthouse@12.8.2 "http://localhost:8000/$path" $extra \
+                  --only-categories=performance,accessibility,best-practices,seo \
+                  --chrome-flags="--headless=new --no-sandbox" \
+                  --output=json --output=html --output-path="lighthouse/$lang-$preset-$run" --quiet
+              done
             done
           done
 
@@ -74,20 +78,24 @@ jobs:
           python3 - <<'EOF'
           import json, shutil, sys
           failed = False
-          for preset in ("desktop", "mobile"):
-              runs = []
-              for run in (1, 2, 3):
-                  report = json.load(open(f"lighthouse/{preset}-{run}.report.json"))
-                  runs.append((report["categories"]["performance"]["score"], run, report))
-              runs.sort(key=lambda item: item[0])
-              _, run, report = runs[1]
-              for ext in ("json", "html"):
-                  shutil.copy(f"lighthouse/{preset}-{run}.report.{ext}", f"reports/lighthouse-{preset}.report.{ext}")
-              for key, category in report["categories"].items():
-                  score = round(category["score"] * 100)
-                  print(f"{preset:8} {category['title']:15} {score}")
-                  if key != "seo" and score < 95:
-                      failed = True
+          for lang in ("fr", "en"):
+              for preset in ("desktop", "mobile"):
+                  runs = []
+                  for run in (1, 2, 3):
+                      report = json.load(open(f"lighthouse/{lang}-{preset}-{run}.report.json"))
+                      runs.append((report["categories"]["performance"]["score"], run, report))
+                  runs.sort(key=lambda item: item[0])
+                  _, run, report = runs[1]
+                  for ext in ("json", "html"):
+                      shutil.copy(
+                          f"lighthouse/{lang}-{preset}-{run}.report.{ext}",
+                          f"reports/lighthouse-{lang}-{preset}.report.{ext}",
+                      )
+                  for key, category in report["categories"].items():
+                      score = round(category["score"] * 100)
+                      print(f"{lang} {preset:8} {category['title']:15} {score}")
+                      if key != "seo" and score < 95:
+                          failed = True
           sys.exit(1 if failed else 0)
           EOF
 
