@@ -353,14 +353,30 @@ impl App {
             .map(|(i, _)| i)
     }
 
-    /// The picture of an item, `size` square: a folder filled, with its face (lot E-16), a
-    /// file's glyph.
+    /// The picture of an item, `size` square: a folder filled, with its face, a file the icon
+    /// of its type in the icon theme, else the glyph of its family (lot E-16).
     pub(crate) fn entry_picture<'a>(&self, entry: &Entry, size: f32) -> Element<'a, Message> {
         match entry.kind {
             Kind::Folder => {
                 folder::icon(crate::places::face(&self.config.faces, &entry.path), size)
             }
-            _ => ui::icon(entry.icon(), size, color::palette().text_secondary).into(),
+            _ => match self.type_icon(entry) {
+                Some(crate::icons::AppIcon::Vector(handle)) => iced::widget::svg(handle.clone())
+                    .width(size)
+                    .height(size)
+                    .into(),
+                Some(crate::icons::AppIcon::Raster(handle)) => iced::widget::image(handle.clone())
+                    .width(size)
+                    .height(size)
+                    .content_fit(iced::ContentFit::Contain)
+                    .into(),
+                None => ui::icon(
+                    self.type_glyph(entry),
+                    size,
+                    color::palette().text_secondary,
+                )
+                .into(),
+            },
         }
     }
 
@@ -817,7 +833,7 @@ impl App {
                 .into(),
             Some(entry) => {
                 let in_trash = self.location == Location::Trash;
-                let picture = if entry.kind == Kind::Folder {
+                let picture = if entry.kind == Kind::Folder || self.type_icon(entry).is_some() {
                     self.entry_picture(entry, metrics::PREVIEW_TILE_ICON)
                 } else {
                     ui::icon(
