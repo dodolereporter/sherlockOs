@@ -23,6 +23,8 @@
 #                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none. Once the
 #                  boot passed, the bench then presses the power button and takes the shutdown's,
 #                  shutdown-<second>.png, for 30 s at most
+#   BOOT_CAPTURE_ONLY  1: only the screenshots; the bench passes once BOOT_TIMEOUT is over,
+#                  without waiting for BOOT-OK (a variant of a disk shown at another size)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,6 +45,7 @@ image="$1"
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_TIMEOUT must be a number of seconds: $timeout"
 [[ "$memory" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_MEMORY must be a number of MiB: $memory"
 captures="${BOOT_CAPTURES:-0}"
+capture_only="${BOOT_CAPTURE_ONLY:-0}"
 [[ "$captures" =~ ^[0-9]+$ ]] || usage "BOOT_CAPTURES must be a number of seconds: $captures"
 for tool in qemu-system-x86_64 qemu-img python3; do
     command -v "$tool" >/dev/null || usage "$tool not found, run the bench with just test-boot"
@@ -145,7 +148,11 @@ while [[ -z "$result" ]]; do
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
     elif ((SECONDS - start >= timeout)); then
-        result="no $marker line after $timeout s"
+        if [[ "$capture_only" == 1 ]]; then
+            result=captured
+        else
+            result="no $marker line after $timeout s"
+        fi
     else
         sleep 0.5
     fi
@@ -170,6 +177,11 @@ if [[ "$result" == passed && -n "$qemu_pid" ]] && ((captures > 0)) &&
         sleep 0.5
     done
     printf 'boot: power button pressed, shutdown screenshots in %s\n' "$output"
+fi
+
+if [[ "$result" == captured ]]; then
+    printf 'boot: %s s of screenshots in %s\n' "$timeout" "$output"
+    exit 0
 fi
 
 if [[ "$result" == passed ]]; then

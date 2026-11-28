@@ -5,17 +5,19 @@
 # reached the login screen; does nothing where GRUB is not on the EFI partition (the install key).
 # docs/boot-theme.md.
 #
-#   sherlockos-boot-theme [--root DIR] [--grub-dir DIR] [--scale 1|2] [--no-probe]
+#   sherlockos-boot-theme [--root DIR] [--grub-dir DIR] [--scale 1|2] [--gfxmode MODE] [--no-probe]
 #
 # --root: the system the theme and GRUB's messages are read from (/ by default; the disk build
 # gives the folder of the image). --grub-dir: GRUB's folder on the EFI partition, /efi/grub by
 # default. --scale: 2 for a screen of 1600 lines or more, read from the kernel's displays when
-# left out. --no-probe: no other system.
+# left out. --gfxmode: GRUB's screen mode, auto (the firmware's, the panel's own) by default; the
+# bench's disk asks for 1920x1080. --no-probe: no other system.
 set -euo pipefail
 
 root=/
 grub_dir=/efi/grub
 scale=""
+gfxmode=auto
 probe=1
 
 fail() {
@@ -28,6 +30,7 @@ while [[ $# -gt 0 ]]; do
         --root) root="${2:?}"; shift ;;
         --grub-dir) grub_dir="${2:?}"; shift ;;
         --scale) scale="${2:?}"; shift ;;
+        --gfxmode) gfxmode="${2:?}"; shift ;;
         --no-probe) probe=0 ;;
         *) fail "unknown option: $1" ;;
     esac
@@ -51,11 +54,12 @@ if [[ -z "$scale" ]]; then
     done
 fi
 [[ "$scale" == 1 || "$scale" == 2 ]] || fail "the scale is 1 or 2: $scale"
+[[ "$gfxmode" =~ ^(auto|[0-9]+x[0-9]+)(,(auto|[0-9]+x[0-9]+))*$ ]] || fail "not a GRUB mode: $gfxmode"
 
 # The theme, replaced whole so that no file of an older one stays.
 rm -rf "$grub_dir/sherlockos.new"
 cp -r "$theme" "$grub_dir/sherlockos.new"
-printf '# Written by sherlockos-boot-theme.\nset sherlockos_scale=%s\n' "$scale" \
+printf '# Written by sherlockos-boot-theme.\nset sherlockos_scale=%s\nset gfxmode=%s\n' "$scale" "$gfxmode" \
     >"$grub_dir/sherlockos.new/settings.cfg"
 
 # Windows and the other Linux systems, as grub-mkconfig's 30_os-prober would list them. A title
