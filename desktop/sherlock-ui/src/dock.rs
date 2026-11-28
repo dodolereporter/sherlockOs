@@ -173,6 +173,12 @@ pub mod text {
     pub const EMPTY_TRASH_CONFIRM: &str = "Reclique pour vider";
     // The downloads stack (D-21k).
     pub const OPEN_IN_EVIDENCE: &str = "Ouvrir dans Evidence";
+
+    /// Over a fan that shows fewer than the folder holds (lot Q-73): « 12 de plus dans
+    /// Evidence ».
+    pub fn more_in_evidence(more: usize) -> String {
+        format!("{more} de plus dans Evidence")
+    }
     pub const STACK_EMPTY: &str = "Aucun fichier";
     // The menu of the stack, as macOS's (D-21k2): its headings, their choices.
     pub const SORT_BY: &str = "Trier par";
