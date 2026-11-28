@@ -58,6 +58,10 @@ pub enum Event<'a> {
         step: Step,
         message: &'a str,
     },
+    /// The encrypted disk's recovery key, to show once (ADR 0050).
+    RecoveryKey {
+        key: &'a str,
+    },
 }
 
 /// Why an installation stopped.
@@ -147,6 +151,8 @@ struct State {
     new_efi: bool,
     /// The LUKS container's partition and UUID, once made.
     luks: Option<(String, String)>,
+    /// The clear /boot partition of an encrypted system.
+    boot: Option<String>,
     root_uuid: String,
     efi_uuid: String,
     mounted: bool,
@@ -281,14 +287,21 @@ impl Runner<'_> {
             Step::Partition => {
                 let device = self.device().display().to_string();
                 self.command("wipefs", &["--all", "--force", &device])?;
-                let table = steps::erase_table();
+                let encrypted = self.plan.encryption.is_some();
+                let table = steps::erase_table(encrypted);
                 self.command_with_input("sfdisk", &["--wipe", "always", &device], Some(&table))?;
                 self.command("udevadm", &["settle"])?;
-                for number in [1, 2] {
+                let count = if encrypted { 3 } else { 2 };
+                for number in 1..=count {
                     wait_for(&steps::partition_path(self.device(), number))?;
                 }
                 state.efi = self.partition(1);
-                state.root = self.partition(2);
+                if encrypted {
+                    let boot = self.partition(2);
+                    self.command("mkfs.ext4", &["-q", "-F", "-L", "sherlockos-boot", &boot])?;
+                    state.boot = Some(boot);
+                }
+                state.root = self.partition(count);
                 Ok(())
             }
             Step::FormatEfi => {
@@ -537,6 +550,21 @@ impl Runner<'_> {
         } else {
             (start, count)
         };
+        let (start, count) = if self.plan.encryption.is_some() {
+            // The clear /boot of an encrypted system, before its container (ADR 0050).
+            let boot_sectors = steps::BOOT_MIB * align;
+            let line = format!(
+                "start={start}, size={boot_sectors}, type=linux, name=\"SherlockOS boot\"\n"
+            );
+            self.command_with_input("sfdisk", &["--append", &device], Some(&line))?;
+            self.command("udevadm", &["settle"])?;
+            let boot = self.node_at(start)?;
+            self.command("mkfs.ext4", &["-q", "-F", "-L", "sherlockos-boot", &boot])?;
+            state.boot = Some(boot);
+            (start + boot_sectors, count - boot_sectors)
+        } else {
+            (start, count)
+        };
         let line = format!("start={start}, size={count}, type=linux, name=\"SherlockOS\"\n");
         self.command_with_input("sfdisk", &["--append", &device], Some(&line))?;
         self.command("udevadm", &["settle"])?;
@@ -572,9 +600,7 @@ impl Runner<'_> {
                 "--type",
                 "luks2",
                 "--pbkdf",
-                "pbkdf2",
-                "--iter-time",
-                "2000",
+                "argon2id",
                 "--cipher",
                 "aes-xts-plain64",
                 "--key-size",
@@ -600,49 +626,46 @@ impl Runner<'_> {
         Ok(())
     }
 
-    /// The installed system opens its container: a key file in the initramfs, the `encrypt`
-    /// hook, the kernel's command line, GRUB able to read the encrypted `/boot`.
+    /// The installed system opens its container: `/boot` moved to its clear partition, the
+    /// `encrypt` hook, the kernel's command line, GRUB's menu reading the kernels there, and a
+    /// recovery key given once to the window (ADR 0050).
     fn configure_luks(&mut self, state: &State) -> Result<(), RunError> {
-        let (Some((part, uuid)), Some(encryption)) = (&state.luks, &self.plan.encryption) else {
+        let (Some((part, uuid)), Some(boot), Some(encryption)) =
+            (&state.luks, &state.boot, &self.plan.encryption)
+        else {
             return Ok(());
         };
-        let (part, uuid, phrase) = (part.clone(), uuid.clone(), encryption.passphrase.clone());
-        let key = self.target(steps::LUKS_KEY);
-        if let Some(dir) = key.parent() {
-            fs::create_dir_all(dir).map_err(io_error(dir.display()))?;
-            fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-                .map_err(io_error(dir.display()))?;
-        }
-        let mut random = vec![0u8; 4096];
-        File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut random))
-            .map_err(io_error("/dev/urandom"))?;
-        fs::write(&key, &random).map_err(io_error(key.display()))?;
-        fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o400))
-            .map_err(io_error(key.display()))?;
-        let key_shown = key.display().to_string();
-        self.command_with_input(
-            "cryptsetup",
-            &[
-                "luksAddKey",
-                "--batch-mode",
-                "--pbkdf",
-                "pbkdf2",
-                "--key-file",
-                "-",
-                &part,
-                &key_shown,
-            ],
-            Some(&phrase),
+        let (part, uuid, boot, phrase) = (
+            part.clone(),
+            uuid.clone(),
+            boot.clone(),
+            encryption.passphrase.clone(),
+        );
+        // The image's /boot, moved onto its partition, which is then mounted in its place.
+        let probe = self.paths.target.with_extension("boot");
+        let probe_shown = probe.display().to_string();
+        fs::create_dir_all(&probe).map_err(io_error(&probe_shown))?;
+        self.command("mount", &[&boot, &probe_shown])?;
+        let inside = self.target("/boot").display().to_string();
+        self.command("cp", &["-a", &format!("{inside}/."), &probe_shown])?;
+        self.command("umount", &[&probe_shown])?;
+        self.command("find", &[&inside, "-mindepth", "1", "-delete"])?;
+        self.command("mount", &[&boot, &inside])?;
+        let boot_uuid = self.command("blkid", &["-s", "UUID", "-o", "value", &boot])?;
+        let boot_uuid = boot_uuid.trim().to_owned();
+        let fstab = fs::read_to_string(self.target("/etc/fstab")).unwrap_or_default();
+        self.write(
+            "/etc/fstab",
+            &format!("{fstab}UUID={boot_uuid} /boot ext4 rw,relatime 0 2\n"),
         )?;
         self.write(
             "/etc/mkinitcpio.conf.d/sherlockos-luks.conf",
             &steps::luks_initramfs(),
         )?;
         let params = steps::luks_cmdline(&uuid);
-        let menu = self.target("/boot/grub/grub.cfg");
-        if let Ok(text) = fs::read_to_string(&menu) {
-            let text = text.replace(" root=UUID=", &format!(" {params} root=UUID="));
+        if let Ok(text) = fs::read_to_string(self.target("/boot/grub/grub.cfg")) {
+            let text = steps::menu_on_boot_partition(&text, &state.root_uuid, &boot_uuid)
+                .replace(" root=UUID=", &format!(" {params} root=UUID="));
             self.write("/boot/grub/grub.cfg", &text)?;
         }
         if let Ok(text) = fs::read_to_string(self.target("/etc/kernel/cmdline")) {
@@ -651,11 +674,33 @@ impl Runner<'_> {
                 &format!("{} {params}\n", text.trim()),
             )?;
         }
-        let defaults = fs::read_to_string(self.target("/etc/default/grub")).unwrap_or_default();
-        self.write(
-            "/etc/default/grub",
-            &format!("{defaults}\n# The /boot of SherlockOS is encrypted (ADR 0050).\nGRUB_ENABLE_CRYPTODISK=y\n"),
-        )
+        // The recovery key: a second slot, shown once by the window, never in the journal.
+        let mut random = [0u8; 24];
+        File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut random))
+            .map_err(io_error("/dev/urandom"))?;
+        let key = steps::recovery_key(&random);
+        let file = self.paths.target.with_extension("recovery");
+        fs::write(&file, &key).map_err(io_error(file.display()))?;
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .map_err(io_error(file.display()))?;
+        let file_shown = file.display().to_string();
+        let added = self.command_with_input(
+            "cryptsetup",
+            &[
+                "luksAddKey",
+                "--batch-mode",
+                "--key-file",
+                "-",
+                &part,
+                &file_shown,
+            ],
+            Some(&phrase),
+        );
+        let _ = fs::remove_file(&file);
+        added?;
+        self.emit(&Event::RecoveryKey { key: &key });
+        Ok(())
     }
 
     /// GRUB's superuser password, where `sherlockos-grub-config` reads it (lot S-19).

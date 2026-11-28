@@ -122,8 +122,10 @@ installer-summary-shrink = The Windows partition will shrink to { $size }.
 # Encryption (lot S-21g, ADR 0050).
 installer-encrypt = Encrypt the disk
 installer-encrypt-why = Protects your files if the computer is lost or stolen.
-installer-encrypt-on = Protects your files if the computer is lost or stolen. Your password will be asked at each start: if you forget it, your files are lost.
+installer-encrypt-on = Protects your files if the computer is lost or stolen. Your password will be asked at each start, and you'll get a recovery key at the end.
 installer-summary-encryption = Encryption
 installer-summary-encrypted = Yes, with your password
 installer-summary-not-encrypted = No
 installer-step-encrypt = Encrypting the disk
+installer-recovery-title = Your recovery key
+installer-recovery-text = Write it down and keep it safe, away from the computer: it opens the disk if you forget your password. It won't be shown again.

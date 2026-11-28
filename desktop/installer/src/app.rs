@@ -129,6 +129,8 @@ pub struct Installer {
     /// The problem shown under the page, once « Continuer » was pressed.
     problem: Option<Problem>,
     typed: String,
+    /// The encrypted disk's recovery key, shown on the last page only.
+    recovery: Option<String>,
     /// Windows as the engine read it, beside Windows.
     probe: Option<Result<Probe, String>>,
     mascot: Option<Mascot>,
@@ -159,6 +161,7 @@ impl Installer {
             progress: Progress::default(),
             problem: None,
             typed: String::new(),
+            recovery: None,
             probe: None,
             mascot: None,
             stills: Vec::new(),
@@ -208,6 +211,11 @@ impl Installer {
 
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    /// The recovery key the engine gave, for the tests.
+    pub fn recovery(&self) -> Option<&str> {
+        self.recovery.as_deref()
     }
 
     /// Shows a page at once, its arrival done: the screenshots of the tests.
@@ -383,6 +391,7 @@ impl Installer {
             }
             Event::Progress { fraction, .. } => self.progress.fraction = fraction,
             Event::Done => self.go(Page::Done),
+            Event::RecoveryKey { key } => self.recovery = Some(key),
             Event::Failed { message, .. } | Event::Stopped(message) => {
                 self.progress.failed = Some(message);
             }
@@ -558,7 +567,7 @@ impl Installer {
             Page::Account => self.account(),
             Page::Summary => self.summary(),
             Page::Installing => self.installing(),
-            Page::Done => Space::new().into(),
+            Page::Done => self.done(),
         };
         let mut page = column![head, body].spacing(ui::CONTENT_GAP);
         if let Some(problem) = self.problem {
@@ -925,6 +934,34 @@ impl Installer {
 
     /// At the bottom right, as on Windows' first start: « Retour », « Passer » when the step
     /// may be skipped, then the step's own answer.
+    /// The last page: the recovery key of an encrypted disk, once, to write down.
+    fn done(&self) -> Element<'_, Message> {
+        let Some(key) = &self.recovery else {
+            return Space::new().into();
+        };
+        let palette = color::palette();
+        container(
+            column![
+                text(Tr("installer-recovery-title").get()).color(palette.text_on_cream),
+                text(key.clone())
+                    .font(typography::CODE)
+                    .size(ui::RECOVERY_KEY_SIZE)
+                    .color(palette.text_on_cream),
+                text(Tr("installer-recovery-text").get())
+                    .size(ui::LEGEND_SIZE)
+                    .color(palette.text_on_cream),
+            ]
+            .spacing(ui::TEXT_GAP),
+        )
+        .padding(ui::SAYING_PADDING)
+        .style(|_| container::Style {
+            background: Some(Background::Color(color::palette().cream.into())),
+            border: Border::default().rounded(ui::CHOICE_RADIUS),
+            ..container::Style::default()
+        })
+        .into()
+    }
+
     fn buttons(&self) -> Element<'_, Message> {
         let mut buttons = row![Space::new().width(Length::Fill)]
             .spacing(ui::BUTTON_GAP)

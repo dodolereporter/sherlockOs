@@ -172,6 +172,10 @@ pub enum Event {
         step: Step,
         message: String,
     },
+    /// The encrypted disk's recovery key, shown once at the end (ADR 0050).
+    RecoveryKey {
+        key: String,
+    },
     /// Not from the engine: it could not be started, or stopped without saying why.
     #[serde(skip)]
     Stopped(String),

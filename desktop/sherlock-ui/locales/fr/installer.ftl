@@ -122,8 +122,10 @@ installer-summary-shrink = La partition Windows sera réduite à { $size }.
 # Le chiffrement (lot S-21g, ADR 0050).
 installer-encrypt = Chiffrer le disque
 installer-encrypt-why = Protège tes fichiers si l'ordinateur est perdu ou volé.
-installer-encrypt-on = Protège tes fichiers si l'ordinateur est perdu ou volé. Ton mot de passe sera demandé à chaque démarrage : si tu l'oublies, tes fichiers sont perdus.
+installer-encrypt-on = Protège tes fichiers si l'ordinateur est perdu ou volé. Ton mot de passe sera demandé à chaque démarrage, et une clé de récupération te sera donnée à la fin.
 installer-summary-encryption = Chiffrement
 installer-summary-encrypted = Oui, avec ton mot de passe
 installer-summary-not-encrypted = Non
 installer-step-encrypt = Chiffrement du disque
+installer-recovery-title = Ta clé de récupération
+installer-recovery-text = Note-la et garde-la en lieu sûr, loin de l'ordinateur : elle ouvre le disque si tu oublies ton mot de passe. Elle ne sera plus jamais affichée.

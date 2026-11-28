@@ -388,30 +388,50 @@ pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
     )
 }
 
-/// The name of the opened container, and the key file the initramfs opens it with (ADR 0050).
+/// The name of the opened container (ADR 0050).
 pub const LUKS_NAME: &str = "sherlockos";
-pub const LUKS_KEY: &str = "/etc/cryptsetup-keys.d/sherlockos.key";
 
-/// The drop-in of mkinitcpio: `encrypt` before `filesystems`, the key file inside the image.
-/// mkinitcpio sources it with bash after `sherlockos.conf`.
+/// The drop-in of mkinitcpio: `encrypt` before `filesystems`, so that the initramfs asks the
+/// passphrase (through the splash when Plymouth's hook is there). mkinitcpio sources it with
+/// bash after `sherlockos.conf`.
 pub fn luks_initramfs() -> String {
-    format!(
-        "# Written by the installer (ADR 0050): the encrypt hook opens SherlockOS's container\n\
-         # with the key file, inside the encrypted /boot.\n\
-         hooks=()\n\
-         for hook in \"${{HOOKS[@]}}\"; do\n    \
-         [[ $hook == filesystems ]] && hooks+=(encrypt)\n    \
-         hooks+=(\"$hook\")\n\
-         done\n\
-         HOOKS=(\"${{hooks[@]}}\")\n\
-         unset hook hooks\n\
-         FILES+=({LUKS_KEY})\n"
-    )
+    "# Written by the installer (ADR 0050): the encrypt hook asks the passphrase and opens\n\
+     # SherlockOS's container before the file systems are mounted.\n\
+     hooks=()\n\
+     for hook in \"${HOOKS[@]}\"; do\n    \
+     [[ $hook == filesystems ]] && hooks+=(encrypt)\n    \
+     hooks+=(\"$hook\")\n\
+     done\n\
+     HOOKS=(\"${hooks[@]}\")\n\
+     unset hook hooks\n"
+        .to_owned()
 }
 
 /// What the kernel's command line adds for the container of UUID `uuid`.
 pub fn luks_cmdline(uuid: &str) -> String {
-    format!("cryptdevice=UUID={uuid}:{LUKS_NAME} cryptkey=rootfs:{LUKS_KEY}")
+    format!("cryptdevice=UUID={uuid}:{LUKS_NAME}")
+}
+
+/// GRUB's menu once `/boot` is its own partition: the kernels at its top, found by its UUID.
+pub fn menu_on_boot_partition(menu: &str, root_uuid: &str, boot_uuid: &str) -> String {
+    menu.replace(
+        &format!("--set=root {root_uuid}"),
+        &format!("--set=root {boot_uuid}"),
+    )
+    .replace("/@/boot/", "/")
+}
+
+/// A recovery key from 24 random bytes: eight groups of six digits, as FileVault shows one.
+pub fn recovery_key(random: &[u8]) -> String {
+    random
+        .chunks(3)
+        .take(8)
+        .map(|c| {
+            let n = c.iter().fold(0u32, |n, b| (n << 8) | u32::from(*b));
+            format!("{:06}", n % 1_000_000)
+        })
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// The path of a disk's partition, as the kernel names it: `sda2`, but `nvme0n1p2`.
@@ -428,13 +448,22 @@ pub fn partition_path(device: &Path, number: u32) -> PathBuf {
 }
 
 /// The partition table of an erased disk, for `sfdisk`: EFI from 1 MiB, SherlockOS on the rest.
-pub fn erase_table() -> String {
+pub fn erase_table(encrypted: bool) -> String {
+    // Encrypted, `/boot` stays clear on a partition of its own, before the container (ADR 0050).
+    let boot = if encrypted {
+        format!("size={BOOT_MIB}MiB, type=linux, name=\"SherlockOS boot\"\n")
+    } else {
+        String::new()
+    };
     format!(
         "label: gpt\n\
          start=1MiB, size={EFI_MIB}MiB, type=uefi, name=\"EFI\"\n\
-         type=linux, name=\"SherlockOS\"\n"
+         {boot}type=linux, name=\"SherlockOS\"\n"
     )
 }
+
+/// Size of the clear `/boot` of an encrypted system: both kernels and their initramfs.
+pub const BOOT_MIB: u64 = 1024;
 
 /// The smallest disk the system's image fits on, in bytes.
 pub fn minimum_disk(image_bytes: u64) -> u64 {
@@ -597,14 +626,22 @@ mod tests {
         assert!(steps[..encrypt].contains(&Step::Partition));
     }
 
-    /// The initramfs' hooks with `encrypt` before `filesystems`, as the drop-in writes them.
     #[test]
-    fn the_luks_drop_in_names_its_key() {
-        let text = luks_initramfs();
-        assert!(text.contains("encrypt"));
-        assert!(text.contains(LUKS_KEY));
-        let line = luks_cmdline("1234-abcd");
-        assert!(line.starts_with("cryptdevice=UUID=1234-abcd:sherlockos cryptkey=rootfs:"));
+    fn an_encrypted_system_boots_from_its_clear_boot() {
+        assert!(luks_initramfs().contains("hooks+=(encrypt)"));
+        assert_eq!(
+            luks_cmdline("1234-abcd"),
+            "cryptdevice=UUID=1234-abcd:sherlockos"
+        );
+        let menu = "search --no-floppy --fs-uuid --set=root R\n    linux /@/boot/vmlinuz-linux root=UUID=R rw\n";
+        let moved = menu_on_boot_partition(menu, "R", "B");
+        assert!(moved.contains("--set=root B"));
+        assert!(moved.contains("linux /vmlinuz-linux root=UUID=R rw"));
+        assert!(erase_table(true).contains("size=1024MiB, type=linux, name=\"SherlockOS boot\""));
+        assert!(!erase_table(false).contains("boot"));
+        let key = recovery_key(&[7u8; 24]);
+        assert_eq!(key.len(), 8 * 6 + 7);
+        assert!(key.chars().all(|c| c.is_ascii_digit() || c == '-'));
     }
 
     #[test]
@@ -668,7 +705,7 @@ mod tests {
 
     #[test]
     fn the_table_has_efi_then_sherlockos() {
-        let table = erase_table();
+        let table = erase_table(false);
         assert!(table.starts_with("label: gpt\n"));
         assert!(table.contains("size=512MiB, type=uefi"));
         assert!(table.lines().last().unwrap().contains("type=linux"));
