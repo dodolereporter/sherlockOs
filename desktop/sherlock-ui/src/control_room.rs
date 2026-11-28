@@ -73,6 +73,8 @@ pub const SPOTLIGHT: Duration = Duration::from_millis(1400);
 pub const SAVE_DELAY: Duration = Duration::from_millis(metrics::EVENT_COALESCE_MS);
 /// The delays before the lock the menu offers, in minutes; 0, never, last.
 pub const LOCK_DELAYS: [u32; 8] = [1, 2, 5, 10, 15, 30, 60, 0];
+/// The seconds the screens darken before the lock, offered (lot D-25o); 0: no warning.
+pub const LOCK_WARNINGS: [u32; 5] = [0, 5, 10, 15, 30];
 /// Width of the menus of the lock delay and of the default applications.
 pub const DELAY_WIDTH: f32 = 160.0;
 pub const APP_MENU_WIDTH: f32 = CONTROL_WIDTH;
@@ -416,6 +418,15 @@ pub mod texts {
         "Sans clavier ni souris pendant ce temps, la session se verrouille.";
     pub const NEVER: &str = "Jamais";
     pub const ONE_HOUR: &str = "1 heure";
+    pub const LOCK_WARNING: &str = "Prévenir avant de verrouiller";
+    pub const LOCK_WARNING_HELP: &str =
+        "L’écran s’assombrit avec un compte à rebours ; un geste l’annule.";
+    pub const NO_WARNING: &str = "Non";
+
+    /// « 15 s ».
+    pub fn seconds(n: u32) -> String {
+        format!("{n} s")
+    }
 
     // « Presse-papiers ».
     pub const CLIPBOARD_HISTORY_CARD: &str = "Historique";

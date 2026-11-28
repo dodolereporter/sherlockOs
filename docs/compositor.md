@@ -3204,11 +3204,23 @@ rectangle (`Item::Squashed`); the line and the dot are shapes.
   `org.freedesktop.ScreenSaver`, logind blocking `idle`: see "Keeping awake" in "Session lock",
   lot D-43), neither the veil, the inactivity lock nor the screens off for inactivity happen;
   the inactivity counts again from the end of the inhibition.
-- **The veil before.** As on macOS, 5 s before the inactivity locks the session or turns the
-  screens off (`DIM_LEAD`), a black veil of the compositor darkens the screens to 35 % (`DIM`)
-  over 1.5 s; the backlight is not touched. The slightest input (a key, the pointer, a click, a
-  gesture) lifts it at once, and the inactivity counts again. Tokens in
-  `sherlock_ui::screen_off`; test `a_veil_darkens_the_screens_before_the_idle_lock_and_any_input_lifts_it`.
+- **The veil before.** As on macOS, 5 s before the inactivity turns the screens off
+  (`DIM_LEAD`), a black veil of the compositor darkens the screens to 35 % (`DIM`) over 1.5 s;
+  the backlight is not touched. Tokens in `sherlock_ui::screen_off`.
+- **The warning before the lock (lot D-25o).** Before the inactivity locks the session, for the
+  `warn-seconds` of `lock.conf` (15 s by default, at most the delay itself; 0: none, the
+  session locks at once), the veil rises slowly to 60 % (`LOCK_DIM`) and a pill in the middle of
+  each screen counts down, « Verrouillage dans 15 s » (`locking_in`). A timer locks right at the
+  end, not at the next check. The slightest input (a key, the pointer, a click, a gesture)
+  lifts the veil in 300 ms (`LIFT`) and the inactivity counts again. A visible video or another
+  inhibitor (lot D-43) holds everything off; Super + L, logind and the lid lock at once. At the
+  lock the veil fades out as the curtain comes down, and nothing veils the lock screen. With
+  « Réduire les animations », the veil comes in 200 ms (`REDUCED_FADE`). Control Room's lock
+  page sets the warning (« Prévenir avant de verrouiller »).
+  Before this lot the veil was the screens-off one, 35 % for 5 s with nothing said, easy to
+  miss on a bright laptop screen: the inactivity seemed to lock without warning. Tests
+  `the_screens_darken_with_a_countdown_before_the_idle_lock_and_any_input_lifts_it` and
+  `without_a_warning_the_idle_lock_comes_without_a_veil`.
 
 Tests: `tests/session_lock.rs` (the frames of the animation, from the whole picture to the
 line, its halo and black; nothing animates once dark; the waking key is not typed; Super + Shift
