@@ -99,6 +99,74 @@ be green too.
 - **Maximum duration.** 30 minutes per job (15 for the single job before Q-24). Beyond that, the
   run is stopped and counts as a failure.
 
+## The author's machines
+
+Since lot Q-80, the heavy jobs run on the author's own runners when the code is the
+repository's: `packages`, `image` and `disk` of `ci-distro.yml`, and `test-boot` of
+`ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
+they install their libraries with `sudo apt-get`.
+
+| Event | Machine of a heavy job |
+| --- | --- |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]` |
+| Pull request from a branch of this repository | `[self-hosted, Linux, X64]` |
+| Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
+| Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
+
+A fork's pull request can change the workflows themselves, so the routing alone does not protect
+the machines: the repository requires approval before running the workflows of outside
+contributors (Settings, Actions, General, « Require approval for all external contributors »).
+Read a fork's changes to `.github/` before approving its run.
+
+Today: four runners on the author's laptop, `LP-DEB-01` to `LP-DEB-04`, labels
+`self-hosted, Linux, X64, laptop`; runners on his desktop computer will come with a label of
+their own. The jobs ask only for `self-hosted, Linux, X64`: any of them takes them.
+
+**Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
+
+- *prepare*, after the checkout: refuses to start, with a clear error, under 15 GB free on the
+  workspace's or Docker's file system; points `ARCH_CACHE` at the runner's tool cache; skips the
+  restore of the bench's build image when Docker already has it; then takes a **heavy slot** of
+  the machine, 2 by default, waiting for one if needed. The slot is a lock file shared by the
+  runners of the machine (`/tmp/sherlockos-ci-slots`), held until the job ends: GitHub's
+  concurrency groups cancel a job that waits beyond the first one, so they cannot count to two;
+- *cleanup*, at the end, even on failure or cancellation: gives the slot back; removes
+  `distro/output` and `distro/tests/output` (through a container if root left files there) and
+  the build image's archive; removes stopped containers, untagged images and the build cache over
+  2 GB; trims the pacman and cargo caches of the runner to 3 GB (packages not read for 3 days
+  first, then all of it). The two base images stay: the bench's build image and the pinned
+  `archlinux` image, replaced when their definition changes (the old one is then pruned);
+- *KVM*: the step that opens `/dev/kvm` with `sudo` runs on GitHub's machines only.
+
+Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/bin` by
+`taiki-e/install-action`, without `sudo`; everything else runs in containers.
+
+**What the machine must have** (Debian 13 for the laptop):
+
+- the GitHub Actions runner, as a service, its user without `sudo`;
+- Docker (29 on the laptop), the runner's user in the `docker` group, privileged containers
+  allowed (`mkarchiso` and the disk's build mount file systems and use loop devices), and
+  `docker buildx` (`docker builder prune`);
+- `/dev/kvm` that the runner's user can open (its `kvm` group): without it QEMU emulates, and
+  the boots time out;
+- `bash`, `git` 2.18 or later, `coreutils`, `util-linux` (`flock`, `df`), `procps` (`pkill`),
+  `findutils`, `tar`, `zstd`, `curl`;
+- network access to github.com, Docker Hub, `archive.archlinux.org`, `snapshot.debian.org` and
+  crates.io;
+- 15 GB free at the start of a job, more is better: `packages` writes several GB (the release
+  build in its container, the packages), `image` and `disk` an image of a few GB each, before
+  cleanup;
+- the runners of one machine as the same user, or at least sharing `/tmp`, for the slots.
+
+Settings of a machine, in the `.env` file of each of its runners (then restart the runner):
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `SHERLOCKOS_CI_HEAVY_SLOTS` | 2 | Heavy jobs at the same time on the machine (laptop: 15 GB of memory, 2) |
+| `SHERLOCKOS_CI_MIN_FREE_GB` | 15 | Free space a heavy job needs to start |
+| `SHERLOCKOS_CI_CACHE_GB` | 3 | Size kept of the pacman and cargo caches, per runner |
+| `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks |
+
 ## Running it locally
 
 Before opening a pull request:
