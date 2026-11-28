@@ -389,6 +389,27 @@ mod tests {
         assert!(!state.targets().contains(&bar::app::Target::Tray));
     }
 
+    /// Lot Q-59b: an application that registers its item the moment the watcher has its name
+    /// gets an answer. Before, zbus could still be subscribing to the watcher's calls: the call
+    /// was lost, and the item never showed.
+    #[test]
+    fn an_item_registered_at_once_is_answered() {
+        let bus = Bus::start("tray-at-once");
+        let ours = bus.connect();
+        assert!(zbus::block_on(watcher::serve(&ours)).unwrap());
+        let app = bus.connect();
+        let started = std::time::Instant::now();
+        let reply = zbus::block_on(app.call_method(
+            Some(watcher::NAME),
+            watcher::PATH,
+            Some(watcher::NAME),
+            "RegisterStatusNotifierItem",
+            &"/StatusNotifierItem",
+        ));
+        assert!(reply.is_ok(), "{reply:?}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    }
+
     /// Plasma's watcher owns the name: the bar registers there as a host, and gets its items.
     #[test]
     fn with_another_watcher_the_bar_is_a_host() {

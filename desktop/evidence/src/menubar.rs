@@ -437,10 +437,22 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
-    /// Exports the menus on `bus` and registers them when a registrar answers there. The
-    /// clicks come on the receiver.
+    /// The unique name of the connection that exports the menus.
+    pub fn service(&self) -> String {
+        self.bus
+            .unique_name()
+            .map(ToString::to_string)
+            .unwrap_or_default()
+    }
+
+    /// Exports the menus on a connection made from `builder` and registers them when a
+    /// registrar answers there. The clicks come on the receiver.
+    ///
+    /// Served from the builder (lot Q-59b), which returns once zbus reads the calls of the
+    /// menus: the bar reads them as soon as they are registered, and a call that came before
+    /// zbus subscribed was lost.
     pub async fn serve(
-        bus: Connection,
+        builder: zbus::connection::Builder<'_>,
         state: State,
     ) -> zbus::Result<(Self, UnboundedReceiver<Action>)> {
         let (clicks, receiver) = unbounded();
@@ -449,7 +461,7 @@ impl MenuBar {
             state: Arc::clone(&shared),
             clicks,
         };
-        bus.object_server().at(PATH, menus).await?;
+        let bus = builder.serve_at(PATH, menus)?.build().await?;
         let registrar = fdo::DBusProxy::new(&bus).await?;
         let name = zbus::names::BusName::try_from(REGISTRAR)?;
         if registrar.name_has_owner(name).await? {
@@ -527,11 +539,9 @@ pub fn enabled() -> bool {
 pub fn events(state: State) -> iced::futures::stream::BoxStream<'static, Event> {
     use iced::futures::{FutureExt, StreamExt, stream};
     let served = async move {
-        let bus = zbus::connection::Builder::session()?
-            .method_timeout(std::time::Duration::from_secs(5))
-            .build()
-            .await?;
-        MenuBar::serve(bus, state).await
+        let builder =
+            zbus::connection::Builder::session()?.method_timeout(std::time::Duration::from_secs(5));
+        MenuBar::serve(builder, state).await
     };
     served
         .map(|served| match served {
