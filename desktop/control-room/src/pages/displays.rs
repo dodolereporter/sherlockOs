@@ -8,16 +8,18 @@ use std::cell::Cell;
 use std::sync::mpsc;
 use std::time::Instant;
 
+use desktop_config::graphics::MainCard;
 use iced::widget::{Column, Row, column, container, mouse_area, pin, row, space, stack};
 use iced::{Alignment, Element, Length, Point, mouse};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
 use sherlock_ui::{color, metrics, theme, typography};
 
-use crate::app::{App, Message};
+use crate::app::{App, Change as AppChange, MainCardChoice, Message};
 use crate::arrangement::{Fit, Rect, snap};
 use crate::displays::{Answer, Event, Lit, Mode, Request, Screen};
 use crate::search::Setting;
+use crate::settings::File;
 
 /// What the page knows of the screens.
 #[derive(Debug, Default)]
@@ -38,6 +40,26 @@ pub struct Displays {
     pub(crate) confirm: Option<(Request, Instant)>,
     /// The compositor refused the last change.
     pub(crate) refused: bool,
+    /// The machine has an NVIDIA card, which may render the session (lot D-40).
+    pub(crate) nvidia: bool,
+}
+
+impl Displays {
+    /// `nvidia`: the machine has an NVIDIA card (`has_nvidia`).
+    pub fn new(nvidia: bool) -> Self {
+        Self {
+            nvidia,
+            ..Self::default()
+        }
+    }
+}
+
+/// Whether the machine has an NVIDIA card, besides a chip that drives the screen: then the
+/// card that renders the session can be chosen (lot D-40). Read from `/sys`, which never wakes
+/// a card.
+pub fn has_nvidia() -> bool {
+    let chips = sherlock_ui::gpu::chips(std::path::Path::new("/sys/class/drm"));
+    chips.len() > 1 && chips.iter().any(|c| c.vendor == 0x10de)
 }
 
 /// A screen held: its name, where it was grabbed in it, where the pointer is.
@@ -358,6 +380,31 @@ impl App {
     }
 
     pub(crate) fn displays(&self, width: f32) -> Vec<Element<'_, Message>> {
+        let mut cards = self.screen_cards(width);
+        if self.displays.nvidia {
+            cards.push(self.graphics_card(width));
+        }
+        cards
+    }
+
+    /// The card that renders the session (lot D-40, `graphics.conf`): read when the session
+    /// opens.
+    fn graphics_card(&self, width: f32) -> Element<'_, Message> {
+        let main = MainCardChoice(self.settings.graphics.main_card);
+        let menu = match self.can_change(File::Graphics) {
+            true => ui::dropdown(
+                MainCard::ALL.map(MainCardChoice).to_vec(),
+                Some(main),
+                |main| Message::Set(AppChange::MainCard(main)),
+                cr::DISPLAY_MENU_WIDTH,
+            ),
+            false => ui::description(main.to_string()).into(),
+        };
+        let row = self.row(Setting::MainCard, width, t::MAIN_CARD_HELP, menu, false);
+        self.card(Some(t::GRAPHICS_CARD), vec![row])
+    }
+
+    fn screen_cards(&self, width: f32) -> Vec<Element<'_, Message>> {
         let d = &self.displays;
         let note = |text| {
             let note = container(ui::description(text)).padding([metrics::GAP_ICON, 0.0]);
