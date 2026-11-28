@@ -381,6 +381,10 @@ jobs:
       - name: just test-install-beside
         run: just test-install-beside "$(ls distro/output/image/*.iso)"
 
+      # Encrypted (ADR 0050): the passphrase typed on the serial port when the initramfs asks it.
+      - name: just test-install-encrypted
+        run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
+
       - name: Upload the serial logs and the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -121,13 +121,18 @@ The other steps are those of an erased disk.
 
 ### Encrypted (ADR 0050, proposed)
 
-The step `encrypt`, after `partition`: `cryptsetup luksFormat` (LUKS2, PBKDF2 for GRUB, AES-XTS)
-and `open` as `/dev/mapper/sherlockos`, the passphrase on the standard input only; the system is
-written inside. `configure` then adds a key file (`/etc/cryptsetup-keys.d/sherlockos.key`, in the
-initramfs through `FILES`) to the container, the `encrypt` hook before `filesystems`
-(`/etc/mkinitcpio.conf.d/sherlockos-luks.conf`), `cryptdevice=… cryptkey=rootfs:…` on the kernel's
-command line, and `GRUB_ENABLE_CRYPTODISK=y`: GRUB asks the passphrase once, at the start. The
-window ticks it by default on a laptop (chassis type, or a battery).
+`partition` adds a clear `/boot` (ext4, 1 GiB) before SherlockOS's partition; the step `encrypt`
+makes that partition a LUKS2 container (Argon2id, AES-XTS) and opens it as
+`/dev/mapper/sherlockos`, the passphrase on the standard input only; the system is written
+inside. `configure` moves the image's `/boot` onto its partition (and `/etc/fstab`), adds the
+`encrypt` hook before `filesystems` (`/etc/mkinitcpio.conf.d/sherlockos-luks.conf`) and
+`cryptdevice=UUID=…:sherlockos` to GRUB's entries, whose kernels are now read on `/boot`; the
+initramfs asks the passphrase, in the splash once Plymouth's hook is there. A recovery key
+(eight groups of six digits) goes into a second slot and is given once to the window
+(`{"event":"recovery-key"}`), which shows it on the last page; it is never in the journal.
+
+When the account's password changes, Control Room is to offer changing the disk's too: the two
+are separate slots (ADR 0050).
 
 ## The system image
 
@@ -155,7 +160,10 @@ manager that writes WINDOWS-OK), installs with `beside.json` (NTFS shrunk to 16 
 twice with the firmware's variables kept: SherlockOS from its firmware entry to `BOOT-OK`, then
 GRUB's last entry (the keys End and Enter, pressed through QMP) to WINDOWS-OK.
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs both. The serial logs
+`just test-install-encrypted <iso>` installs `encrypted.json` and types its passphrase on the
+serial port when the initramfs asks it (`BOOT_SERIAL_INPUT`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 

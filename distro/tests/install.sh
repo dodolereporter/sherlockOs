@@ -16,6 +16,8 @@
 #   INSTALL_DISK       a disk image to install on (windows-disk.sh): it is left as it is, the
 #                      test writing on a copy-on-write layer; a blank disk by default
 #   INSTALL_DISK_SIZE  size of the blank disk, 24G by default
+#   INSTALL_PASSPHRASE the passphrase of an encrypted plan (ADR 0050), typed on the serial
+#                      port when the installed system's initramfs asks it
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
 set -euo pipefail
 
@@ -42,7 +44,8 @@ BOOT_MARKER=INSTALL-OK BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output
 
 if [[ -z "${INSTALL_DISK:-}" ]]; then
     printf 'install: the installed disk boots alone\n'
-    BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
+    BOOT_SERIAL_INPUT="${INSTALL_PASSPHRASE:-}" BOOT_SERIAL_INPUT_AFTER="Enter passphrase" \
+        BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
     exit 0
 fi
 

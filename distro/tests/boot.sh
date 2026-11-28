@@ -26,6 +26,9 @@
 #                  made from OVMF's when missing; a throwaway copy by default
 #   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
 #                  "end ret" to start the last entry of GRUB's menu)
+#   BOOT_SERIAL_INPUT  a line typed on the serial port once BOOT_SERIAL_INPUT_AFTER is in its
+#                  log (the passphrase of an encrypted disk, asked by the initramfs on the
+#                  serial console); the port is then a pair of pipes rather than a file
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 set -euo pipefail
@@ -117,6 +120,14 @@ else
     printf 'boot: no KVM, QEMU emulates the processor (slower)\n'
 fi
 
+# The serial port: a file, or pipes when something is to be typed on it.
+serial=(-chardev "file,id=serial,path=$log")
+if [[ -n "${BOOT_SERIAL_INPUT:-}" ]]; then
+    mkfifo "$temp/serial.in" "$temp/serial.out"
+    serial=(-chardev "pipe,id=serial,path=$temp/serial")
+    cat "$temp/serial.out" >>"$log" &
+fi
+
 # snapshot=on: the writes of the booted system do not touch the tested image.
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
@@ -125,7 +136,7 @@ qemu-system-x86_64 \
     -drive "if=pflash,format=raw,unit=1,file=$vars" \
     -drive "if=virtio,format=$format,file=$image,snapshot=on" "${drive[@]}" \
     -vga std -display none \
-    -chardev "file,id=serial,path=$log" -serial chardev:serial \
+    "${serial[@]}" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
     "${direct[@]}" "${network[@]}" \
     -no-reboot &
@@ -146,6 +157,7 @@ marker_seen() {
 
 result=""
 keys_sent=0
+typed=0
 start=$SECONDS
 while [[ -z "$result" ]]; do
     if marker_seen; then
@@ -165,6 +177,10 @@ while [[ -z "$result" ]]; do
         # shellcheck disable=SC2086 # one argument per key.
         python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
         printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
+    elif [[ -n "${BOOT_SERIAL_INPUT:-}" && "$typed" == 0 ]] && grep -qa -- "${BOOT_SERIAL_INPUT_AFTER:-passphrase}" "$log"; then
+        typed=1
+        printf '%s\n' "$BOOT_SERIAL_INPUT" >"$temp/serial.in"
+        printf 'boot: a line typed on the serial port\n'
     elif ((SECONDS - start >= timeout)); then
         result="no $marker line after $timeout s"
     else
