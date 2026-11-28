@@ -1176,9 +1176,10 @@ impl View {
         let opacity = shown.clamp(0.0, 1.0);
         let scale = look::OPEN_SCALE + (1.0 - look::OPEN_SCALE) * shown;
         let layout = self.layout();
-        let panel = reveal(self.view_panel(&layout, opacity))
-            .opacity(opacity)
-            .scale(scale, (0.5, 0.5));
+        // The colors given when the view is built (the icons' tints) fade with it; `reveal`
+        // fades those of the styles, given when it is drawn.
+        let panel = color::with_opacity(opacity, || self.view_panel(&layout, opacity));
+        let panel = reveal(panel).opacity(opacity).scale(scale, (0.5, 0.5));
         let panel = mouse_area(panel)
             .on_press(Message::Inside)
             .on_right_press(Message::Inside);
