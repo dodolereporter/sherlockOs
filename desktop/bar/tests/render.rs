@@ -1108,6 +1108,35 @@ fn the_panels_close_with_their_last_image() {
     });
 }
 
+/// Lot A-24: Sherlock's head among the indicators, its dot saying what Sherlock does; hidden
+/// when `sherlock.conf` says so. `bar-head-<state>` at the reference width, and the right end
+/// of a 1366 screen's bar, `bar-head-1366-<state>`.
+#[test]
+fn sherlock_s_head_shows_its_state_in_the_bar() {
+    use sherlock_state::State;
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        let _ = state.update(Message::Head(State::Rest, false));
+        assert!(!state.head.shown);
+        for (sherlock, name) in [
+            (State::Rest, "rest"),
+            (State::Thinking, "thinking"),
+            (State::WaitingConsent, "waiting"),
+            (State::Failure, "failure"),
+        ] {
+            let _ = state.update(Message::Head(sherlock, true));
+            let ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
+            assert_written(capture(ui, &format!("bar-head-{name}")));
+            let small = (
+                1366.0 - 2.0 * metrics::TOP_BAR_MARGIN_SIDE,
+                metrics::TOP_BAR_HEIGHT,
+            );
+            let ui = Simulator::with_size(bar::settings(), small, state.view_bar());
+            assert_written(capture(ui, &format!("bar-head-1366-{name}")));
+        }
+    });
+}
+
 /// The outputs and inputs of a laptop with a headset and a screen in HDMI (Q-72).
 fn sound_devices() -> bar::quick::sound::Devices {
     use bar::system::audio::{Endpoint, Sound};
