@@ -31,6 +31,7 @@ is why the theme is not a script.
 | `distro/packages/sherlockos/plymouth/render.sh` | The bar's 60 frames, the field, its dot and its lock, rendered at the build with `rsvg-convert` |
 | `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |
 | `distro/packages/sherlockos/sherlockos-plymouth.install` | Makes it plymouth's theme (`plymouth-set-default-theme`) |
+| `distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf` | `plymouth` right after `udev` or `systemd` in `HOOKS`, before `encrypt` |
 
 The pictures are drawn at 1x: on a screen plymouth counts as HiDPI (2560 by 1600 on 14 inches),
 plymouth doubles them. The firmware's logo keeps its own pixels.
@@ -41,13 +42,35 @@ plymouth doubles them. The firmware's logo keeps its own pixels.
 | --- | --- |
 | GRUB | The menu hidden after a good boot (`docs/boot-theme.md`): GRUB then draws nothing, and the firmware's logo stays; when the menu shows, its mode is kept for the kernel (`gfxpayload=keep`) |
 | Kernel | `quiet loglevel=3`, `vt.global_cursor_default=0`: no text, no cursor. The EFI stub is quiet too |
-| initramfs | `plymouth` right after `udev` in `HOOKS` (`distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf`), the graphics drivers from the `kms` hook; `rd.udev.log_level=3` |
+| initramfs | `plymouth` right after `udev` in `HOOKS` (see below), the graphics drivers from the `kms` hook; `rd.udev.log_level=3` |
 | systemd | `systemd.show_status=auto`: only errors |
 | Login screen | `plymouth-quit.service` quits with `--retain-splash` (a drop-in of the package): the splash stays until greetd's compositor draws over it, instead of the text console in between |
 
 The command line is the one of the « SherlockOS » entry (`sherlockos_splash` in GRUB's
 `theme.cfg`). It holds `plymouth.ignore-serial-consoles`, so that a serial console (the bench's)
 does not take the splash's place.
+
+## The disk's password
+
+A root encrypted with LUKS is opened in the initramfs by the `encrypt` hook, placed before
+`filesystems` (the installer, ADR 0050). For the password to be asked in the splash's style,
+`plymouth` must come before `encrypt`: Arch's `encrypt` hook then asks through
+`plymouth ask-for-password`. With a systemd initramfs, `sd-encrypt` asks through
+`systemd-ask-password`, which plymouth answers the same way, as long as `plymouth` comes after
+`systemd`.
+
+The package guarantees the order whatever `HOOKS` the system sets, the installer's included:
+`/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf`, read last (its name sorts after the
+others), takes `plymouth` out of `HOOKS` and puts it back right after `udev` or `systemd`. The
+expected order is therefore, for the installer:
+
+```
+HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block encrypt filesystems grub-btrfs-overlayfs)
+```
+
+The installer may write `HOOKS` with or without `plymouth`; it must not put `encrypt` before
+`udev`. The boot marker checks the order on the disk, the order with `encrypt` added, and prints
+whether Arch's `encrypt` hook asks through plymouth.
 
 ## NVIDIA
 

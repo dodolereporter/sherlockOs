@@ -281,6 +281,10 @@ package_sherlockos-plymouth() {
   install -d "$pkgdir/usr/share/plymouth/themes"
   cp -r target/plymouth "$pkgdir/usr/share/plymouth/themes/sherlockos"
   find "$pkgdir/usr/share/plymouth/themes/sherlockos" -type f -exec chmod 644 {} +
+  # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
+  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
   install -Dm644 distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf \
     "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/sherlockos.conf"
   install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-plymouth/TRADEMARKS.md"

@@ -140,6 +140,15 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1; then
 	printf 'sherlockos: firmware logo (BGRT): status %s, offset %s,%s\n' \
 		"$(cat /sys/firmware/acpi/bgrt/status 2>/dev/null || echo none)" \
 		"$(cat /sys/firmware/acpi/bgrt/xoffset 2>/dev/null)" "$(cat /sys/firmware/acpi/bgrt/yoffset 2>/dev/null)" >"$serial"
+	# plymouth right after udev in the initramfs, also once an installer adds encrypt; the encrypt
+	# hook asks through plymouth (docs/splash.md).
+	hooks=$(bash -c '. /etc/mkinitcpio.conf; for f in /etc/mkinitcpio.conf.d/*.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+	encrypted=$(bash -c 'HOOKS=(base udev block encrypt filesystems); . /etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf; echo "${HOOKS[*]}"' 2>&1)
+	asks=$(grep -c plymouth /usr/lib/initcpio/hooks/encrypt 2>/dev/null)
+	printf 'sherlockos: initramfs hooks %s; with encrypt: %s; encrypt asks through plymouth: %s\n' \
+		"$hooks" "$encrypted" "${asks:-0}" >"$serial"
+	case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	[ "$encrypted" = "base udev plymouth block encrypt filesystems" ] || ok=0
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
 fi
