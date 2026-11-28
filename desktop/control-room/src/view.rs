@@ -62,12 +62,17 @@ impl App {
             let page = size.width - cr::SIDEBAR_WIDTH - metrics::BORDER_WIDTH;
             row![self.sidebar(), vline(), self.page_area(page)].into()
         };
-        column![
+        let page = column![
             self.title_bar(compact),
             ui::divider(),
             container(body).height(Length::Fill)
-        ]
-        .into()
+        ];
+        // The window's body is painted here: on Wayland its surface starts transparent.
+        container(page)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::window)
+            .into()
     }
 
     fn title_bar(&self, compact: bool) -> Element<'_, Message> {
