@@ -1,6 +1,8 @@
 //! Sherlock's watchers (lot A-22): `sherlockd --watch`, started by the session, looks every
 //! `Settings::every` at what only a few alerts are worth: a disk almost full, a systemd unit
-//! that failed (the system's or the user's), a worn battery. Each alert is a notification with
+//! that failed (the system's or the user's), a worn battery, security updates waiting (asked of
+//! APT every `UPDATES_EVERY`). Which watchers alert, and from which thresholds, is
+//! `alerts.conf`, read again at each round (Control Room's Sherlock page). Each alert is a notification with
 //! one action, « Sherlock peut s'en occuper », which opens Sherlock's panel with a request
 //! written in it, through the launcher's service (`ask`); nothing is done without the plan the
 //! user accepts there. An alert is not shown again for `Settings::repeat` while its cause lasts,
@@ -18,6 +20,8 @@ use zbus::blocking::Connection;
 
 /// The key of the action of every alert.
 pub const ACTION: &str = "sherlock";
+/// How often APT is asked for security updates: its simulation takes a second or two.
+pub const UPDATES_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// Longest wait for the launcher's service.
 const LAUNCHER_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -43,6 +47,11 @@ pub struct Alert {
 /// The thresholds and paces of the watchers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
+    /// Which watchers alert.
+    pub disk: bool,
+    pub units: bool,
+    pub battery: bool,
+    pub updates: bool,
     /// A disk is almost full below this share of free room, in percent.
     pub disk_percent: u8,
     /// A battery is worn below this share of its design capacity, in percent.
@@ -55,9 +64,20 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
+        Self::from_config(&desktop_config::alerts::Config::default())
+    }
+}
+
+impl Settings {
+    /// From the settings file.
+    pub fn from_config(config: &desktop_config::alerts::Config) -> Self {
         Self {
-            disk_percent: 10,
-            battery_percent: 70,
+            disk: config.disk,
+            units: config.units,
+            battery: config.battery,
+            updates: config.updates,
+            disk_percent: config.disk_percent,
+            battery_percent: u32::from(config.battery_percent),
             repeat: Duration::from_secs(24 * 3600),
             every: Duration::from_secs(10 * 60),
         }
@@ -75,6 +95,8 @@ pub struct Places {
     pub seen: PathBuf,
     /// The launcher's service socket.
     pub launcher: PathBuf,
+    /// `alerts.conf`; none: the default settings.
+    pub config: Option<PathBuf>,
     /// Bus addresses instead of the session's and the system's (the tests).
     pub session_bus: Option<String>,
     pub system_bus: Option<String>,
@@ -92,6 +114,7 @@ impl Places {
             power_supply: PathBuf::from("/sys/class/power_supply"),
             seen: state.join("sherlock/alerts.json"),
             launcher: runtime.join("launcher.sock"),
+            config: desktop_config::alerts::config_file(|key| std::env::var_os(key)),
             session_bus: None,
             system_bus: None,
         }
@@ -375,22 +398,54 @@ impl Notifier {
 
 /// Every alert now, the units of the buses that answer.
 pub fn look(places: &Places, settings: &Settings, buses: &[(&str, &Connection)]) -> Vec<Alert> {
-    let mut alerts = disk_alerts(&places.disks, settings.disk_percent);
-    for (scope, bus) in buses {
+    let mut alerts = Vec::new();
+    if settings.disk {
+        alerts.extend(disk_alerts(&places.disks, settings.disk_percent));
+    }
+    for (scope, bus) in buses.iter().filter(|_| settings.units) {
         match failed_units(bus) {
             Ok(units) => alerts.extend(units.iter().map(|unit| unit_alert(scope, unit))),
             Err(error) => tracing::debug!(%error, scope, "units not read"),
         }
     }
-    alerts.extend(battery_alerts(
-        &places.power_supply,
-        settings.battery_percent,
-    ));
+    if settings.battery {
+        alerts.extend(battery_alerts(
+            &places.power_supply,
+            settings.battery_percent,
+        ));
+    }
     alerts
+}
+
+/// The alert of `count` security updates waiting, when there are some.
+pub fn updates_alert(count: usize) -> Option<Alert> {
+    (count > 0).then(|| Alert {
+        key: String::from("updates:security"),
+        title: text::UPDATES_TITLE.to_owned(),
+        body: text::updates_body(count),
+        request: text::UPDATES_REQUEST.to_owned(),
+    })
+}
+
+/// The settings of `places`, read again; the defaults without a file.
+pub fn settings(places: &Places) -> Settings {
+    let config = places
+        .config
+        .as_deref()
+        .map(desktop_config::alerts::Config::read);
+    match config {
+        Some(Ok(config)) => Settings::from_config(&config),
+        Some(Err(error)) => {
+            tracing::warn!(%error, "alerts.conf");
+            Settings::default()
+        }
+        None => Settings::default(),
+    }
 }
 
 /// Watches until the session bus goes.
 pub fn run(places: &Places, settings: &Settings) -> Result<(), WatchError> {
+    let first = *settings;
     let connect =
         |address: &Option<String>, default: fn() -> zbus::Result<Connection>| match address {
             Some(address) => {
@@ -408,8 +463,25 @@ pub fn run(places: &Places, settings: &Settings) -> Result<(), WatchError> {
         buses.insert(0, ("system", system));
     }
     let mut seen = Seen::load(&places.seen);
+    // The last count of security updates, and when APT was asked.
+    let mut updates: Option<(usize, std::time::Instant)> = None;
     loop {
-        let alerts = look(places, settings, &buses);
+        // Read again at each round: Control Room's changes count without a restart.
+        let settings = match places.config {
+            Some(_) => self::settings(places),
+            None => first,
+        };
+        let mut alerts = look(places, &settings, &buses);
+        if settings.updates {
+            let due = updates.is_none_or(|(_, asked)| asked.elapsed() >= UPDATES_EVERY);
+            if due {
+                match crate::apt::Apt::default().security_updates() {
+                    Ok(names) => updates = Some((names.len(), std::time::Instant::now())),
+                    Err(error) => tracing::debug!(%error, "security updates not read"),
+                }
+            }
+            alerts.extend(updates.and_then(|(count, _)| updates_alert(count)));
+        }
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap_or_default()
@@ -476,6 +548,31 @@ mod tests {
         assert_eq!(alerts[0].key, "battery:BAT0");
         assert!(alerts[0].body.contains("60 %"), "{}", alerts[0].body);
         assert!(battery_alerts(&dir.join("absent"), 70).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_settings_file_turns_watchers_off_and_sets_their_thresholds() {
+        let dir = std::env::temp_dir().join(format!("watch-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("alerts.conf");
+        std::fs::write(&file, "disk = off\nbattery-percent = 80\nupdates = off\n").unwrap();
+        let places = Places {
+            disks: vec![PathBuf::from("/")],
+            config: Some(file),
+            ..Places::default()
+        };
+        let read = settings(&places);
+        assert!(!read.disk && read.units && read.battery && !read.updates);
+        assert_eq!(read.battery_percent, 80);
+        // A disk at 100 % would alert; turned off, nothing is looked at.
+        let strict = Settings {
+            disk_percent: 100,
+            ..read
+        };
+        assert!(look(&places, &strict, &[]).is_empty());
+        assert_eq!(updates_alert(0), None);
+        assert!(updates_alert(3).unwrap().body.starts_with("3 correctifs"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
