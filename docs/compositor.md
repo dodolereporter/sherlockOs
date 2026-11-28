@@ -2479,6 +2479,16 @@ behaviour before this lot without reinstalling anything: `touch
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
 
+### Frames of each screen in the log (lot Q-68)
+
+While there are several screens, each one's frames since the last report go to the log every
+10 s (`frames in the last 10 s`: queued, shown at their vertical blank, without damage, failed,
+the elements of the last one, one still waiting, switched off), and a frame that waits more than
+a second for its vertical blank is said once (`a frame waits for its vertical blank`, with the
+phase of its pacing). After each projection, every screen's area and scale (`projection: the
+screen shows`). A screen that queues frames without showing them holds the frame callbacks of
+what it shows (the dock's, a window's), which then stop drawing.
+
 ### Light mode (lot D-26q)
 
 Old machines are judged once, on the first 60 frames of the real session (`src/light.rs`,
