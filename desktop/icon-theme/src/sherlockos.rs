@@ -28,7 +28,7 @@ pub struct Context {
 
 /// What the theme is to hold, by context. A name without its picture yet falls back to the
 /// themes after it.
-pub const CONTEXTS: [Context; 3] = [
+pub const CONTEXTS: [Context; 4] = [
     Context {
         folder: "apps",
         name: "Applications",
@@ -41,6 +41,20 @@ pub const CONTEXTS: [Context; 3] = [
             "games",
             "installer",
             "inquiry",
+            // The Applications view of the dock.
+            "view-app-grid",
+            // The pages of Control Room, as macOS's Settings draws them.
+            "cr-network",
+            "cr-bluetooth",
+            "cr-sound",
+            "cr-displays",
+            "cr-appearance",
+            "cr-keyboard",
+            "cr-touchpad",
+            "cr-lock",
+            "cr-accessibility",
+            "cr-clipboard",
+            "cr-default-apps",
         ],
     },
     Context {
@@ -58,7 +72,11 @@ pub const CONTEXTS: [Context; 3] = [
             "folder-remote",
             "network-server",
             "drive-harddisk",
+            "drive-harddisk-system",
             "drive-removable-media",
+            "drive-removable-media-usb",
+            "media-flash",
+            "media-optical",
             "user-trash",
             "user-trash-full",
         ],
@@ -82,8 +100,16 @@ pub const CONTEXTS: [Context; 3] = [
             "application-x-cd-image",
             "font-x-generic",
             "text-html",
+            "text-x-dockerfile",
             "unknown",
         ],
+    },
+    // The picture of an account without one, at the login screen; filed under `status`, as
+    // Adwaita does.
+    Context {
+        folder: "status",
+        name: "Status",
+        icons: &["avatar-default"],
     },
 ];
 
@@ -151,6 +177,9 @@ mod tests {
             .lines()
             .find_map(|l| l.strip_prefix("Directories="))
             .unwrap_or_default();
-        assert_eq!(directories.split(',').count(), 3 * (SIZES.len() * 2 + 1));
+        assert_eq!(
+            directories.split(',').count(),
+            CONTEXTS.len() * (SIZES.len() * 2 + 1)
+        );
     }
 }

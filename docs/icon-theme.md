@@ -39,7 +39,8 @@ let file = lookup.find("kitty", 30, 2);                         // Option<PathBu
 
 `assets/icons/sherlockos/`, installed as `<data dir>/icons/SherlockOS` (`install.sh` of the
 session puts it in `/usr/local/share/icons`), lot UI-13. A freedesktop theme: `apps`
-(`Applications`), `places` (`Places`) and `mimetypes` (`MimeTypes`), each at 16, 24, 32, 48, 64,
+(`Applications`: the applications, `view-app-grid`, and the pages of Control Room, `cr-*`),
+`places` (`Places`), `mimetypes` (`MimeTypes`) and `status` (`Status`: `avatar-default`), each at 16, 24, 32, 48, 64,
 128, 256 and 512 pixels, at scale 1 and 2 (`48x48@2`), and `scalable`. Its index `Inherits`
 Adwaita, then breeze, then hicolor, for the programs that read it themselves; the session's own
 put the user's theme right after it instead. The names it is to hold are in
