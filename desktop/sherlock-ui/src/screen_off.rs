@@ -36,5 +36,18 @@ pub const DIM: f32 = 0.35;
 pub const DIM_LEAD: Duration = Duration::from_secs(5);
 pub const DIM_FADE: Duration = Duration::from_millis(1500);
 
+/// The warning before the inactivity's lock (lot D-25o), as on macOS and GNOME: over the
+/// seconds of `lock.conf`'s `warn-seconds` (15 by default), the veil rises to `LOCK_DIM`, and
+/// a pill in the middle of each screen counts down (`locking_in`). An input lifts it in
+/// `LIFT`. With reduced motion, the veil comes in `REDUCED_FADE` and stays.
+pub const LOCK_DIM: f32 = 0.6;
+pub const LIFT: Duration = Duration::from_millis(300);
+pub const REDUCED_FADE: Duration = Duration::from_millis(200);
+
+/// What the pill of the warning says, `seconds` before the lock.
+pub fn locking_in(seconds: u64) -> String {
+    format!("Verrouillage dans {seconds} s")
+}
+
 /// What fills the screen around the picture: black, as a television off.
 pub const BLACK: Color = Color::rgb(0, 0, 0);
