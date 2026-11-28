@@ -2,7 +2,7 @@
 
 `desktop/sherlock-ui` is the visual library of the desktop: the only place where colors, sizes,
 fonts and interface texts are written. Lot D-01 fills it from the Visual identity section of
-`docs/contexte.md` and from the design boards, which are authoritative for the appearance. The
+`docs/identity.md` and from the design boards, which are authoritative for the appearance. The
 toolkit is iced 0.14 (ADR 0014), rendered on the AMD chip or in software (ADR 0018).
 
 ## Two layers
@@ -138,11 +138,11 @@ instant, with no state that advances frame by frame.
 | `FADE` | 150 ms, the top of `metrics::HOVER_MS` | Fade of appearing and clearing, hovers |
 | `WINDOW_OPEN_FADE` | 200 ms | Fade of a window opening (D-34) |
 | `WINDOW_CLOSE` | 150 ms | A window closing: its last image shrinks to `OPEN_SCALE` and fades out (D-34) |
-| `FRAME_RATE` | 60 | Frame rate to hold, animations included (`docs/contexte.md`) |
+| `FRAME_RATE` | 60 | Frame rate to hold, animations included (`docs/overview.md`) |
 | `GEOMETRY_PRECISION` | 0.5 px | Offset below which an animated geometry is settled |
 | `SCALE_PRECISION` | 0.001 | Offset below which an animated scale is settled |
 
-`docs/contexte.md` only says « ressorts » and « léger dépassement »: the stiffnesses and dampings
+`docs/identity.md` only says springs and a slight overshoot: the stiffnesses and dampings
 are choices of D-11, to review with the design. The `motion` tests hold them: overshoot
 between 0.5 and 4 %, 90 % of the run in less than 150 ms, settled within 1 % in less than
 300 ms, fade within the range of a hover. Their use in the compositor is described in
@@ -221,8 +221,8 @@ label is mandatory.
 
 ## Logo
 
-The logo has neither text nor name. It is redrawn by hand on a 512 grid, after the
-AI-generated board the author supplied, without automatic tracing:
+The logo has neither text nor name. It is redrawn by hand on a 512 grid, after the board the
+author supplied, without automatic tracing:
 
 | Shape | Value |
 | --- | --- |
@@ -266,7 +266,7 @@ is, then the three optical versions.
 
 ![Legibility of the logo at 16 px](../desktop/sherlock-ui/logo/png/legibility-16.png)
 
-The source board is not in the repository: it is AI-generated, irregular, weighs 760 KiB and
+The source board is not in the repository: it is irregular, weighs 760 KiB and
 has no use left once the symbol is redrawn. Its measurements are in the table above.
 
 ## Application icons (D-03)
@@ -441,7 +441,7 @@ looked at. A pixel-exact comparison would fail the CI at the slightest rendering
 - **Blur**: the glass is only a translucent tint. The blur is the compositor's job.
 - **Letter spacing**: iced 0.14 has none. Section labels are in uppercase without the 0.06 em
   of the board.
-- **Menu selection**: the Menus board lays the open entry at 0.30 opacity, `docs/contexte.md` says
+- **Menu selection**: the Menus board lays the open entry at 0.30 opacity, `docs/identity.md` says
   0.26. At 0.30, a shortcut in tertiary grey on that row drops to 4.46, against 4.81 at 0.26:
   the token keeps 0.26. A test shows it.
 - **Text field**: the placeholder is in secondary grey, not tertiary: the tertiary drops to
@@ -452,11 +452,11 @@ looked at. A pixel-exact comparison would fail the CI at the slightest rendering
   and 12 % on the elements without background; light blue focus ring `#8FC1E8`; disabled
   without background, tertiary text, `DIVIDER` border. The toggle that is off has no board:
   white track at 18 %, light grey knob.
-- **Border of the secondary button**: 0.20 in the Reglages board, 0.18 in `docs/contexte.md` and in
+- **Border of the secondary button**: 0.20 in the Reglages board, 0.18 in `docs/identity.md` and in
   the « Panneaux » and « Fichiers » boards. The token keeps 0.18: it is the value of the reference text
   and of most boards.
 - **Stroke of the menu icons**: the Menus board draws the chevron at 2 and the check at 2.4.
-  The token keeps 1.7 for every icon: `docs/contexte.md` sets a single range, from 1.6 to 1.7, and a
+  The token keeps 1.7 for every icon: `docs/identity.md` sets a single range, from 1.6 to 1.7, and a
   shared stroke keeps the icons consistent. At 14 px, the difference is a third of a pixel.
 - **Animations**: the hover and press veils fade (D-27, UI-01) and the toggle slides
   (UI-01); a filled button (primary, chip) still changes color at once.

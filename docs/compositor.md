@@ -15,7 +15,7 @@ touchpad its setting and its gestures (see "Touchpad"). Lot D-33 adds Mission Co
 (`docs/media-keys.md`), and takes screenshots (`docs/screenshots.md`). Lot D-25a locks the
 session (see "Session lock").
 
-Machine prerequisites, on top of those in `CLAUDE.md`: the `Xwayland` server (`xwayland` package
+Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (`xwayland` package
 on Debian). Tried with version 24.1.6 from Debian 13; the CI installs the one from Ubuntu 24.04.
 Without it, the compositor still starts, and only Wayland applications show up.
 
@@ -304,7 +304,7 @@ size and margins, and computes the work area.
 ### Security notes
 
 Not settled by lot D-12, which runs nested only. What its review established, to carry into
-the briefs of D-14, D-25 and the lot of the consent window (ADR 0011):
+lots D-14, D-25 and the lot of the consent window (ADR 0011):
 
 - **The `zwlr_layer_shell_v1` global is only offered on the shell socket** (lot D-46, ADR 0021).
   Until then it was open to every Wayland client, Flatpak ones included, which could cover
@@ -1384,8 +1384,8 @@ that the compositor and the shell share the same springs:
 | `WINDOW_OPEN_FADE` | 200 ms | | Opacity of a window opening (lot D-34) |
 | `WINDOW_CLOSE` | 150 ms | | Scale and opacity of a window closing (lot D-34) |
 
-`docs/contexte.md` only gives « ressorts » (springs), « léger dépassement » (slight overshoot)
-and hovers of 110 to 150 ms: these values are choices of the lot. Each spring covers 90 % of the
+`docs/identity.md` only gives springs, a slight overshoot and hovers of 110 to 150 ms: these
+values are choices of the lot. Each spring covers 90 % of the
 way in less than 150 ms and settles within 1 % in less than 300 ms (tests of `motion`). The fade
 lasts one hover.
 

@@ -31,7 +31,6 @@ UPSTREAM_TEXT = re.compile(r"third_party/[^/]+/(LICENSE|Cargo\.toml(\.orig)?)$")
 EXCLUDED = (
     "docs/design/",
     "docs/plan.md",
-    "docs/contexte.md",
     "distro/tests/check-language.py",
     # The French translation of the README, for visitors; README.md is the reference.
     "README.fr.md",
@@ -135,7 +134,7 @@ FRENCH_QUOTE = re.compile(r"«(?:[^«»]|«[^«»]*»)*»|^[^«»]*»|«[^«»]*
 INLINE_CODE = re.compile(r"`[^`]*`")
 LINK_TARGET = re.compile(r"\]\([^)]*\)")
 # Paths into the French reference folders, cited from English text.
-FRENCH_PATH = re.compile(r"docs/(design|adr)/[^\s`)]*|docs/(plan|contexte)\.md")
+FRENCH_PATH = re.compile(r"docs/(design|adr)/[^\s`)]*|docs/plan\.md")
 
 
 def french_words(text):

@@ -144,7 +144,7 @@ button. Its surface is 256 wide and starts 6 below the bar: the Menus board puts
 
 ### Layer-shell crate: `iced_exwlshell` 0.21.4
 
-The brief asked to try `iced_exwlshell` 0.21, never tried by D-00, before falling back to
+The lot asked to try `iced_exwlshell` 0.21, never tried by D-00, before falling back to
 `iced_layershell` 0.19.1. Version 0.21.4 works at the first try with iced 0.14.0 and tiny-skia;
 the bar keeps it, pinned. What we learnt:
 
@@ -219,13 +219,13 @@ with fake `upower`, `nmcli` and `pactl` in the `PATH`, kills it with SIGTERM the
 checks that no fake monitor survives; it fails when `prctl` is removed. This needs `libc`
 (`=0.2.191`, already in the lock through iced).
 
-**Why commands and not D-Bus.** The brief allowed `zbus`. The machine's commands are enough,
+**Why commands and not D-Bus.** The lot allowed `zbus`. The machine's commands are enough,
 add no dependency, and can be tested on recorded outputs. Their watch mode reports changes:
 nothing polls. Sound is not on D-Bus with PipeWire anyway. If the OS does not ship these
 commands, a D-Bus source will implement the same trait.
 
 **The clock reads the C library.** The standard library does not know the time zone, and the
-brief does not allow `chrono`. Since D-05b the clock calls `localtime_r` (`libc`, already
+lot does not allow `chrono`. Since D-05b the clock calls `localtime_r` (`libc`, already
 pinned), once a minute, instead of starting `date`, through `appearance_config::local`, where
 `mktime` first re-reads the time zone. Time zones being offset by whole minutes, the local minute changes at the
 same time as the UTC minute, which the thread watches without reading anything.

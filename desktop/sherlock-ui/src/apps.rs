@@ -1,6 +1,6 @@
 //! Applications view (lot D-41): every installed application in a grid of pages, after the
 //! Launchpad of macOS. No design board draws it: the values follow the identity rules of
-//! `docs/contexte.md` and the dock's icons.
+//! `docs/identity.md` and the dock's icons.
 
 use std::time::Duration;
 

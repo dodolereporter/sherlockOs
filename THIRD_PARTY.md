@@ -67,7 +67,7 @@ cargo metadata --format-version 1 --locked \
   | python3 -c 'import json,sys; [print(p["name"], p["version"], p["license"]) for p in json.load(sys.stdin)["packages"] if p["source"]]'
 ```
 
-Every new dependency is justified in its pull request (`CLAUDE.md`, rule 6), license included.
+Every new dependency is justified in its pull request (`CONTRIBUTING.md`, rule 6), license included.
 
 ## System libraries and programs
 

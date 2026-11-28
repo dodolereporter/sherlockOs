@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn the_screen_still_fits_with_the_users_and_the_sessions() {
-        // The four screens of the brief, by their logical height.
+        // The four reference screens, by their logical height.
         for height in [768.0, 1080.0, 1067.0, 2160.0] {
             let used = screen::top(height)
                 + screen::DATE_SIZE

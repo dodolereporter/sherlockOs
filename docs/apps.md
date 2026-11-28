@@ -31,7 +31,7 @@ blurred as in a session.
 
 ## What it shows
 
-No design board draws this view: it follows the identity rules of `docs/contexte.md`, the
+No design board draws this view: it follows the identity rules of `docs/identity.md`, the
 dock's icons and macOS.
 
 | Element | View |
