@@ -27,3 +27,18 @@ bar-tray-chevron = Icônes de la zone de notification
 bar-tray-empty =
     Glisse une icône ici
     pour la ranger
+bar-layout = { $layout ->
+    [fr] Français
+    [us] Anglais (États-Unis)
+    [gb] Anglais (Royaume-Uni)
+    [de] Allemand
+    [ch] Suisse
+    [be] Belge
+    [ca] Canadien
+    [es] Espagnol
+    [it] Italien
+    [pt] Portugais
+    [nl] Néerlandais
+   *[other] { $layout }
+}
+bar-layout-variant = { $name } – { $variant }
