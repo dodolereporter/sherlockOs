@@ -8,7 +8,8 @@ serial=/dev/ttyS0
 dmesg -n 1 || true
 
 state=$(systemctl is-system-running --wait)
-packages=$(pacman -Qg sherlockos 2>/dev/null)
+# One line per package of ours: name and version.
+packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 {
 	# A first line ending, in case a login prompt is waiting on the port.
 	printf '\nsherlockos: system %s\n' "$state"
