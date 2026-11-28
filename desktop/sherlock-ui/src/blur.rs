@@ -24,20 +24,20 @@ pub const LATE_AFTER: Duration = Duration::from_millis(16);
 pub const LATE_IN_A_ROW: u32 = 8;
 
 /// The rectangles, `[x, y, width, height]` in logical pixels, that cover a rectangle of
-/// `width` × `height` at (`x`, `y`) rounded by `radius`: a band per row in the corners, where
-/// the curve covers at least half of the pixel, and one block between them. A Wayland region
+/// `width` × `height` at (`x`, `y`) rounded by `radius` (continuous corners, `corner.rs`): a band
+/// per row in the corners, where the curve covers at least half of the pixel, and one block
+/// between them. A Wayland region
 /// is made of rectangles only; the glass drawn over it smooths the edge.
 pub fn rounded_region(x: i32, y: i32, width: i32, height: i32, radius: f32) -> Vec<[i32; 4]> {
     if width <= 0 || height <= 0 {
         return Vec::new();
     }
-    let r = radius.max(0.0).min(width.min(height) as f32 / 2.0);
-    let rows = r.ceil() as i32;
+    // The continuous corner of every surface (lot UI-14).
+    let half = width.min(height) as f32 / 2.0;
+    let corner = crate::corner::corner(radius, half, crate::corner::CORNER_SMOOTHING);
+    let rows = corner.extent.ceil() as i32;
     // Room left of the curve on the row `row` from the top of a corner.
-    let inset = |row: i32| {
-        let dy = r - (row as f32 + 0.5);
-        (r - (r * r - dy * dy).max(0.0).sqrt()).round() as i32
-    };
+    let inset = |row: i32| corner.inset(row as f32 + 0.5).round() as i32;
     let mut rects: Vec<[i32; 4]> = Vec::new();
     let mut push = |top: i32, rows: i32, inset: i32| {
         // Rows of the same inset make one rectangle.
@@ -88,14 +88,23 @@ mod tests {
             assert!(!covers(&rects, px, py), "({px}, {py})");
         }
         // On the diagonal, past the curve by a pixel: covered.
-        let d = (22.0 - 22.0 / 2f32.sqrt()).ceil() as i32 + 1;
+        let corner = crate::corner::corner(22.0, 38.0, crate::corner::CORNER_SMOOTHING);
+        let n = corner.exponent;
+        let d = (corner.extent * (1.0 - 0.5f32.powf(1.0 / n))).ceil() as i32 + 1;
         assert!(covers(&rects, d, d));
-        // No pixel twice, nothing outside: the area is that of the rounded rectangle.
+        // No pixel twice, nothing outside: the area is that of the shape, the corners cut by
+        // the curve.
         let area: i32 = rects.iter().map(|r| r[2] * r[3]).sum();
-        let exact = 200.0 * 76.0 - (4.0 - std::f32::consts::PI) * 22.0 * 22.0;
+        let steps = 1000;
+        let step = corner.extent / steps as f32;
+        let cut: f32 = (0..steps)
+            .map(|i| corner.inset((i as f32 + 0.5) * step) * step)
+            .sum();
+        let exact = 200.0 * 76.0 - 4.0 * cut;
         assert!((area as f32 - exact).abs() < 30.0, "{area} {exact}");
         // Rows of the same inset are merged: far fewer rectangles than rows.
-        assert!(rects.len() < 2 * 22 + 1, "{}", rects.len());
+        let rows = corner.extent.ceil() as usize;
+        assert!(rects.len() < 2 * rows + 1, "{}", rects.len());
     }
 
     #[test]

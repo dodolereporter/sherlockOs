@@ -18,6 +18,7 @@ pub mod clipboard;
 pub mod color;
 pub mod consent;
 pub mod control_room;
+pub mod corner;
 pub mod cursor;
 pub mod decorations;
 pub mod dock;

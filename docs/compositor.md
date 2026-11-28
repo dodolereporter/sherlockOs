@@ -2591,6 +2591,36 @@ seat, and the integrated chip renders in the same session.
 - `real session card=… renderer=…`: the GL renderer's name;
 - on a fallback, `the NVIDIA card cannot render, the integrated chip does`.
 
+### Continuous corners (lot UI-14a)
+
+Every rounded corner the compositor draws is the continuous corner of `sherlock_ui::corner`
+(superellipse, `CORNER_SMOOTHING`), the same curve as the shell's.
+
+**The shaders.** One GLSL function, `corner_box`, and its `smoothing` uniform go into each shader
+where it says `//_CORNER_` (`render::with_corners`). The programs that use it:
+
+- **the shapes** (`shape.frag`): window borders, the snap preview, the projection chooser, the
+  consent window, the screenshot tool;
+- **the clip** of client content (`clip.frag`): windows, and the windows of Mission Control and
+  its thumbnails;
+- **the shadows** (`shadow.frag`): the analytic integral follows the superellipse along each row.
+
+**What follows the same curve on the CPU:**
+
+- the opaque regions that leave the corners out (`rounded_opaque`, the title bars), over the
+  corner's full extent;
+- the glass of the blur (`rounded_rects`, through `blur::rounded_region`);
+- the paths drawn with tiny-skia: title bars, the on-screen display, the screenshot thumbnail.
+
+**Cost.** Only the pixels inside a corner's square pay for the powers. Everywhere else it is the
+plain box distance, so the same shader serves the light mode with no visible cost.
+
+**Tests.** `tests/corners.rs` draws a window shape with Mesa's software renderer and compares
+each pixel of its four corners with the coverage the Rust curve gives, with and without
+smoothing. `captures_of_a_window_corner` (ignored, `--ignored`) writes
+`screenshots/corners-window-{1,2}x.png`: the arc on the left, the continuous corner on the right,
+enlarged 6 times.
+
 ### Frames of the real session (lot P-01)
 
 Before this lot, each screen drew a frame at every vertical blank, and a frame that changed
