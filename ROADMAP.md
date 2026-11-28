@@ -279,6 +279,7 @@ browser are Arch packages). The lots below follow that decision.
 | S-14 | Graphics stack from Arch: Mesa, Wayland, libinput, fonts, PipeWire | Planned |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench first; installed disk later | In review (first step) |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
+| S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | In review |
 | S-17 | Our desktop in packages, default session: code paths moved from `/usr/local/libexec/sherlockos` to `/usr/lib/sherlockos`, scripts written for Debian moved to Arch | Planned |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
