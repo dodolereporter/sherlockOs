@@ -67,7 +67,7 @@ impl State {
             .launcher_program
             .clone()
             .unwrap_or_else(|| program(|key| std::env::var_os(key)));
-        self.start_shell_program(program, None);
+        self.start_shell_program(program, &[]);
     }
 
     /// Opens the applications view, or closes it if it is open, the same way (lot D-41).
@@ -81,7 +81,16 @@ impl State {
             .settings_program
             .clone()
             .unwrap_or_else(|| program_named(SETTINGS, |key| std::env::var_os(key)));
-        self.start_shell_program(program, None);
+        self.start_shell_program(program, &[]);
+    }
+
+    /// Opens Control Room on its page `page` (`accessibility`…).
+    pub(crate) fn start_settings_page(&mut self, page: &str) {
+        let program = self
+            .settings_program
+            .clone()
+            .unwrap_or_else(|| program_named(SETTINGS, |key| std::env::var_os(key)));
+        self.start_shell_program(program, &["--page", page]);
     }
 
     /// Shows the applications view, left as it is when it is open: fingers pinching in.
@@ -99,7 +108,7 @@ impl State {
             .applications_program
             .clone()
             .unwrap_or_else(|| program_named(APPLICATIONS, |key| std::env::var_os(key)));
-        self.start_shell_program(program, option);
+        self.start_shell_program(program, option.as_slice());
     }
 
     /// Replaces the program of the applications view (the tests).
@@ -110,14 +119,14 @@ impl State {
     /// Opens the clipboard history panel, or closes it if it is open, the same way (lot D-42).
     pub(crate) fn start_clipboard_panel(&mut self) {
         let program = program_named(CLIPBOARD, |key| std::env::var_os(key));
-        self.start_shell_program(program, None);
+        self.start_shell_program(program, &[]);
     }
 
     /// Starts `program`, with `option` if any, with the compositor's Wayland socket and X11
     /// display.
-    fn start_shell_program(&mut self, program: PathBuf, option: Option<&str>) {
+    fn start_shell_program(&mut self, program: PathBuf, args: &[&str]) {
         let mut command = Command::new(&program);
-        command.args(option);
+        command.args(args);
         if let Some(socket) = &self.socket_name {
             command.env("WAYLAND_DISPLAY", socket);
         }

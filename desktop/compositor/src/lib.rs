@@ -38,6 +38,7 @@ pub mod keyboard;
 pub mod launcher;
 mod layer;
 pub mod layout;
+pub mod light;
 pub mod lock;
 pub mod log_sync;
 pub mod media_keys;
@@ -310,6 +311,8 @@ pub struct State {
     consent: consent::Consents,
     /// Super + P, the projection chooser (lot D-39).
     projection: projection::Chooser,
+    /// The light mode chosen by itself on a slow machine (lot D-26q).
+    light: light::Probe,
     /// The windows socket of Sherlock's windows server (lot A-12).
     sherlock_api: sherlock_api::SherlockApi,
     /// Applications that bring their window forward, and the windows that ask for attention
@@ -493,6 +496,7 @@ impl State {
             triggers: triggers::Triggers::default(),
             consent: consent::Consents::default(),
             projection: projection::Chooser::default(),
+            light: light::Probe::default(),
             sherlock_api: sherlock_api::SherlockApi::default(),
             activation: activation::Activation::new(
                 smithay::wayland::xdg_activation::XdgActivationState::new::<Self>(&dh),
