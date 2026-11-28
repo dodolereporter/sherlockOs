@@ -1,7 +1,9 @@
 //! What locks the session besides Super + L (lot D-25a3, ADR 0023):
 //!
 //! - **Inactivity:** no input for the delay of `lock.conf` (`desktop_config::lock`, 5 minutes by
-//!   default, 0 for never), read again when it changes.
+//!   default, 0 for never), read again when it changes. Its `warn-seconds` before (15 by
+//!   default), a veil rises over the screens with a countdown, and any input lifts it (lot
+//!   D-25o); Super + L, logind and the lid lock at once.
 //! - **logind** (system bus): the `Lock` signal of our session (`loginctl lock-session`, which
 //!   the bar and the launcher send), and the sleep: a `delay` inhibitor is held, and on
 //!   `PrepareForSleep(true)` the session locks, then the inhibitor is released once every screen
@@ -55,13 +57,41 @@ pub struct Triggers {
     stamp: Option<(SystemTime, u64)>,
     /// A delay set by the tests, over the file's.
     forced: Option<Option<Duration>>,
+    /// A warning set by the tests, over the file's.
+    forced_warning: Option<Duration>,
     /// The last input.
     last_input: Option<Instant>,
     inhibitor: Option<OwnedFd>,
     /// The machine is about to sleep, since then: the inhibitor goes once the lock shows.
     sleeping: Option<Instant>,
-    /// The veil before the inactivity's lock or screens off, since then (lot D-38).
-    dimmed: Option<Instant>,
+    /// The veil before the inactivity's lock or screens off (lots D-38, D-25o).
+    dimmed: Option<Veil>,
+    /// The veil an input lifted, then, and how dark it was.
+    lifting: Option<(Instant, f32)>,
+}
+
+/// The veil over the screens before the inactivity acts.
+#[derive(Debug, Clone, Copy)]
+struct Veil {
+    since: Instant,
+    /// How long it takes to darken, to `target`.
+    fade: Duration,
+    target: f32,
+    /// When the session locks, for the countdown; `None` before the screens go off.
+    lock_at: Option<Instant>,
+}
+
+impl Veil {
+    /// Its opacity, and whether it still darkens.
+    fn opacity(&self) -> (f32, bool) {
+        let t = (self.since.elapsed().as_secs_f32() / self.fade.as_secs_f32().max(0.001)).min(1.0);
+        (self.target * smooth(t), t < 1.0)
+    }
+}
+
+/// Ease in and out.
+fn smooth(t: f32) -> f32 {
+    t * t * (3.0 - 2.0 * t)
 }
 
 fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
@@ -97,6 +127,13 @@ impl Triggers {
     fn idle_delay(&self) -> Option<Duration> {
         self.forced.unwrap_or_else(|| self.config.idle())
     }
+
+    /// How long the warning before the lock lasts; zero: none.
+    fn warning(&self) -> Duration {
+        let warning = self.forced_warning.unwrap_or_else(|| self.config.warning());
+        self.idle_delay()
+            .map_or(Duration::ZERO, |idle| warning.min(idle))
+    }
 }
 
 impl State {
@@ -125,41 +162,92 @@ impl State {
         self.triggers.forced = Some(delay);
     }
 
+    /// How long the screens darken before the inactivity's lock, over the file's (the tests).
+    pub fn set_lock_warning(&mut self, warning: Duration) {
+        self.triggers.forced_warning = Some(warning);
+    }
+
     /// An input happened: the inactivity starts again.
     pub(crate) fn note_input(&mut self) {
         self.triggers.last_input = Some(Instant::now());
-        // The veil lifts at once.
-        if self.triggers.dimmed.take().is_some() {
+        // The veil lifts, gently, and the lock waits again.
+        if let Some(veil) = self.triggers.dimmed.take() {
             tracing::debug!("input: the veil lifts");
+            self.triggers.lifting = Some((Instant::now(), veil.opacity().0));
             self.queue_redraw();
         }
     }
 
-    /// What is left before the inactivity locks the session or turns the screens off,
-    /// whichever comes first; `None`: neither is coming.
-    fn idle_left(&self) -> Option<Duration> {
-        let last = self.triggers.last_input?;
-        let lock = self.triggers.idle_delay().filter(|_| !self.is_locked());
-        let off = self
-            .screen_off_delay()
-            .filter(|_| self.power_phase() == crate::power::Phase::On);
-        let delay = match (lock, off) {
-            (Some(a), Some(b)) => a.min(b),
-            (a, b) => a.or(b)?,
-        };
-        Some(delay.saturating_sub(last.elapsed()))
-    }
-
-    /// The opacity of the veil over the screens, from 0 to `DIM`, and whether it still darkens.
+    /// The opacity of the veil over the screens, and whether it still moves: darkening, or
+    /// lifting after an input. Nothing over the lock screen.
     pub fn dim(&self) -> (f32, bool) {
-        use sherlock_ui::screen_off as ui;
-        let Some(since) = self.triggers.dimmed else {
+        // Locked, the veil only fades out as the curtain comes down.
+        if let Some(veil) = self.triggers.dimmed.as_ref().filter(|_| !self.is_locked()) {
+            return veil.opacity();
+        }
+        let Some((since, from)) = self.triggers.lifting else {
             return (0.0, false);
         };
-        let t = (since.elapsed().as_secs_f32() / ui::DIM_FADE.as_secs_f32()).min(1.0);
-        // Ease in and out.
-        let eased = t * t * (3.0 - 2.0 * t);
-        (ui::DIM * eased, t < 1.0)
+        let t =
+            (since.elapsed().as_secs_f32() / sherlock_ui::screen_off::LIFT.as_secs_f32()).min(1.0);
+        (from * (1.0 - smooth(t)), t < 1.0)
+    }
+
+    /// The seconds left before the inactivity's lock, while its veil shows (lot D-25o).
+    pub fn locking_in(&self) -> Option<u64> {
+        let lock_at = self.triggers.dimmed.as_ref()?.lock_at?;
+        let left = lock_at.saturating_duration_since(Instant::now());
+        Some(left.as_secs_f32().ceil().max(1.0) as u64)
+    }
+
+    /// Lowers the veil: before the lock, over the warning with its countdown; before the
+    /// screens go off, a lighter one, `DIM_LEAD` before (lot D-38).
+    fn lower_veil(&mut self, lock_left: Option<Duration>, off_left: Option<Duration>) {
+        use sherlock_ui::screen_off as ui;
+        let warning = self.triggers.warning();
+        let lock_first = match (lock_left, off_left) {
+            (Some(lock), Some(off)) => lock <= off,
+            (lock, _) => lock.is_some(),
+        };
+        let now = Instant::now();
+        let veil = match (lock_first, lock_left) {
+            (true, Some(left)) if !warning.is_zero() && left <= warning => {
+                tracing::info!(?left, "no input: the screens darken before the lock");
+                // The session locks right at the end, not at the next check.
+                let timer = Timer::from_duration(left);
+                let inserted = self.loop_handle.insert_source(timer, |_, _, state| {
+                    state.check_idle();
+                    TimeoutAction::Drop
+                });
+                if let Err(err) = inserted {
+                    tracing::warn!("idle: {}", err.error);
+                }
+                let fade = if sherlock_ui::motion::reduced() {
+                    ui::REDUCED_FADE
+                } else {
+                    left
+                };
+                Veil {
+                    since: now,
+                    fade,
+                    target: ui::LOCK_DIM,
+                    lock_at: Some(now + left),
+                }
+            }
+            (false, _) if off_left.is_some_and(|left| left <= ui::DIM_LEAD) => {
+                tracing::debug!("no input: the veil darkens the screens");
+                Veil {
+                    since: now,
+                    fade: ui::DIM_FADE,
+                    target: ui::DIM,
+                    lock_at: None,
+                }
+            }
+            _ => return,
+        };
+        self.triggers.dimmed = Some(veil);
+        self.triggers.lifting = None;
+        self.queue_redraw();
     }
 
     fn check_idle(&mut self) {
@@ -172,22 +260,29 @@ impl State {
         let Some(last) = self.triggers.last_input else {
             return;
         };
-        // A few seconds before, the veil darkens the screens.
-        if self.triggers.dimmed.is_none()
-            && self
-                .idle_left()
-                .is_some_and(|left| left <= sherlock_ui::screen_off::DIM_LEAD)
-        {
-            tracing::debug!("no input: the veil darkens the screens");
-            self.triggers.dimmed = Some(Instant::now());
-            self.queue_redraw();
+        // Before, the veil darkens the screens.
+        if self.triggers.dimmed.is_none() {
+            let elapsed = last.elapsed();
+            let lock_left = self
+                .triggers
+                .idle_delay()
+                .filter(|_| !self.is_locked())
+                .map(|delay| delay.saturating_sub(elapsed));
+            let off_left = self
+                .screen_off_delay()
+                .filter(|_| self.power_phase() == crate::power::Phase::On)
+                .map(|delay| delay.saturating_sub(elapsed));
+            self.lower_veil(lock_left, off_left);
         }
         if let Some(delay) = self.triggers.idle_delay()
             && !self.is_locked()
             && last.elapsed() >= delay
         {
             tracing::info!(?delay, "no input: the session locks");
-            self.triggers.dimmed = None;
+            // The veil fades out as the curtain of the lock comes down over it.
+            if let Some(veil) = self.triggers.dimmed.take() {
+                self.triggers.lifting = Some((Instant::now(), veil.opacity().0));
+            }
             self.lock_session();
         }
         if let Some(delay) = self.screen_off_delay()

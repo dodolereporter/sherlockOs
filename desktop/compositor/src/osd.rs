@@ -348,6 +348,14 @@ pub fn push_item(items: &mut Vec<Item>, state: &State, (output, view): (&Output,
     if shown.output.as_ref().is_some_and(|o| o != output) {
         return false;
     }
+    // During a presentation, on the laptop's screen only (lot D-39b).
+    if shown.output.is_none()
+        && state
+            .presentation_screen()
+            .is_some_and(|main| main != *output)
+    {
+        return false;
+    }
     let Some(screen) = state.space.output_geometry(output) else {
         return false;
     };

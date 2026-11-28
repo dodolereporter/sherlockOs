@@ -14,6 +14,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use bar::registrar::{self, Change};
+
+    /// Longest wait for an answer of the registrar.
+    const TIMEOUT: Duration = Duration::from_secs(5);
     use zbus::zvariant::ObjectPath;
 
     /// A private bus: its own `dbus-daemon`, socket in a folder of its own, killed on drop.
@@ -56,25 +59,26 @@ mod tests {
             }
         }
 
+        /// A connection to this bus whose calls give up after `TIMEOUT`: a registrar that does
+        /// not answer fails the test, rather than hold it for ever (lot Q-59).
+        fn builder(&self) -> zbus::connection::Builder<'static> {
+            zbus::connection::Builder::address(self.address.clone().as_str())
+                .unwrap()
+                .method_timeout(TIMEOUT)
+        }
+
         fn connect(&self) -> zbus::Connection {
-            zbus::block_on(async {
-                zbus::connection::Builder::address(self.address.as_str())
-                    .unwrap()
-                    .build()
-                    .await
-                    .unwrap()
-            })
+            zbus::block_on(self.builder().build()).unwrap()
         }
 
         /// The registrar on this bus, its changes on the receiver.
         fn registrar(&self) -> (zbus::Connection, Receiver<Change>, bool) {
-            let bus = self.connect();
             let (sender, changes) = mpsc::channel();
             let sender = std::sync::Mutex::new(sender);
             let sink: registrar::Sink = Arc::new(move |change| {
                 let _ = sender.lock().unwrap().send(change);
             });
-            let served = zbus::block_on(registrar::serve(&bus, sink)).unwrap();
+            let (bus, served) = zbus::block_on(registrar::serve(self.builder(), sink)).unwrap();
             (bus, changes, served)
         }
     }
