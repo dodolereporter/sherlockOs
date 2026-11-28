@@ -91,6 +91,7 @@ macro_rules! domains {
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
     "dock",
+    "panel",
 ];
 
 /// The language chosen, 0 until read from the session.

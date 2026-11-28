@@ -1244,8 +1244,8 @@ impl Quick {
     /// The short word that replaces the line of `service` after its last action failed.
     fn failed(&self, service: Service) -> Option<&'static str> {
         match &self.failure {
-            Some((s, Problem::Refused(_))) if *s == service => Some(words::REFUSED),
-            Some((s, _)) if *s == service => Some(words::FAILED),
+            Some((s, Problem::Refused(_))) if *s == service => Some(words::REFUSED.get()),
+            Some((s, _)) if *s == service => Some(words::FAILED.get()),
             _ => None,
         }
     }
@@ -1273,29 +1273,31 @@ impl Quick {
 
     fn wifi_tile(&self) -> Element<'_, Message> {
         let (on, line, enabled) = match &self.wifi {
-            Load::Loading => (false, words::LOADING.to_owned(), false),
-            Load::Failed(_) => (false, words::UNAVAILABLE.to_owned(), false),
+            Load::Loading => (false, words::LOADING.get().to_owned(), false),
+            Load::Failed(_) => (false, words::UNAVAILABLE.get().to_owned(), false),
             Load::Ready(wifi) if wifi.device.is_none() => {
-                (false, words::NO_WIFI_DEVICE.to_owned(), false)
+                (false, words::NO_WIFI_DEVICE.get().to_owned(), false)
             }
-            Load::Ready(wifi) if wifi.hardware_off => (false, words::BLOCKED.to_owned(), false),
+            Load::Ready(wifi) if wifi.hardware_off => {
+                (false, words::BLOCKED.get().to_owned(), false)
+            }
             Load::Ready(wifi) => {
                 let refused = self.refused.as_ref().map(|(_, outcome)| refusal(*outcome));
                 let line = match (wifi.enabled, &self.connecting, wifi.connected(), refused) {
-                    (false, _, _, _) => words::OFF.to_owned(),
-                    (true, Some(_), _, _) => words::CONNECTING.to_owned(),
+                    (false, _, _, _) => words::OFF.get().to_owned(),
+                    (true, Some(_), _, _) => words::CONNECTING.get().to_owned(),
                     (true, None, Some(network), _) => network.ssid.clone(),
                     (true, None, None, Some(refused)) => refused.to_owned(),
-                    (true, None, None, None) => words::NOT_CONNECTED.to_owned(),
+                    (true, None, None, None) => words::NOT_CONNECTED.get().to_owned(),
                 };
                 (wifi.enabled, line, true)
             }
         };
         let line = self.failed(Service::Wifi).map_or(line, str::to_owned);
-        let more = (enabled && on).then_some((words::NETWORKS, Message::ShowNetworks(true)));
+        let more = (enabled && on).then_some((words::NETWORKS.get(), Message::ShowNetworks(true)));
         panels::quick_tile(
             Glyph::Wifi,
-            words::WIFI,
+            words::WIFI.get(),
             line,
             self.lit[0].value(self.now),
             enabled.then_some(Message::ToggleWifi),
@@ -1305,17 +1307,17 @@ impl Quick {
 
     fn bluetooth_tile(&self) -> Element<'_, Message> {
         let (line, enabled) = match &self.bluetooth {
-            Load::Loading => (words::LOADING.to_owned(), false),
-            Load::Failed(_) => (words::UNAVAILABLE.to_owned(), false),
-            Load::Ready(read) if !read.powered => (words::OFF.to_owned(), true),
+            Load::Loading => (words::LOADING.get().to_owned(), false),
+            Load::Failed(_) => (words::UNAVAILABLE.get().to_owned(), false),
+            Load::Ready(read) if !read.powered => (words::OFF.get().to_owned(), true),
             Load::Ready(read) if read.connected > 0 => (words::devices(read.connected), true),
-            Load::Ready(_) => (words::ON.to_owned(), true),
+            Load::Ready(_) => (words::ON.get().to_owned(), true),
         };
         let line = self.failed(Service::Bluetooth).map_or(line, str::to_owned);
-        let more = enabled.then_some((words::BLUETOOTH_DEVICES, Message::ShowDevices(true)));
+        let more = enabled.then_some((words::BLUETOOTH_DEVICES.get(), Message::ShowDevices(true)));
         panels::quick_tile(
             Glyph::Bluetooth,
-            words::BLUETOOTH,
+            words::BLUETOOTH.get(),
             line,
             self.lit[1].value(self.now),
             enabled.then_some(Message::ToggleBluetooth),
@@ -1329,10 +1331,10 @@ impl Quick {
             None => self.do_not_disturb_line(),
         };
         let enabled = self.settings.is_some();
-        let more = enabled.then_some((words::DURATIONS, Message::ShowFocus(true)));
+        let more = enabled.then_some((words::DURATIONS.get(), Message::ShowFocus(true)));
         panels::quick_tile(
             Glyph::Moon,
-            words::DO_NOT_DISTURB,
+            words::DO_NOT_DISTURB.get(),
             line,
             self.lit[2].value(self.now),
             enabled.then_some(Message::ToggleDoNotDisturb),
@@ -1347,14 +1349,14 @@ impl Quick {
                 Some(u8::try_from(output.sound.volume.min(100)).unwrap_or(100)),
                 output.name.clone(),
             ),
-            Load::Loading => (false, None, words::LOADING.to_owned()),
-            Load::Failed(_) => (false, None, words::NO_OUTPUT.to_owned()),
+            Load::Loading => (false, None, words::LOADING.get().to_owned()),
+            Load::Failed(_) => (false, None, words::NO_OUTPUT.get().to_owned()),
         };
         let line = self.failed(Service::Sound).map_or(line, str::to_owned);
         let (glyph, label) = if muted {
-            (Glyph::Muted, words::UNMUTE)
+            (Glyph::Muted, words::UNMUTE.get())
         } else {
-            (Glyph::Volume, words::MUTE)
+            (Glyph::Volume, words::MUTE.get())
         };
         let mute = volume.map(|_| Message::Mute);
         let on_change: Option<fn(u8) -> Message> = volume.map(|_| Message::Volume as fn(u8) -> _);
@@ -1367,7 +1369,7 @@ impl Quick {
         // The chevron on its right opens the outputs and the inputs (D-20g).
         let more = ui::icon_button(
             Icon::Chevron,
-            words::SOUND_DEVICES,
+            words::SOUND_DEVICES.get(),
             volume.map(|_| Message::ShowSound(true)),
         );
         let control = row![slider, more]
@@ -1434,7 +1436,7 @@ impl Quick {
         let (state, note) = match &self.energy {
             Load::Ready(state) => (Some(state), self.failed(Service::Energy)),
             Load::Loading => (None, None),
-            Load::Failed(_) => (None, Some(words::ENERGY_ABSENT)),
+            Load::Failed(_) => (None, Some(words::ENERGY_ABSENT.get())),
         };
         let note = note
             .map(str::to_owned)
@@ -1445,16 +1447,20 @@ impl Quick {
             .map(|(profile, label)| {
                 let active = state.is_some_and(|s| s.active == Some(profile));
                 let offered = state.is_some_and(|s| s.available.contains(&profile));
-                (label, active, offered.then_some(Message::Profile(profile)))
+                (
+                    label.get(),
+                    active,
+                    offered.then_some(Message::Profile(profile)),
+                )
             })
             .collect();
-        group(words::ENERGY, note, panels::segmented(choices))
+        group(words::ENERGY.get(), note, panels::segmented(choices))
     }
 
     fn footer<'a>(&'a self, user: &'a str) -> Element<'a, Message> {
         let p = color::palette();
         let (line, tint) = match (&self.armed, self.failed(Service::Session)) {
-            (Some(_), _) => (words::CONFIRM, p.amber_text),
+            (Some(_), _) => (words::CONFIRM.get(), p.amber_text),
             (None, Some(failed)) => (failed, p.salmon_text),
             (None, None) => (user, p.text_primary),
         };
@@ -1468,10 +1474,10 @@ impl Quick {
         .spacing(panels::HEADER_GAP)
         .align_y(Alignment::Center);
         let buttons = [
-            (Command::Lock, Glyph::Lock, words::LOCK),
-            (Command::LogOut, Glyph::LogOut, words::LOG_OUT),
-            (Command::Reboot, Glyph::Reboot, words::REBOOT),
-            (Command::PowerOff, Glyph::PowerOff, words::POWER_OFF),
+            (Command::Lock, Glyph::Lock, words::LOCK.get()),
+            (Command::LogOut, Glyph::LogOut, words::LOG_OUT.get()),
+            (Command::Reboot, Glyph::Reboot, words::REBOOT.get()),
+            (Command::PowerOff, Glyph::PowerOff, words::POWER_OFF.get()),
         ]
         .map(|(command, glyph, label)| {
             let armed = self.armed.is_some_and(|(a, _)| a == command);
@@ -1492,8 +1498,12 @@ impl Quick {
     fn view_networks(&self) -> Element<'_, Message> {
         let wifi = self.wifi.ready();
         let enabled = wifi.is_some_and(|w| w.enabled);
-        let back = ui::icon_button(Icon::Back, words::BACK, Some(Message::ShowNetworks(false)));
-        let title = text(words::WIFI)
+        let back = ui::icon_button(
+            Icon::Back,
+            words::BACK.get(),
+            Some(Message::ShowNetworks(false)),
+        );
+        let title = text(words::WIFI.get())
             .font(typography::TITLE)
             .size(panels::TITLE_SIZE);
         let switch: Option<fn(bool) -> Message> = wifi.map(|_| switch_wifi as fn(bool) -> _);
@@ -1510,14 +1520,14 @@ impl Quick {
                 let mut rows: Vec<Element<'_, Message>> =
                     wifi.networks.iter().map(|n| self.network_row(n)).collect();
                 if wifi.networks.is_empty() {
-                    rows.push(ui::description(words::NO_NETWORK).into());
+                    rows.push(ui::description(words::NO_NETWORK.get()).into());
                 }
                 rows.push(self.other_network());
                 scroll(Column::with_children(rows).spacing(metrics::GAP_TIGHT))
                     .height(Length::Fill)
                     .into()
             }
-            _ => notice(words::WIFI_OFF_LINE),
+            _ => notice(words::WIFI_OFF_LINE.get()),
         };
         let mut page = column![head, body]
             .spacing(metrics::GAP_INLINE)
@@ -1530,7 +1540,10 @@ impl Quick {
                     .style(panels::error_text),
             );
         }
-        page = page.push(settings_link(words::WIFI_SETTINGS, Some(NETWORK_PAGE)));
+        page = page.push(settings_link(
+            words::WIFI_SETTINGS.get(),
+            Some(NETWORK_PAGE),
+        ));
         page.into()
     }
 
@@ -1547,13 +1560,13 @@ impl Quick {
             .is_some_and(|j| j.path == network.path);
         // Under a password asked again, the refusal is said once, under the field.
         let line = if connecting {
-            Some(words::CONNECTING)
+            Some(words::CONNECTING.get())
         } else {
             refused.filter(|_| !joining)
         };
         let forget = (network.saved || network.active).then(|| {
             let ask = Message::ForgetNetwork(network.ssid.clone());
-            ui::icon_button(Icon::Trash, words::FORGET_NETWORK, Some(ask)).into()
+            ui::icon_button(Icon::Trash, words::FORGET_NETWORK.get(), Some(ask)).into()
         });
         let item = panels::network_row(
             sherlock_ui::icon::wifi_level(network.strength),
@@ -1567,8 +1580,14 @@ impl Quick {
         let inset = Padding::from([metrics::GAP_TIGHT * 2.0, metrics::MENU_ITEM_PADDING]);
         if self.forgetting_network.as_deref() == Some(network.ssid.as_str()) {
             let buttons = row![
-                ui::danger_button(words::FORGET, Some(Message::ConfirmForgetNetwork(true))),
-                ui::secondary_button(words::CANCEL, Some(Message::ConfirmForgetNetwork(false))),
+                ui::danger_button(
+                    words::FORGET.get(),
+                    Some(Message::ConfirmForgetNetwork(true))
+                ),
+                ui::secondary_button(
+                    words::CANCEL.get(),
+                    Some(Message::ConfirmForgetNetwork(false))
+                ),
             ]
             .spacing(metrics::GAP_INLINE / 2.0);
             let ask = column![
@@ -1582,10 +1601,12 @@ impl Quick {
             return item;
         }
         if network.security == Security::Other {
-            let open =
-                ui::secondary_button(words::OPEN_SETTINGS, Some(Message::OpenNetworkSettings));
+            let open = ui::secondary_button(
+                words::OPEN_SETTINGS.get(),
+                Some(Message::OpenNetworkSettings),
+            );
             let line =
-                column![ui::description(words::ENTERPRISE), open].spacing(metrics::GAP_TIGHT);
+                column![ui::description(words::ENTERPRISE.get()), open].spacing(metrics::GAP_TIGHT);
             return column![item, container(line).padding(inset)].into();
         }
         column![item, self.password_row()].into()
@@ -1593,18 +1614,18 @@ impl Quick {
 
     /// The password field, its eye and « Rejoindre », shaking after a wrong password.
     fn password_row(&self) -> Element<'_, Message> {
-        let field = ui::text_field(words::PASSWORD, self.password.as_str(), Some(typed))
+        let field = ui::text_field(words::PASSWORD.get(), self.password.as_str(), Some(typed))
             .secure(!self.reveal)
             .on_submit(Message::SubmitPassword)
             .width(Length::Fill);
         let (eye, label) = if self.reveal {
-            (Icon::EyeOff, words::HIDE_PASSWORD)
+            (Icon::EyeOff, words::HIDE_PASSWORD.get())
         } else {
-            (Icon::Eye, words::SHOW_PASSWORD)
+            (Icon::Eye, words::SHOW_PASSWORD.get())
         };
         let eye = ui::icon_button(eye, label, Some(Message::Reveal));
         let ready = (!self.password.is_empty()).then_some(Message::SubmitPassword);
-        let ask = row![field, eye, ui::primary_button(words::JOIN, ready)]
+        let ask = row![field, eye, ui::primary_button(words::JOIN.get(), ready)]
             .spacing(metrics::GAP_INLINE / 2.0)
             .align_y(Alignment::Center);
         let dx = self
@@ -1617,7 +1638,7 @@ impl Quick {
             .is_some_and(|(_, o)| *o == Outcome::WrongPassword)
         {
             lines = lines.push(
-                text(words::WRONG_PASSWORD)
+                text(words::WRONG_PASSWORD.get())
                     .font(typography::UI)
                     .size(typography::SMALL_SIZE)
                     .style(panels::error_text),
@@ -1638,11 +1659,12 @@ impl Quick {
     fn other_network(&self) -> Element<'_, Message> {
         let Some((name, security)) = &self.other else {
             let open = Some(Message::OtherNetwork(true));
-            return ui::menu_item_with(None, words::OTHER_NETWORK, Trailing::None, open).into();
+            return ui::menu_item_with(None, words::OTHER_NETWORK.get(), Trailing::None, open)
+                .into();
         };
         let close = Some(Message::OtherNetwork(false));
-        let head = ui::menu_item_with(None, words::OTHER_NETWORK, Trailing::None, close);
-        let field = ui::text_field(words::NETWORK_NAME, name, Some(Message::OtherName))
+        let head = ui::menu_item_with(None, words::OTHER_NETWORK.get(), Trailing::None, close);
+        let field = ui::text_field(words::NETWORK_NAME.get(), name, Some(Message::OtherName))
             .on_submit(Message::SubmitPassword)
             .width(Length::Fill);
         let choices = [Security::Open, Security::Psk, Security::Sae]
@@ -1650,7 +1672,7 @@ impl Quick {
             .zip(words::SECURITY_CHOICES)
             .map(|(choice, label)| {
                 (
-                    label,
+                    label.get(),
                     *security == choice,
                     Some(Message::OtherSecurity(choice)),
                 )
@@ -1658,13 +1680,13 @@ impl Quick {
             .collect();
         let mut form = column![
             field,
-            group(words::SECURITY, None, panels::segmented(choices))
+            group(words::SECURITY.get(), None, panels::segmented(choices))
         ]
         .spacing(metrics::GAP_INLINE / 2.0);
         let inset = Padding::from([metrics::GAP_TIGHT * 2.0, metrics::MENU_ITEM_PADDING]);
         if *security == Security::Open {
             let ready = (!name.is_empty()).then_some(Message::SubmitPassword);
-            form = form.push(ui::primary_button(words::JOIN, ready));
+            form = form.push(ui::primary_button(words::JOIN.get(), ready));
             return column![head, container(form).padding(inset)].into();
         }
         column![head, container(form).padding(inset), self.password_row()].into()
@@ -1674,9 +1696,9 @@ impl Quick {
 /// What a line says after a join that ended badly.
 fn refusal(outcome: Outcome) -> &'static str {
     match outcome {
-        Outcome::WrongPassword => words::WRONG_PASSWORD,
-        Outcome::TimedOut => words::JOIN_TIMED_OUT,
-        Outcome::Joined | Outcome::Failed(_) => words::JOIN_FAILED,
+        Outcome::WrongPassword => words::WRONG_PASSWORD.get(),
+        Outcome::TimedOut => words::JOIN_TIMED_OUT.get(),
+        Outcome::Joined | Outcome::Failed(_) => words::JOIN_FAILED.get(),
     }
 }
 
@@ -1935,7 +1957,7 @@ mod tests {
         assert!(quick.running(), "the field shakes");
         quick.tick(Duration::from_secs(11));
         assert!(!quick.running());
-        assert_eq!(refusal(Outcome::WrongPassword), words::WRONG_PASSWORD);
+        assert_eq!(refusal(Outcome::WrongPassword), words::WRONG_PASSWORD.get());
 
         // Another failure says so without asking anything.
         let _ = quick.update(Message::Joined(neighbour(true), Ok(Outcome::TimedOut)));
@@ -2167,7 +2189,7 @@ mod tests {
         let refused = Err(Problem::Refused(String::from("Rejected")));
         let _ = quick.update(Message::Pairing(Pairing::Done(refused)));
         assert_eq!(quick.device_busy, None);
-        assert_eq!(quick.failed(Service::Bluetooth), Some(words::REFUSED));
+        assert_eq!(quick.failed(Service::Bluetooth), Some(words::REFUSED.get()));
         // The panel closes while a device pairs: the pairing stops and the list is free.
         assert!(quick.update(Message::Device(keyboard.clone())).units() > 0);
         let pairing = quick.pairing.clone().expect("a pairing under way");
@@ -2193,7 +2215,7 @@ mod tests {
             Service::Bluetooth,
             Err(Problem::Refused(String::from("polkit"))),
         );
-        assert_eq!(quick.failed(Service::Bluetooth), Some(words::REFUSED));
+        assert_eq!(quick.failed(Service::Bluetooth), Some(words::REFUSED.get()));
         assert_eq!(quick.failed(Service::Wifi), None);
         let _ = quick.done(Service::Bluetooth, Ok(()));
         assert_eq!(quick.failed(Service::Bluetooth), None);

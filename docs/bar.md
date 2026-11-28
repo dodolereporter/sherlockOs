@@ -1047,6 +1047,20 @@ scale. Only on the GPU: in software the surface around the panel is black, and a
 from black looks worse than one shown at once, so there it opens and closes at once. Pages and
 tiles move in both.
 
+### Languages (I-02b)
+
+The panels speak the session's language (ADR 0047): `sherlock_ui::panels::text` holds `Tr` keys,
+the months, the days and the choices as arrays of keys, and its formatted texts (`more`, `until`,
+`battery`, `devices`, `month_title`…) go through `t!`; the messages live in
+`desktop/sherlock-ui/locales/{fr,en}/panel.ftl`. French stays the default. The top of the bar, its
+Sherlock menu and the notification area follow in I-02c.
+
+| French | English |
+| --- | --- |
+| ![The calendar in French](../desktop/bar/screenshots/calendar.png) | ![The calendar in English](../desktop/bar/screenshots/calendar-en.png) |
+| ![The quick settings in French](../desktop/bar/screenshots/control-centre.png) | ![The quick settings in English](../desktop/bar/screenshots/control-centre-en.png) |
+| ![The Wi-Fi networks in French](../desktop/bar/screenshots/wifi-networks.png) | ![The Wi-Fi networks in English](../desktop/bar/screenshots/wifi-networks-en.png) |
+
 ## Running and checking by hand
 
 On the author's machine (Plasma X11), in a nested KWin Wayland:
@@ -1215,6 +1229,10 @@ Clicks and keys for a test (XTest) go to `:5` only, after checking the display n
   across years, the grid of November and December 2026 and of February 2027 and 2028.
 - **Panels** (`panel.rs`): both panels land at 54, their right edge at 1428, with and without
   their shadow, and 12 from the edge under an attached bar; the time of a notification.
+- **Languages** (`tests/render.rs`, I-02b): in English (`set_thread_language`), the calendar
+  shows « November 2026 », « Mo » and « Clear All », the quick settings « Focus » (« Do Not
+  Disturb » does not fit its tile) and « Balanced », the network page « Other Network… », the
+  battery « … · 3 h 12 min left ».
 - **Quick settings** (`tests/quick.rs`): fake NetworkManager, BlueZ, logind and
   power-profiles-daemon on a private bus started by the test, never the system bus: the Wi-Fi
   read (devices, networks merged by name, security), switched, a saved network joined, a new

@@ -140,15 +140,19 @@ impl Quick {
     pub(super) fn do_not_disturb_line(&self) -> String {
         match (self.do_not_disturb, self.dnd_until.and_then(local)) {
             (Some(true), Some((hour, minute))) => words::until(&strings::clock(hour, minute)),
-            (Some(true), None) => words::ON.to_owned(),
-            _ => words::OFF.to_owned(),
+            (Some(true), None) => words::ON.get().to_owned(),
+            _ => words::OFF.get().to_owned(),
         }
     }
 
     pub(super) fn view_focus(&self) -> Element<'_, Message> {
         let on = self.do_not_disturb == Some(true);
-        let back = ui::icon_button(Icon::Back, words::BACK, Some(Message::ShowFocus(false)));
-        let title = text(words::DO_NOT_DISTURB)
+        let back = ui::icon_button(
+            Icon::Back,
+            words::BACK.get(),
+            Some(Message::ShowFocus(false)),
+        );
+        let title = text(words::DO_NOT_DISTURB.get())
             .font(typography::TITLE)
             .size(panels::TITLE_SIZE);
         let switch: Option<fn(bool) -> Message> =
@@ -169,9 +173,9 @@ impl Quick {
         });
         let mut rows: Vec<Element<'_, Message>> = Vec::new();
         for (span, label) in [
-            (Span::Hour, words::FOR_AN_HOUR),
-            (Span::Evening, words::UNTIL_EVENING),
-            (Span::Tomorrow, words::UNTIL_TOMORROW),
+            (Span::Hour, words::FOR_AN_HOUR.get()),
+            (Span::Evening, words::UNTIL_EVENING.get()),
+            (Span::Tomorrow, words::UNTIL_TOMORROW.get()),
         ] {
             // Past the evening, « Jusqu'à ce soir » has no evening left.
             if end(span, now, hour, minute).is_none() {
