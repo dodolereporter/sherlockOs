@@ -33,7 +33,18 @@ fn every_key_is_in_every_language() {
 
 /// The parts of the code moved to the translations, by file: from the start of the file to
 /// the line that starts with `until` (the rest is not translated yet).
-const TRANSLATED: [(&str, &str); 1] = [("src/texts.rs", "/// Texts of Evidence")];
+const TRANSLATED: [(&str, &str); 9] = [
+    ("src/texts.rs", "/// Texts of Evidence"),
+    // The compositor's and the lock screen's (lot I-04).
+    ("src/consent.rs", "#[cfg(test)]"),
+    ("src/projection.rs", "#[cfg(test)]"),
+    ("src/screenshot.rs", "#[cfg(test)]"),
+    ("src/screenshot_tool.rs", "#[cfg(test)]"),
+    ("src/light.rs", "#[cfg(test)]"),
+    ("src/osd.rs", "#[cfg(test)]"),
+    ("src/screen_off.rs", "#[cfg(test)]"),
+    ("src/lock.rs", "#[cfg(test)]"),
+];
 
 /// The parts of a file moved to the translations, when the rest holds other strings (a glyph's
 /// path, an SVG document): from the line that starts with `from` to the one that starts with
@@ -66,7 +77,9 @@ fn literals(text: &str) -> Vec<String> {
 
 /// Whether a literal reads as words: two letters in a row, outside `{…}`, and not a key.
 fn is_text(literal: &str) -> bool {
-    if check::is_key(literal) {
+    // A message key, or a name such as `XDG_PICTURES_DIR`.
+    let constant = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    if check::is_key(literal) || (!literal.is_empty() && literal.chars().all(constant)) {
         return false;
     }
     let mut depth = 0;
@@ -115,6 +128,7 @@ fn the_translated_code_holds_no_interface_text() {
         );
     }
     assert!(is_text("vide") && !is_text("common-items") && !is_text("{hour:02}:{minute:02}"));
+    assert!(!is_text("XDG_PICTURES_DIR") && is_text("Bureau"));
 }
 
 #[test]

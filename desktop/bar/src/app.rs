@@ -1519,7 +1519,7 @@ impl Bar {
                 }
                 let armed = self.armed.is_some_and(|(a, _)| a == action);
                 let label = if armed {
-                    panels::text::CONFIRM
+                    panels::text::CONFIRM.get()
                 } else {
                     action.label()
                 };
