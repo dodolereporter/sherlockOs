@@ -12,6 +12,8 @@ fn main() -> ExitCode {
     let renderer = sherlock_ui::gpu::Choice::detect().or_rescue(lock::rescue_asked());
     // SAFETY: first statements of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
+    // The session's language and regional formats (ADR 0047, lot I-04).
+    sherlock_ui::i18n::init();
     // Right after the renderer (ADR 0018), before the password can be typed: no other process
     // of the user may trace this program or read its memory, and a panic writes no core dump
     // (lot D-25k). Logged once the log is set up.

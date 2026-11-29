@@ -7,12 +7,21 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "sherlockos-install"
+path = "src/main.rs"
+
 [dependencies]
-# The plan, read from JSON, and the list of its steps for the installer's window: the versions
-# the workspace already pins.
+# The plan, read from JSON, and the events written for the installer's window: the versions the
+# workspace already pins.
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 thiserror = "=2.0.21"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
 
 [lints]
 workspace = true

@@ -11,6 +11,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/snapshot` | The date of the Arch Linux Archive every build reads |
 | `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
+| `distro/arch/fetch.sh` | pacman's downloader: tries a file again after a connection, TLS or server error, waiting longer each time, never after a 404 (lot Q-88) |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
 | `distro/packages/<name>/PKGBUILD` | The recipes of the other programs we build, from their authors' sources (`supergfxctl`); `build.sh` builds each one after ours |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
@@ -33,6 +34,10 @@ them all.
 | `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
+| `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
+| `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
+| `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
+| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 | `sherlockos-hardware` | Microcode, firmware, sound, Bluetooth, power profiles, firmware updates, and `sherlockos-hardware-packages` (`docs/hardware.md`) |
 | `sherlockos-hw-asus` | `asusctl` (Arch) and `supergfxctl` (ours), for ASUS machines (`docs/hardware.md`) |
 | `supergfxctl` | Built from asus-linux.org's sources at a pinned version and checksum (`distro/packages/supergfxctl`): not in Arch's repositories |
@@ -40,9 +45,9 @@ them all.
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`
 and `/usr/local/share/sherlockos` after `just install-session`. Arch packages never install into
-`/usr/local`. The recipe moves the paths written in the session's entry and in the portal's D-Bus
-service; the paths written in the code (the greeter's session command, a test of the compositor)
-move with lot S-17. The greeter and the mascot's model are not packaged yet (S-17).
+`/usr/local`. The files of the repository name the packaged folder (the session's entry, the
+portal's D-Bus service, the tests); `just install-session` rewrites them for `/usr/local` on the
+author's Debian (lot S-17).
 
 ## The name of the system
 
@@ -112,7 +117,8 @@ With the key, on `main`, the CI signs every package (`<package>.sig`) and the da
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
 
-No key exists yet. What the author does, once, on a machine of his own:
+The key was created on 2026-11-28 (its fingerprints and expiry: `docs/publishing.md`). What the
+author did, once, on a machine of his own:
 
 1. A primary key that only certifies, kept offline, and a signing subkey for the CI. The name
    carries no address, since the public key will be in the repository:
@@ -145,7 +151,7 @@ No key exists yet. What the author does, once, on a machine of his own:
 
 4. The public key (`gpg --armor --export <primary fingerprint>`) goes into the repository with
    lot S-12b, in a `sherlockos-keyring` package, so that installed systems trust it through
-   `pacman-key --populate sherlockos`.
+   `pacman-key --populate sherlockos` (`docs/publishing.md`).
 
 The subkey expires after two years: a new one is added with `gpg --quick-add-key`, and the
 secrets are replaced. A stolen subkey is revoked from the primary key, which never left the
@@ -169,8 +175,8 @@ namcap cannot see them, so they stay.
 
 ## Not done yet
 
-- **S-12b**: the `sherlockos-keyring` package, and where the repository is published (GitHub
-  Pages, the assets of a release, or a server), hence the `Server` line of an installed system.
+- **S-12b** (`docs/publishing.md`, ADR 0045): the `sherlockos-keyring` package, and the
+  repository published as GitHub releases behind a signed index.
 - **S-17**: the greeter and the mascot in packages, the paths of the code moved to
   `/usr/lib/sherlockos`, the scripts written for Debian (`apt install`, the polkit agent's path)
   moved to Arch.

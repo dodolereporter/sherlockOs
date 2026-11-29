@@ -15,6 +15,8 @@ fn main() -> ExitCode {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
+    // The session's language and regional formats (ADR 0047), before anything is drawn.
+    sherlock_ui::i18n::init();
     // Held until the end of `main`: the kernel releases it with the process.
     let lock = match instance::runtime_dir()
         .map(|dir| instance::claim_named(&dir, clipboard_panel::LOCK))

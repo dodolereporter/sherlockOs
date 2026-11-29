@@ -49,6 +49,12 @@ workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "
 commit="$("${git[@]}" rev-parse --short=10 HEAD)"
 SHERLOCKOS_PKGVER="$(version_build "$repo")"
 export SHERLOCKOS_VERSION SHERLOCKOS_PKGVER
+# The mascot's model: the revision and the checksum the justfile pins (`just mascot`).
+SHERLOCKOS_MASCOT_REVISION="$(sed -n 's/^mascot_revision := "\(.*\)"$/\1/p' "$repo/justfile")"
+SHERLOCKOS_MASCOT_SHA256="$(sed -n 's/^mascot_sha256 := "\(.*\)"$/\1/p' "$repo/justfile")"
+[[ "$SHERLOCKOS_MASCOT_REVISION" =~ ^[0-9a-f]{40}$ && "$SHERLOCKOS_MASCOT_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "the justfile has no mascot_revision or mascot_sha256"
+export SHERLOCKOS_MASCOT_REVISION SHERLOCKOS_MASCOT_SHA256
 printf 'packages: version %s\n' "$SHERLOCKOS_PKGVER"
 if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
     printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
@@ -66,7 +72,9 @@ chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
 # its .SRCINFO, then the builder builds without makepkg checking them again.
 as_builder() {
     runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" \
-        SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" "$@"
+        SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
+        SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
+        SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"
 }
 mapfile -t needed < <(cd "$work" && as_builder makepkg --printsrcinfo |
     sed -n 's/^\tmakedepends = //p')

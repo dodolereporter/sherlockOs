@@ -1,0 +1,2 @@
+# Where the login screen remembers the last user and session, writable by greetd's user only.
+d /var/cache/sherlockos-greeter 0700 greeter greeter -

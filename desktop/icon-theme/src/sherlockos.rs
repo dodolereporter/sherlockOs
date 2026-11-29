@@ -1,4 +1,5 @@
-//! SherlockOS's own icon theme (lot UI-13): `assets/icons/sherlockos/` in the repository,
+//! SherlockOS's own icon theme (lot UI-13): made by `just icons` in `target/icons/sherlockos/`
+//! (lot UI-13d: not committed),
 //! installed as `<data dir>/icons/SherlockOS`. Its PNG files are made by `icon-sizes` (feature
 //! `render`) from one picture per icon, `assets/icons/source/<name>.png` at 1024 pixels on a
 //! transparent ground, with `<name>.svg` beside it when there is one; `index_theme` writes its
@@ -127,6 +128,48 @@ pub const CONTEXTS: [Context; 4] = [
             "text-calendar",
             "application-x-sqlite3",
             "unknown",
+            // The developer's files (lot UI-13e), drawn by the author: their shared-mime-info
+            // names, or SherlockOS's own for the types it lacks (`mime_apps::mime`).
+            "application-pgp-keys",
+            "application-sql",
+            "application-toml",
+            "application-wasm",
+            "application-x-ipynb+json",
+            "application-x-java",
+            "application-x-java-archive",
+            "application-x-pem-file",
+            "application-x-php",
+            "application-x-ruby",
+            "application-x-shellscript",
+            "application-x-typescript",
+            "application-x-yaml",
+            "application-xml",
+            "text-css",
+            "text-csv",
+            "text-javascript",
+            "text-jsx",
+            "text-rust",
+            "text-tsx",
+            "text-x-c++src",
+            "text-x-chdr",
+            "text-x-cmake",
+            "text-x-csharp",
+            "text-x-csrc",
+            "text-x-dotenv",
+            "text-x-gitignore",
+            "text-x-go",
+            "text-x-gradle",
+            "text-x-java",
+            "text-x-kotlin",
+            "text-x-lock",
+            "text-x-log",
+            "text-x-makefile",
+            "text-x-maven+xml",
+            "text-x-patch",
+            "text-x-python",
+            "text-x-scss",
+            "text-x-svelte",
+            "text-x-vue",
         ],
     },
     // The picture of an account without one, at the login screen; filed under `status`, as
@@ -136,6 +179,37 @@ pub const CONTEXTS: [Context; 4] = [
         name: "Status",
         icons: &["avatar-default"],
     },
+];
+
+/// Other names of some icons (lot UI-13e): the aliases shared-mime-info gives their types, and
+/// the types it names otherwise (`text/x-python3` beside `text/x-python`). The theme holds each
+/// as a link to the icon's own picture, in the same folders: `(alias, icon)`.
+pub const ALIASES: [(&str, &str); 25] = [
+    ("text-x-python3", "text-x-python"),
+    ("application-javascript", "text-javascript"),
+    ("application-x-javascript", "text-javascript"),
+    ("text-x-c", "text-x-csrc"),
+    ("text-x-c++hdr", "text-x-chdr"),
+    ("text-x-java-source", "text-x-java"),
+    ("application-yaml", "application-x-yaml"),
+    ("text-yaml", "application-x-yaml"),
+    ("text-x-yaml", "application-x-yaml"),
+    ("application-java-archive", "application-x-java-archive"),
+    ("application-x-jar", "application-x-java-archive"),
+    ("application-java", "application-x-java"),
+    ("application-x-java-class", "application-x-java"),
+    ("application-java-byte-code", "application-x-java"),
+    ("application-java-vm", "application-x-java"),
+    ("application-x-java-vm", "application-x-java"),
+    ("text-x-sh", "application-x-shellscript"),
+    ("text-x-sql", "application-sql"),
+    ("text-xml", "application-xml"),
+    ("text-x-csv", "text-csv"),
+    ("text-x-comma-separated-values", "text-csv"),
+    ("text-x-diff", "text-x-patch"),
+    ("application-x-x509-ca-cert", "application-x-pem-file"),
+    ("application-x-pem-key", "application-pgp-keys"),
+    ("application-pkcs8", "application-pgp-keys"),
 ];
 
 /// The context icon `name` belongs to, if the theme expects it.
