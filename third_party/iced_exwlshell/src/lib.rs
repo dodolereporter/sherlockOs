@@ -15,7 +15,16 @@ mod window;
 pub mod settings;
 mod surface_regions;
 
-pub use surface_regions::{BlurRegions, InputRegionActions, IntoRegionAction};
+pub use surface_regions::{
+    BlurOpacity, BlurOpacitySink, BlurRegions, InputRegionActions, IntoRegionAction,
+};
+
+/// Sends the opacity of the blur behind each surface with glass (`BlurOpacity`) to `sink`, at
+/// each redraw, before the commit of that frame: the application binds the protocol that
+/// carries it (SherlockOS patch, `SHERLOCKOS.md`). The first sink set stays.
+pub fn set_blur_opacity_sink(sink: BlurOpacitySink) {
+    surface_regions::set_blur_opacity_sink(sink);
+}
 
 pub mod reexport {
     pub use exwlshellev::ActivationTokenSink;

@@ -1,0 +1,61 @@
+# Release: cuts a beta, a release candidate or the version of VERSION itself from the head of main,
+# as a GitHub release that holds the ISO CI distro built and booted for that commit (never a new
+# build), its SHA256SUMS and their signature by the project's key, with notes made of the pull
+# requests merged since the release before. By hand only. What it checks: docs/releases.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "beta, rc (release candidate) or final (the version of VERSION itself)"
+        type: choice
+        options: [beta, rc, final]
+        default: beta
+      dry_run:
+        description: "Check and prepare everything, show the notes, publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release at a time; a release is never cancelled halfway by the next one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    # The release and its tag; the runs of CI distro and the ISO they keep.
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Only on main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "a release is cut from main only, not from $GITHUB_REF"
+            exit 1
+          fi
+
+      # The whole history and its tags: the notes start from the release before.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cut the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ inputs.kind }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          RELEASE_WORK: ${{ runner.temp }}/release
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
+        run: distro/packages/release.sh "$KIND"

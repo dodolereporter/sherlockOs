@@ -69,6 +69,8 @@ pub mod folder;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
 #[cfg(feature = "iced")]
+pub mod glass_motion;
+#[cfg(feature = "iced")]
 pub mod list_button;
 #[cfg(feature = "iced")]
 pub mod pointer;

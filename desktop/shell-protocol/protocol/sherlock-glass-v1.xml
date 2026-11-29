@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="sherlock_glass_v1">
+  <description summary="the opacity of the blur behind a surface">
+    Private protocol between the compositor and the programs whose glass fades (lot D-42, ADR
+    0051). A surface asks for the blur behind it with ext_background_effect_v1, over a region
+    that applies at its commit: the region follows the glass, frame by frame, as it moves and
+    grows. What the region cannot say is how opaque the glass is: a panel that fades in draws
+    its glass at a fraction of its opacity, and the blur behind it must fade with it, not show
+    whole from the first frame. This protocol gives that opacity, double-buffered like the
+    region, so that both apply at the same commit as the frame they belong to.
+
+    Any client may bind it: it only changes how its own blur is drawn.
+
+    Versioning follows sherlock_shell_v1: a backward compatible change adds requests, events
+    or enum entries and bumps the version; an incompatible one renames the interface with a new
+    suffix.
+  </description>
+
+  <interface name="sherlock_glass_manager_v1" version="1">
+    <request name="destroy" type="destructor">
+      <description summary="unbind the manager">
+        The glass objects made from it stay valid.
+      </description>
+    </request>
+
+    <request name="get_glass">
+      <description summary="the glass of a surface">
+        One object per surface at a time: a second one for the same surface takes the place of
+        the first, whose requests then do nothing.
+      </description>
+      <arg name="id" type="new_id" interface="sherlock_glass_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="sherlock_glass_v1" version="1">
+    <description summary="the opacity of the blur behind one surface">
+      The opacity is 1 until the client sets another one. Destroying the object puts it back to
+      1 at the next commit of the surface.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="the blur at its whole opacity again, from the next commit"/>
+    </request>
+
+    <request name="set_opacity">
+      <description summary="the opacity of the blur behind the surface">
+        From 0 (no blur drawn) to 1, clamped to that range; applied at the next commit of the
+        surface, with its buffer and its blur region. The compositor multiplies it with the
+        opacity it gives the surface itself (an opening, a closing).
+      </description>
+      <arg name="opacity" type="fixed"/>
+    </request>
+  </interface>
+</protocol>
