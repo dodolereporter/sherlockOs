@@ -98,6 +98,9 @@ mod tests {
         assert_eq!(events[2]["level"], "lecture");
         assert_eq!(events[3]["state"], "done");
         assert!(events[5]["text"].as_str().unwrap().contains("Bonjour"));
+        // Sherlock's state, for its presences (A-24): answered.
+        let state = dir.join("runtime/sherlock/state");
+        assert_eq!(sherlock_state::read(&state), sherlock_state::State::Success);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -108,6 +111,8 @@ mod tests {
         let last = events.last().unwrap();
         assert_eq!(last["event"], "failed");
         assert_eq!(last["reason"], "not-installed");
+        let state = dir.join("runtime/sherlock/state");
+        assert_eq!(sherlock_state::read(&state), sherlock_state::State::Failure);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
