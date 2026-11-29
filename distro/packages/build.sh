@@ -68,10 +68,18 @@ install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$work/"
     --output="$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz" HEAD
 chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
 
+# A cargo target kept from the builds before (container.sh, ARCH_CARGO_TARGET): the builder's.
+if [[ -n "${SHERLOCKOS_CARGO_TARGET_DIR:-}" ]]; then
+    chown builder:builder "$SHERLOCKOS_CARGO_TARGET_DIR"
+    printf 'packages: cargo target kept from the builds before, %s\n' \
+        "$(du -sh "$SHERLOCKOS_CARGO_TARGET_DIR" 2>/dev/null | cut -f1)"
+fi
+
 # makepkg does not run as root: the build dependencies of the recipe are installed here, from
 # its .SRCINFO, then the builder builds without makepkg checking them again.
 as_builder() {
     runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" \
+        SHERLOCKOS_CARGO_TARGET_DIR="${SHERLOCKOS_CARGO_TARGET_DIR:-}" \
         SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
         SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
         SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"

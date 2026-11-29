@@ -10,8 +10,11 @@
 # PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID to the container, for sign.sh only.
 #
 # Environment variables:
-#   ARCH_CACHE   folder of the pacman and cargo caches on the host,
-#                ${XDG_CACHE_HOME:-$HOME/.cache}/sherlockos/arch by default
+#   ARCH_CACHE          folder of the pacman and cargo caches on the host,
+#                       ${XDG_CACHE_HOME:-$HOME/.cache}/sherlockos/arch by default
+#   ARCH_CARGO_TARGET   folder on the host kept as cargo's target folder by the packages' build,
+#                       so that the next build only compiles what changed (the CI's runners,
+#                       docs/packages.md); unset, each build starts from nothing
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,6 +60,14 @@ case "$cache/" in
 esac
 mkdir -p "$cache/pacman" "$cache/cargo"
 options+=(--volume "$cache/pacman:/var/cache/pacman/pkg" --volume "$cache/cargo:/cache/cargo")
+if [[ -n "${ARCH_CARGO_TARGET:-}" ]]; then
+    target="$(realpath -m "$ARCH_CARGO_TARGET")"
+    case "$target/" in
+        "$(realpath "$repo")/"*) fail "the cargo target ($target) must be outside the repository" ;;
+    esac
+    mkdir -p "$target"
+    options+=(--volume "$target:/cache/target" --env SHERLOCKOS_CARGO_TARGET_DIR=/cache/target)
+fi
 
 if [[ -t 0 && -t 1 ]]; then
     options+=(--tty)
