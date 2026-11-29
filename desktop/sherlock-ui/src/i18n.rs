@@ -90,6 +90,7 @@ macro_rules! domains {
 #[rustfmt::skip]
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
+    "bar",
     "compositor",
     "dock",
     "lock",
