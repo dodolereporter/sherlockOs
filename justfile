@@ -218,9 +218,18 @@ test-signed-repo:
 test-keyring:
     distro/arch/container.sh distro/packages/tests/test-keyring.sh
 
+# Tests the publication of the repository against a fake GitHub, in the Arch container (docs/publishing.md)
+test-publish:
+    distro/arch/container.sh distro/packages/tests/test-publish.sh
+
+# Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
+test-update:
+    distro/arch/container.sh distro/update/tests/test-check.sh
+    distro/arch/container.sh distro/update/tests/test-run.sh
+
 # Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
 check-scripts:
-    shellcheck -x distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/sherlockos-keyring/PKGBUILD
+    shellcheck -x distro/packages/publish.sh distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/tests/*.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)

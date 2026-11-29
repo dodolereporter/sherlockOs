@@ -43,7 +43,7 @@ tests beside them do not slow those services down. A test that keeps a global of
 (the color theme of the captures) is safe there, each process having its own; under `cargo test`
 those tests still take a lock, as before.
 
-The image build and the boot in QEMU, required by rule 3 of `CLAUDE.md`, run in a second workflow,
+The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
 `.github/workflows/ci-boot.yml`, job `test-boot`, described in `docs/boot-tests.md`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `verify` and `test-boot` both are.
@@ -54,7 +54,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
 be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
-the Arch container (`docs/publishing.md`).
+the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+publishes the signed repository as a GitHub release (`docs/publishing.md`).
 
 ## How it sets up
 
@@ -110,7 +111,7 @@ they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`): `[self-hosted, Linux, X64, laptop]` |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`, `install`) too |
 | Pull request from a branch of this repository | The same |
 | Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
@@ -135,17 +136,32 @@ them on 2026-11-28:
 | `sudo` | No | Yes, not used |
 | `/tmp` | Shared by the 4 | One per container |
 
-Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86): on the
-`W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
-after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
-back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
-starts OVMF three times with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`). Run
+Both kinds build (`packages`) and start virtual machines (lot Q-90). From lot Q-86 to Q-90,
+only the laptops started them: the red `test-boot` of the self-hosted runs had come from the
+`W11-DOCKER` runners (no `BOOT-OK` after 90 s, or OVMF stopping on a general protection
+fault). `Runner check` then proved them: its step « OVMF under KVM » starts OVMF three times
+with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`), and passed
+on all eight. If a boot fails on one of them again, its log names the runner. Run
 `Runner check` again after changing a machine.
 
 **Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
 a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
 work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
 queued behind others on the four laptop runners no longer times out before it starts.
+
+**Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
+(`~/.install-action`, its downloads and its `bin`). The runners of one machine share that home,
+and two jobs installing `just` at once broke each other's (« (deleted) », tar and mv errors). On
+the author's machines, the step « A tools folder of this runner » gives install-action a home of
+its own, `$RUNNER_TOOL_CACHE/sherlockos-tools/$RUNNER_NAME`; GitHub's machines keep theirs.
+
+**Files left as root** (lot Q-93): the Arch container (`distro/arch/container.sh`) runs as root;
+its scripts give their files back at their end, but a container stopped from outside (a job
+cancelled, a timeout) never got there, and its root-owned files in `distro/output` broke the next
+job's checkout on the same runner. `container.sh` now removes its container and gives
+`distro/output` and `distro/tests/output` back to the runner's user from the host side, whatever
+ended it; and each heavy job removes such leftovers through a container before its checkout,
+inside the workspace only.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
@@ -282,5 +298,5 @@ rule or a ruleset ("Require status checks to pass").
 As of 24 November 2026, this setting is not available on this repository: it is private, and
 GitHub reserves branch protection of private repositories to the Pro plan. The API answers
 "Upgrade to GitHub Pro or make this repository public to enable this feature". Meanwhile, rule 1
-of `CLAUDE.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
+of `CONTRIBUTING.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
 `CI Rust / verify` and `CI boot / test-boot` are all green.

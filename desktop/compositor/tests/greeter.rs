@@ -157,7 +157,7 @@ mod tests {
     }
 
     impl Harness {
-        /// A login screen of 1366 × 768, the smallest laptop of the brief, and its greeter
+        /// A login screen of 1366 × 768, the smallest reference laptop, and its greeter
         /// connected.
         fn start() -> Self {
             let event_loop = calloop::EventLoop::try_new().unwrap();

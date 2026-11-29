@@ -48,7 +48,7 @@ impl App {
         };
         if side.devices.is_empty() {
             let none = container(ui::description(t::NO_DEVICE)).padding([metrics::GAP_ICON, 0.0]);
-            return self.card(Some(title), vec![none.into()]);
+            return self.card(Some(title.get()), vec![none.into()]);
         }
         let choices = side.devices.iter().map(|endpoint| {
             let chosen = endpoint.name == side.default;
@@ -72,10 +72,10 @@ impl App {
             ),
         };
         self.card(
-            Some(title),
+            Some(title.get()),
             vec![
-                self.row(which, width, help, choices.into(), true),
-                self.row(volume, width, t::VOLUME_HELP, slider, true),
+                self.row(which, width, help.get(), choices.into(), true),
+                self.row(volume, width, t::VOLUME_HELP.get(), slider, true),
             ],
         )
     }

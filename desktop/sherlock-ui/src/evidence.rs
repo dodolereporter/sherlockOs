@@ -5,6 +5,7 @@
 //! and `metrics`. See `docs/evidence.md`.
 
 use crate::color::{self, Color};
+use crate::i18n::Tr;
 use crate::{metrics, typography};
 
 /// How far the pointer goes from the press, in logical pixels, before a press on the background
@@ -102,18 +103,18 @@ pub const QUICK_LOOK_FROM: f32 = 0.85;
 pub const QUICK_LOOK_SHARE: f32 = 0.8;
 
 /// Entries of the right-click menu that Evidence does not offer yet: shown greyed.
-pub const COMPRESS: &str = "Compresser";
-pub const PROPERTIES: &str = "Propriétés";
+pub const COMPRESS: Tr = Tr("evidence-compress");
+pub const PROPERTIES: Tr = Tr("evidence-properties");
 /// The submenus of the menu on the background: the sort, and the view with its three kinds
 /// (only the list exists so far).
-pub const SORT_BY: &str = "Trier par";
-pub const VIEW: &str = "Vue";
-pub const VIEW_LIST: &str = "Liste";
-pub const VIEW_ICONS: &str = "Icônes";
-pub const VIEW_COLUMNS: &str = "Colonnes";
-pub const VIEW_GALLERY: &str = "Galerie";
+pub const SORT_BY: Tr = Tr("evidence-sort-by");
+pub const VIEW: Tr = Tr("evidence-view");
+pub const VIEW_LIST: Tr = Tr("evidence-view-list");
+pub const VIEW_ICONS: Tr = Tr("evidence-view-icons");
+pub const VIEW_COLUMNS: Tr = Tr("evidence-view-columns");
+pub const VIEW_GALLERY: Tr = Tr("evidence-view-gallery");
 /// The slider of the grid of icons (lot E-13).
-pub const ICON_SIZE: &str = "Taille des icônes";
+pub const ICON_SIZE: Tr = Tr("evidence-icon-size");
 
 /// The grid of icons (lot E-13): the side of its icons, from the slider, then each tile, an
 /// icon over two lines of name, and the gaps between tiles.

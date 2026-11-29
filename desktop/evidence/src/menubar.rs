@@ -120,34 +120,39 @@ pub fn tree(state: &State) -> Node {
     let folder = !state.in_trash;
     let file = menu(
         1,
-        texts::MENU_FILE,
+        texts::MENU_FILE.get(),
         vec![
             usable(
                 entry(
                     10,
-                    texts::NEW_FOLDER,
+                    texts::NEW_FOLDER.get(),
                     run(Command::NewFolder),
                     &["Control", "Shift", "n"],
                 ),
                 folder,
             ),
             usable(
-                entry(11, texts::OPEN, run(Command::Open), &["Return"]),
+                entry(11, texts::OPEN.get(), run(Command::Open), &["Return"]),
                 some,
             ),
             usable(
-                entry(12, texts::TERMINAL_HERE, run(Command::OpenTerminal), &[]),
+                entry(
+                    12,
+                    texts::TERMINAL_HERE.get(),
+                    run(Command::OpenTerminal),
+                    &[],
+                ),
                 folder,
             ),
             separator(13),
             usable(
-                entry(14, texts::RENAME, run(Command::Rename), &["F2"]),
+                entry(14, texts::RENAME.get(), run(Command::Rename), &["F2"]),
                 some && folder,
             ),
             usable(
                 entry(
                     15,
-                    texts::DUPLICATE,
+                    texts::DUPLICATE.get(),
                     run(Command::Duplicate),
                     &["Control", "d"],
                 ),
@@ -156,7 +161,7 @@ pub fn tree(state: &State) -> Node {
             usable(
                 entry(
                     16,
-                    texts::COPY_PATH,
+                    texts::COPY_PATH.get(),
                     run(Command::CopyPath),
                     &["Control", "Shift", "c"],
                 ),
@@ -164,31 +169,36 @@ pub fn tree(state: &State) -> Node {
             ),
             separator(17),
             usable(
-                entry(18, texts::MOVE_TO_TRASH, run(Command::Trash), &["Delete"]),
+                entry(
+                    18,
+                    texts::MOVE_TO_TRASH.get(),
+                    run(Command::Trash),
+                    &["Delete"],
+                ),
                 some && folder,
             ),
             usable(
-                entry(19, texts::RESTORE, run(Command::Restore), &[]),
+                entry(19, texts::RESTORE.get(), run(Command::Restore), &[]),
                 some && !folder,
             ),
             usable(
-                entry(20, texts::EMPTY_TRASH, run(Command::EmptyTrash), &[]),
+                entry(20, texts::EMPTY_TRASH.get(), run(Command::EmptyTrash), &[]),
                 !folder,
             ),
         ],
     );
     let edit = menu(
         2,
-        texts::MENU_EDIT,
+        texts::MENU_EDIT.get(),
         vec![
             usable(
-                entry(36, texts::UNDO, run(Command::Undo), &["Control", "z"]),
+                entry(36, texts::UNDO.get(), run(Command::Undo), &["Control", "z"]),
                 state.can_undo,
             ),
             usable(
                 entry(
                     37,
-                    texts::REDO,
+                    texts::REDO.get(),
                     run(Command::Redo),
                     &["Control", "Shift", "z"],
                 ),
@@ -196,21 +206,26 @@ pub fn tree(state: &State) -> Node {
             ),
             separator(38),
             usable(
-                entry(30, texts::CUT, run(Command::Cut), &["Control", "x"]),
+                entry(30, texts::CUT.get(), run(Command::Cut), &["Control", "x"]),
                 some && folder,
             ),
             usable(
-                entry(31, texts::COPY, run(Command::Copy), &["Control", "c"]),
+                entry(31, texts::COPY.get(), run(Command::Copy), &["Control", "c"]),
                 some,
             ),
             usable(
-                entry(32, texts::PASTE, run(Command::Paste), &["Control", "v"]),
+                entry(
+                    32,
+                    texts::PASTE.get(),
+                    run(Command::Paste),
+                    &["Control", "v"],
+                ),
                 folder,
             ),
             separator(33),
             entry(
                 34,
-                texts::SELECT_ALL,
+                texts::SELECT_ALL.get(),
                 run(Command::SelectAll),
                 &["Control", "a"],
             ),
@@ -218,38 +233,43 @@ pub fn tree(state: &State) -> Node {
     );
     let view = menu(
         3,
-        texts::MENU_VIEW,
+        texts::MENU_VIEW.get(),
         vec![
             checked(
                 entry(
                     40,
-                    texts::SHOW_HIDDEN,
+                    texts::SHOW_HIDDEN.get(),
                     run(Command::ToggleHidden),
                     &["Control", "h"],
                 ),
                 state.show_hidden,
             ),
             checked(
-                entry(41, texts::SHOW_PREVIEW, run(Command::TogglePreview), &[]),
+                entry(
+                    41,
+                    texts::SHOW_PREVIEW.get(),
+                    run(Command::TogglePreview),
+                    &[],
+                ),
                 state.show_preview,
             ),
             separator(42),
-            entry(43, texts::REFRESH, run(Command::Refresh), &["F5"]),
+            entry(43, texts::REFRESH.get(), run(Command::Refresh), &["F5"]),
         ],
     );
     let mut places = vec![
         usable(
-            entry(50, texts::BACK, Action::Back, &["Alt", "Left"]),
+            entry(50, texts::BACK.get(), Action::Back, &["Alt", "Left"]),
             state.can_back,
         ),
         usable(
-            entry(51, texts::FORWARD, Action::Forward, &["Alt", "Right"]),
+            entry(51, texts::FORWARD.get(), Action::Forward, &["Alt", "Right"]),
             state.can_forward,
         ),
-        entry(52, texts::PARENT_FOLDER, Action::Up, &["Alt", "Up"]),
+        entry(52, texts::PARENT_FOLDER.get(), Action::Up, &["Alt", "Up"]),
         entry(
             54,
-            texts::GO_TO_FOLDER_MENU,
+            texts::GO_TO_FOLDER_MENU.get(),
             Action::Run(Command::GoToFolder),
             &["Control", "Shift", "g"],
         ),
@@ -259,28 +279,28 @@ pub fn tree(state: &State) -> Node {
         let id = 60 + i32::try_from(i).unwrap_or(0);
         places.push(entry(id, label, Action::Go(Some(path.clone())), &[]));
     }
-    places.push(entry(59, texts::TRASH, Action::Go(None), &[]));
-    let go = menu(4, texts::MENU_GO, places);
+    places.push(entry(59, texts::TRASH.get(), Action::Go(None), &[]));
+    let go = menu(4, texts::MENU_GO.get(), places);
     let window = menu(
         5,
-        texts::MENU_WINDOW,
+        texts::MENU_WINDOW.get(),
         vec![
             entry(
                 80,
-                texts::MINIMIZE,
+                texts::MINIMIZE.get(),
                 Action::Window(WindowAction::Minimize),
                 &[],
             ),
             entry(
                 81,
-                texts::MAXIMIZE,
+                texts::MAXIMIZE.get(),
                 Action::Window(WindowAction::Maximize),
                 &[],
             ),
             separator(82),
             entry(
                 83,
-                texts::CLOSE_WINDOW,
+                texts::CLOSE_WINDOW.get(),
                 Action::Window(WindowAction::Close),
                 &["Control", "w"],
             ),

@@ -21,7 +21,7 @@ use crate::listing::{Entry, Kind};
 /// The name of a folder, for the header of its column.
 fn folder_name(dir: &std::path::Path) -> String {
     dir.file_name().map_or_else(
-        || t::ROOT.to_owned(),
+        || t::ROOT.get().to_owned(),
         |name| crate::pathbar::visible(&name.to_string_lossy()).into_owned(),
     )
 }
