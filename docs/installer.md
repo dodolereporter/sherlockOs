@@ -116,6 +116,14 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 
 The other steps are those of an erased disk.
 
+Windows is refused, before anything is written, when it is hibernated, uses fast startup, is
+marked for a check of its disk, or is encrypted by BitLocker: it must be shut down fully, fast
+startup turned off (`ntfsfix --no-action`, then the dry run of `ntfsresize`, never forced). The
+only `--force` is the read after SherlockOS's own shrink.
+
+**For the user:** at the first start of Windows after the installation, Windows checks its disk
+(chkdsk) once. This is normal: the shrink marks the volume for that check.
+
 ## What an installation writes, and how it changes later
 
 From the first beta of 2027.0.0, an installed system reaches every later release by its updates
