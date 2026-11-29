@@ -1252,12 +1252,12 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
     let _ = app.update(Message::Go(Page::Sherlock));
     let shown = app.settings.sherlock;
     assert!(
-        shown.panel && shown.companion && shown.bar,
-        "all on by default"
+        shown.panel && !shown.companion && shown.bar,
+        "the panel and the bar on by default, the companion off until it is tried (lot A-25)"
     );
     for change in [
         Presence::Panel(false),
-        Presence::Companion(false),
+        Presence::Companion(true),
         Presence::Bar(false),
         Presence::Bar(true),
     ] {
@@ -1267,11 +1267,11 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
     app.finish_writes();
     let text = fs::read_to_string(&app.paths.sherlock).expect("written");
     // The default left as it is: only what differs is written.
-    for line in ["panel = off", "companion = off"] {
+    for line in ["panel = off", "companion = on"] {
         assert!(text.contains(line), "{line} in {text}");
     }
     let read = desktop_config::sherlock::Config::read(&app.paths.sherlock).expect("read");
-    assert_eq!((read.panel, read.companion, read.bar), (false, false, true));
+    assert_eq!((read.panel, read.companion, read.bar), (false, true, true));
 }
 
 /// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both

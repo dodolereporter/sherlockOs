@@ -31,7 +31,8 @@ pub enum Step {
     Identity,
     /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them.
     Mount,
-    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB.
+    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB, the
+    /// migrations marked applied.
     Configure,
     /// The user's account, an administrator; root locked.
     Account,
