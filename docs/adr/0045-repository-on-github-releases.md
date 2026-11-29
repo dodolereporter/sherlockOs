@@ -46,6 +46,27 @@ an older release, signed in the CI by the workflow `Repository index`, run by ha
 **The key reaches machines in `sherlockos-keyring`**, as `archlinux-keyring` does: the public
 key, its primary keys trusted, populated by `pacman-key` when the package is installed.
 
+## Amendment of 2026-11-28: Arch's packages at the date the CI tested
+
+The author decided that an installed system takes Arch's packages at the date of the Arch Linux
+Archive the CI built and booted the release with, not from Arch's live mirrors:
+
+- the index carries that date, `arch_snapshot=YYYY/MM/DD`, read from `distro/arch/snapshot` of
+  the commit published;
+- the update service writes two mirrorlists from one index: `sherlockos` (the dated release) and
+  `arch` (`https://archive.archlinux.org/repos/<date>/$repo/os/$arch`, for `[core]`, `[extra]`
+  and `[multilib]`), in a folder named by the index's serial, then switches the link
+  `/etc/pacman.d/sherlockos-mirrors` to it in one rename: pacman never reads a release of ours
+  with Arch's packages of another date. `pacman.conf` includes
+  `/etc/pacman.d/sherlockos-mirrors/sherlockos` and `/etc/pacman.d/sherlockos-mirrors/arch`;
+- every week, and by hand, the workflow `Arch snapshot` opens a pull request that moves
+  `distro/arch/snapshot` to yesterday; it is merged only when the CI (packages, image, boot) is
+  green, and machines follow with the next release.
+
+So the `/etc/pacman.d/sherlockos-mirrorlist` of the decision above becomes
+`/etc/pacman.d/sherlockos-mirrors/sherlockos`. Arch's security updates reach machines once a
+week at most, after our CI: the cost of updates that were all tested together.
+
 ## Consequences
 
 - No server, no SSH secret: the job that publishes is the only one whose token may write.

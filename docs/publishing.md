@@ -24,6 +24,9 @@ stops there otherwise.
 
 ## On GitHub
 
+The releases of versions (`v2027.0.0-beta.1`…, with the ISO) are another kind, never removed:
+`docs/releases.md`. `publish.sh` only removes `repo-*` releases.
+
 | Release | Content | Changes |
 | --- | --- | --- |
 | `repo-2026.11.28-1`, `-2`… | `sherlockos.db`, `sherlockos.files`, every package, each with its `.sig` | Never, once published |
@@ -36,19 +39,28 @@ format=1
 serial=20261128153000
 tag=repo-2026.11.28-1
 commit=<the commit the repository was built from>
+arch_snapshot=2026/11/27
 ```
 
-An installed system writes the release of the index into `/etc/pacman.d/sherlockos-mirrorlist`,
-included by `[sherlockos]` in `pacman.conf`:
+An installed system writes the release of the index, and Arch's archive at `arch_snapshot`,
+into two mirrorlists behind one link, `/etc/pacman.d/sherlockos-mirrors` (`docs/updates.md`),
+included by `pacman.conf`:
 
 ```ini
 [sherlockos]
 SigLevel = Required DatabaseRequired
-Include = /etc/pacman.d/sherlockos-mirrorlist
+Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
+
+[core]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+# the same for [extra] and [multilib]
 ```
 
 ```ini
+# sherlockos-mirrors/sherlockos
 Server = https://github.com/dodolereporter/sherlockOs/releases/download/repo-2026.11.28-1
+# sherlockos-mirrors/arch
+Server = https://archive.archlinux.org/repos/2026/11/27/$repo/os/$arch
 ```
 
 The update service (S-19) checks the index's signature and that its `serial` is greater than the
@@ -56,8 +68,8 @@ last one it took, then replaces the mirrorlist; pacman then reads one release fr
 
 ## In the CI
 
-Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image`, `disk`
-and `install`:
+Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image` (which
+also builds and boots the disk) and `install`:
 
 - only on `main`, on a push or by hand (not the Monday rebuild, which would publish the same
   versions again);

@@ -99,3 +99,12 @@ archiso keeps systemd-boot, archiso's own loader, with the same two kernels.
 - Arch drops `linux-lts`, or one of the kernels falls under 6.12.
 - grub-btrfs stops following GRUB or snapper, or booting a snapshot proves unreliable.
 - sched_ext proves worse than the kernel's own scheduler for games, measured by J-17.
+
+## Amendment (lot S-11c, 2026-11-28): rollback through the default subvolume
+
+So that `snapper rollback` works (asked by the lot of the updates), `/` is mounted from btrfs's
+**default** subvolume, `@` at install: neither `/etc/fstab` nor the kernel's command line names
+it. GRUB's modules and menu move to the EFI partition (`/efi/grub`), where a rollback leaves them;
+the menu names the default subvolume's path for the kernels, written by `sherlockos-grub-config`,
+which runs again after each rollback. The kernels stay in `/boot` of the subvolume, with their
+modules.

@@ -36,6 +36,7 @@ them all.
 | `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
 | `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
 | `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
+| `sherlockos-boot` | `sherlockos-grub-config`, which writes GRUB's menu for the default btrfs subvolume, and its template (`docs/disk.md`); installed systems only |
 | `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
@@ -64,6 +65,12 @@ changed, which is expected.
 They need Docker, like the build container (`docs/build.md`), and several GB of disk: the Arch image,
 Rust, the build of the workspace and the wallpapers. The downloaded packages and crates are kept
 in `ARCH_CACHE` (`~/.cache/sherlockos/arch` by default), outside the repository.
+
+`ARCH_CARGO_TARGET`, when set, names a folder outside the repository that the build keeps as
+cargo's target folder: the next build compiles again only the workspace's own crates, not its
+dependencies. The CI's runners keep one each (lot Q-94, `docs/ci.md`); unset, as by default, each
+build starts from nothing. The recipe dates the sources at the time of the build (`git archive`
+dates them at the commit), so that a kept target never passes a commit's crates for already built.
 
 `build.sh` builds the **last commit** (`git archive HEAD`), not the working tree: commit first.
 It says so when files are changed and not committed.
@@ -155,9 +162,10 @@ author's machine.
 
 ## In the CI
 
-The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs when `distro/` or the
-workflow changes in a pull request, on every commit of `main`, every Monday (a date of the
-archive that breaks shows within the week) and by hand. It:
+The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs on a pull request that
+changes what the packages are made of (its job `changes`, lot Q-94, `docs/ci.md`), on the commits
+of `main` that do, every Monday (a date of the archive that breaks shows within the week) and by
+hand. It:
 
 1. runs `just packages` (a release build of the workspace, then the wallpapers: the longest part);
 2. on `main`, runs `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set;
