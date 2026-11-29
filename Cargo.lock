@@ -2033,6 +2033,7 @@ version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
+ "sha2",
  "sherlock-ui",
 ]
 

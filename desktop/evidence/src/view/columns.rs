@@ -27,13 +27,14 @@ fn folder_name(dir: &std::path::Path) -> String {
 }
 
 /// One line of a column: the icon, the name cut with « … », a chevron after a folder.
-fn line<'a>(entry: &'a Entry, lit: bool, on_press: Message) -> Element<'a, Message> {
-    let tint = match entry.kind {
-        Kind::Folder => color::palette().blue_light,
-        _ => color::palette().text_secondary,
-    };
+fn line<'a>(
+    entry: &'a Entry,
+    picture: Element<'a, Message>,
+    lit: bool,
+    on_press: Message,
+) -> Element<'a, Message> {
     let mut content = row![
-        ui::icon(entry.icon(), metrics::LIST_ICON, tint),
+        picture,
         container(
             ellipsis(crate::pathbar::visible(&entry.name))
                 .font(typography::UI_MEDIUM)
@@ -64,6 +65,7 @@ fn line<'a>(entry: &'a Entry, lit: bool, on_press: Message) -> Element<'a, Messa
 /// own.
 fn side_column<'a>(
     column: &'a DirColumn,
+    picture: impl Fn(&Entry) -> Element<'a, Message>,
     lit: impl Fn(&Entry) -> bool,
     on_press: impl Fn(usize) -> Message,
 ) -> Element<'a, Message> {
@@ -72,7 +74,7 @@ fn side_column<'a>(
             .entries
             .iter()
             .enumerate()
-            .map(|(i, entry)| line(entry, lit(entry), on_press(i))),
+            .map(|(i, entry)| line(entry, picture(entry), lit(entry), on_press(i))),
     )
     .padding([metrics::LIST_TOP_GAP, 0.0]);
     scroll(lines).height(Length::Fill).into()
@@ -121,7 +123,12 @@ impl App {
         };
         for (depth, column) in self.column_dirs.iter().enumerate() {
             let lit = |e: &Entry| way.contains(&e.path.as_path());
-            let side = side_column(column, lit, move |i| Message::ColumnClick(depth, i));
+            let side = side_column(
+                column,
+                |e| self.entry_picture(e, metrics::LIST_ICON),
+                lit,
+                move |i| Message::ColumnClick(depth, i),
+            );
             columns = columns
                 .push(container(side).width(more::COLUMN_WIDTH - metrics::BORDER_WIDTH))
                 .push(rule());
@@ -142,7 +149,12 @@ impl App {
             .push(rule());
         // On the right: what the folder selected holds, or the file's preview.
         let right: Element<'_, Message> = match (&self.peek, self.single()) {
-            (Some(peek), _) => side_column(peek, |_| false, Message::PeekClick),
+            (Some(peek), _) => side_column(
+                peek,
+                |e| self.entry_picture(e, metrics::LIST_ICON),
+                |_| false,
+                Message::PeekClick,
+            ),
             (None, Some(_)) => self.preview_panel(now),
             (None, None) => space().into(),
         };
@@ -173,7 +185,12 @@ impl App {
                     .height(height)
                     .align_y(Alignment::Center)
                     .into(),
-                    _ => line(entry, selected, Message::Click(i)),
+                    _ => line(
+                        entry,
+                        self.entry_picture(entry, metrics::LIST_ICON),
+                        selected,
+                        Message::Click(i),
+                    ),
                 };
                 mouse_area(body)
                     .on_right_press(Message::RightClick(Some(i)))

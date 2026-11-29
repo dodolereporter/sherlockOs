@@ -11,7 +11,7 @@ It follows three freedesktop specifications:
 | Specification | What it reads or writes |
 | --- | --- |
 | Desktop Entry 1.5 | `applications/**/*.desktop` in every XDG data directory |
-| Shared MIME-info 0.21 | `mime/globs2` and `mime/subclasses` in every XDG data directory |
+| Shared MIME-info 0.21 | `mime/globs2`, `mime/subclasses`, `mime/icons` and `mime/generic-icons` in every XDG data directory |
 | MIME Applications Associations 1.0.1 | every `mimeapps.list`, and the user's one for writing |
 
 ## API
@@ -22,6 +22,7 @@ use mime_apps::{Catalog, Dirs};
 let dirs = Dirs::from_env(&home);                 // XDG_* variables, or their defaults
 let catalog = Catalog::load(dirs, &desktops, &locales); // read once, off the interface thread
 let mime = catalog.mime.type_of(path, is_dir);   // "text/rust", "inode/directory"…
+let names = catalog.mime.icon_names(&mime);      // "text-rust", "text-plain", "text-x-generic"
 let apps = catalog.handlers(&mime);              // who opens it, the default first
 let default = catalog.default_for(&mime);
 let (program, args) = default?.command(&[path.to_path_buf()])?; // Exec expanded, no shell
