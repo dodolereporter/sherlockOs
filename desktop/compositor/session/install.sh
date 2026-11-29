@@ -51,7 +51,8 @@ sudo install -m 755 $q/desktop/compositor/session/sherlockos-session $dest/
 # Evidence, the one program meant for the user, where the session's PATH finds it (its desktop
 # entry runs \`evidence\`); the others stay out of the PATH:
 sudo ln -sf $dest/evidence /usr/local/bin/evidence
-sudo install -m 644 $q/desktop/compositor/session/sherlockos.desktop $sessions/
+# The entry names the packaged folder (/usr/lib/sherlockos): here, the one of this install.
+sed 's|/usr/lib/sherlockos|$dest|' $q/desktop/compositor/session/sherlockos.desktop | sudo install -D -m 644 /dev/stdin $sessions/sherlockos.desktop
 sudo install -m 644 $q/desktop/evidence/evidence.desktop $applications/
 sudo install -m 644 $q/desktop/control-room/control-room.desktop $applications/
 # The wallpapers, which the compositor and Control Room look for in <data folder>/sherlockos:
@@ -71,7 +72,7 @@ sudo install -D -m 644 $q/desktop/compositor/session/sherlockos-portals.conf $da
 # Our portal backend, for screen sharing (lot D-28d): where xdg-desktop-portal finds it, and how
 # the bus starts it.
 sudo install -D -m 644 $q/desktop/portal/session/sherlockos.portal /usr/share/xdg-desktop-portal/portals/sherlockos.portal
-sudo install -D -m 644 $q/desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service
+sed 's|/usr/lib/sherlockos|$dest|' $q/desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service | sudo install -D -m 644 /dev/stdin /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service
 # The cursor themes, their aliases kept as links:
 sudo install -d $icons
 sudo rm -rf $(for t in $themes; do printf '%s/%s ' "$icons" "$t"; done)
