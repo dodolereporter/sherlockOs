@@ -13,9 +13,15 @@ for attempt in 1 2 3 4 5 6 7 8; do
     status="$(curl --silent --show-error --location --connect-timeout 30 --speed-limit 1024 \
         --speed-time 60 --continue-at - --output "$output" --write-out '%{http_code}' "$url")"
     code=$?
-    # A complete file: curl succeeded and the server said 2xx (or 416: already complete).
-    if [[ "$code" == 0 && "$status" =~ ^(2..|416)$ ]]; then
+    # A complete file: curl succeeded and the server said 2xx (or 416: already complete); a local
+    # repository (file://, the [sherlockos] of the images' builds) has no HTTP status at all.
+    if [[ "$code" == 0 && ( "$status" =~ ^(2..|416)$ || "$url" != http* ) ]]; then
         exit 0
+    fi
+    # A local file that is not there (curl 37), like a 404: trying again changes nothing.
+    if [[ "$code" == 37 ]]; then
+        rm -f "$output"
+        exit 22
     fi
     # The server answered "not there" or refused the client: trying again changes nothing.
     if [[ "$code" == 0 && "$status" =~ ^4 && ! "$status" =~ ^(408|425|429)$ ]]; then
