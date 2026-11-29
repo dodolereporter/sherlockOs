@@ -384,6 +384,9 @@ impl Runner<'_> {
             ));
         }
         let shown = self.device().display().to_string();
+        // lsblk reads udev's database, which may not have probed the disk yet: what it leaves
+        // empty is read from the partition table and the partitions themselves.
+        self.command("udevadm", &["settle", "--timeout=30"])?;
         let listing = self.command(
             "lsblk",
             &[
@@ -394,7 +397,24 @@ impl Runner<'_> {
                 &shown,
             ],
         )?;
-        let disk = disks::parse(&listing)
+        let table = self.command("sfdisk", &["--json", &shown])?;
+        let types = disks::table_types(&table).map_err(|err| {
+            RunError::Refused(format!("{shown}: unreadable partition table: {err}"))
+        })?;
+        let mut filesystems = Vec::new();
+        for (node, _) in &types {
+            let part = node.display().to_string();
+            // blkid --probe says nothing, and fails, on a partition without a file system.
+            let (found, said) = self.ask(
+                "blkid",
+                &["--probe", "--match-tag", "TYPE", "--output", "value", &part],
+            )?;
+            if found && !said.trim().is_empty() {
+                filesystems.push((node.clone(), said.trim().to_owned()));
+            }
+        }
+        let probed = disks::Probed { types, filesystems };
+        let disk = disks::parse_with(&listing, &probed)
             .ok()
             .and_then(|list| list.into_iter().next())
             .ok_or_else(|| RunError::Refused(format!("{shown} cannot be read")))?;

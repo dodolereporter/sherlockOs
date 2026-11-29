@@ -1,7 +1,7 @@
 //! The disks of the machine, as `lsblk --json` lists them: what the installer may offer, and what
 //! each one holds (an existing Windows, other systems), read without privileges.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -81,7 +81,70 @@ impl Device {
 /// The disks of a listing of `lsblk --json --bytes --output LSBLK_COLUMNS`: whole disks that can
 /// be written, none of whose parts is mounted. The key itself, mounted, is never among them.
 pub fn parse(json: &str) -> Result<Vec<Disk>, serde_json::Error> {
-    let listing: Listing = serde_json::from_str(json)?;
+    parse_with(json, &Probed::default())
+}
+
+/// What was read of a disk without udev, as root: lsblk takes the partition types and the file
+/// systems from udev's database, empty while udev has not probed the disk yet (just plugged in,
+/// or early in the boot), when the partition table is right all the same.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Probed {
+    /// The type of each partition, by its node, from the table itself ([`table_types`]).
+    pub types: Vec<(PathBuf, String)>,
+    /// The file system of each partition, by its node, as `blkid --probe` reads it.
+    pub filesystems: Vec<(PathBuf, String)>,
+}
+
+impl Probed {
+    fn find(list: &[(PathBuf, String)], path: &Path) -> Option<String> {
+        list.iter()
+            .find(|(node, _)| node == path)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+#[derive(Deserialize)]
+struct Table {
+    partitiontable: TableInner,
+}
+
+#[derive(Deserialize)]
+struct TableInner {
+    #[serde(default)]
+    partitions: Vec<TableEntry>,
+}
+
+#[derive(Deserialize)]
+struct TableEntry {
+    node: PathBuf,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+/// The type of each partition of `sfdisk --json <disk>`, by its node: a GUID on GPT.
+pub fn table_types(json: &str) -> Result<Vec<(PathBuf, String)>, serde_json::Error> {
+    let table: Table = serde_json::from_str(json)?;
+    Ok(table
+        .partitiontable
+        .partitions
+        .into_iter()
+        .map(|p| (p.node, p.kind))
+        .collect())
+}
+
+/// As [`parse`], the columns udev left empty filled from `probed`.
+pub fn parse_with(json: &str, probed: &Probed) -> Result<Vec<Disk>, serde_json::Error> {
+    let mut listing: Listing = serde_json::from_str(json)?;
+    for disk in &mut listing.blockdevices {
+        for part in &mut disk.children {
+            if part.parttype.as_deref().is_none_or(str::is_empty) {
+                part.parttype = Probed::find(&probed.types, &part.path);
+            }
+            if part.fstype.as_deref().is_none_or(str::is_empty) {
+                part.fstype = Probed::find(&probed.filesystems, &part.path);
+            }
+        }
+    }
     let mut disks: Vec<Disk> = listing
         .blockdevices
         .into_iter()
@@ -171,6 +234,35 @@ mod tests {
         { "path": "/dev/zram0", "type": "disk", "size": 4294967296, "ro": false,
           "mountpoint": "[SWAP]" }
     ] }"#;
+
+    /// The fake Windows of the bench as lsblk lists it before udev has probed it: no types, no
+    /// file systems; the table and blkid give them.
+    #[test]
+    fn what_udev_has_not_probed_is_read_from_the_table() {
+        let listing = r#"{ "blockdevices": [
+            { "path": "/dev/vdb", "type": "disk", "size": 42949672960, "ro": false,
+              "mountpoint": null, "parttype": null, "children": [
+                { "path": "/dev/vdb1", "type": "part", "size": 104857600, "fstype": null,
+                  "parttype": null, "mountpoint": null },
+                { "path": "/dev/vdb3", "type": "part", "size": 42196795392, "fstype": null,
+                  "parttype": null, "mountpoint": null } ] } ] }"#;
+        let unprobed = parse(listing).unwrap();
+        assert!(unprobed[0].partitions.iter().all(|p| p.kind == Kind::Other));
+        let table = r#"{ "partitiontable": { "label": "gpt", "device": "/dev/vdb",
+            "unit": "sectors", "partitions": [
+              { "node": "/dev/vdb1", "start": 2048, "size": 204800,
+                "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "name": "EFI system partition" },
+              { "node": "/dev/vdb3", "start": 239616, "size": 82415616,
+                "type": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" } ] } }"#;
+        let probed = Probed {
+            types: table_types(table).unwrap(),
+            filesystems: vec![(PathBuf::from("/dev/vdb3"), "ntfs".to_owned())],
+        };
+        let disks = parse_with(listing, &probed).unwrap();
+        let kinds: Vec<_> = disks[0].partitions.iter().map(|p| p.kind).collect();
+        assert_eq!(kinds, [Kind::Efi, Kind::Windows]);
+        assert!(disks[0].has_windows());
+    }
 
     #[test]
     fn the_key_and_the_disks_in_use_are_left_out() {
