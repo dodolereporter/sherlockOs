@@ -98,6 +98,7 @@ EOF
     probe="$(make_font 'JetBrains Mono:style=Regular' $((47 * s)) "$fonts/probe.pf2" 0x20-0x7E)"
     printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$probe" "$mono" >"$fonts/terminal.cfg"
     small="$(make_font 'Inter:style=Regular' $((13 * s)) "$fonts/small.pf2")"
+    note="$(make_font 'Inter:style=Regular' $((11 * s)) "$fonts/note.pf2")"
     item="$(make_font 'Inter:style=Medium' $((17 * s)) "$fonts/item.pf2")"
     selected="$(make_font 'Inter:style=SemiBold' $((17 * s)) "$fonts/selected.pf2")"
     title="$(make_font 'Inter:style=SemiBold' $((34 * s)) "$fonts/title.pf2")"
@@ -171,9 +172,22 @@ terminal-font: "$mono"
     width = $width
     height = $((20 * s))
     # check-language: allow-next-line
-    text = "Flèches pour choisir, E pour modifier, C pour la ligne de commande"
+    text = "Flèches pour choisir, Entrée pour démarrer"
     font = "$small"
     color = "#C5CEDB"
+    align = "right"
+}
+
++ label {
+    left = $left
+    top = 50%+$((234 * s))
+    width = $width
+    height = $((18 * s))
+    # Editing and the console are locked (docs/boot-theme.md, "Security").
+    # check-language: allow-next-line
+    text = "Modifier (E) et ligne de commande (C) demandent le mot de passe administrateur"
+    font = "$note"
+    color = "#A9B4C6"
     align = "right"
 }
 EOF
@@ -189,6 +203,7 @@ cp "$out/1x/icons/"*.png "$dir/icons/"
 mono="$(make_font 'JetBrains Mono:style=Regular' 14 "$fonts/mono.pf2")"
 printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$mono" "$mono" >"$fonts/terminal.cfg"
 small="$(make_font 'Inter:style=Regular' 12 "$fonts/small.pf2")"
+note="$(make_font 'Inter:style=Regular' 11 "$fonts/note.pf2")"
 item="$(make_font 'Inter:style=Medium' 15 "$fonts/item.pf2")"
 selected="$(make_font 'Inter:style=SemiBold' 15 "$fonts/selected.pf2")"
 title="$(make_font 'Inter:style=SemiBold' 24 "$fonts/title.pf2")"
@@ -250,9 +265,21 @@ terminal-font: "$mono"
     width = 84%
     height = 18
     # check-language: allow-next-line
-    text = "Flèches pour choisir, E pour modifier, C pour la ligne de commande"
+    text = "Flèches pour choisir, Entrée pour démarrer"
     font = "$small"
     color = "#C5CEDB"
+    align = "left"
+}
+
++ label {
+    left = 8%
+    top = 94%
+    width = 84%
+    height = 16
+    # check-language: allow-next-line
+    text = "Modifier (E) et ligne de commande (C) demandent le mot de passe administrateur"
+    font = "$note"
+    color = "#A9B4C6"
     align = "left"
 }
 EOF
