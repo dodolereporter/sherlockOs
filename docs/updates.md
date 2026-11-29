@@ -174,7 +174,8 @@ anything is published:
    boots once more with `distro/tests/upgrade/guest-state.sh` given to its boot marker through
    QEMU's fw_cfg (`BOOT_FW_CFG_SCRIPT`, `docs/boot-tests.md`): its state, one line each.
 2. **The system under test**: the install key of the last preview published (releases
-   `v<version>-beta.<n>` and `-rc.<n>`, lot S-24; `distro/tests/upgrade/previous.sh`), installed
+   `v<version>-beta.<n>` and `-rc.<n>`, lot S-24, whole, compressed or in parts, its `SHA256SUMS`
+   checked with its signature by the project key; `distro/tests/upgrade/previous.sh`), installed
    the same way. Without a preview yet, the new system of step 1 itself.
 3. **The update**: `distro/tests/upgrade/prepare.sh` (Arch container) puts this run's repository
    on a drive, signed again by a throwaway key and laid out as GitHub serves a release, behind an

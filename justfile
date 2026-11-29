@@ -233,6 +233,7 @@ test-update:
     distro/arch/container.sh distro/update/tests/test-run.sh
     distro/arch/container.sh distro/update/tests/test-package.sh
     distro/update/tests/test-advance.sh
+    distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
 check-scripts:
