@@ -177,7 +177,7 @@ mod tests {
             ui.find("Supprimer").is_err(),
             "beyond the row, in « Options »"
         );
-        let _ = ui.click(ui::text::OPTIONS);
+        let _ = ui.click(ui::text::OPTIONS.get());
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
             messages.iter().any(|m| matches!(m, Message::Options(1))),
@@ -255,7 +255,7 @@ mod tests {
         capture(&app, "notifications-pile-open");
         let messages = messages_of(&app, |ui| {
             assert!(ui.find("Réunion à 15 h").is_ok());
-            let _ = ui.click(ui::text::SHOW_LESS);
+            let _ = ui.click(ui::text::SHOW_LESS.get());
         });
         assert!(
             messages

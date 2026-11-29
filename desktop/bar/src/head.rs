@@ -12,11 +12,41 @@ use sherlock_state::State;
 use sherlock_ui::presence::Dot;
 
 /// What the head shows: the state, since when (the bar's clock), and whether it is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Head {
     pub state: State,
     pub since: Duration,
     pub shown: bool,
+    /// The launcher's service, which a click asks for Sherlock's panel (lot A-24c); the
+    /// session's unless a test sets it.
+    pub launcher: Option<PathBuf>,
+}
+
+/// The launcher's service of the session: `$XDG_RUNTIME_DIR/launcher.sock`.
+pub fn launcher_socket() -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
+    dir.is_absolute()
+        .then(|| launcher::service::socket(&dir, launcher::service::LAUNCHER))
+}
+
+/// Asks the launcher's service at `socket` for Sherlock's panel, on a thread of its own: a
+/// launcher that hangs never holds the bar (lot A-24c).
+pub fn open_panel(socket: Option<PathBuf>) {
+    let Some(socket) = socket.or_else(launcher_socket) else {
+        tracing::warn!("no launcher to open Sherlock's panel");
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name(String::from("open-sherlock"))
+        .spawn(move || {
+            let asked = launcher::service::send(&socket, launcher::service::Request::Sherlock);
+            if let Err(error) = asked {
+                tracing::warn!(%error, "the launcher did not open Sherlock's panel");
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "cannot ask for Sherlock's panel");
+    }
 }
 
 impl Head {
@@ -107,6 +137,25 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot A-24c: a click on the head asks the launcher's service for Sherlock's panel, off
+    /// the interface thread.
+    #[test]
+    fn a_click_asks_the_launcher_for_sherlock_s_panel() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let dir = std::env::temp_dir().join(format!("bar-head-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("launcher.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        open_panel(Some(socket));
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        assert_eq!(line, "sherlock\n");
+        (&stream).write_all(b"ok\n").unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn each_state_has_its_dot_and_its_words() {

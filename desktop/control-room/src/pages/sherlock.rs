@@ -1,11 +1,12 @@
-//! The Sherlock page (lot A-22): which of Sherlock's watchers alert, and from which
-//! thresholds (`alerts.conf`, read by `sherlockd --watch` at each round).
+//! The Sherlock page (lot A-22): where Sherlock shows itself (`sherlock.conf`, lot A-24c: its
+//! panel, its companion, its head in the bar, each on or off), which of its watchers alert,
+//! and from which thresholds (`alerts.conf`, read by `sherlockd --watch` at each round).
 
 use iced::Element;
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
 
-use crate::app::{Alert, App, Change as SettingChange, Message, Percent, percents};
+use crate::app::{Alert, App, Change as SettingChange, Message, Percent, Presence, percents};
 use crate::memory::Change;
 use crate::search::Setting;
 use crate::settings::File;
@@ -90,7 +91,49 @@ impl App {
                 false,
             ),
         ];
-        vec![self.card(Some(t::ALERTS), rows), self.memory_card()]
+        vec![
+            self.presences_card(width),
+            self.card(Some(t::ALERTS), rows),
+            self.memory_card(),
+        ]
+    }
+
+    /// « Présences » (lot A-24c): Sherlock in its panel, the companion, the head in the bar.
+    fn presences_card(&self, width: f32) -> Element<'_, Message> {
+        let config = self.settings.sherlock;
+        let switch = |on: bool, change: fn(bool) -> Message| -> Element<'_, Message> {
+            ui::toggle(on, self.enabled(File::Sherlock, change)).into()
+        };
+        let rows = vec![
+            self.row(
+                Setting::PresencePanel,
+                width,
+                t::PRESENCE_PANEL_HELP,
+                switch(config.panel, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Panel(on)))
+                }),
+                false,
+            ),
+            self.row(
+                Setting::PresenceCompanion,
+                width,
+                t::PRESENCE_COMPANION_HELP,
+                switch(config.companion, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Companion(on)))
+                }),
+                false,
+            ),
+            self.row(
+                Setting::PresenceBar,
+                width,
+                t::PRESENCE_BAR_HELP,
+                switch(config.bar, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Bar(on)))
+                }),
+                false,
+            ),
+        ];
+        self.card(Some(t::PRESENCES), rows)
     }
 
     /// « Mémoire » (lot A-23b): each fact, changed in place or forgotten, then « Tout oublier »,

@@ -219,6 +219,11 @@ square of `size`, its SVG handle made once per face; `Folder::shapes` gives the 
 for a larger picture (the drag). `component::nav_item_with` is a `nav_item` with such a
 picture in place of the glyph. `Icon::Music` and `Icon::Video` are new for them.
 
+The colour tags of Evidence (lot E-18): `evidence::TAG_COLORS`, seven colours in the Finder's
+order, the same in both themes; `component::tag_dots(colors, size, ring)` draws an item's dots,
+overlapping by `TAG_OVERLAP`, each ringed by `TAG_RING` so that they part; `TAG_DOT` beside a
+name, `TAG_DOT_MENU` in the menu. The default names are `texts::evidence::TAG_NAMES`.
+
 ### Adding a component
 
 1. Missing values first go into tokens, in `color` or `metrics`, named by role.

@@ -1,7 +1,7 @@
 //! The gallery (lot E-13c), as in the Finder: the item selected large, with its name and what
 //! it is, over a strip of every item, which scrolls sideways and follows the arrows.
 
-use iced::widget::{Row, column, container, image, mouse_area, space};
+use iced::widget::{Row, column, container, image, mouse_area, row, space};
 use iced::{Alignment, Element, Length};
 
 use sherlock_ui::animated::hoverable;
@@ -29,11 +29,14 @@ impl App {
                         .into(),
                     Preview::Info => self.entry_picture(entry, more::GALLERY_ICON),
                 };
-                let caption = column![
-                    ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_SEMIBOLD),
-                    ui::description(entry.labels.kind.clone()),
+                let name = row![
+                    ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_SEMIBOLD)
                 ]
-                .align_x(Alignment::Center);
+                .push(self.tag_marks(entry))
+                .spacing(metrics::GAP_ICON)
+                .align_y(Alignment::Center);
+                let caption = column![name, ui::description(entry.labels.kind.clone()),]
+                    .align_x(Alignment::Center);
                 column![
                     container(picture).center(Length::Fill),
                     container(caption).center_x(Length::Fill),

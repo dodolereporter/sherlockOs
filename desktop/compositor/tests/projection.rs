@@ -98,8 +98,10 @@ mod tests {
     fn super_p_opens_moves_and_applies_the_choice() {
         let mut h = Harness::start("keys");
         assert_eq!(h.state.projection_now(), Some(Projection::Extend));
-        // Super + P: the choice after the current one.
+        // Super + P: the panel opens on the projection in use (lot D-39c), then the next.
         h.key(KEY_SUPER, true);
+        h.tap(KEY_P);
+        assert_eq!(h.state.projection_selected(), Some(Projection::Extend));
         h.tap(KEY_P);
         assert_eq!(h.state.projection_selected(), Some(Projection::Second));
         // Again, Super held: around to the laptop's screen alone; the arrow, to Duplicate.
@@ -108,20 +110,16 @@ mod tests {
         assert_eq!(h.state.projection_selected(), Some(Projection::Laptop));
         h.tap(KEY_RIGHT);
         assert_eq!(h.state.projection_selected(), Some(Projection::Duplicate));
-        // Drawn on each screen, its four choices named.
+        // Drawn on the laptop's screen, in front, as one picture on its glass.
         let output = h.outputs()[0].clone();
         let views = h.state.views();
         let (items, animating) =
             render::items(&h.state, (&output, &views[0].1), None, false, h.state.now());
-        let drawn = format!("{items:?}");
-        for name in [
-            "Écran du portable seul",
-            "Dupliquer",
-            "Étendre",
-            "Second écran seul",
-        ] {
-            assert!(drawn.contains(name), "{name}");
-        }
+        assert!(
+            format!("{:?}", items[0]).contains("Picture"),
+            "{:?}",
+            items[0]
+        );
         assert!(animating, "the highlight slides");
         // Enter: duplicated; the projector, at 0.75, shows the whole of the laptop's screen.
         h.tap(KEY_ENTER);
@@ -236,11 +234,11 @@ mod tests {
         assert_eq!(h.state.presentation_screen(), None);
     }
 
-    /// Lot Q-67: the chooser shows in front of everything on each screen, at that screen's
+    /// Lots Q-67, D-39c: the chooser shows in front of everything on the main screen, at its
     /// scale and inside it, and stays open until a choice: Super released, the pointer moving,
-    /// time passing and other keys close nothing.
+    /// time passing (under `IDLE_CLOSE`) and other keys close nothing.
     #[test]
-    fn the_chooser_shows_on_each_screen_and_stays_until_a_choice() {
+    fn the_chooser_shows_on_the_main_screen_and_stays_until_a_choice() {
         let event_loop = EventLoop::try_new().unwrap();
         let mut state = State::new(&event_loop).unwrap();
         state.add_output((2560, 1600).into(), 1.5);
@@ -259,9 +257,14 @@ mod tests {
         h.turn();
         assert!(h.state.projection_open(), "open until a choice");
         let later = h.state.now() + Duration::from_secs(2);
+        let main = h.state.projection_main().unwrap();
         for (output, view) in h.state.views() {
             let (items, _) = render::items(&h.state, (&output, &view), None, false, later);
             let first = format!("{:?}", items.first().unwrap());
+            if output != main {
+                assert!(h.state.projection_layout(&output).is_none());
+                continue;
+            }
             assert!(
                 first.contains("Projection"),
                 "{}: in front of everything: {first}",
@@ -284,5 +287,77 @@ mod tests {
         }
         h.tap(KEY_ENTER);
         assert!(!h.state.projection_open());
+    }
+
+    /// Lot D-39c: a click outside closes without a change; without a change of the choice for
+    /// `IDLE_CLOSE`, the panel closes by itself, without applying it; the card under the
+    /// pointer is lit; a change of the screens comes back from black; a screen plugged in says
+    /// so in a bubble whose « Changer » opens the panel.
+    #[test]
+    fn the_panel_closes_without_a_change_and_a_screen_plugged_in_says_so() {
+        let mut h = Harness::start("d39c");
+        let main = h.state.projection_main().unwrap();
+        assert_eq!(main.name(), "virtual-1");
+        h.key(KEY_SUPER, true);
+        h.tap(KEY_P);
+        h.key(KEY_SUPER, false);
+        h.tap(KEY_RIGHT);
+        // A click outside: closed, nothing changed.
+        h.state.projection_click((10.0, 10.0).into());
+        assert!(!h.state.projection_open());
+        assert_eq!(h.state.projection_now(), Some(Projection::Extend));
+        // Open again, the choice moved, then nothing: closed by itself after `IDLE_CLOSE`.
+        h.key(KEY_SUPER, true);
+        h.tap(KEY_P);
+        h.key(KEY_SUPER, false);
+        h.tap(KEY_RIGHT);
+        let layout = h.state.projection_layout(&main).unwrap();
+        let card = layout.tiles[0];
+        h.state
+            .pointer_motion(card.loc + card.size.downscale(2.0).to_point(), 5);
+        std::thread::sleep(sherlock_ui::projection::IDLE_CLOSE + Duration::from_millis(100));
+        h.turn();
+        assert!(!h.state.projection_open(), "closed after a while");
+        assert_eq!(
+            h.state.projection_now(),
+            Some(Projection::Extend),
+            "and nothing applied"
+        );
+        // A click on a card applies it: the screens come back from black.
+        h.key(KEY_SUPER, true);
+        h.tap(KEY_P);
+        h.key(KEY_SUPER, false);
+        let layout = h.state.projection_layout(&main).unwrap();
+        let card = layout.tiles[0];
+        h.state
+            .projection_click(card.loc + card.size.downscale(2.0).to_point());
+        assert_eq!(h.state.projection_now(), Some(Projection::Laptop));
+        let views = h.state.views();
+        let (items, moving) = render::items(
+            &h.state,
+            (&views[0].0, &views[0].1),
+            None,
+            false,
+            h.state.now(),
+        );
+        assert!(
+            moving && format!("{items:?}").contains("Projection(9)"),
+            "the black"
+        );
+        // The projector plugged in again: a bubble on the main screen; « Changer » opens.
+        h.state.project(Projection::Extend, false);
+        let projector = h.outputs()[1].clone();
+        h.state.remove_screen(&projector);
+        h.turn();
+        h.state.add_output((1920, 1080).into(), 1.0);
+        h.turn();
+        let bubble = h.state.plugged_layout(&main).expect("the bubble");
+        let button = bubble.button;
+        h.state
+            .pointer_motion(button.loc + button.size.downscale(2.0).to_point(), 9);
+        h.state
+            .pointer_button(0x110, smithay::backend::input::ButtonState::Pressed, 10);
+        assert!(h.state.projection_open(), "« Changer » opens the panel");
+        assert!(h.state.plugged_layout(&main).is_none());
     }
 }

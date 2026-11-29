@@ -115,7 +115,7 @@ mod tests {
 
     fn launch() -> Launch {
         Launch {
-            command: vec!["/usr/local/libexec/sherlockos/sherlockos-session".into()],
+            command: vec!["/usr/lib/sherlockos/sherlockos-session".into()],
             env: vec!["XDG_SESSION_DESKTOP=SherlockOS".into()],
         }
     }
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(requests[1]["response"], GOOD);
         assert_eq!(
             requests[2]["cmd"],
-            json!(["/usr/local/libexec/sherlockos/sherlockos-session"])
+            json!(["/usr/lib/sherlockos/sherlockos-session"])
         );
         assert_eq!(
             requests[2]["env"],

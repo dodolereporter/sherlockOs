@@ -216,7 +216,7 @@ pub fn stack_entries(settings: &dock_config::stack::Stack, folder: &str) -> Vec<
             Sort::Created => text::SORT_CREATED,
             Sort::Kind => text::SORT_KIND,
         };
-        choice(Entry::StackSort(sort), label, settings.sort == sort)
+        choice(Entry::StackSort(sort), label.get(), settings.sort == sort)
     }));
     lines.push(Line::new(Entry::Heading, text::DISPLAY_AS, false).group());
     lines.extend(Display::ALL.map(|display| {
@@ -226,7 +226,7 @@ pub fn stack_entries(settings: &dock_config::stack::Stack, folder: &str) -> Vec<
         };
         choice(
             Entry::StackDisplay(display),
-            label,
+            label.get(),
             settings.display == display,
         )
     }));
@@ -238,7 +238,7 @@ pub fn stack_entries(settings: &dock_config::stack::Stack, folder: &str) -> Vec<
             View::List => text::VIEW_LIST,
             View::Automatic => text::VIEW_AUTOMATIC,
         };
-        choice(Entry::StackView(view), label, settings.view == view)
+        choice(Entry::StackView(view), label.get(), settings.view == view)
     }));
     lines.push(Line::new(Entry::Open, text::open_folder(folder), true).group());
     lines.push(Line::new(Entry::RemoveStack, text::REMOVE_FROM_DOCK, true));
