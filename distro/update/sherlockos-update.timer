@@ -1,0 +1,14 @@
+# Starts sherlockos-update.service a few minutes after the start, then every quarter of an hour:
+# the script decides whether the time of the settings has come (docs/updates.md), so that a
+# change of the time in Control Room needs no change here.
+[Unit]
+Description=Automatic updates of SherlockOS, every quarter of an hour
+Documentation=https://github.com/dodolereporter/sherlockOs/blob/main/docs/updates.md
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

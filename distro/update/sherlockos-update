@@ -14,6 +14,7 @@
 #   SHERLOCKOS_UPDATE_STATE     the state folder, /var/lib/sherlockos-update by default
 #   SHERLOCKOS_UPDATE_KEYRING   the key of the index, /usr/share/pacman/keyrings/sherlockos.gpg
 #   SHERLOCKOS_UPDATE_POWER     the power supplies, /sys/class/power_supply by default
+#   SHERLOCKOS_UPDATE_NOTIFIER  the notifier, /usr/lib/sherlockos/sherlockos-update-notify
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -22,6 +23,7 @@ conf="${SHERLOCKOS_UPDATE_CONF:-/etc/sherlockos/update.conf}"
 state="${SHERLOCKOS_UPDATE_STATE:-/var/lib/sherlockos-update}"
 keyring="${SHERLOCKOS_UPDATE_KEYRING:-/usr/share/pacman/keyrings/sherlockos.gpg}"
 mirrorlist=/etc/pacman.d/sherlockos-mirrorlist
+notifier="${SHERLOCKOS_UPDATE_NOTIFIER:-/usr/lib/sherlockos/sherlockos-update-notify}"
 power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
 # Programs during which nothing is installed: games (Steam's launcher, gamescope).
 busy_programs=(gamescope gamescope-wl reaper)
@@ -280,6 +282,35 @@ units_failed() {
     systemctl list-units --state=failed --plain --no-legend 2>/dev/null | awk '{ print $1 }' | sort
 }
 
+# Tells the users of the active graphical sessions, as themselves, through
+# sherlockos-update-notify (its texts, in French, are there). Never fails the update.
+notify_users() {
+    local session user type active
+    command -v loginctl >/dev/null || return 0
+    while read -r session; do
+        [[ "$session" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+        user="$(loginctl show-session "$session" -p Name --value 2>/dev/null)" || continue
+        type="$(loginctl show-session "$session" -p Type --value 2>/dev/null)" || continue
+        active="$(loginctl show-session "$session" -p Active --value 2>/dev/null)" || continue
+        [[ "$active" == yes && "$type" =~ ^(wayland|x11)$ && "$user" =~ ^[a-z_][a-z0-9_-]*$ ]] || continue
+        systemd-run --user --machine="$user@.host" --quiet --collect --no-block \
+            "$notifier" "$@" 2>/dev/null || log "warning: $user could not be told"
+    done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }')
+}
+# Tells once per release: a held or ready update is said again only when the index moves.
+notify_once() {
+    local mark
+    mark="$1 $(cat "$state/serial" 2>/dev/null || echo 0)"
+    [[ "$(cat "$state/notified" 2>/dev/null)" != "$mark" ]] || return 0
+    printf '%s\n' "$mark" >"$state/notified"
+    notify_users "$@"
+}
+# A failure of the installation: said in the journal, the state, and to the user.
+install_failed() {
+    notify_users error 0 "${pre:-}"
+    fail "$@"
+}
+
 snapshot() {
     snapper --no-dbus -c root create --cleanup-algorithm number --print-number "$@"
 }
@@ -290,12 +321,12 @@ install_plan() {
     local count pre sync keyrings active_before failed_before problems="" restart=no unit
     count="$(wc -l <"$state/plan")"
     if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
-        fail "no snapshot can be taken (snapper, configuration root): nothing installed"
+        install_failed "no snapshot can be taken (snapper, configuration root): nothing installed"
     fi
     # The description shows in the boot menu: interface text, in French.
     # check-language: allow-next-line
     pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
-        fail "the snapshot before the update failed: nothing installed"
+        install_failed "the snapshot before the update failed: nothing installed"
     log "snapshot $pre taken"
     active_before="$(units_active)"
     failed_before="$(units_failed)"
@@ -311,9 +342,17 @@ install_plan() {
     # snap-pac's own snapshots are skipped: the two of the update are enough.
     if [[ ${#keyrings[@]} -gt 0 ]]; then
         SNAP_PAC_SKIP=y pacman -S --noconfirm --needed "${keyrings[@]}" ||
-            fail "the keyrings could not be updated: see snapshot $pre"
+            install_failed "the keyrings could not be updated: see snapshot $pre"
     fi
-    SNAP_PAC_SKIP=y pacman -Su --noconfirm || fail "pacman failed: the system can go back to snapshot $pre"
+    # Neither shut down nor put to sleep in the middle of the transaction, when logind runs.
+    local inhibit=()
+    if systemd-inhibit --list >/dev/null 2>&1; then
+        # The reason shows in the dialog of a shutdown: interface text, in French.
+        # check-language: allow-next-line
+        inhibit=(systemd-inhibit --what=shutdown:sleep --mode=block --who=SherlockOS --why="Mise à jour en cours")
+    fi
+    SNAP_PAC_SKIP=y "${inhibit[@]}" pacman -Su --noconfirm ||
+        install_failed "pacman failed: the system can go back to snapshot $pre"
 
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
@@ -332,9 +371,15 @@ install_plan() {
     if [[ -n "$problems" ]]; then
         log "installed, with problems: $problems"
         record result=problems "installed=$count" "restart=$restart" "snapshot=$pre" "reason=$problems"
+        notify_users problems "$count" "$pre"
     else
         log "installed: $count package(s), restart: $restart"
         record result=installed "installed=$count" "restart=$restart" "snapshot=$pre" available=0
+        if [[ "$restart" == yes ]]; then
+            notify_users restart "$count" "$pre"
+        else
+            notify_users installed "$count" "$pre"
+        fi
     fi
 }
 
@@ -348,7 +393,8 @@ run() {
     take_lock
     check || status=$?
     case "$status" in
-        0 | 20) mark_run; return 0 ;;
+        0) mark_run; return 0 ;;
+        20) mark_run; notify_once held; return 0 ;;
         10) ;;
         *) return "$status" ;;
     esac
@@ -357,6 +403,7 @@ run() {
         log "downloaded, waiting for the user"
         record result=ready
         mark_run
+        notify_once ready "$(wc -l <"$state/plan")"
         return 0
     fi
     reason="$(wait_reason)"
