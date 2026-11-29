@@ -116,7 +116,9 @@ At the bottom left of the screen, a pill shows the language and the layout in us
 English, each named in its own language) and the keyboard layout (the 15 layouts of the control
 room, `control_room::KEYBOARD_LAYOUTS`, their names translated). **There is no key to switch
 them**, on purpose: a shortcut changes the layout without the user noticing, and the password is
-refused. Escape or a second click closes the menu.
+refused. Escape, a second click or **a click anywhere beside the menu** closes it (lot I-05b): that click
+reaches nothing under it, changes nothing, and the password field keeps the keyboard. The
+icon and the label sit in the middle of the pill, across and down (`REGION_GAP` between them).
 
 - **The language** changes the whole screen at once (`i18n::set_language`), and the session
   started then gets it in `LANGUAGE`.
@@ -250,6 +252,12 @@ click and shows both sections, English then the UK layout written to `keyboard.c
 English, another user taking their own choice back, the choice kept for the user who logs in
 and `LANGUAGE=fr` given to their session. With `-- --ignored`, the captures of the open menu in
 French and English at 1366 × 768 and 1920 × 1080 (`screenshots/region-<size>-<language>.png`).
+Lot I-05b adds two tests there: a click beside the open menu, on another user or on the
+backdrop, only closes it (one message, `RegionDismiss`; nothing chosen changes), and Escape too;
+and the icon and the label measured in the middle of the pill on the pixels (the pill found
+against the backdrop, the ink against its fill away from its border), in French and English, at
+the scales 1, 1.25 and 2, drawn by the same headless renderer as the simulator. The captures of
+the pill: `screenshots/region-pill-<language>-x<scale>.png`, before in `region-pill-before-…`.
 
 ```sh
 cargo test -p greeter

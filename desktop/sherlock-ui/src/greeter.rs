@@ -127,6 +127,8 @@ pub const REGION_MENU_WIDTH: f32 = 300.0;
 pub const REGION_ENTRY: f32 = 28.0;
 pub const REGION_TITLE: f32 = 26.0;
 pub const REGION_MARGIN: f32 = 16.0;
+/// Between the keyboard and the label, in the pill.
+pub const REGION_GAP: f32 = 8.0;
 
 #[cfg(test)]
 mod tests {

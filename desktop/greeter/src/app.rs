@@ -12,7 +12,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
-use iced::widget::{Space, button, column, container, image, pin, row, stack, text, text_input};
+use iced::widget::{
+    Space, button, column, container, image, mouse_area, pin, row, stack, text, text_input,
+};
 use iced::{
     Alignment, Background, Border, Color as IcedColor, Element, Event, Length, Padding, Point,
     Size, Subscription, Task, keyboard, mouse, window,
@@ -99,6 +101,8 @@ pub enum Message {
     GiveUp,
     /// The pill of the language and the keyboard: its menu opens or closes (lot I-05).
     Region,
+    /// A click beside the open menu: it closes, nothing changes.
+    RegionDismiss,
     /// A language, a layout (its index in `memory::LAYOUTS`) chosen in that menu.
     Language(i18n::Language),
     Layout(usize),
@@ -548,6 +552,12 @@ impl Greeter {
                 self.region_menu = !self.region_menu;
                 return self.focus();
             }
+            // A click beside the open menu closes it, changes nothing, and the field keeps the
+            // keyboard (lot I-05b).
+            Message::RegionDismiss => {
+                self.region_menu = false;
+                return self.focus();
+            }
             Message::Language(language) => {
                 self.choose_language(language);
                 self.region_menu = false;
@@ -906,8 +916,16 @@ impl Greeter {
             view::backdrop(self.background.as_ref(), opacity),
             page,
             view::in_corner(line),
-            self.region_corner(&colors),
         ];
+        // While the menu is open, a click anywhere else only closes it: it reaches nothing
+        // under it (lot I-05b).
+        if self.region_menu {
+            layers = layers.push(
+                mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+                    .on_press(Message::RegionDismiss),
+            );
+        }
+        layers = layers.push(self.region_corner(&colors));
         if let Some(departure) = self.departure {
             layers = layers.push(view::black(departure.black(self.elapsed())));
         }
@@ -933,12 +951,16 @@ impl Greeter {
         );
         let open = self.region_menu;
         let pill = button(
-            row![
-                component::icon(Icon::Keyboard, screen::STATUS_ICON, tint),
-                text(label).size(screen::STATUS_TEXT_SIZE).color(tint),
-            ]
-            .spacing(screen::STATUS_GAP)
-            .align_y(Alignment::Center),
+            // In the middle of the pill, across and down (lot I-05b).
+            container(
+                row![
+                    component::icon(Icon::Keyboard, screen::STATUS_ICON, tint),
+                    text(label).size(screen::STATUS_TEXT_SIZE).color(tint),
+                ]
+                .spacing(ui::REGION_GAP)
+                .align_y(Alignment::Center),
+            )
+            .center_y(Length::Fill),
         )
         .on_press(Message::Region)
         .padding(Padding::from([0.0, ui::CHIP_PADDING]))
