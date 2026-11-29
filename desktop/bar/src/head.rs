@@ -85,14 +85,15 @@ pub fn dot(state: State) -> Dot {
 /// What the head says of `state`.
 pub fn label(state: State) -> &'static str {
     use sherlock_ui::presence::text;
-    match state {
+    let said = match state {
         State::Rest => text::REST,
         State::Listening => text::LISTENING,
         State::Thinking => text::THINKING,
         State::WaitingConsent | State::Alert => text::ATTENTION,
         State::Success => text::SUCCESS,
         State::Failure => text::FAILURE,
-    }
+    };
+    said.get()
 }
 
 /// The state and whether the head is shown, at once and at each change of either.
