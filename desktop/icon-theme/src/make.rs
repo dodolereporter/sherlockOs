@@ -83,6 +83,7 @@ pub fn build(source: &Path, theme: &Path, only: &Only) -> Result<Report> {
         }
         made.push(name.to_owned());
     }
+    link_aliases(theme, &made)?;
     fs::write(theme.join("index.theme"), sherlockos::index_theme())?;
     let missing = sherlockos::CONTEXTS
         .iter()
@@ -90,6 +91,37 @@ pub fn build(source: &Path, theme: &Path, only: &Only) -> Result<Report> {
         .filter(|n| !made.iter().any(|m| m == n))
         .collect();
     Ok(Report { made, missing })
+}
+
+/// Links each alias of `sherlockos::ALIASES` whose icon was `made` to its picture, in every
+/// folder of the theme that holds it: `application-yaml.png -> application-x-yaml.png`.
+fn link_aliases(theme: &Path, made: &[String]) -> Result<()> {
+    let folders: Vec<_> = sherlockos::SIZES
+        .iter()
+        .flat_map(|&size| {
+            sherlockos::scales(size)
+                .iter()
+                .map(move |&scale| sherlockos::size_folder(size, scale))
+        })
+        .chain([String::from("scalable")])
+        .map(|folder| theme.join(folder).join("mimetypes"))
+        .collect();
+    for (alias, icon) in sherlockos::ALIASES {
+        if !made.iter().any(|m| m == icon) {
+            continue;
+        }
+        for folder in &folders {
+            for extension in ["png", "svg"] {
+                if !folder.join(format!("{icon}.{extension}")).is_file() {
+                    continue;
+                }
+                let link = folder.join(format!("{alias}.{extension}"));
+                let _ = fs::remove_file(&link);
+                std::os::unix::fs::symlink(format!("{icon}.{extension}"), &link)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The longest side of a source taken: larger, it is refused rather than decoded.

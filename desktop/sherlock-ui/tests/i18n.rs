@@ -76,7 +76,11 @@ const TRANSLATED_PARTS: [(&str, &str, &str); 8] = [
         "/// Group of wallpapers",
         "/// Theme a wallpaper is made for",
     ),
-    ("src/presence.rs", "/// What the head says", "#[cfg(test)]"),
+    (
+        "src/presence.rs",
+        "/// What the head says",
+        "/// The companion's bubble",
+    ),
 ];
 
 /// The string literals of a Rust text, comments left out.

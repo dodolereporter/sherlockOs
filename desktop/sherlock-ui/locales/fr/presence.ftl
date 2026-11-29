@@ -6,3 +6,4 @@ presence-thinking = Sherlock réfléchit
 presence-attention = Sherlock attend ton accord
 presence-success = Sherlock a fini
 presence-failure = Sherlock n'a pas pu finir
+presence-hide-companion = Masquer le compagnon
