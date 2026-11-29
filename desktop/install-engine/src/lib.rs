@@ -2,6 +2,7 @@
 //! then run step by step. The window (`desktop/installer`) builds the plan and reads the events;
 //! `sherlockos-install` runs it as root, with or without the window. See `docs/installer.md`.
 
+pub mod disks;
 pub mod plan;
 pub mod run;
 pub mod steps;

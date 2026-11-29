@@ -1,0 +1,289 @@
+//! The installer's steps and the choices made in them, without the toolkit: which page follows,
+//! whether it may be left, and the plan they make for the engine (`install_engine::Plan`).
+
+use install_engine::disks::Disk;
+use install_engine::plan::{Account, Language, Layout, Plan, System, Target};
+
+/// The pages, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Page {
+    Welcome,
+    Keyboard,
+    Network,
+    Disk,
+    Account,
+    Summary,
+    Installing,
+    Done,
+}
+
+impl Page {
+    pub const ALL: [Page; 8] = [
+        Page::Welcome,
+        Page::Keyboard,
+        Page::Network,
+        Page::Disk,
+        Page::Account,
+        Page::Summary,
+        Page::Installing,
+        Page::Done,
+    ];
+
+    /// The page after this one, `Network` left out when the machine is already online.
+    pub fn next(self, online: bool) -> Option<Page> {
+        let index = Page::ALL.iter().position(|p| *p == self)?;
+        let next = *Page::ALL.get(index + 1)?;
+        if next == Page::Network && online {
+            Some(Page::Disk)
+        } else {
+            Some(next)
+        }
+    }
+
+    /// The page before this one; none once the installation started.
+    pub fn back(self, online: bool) -> Option<Page> {
+        if self >= Page::Installing || self == Page::Welcome {
+            return None;
+        }
+        let index = Page::ALL.iter().position(|p| *p == self)?;
+        let back = *Page::ALL.get(index.checked_sub(1)?)?;
+        if back == Page::Network && online {
+            Some(Page::Keyboard)
+        } else {
+            Some(back)
+        }
+    }
+}
+
+/// Why a page cannot be left yet; the window says it under the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Problem {
+    NoDisk,
+    DiskTooSmall,
+    NoFullName,
+    BadUser,
+    ShortPassword,
+    PasswordsDiffer,
+}
+
+/// The shortest password accepted.
+pub const PASSWORD_MIN: usize = 6;
+
+/// Everything chosen so far.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choices {
+    pub language: Language,
+    /// An id of `install_engine::plan::KEYBOARDS`.
+    pub keyboard: String,
+    pub timezone: String,
+    pub disk: Option<Disk>,
+    pub full_name: String,
+    pub user: String,
+    /// The user typed a user name of their own: it no longer follows the full name.
+    pub user_edited: bool,
+    pub password: String,
+    pub confirm: String,
+}
+
+impl Default for Choices {
+    fn default() -> Self {
+        Self {
+            language: Language::Fr,
+            keyboard: "fr".to_owned(),
+            timezone: "Europe/Paris".to_owned(),
+            disk: None,
+            full_name: String::new(),
+            user: String::new(),
+            user_edited: false,
+            password: String::new(),
+            confirm: String::new(),
+        }
+    }
+}
+
+impl Choices {
+    /// Whether `page` may be left forward. `minimum` is the smallest disk the system fits on.
+    pub fn check(&self, page: Page, minimum: u64) -> Result<(), Problem> {
+        match page {
+            Page::Disk => match &self.disk {
+                None => Err(Problem::NoDisk),
+                Some(disk) if disk.bytes < minimum => Err(Problem::DiskTooSmall),
+                Some(_) => Ok(()),
+            },
+            Page::Account => {
+                if self.full_name.trim().is_empty() {
+                    Err(Problem::NoFullName)
+                } else if !valid_user(&self.user) {
+                    Err(Problem::BadUser)
+                } else if self.password.chars().count() < PASSWORD_MIN {
+                    Err(Problem::ShortPassword)
+                } else if self.password != self.confirm {
+                    Err(Problem::PasswordsDiffer)
+                } else {
+                    Ok(())
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Sets the full name; the user name follows it until the user types one.
+    pub fn set_full_name(&mut self, name: String) {
+        if !self.user_edited {
+            self.user = user_from(&name);
+        }
+        self.full_name = name;
+    }
+
+    pub fn set_user(&mut self, user: String) {
+        self.user_edited = !user.is_empty();
+        self.user = user;
+    }
+
+    /// The plan for the engine, with the password already hashed.
+    pub fn plan(&self, password_hash: String) -> Option<Plan> {
+        let disk = self.disk.as_ref()?;
+        Some(Plan {
+            version: install_engine::plan::PLAN_VERSION,
+            target: Target {
+                device: disk.path.clone(),
+                layout: Layout::Erase,
+            },
+            system: System {
+                language: self.language,
+                keyboard: self.keyboard.clone(),
+                timezone: self.timezone.clone(),
+                hostname: hostname(&self.user),
+            },
+            account: Account {
+                user: self.user.clone(),
+                full_name: self.full_name.trim().to_owned(),
+                password_hash,
+            },
+        })
+    }
+}
+
+/// A user name from a full name: « Hélène Dupont-Marie » gives `helene`.
+pub fn user_from(full_name: &str) -> String {
+    let first = full_name.split_whitespace().next().unwrap_or_default();
+    let mut user: String = first
+        .chars()
+        .filter_map(fold)
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+        .take(32)
+        .collect();
+    if user.starts_with(|c: char| !c.is_ascii_lowercase()) {
+        user.insert(0, 'u');
+        user.truncate(32);
+    }
+    user
+}
+
+/// A letter without its accent, in lower case.
+fn fold(c: char) -> Option<char> {
+    let lower = c.to_lowercase().next()?;
+    Some(match lower {
+        'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        other => other,
+    })
+}
+
+fn valid_user(user: &str) -> bool {
+    let mut chars = user.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        && user.len() <= 32
+}
+
+/// The machine's name, from its user's: `alex-sherlockos`.
+pub fn hostname(user: &str) -> String {
+    let mut name: String = format!("{user}-sherlockos").replace('_', "-");
+    name.truncate(63);
+    name.trim_matches('-').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn disk(bytes: u64) -> Disk {
+        Disk {
+            path: PathBuf::from("/dev/nvme0n1"),
+            model: "SSD".into(),
+            bytes,
+            removable: false,
+            partitions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_network_page_is_skipped_when_online() {
+        assert_eq!(Page::Keyboard.next(true), Some(Page::Disk));
+        assert_eq!(Page::Keyboard.next(false), Some(Page::Network));
+        assert_eq!(Page::Disk.back(true), Some(Page::Keyboard));
+        assert_eq!(Page::Disk.back(false), Some(Page::Network));
+        assert_eq!(Page::Installing.back(false), None);
+        assert_eq!(Page::Welcome.back(false), None);
+        assert_eq!(Page::Done.next(false), None);
+    }
+
+    #[test]
+    fn the_user_name_follows_the_full_name_until_typed() {
+        let mut choices = Choices::default();
+        choices.set_full_name("Hélène Dupont".into());
+        assert_eq!(choices.user, "helene");
+        choices.set_user("hd".into());
+        choices.set_full_name("Hélène D.".into());
+        assert_eq!(choices.user, "hd");
+        assert_eq!(user_from("42 Zoé"), "u42");
+        assert_eq!(user_from(""), "");
+    }
+
+    #[test]
+    fn pages_check_their_fields() {
+        let mut choices = Choices::default();
+        let gib = 1 << 30;
+        assert_eq!(choices.check(Page::Disk, 10 * gib), Err(Problem::NoDisk));
+        choices.disk = Some(disk(8 * gib));
+        assert_eq!(
+            choices.check(Page::Disk, 10 * gib),
+            Err(Problem::DiskTooSmall)
+        );
+        choices.disk = Some(disk(500 * gib));
+        assert_eq!(choices.check(Page::Disk, 10 * gib), Ok(()));
+        assert_eq!(choices.check(Page::Account, 0), Err(Problem::NoFullName));
+        choices.set_full_name("Alex".into());
+        choices.password = "abc".into();
+        assert_eq!(choices.check(Page::Account, 0), Err(Problem::ShortPassword));
+        choices.password = "abcdefgh".into();
+        assert_eq!(
+            choices.check(Page::Account, 0),
+            Err(Problem::PasswordsDiffer)
+        );
+        choices.confirm = "abcdefgh".into();
+        assert_eq!(choices.check(Page::Account, 0), Ok(()));
+    }
+
+    #[test]
+    fn the_plan_is_one_the_engine_accepts() {
+        let mut choices = Choices {
+            disk: Some(disk(500 << 30)),
+            ..Choices::default()
+        };
+        choices.set_full_name("Alex Martin".into());
+        let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
+        let plan = choices.plan(hash).unwrap();
+        assert_eq!(plan.system.hostname, "alex-sherlockos");
+        let json = serde_json::to_string(&plan).unwrap();
+        assert_eq!(Plan::parse(&json).unwrap(), plan);
+    }
+}
