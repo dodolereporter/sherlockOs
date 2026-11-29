@@ -3674,6 +3674,7 @@ dependencies = [
  "iced_runtime",
  "iced_test",
  "resvg",
+ "tracing",
  "unic-langid",
  "wgpu",
 ]

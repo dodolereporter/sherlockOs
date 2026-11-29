@@ -862,6 +862,7 @@ which behaves like macOS Sequoia with « Afficher les barres de défilement : au
 | Drag | The knob held follows the pointer, even off the zone, and stays wide. |
 | Rail | A click above or below the knob jumps by a page: the height shown less `PAGE_OVERLAP` (24 px). |
 | Limits | The wheel and the touchpad pulled past the start or the end stretch the content like a rubber band (`rubber`, the curve of macOS with `ELASTICITY` 0.55); it springs back (`BOUNCE_SPRING`, no overshoot) once they rest for `RELEASE` (80 ms). Meanwhile the knob shrinks against its end, down to a dot. |
+| Touchpad | The fingers hold the stretch while they stay down, however slowly they push, and it springs back when they lift (`axis_stop`), `HELD` (600 ms) after their last move at most (lot Q-84). A quick lift glides on, slowing down (`GLIDE_DECAY` 0.33 s, from `MIN_GLIDE` 150 px/s); fingers down again, a click or a key stop it. A glide that meets a limit bounces off it, a little past and back, with half its speed (`BOUNCE_SHARE`, at most `MAX_BOUNCE_SPEED`). |
 | Fits | Nothing shows, the wheel is left to whatever holds the area, and nothing stretches. |
 | Reduce motion | `motion::set_reduced(true)` makes the scroller appear and vanish without fading or widening, and turns the stretch off. |
 
@@ -890,6 +891,17 @@ bar's tray grid use it too: no vertical area keeps iced's own scrollable.
 per process, off by default; the program that will read the setting (from the appearance file,
 as the theme) calls it at start-up and on change.
 
+The touchpad (lot Q-84): the programs that scroll (Evidence, Control Room, Apps, the launcher)
+turn on `ExWlSettings::gestures`, so that iced_exwlshell tells the source of each scroll and the
+lift of the fingers (`gesture::current`, `GestureReceiver`). Each area claims the scrolls the
+fingers make and takes their lift; the speed at the lift is reckoned in the compositor's
+time of the moves (`Touch`), so a program that gets them late still glides as the fingers
+went. Measured first on Evidence against the headless compositor: past the end, moves a tenth
+of a second apart let the spring start between two of them, and the next one caught it (the
+stretch shown went 3.3, 3.2, 3.1, 6.3 px...): the stutter. There was no relayout at the end.
+The steps are traced at trace level (`sherlock_ui::scroll`: `layout`, `draw`, `spring`, `glide`,
+`bounce`), which the test counts.
+
 Tests: `scroll::tests` follow the scroller through time (hidden, shown, lingering, hidden; hover
 and drag widen it; reduce motion switches at once), the knob's length and place (proportional,
 minimum, absent when the content fits, squeezed by a stretch, the offset a drag gives back) and
@@ -898,7 +910,13 @@ wheel alone, the wheel stretches at the top then scrolls, a click in the rail ju
 the knob drags the content, the list stretched past its end then past its start, by wheel
 notches and by touchpad pixels, never draws over the bars above and below its area (checked
 pixel by pixel, captured as `bounce-*` at 400 × 400 and 1366 × 768), and the spring back comes
-to its limit frame by frame without passing it; and it captures a window with a sidebar and a page, each its own
+to its limit frame by frame without passing it. The touchpad model: a slow finger's stretch
+only grows while held, then springs back once, smoothly; a lost lift springs back after `HELD`;
+a quick lift glides as far as its speed takes it, slowing down; resting fingers give no glide;
+a glide into a limit bounces a little (under 60 px) and comes back. Evidence's
+`tests/wayland.rs` replays `wl_pointer.axis` from a finger through the compositor and counts
+the traced steps, not the time: no relayout and no spring while held past the end, one spring
+at the lift, a glide and one bounce after a flick into the end. And it captures a window with a sidebar and a page, each its own
 scroll area, at rest, while scrolling and hovered, dark and light, at 1280 × 800 and
 1920 × 1080, into `target/tmp/scroll/`.
 
