@@ -155,8 +155,8 @@ pub enum Entry {
 impl Entry {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Keep => dock_texts::KEEP,
-            Self::Unpin => dock_texts::UNPIN,
+            Self::Keep => dock_texts::KEEP.get(),
+            Self::Unpin => dock_texts::UNPIN.get(),
             Self::Show => texts::SHOW,
         }
     }
