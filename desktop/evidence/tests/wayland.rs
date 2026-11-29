@@ -3,6 +3,9 @@
 //! ways, while the compositor creates the objects that carry them (`wl_data_offer`).
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::fd::{AsFd as _, OwnedFd};
@@ -16,6 +19,7 @@ mod tests {
     use smithay::reexports::calloop::EventLoop;
     use smithay::utils::{Logical, Rectangle};
     use smithay::wayland::selection::data_device::request_data_device_client_selection;
+    use smithay::wayland::selection::primary_selection::request_primary_client_selection;
     use wayland_client::protocol::{
         wl_buffer::WlBuffer,
         wl_compositor::WlCompositor,
@@ -34,6 +38,12 @@ mod tests {
     use wayland_client::{
         Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop, event_created_child,
     };
+    use wayland_protocols::wp::primary_selection::zv1::client::{
+        zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1 as PrimaryManager,
+        zwp_primary_selection_device_v1::{self, ZwpPrimarySelectionDeviceV1 as PrimaryDevice},
+        zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1 as PrimaryOffer,
+        zwp_primary_selection_source_v1::{self, ZwpPrimarySelectionSourceV1 as PrimarySource},
+    };
     use wayland_protocols::xdg::shell::client::{
         xdg_surface::{self, XdgSurface},
         xdg_toplevel::XdgToplevel,
@@ -47,6 +57,11 @@ mod tests {
     trailer<</Root 1 0 R>>\n%%EOF\n";
 
     const BTN_LEFT: u32 = 0x110;
+    const BTN_MIDDLE: u32 = 0x112;
+    const KEY_BACKSPACE: u32 = 22;
+    const KEY_HOME: u32 = 110;
+    const KEY_END: u32 = 115;
+    const KEY_L: u32 = 46;
     // xkb codes: evdev + 8.
     const KEY_DOWN: u32 = 116;
     const KEY_CTRL: u32 = 37;
@@ -253,6 +268,42 @@ mod tests {
         }
     }
     delegate_noop!(Other: WlDataDeviceManager);
+    delegate_noop!(Other: PrimaryManager);
+    delegate_noop!(Other: ignore PrimaryOffer);
+
+    impl Dispatch<PrimaryDevice, ()> for Other {
+        fn event(
+            _: &mut Self,
+            _: &PrimaryDevice,
+            _: zwp_primary_selection_device_v1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+
+        event_created_child!(Other, PrimaryDevice, [
+            zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (PrimaryOffer, ()),
+        ]);
+    }
+
+    /// What the other application selects (lot E-17).
+    struct Selected(String);
+
+    impl Dispatch<PrimarySource, Selected> for Other {
+        fn event(
+            _: &mut Self,
+            _: &PrimarySource,
+            event: zwp_primary_selection_source_v1::Event,
+            selected: &Selected,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let zwp_primary_selection_source_v1::Event::Send { fd, .. } = event {
+                let _ = std::fs::File::from(fd).write_all(selected.0.as_bytes());
+            }
+        }
+    }
     delegate_noop!(Other: ignore XdgToplevel);
 
     /// The compositor, Evidence in a folder holding `rapport.pdf`, and the other application.
@@ -270,6 +321,16 @@ mod tests {
 
     impl Bench {
         fn start(name: &str) -> Self {
+            Self::start_with(name, |_| {})
+        }
+
+        /// `start`, with `prepare` filling the folder before Evidence lists it.
+        fn start_with(name: &str, prepare: impl Fn(&std::path::Path)) -> Self {
+            Self::start_on(name, prepare, None)
+        }
+
+        /// `start_with`, Evidence on the session bus at `bus` (a document portal of the tests).
+        fn start_on(name: &str, prepare: impl Fn(&std::path::Path), bus: Option<&str>) -> Self {
             let tmp = std::env::temp_dir()
                 .join(format!("evidence-wayland-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&tmp);
@@ -278,6 +339,7 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::create_dir_all(&runtime).unwrap();
             std::fs::write(folder.join("rapport.pdf"), PDF).unwrap();
+            prepare(&folder);
             let event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap();
             let mut state = State::new(&event_loop).unwrap();
             state.add_output((1440, 900).into(), 1.0);
@@ -293,6 +355,7 @@ mod tests {
                 .env("WAYLAND_DISPLAY", &socket)
                 .env("PATH", "/usr/bin:/bin")
                 .env("RUST_LOG", "info,evidence=debug")
+                .envs(bus.map(|b| ("DBUS_SESSION_BUS_ADDRESS", b.to_owned())))
                 .stdout(out.try_clone().unwrap())
                 .stderr(out)
                 .spawn()
@@ -692,6 +755,191 @@ mod tests {
         bench.key(KEY_CTRL, KeyState::Released);
         let copied = bench.folder.join("photo.txt");
         bench.wait("the file pasted", |_| copied.exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    fn read_primary(bench: &mut Bench) -> String {
+        let (mut reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        if let Err(error) = request_primary_client_selection(
+            &bench.state.seat,
+            "text/plain;charset=utf-8".into(),
+            OwnedFd::from(writer),
+        ) {
+            panic!("no primary selection: {error:?}\n{}", bench.log_tail());
+        }
+        bench.pump(Duration::from_millis(500));
+        reader.set_nonblocking(true).unwrap();
+        let mut text = String::new();
+        let _ = reader.read_to_string(&mut text);
+        text
+    }
+
+    /// Lot E-17: Ctrl+L selects the folder in the path field, which is the primary selection;
+    /// another application's selection comes into the field under the middle button.
+    #[test]
+    fn the_primary_selection_goes_both_ways() {
+        use sherlock_ui::metrics as m;
+        let mut bench = Bench::start("primary");
+        let tap = |bench: &mut Bench, code: u32| {
+            bench.key(code, KeyState::Pressed);
+            bench.key(code, KeyState::Released);
+            bench.pump(Duration::from_millis(60));
+        };
+        let ctrl = |bench: &mut Bench, code: u32| {
+            bench.key(KEY_CTRL, KeyState::Pressed);
+            bench.pump(Duration::from_millis(60));
+            tap(bench, code);
+            bench.key(KEY_CTRL, KeyState::Released);
+            bench.pump(Duration::from_millis(200));
+        };
+        let window = bench.evidence_window().unwrap();
+        // The path field, in the middle of the toolbar.
+        let field = (
+            f64::from(window.loc.x + window.size.w / 2),
+            f64::from(window.loc.y)
+                + f64::from(m::TITLE_BAR_HEIGHT + m::BORDER_WIDTH + m::TOOLBAR_HEIGHT / 2.0),
+        );
+        ctrl(&mut bench, KEY_L);
+        // The field shows the folder with a slash after it, to go on typing.
+        let folder = format!("{}/", bench.folder.display());
+        assert_eq!(read_primary(&mut bench), folder);
+        // Another application selects a word.
+        let (_surface, _device, _manager) = bench.open_other();
+        let qh = bench.queue.handle();
+        let global = |bench: &Bench, name: &str| {
+            bench
+                .other
+                .globals
+                .iter()
+                .find(|g| g.1 == name)
+                .map(|g| (g.0, g.2))
+                .unwrap()
+        };
+        let registry = bench.conn.display().get_registry(&qh, ());
+        let (id, _) = global(&bench, "zwp_primary_selection_device_manager_v1");
+        let manager: PrimaryManager = registry.bind(id, 1, &qh, ());
+        let (id, version) = global(&bench, "wl_seat");
+        let seat: WlSeat = registry.bind(id, version.min(5), &qh, ());
+        let device = manager.get_device(&seat, &qh, ());
+        let other = bench.other_window().unwrap();
+        bench.press((
+            f64::from(other.loc.x + other.size.w / 2),
+            f64::from(other.loc.y + other.size.h / 2),
+        ));
+        bench.release();
+        bench.wait("the other window's keyboard", |b| b.other.keyed.is_some());
+        let source = manager.create_source(&qh, Selected(String::from("clavier")));
+        for mime in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"] {
+            source.offer(mime.into());
+        }
+        device.set_selection(Some(&source), bench.other.keyed.unwrap());
+        bench.pump(Duration::from_millis(300));
+        // Back in Evidence: the path field emptied, the middle button pastes the word there.
+        bench.press(field);
+        bench.release();
+        bench.pump(Duration::from_millis(300));
+        ctrl(&mut bench, KEY_L);
+        tap(&mut bench, KEY_BACKSPACE);
+        bench.state.pointer_motion(field.into(), 1_000);
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            bench.time += 1;
+            bench.state.pointer_button(BTN_MIDDLE, state, bench.time);
+        }
+        bench.pump(Duration::from_millis(600));
+        // Selected, the field's text is the primary selection again: the other's word.
+        tap(&mut bench, KEY_END);
+        bench.key(KEY_SHIFT, KeyState::Pressed);
+        bench.pump(Duration::from_millis(60));
+        tap(&mut bench, KEY_HOME);
+        bench.key(KEY_SHIFT, KeyState::Released);
+        bench.pump(Duration::from_millis(200));
+        assert_eq!(read_primary(&mut bench), "clavier");
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19, as on the laptop: a file dragged onto a folder of the same window moves into
+    /// it, the drag going through the compositor as any other.
+    #[test]
+    fn a_file_is_dragged_onto_a_folder_of_the_same_window() {
+        // The folder comes first in the listing, the file second.
+        let mut bench = Bench::start_with("drag-inside", |folder| {
+            std::fs::create_dir(folder.join("dossier")).unwrap();
+        });
+        let moved = bench.folder.join("dossier/rapport.pdf");
+        let folder_row = bench.first_row();
+        let file_row = (
+            folder_row.0,
+            folder_row.1 + f64::from(sherlock_ui::metrics::LIST_ROW_HEIGHT),
+        );
+        bench.press(file_row);
+        bench.pump(Duration::from_millis(300));
+        bench.move_to(file_row, folder_row);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the folder", |_| moved.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Where the sidebar's first favourite (the home folder) is, in the screen.
+    fn home_place(bench: &Bench) -> (f64, f64) {
+        use sherlock_ui::metrics as m;
+        let window = bench.evidence_window().unwrap();
+        let (top, _, _) = m::SIDEBAR_PADDING;
+        let (section_top, _, section_bottom) = m::NAV_SECTION_PADDING;
+        let label = sherlock_ui::typography::SECTION_LABEL_SIZE * 1.3;
+        let y = m::TITLE_BAR_HEIGHT
+            + m::TOOLBAR_HEIGHT
+            + 2.0 * m::BORDER_WIDTH
+            + top
+            + section_top
+            + label
+            + section_bottom
+            + m::NAV_ITEM_HEIGHT / 2.0;
+        (
+            f64::from(window.loc.x) + 60.0,
+            f64::from(window.loc.y) + f64::from(y),
+        )
+    }
+
+    /// Lot E-19: a file dragged onto a place of the sidebar moves into it.
+    #[test]
+    fn a_file_is_dragged_onto_a_place_of_the_sidebar() {
+        let mut bench = Bench::start("drag-sidebar");
+        let row = bench.first_row();
+        let home = bench.folder.parent().unwrap().join("rapport.pdf");
+        bench.press(row);
+        bench.pump(Duration::from_millis(300));
+        let place = home_place(&bench);
+        bench.move_to(row, place);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the home folder", |_| home.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19: copied in Evidence, a file is given to a sandboxed application through the
+    /// document portal: the other application reads only the portal's key, and gets the file.
+    #[test]
+    fn a_sandboxed_application_gets_the_file_through_the_portal() {
+        let bus = super::support::portal::Bus::start();
+        let mut bench = Bench::start_on("portal", |_| {}, Some(&bus.address));
+        bench.pump(Duration::from_secs(2));
+        let row = bench.first_row();
+        bench.press(row);
+        bench.release();
+        bench.pump(Duration::from_millis(300));
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.pump(Duration::from_millis(60));
+        bench.key(KEY_C, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        bench.pump(Duration::from_millis(300));
+        let key = read_selection(&mut bench, "application/vnd.portal.filetransfer");
+        assert!(!key.is_empty(), "a key:\n{}", bench.log_tail());
+        let files = evidence::portal::retrieve_on(&bus.connect(), &key);
+        assert_eq!(files, Some(vec![bench.folder.join("rapport.pdf")]));
         assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
     }
 }

@@ -1127,3 +1127,154 @@ fn a_dropdown_opens_its_list_in_a_popup() {
         );
     }
 }
+
+/// The bounds of the first glass of a view that asks for the blur behind it (lot CR-01c).
+struct BlurredGlass;
+
+impl iced_test::selector::Selector for BlurredGlass {
+    type Output = iced::Rectangle;
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<Self::Output> {
+        match candidate {
+            iced_test::selector::Candidate::Custom { state, bounds, .. }
+                if state
+                    .downcast_ref::<iced_exwlshell::BlurRegions>()
+                    .is_some() =>
+            {
+                Some(bounds)
+            }
+            _ => None,
+        }
+    }
+
+    fn description(&self) -> String {
+        String::from("glass asking for the blur")
+    }
+}
+
+/// Lot CR-01c: the wide window's sidebar is glass asking for the blur behind the window, as
+/// the Finder's; folded over the page (narrow), it stays opaque; the list's popup asks for the
+/// blur behind its menu. Captures of the window at two sizes (`control-room-captures/glass-*`).
+#[test]
+fn the_sidebar_and_the_lists_ask_for_the_blur() {
+    let _theme = in_theme(Theme::Dark);
+    let (_tmp, mut app) = bench("glass", Vec::new());
+    app.main = Some(iced::window::Id::unique());
+    let _ = app.update(Message::Go(Page::Lock));
+    app.settle();
+    let mut ui = simulator(&app, SIZES[0].0);
+    let sidebar = ui.find(BlurredGlass).expect("the sidebar's glass");
+    assert_eq!((sidebar.x, sidebar.width), (0.0, cr::SIDEBAR_WIDTH));
+    drop(ui);
+    let mut ui = simulator(&app, SIZES[1].0);
+    assert!(
+        ui.find(BlurredGlass).is_err(),
+        "folded, the sidebar is opaque"
+    );
+    drop(ui);
+    // A list's popup.
+    let minutes = app.settings.lock.idle_minutes;
+    let mut ui = simulator(&app, cr::WINDOW);
+    ui.click(Delay(minutes).to_string().as_str())
+        .expect("the field of the delay");
+    let open = ui
+        .into_messages()
+        .find(|m| matches!(m, Message::OpenList(_)))
+        .expect("the list opens");
+    let _ = app.update(open);
+    let (popup, _) = app.list.clone().expect("the list's popup");
+    let view = app.list_view(popup).expect("its view");
+    let settings = IcedSettings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..IcedSettings::default()
+    };
+    let mut ui = Simulator::with_size(settings.clone(), (400.0, 600.0), view);
+    assert!(ui.find(BlurredGlass).is_ok(), "the list's glass");
+    drop(ui);
+    let _ = app.update(Message::Escape);
+    let dir = std::env::temp_dir().join("control-room-captures");
+    fs::create_dir_all(&dir).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (size, name) in SIZES {
+        let mut ui = Simulator::with_size(settings.clone(), size, app.view());
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let _ = fs::remove_file(dir.join(format!("glass-{name}-{renderer}.png")));
+        assert!(
+            snapshot
+                .matches_image(dir.join(format!("glass-{name}.png")))
+                .expect("writing")
+        );
+    }
+}
+
+/// Lot A-24c: Sherlock's three presences, each on its switch of the Sherlock page, written in
+/// `sherlock.conf`, where the launcher, the companion and the bar read them.
+#[test]
+fn sherlock_s_presences_are_written_where_they_are_read() {
+    use crate::app::Presence;
+    let (_tmp, mut app) = bench("presences", Vec::new());
+    let _ = app.update(Message::Go(Page::Sherlock));
+    let shown = app.settings.sherlock;
+    assert!(
+        shown.panel && shown.companion && shown.bar,
+        "all on by default"
+    );
+    for change in [
+        Presence::Panel(false),
+        Presence::Companion(false),
+        Presence::Bar(false),
+        Presence::Bar(true),
+    ] {
+        let _ = app.update(Message::Set(Change::Presence(change)));
+    }
+    let _ = app.flush();
+    app.finish_writes();
+    let text = fs::read_to_string(&app.paths.sherlock).expect("written");
+    // The default left as it is: only what differs is written.
+    for line in ["panel = off", "companion = off"] {
+        assert!(text.contains(line), "{line} in {text}");
+    }
+    let read = desktop_config::sherlock::Config::read(&app.paths.sherlock).expect("read");
+    assert_eq!((read.panel, read.companion, read.bar), (false, false, true));
+}
+
+/// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both
+/// themes and both widths: `control-room-sherlock-memory-<size>-<theme>`,
+/// `control-room-sherlock-memory-edit-<size>`.
+#[test]
+fn captures_of_sherlock_s_memory() {
+    use crate::memory::Change as Memory;
+    let facts = [
+        "Préfère le thème sombre et les animations réduites",
+        "Projet principal : front-next, dans ~/Projets",
+        "Garde les captures d'écran dans Images/Captures",
+    ];
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        let (_tmp, mut app) = bench("capture-memory", Vec::new());
+        let _ = app.update(Message::Go(Page::Sherlock));
+        let _ = app.update(Message::Memory(Memory::Read(
+            facts.map(String::from).to_vec(),
+        )));
+        let _ = app.update(Message::Set(Change::Mode(Mode::Auto)));
+        app.settle();
+        for &(size, size_name) in &SIZES[..] {
+            let path = capture(
+                &app,
+                &format!("sherlock-memory-{size_name}-{theme_name}"),
+                size,
+            );
+            assert!(path.exists(), "{}", path.display());
+        }
+        if which == Theme::Dark {
+            let _ = app.update(Message::Memory(Memory::Edit(1)));
+            let _ = app.update(Message::Memory(Memory::Text("- en liste".into())));
+            let _ = app.update(Message::Memory(Memory::Save));
+            app.settle();
+            let path = capture(&app, "sherlock-memory-edit-wide", SIZES[0].0);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+}

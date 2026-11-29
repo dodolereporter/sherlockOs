@@ -168,7 +168,7 @@ pub const MAX_PASTES: usize = 8;
 
 /// The pictures folder: `XDG_PICTURES_DIR` of `user-dirs.dirs`, or `Images` in the home folder.
 pub fn pictures(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    user_dir(("XDG_PICTURES_DIR", ui::PICTURES), var)
+    user_dir(("XDG_PICTURES_DIR", ui::PICTURES.get()), var)
 }
 
 /// The folder a screenshot is saved in: in the pictures folder, or the desktop or documents
@@ -185,9 +185,19 @@ pub fn folder_of(
         _ => user_dir((key, default), var)?,
     };
     Some(match folder {
-        Folder::Screenshots => dir.join(ui::FOLDER),
+        Folder::Screenshots => screenshots_in(&dir),
         _ => dir,
     })
+}
+
+/// The screenshots' folder in `pictures`: the one already there in any language (made in a
+/// session in another language), or else the one of the interface's language (lot I-04).
+fn screenshots_in(pictures: &Path) -> PathBuf {
+    sherlock_ui::i18n::Language::ALL
+        .into_iter()
+        .map(|language| pictures.join(ui::FOLDER.in_language(language)))
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(|| pictures.join(ui::FOLDER.get()))
 }
 
 /// The folder of `key` in `user-dirs.dirs`, or `default` in the home folder.
@@ -273,7 +283,11 @@ fn work(settings: Settings, jobs: mpsc::Receiver<Job>, saved: channel::Sender<Ta
             }
         };
         let (title, body, path) = match job.destination {
-            Destination::CopyOnly => (tool_ui::COPIED, String::from(tool_ui::COPIED_BODY), None),
+            Destination::CopyOnly => (
+                tool_ui::COPIED.get(),
+                String::from(tool_ui::COPIED_BODY.get()),
+                None,
+            ),
             Destination::SaveAndCopy => {
                 let base = settings.pictures.as_deref();
                 let Some(folder) = folder_of(job.folder, base, |k| std::env::var_os(k)) else {
@@ -290,7 +304,7 @@ fn work(settings: Settings, jobs: mpsc::Receiver<Job>, saved: channel::Sender<Ta
                 tracing::info!(path = %path.display(), "screenshot written");
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
                 (
-                    ui::SAVED,
+                    ui::SAVED.get(),
                     ui::saved_body(&name.unwrap_or_default()),
                     Some(path),
                 )
@@ -343,9 +357,11 @@ fn notifier(address: Option<String>) -> Option<mpsc::SyncSender<Confirmation>> {
                         bus = Some(builder.method_timeout(NOTIFY_LIMIT).build().await?);
                     }
                     match &bus {
-                        Some(bus) => system_services::notify::send(bus, ui::APP, title, &body)
-                            .await
-                            .map_err(|p| zbus::Error::Failure(p.to_string())),
+                        Some(bus) => {
+                            system_services::notify::send(bus, ui::APP.get(), title, &body)
+                                .await
+                                .map_err(|p| zbus::Error::Failure(p.to_string()))
+                        }
                         None => Ok(0),
                     }
                 });
@@ -765,13 +781,17 @@ mod tests {
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let notifier = notifier(Some(format!("unix:path={}", socket.display()))).unwrap();
         notifier
-            .try_send((ui::SAVED, String::from("first")))
+            .try_send((ui::SAVED.get(), String::from("first")))
             .unwrap();
         // The notifier took the first one and waits on the silent bus.
         let _held = listener.accept().unwrap();
         let start = std::time::Instant::now();
         let taken = (0..20)
-            .filter(|n| notifier.try_send((ui::SAVED, format!("shot {n}"))).is_ok())
+            .filter(|n| {
+                notifier
+                    .try_send((ui::SAVED.get(), format!("shot {n}")))
+                    .is_ok()
+            })
             .count();
         assert!(start.elapsed() < Duration::from_millis(500));
         assert!(
@@ -815,6 +835,13 @@ mod tests {
         assert_eq!(pictures(var(&dir)), Some(home.join("Photos")));
         std::fs::write(dir.join("user-dirs.dirs"), "XDG_PICTURES_DIR=\"$HOME/\"\n").unwrap();
         assert_eq!(pictures(var(&dir)), Some(home.join("Images")));
+        // The screenshots' folder: the one of the language (French in the tests), or one
+        // already made in the other language (lot I-04).
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(&photos).unwrap();
+        assert_eq!(screenshots_in(&photos), photos.join("Captures d'écran"));
+        std::fs::create_dir_all(photos.join("Screenshots")).unwrap();
+        assert_eq!(screenshots_in(&photos), photos.join("Screenshots"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

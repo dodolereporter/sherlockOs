@@ -3,10 +3,10 @@
 # the compositor on the screens of the machine, then the bar, the dock, the notification
 # daemon, the launcher and the applications view inside it.
 #
-# The programs are looked for next to this script (`just install-session` puts them in
-# /usr/local/libexec/sherlockos), or in SHERLOCKOS_BIN, which is exported with that folder: the
-# compositor, the dock and the bar start the launcher, the applications view, the lock screen and
-# Control Room from there, by their full path. That folder is not added to PATH (lot Q-39): its
+# The programs are looked for next to this script (/usr/lib/sherlockos in the packages,
+# /usr/local/libexec/sherlockos after `just install-session`), or in SHERLOCKOS_BIN, which is
+# exported with that folder: the compositor, the dock and the bar start the launcher, the
+# applications view, the lock screen and Control Room from there, by their full path. That folder is not added to PATH (lot Q-39): its
 # programs have generic names (bar, dock, launcher, compositor) that a terminal of the session
 # must not run by mistake, nor take in place of another program of the same name. Evidence, the
 # one meant for the user, is linked into /usr/local/bin by `just install-session`.
@@ -130,7 +130,7 @@ export SHERLOCKOS_KEYRING="$keyring"
 
 # The first polkit agent installed, which asks for the password when an action needs one (lot
 # D-35b): started with the shell, below.
-agents="${SHERLOCKOS_POLKIT_AGENTS:-/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 /usr/libexec/polkit-kde-authentication-agent-1 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 lxpolkit}"
+agents="${SHERLOCKOS_POLKIT_AGENTS:-/usr/lib/polkit-kde-authentication-agent-1 /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 /usr/libexec/polkit-kde-authentication-agent-1 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1 lxpolkit}"
 agent=""
 for candidate in $agents; do
 	case "$candidate" in
@@ -241,6 +241,13 @@ if [ -n "$systemd" ]; then
 	systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null ||
 		echo "session: xdg-desktop-portal not restarted" >&2
 fi
+# The document portal: the files Evidence gives a sandboxed application (Flatpak) go through it
+# (application/vnd.portal.filetransfer, lot E-19). D-Bus starts it on demand too; started here,
+# its FUSE folder (/run/user/<uid>/doc) is there before the first drag.
+if [ -n "$systemd" ]; then
+	systemctl --user start xdg-document-portal.service 2>/dev/null ||
+		echo "session: xdg-document-portal not started" >&2
+fi
 keep() {
 	stops=""
 	delay=1
@@ -271,6 +278,9 @@ keep "$0/notifications" &
 keep "$0/launcher" --resident &
 # The applications view too (F4, the button of the dock): `sherlockos-apps` shows or hides it.
 keep "$0/sherlockos-apps" --resident &
+# Sherlock in a small bubble on the screen (lot A-24d): with companion = off in sherlock.conf it
+# shows nothing, and comes back when Control Room turns it on again.
+[ -x "$0/sherlockos-companion" ] && keep "$0/sherlockos-companion" &
 # The watchers of Sherlock (lot A-22): a disk almost full, a failed service, a worn battery, each
 # a notification whose action opens the panel of Sherlock with a request written in it. No
 # apostrophe in these comments: this part of the script is quoted.

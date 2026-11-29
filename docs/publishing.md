@@ -56,12 +56,13 @@ last one it took, then replaces the mirrorlist; pacman then reads one release fr
 
 ## In the CI
 
-Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages` and `image`:
+Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image` and `disk`:
 
 - only on `main`, on a push or by hand (not the Monday rebuild, which would publish the same
   versions again);
 - only when `packages` signed the repository (the `sherlockos-repo` artifact, never
-  `sherlockos-repo-development`), and the install key built from it booted to `BOOT-OK`;
+  `sherlockos-repo-development`), and the install key and the disk of an installed system built
+  from it booted to `BOOT-OK`;
 - with `contents: write` for this job alone; the signing subkey is given to the step that signs.
 
 `publish.sh release`:

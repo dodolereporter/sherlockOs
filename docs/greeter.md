@@ -12,6 +12,13 @@ command = "/usr/local/libexec/sherlockos/compositor --greeter -- /usr/local/libe
 user = "_greetd"
 ```
 
+On SherlockOS itself (Arch, ADR 0040), the `sherlockos-greeter` package does it (lot S-17):
+the programs in `/usr/lib/sherlockos/`, greetd's configuration in `/etc/greetd/sherlockos.toml`
+(VT 1, Arch's `greeter` user), read through a drop-in of `greetd.service` that passes
+`--config`, so that Arch's own `config.toml` is left alone; the memory folder by `tmpfiles.d`;
+the model of Sherlock in the `sherlockos-mascot` package. What `just install-greeter` prints below
+is the install on the author's Debian.
+
 The compositor's side is "Login screen" in `docs/compositor.md`: one program fullscreen, no
 shortcut of the desktop, the volume and brightness keys kept, and it stops with the greeter.
 
@@ -101,6 +108,23 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
 - `src/memory.rs`: `/var/cache/sherlockos-greeter/state` (or `SHERLOCKOS_GREETER_STATE`), owned
   by `_greetd`: `last-user=` and one `session.<user>=` line per user (32 at most). Read with a
   bound, written whole then renamed; a name with a line break or `=` is never written.
+
+## Language and keyboard (lot I-05)
+
+At the bottom left of the screen, a pill shows the language and the layout in use
+(`English · FR`, say). **A click** on it opens a menu with two sections: the language (French and
+English, each named in its own language) and the keyboard layout (the 15 layouts of the control
+room, `control_room::KEYBOARD_LAYOUTS`, their names translated). **There is no key to switch
+them**, on purpose: a shortcut changes the layout without the user noticing, and the password is
+refused. Escape or a second click closes the menu.
+
+- **The language** changes the whole screen at once (`i18n::set_language`), and the session
+  started then gets it in `LANGUAGE`.
+- **The layout** is written to the greeter's `keyboard.conf` (`desktop_config::keyboard`, read
+  leniently, replaced whole by an atomic rename), which the compositor reads and applies: the
+  password field takes it at the next key.
+- **Kept per user** in the memory (`region.<user> = en:us:intl`): selecting a user takes their
+  choice back, and logging in saves it. A user without one keeps the current choice.
 
 ## Installing it
 
@@ -220,6 +244,12 @@ a user being chosen and chosen, typing, the error, and « Autre… » with the o
 the dark and the light theme, at 1920 × 1080 and 1366 × 768. The boards of the entrance and of
 the exit, 6 frames each (`board-entrance.png`, `board-exit.png`):
 `cargo test -p greeter --test render -- --ignored boards`.
+
+`tests/region.rs` (its own binary: it changes the language of the process): the menu opens on a
+click and shows both sections, English then the UK layout written to `keyboard.conf` and shown in
+English, another user taking their own choice back, the choice kept for the user who logs in
+and `LANGUAGE=fr` given to their session. With `-- --ignored`, the captures of the open menu in
+French and English at 1366 × 768 and 1920 × 1080 (`screenshots/region-<size>-<language>.png`).
 
 ```sh
 cargo test -p greeter

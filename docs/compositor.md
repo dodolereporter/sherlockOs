@@ -40,6 +40,7 @@ Without it, the compositor still starts, and only Wayland applications show up.
 | `src/output.rs` | Screens: place in the space and in the host frame, scale, `wp_fractional_scale_v1`, `wp_viewporter`. `View` turns space coordinates into frame pixels |
 | `src/displays.rs`, `src/output_management.rs`, `src/edid.rs` | Changing the screens (ADR 0025): checked then applied configurations, `wlr-output-management`, the EDID names, `displays.conf` |
 | `src/inhibit.rs`, `src/screensaver.rs` | What keeps the session awake: idle inhibitors, `org.freedesktop.ScreenSaver`, logind (lot D-43) |
+| `src/keep_awake.rs` | logind's `idle` inhibitor during a fullscreen video or game, or a presentation (lot D-47) |
 | `src/xwayland.rs` | XWayland: startup and shutdown, X11 window manager (`X11Wm`), surface association, clipboard as seen from X11 |
 | `src/clipboard_history/` | Clipboard history of Super + V: what is read of each copy, off the loop, and the history (lot D-42) |
 | `src/x11_paste.rs` | Non-text X11 selections pasted in Wayland, read by the compositor as an X11 client (lot D-29) |
@@ -403,7 +404,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
 
 | Object | Requests | Events |
 | --- | --- | --- |
-| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `done` |
+| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path), `set_keyboard_layout` (index, version 7) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `keyboard_layouts` (layouts, variants, active, version 7), `done` |
 | `sherlock_shell_toplevel_v1` | `activate`, `minimize`, `close`, `kill` (version 6), `move_to_workspace` (workspace id), `set_rectangle` (screen name, x, y, width, height), `destroy` | `id`, `title`, `app_id`, `state`, `output`, `workspace` (id), `geometry`, `app_menu` (bus name, path), `closed` |
 
 - **Bind.** The whole state is sent right away, in the bind: every window that shows content,
@@ -426,7 +427,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   `fullscreen` and `snapped` when such a window, not minimized and on the active workspace, is
   on it: what the bar of lot D-18b reacts to (maximized and fullscreen only), and the dock
   (all three, lot D-18d).
-- **Versions.** The global is offered at version 6. Version 2 (lot D-18d) adds `snapped` to
+- **Versions.** The global is offered at version 7. Version 2 (lot D-18d) adds `snapped` to
   the states of a screen; a client that binds version 1 never receives it: a screen with only a
   snapped window is an empty state for it, as before. Version 3 (lot D-36) adds the global menu
   (see "Global menu"): a manager bound at version 2 or less receives no `app_menu`. Version 4
@@ -434,7 +435,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   the `attention` state of a window. Version 6 (lot D-21i) adds `kill` on a window, the dock's « Forcer à quitter »: SIGKILL to the process of its
   client, as the connection gives it (SO_PEERCRED), never to the compositor nor to process 1;
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
-  Only the clients of the shell socket see the global. A toplevel has the version of its
+  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -775,17 +776,28 @@ of 64 characters, sizes, refresh, scale and places checked) and a wrong line is 
 ### Projecting: Super + P (lot D-39)
 
 A projection chooser, as on Windows and macOS (`src/projection.rs`, drawn by the compositor in
-front of the desktop, on every screen): **Super + P** opens a small panel in the middle with four
-choices, « Écran du portable seul », « Dupliquer », « Étendre », « Second écran seul », the one
-after the current configuration under the highlight. Super + P again, or the arrows, move it
-(the highlight slides, `projection::SLIDE`; the panel fades and grows in, `APPEAR`); Enter or a
-click on a choice applies it; Escape or a click outside closes. With a single screen, Super + P
-does nothing.
+front of the desktop, redesigned in lot D-39c, `src/projection_draw.rs`): **Super + P** opens a
+panel of glass (blurred, squircle, shadow) in the middle of the **main screen** (the laptop's when
+it is lit, else the other) with four large cards, « Écran du portable seulement », « Dupliquer »,
+« Étendre », « Écran externe seulement » (`Laptop screen only`… in English): a vector pictogram
+(`sherlock_ui::projection::pictogram`, symmetric so that it is centred) and the label under it.
+The card of the projection in use bears a check; the highlight opens on it. Super + P again, or
+the arrows, move the highlight (it slides, `SLIDE`); the card under the pointer is lit; Enter or a
+click on a card applies it and closes; Escape or a click outside closes without a change; and
+without a change of the choice for 3 s (`IDLE_CLOSE`) the panel closes **without applying
+anything**. It comes in on a spring from a little smaller and goes in `CLOSE`. When a choice
+changes the screens, they come back from black (`TRANSITION`). With a single screen, Super + P
+does nothing. Under « Réduire les animations », nothing moves.
+
+**A screen plugged in** shows from black (`ARRIVAL`) and a bubble at the top of the main screen
+says how it is projected on, « Écran Acer HA240Y branché — Étendre » (its EDID make and model),
+with **« Changer »**, which opens the chooser; it goes after 6 s (`BUBBLE_STAYS`). **Unplugged**,
+the windows it had come back to the laptop's screen on their spring.
 
 - **The screens.** The laptop's is the internal one (`eDP`, `LVDS`, `DSI`), else the first; the
   second is the first other one. A choice is a whole configuration of the screens, checked and
   applied as one (`apply_screens`, "Changing the screens" above): the laptop's at the origin;
-  « Étendre » puts the second to its right; « Second écran seul » and « Écran du portable seul »
+  « Étendre » puts the second to its right; « Écran externe seulement » and « Écran du portable seulement »
   switch the other off. **« Dupliquer »** puts both over the same place: when the sizes differ,
   the second is scaled (in quarters, from 0.5) so that its size in points covers the whole of the
   laptop's screen, and centred on it (a 1920 × 1080 projector beside a 1920 × 1200 screen: 0.75,
@@ -811,12 +823,19 @@ screen and opening (its scale, the panel's rectangle in its frame), `Super + P a
 closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
 `a screen plugged in: projected on as last time` when a choice is taken again without a key.
 
-Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
-the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
-and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
-is off, the laptop's lights again; one screen, no panel; the choice saved and taken again when
-the projector is plugged in again; Do not disturb on during the projection, off after; the
-notifications' screen while presenting, the pointer on the projector (lot D-39b).
+Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the current choice, again
+and the arrows move it, drawn as one picture in front of everything on the main screen only,
+Enter applies « Dupliquer » with the projector scaled and centred, Escape changes nothing; a click
+outside changes nothing; 3 s without a change close it without applying; a click on a card
+applies it and the screens come back from black; plugged in again, the bubble shows and
+« Changer » opens the chooser; each choice gives its screens; unplugged while the laptop's is
+off, the laptop's lights again; one screen, no panel; the choice saved and taken again when the
+projector is plugged in again; Do not disturb on during the projection, off after; the
+notifications' screen while presenting, the pointer on the projector (lot D-39b). In
+`src/projection_draw.rs`, each pictogram is measured centred in its card at scales 1 and 2.
+Captures (`tests/mission_control.rs`, ignored, Mesa's software renderer):
+`screenshots/projection-<size>-<language>-<theme>.png`, the bubble in
+`projection-plugged-…`, and the old panel in `projection-before-…`.
 
 ## XWayland
 
@@ -948,12 +967,30 @@ the window itself and answers (`consent.rs`):
   level that is not one of the two closes the connection. Four requests wait per connection,
   sixteen in all: more are refused at once.
 - **Drawn in front of everything**, the overlay layer, the screenshot tool and the clicks
-  included: a scrim over each screen and a panel in its middle, its title, the tool, its
-  arguments (4 lines of 56 characters at most, « … » after; a control character, a line
-  separator, a zero-width or bidirectional mark shown as « ? », never dropped nor applied, so
-  that the name shown is the one used), what
-  the action does, « Refuser » and « Autoriser ». Its texts are ours; nothing a client draws is
-  shown in it. Hidden while the session is locked; shown again on unlocking, armed again only
+  included: a scrim over each screen, and in its middle a panel of glass (lot A-21b; the blur
+  behind it, its shadow, the continuous corners; nearly opaque, so that nothing behind reads
+  through), drawn into one picture again only when what it shows changes (`consent_draw.rs`):
+  - Sherlock's head, « Sherlock voudrait… », and a summary (« 4 étapes, dont une
+    irréversible »);
+  - each step on a line of its own: the icon of its family (folder, move, trash, network,
+    package, game, setting…) and **a sentence of ours** for its tool
+    (`sherlock_ui::consent_steps`, translated), the call's values set in it **as pills**,
+    never as words: a value is escaped (a line break shows « ↵ », a control character, a
+    line separator, a zero-width or bidirectional mark « ? »), cut in its middle past 40
+    characters, and only ever shown inside its pill, so that the model's text cannot pass for
+    the window's own words. A tool of another server is said « Utiliser l'outil … », its name
+    a value. The arguments as they came stay one click away, under « Détails » (the code font,
+    8 lines of 58 characters at most);
+  - a read is marked « Lecture seule »; a destructive step has a soft red line, « Irréversible »
+    and, in a plan, its own « Maintenir » button whose ring fills while it is held 1.5 s, then
+    a check and « Accord donné »;
+  - a long plan scrolls inside the panel (the wheel; a thin bar says where), whose height
+    stays within 82 % of the screen;
+  - the hint, then « Refuser » and « Autoriser », bottom right; for a single destructive tool,
+    « Autoriser » is red and has the ring.
+
+  It comes in on a spring, from a little smaller and transparent; at once with « Réduire les
+  animations ». Hidden while the session is locked; shown again on unlocking, armed again only
   after 0.6 s, so that a key or a click meant for the lock screen grants nothing.
 - **Its input is reserved**: while it is shown, no client has the keyboard (not even an
   exclusive layer), nor the pointer; popups are dismissed; every key goes to it, but the console
@@ -963,7 +1000,8 @@ the window itself and answers (`consent.rs`):
   A click counts only when its press began on the button, once armed: a press under way
   when the window appeared (a drag), or begun on « Refuser », released on « Autoriser », grants
   nothing. An action is granted by a click on « Autoriser » or by Enter; a destructive tool only by
-  « Autoriser » held 1.5 s (`consent::HOLD`), a bar filling along its edge, Enter doing nothing.
+  « Autoriser » held 1.5 s (`consent::HOLD`), its ring filling, Enter doing nothing. A click on
+  « Détails » or the wheel grants nothing.
   When the asking process goes away (its socket closes), its requests are withdrawn and the
   window goes; `sherlockd` refuses on its side when nobody answers within 60 s.
 - **Tests** (`tests/mission_control.rs`, which shares its harness): the window is the first item
@@ -978,15 +1016,18 @@ the window itself and answers (`consent.rs`):
   decisions and the outcome (see `docs/sherlockd.md`, "From end to end").
 - **A plan** (lot A-21, the amendment of ADR 0031): `{"id", "plan": [{"tool", "level",
   "arguments"}]}`, `level` one of `read`, `action`, `destructive`, 1 to 12 steps (more closes
-  the connection). The window shows every step, numbered, with its tool, what it does
-  (« lecture », « modifie », « irréversible ») and its arguments on two lines at most; each
-  destructive step has its own « Maintenir » button, held for 1.5 s to confirm it
-  (« Confirmée »). « Autoriser » (or Enter) accepts the plan, Escape or « Refuser » refuses it:
-  `{"id", "decision", "held": [bool]}`, `held` naming the destructive steps confirmed; one not
-  confirmed is asked again when its call comes. A long plan on a small screen starts at the
-  screen's top. Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own`;
-  captures `screenshots/consent-plan-1366x768.png` and `consent-plan-1920x1080.png`
-  (`captures_of_a_plan_in_the_consent_window`, `--ignored`).
+  the connection). The window shows every step as above; each destructive step has its own
+  « Maintenir » button, held for 1.5 s to confirm it. « Autoriser » (or Enter) accepts the
+  plan, Escape or « Refuser » refuses it: `{"id", "decision", "held": [bool]}`, `held` naming
+  the destructive steps confirmed; one not confirmed is asked again when its call comes.
+  Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own` (the sentences
+  and the summary); `sherlock_ui::consent_steps` (each template in French and English, a hostile
+  value escaped and cut, a value that tries to open a pill of its own); `sherlockd`'s
+  `consent_sentences` (every tool of its servers has a sentence). Captures
+  (`captures_of_a_plan_in_the_consent_window`, `--ignored`):
+  `screenshots/consent-plan-<1366x768|1920x1080>-<fr|en>-<dark|light>.png`, a plan of twelve
+  steps scrolled (`consent-plan-long-1366x768-fr-dark.png`), and the window before lot A-21b
+  (`consent-plan-before-*.png`).
 
 ## The windows, for Sherlock (lot A-12, ADR 0032, proposed)
 
@@ -2492,6 +2533,24 @@ behaviour before this lot without reinstalling anything: `touch
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
 
+### « Dupliquer » is a mirror (lot Q-82)
+
+With « Dupliquer », the second screen is a true mirror of the laptop's (`State::mirror_of`):
+
+- **It draws the laptop's scene**, its anchored surfaces included (the bar, the dock, the
+  notifications, which the shell anchors to the laptop's screen only), fitted into its own
+  frame and centred, the rest left to the background (`State::shown_as`, applied by
+  `Scene::screens` and to the pointer). Before, it drew its own place in the space, whose
+  layers are empty: no bar, no dock on it.
+- **It takes no input**: the screen under the pointer, for the anchored surfaces, the
+  fullscreen edges, snapping, the lock surfaces and new windows, is never the mirror
+  (`State::input_output_under`). Before, a click over the bar could land on the mirror's empty
+  layers, and the bar and the dock looked frozen.
+- Surfaces a client anchors to the mirror still get their frame callbacks with its frames,
+  though they do not show.
+
+Test: `tests/session_lock.rs`, `duplicated_the_second_screen_mirrors_the_first_and_the_bar_keeps_its_input`.
+
 ### Frames of each screen in the log (lot Q-68)
 
 While there are several screens, each one's frames since the last report go to the log every
@@ -2642,6 +2701,36 @@ seat, and the integrated chip renders in the same session.
 - `direct scan-out offered, the window is composed: its buffer cannot be shown as is`;
 - `direct scan-out stops why=…`.
 
+### Continuous corners (lot UI-14a)
+
+Every rounded corner the compositor draws is the continuous corner of `sherlock_ui::corner`
+(superellipse, `CORNER_SMOOTHING`), the same curve as the shell's.
+
+**The shaders.** One GLSL function, `corner_box`, and its `smoothing` uniform go into each shader
+where it says `//_CORNER_` (`render::with_corners`). The programs that use it:
+
+- **the shapes** (`shape.frag`): window borders, the snap preview, the projection chooser, the
+  consent window, the screenshot tool;
+- **the clip** of client content (`clip.frag`): windows, and the windows of Mission Control and
+  its thumbnails;
+- **the shadows** (`shadow.frag`): the analytic integral follows the superellipse along each row.
+
+**What follows the same curve on the CPU:**
+
+- the opaque regions that leave the corners out (`rounded_opaque`, the title bars), over the
+  corner's full extent;
+- the glass of the blur (`rounded_rects`, through `blur::rounded_region`);
+- the paths drawn with tiny-skia: title bars, the on-screen display, the screenshot thumbnail.
+
+**Cost.** Only the pixels inside a corner's square pay for the powers. Everywhere else it is the
+plain box distance, so the same shader serves the light mode with no visible cost.
+
+**Tests.** `tests/corners.rs` draws a window shape with Mesa's software renderer and compares
+each pixel of its four corners with the coverage the Rust curve gives, with and without
+smoothing. `captures_of_a_window_corner` (ignored, `--ignored`) writes
+`screenshots/corners-window-{1,2}x.png`: the arc on the left, the continuous corner on the right,
+enlarged 6 times.
+
 ### Frames of the real session (lot P-01)
 
 Before this lot, each screen drew a frame at every vertical blank, and a frame that changed
@@ -2696,6 +2785,16 @@ layout is compiled by xkb (`KeyboardHandle::set_xkb_config`) only when it change
 refuses keeps the one in use, with a warning, so the keyboard never stops answering. The repeat
 goes to the clients (`change_repeat_info`), and the media keys repeat at the same pace
 (`State::key_repeat`). `State::set_keyboard` applies a setting directly, for the tests.
+
+**Several layouts** (lot I-02d). With `layout = us,fr`, xkb holds both and one is in use. The
+shell hears them through `sherlock_shell_v1` version 7: `keyboard_layouts` gives the layouts
+and variants as given to xkb, comma separated, and the index of the one in use, after the bind
+and whenever one of them changes, whatever changed it (the shell's request, or keys xkb's
+options bind to switching, such as `grp:alt_shift_toggle` from the system). `State::keyboard_layouts`
+reads them at each refresh of the shell. `set_keyboard_layout` makes another one of the list
+the one in use, for every client (`XkbContext::set_layout`); an index outside the list is
+ignored. The bar's keyboard menu uses them; the compositor binds no shortcut of its own to
+switching.
 
 ## Touchpad
 
@@ -3180,6 +3279,22 @@ own), applied strictly: the security model is ADR 0023. Code: `src/lock.rs`; col
   inhibitors remain. The veil, the screens off and the lock on inactivity (lot D-38) all wait
   on `State::idle_inhibited`. Tests: `tests/idle_inhibit.rs` (a visible video, a
   minimized one, Super + L, a cookie whose holder leaves, a fake logind, on a private bus).
+- **Keeping the machine awake through logind (lot D-47, `src/keep_awake.rs`).** The compositor
+  takes logind's `idle` inhibitor itself (`Inhibit("idle", "SherlockOS", why, "block")`), so
+  that whatever reads logind waits: the automatic updates (`sherlockos-update`, lot S-19),
+  logind's suspend after inactivity, and the compositor's own inactivity, through
+  `BlockInhibited`. It holds it:
+  - while the front fullscreen window of a screen plays a video or a game: one of its surfaces
+    holds an idle inhibitor, or says `video` or `game` through `wp_content_type_v1` (offered
+    from this lot: mpv, SDL, Proton). A fullscreen terminal or document does not count;
+  - while a presentation runs (« Dupliquer » or « Étendre » with Super + P, both screens there).
+
+  The state is looked at every 2 s, and the inhibitor is given back as soon as the reason
+  ends. Only `idle`, never `sleep`: a suspend asked for (the lid, the menu) still happens. The
+  descriptor is held by a thread of its own, `keep-awake`, connected to the system bus at the
+  first reason. The real session only, not the login screen. `systemd-inhibit --list` shows it
+  with the reason, « Une vidéo ou un jeu en plein écran » or « Une présentation en cours ». The
+  log says `the session is kept awake why=…`, then `the session is no longer kept awake`.
 - **What is drawn.** Each screen shows its lock surface, in front of the background of the
   system screens (`#0A1424` in the dark theme), or that background alone. Nothing else, except
   the on-screen display of the volume and brightness keys: no window, bar, dock, menu, Mission

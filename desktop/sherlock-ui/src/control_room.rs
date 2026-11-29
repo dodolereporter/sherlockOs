@@ -186,8 +186,36 @@ pub mod texts {
     pub const SHERLOCK: &str = "Sherlock";
     pub const SHERLOCK_ABOUT: &str = "Ce que Sherlock surveille pour toi.";
 
+    // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.
+    pub const PRESENCES: &str = "Présences";
+    pub const PRESENCE_PANEL: &str = "Dans son panneau";
+    pub const PRESENCE_PANEL_HELP: &str = "Sherlock animé en haut du panneau où tu lui parles.";
+    pub const PRESENCE_COMPANION: &str = "Compagnon à l'écran";
+    pub const PRESENCE_COMPANION_HELP: &str =
+        "Un petit Sherlock sur ton bureau, que tu déplaces et que tu caches.";
+    pub const PRESENCE_BAR: &str = "Dans la barre";
+    pub const PRESENCE_BAR_HELP: &str =
+        "Sa tête parmi les indicateurs, avec une pastille qui dit ce qu'il fait.";
+    pub const PRESENCE_WORDS: &str =
+        "sherlock mascotte présence compagnon panneau barre tête afficher masquer";
+
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: &str = "Alertes";
+
+    // « Sherlock » (lot A-23b): its memory, which the user reads, changes and erases.
+    pub const MEMORY: &str = "Mémoire";
+    pub const MEMORY_ABOUT: &str = "Ce que Sherlock retient de tes préférences et de tes habitudes. Il n'y ajoute rien sans ton accord.";
+    pub const MEMORY_EMPTY: &str = "Sherlock ne retient rien pour l'instant.";
+    pub const MEMORY_LOADING: &str = "Lecture de la mémoire…";
+    pub const MEMORY_EDIT: &str = "Modifier";
+    pub const MEMORY_FORGET: &str = "Oublier";
+    pub const MEMORY_SAVE: &str = "Enregistrer";
+    pub const MEMORY_FORGET_ALL: &str = "Tout oublier";
+    pub const MEMORY_FORGET_ALL_SURE: &str = "Tout oublier, vraiment ?";
+    pub const MEMORY_LENGTH: &str = "Une phrase de 180 caractères au plus, pas vide.";
+    pub const MEMORY_HIDDEN: &str = "Une seule ligne, sans caractère invisible.";
+    pub const MEMORY_MARK: &str = "Pas de « - », « # », « * » ni « > » au début.";
+    pub const MEMORY_NOT_WRITTEN: &str = "La mémoire n'a pas pu être écrite.";
     pub const ALERT_DISK: &str = "Disque presque plein";
     pub const ALERT_DISK_HELP: &str = "Quand il reste peu de place sur ton disque.";
     pub const ALERT_DISK_PERCENT: &str = "Seuil du disque";

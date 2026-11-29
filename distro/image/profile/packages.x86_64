@@ -1,14 +1,12 @@
 # Arch's packages, at the date of distro/arch/snapshot.
 base
 linux
+linux-lts
 mkinitcpio
+networkmanager
+polkit
+sudo
 mkinitcpio-archiso
-# Ours, from the [sherlockos] repository built by the CI (docs/packages.md).
-sherlockd
-sherlockos-compositor
-sherlockos-control-room
-sherlockos-evidence
-sherlockos-portal
-sherlockos-shell
-sherlockos-themes
-sherlockos-wallpapers
+# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the desktop, which
+# brings our programs and the graphics stack, the sound and the portals (lot S-14).
+sherlockos-desktop

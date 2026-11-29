@@ -1,6 +1,6 @@
 # ADR 0031: The consent broker, its window drawn by the compositor, and the reinforced consent
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: A-11
 

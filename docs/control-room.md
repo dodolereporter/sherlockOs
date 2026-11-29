@@ -31,7 +31,11 @@ it and gives it to the runtime (`ExWlSettings::with_connection`), and its text c
 search field, the text fields of the pages) is served on it by a thread with a data device of its
 own (`src/clipboard.rs`, through `iced_exwlshell::set_text_clipboard`), instead of
 smithay-clipboard, which would read the same socket with a second state of the protocol. The
-primary selection (pasting with the middle button) is not served there. The screens page keeps
+same thread serves the primary selection (lot E-17, `zwp_primary_selection_v1`): the text
+selected in a field is copied, the middle button pastes another application's selection where it
+is pressed (`sherlock_ui::primary` around each window's view); it sets it with the serial of the
+last key or button. Test: `the_primary_selection_goes_both_ways` in `tests/wayland.rs`. The
+screens page keeps
 its own connection for `wlr-output-management`, a client of its own (ADR 0025).
 
 The dropdowns' lists are popups of their own on Wayland (lot CR-01b, `src/lists.rs`, sherlock-ui's
@@ -43,6 +47,16 @@ value and closes it, as Escape and a click elsewhere do. The surfaces start tran
 window paints its body, as Evidence's (lot Q-57). Under winit the dropdowns stay iced's
 `pick_list`. Test: `a_dropdown_opens_its_list_in_a_popup` (the field pressed, the list opened,
 a choice, the compositor's dismissal; captures of the list at two widths).
+
+Glass blurred behind (lot CR-01c, as Evidence's in lot UI-12a): Control Room takes sherlock-ui's
+`layer-shell` feature, so that its lists' popups ask the compositor for the blur behind their menu
+(`ext_background_effect_v1`), and the wide window's sidebar is glass of the palette
+(`theme::sidebar_glass`) over the desktop blurred behind the window, as the Finder's: the window's
+body is painted beside it, not under it. Folded over the page in a narrow window, the sidebar
+stays opaque (the page is under it, not the desktop). Control Room has no sheet. With « Réduire la
+transparence », without alpha or on a chip too slow, the glass is opaque or veiled, as everywhere.
+Test: `the_sidebar_and_the_lists_ask_for_the_blur` (the regions declared, captures of the window
+wide and narrow).
 
 Test: `tests/wayland.rs` runs the real program against the compositor without a screen and
 another application: the search field's text goes to the clipboard (Ctrl+A, Ctrl+C) and comes
@@ -66,7 +80,9 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | Every application |
 | « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | Compositor (D-25a, D-25o) |
 | « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
+| « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | the launcher as its panel opens, the companion, the bar within 250 ms |
 | « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), security updates, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
+| « Sherlock », « Mémoire » | Sherlock's memory (lot A-23b): each fact read, changed in place (`sherlock_memory::sentence`'s rules: one line, 180 bytes, nothing hidden, no Markdown mark at its start, the reason shown otherwise) or forgotten, and « Tout oublier », pressed twice; read again each time the page opens, read and written off the interface thread | `$XDG_STATE_HOME/sherlock/memoire.md` (`sherlock-memory`) | sherlockd's memory server (A-23) |
 | « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | Every program that opens a file or a link |
 
 A file is only written once a setting changes: until then, the programs keep their own

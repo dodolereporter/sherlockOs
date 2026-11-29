@@ -100,6 +100,8 @@ pub struct Places {
     /// Bus addresses instead of the session's and the system's (the tests).
     pub session_bus: Option<String>,
     pub system_bus: Option<String>,
+    /// Sherlock's single state, which an alert shown makes `alert` (lot A-24c).
+    pub state: Option<PathBuf>,
 }
 
 impl Places {
@@ -117,6 +119,7 @@ impl Places {
             config: desktop_config::alerts::config_file(|key| std::env::var_os(key)),
             session_bus: None,
             system_bus: None,
+            state: sherlock_state::session_path(),
         }
     }
 }
@@ -314,6 +317,8 @@ pub fn ask_launcher(socket: &Path, request: &str) -> std::io::Result<()> {
 pub struct Notifier {
     bus: Connection,
     pending: Arc<Mutex<HashMap<u32, String>>>,
+    /// Where Sherlock's state is published: an alert shown makes it `alert`.
+    state: Option<PathBuf>,
 }
 
 impl Notifier {
@@ -361,7 +366,18 @@ impl Notifier {
                 }
             })
             .map_err(|error| zbus::Error::Failure(error.to_string()))?;
-        Ok(Self { bus, pending })
+        Ok(Self {
+            bus,
+            pending,
+            state: None,
+        })
+    }
+
+    /// Publishes `alert` at `path` for each alert shown (lot A-24c): the three presences of
+    /// Sherlock show it, for a minute (`sherlock_state::ALERT`).
+    pub fn publishing(mut self, path: Option<PathBuf>) -> Self {
+        self.state = path;
+        self
     }
 
     /// Shows `alert`, with its action; returns its id.
@@ -391,6 +407,11 @@ impl Notifier {
             .deserialize()?;
         if let Ok(mut pending) = self.pending.lock() {
             pending.insert(id, alert.request.clone());
+        }
+        if let Some(path) = &self.state
+            && let Err(error) = sherlock_state::publish(path, sherlock_state::State::Alert)
+        {
+            tracing::warn!(%error, "Sherlock's state not written");
         }
         Ok(id)
     }
@@ -457,7 +478,8 @@ pub fn run(places: &Places, settings: &Settings) -> Result<(), WatchError> {
     let system = connect(&places.system_bus, Connection::system)
         .inspect_err(|error| tracing::warn!(%error, "no system bus: its units are not watched"))
         .ok();
-    let notifier = Notifier::new(session.clone(), places.launcher.clone())?;
+    let notifier =
+        Notifier::new(session.clone(), places.launcher.clone())?.publishing(places.state.clone());
     let mut buses: Vec<(&str, &Connection)> = vec![("user", &session)];
     if let Some(system) = &system {
         buses.insert(0, ("system", system));

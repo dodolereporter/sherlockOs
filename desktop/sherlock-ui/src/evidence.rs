@@ -130,8 +130,14 @@ pub const GALLERY_STRIP: f32 = 104.0;
 pub const GALLERY_STRIP_PADDING: f32 = 10.0;
 pub const GALLERY_TILE: f32 = 84.0;
 pub const GALLERY_STRIP_ICON: f32 = 48.0;
+/// A thumbnail in the strip (lot E-14), larger than an icon: it fills more of its tile.
+pub const GALLERY_STRIP_PICTURE: f32 = 72.0;
 pub const GALLERY_ICON: f32 = 160.0;
 pub const GALLERY_TEXT_WIDTH: f32 = 720.0;
+/// The bar of the search's tokens, under the toolbar (lot E-15).
+pub const FILTER_BAR_HEIGHT: f32 = 44.0;
+/// Its choice of where the search looks.
+pub const SCOPE_WIDTH: f32 = 280.0;
 /// The list's triangles (lot E-13d): their side, and the step to the right of each level.
 pub const DISCLOSURE: f32 = 14.0;
 pub const DISCLOSURE_INDENT: f32 = 18.0;
@@ -170,3 +176,23 @@ const _: () = {
     assert!(LASSO_THRESHOLD < crate::metrics::LIST_ROW_HEIGHT / 2.0);
     assert!(LASSO_SCROLL / 60.0 < LASSO_EDGE);
 };
+
+/// The colours of the tags (lot E-18), in the Finder's order: red, orange, yellow, green, blue,
+/// purple, grey. The same in both themes, as the folders: a mark on an object.
+pub const TAG_COLORS: [Color; 7] = [
+    Color::rgb(0xF2, 0x5C, 0x54),
+    Color::rgb(0xF5, 0x9E, 0x3B),
+    Color::rgb(0xF2, 0xCC, 0x3C),
+    Color::rgb(0x5B, 0xC2, 0x6A),
+    Color::rgb(0x4A, 0x9B, 0xE8),
+    Color::rgb(0xB0, 0x7C, 0xE0),
+    Color::rgb(0x9A, 0xA0, 0xA8),
+];
+/// Side of a tag's dot beside a name, and in the menu, the sidebar.
+pub const TAG_DOT: f32 = 10.0;
+pub const TAG_DOT_MENU: f32 = 16.0;
+/// How much the dots of one item overlap, and the ring that parts them.
+pub const TAG_OVERLAP: f32 = 4.0;
+pub const TAG_RING: f32 = 1.5;
+/// Gap between the dots of the menu.
+pub const TAG_MENU_GAP: f32 = 6.0;

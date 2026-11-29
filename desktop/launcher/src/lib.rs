@@ -232,7 +232,11 @@ fn launcher() -> (Launcher, oneshot::Receiver<usize>) {
     let (sources, walked) = sources();
     let launcher = Launcher::new(sources, Arc::new(launch::spawn_with))
         .with_session(Arc::new(system::Systemd::from_env()))
-        .with_clipboard(Clipboard::detect());
+        .with_clipboard(Clipboard::detect())
+        .publishing(sherlock_state::session_path())
+        .with_presences(desktop_config::sherlock::config_file(|key| {
+            std::env::var_os(key)
+        }));
     (launcher, walked)
 }
 

@@ -124,6 +124,14 @@ pub enum Alert {
     Updates(bool),
 }
 
+/// A presence of Sherlock on or off (lot A-24c, `sherlock.conf`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Panel(bool),
+    Companion(bool),
+    Bar(bool),
+}
+
 /// A threshold in percent, as the menus show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Percent(pub u8);
@@ -233,6 +241,8 @@ pub enum Change {
     ClipboardKeep(bool),
     /// Sherlock's alerts (lot A-22): a watcher on or off, a threshold.
     Alert(Alert),
+    /// Where Sherlock shows itself (lot A-24c).
+    Presence(Presence),
     MainCard(MainCardChoice),
     ReduceMotion(bool),
     ReduceTransparency(bool),
@@ -287,6 +297,8 @@ pub enum Message {
     SoundChanged,
     /// The « Réseau » page.
     Network(NetworkChange),
+    /// Sherlock's memory on its page (lot A-23b).
+    Memory(crate::memory::Change),
     /// Another `control-room` asked for a page: this window shows it.
     Show(Page),
     /// Text typed in the field where the keyboard is tried.
@@ -404,6 +416,8 @@ pub struct App {
     pub(crate) displays: Displays,
     /// The Wi-Fi, while the « Réseau » page is open.
     pub(crate) network: Net,
+    /// Sherlock's memory, read when its page opens (lot A-23b).
+    pub(crate) memory: crate::memory::Memory,
     /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
     pub(crate) main: Option<window::Id>,
     /// The open dropdown list, in its popup (lot CR-01b).
@@ -432,9 +446,10 @@ impl App {
         }
     }
 
-    /// The view of a window of the Wayland daemon: the main window, or a dropdown's list.
+    /// The view of a window of the Wayland daemon: the main window, or a dropdown's list. Its
+    /// fields have the primary selection (lot E-17).
     pub fn view_window(&self, window: window::Id) -> iced::Element<'_, Message> {
-        self.list_view(window).unwrap_or_else(|| self.view())
+        sherlock_ui::primary::primary(self.list_view(window).unwrap_or_else(|| self.view())).into()
     }
 
     pub fn new(config: Config) -> (Self, Task<Message>) {
@@ -473,6 +488,7 @@ impl App {
             origin: Instant::now(),
             displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
+            memory: crate::memory::Memory::at(sherlock_memory::default_path()),
         };
         let load = Task::perform(async move { thumbnails::load(&dirs) }, |found| {
             Message::Thumbnails(Arc::new(found))
@@ -635,6 +651,7 @@ impl App {
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
+            Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
                 let hits = search::search(&query);
                 // A new list of results comes in, one after the other.
@@ -906,6 +923,12 @@ impl App {
                 self.sidebar.show(now, false);
                 return self.open_network();
             }
+            // Sherlock's memory, read again each time its page opens: Sherlock may have added
+            // to it (lot A-23b).
+            if page == Page::Sherlock {
+                self.sidebar.show(now, false);
+                return self.memory.read();
+            }
         }
         self.sidebar.show(now, false);
         Task::none()
@@ -1096,6 +1119,7 @@ pub(crate) fn file_of(change: Change) -> File {
         Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
         Change::Alert(_) => File::Alerts,
+        Change::Presence(_) => File::Sherlock,
         Change::MainCard(_) => File::Graphics,
         _ => File::Touchpad,
     }
@@ -1165,6 +1189,9 @@ fn apply(s: &mut Settings, change: Change) {
         Change::Alert(Alert::Battery(on)) => s.alerts.battery = on,
         Change::Alert(Alert::BatteryPercent(Percent(p))) => s.alerts.battery_percent = p,
         Change::Alert(Alert::Updates(on)) => s.alerts.updates = on,
+        Change::Presence(Presence::Panel(on)) => s.sherlock.panel = on,
+        Change::Presence(Presence::Companion(on)) => s.sherlock.companion = on,
+        Change::Presence(Presence::Bar(on)) => s.sherlock.bar = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
