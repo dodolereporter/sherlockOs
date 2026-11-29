@@ -55,9 +55,10 @@ pub enum Part {
     AddWorkspace,
     /// The on-screen display of the media keys (lot D-35).
     Osd,
-    /// Sherlock's consent window (lot A-11b): its shapes and its texts, by their order.
+    /// Sherlock's consent window (lots A-11b, A-21b): its shapes by their order, and the
+    /// picture of what is inside its glass.
     Consent(usize),
-    ConsentLabel(usize),
+    ConsentPicture,
     /// The projection chooser (lot D-39): its shapes and its texts, by their order.
     Projection(usize),
     ProjectionLabel(usize),
