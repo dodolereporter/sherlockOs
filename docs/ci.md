@@ -110,7 +110,7 @@ they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`): `[self-hosted, Linux, X64, laptop]` |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`, `install`) too |
 | Pull request from a branch of this repository | The same |
 | Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
@@ -135,11 +135,12 @@ them on 2026-11-28:
 | `sudo` | No | Yes, not used |
 | `/tmp` | Shared by the 4 | One per container |
 
-Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86): on the
-`W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
-after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
-back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
-starts OVMF three times with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`). Run
+Both kinds build (`packages`) and start virtual machines (lot Q-90). From lot Q-86 to Q-90,
+only the laptops started them: the red `test-boot` of the self-hosted runs had come from the
+`W11-DOCKER` runners (no `BOOT-OK` after 90 s, or OVMF stopping on a general protection
+fault). `Runner check` then proved them: its step « OVMF under KVM » starts OVMF three times
+with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`), and passed
+on all eight. If a boot fails on one of them again, its log names the runner. Run
 `Runner check` again after changing a machine.
 
 **Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
