@@ -88,12 +88,13 @@ install -d "$output"
 cp "$work"/*.pkg.tar.zst "$output/"
 
 # The other programs we package, from their authors' sources at a pinned version (one folder each
-# in distro/packages, beside sherlockos). Not the recipes another script builds: nvidia-open
-# (the kernel set, distro/kernels), sherlockos-keyring (build-keyring.sh, once a key exists).
+# in distro/packages, beside sherlockos). Never our own recipes, which other scripts build:
+# sherlockos-* (this script above, build-any.sh, build-keyring.sh) and nvidia-open (the kernel
+# set, distro/kernels).
 for other in "$repo"/distro/packages/*/PKGBUILD; do
     folder="$(dirname "$other")"
     name="$(basename "$folder")"
-    case "$name" in sherlockos | nvidia-open | sherlockos-keyring) continue ;; esac
+    case "$name" in sherlockos | sherlockos-* | nvidia-open) continue ;; esac
     rm -rf "${work:?}-$name"
     install -d -o builder -g builder "$work-$name"
     # The whole folder: a recipe may come with its .install or other local files.
