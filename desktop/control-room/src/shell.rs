@@ -113,6 +113,8 @@ pub fn run(config: Config) -> Result<(), iced_exwlshell::Error> {
                 ..LayerShellSettings::default()
             },
             with_connection: connection.map(Into::into),
+            // The touchpad's lift and hold, for the scroll areas (lot Q-84).
+            gestures: true,
             ..ExWlSettings::default()
         })
         .run()
