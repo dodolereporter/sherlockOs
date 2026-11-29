@@ -14,20 +14,38 @@ groups=('sherlockos')
 depends=(bash coreutils curl gnupg jq libnotify pacman procps-ng snapper systemd util-linux)
 optdepends=('fwupd: new firmware said, never installed without the user')
 backup=('etc/sherlockos/update.conf')
+# The migrations (docs/updates.md), put beside this recipe as they are numbered: NNNN-name.
+_migrations=()
+for _file in "${startdir:-.}"/[0-9][0-9][0-9][0-9]-*; do
+  if [[ -f "$_file" ]]; then
+    _migrations+=("${_file##*/}")
+  fi
+done
 source=(
   sherlockos-update
   sherlockos-update-notify
+  sherlockos-migrate
   sherlockos-update.service
   sherlockos-update-now.service
   sherlockos-update.timer
   50-sherlockos-update.rules
   update.conf
   update.schema.json
+  "${_migrations[@]}"
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+for _file in "${_migrations[@]}"; do
+  sha256sums+=(SKIP)
+done
 
 package() {
-  install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify
+  install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify \
+    sherlockos-migrate
+  install -d "$pkgdir/usr/lib/sherlockos/migrations"
+  local migration
+  for migration in "${_migrations[@]}"; do
+    install -m 755 "$migration" "$pkgdir/usr/lib/sherlockos/migrations/$migration"
+  done
   install -D -m 644 -t "$pkgdir/usr/lib/systemd/system" \
     sherlockos-update.service sherlockos-update-now.service sherlockos-update.timer
   # The timer is part of the system, not a choice of the machine: the mode of the settings is.

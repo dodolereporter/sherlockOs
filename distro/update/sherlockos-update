@@ -15,6 +15,8 @@
 #   SHERLOCKOS_UPDATE_KEYRING   the key of the index, /usr/share/pacman/keyrings/sherlockos.gpg
 #   SHERLOCKOS_UPDATE_POWER     the power supplies, /sys/class/power_supply by default
 #   SHERLOCKOS_UPDATE_NOTIFIER  the notifier, /usr/lib/sherlockos/sherlockos-update-notify
+#   SHERLOCKOS_UPDATE_MIGRATE   the migrations, /usr/lib/sherlockos/sherlockos-migrate
+#   SHERLOCKOS_UPDATE_SNAPSHOTS snapper's snapshots, /.snapshots by default
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -28,6 +30,9 @@ keyring="${SHERLOCKOS_UPDATE_KEYRING:-/usr/share/pacman/keyrings/sherlockos.gpg}
 mirrors=/etc/pacman.d/sherlockos-mirrors
 notifier="${SHERLOCKOS_UPDATE_NOTIFIER:-/usr/lib/sherlockos/sherlockos-update-notify}"
 power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
+# The migrations of what no package owns (sherlockos-migrate), run after the packages.
+migrate="${SHERLOCKOS_UPDATE_MIGRATE:-/usr/lib/sherlockos/sherlockos-migrate}"
+snapshots="${SHERLOCKOS_UPDATE_SNAPSHOTS:-/.snapshots}"
 # Programs during which nothing is installed: games (Steam's launcher, gamescope).
 busy_programs=(gamescope gamescope-wl reaper)
 # Units that must still be active after the update when they were before.
@@ -331,6 +336,77 @@ snapshot() {
     snapper --no-dbus -c root create --cleanup-algorithm number --print-number "$@"
 }
 
+# Whether migrations wait to be applied: the ones the packages just installed bring.
+migrations_pending() {
+    [[ -x "$migrate" ]] && "$migrate" status 2>/dev/null | grep -q '^pending='
+}
+
+# Applies the migrations after the packages, before the restart is proposed. One that fails stops
+# them: the system goes back to the snapshot taken before the update, at the next start.
+migrated=no
+apply_migrations() {
+    local pre="$1" failed
+    migrations_pending || return 0
+    if "$migrate" run | tee "$state/migrate.out"; then
+        migrated=yes
+        return 0
+    fi
+    failed="$(sed -n 's/^migration \(.*\): failed .*/\1/p' "$state/migrate.out" | tail -n 1)"
+    roll_back "$pre" "the migration ${failed:-of the update} failed"
+}
+
+# Goes back to the snapshot taken before the update, as `snapper rollback` does by hand
+# (docs/updates.md): a writable copy of it becomes the default subvolume, which the boot menu then
+# names; the running system changes at the next start. The state is written into that copy too,
+# which holds the one of before the update, so that the user still sees what happened, and the
+# timer does not try this release again.
+roll_back() {
+    local pre="$1" reason="$2" number copy
+    log "$reason: going back to snapshot $pre"
+    # The description shows in the boot menu: interface text, in French.
+    # check-language: allow-next-line
+    if ! number="$(snapper --no-dbus -c root rollback --print-number --description "Retour avant la mise à jour" "$pre")" ||
+        [[ ! "$number" =~ ^[0-9]+$ ]]; then
+        install_failed "$reason, and going back to snapshot $pre failed"
+    fi
+    sherlockos-grub-config || log "warning: the boot menu could not be written for snapshot $number"
+    cp -f "$state/serial" "$state/failed-serial" 2>/dev/null || true
+    record result=rolled-back restart=yes "snapshot=$pre" "reason=$reason"
+    copy="$snapshots/$number/snapshot$state"
+    if [[ -d "$snapshots/$number/snapshot" ]]; then
+        mkdir -p "$copy"
+        cp -f "$state/state" "$copy/state"
+        cp -f "$state/failed-serial" "$copy/failed-serial" 2>/dev/null || true
+    fi
+    notify_users rolled-back 0 "$pre"
+    exit 1
+}
+
+# Whether the release in use is one whose migrations failed, and that went back.
+release_failed() {
+    [[ -f "$state/failed-serial" && "$(cat "$state/failed-serial")" == "$(cat "$state/serial" 2>/dev/null)" ]]
+}
+
+# Migrations left by an update made outside this service (pacman -Syu by hand): applied with the
+# same snapshots, when nothing waits. Not those of a release that already went back: the system
+# goes back at its next start.
+migrate_alone() {
+    local pre
+    migrations_pending || return 0
+    ! release_failed || return 0
+    [[ -z "$(wait_reason)" ]] || return 0
+    snapper --no-dbus -c root list >/dev/null 2>&1 ||
+        install_failed "no snapshot can be taken (snapper, configuration root): no migration applied"
+    # check-language: allow-next-line
+    pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
+        install_failed "the snapshot before the migrations failed: no migration applied"
+    apply_migrations "$pre"
+    # check-language: allow-next-line
+    snapshot --type post --pre-number "$pre" --description "Après la mise à jour" >/dev/null ||
+        log "warning: the snapshot after the migrations failed"
+    record result=installed installed=0 restart=yes "snapshot=$pre" available=0
+}
+
 # The firmware of the machine and of its devices, through fwupd when it is installed: a new version
 # is said to the user, once per list, and never installed here (only with the user's own consent,
 # in fwupd's tools). The list goes to $state/firmware, its count to the state. Never fails.
@@ -399,6 +475,7 @@ install_plan() {
     fi
     SNAP_PAC_SKIP=y "${inhibit[@]}" pacman -Su --noconfirm ||
         install_failed "pacman failed: the system can go back to snapshot $pre"
+    apply_migrations "$pre"
 
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
@@ -407,7 +484,7 @@ install_plan() {
     for unit in $(comm -13 <(printf '%s\n' "$failed_before") <(units_failed)); do
         problems="${problems:+$problems; }$unit failed"
     done
-    if awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages" ||
+    if [[ "$migrated" == yes ]] || awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages" ||
         [[ ! -d "/usr/lib/modules/$(uname -r)" ]]; then
         restart=yes
     fi
@@ -439,11 +516,18 @@ run() {
     take_lock
     check || status=$?
     case "$status" in
-        0) mark_run; return 0 ;;
+        0) mark_run; migrate_alone; return 0 ;;
         20) mark_run; notify_once held; return 0 ;;
         10) ;;
         *) return "$status" ;;
     esac
+    # A release whose migrations failed, and that went back: the timer waits for the next one;
+    # the user may still ask for it.
+    if [[ "$when" == --scheduled ]] && release_failed; then
+        log "this release went back after a failed migration: waiting for the next one"
+        mark_run
+        return 0
+    fi
     pacman -Swu --dbpath "$state/db" --noconfirm >/dev/null || fail "the packages cannot be downloaded"
     if [[ "$when" == --scheduled && "${setting[mode]}" == notify ]]; then
         log "downloaded, waiting for the user"
