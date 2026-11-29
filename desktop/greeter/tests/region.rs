@@ -146,7 +146,7 @@ mod tests {
         ui.find(text).is_ok()
     }
 
-    fn written_layout(path: &PathBuf) -> (Option<String>, String) {
+    fn written_layout(path: &std::path::Path) -> (Option<String>, String) {
         let config = desktop_config::keyboard::Config::read(path).unwrap();
         (config.layout, config.variant)
     }
