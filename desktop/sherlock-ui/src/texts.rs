@@ -101,6 +101,19 @@ pub mod evidence {
     /// Name of the application, in its title bar.
     pub const APP_NAME: &str = "Evidence";
 
+    /// The tags (lot E-18): their section, and the colours' names until the user changes them.
+    pub const TAGS: &str = "Étiquettes";
+    pub const TAG_NAMES: [&str; 7] = ["Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet", "Gris"];
+
+    /// Files that kept their tags as they were.
+    pub fn tags_refused(n: usize) -> String {
+        if n == 1 {
+            String::from("Un élément n'a pas pu être étiqueté.")
+        } else {
+            format!("{n} éléments n'ont pas pu être étiquetés.")
+        }
+    }
+
     // Sidebar places.
     pub const FAVORITES: &str = "Favoris";
     pub const SYSTEM: &str = "Système";
@@ -140,6 +153,7 @@ pub mod evidence {
     pub const LOGIN_CONNECT: &str = "Se connecter";
     /// The search's tokens (lot E-15): their names, their choices, where it looks.
     pub const FILTER_KIND: &str = "Type";
+    pub const FILTER_TAG: &str = "Étiquette";
     pub const FILTER_DATE: &str = "Date";
     pub const FILTER_SIZE: &str = "Taille";
     pub const FILTER_ANY: &str = "Tous";

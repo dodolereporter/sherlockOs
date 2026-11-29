@@ -307,115 +307,129 @@ pub fn shake(elapsed: std::time::Duration) -> f32 {
 /// entry, which it borrows on each side.
 pub const FIELD_SHAKE: f32 = 8.0;
 
-/// Panel texts, in French.
+/// Panel texts, translated (`locales/<lang>/panel.ftl`, lot I-02b).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Notification centre.
-    pub const NOTIFICATIONS: &str = "Notifications";
-    pub const CLEAR_ALL: &str = "Tout effacer";
-    pub const NO_NOTIFICATION: &str = "Aucune notification";
-    pub const CENTER_UNAVAILABLE: &str = "Le service des notifications ne répond pas.";
+    pub const NOTIFICATIONS: Tr = Tr("panel-notifications");
+    pub const CLEAR_ALL: Tr = Tr("panel-clear-all");
+    pub const NO_NOTIFICATION: Tr = Tr("panel-no-notification");
+    pub const CENTER_UNAVAILABLE: Tr = Tr("panel-center-unavailable");
     /// Notifications of an application beyond those shown in its card.
     pub fn more(count: usize) -> String {
-        if count == 1 {
-            String::from("1 autre notification")
-        } else {
-            format!("{count} autres notifications")
-        }
+        crate::t!("panel-more", count = count)
     }
 
     /// Calendar.
-    pub const MONTHS: [&str; 12] = [
-        "janvier",
-        "février",
-        "mars",
-        "avril",
-        "mai",
-        "juin",
-        "juillet",
-        "août",
-        "septembre",
-        "octobre",
-        "novembre",
-        "décembre",
+    pub const MONTHS: [Tr; 12] = [
+        Tr("panel-january"),
+        Tr("panel-february"),
+        Tr("panel-march"),
+        Tr("panel-april"),
+        Tr("panel-may"),
+        Tr("panel-june"),
+        Tr("panel-july"),
+        Tr("panel-august"),
+        Tr("panel-september"),
+        Tr("panel-october"),
+        Tr("panel-november"),
+        Tr("panel-december"),
     ];
     /// Heads of the columns, Monday first.
-    pub const WEEKDAYS: [&str; 7] = ["lu", "ma", "me", "je", "ve", "sa", "di"];
-    pub const PREVIOUS_MONTH: &str = "Mois précédent";
-    pub const NEXT_MONTH: &str = "Mois suivant";
-    pub const AGENDA: &str = "Agenda";
-    pub const AGENDA_SOON: &str = "Bientôt : tes rendez-vous du jour ici.";
+    pub const WEEKDAYS: [Tr; 7] = [
+        Tr("panel-monday"),
+        Tr("panel-tuesday"),
+        Tr("panel-wednesday"),
+        Tr("panel-thursday"),
+        Tr("panel-friday"),
+        Tr("panel-saturday"),
+        Tr("panel-sunday"),
+    ];
+    pub const PREVIOUS_MONTH: Tr = Tr("panel-previous-month");
+    pub const NEXT_MONTH: Tr = Tr("panel-next-month");
+    pub const AGENDA: Tr = Tr("panel-agenda");
+    pub const AGENDA_SOON: Tr = Tr("panel-agenda-soon");
 
     /// Quick settings.
-    pub const WIFI: &str = "Wi-Fi";
-    pub const BLUETOOTH: &str = "Bluetooth";
-    pub const DO_NOT_DISTURB: &str = "Ne pas déranger";
+    pub const WIFI: Tr = Tr("panel-wifi");
+    pub const BLUETOOTH: Tr = Tr("panel-bluetooth");
+    pub const DO_NOT_DISTURB: Tr = Tr("panel-do-not-disturb");
     // Its durations (D-23e).
-    pub const DURATIONS: &str = "Durées";
-    pub const FOR_AN_HOUR: &str = "Pendant 1 heure";
-    pub const UNTIL_EVENING: &str = "Jusqu’à ce soir";
-    pub const UNTIL_TOMORROW: &str = "Jusqu’à demain matin";
+    pub const DURATIONS: Tr = Tr("panel-durations");
+    pub const FOR_AN_HOUR: Tr = Tr("panel-for-an-hour");
+    pub const UNTIL_EVENING: Tr = Tr("panel-until-evening");
+    pub const UNTIL_TOMORROW: Tr = Tr("panel-until-tomorrow");
     /// The line of the tile while it holds for a time: « Jusqu’à 19:00 ».
     pub fn until(time: &str) -> String {
-        format!("Jusqu’à {time}")
+        crate::t!("panel-until", time = time)
     }
-    pub const ON: &str = "Activé";
-    pub const OFF: &str = "Désactivé";
-    pub const LOADING: &str = "…";
-    pub const SOON: &str = "Bientôt";
-    pub const UNAVAILABLE: &str = "Indisponible";
-    pub const REFUSED: &str = "Refusé";
-    pub const FAILED: &str = "Échec";
-    pub const NOT_CONNECTED: &str = "Non connecté";
-    pub const CONNECTING: &str = "Connexion…";
-    pub const NO_WIFI_DEVICE: &str = "Aucune carte";
-    pub const BLOCKED: &str = "Bloqué";
-    pub const NETWORKS: &str = "Réseaux Wi-Fi";
-    pub const BACK: &str = "Retour";
-    pub const PASSWORD: &str = "Mot de passe";
-    pub const JOIN: &str = "Rejoindre";
-    pub const WIFI_OFF_LINE: &str = "Le Wi-Fi est coupé.";
-    pub const NO_NETWORK: &str = "Aucun réseau trouvé.";
-    pub const ENTERPRISE: &str = "Ce réseau se rejoint depuis les Réglages.";
-    pub const OPEN_SETTINGS: &str = "Ouvrir les Réglages";
+    pub const ON: Tr = Tr("panel-on");
+    pub const OFF: Tr = Tr("panel-off");
+    pub const LOADING: Tr = Tr("panel-loading");
+    pub const SOON: Tr = Tr("panel-soon");
+    pub const UNAVAILABLE: Tr = Tr("panel-unavailable");
+    pub const REFUSED: Tr = Tr("panel-refused");
+    pub const FAILED: Tr = Tr("panel-failed");
+    pub const NOT_CONNECTED: Tr = Tr("panel-not-connected");
+    pub const CONNECTING: Tr = Tr("panel-connecting");
+    pub const NO_WIFI_DEVICE: Tr = Tr("panel-no-wifi-device");
+    pub const BLOCKED: Tr = Tr("panel-blocked");
+    pub const NETWORKS: Tr = Tr("panel-networks");
+    pub const BACK: Tr = Tr("panel-back");
+    pub const PASSWORD: Tr = Tr("panel-password");
+    pub const JOIN: Tr = Tr("panel-join");
+    pub const WIFI_OFF_LINE: Tr = Tr("panel-wifi-off-line");
+    pub const NO_NETWORK: Tr = Tr("panel-no-network");
+    pub const ENTERPRISE: Tr = Tr("panel-enterprise");
+    pub const OPEN_SETTINGS: Tr = Tr("panel-open-settings");
     // A join that ends badly, a forgotten network, a hidden one (D-20e).
-    pub const WRONG_PASSWORD: &str = "Mot de passe incorrect";
-    pub const JOIN_FAILED: &str = "Connexion impossible";
-    pub const JOIN_TIMED_OUT: &str = "Le réseau ne répond pas";
-    pub const FORGET_NETWORK: &str = "Oublier ce réseau";
-    pub const OTHER_NETWORK: &str = "Autre réseau…";
-    pub const NETWORK_NAME: &str = "Nom du réseau";
-    pub const SECURITY: &str = "Sécurité";
+    pub const WRONG_PASSWORD: Tr = Tr("panel-wrong-password");
+    pub const JOIN_FAILED: Tr = Tr("panel-join-failed");
+    pub const JOIN_TIMED_OUT: Tr = Tr("panel-join-timed-out");
+    pub const FORGET_NETWORK: Tr = Tr("panel-forget-network");
+    pub const OTHER_NETWORK: Tr = Tr("panel-other-network");
+    pub const NETWORK_NAME: Tr = Tr("panel-network-name");
+    pub const SECURITY: Tr = Tr("panel-security");
     /// The protections a hidden network is joined with: none, WPA2 and WPA3 personal.
-    pub const SECURITY_CHOICES: [&str; 3] = ["Aucune", "WPA2", "WPA3"];
-    pub const SHOW_PASSWORD: &str = "Afficher le mot de passe";
-    pub const HIDE_PASSWORD: &str = "Masquer le mot de passe";
+    pub const SECURITY_CHOICES: [Tr; 3] = [
+        Tr("panel-security-none"),
+        Tr("panel-security-wpa2"),
+        Tr("panel-security-wpa3"),
+    ];
+    pub const SHOW_PASSWORD: Tr = Tr("panel-show-password");
+    pub const HIDE_PASSWORD: Tr = Tr("panel-hide-password");
 
     pub fn forget_network_question(name: &str) -> String {
-        format!("Oublier {name} ? Il faudra retaper son mot de passe.")
+        crate::t!("panel-forget-network-question", name = name)
     }
-    pub const MUTE: &str = "Couper le son";
+    pub const MUTE: Tr = Tr("panel-mute");
     // The outputs and the inputs of the sound (D-20g).
-    pub const SOUND: &str = "Son";
-    pub const SOUND_DEVICES: &str = "Sorties et entrées";
+    pub const SOUND: Tr = Tr("panel-sound");
+    pub const SOUND_DEVICES: Tr = Tr("panel-sound-devices");
     // What opens Control Room on the right page (D-20f).
-    pub const WIFI_SETTINGS: &str = "Réglages Wi-Fi…";
-    pub const BLUETOOTH_SETTINGS: &str = "Réglages Bluetooth…";
-    pub const SOUND_SETTINGS: &str = "Réglages du son…";
-    pub const OUTPUT: &str = "Sortie";
-    pub const INPUT: &str = "Entrée";
-    pub const NO_INPUT: &str = "Aucun micro";
-    pub const MUTE_MICROPHONE: &str = "Couper le micro";
-    pub const UNMUTE_MICROPHONE: &str = "Rétablir le micro";
-    pub const UNMUTE: &str = "Rétablir le son";
-    pub const NO_OUTPUT: &str = "Aucune sortie son";
-    pub const ENERGY: &str = "Énergie";
-    pub const PROFILES: [&str; 3] = ["Économie", "Équilibré", "Performance"];
-    pub const ENERGY_ABSENT: &str = "Service absent";
-    pub const LOCK: &str = "Verrouiller";
-    pub const LOG_OUT: &str = "Se déconnecter";
-    pub const REBOOT: &str = "Redémarrer";
-    pub const POWER_OFF: &str = "Éteindre";
-    pub const CONFIRM: &str = "Reclique pour confirmer";
+    pub const WIFI_SETTINGS: Tr = Tr("panel-wifi-settings");
+    pub const BLUETOOTH_SETTINGS: Tr = Tr("panel-bluetooth-settings");
+    pub const SOUND_SETTINGS: Tr = Tr("panel-sound-settings");
+    pub const OUTPUT: Tr = Tr("panel-output");
+    pub const INPUT: Tr = Tr("panel-input");
+    pub const NO_INPUT: Tr = Tr("panel-no-input");
+    pub const MUTE_MICROPHONE: Tr = Tr("panel-mute-microphone");
+    pub const UNMUTE_MICROPHONE: Tr = Tr("panel-unmute-microphone");
+    pub const UNMUTE: Tr = Tr("panel-unmute");
+    pub const NO_OUTPUT: Tr = Tr("panel-no-output");
+    pub const ENERGY: Tr = Tr("panel-energy");
+    pub const PROFILES: [Tr; 3] = [
+        Tr("panel-profile-saver"),
+        Tr("panel-profile-balanced"),
+        Tr("panel-profile-performance"),
+    ];
+    pub const ENERGY_ABSENT: Tr = Tr("panel-energy-absent");
+    pub const LOCK: Tr = Tr("panel-lock");
+    pub const LOG_OUT: Tr = Tr("panel-log-out");
+    pub const REBOOT: Tr = Tr("panel-reboot");
+    pub const POWER_OFF: Tr = Tr("panel-power-off");
+    pub const CONFIRM: Tr = Tr("panel-confirm");
 
     /// What the battery is doing, for `battery`.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -433,10 +447,18 @@ pub mod text {
     pub fn battery(percent: u8, charging: Charging) -> String {
         let value = crate::strings::percent(percent);
         match charging {
-            Charging::No(Some(left)) => format!("{value} · {} restantes", duration(left)),
-            Charging::Yes(Some(left)) => format!("{value} · pleine dans {}", duration(left)),
-            Charging::Yes(None) => format!("{value} · en charge"),
-            Charging::Plugged => format!("{value} · branchée"),
+            Charging::No(Some(left)) => {
+                crate::t!("panel-battery-left", value = value, left = duration(left))
+            }
+            Charging::Yes(Some(left)) => {
+                crate::t!(
+                    "panel-battery-full-in",
+                    value = value,
+                    left = duration(left)
+                )
+            }
+            Charging::Yes(None) => crate::t!("panel-battery-charging", value = value),
+            Charging::Plugged => crate::t!("panel-battery-plugged", value = value),
             Charging::No(None) => value,
         }
     }
@@ -444,28 +466,32 @@ pub mod text {
     /// « 45 min », « 3 h 12 », « 2 h ».
     fn duration(minutes: u32) -> String {
         match (minutes / 60, minutes % 60) {
-            (0, m) => format!("{m} min"),
-            (h, 0) => format!("{h} h"),
-            (h, m) => format!("{h} h {m:02}"),
+            (0, m) => crate::t!("panel-minutes", minutes = m),
+            (h, 0) => crate::t!("panel-hours", hours = h),
+            (h, m) => crate::t!(
+                "panel-hours-minutes",
+                hours = h,
+                minutes = format!("{m:02}")
+            ),
         }
     }
 
     // The Bluetooth devices (D-20d).
-    pub const BLUETOOTH_DEVICES: &str = "Appareils Bluetooth";
-    pub const MY_DEVICES: &str = "Mes appareils";
-    pub const OTHER_DEVICES: &str = "Autres appareils";
-    pub const SEARCHING: &str = "Recherche…";
-    pub const NO_DEVICE: &str = "Aucun appareil à proximité.";
-    pub const BLUETOOTH_OFF_LINE: &str = "Le Bluetooth est coupé.";
-    pub const CONNECTED: &str = "Connecté";
-    pub const PAIRING: &str = "Appairage…";
-    pub const CONFIRM_BUTTON: &str = "Confirmer";
-    pub const CANCEL: &str = "Annuler";
-    pub const FORGET: &str = "Oublier";
+    pub const BLUETOOTH_DEVICES: Tr = Tr("panel-bluetooth-devices");
+    pub const MY_DEVICES: Tr = Tr("panel-my-devices");
+    pub const OTHER_DEVICES: Tr = Tr("panel-other-devices");
+    pub const SEARCHING: Tr = Tr("panel-searching");
+    pub const NO_DEVICE: Tr = Tr("panel-no-device");
+    pub const BLUETOOTH_OFF_LINE: Tr = Tr("panel-bluetooth-off-line");
+    pub const CONNECTED: Tr = Tr("panel-connected");
+    pub const PAIRING: Tr = Tr("panel-pairing");
+    pub const CONFIRM_BUTTON: Tr = Tr("panel-confirm-button");
+    pub const CANCEL: Tr = Tr("panel-cancel");
+    pub const FORGET: Tr = Tr("panel-forget");
 
     /// The battery of a device, after its state: « Connecté · 80 % ».
     pub fn device_line(connected: bool, battery: Option<u8>) -> String {
-        let state = if connected { CONNECTED } else { "" };
+        let state = if connected { CONNECTED.get() } else { "" };
         match battery {
             Some(level) if connected => format!("{state} · {}", crate::strings::percent(level)),
             Some(level) => crate::strings::percent(level),
@@ -475,24 +501,20 @@ pub mod text {
 
     /// What the panel says while a device pairs, and the code it shows.
     pub fn confirm_code(name: &str) -> String {
-        format!("{name} affiche-t-il ce code ?")
+        crate::t!("panel-confirm-code", name = name)
     }
 
     pub fn type_code(name: &str) -> String {
-        format!("Tape ce code sur {name}, puis Entrée.")
+        crate::t!("panel-type-code", name = name)
     }
 
     pub fn forget_question(name: &str) -> String {
-        format!("Oublier {name} ? Il faudra l’appairer de nouveau.")
+        crate::t!("panel-forget-question", name = name)
     }
 
     /// Bluetooth devices connected.
     pub fn devices(count: usize) -> String {
-        if count == 1 {
-            String::from("1 appareil")
-        } else {
-            format!("{count} appareils")
-        }
+        crate::t!("panel-devices", count = count)
     }
 
     /// Title of the month shown, such as « novembre 2026 ». `month` goes from 1 to 12.
@@ -500,9 +522,9 @@ pub mod text {
         let name = usize::from(month)
             .checked_sub(1)
             .and_then(|i| MONTHS.get(i))
-            .copied()
+            .map(|month| month.get())
             .unwrap_or_default();
-        format!("{name} {year}")
+        crate::t!("panel-month-title", month = name, year = year.to_string())
     }
 }
 

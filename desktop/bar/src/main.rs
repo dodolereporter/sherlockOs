@@ -9,6 +9,8 @@ fn main() -> ExitCode {
     let renderer = sherlock_ui::gpu::Choice::detect();
     // SAFETY: first statement of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
+    // The session's language and regional formats (ADR 0047).
+    sherlock_ui::i18n::init();
     // Log level from RUST_LOG (for example `RUST_LOG=bar=debug`), info otherwise.
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()

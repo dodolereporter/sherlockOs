@@ -175,10 +175,13 @@ pub enum Setting {
     AlertBattery,
     AlertBatteryPercent,
     AlertUpdates,
+    PresencePanel,
+    PresenceCompanion,
+    PresenceBar,
 }
 
 impl Setting {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 64] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -240,6 +243,9 @@ impl Setting {
         Self::AlertBattery,
         Self::AlertBatteryPercent,
         Self::AlertUpdates,
+        Self::PresencePanel,
+        Self::PresenceCompanion,
+        Self::PresenceBar,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -328,6 +334,13 @@ impl Setting {
                 t::ALERT_WORDS.get(),
             ),
             Self::AlertUpdates => (Sherlock, t::ALERT_UPDATES.get(), t::ALERT_WORDS.get()),
+            Self::PresencePanel => (Sherlock, t::PRESENCE_PANEL.get(), t::PRESENCE_WORDS.get()),
+            Self::PresenceCompanion => (
+                Sherlock,
+                t::PRESENCE_COMPANION.get(),
+                t::PRESENCE_WORDS.get(),
+            ),
+            Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
         }
     }
 
@@ -354,7 +367,10 @@ impl Setting {
             },
             Page::Lock => File::Lock,
             Page::Clipboard => File::Clipboard,
-            Page::Sherlock => File::Alerts,
+            Page::Sherlock => match self {
+                Self::PresencePanel | Self::PresenceCompanion | Self::PresenceBar => File::Sherlock,
+                _ => File::Alerts,
+            },
             Page::Accessibility => File::Appearance,
             Page::Displays if self == Self::MainCard => File::Graphics,
             Page::Displays | Page::Sound | Page::Bluetooth | Page::Network | Page::DefaultApps => {

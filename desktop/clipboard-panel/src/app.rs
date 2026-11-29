@@ -311,7 +311,7 @@ impl Panel {
 
     pub fn view_panel(&self) -> Element<'_, Message> {
         let p = color::palette();
-        let field = text_input(texts::PLACEHOLDER, &self.query)
+        let field = text_input(texts::PLACEHOLDER.get(), &self.query)
             .id(QUERY)
             .on_input(Message::Query)
             .size(glass::QUERY_SIZE)
@@ -320,7 +320,7 @@ impl Panel {
         let search = row![
             ui::icon(Icon::Search, glass::SEARCH_ICON, p.accent_text),
             field,
-            key_cap(glass::text::ESCAPE),
+            key_cap(glass::text::ESCAPE.get()),
         ]
         .spacing(glass::GAP)
         .align_y(Alignment::Center)
@@ -368,12 +368,16 @@ impl Panel {
             true => p.text_primary,
             false => p.text_tertiary,
         };
-        let clear = button(text(texts::CLEAR).size(look::FOOTER_SIZE).color(clear_tint))
-            .on_press_maybe(clearable.then_some(Message::Clear))
-            .padding([4.0, 10.0])
-            .style(glass::row(false));
+        let clear = button(
+            text(texts::CLEAR.get())
+                .size(look::FOOTER_SIZE)
+                .color(clear_tint),
+        )
+        .on_press_maybe(clearable.then_some(Message::Clear))
+        .padding([4.0, 10.0])
+        .style(glass::row(false));
         let footer = row![
-            text(texts::FOOTER)
+            text(texts::FOOTER.get())
                 .size(look::FOOTER_SIZE)
                 .color(p.text_secondary),
             Space::new().width(Length::Fill),
@@ -400,11 +404,11 @@ impl Panel {
     /// The line shown instead of the items, and its second line.
     fn message(&self, nothing: bool) -> Option<(&'static str, Option<&'static str>)> {
         match self.status {
-            Status::Off => Some((texts::OFF, Some(texts::OFF_LINE))),
-            Status::Unavailable => Some((texts::UNAVAILABLE, None)),
+            Status::Off => Some((texts::OFF.get(), Some(texts::OFF_LINE.get()))),
+            Status::Unavailable => Some((texts::UNAVAILABLE.get(), None)),
             _ if !nothing => None,
-            _ if self.query.trim().is_empty() => Some((texts::EMPTY, None)),
-            _ => Some((texts::NOTHING, None)),
+            _ if self.query.trim().is_empty() => Some((texts::EMPTY.get(), None)),
+            _ => Some((texts::NOTHING.get(), None)),
         }
     }
 
@@ -421,7 +425,9 @@ impl Panel {
             );
         }
         let app = match item.app_name() {
-            name if name.is_empty() && item.kind == Kind::Image => texts::SCREENSHOT.to_owned(),
+            name if name.is_empty() && item.kind == Kind::Image => {
+                texts::SCREENSHOT.get().to_owned()
+            }
             name => name,
         };
         let age = look::age(now.saturating_sub(item.time));
@@ -441,9 +447,9 @@ impl Panel {
             .align_y(Alignment::Center);
         if selected || item.pinned {
             let label = if item.pinned {
-                texts::UNPIN
+                texts::UNPIN.get()
             } else {
-                texts::PIN
+                texts::PIN.get()
             };
             line = line.push(action(
                 Glyph::Pin,
@@ -455,7 +461,7 @@ impl Panel {
         if selected {
             line = line.push(action(
                 Glyph::Remove,
-                texts::REMOVE,
+                texts::REMOVE.get(),
                 false,
                 Message::Remove(item.id),
             ));
@@ -725,17 +731,118 @@ mod tests {
     #[test]
     fn what_shows_instead_of_items() {
         let mut panel = Panel::default();
-        assert_eq!(panel.message(true), Some((texts::EMPTY, None)));
+        assert_eq!(panel.message(true), Some((texts::EMPTY.get(), None)));
         let _ = panel.update(Message::History(History::State {
             enabled: false,
             items: Vec::new(),
         }));
         assert_eq!(
             panel.message(true),
-            Some((texts::OFF, Some(texts::OFF_LINE)))
+            Some((texts::OFF.get(), Some(texts::OFF_LINE.get())))
         );
         let _ = panel.update(Message::History(History::Unavailable));
-        assert_eq!(panel.message(true), Some((texts::UNAVAILABLE, None)));
+        assert_eq!(panel.message(true), Some((texts::UNAVAILABLE.get(), None)));
+    }
+
+    /// Writes the screenshot of `view` to `<target>/tmp/<name>-tiny-skia.png`, beside the other
+    /// captures of the workspace.
+    fn capture(view: Element<'_, Message>, size: (f32, f32), name: &str) -> u64 {
+        let settings = iced::Settings {
+            fonts: sherlock_ui::typography::FONTS
+                .map(std::borrow::Cow::Borrowed)
+                .to_vec(),
+            default_font: sherlock_ui::typography::UI,
+            default_text_size: sherlock_ui::typography::UI_SIZE.into(),
+            ..iced::Settings::default()
+        };
+        let backdrop = container(view)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(sherlock_ui::theme::desktop);
+        let mut ui = iced_test::Simulator::with_size(settings, size, backdrop);
+        let snapshot = ui.snapshot(&sherlock_ui::theme::theme()).expect("snapshot");
+        let dir = std::env::var_os("CARGO_TARGET_DIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join("tmp");
+        std::fs::create_dir_all(&dir).expect("captures folder");
+        let written = dir.join(format!("{name}-tiny-skia.png"));
+        let _ = std::fs::remove_file(&written);
+        snapshot
+            .matches_image(dir.join(format!("{name}.png")))
+            .expect("screenshot written");
+        std::fs::metadata(&written).map_or(0, |m| m.len())
+    }
+
+    /// Lot I-10: the panel in French and English, in both themes: items of every kind and
+    /// age, then the history turned off. Captures `clipboard-i18n-<lang>-<theme>-*`.
+    #[test]
+    fn the_panel_speaks_french_and_english_in_both_themes() {
+        use sherlock_ui::color::Theme;
+        use sherlock_ui::i18n::{Language, set_thread_language};
+        for (language, said) in [
+            (
+                Language::French,
+                ["Capture d'écran · il y a 2 h", "Tout effacer"],
+            ),
+            (Language::English, ["Screenshot · 2 h ago", "Clear all"]),
+        ] {
+            set_thread_language(Some(language));
+            for (which, shade) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+                color::set_active(which);
+                let now = now_seconds();
+                let mut panel = Panel::default();
+                let items = vec![
+                    Item::new(
+                        4,
+                        Kind::Text,
+                        true,
+                        now - 20,
+                        "kitty".into(),
+                        "just verify".into(),
+                    ),
+                    Item::new(
+                        3,
+                        Kind::Link,
+                        false,
+                        now - 300,
+                        "firefox".into(),
+                        "https://archlinux.org".into(),
+                    ),
+                    Item::new(
+                        2,
+                        Kind::Image,
+                        false,
+                        now - 7200,
+                        String::new(),
+                        String::new(),
+                    ),
+                    Item::new(
+                        1,
+                        Kind::Files,
+                        false,
+                        now - 3 * 86400,
+                        "evidence".into(),
+                        "file:///home/notes.txt".into(),
+                    ),
+                ];
+                let _ = panel.update(Message::History(state(items)));
+                let size = (look::WIDTH, look::panel_height(look::VISIBLE_ROWS));
+                let mut ui = iced_test::simulator(panel.view_panel());
+                for text in said {
+                    assert!(ui.find(text).is_ok(), "{text}");
+                }
+                drop(ui);
+                let name = format!("clipboard-i18n-{}-{shade}", language.code());
+                assert!(capture(panel.view_panel(), size, &format!("{name}-items")) > 2_000);
+                let _ = panel.update(Message::History(History::State {
+                    enabled: false,
+                    items: Vec::new(),
+                }));
+                assert!(capture(panel.view_panel(), size, &format!("{name}-off")) > 2_000);
+            }
+        }
+        color::set_active(Theme::Dark);
+        set_thread_language(None);
     }
 
     #[test]

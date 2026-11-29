@@ -53,6 +53,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 (a release build of the workspace in an Arch Linux container), so it only runs on a pull request
 that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
 be green too.
+Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
+the Arch container (`docs/publishing.md`).
 
 ## How it sets up
 
@@ -108,8 +110,8 @@ they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]` |
-| Pull request from a branch of this repository | `[self-hosted, Linux, X64]` |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`): `[self-hosted, Linux, X64, laptop]` |
+| Pull request from a branch of this repository | The same |
 | Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
@@ -133,8 +135,17 @@ them on 2026-11-28:
 | `sudo` | No | Yes, not used |
 | `/tmp` | Shared by the 4 | One per container |
 
-Both kinds can run every heavy job, KVM included: the jobs ask only for `self-hosted, Linux, X64`,
-and any of the eight takes them. Run `Runner check` again after changing a machine.
+Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86): on the
+`W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
+after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
+back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
+starts OVMF three times with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`). Run
+`Runner check` again after changing a machine.
+
+**Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
+a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
+work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
+queued behind others on the four laptop runners no longer times out before it starts.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 

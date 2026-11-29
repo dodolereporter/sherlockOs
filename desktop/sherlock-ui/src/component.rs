@@ -1309,6 +1309,31 @@ pub fn list_item<'a, Message: Clone + 'a>(
     control
 }
 
+/// The tags of an item (lot E-18): one dot per colour, overlapping a little, each with a ring
+/// of `ring` that parts it from the one under it.
+pub fn tag_dots<'a, Message: 'a>(colors: &[Color], size: f32, ring: Color) -> Element<'a, Message> {
+    let dots = colors.iter().map(|color| {
+        let color = *color;
+        container(space())
+            .width(size)
+            .height(size)
+            .style(move |_| container::Style {
+                background: Some(iced::Background::Color(color.into())),
+                border: iced::Border {
+                    color: ring.into(),
+                    width: crate::evidence::TAG_RING,
+                    radius: (size / 2.0).into(),
+                },
+                ..container::Style::default()
+            })
+            .into()
+    });
+    iced::widget::Row::with_children(dots)
+        .spacing(-crate::evidence::TAG_OVERLAP)
+        .align_y(Alignment::Center)
+        .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

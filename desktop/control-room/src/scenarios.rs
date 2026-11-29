@@ -1243,6 +1243,37 @@ fn control_room_speaks_french_and_english() {
     }
 }
 
+/// Lot A-24c: Sherlock's three presences, each on its switch of the Sherlock page, written in
+/// `sherlock.conf`, where the launcher, the companion and the bar read them.
+#[test]
+fn sherlock_s_presences_are_written_where_they_are_read() {
+    use crate::app::Presence;
+    let (_tmp, mut app) = bench("presences", Vec::new());
+    let _ = app.update(Message::Go(Page::Sherlock));
+    let shown = app.settings.sherlock;
+    assert!(
+        shown.panel && shown.companion && shown.bar,
+        "all on by default"
+    );
+    for change in [
+        Presence::Panel(false),
+        Presence::Companion(false),
+        Presence::Bar(false),
+        Presence::Bar(true),
+    ] {
+        let _ = app.update(Message::Set(Change::Presence(change)));
+    }
+    let _ = app.flush();
+    app.finish_writes();
+    let text = fs::read_to_string(&app.paths.sherlock).expect("written");
+    // The default left as it is: only what differs is written.
+    for line in ["panel = off", "companion = off"] {
+        assert!(text.contains(line), "{line} in {text}");
+    }
+    let read = desktop_config::sherlock::Config::read(&app.paths.sherlock).expect("read");
+    assert_eq!((read.panel, read.companion, read.bar), (false, false, true));
+}
+
 /// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both
 /// themes and both widths: `control-room-sherlock-memory-<size>-<theme>`,
 /// `control-room-sherlock-memory-edit-<size>`.

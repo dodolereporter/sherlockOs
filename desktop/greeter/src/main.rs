@@ -11,6 +11,8 @@ fn main() -> ExitCode {
     let renderer = sherlock_ui::gpu::Choice::detect();
     // SAFETY: first statements of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
+    // The machine's language and formats first; then the one chosen on the screen (lot I-05).
+    sherlock_ui::i18n::init();
     // A panic aborts: the connection to greetd closes with the process, greetd drops the session
     // being created, the compositor stops with this program and greetd starts both again.
     std::panic::set_hook(Box::new(|info| {
