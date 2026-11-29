@@ -10,8 +10,13 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | Path | Installed as | Content |
 | --- | --- | --- |
 | `distro/update/sherlockos-update` | `/usr/lib/sherlockos/sherlockos-update` | The script |
-| `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room |
+| `distro/update/sherlockos-update-notify` | `/usr/lib/sherlockos/sherlockos-update-notify` | The notifications, run as the user |
+| `distro/update/sherlockos-update.service`, `.timer` | `/usr/lib/systemd/system/` | The scheduled run, every quarter of an hour, enabled by the package |
+| `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
+| `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run asked |
+| `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room, kept on upgrade |
 | `distro/update/update.schema.json` | `/usr/share/sherlockos/update.schema.json` | Their keys, values and defaults |
+| `distro/packages/sherlockos-update/PKGBUILD` | | The package, built by `build-any.sh` in `just packages`, in the `sherlockos` group |
 | `distro/update/tests/` | | The tests, in the Arch container |
 
 ## Settings
@@ -90,6 +95,55 @@ notification or Control Room, whatever the mode and the time.
 An attempt counts even when it fails: the next one is at the next scheduled time, not a snapshot
 every quarter of an hour. Everything is written to the journal of the service.
 
+## The service
+
+`sherlockos-update.timer` starts `sherlockos-update.service` 5 minutes after the start, then a
+quarter of an hour after each run: the script decides whether the time has come, so that a new
+time set in Control Room needs no change of the timer. The service runs in the background
+(`Nice=10`, idle I/O), never on the install key (`/run/archiso`), with a timeout of 4 hours that
+pacman never reaches in practice. During the transaction it holds a logind inhibitor that blocks
+shutdown and sleep (« Mise à jour en cours »).
+
+`sherlockos-update-now.service` runs `run --now`. polkit lets the user of the active local
+session start it, and nothing else: it is the button « Installer » of the notification, and the
+one of Control Room to come (`systemctl start sherlockos-update-now.service`, or
+`org.freedesktop.systemd1.Manager.StartUnit` on D-Bus).
+
+The journal: `journalctl -u sherlockos-update -u sherlockos-update-now`; pacman's own log is
+`/var/log/pacman.log`.
+
+## Notifications
+
+To each active graphical session, as its user (`systemd-run --user --machine=<user>@.host`),
+by `notify-send` and our notification daemon:
+
+| Event | Title | Action |
+| --- | --- | --- |
+| Installed | « SherlockOS est à jour » | |
+| Installed, restart needed | « Redémarre pour finir la mise à jour » | « Redémarrer » (`systemctl reboot`) |
+| Downloaded, mode `notify` | « Mises à jour prêtes » | « Installer » |
+| Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
+| Failed | « La mise à jour a échoué », the snapshot named | |
+| Held back (kernel) | « Mise à jour en attente » | |
+
+« Prêtes » and « en attente » are said once per release of the index, not at every run.
+
+## Going back
+
+Each update leaves a pair of snapshots, « Avant la mise à jour du JJ/MM/AAAA » and « Après la
+mise à jour » (`snapper list`). When the system no longer starts, or works worse:
+
+1. at the start, in the boot menu of GRUB, open the snapshots' submenu of grub-btrfs and choose
+   « Avant la mise à jour du … » (its number is in the notification and in the state);
+2. the system starts from that snapshot, read-only with a writable layer in memory (ADR 0042):
+   check that it works; nothing is changed on the disk yet;
+3. to stay on it: `sudo snapper rollback <number>`, then restart normally. The update can be
+   tried again later, or held by setting the mode to `never` until a fixed release.
+
+Step 3 depends on how the installer (S-21) lays out the subvolumes: `snapper rollback` needs
+the root mounted from the default subvolume of btrfs rather than `subvol=@` written in `fstab`
+and on the kernel's command line. To check with S-11 and S-21.
+
 ## State
 
 `/var/lib/sherlockos-update/state`, for Control Room, one `key=value` per line:
@@ -119,9 +173,15 @@ databases those of the plan; mode `notify` downloads without installing, `--now`
 unit failed after; refused without snapper; a kernel with its module installed and a restart
 asked; a kernel without its module held with no snapshot taken; mode `never`. `just
 check-scripts` runs shellcheck. The CI runs both in the job `scripts`. Not tried in the
-container: logind's inhibitors (no logind there).
+container: logind's inhibitors (no logind there). `test-package.sh` builds and installs the
+package: its files, the timer enabled, the settings kept on upgrade and valid, the units checked
+by `systemd-analyze verify`; and the notifier with `notify-send` stood in for: texts, singular
+and plural, « Redémarrer » restarts, « Installer » starts the run asked, the snapshot named,
+arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
+« en attente » is said once.
 
 ## Not done yet
 
-- The systemd service and timer, the notifications, the package, going back by the boot menu
-  (S-19c).
+- The page of Control Room (mode, time, battery, the state, « Installer maintenant »).
+- The first mirrorlist and `pacman.conf` of an installed system, and the timer in the image
+  (S-15, S-21).
