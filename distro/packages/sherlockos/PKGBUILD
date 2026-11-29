@@ -23,6 +23,7 @@ pkgname=(
   sherlockos-greeter
   sherlockos-mascot
   sherlockos-game-scheduler
+  sherlockos-boot
   sherlockos-desktop
   sherlockos-installer
 )
@@ -223,6 +224,17 @@ package_sherlockos-game-scheduler() {
     "$pkgdir/usr/lib/systemd/system/sherlockos-game-scheduler.service"
   install -Dm644 distro/packages/sherlockos/game-scheduler/50-sherlockos-game-scheduler.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-game-scheduler.rules"
+}
+
+package_sherlockos-boot() {
+  pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
+  arch=('any')
+  depends=(bash grub btrfs-progs util-linux)
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
+    "$pkgdir/usr/bin/sherlockos-grub-config"
+  install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
+    "$pkgdir/usr/share/sherlockos/grub.cfg.in"
 }
 
 package_sherlockos-desktop() {
