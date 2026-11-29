@@ -414,13 +414,17 @@ impl App {
             }
             let go = exists.then_some(Message::Go(here));
             let face = crate::places::face(&self.config.faces, &place.path);
-            nav = nav.push(ui::nav_item_with(
-                self.folder_picture(face, metrics::ICON_SIZE),
-                place.label,
-                None,
-                active == Some(i),
-                go,
-            ));
+            // Its id: a drop on it goes into it (lot E-19).
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(face, metrics::ICON_SIZE),
+                    place.label,
+                    None,
+                    active == Some(i),
+                    go,
+                ))
+                .id(crate::app::place_id(Some(i))),
+            );
         }
         if !self.volumes.is_empty() {
             nav = nav.push(ui::nav_section(t::DEVICES.get()));
@@ -481,13 +485,16 @@ impl App {
             ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
-            nav = nav.push(ui::nav_item_with(
-                self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
-                t::TRASH,
-                None,
-                active,
-                Some(Message::Go(Location::Trash)),
-            ));
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
+                    t::TRASH,
+                    None,
+                    active,
+                    Some(Message::Go(Location::Trash)),
+                ))
+                .id(crate::app::place_id(None)),
+            );
         }
         nav = self.tags_section(nav);
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;

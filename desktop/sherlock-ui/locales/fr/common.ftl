@@ -34,3 +34,4 @@ common-items = { $count ->
 }
 common-clock-am = { $time } AM
 common-clock-pm = { $time } PM
+common-percent = { $value } %

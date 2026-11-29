@@ -995,8 +995,60 @@ fn the_trash_and_the_stack_sit_like_the_applications() {
     }
 }
 
+/// Q-81: the fan takes the pointer on its items and its button only. A click on an item opens
+/// it; 10 away from them the surface lets the click through, so it reaches what is below and
+/// the compositor closes the popup, as on macOS; Escape closes it too.
+#[test]
+fn the_fan_takes_clicks_on_its_items_only() {
+    let mut dock = sample();
+    let _ = dock.update(Message::Surface(Id::unique()));
+    let _ = dock.update(Message::Stack(Some(downloads(3))));
+    let _ = dock.tick(Duration::from_secs(5));
+    let index = dock.items.len() - 1;
+    let _ = dock.press_icon(index);
+    unfolded(&mut dock);
+    let targets = dock.fan_targets();
+    assert_eq!(targets.len(), 4, "the button and three items");
+    let inside = |p: Point| targets.iter().any(|t| t.contains(p));
+    let (width, height) = sherlock_ui::dock::fan_size(3);
+    let surface = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(width, height));
+    for target in &targets {
+        assert!(
+            surface.contains(target.position()),
+            "{target:?} in the surface"
+        );
+        // 10 to the left of each, and 10 above the button: through.
+        let beside = Point::new(target.x - 10.0, target.center_y());
+        assert!(!inside(beside), "{beside:?} lets the click through");
+    }
+    assert!(!inside(Point::new(
+        targets[0].center_x(),
+        targets[0].y + targets[0].height + 4.0
+    )));
+    assert!(!inside(Point::new(10.0, height - 10.0)), "the empty corner");
+    // A click on the first item, nearest the icon, opens it.
+    let first = targets[1];
+    let mut ui = Simulator::with_size(dock::settings(), (width, height), dock.view_menu());
+    ui.point_at(first.center());
+    let _ = ui.simulate(iced_test::simulator::click());
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(
+        messages.iter().any(|m| matches!(m, Message::StackOpen(0))),
+        "{messages:?}"
+    );
+    // Its name on the left of its icon opens it too.
+    let mut ui = Simulator::with_size(dock::settings(), (width, height), dock.view_menu());
+    ui.point_at(Point::new(first.x + 6.0, first.center_y()));
+    let _ = ui.simulate(iced_test::simulator::click());
+    let messages: Vec<Message> = ui.into_messages().collect();
+    assert!(messages.iter().any(|m| matches!(m, Message::StackOpen(0))));
+    let _ = dock.update(Message::Key(dock::menu::Key::Close));
+    let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    assert!(!dock.menu_open(), "Escape folds the fan away");
+}
+
 /// Lot Q-73: the downloads open as a fan whatever their count, as macOS: its `FAN_MAX` newest,
-/// each the icon of its kind in the icon theme (SherlockOS's, from the repository, then those
+/// each the icon of its kind in the icon theme (SherlockOS's, made from its sources, then those
 /// of the machine), and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence »
 /// when the folder holds more. `dock-fan-<count>` and `dock-fan-<count>-light`.
 #[test]
@@ -1004,8 +1056,24 @@ fn the_downloads_open_as_a_fan_whatever_their_count() {
     let data = std::env::temp_dir().join(format!("dock-fan-icons-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&data);
     std::fs::create_dir_all(data.join("icons")).expect("folder");
-    let theme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/sherlockos");
-    std::os::unix::fs::symlink(theme, data.join("icons/SherlockOS")).expect("link");
+    // SherlockOS's theme, made from its sources as `just icons` makes it (UI-13d), for the kinds
+    // of the downloads, at the size of the fan.
+    let pictures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/source");
+    let only = icon_theme::make::Only {
+        names: Some(
+            [
+                "folder",
+                "package-x-generic",
+                "image-x-generic",
+                "text-x-generic",
+                "application-pdf",
+            ]
+            .map(String::from)
+            .to_vec(),
+        ),
+        sizes: Some(vec![48]),
+    };
+    icon_theme::make::build(&pictures, &data.join("icons/SherlockOS"), &only).expect("theme");
     for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
         let _theme = in_theme(which);
         for count in [3, 10, 40] {
@@ -1042,4 +1110,60 @@ fn the_downloads_open_as_a_fan_whatever_their_count() {
         }
     }
     let _ = std::fs::remove_dir_all(&data);
+}
+
+/// Lot I-02: the dock in English, as a session whose language is English shows it: its own
+/// menu, an icon's menu, the stack's menu and its fan's button, the trash's menu. `dock-en-*`,
+/// beside the French captures of the other tests.
+#[test]
+fn the_dock_speaks_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Dark);
+    set_thread_language(Some(Language::English));
+    // Without magnification: the pointer lands where the icon is drawn at rest.
+    let mut config = DockConfig::default();
+    config.magnification = false;
+    let mut dock = with_config(config);
+    let _ = dock.update(Message::Surface(Id::unique()));
+    let _ = dock.update(Message::Trash(true));
+    let _ = dock.update(Message::Stack(Some(downloads(40))));
+    let _ = dock.tick(Duration::from_secs(5));
+    let stack = dock.items.len() - 2;
+    let trash = dock.items.len() - 1;
+    assert_eq!(dock.items[trash].name, "Trash");
+    let labels = |dock: &Dock, index: usize| -> Vec<String> {
+        dock.menu_lines(index)
+            .iter()
+            .map(|l| l.label.clone())
+            .collect()
+    };
+    let stack_menu = labels(&dock, stack);
+    assert_eq!(stack_menu[0], "Sort by");
+    assert!(
+        stack_menu.contains(&String::from("Open “Downloads”")),
+        "{stack_menu:?}"
+    );
+    assert_eq!(labels(&dock, trash), ["Open", "Empty Trash"]);
+    // The menus, drawn: a right click on the icon, as the other tests open them.
+    for (index, name) in [
+        (stack, "dock-en-stack-menu"),
+        (trash, "dock-en-trash-menu"),
+        (1, "dock-en-app-menu"),
+    ] {
+        let _ = dock.tick(dock.now() + Duration::from_secs(5));
+        // Where the icon is now, its arrival over.
+        let point = dock.layout(dock.now()).icons[index].center();
+        let _ = dock.update(Message::Pointer(Pointer::Moved(point)));
+        let _ = dock.update(Message::Pointer(Pointer::Pressed(mouse::Button::Right)));
+        assert!(dock.menu_open(), "{name}");
+        assert!(dock.menu_lines(index).len() > 1, "{name}: the icon's menu");
+        unfolded(&mut dock);
+        let (width, height) = dock::menu::surface_size(&dock.menu_lines(index));
+        let size = (width as f32, height as f32);
+        let ui = Simulator::with_size(dock::settings(), size, on_desktop(dock.view_menu()));
+        assert!(capture(ui, name).expect("screenshot") > 2_000);
+        let _ = dock.update(Message::Key(dock::menu::Key::Close));
+        let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    }
+    set_thread_language(None);
 }

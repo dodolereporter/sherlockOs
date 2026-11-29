@@ -1,0 +1,18 @@
+[package]
+name = "install-engine"
+description = "The engine of the installer: checks a plan of installation, then writes SherlockOS on a disk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The plan, read from JSON, and the list of its steps for the installer's window: the versions
+# the workspace already pins.
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+thiserror = "=2.0.21"
+
+[lints]
+workspace = true

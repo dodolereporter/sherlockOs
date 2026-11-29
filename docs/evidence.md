@@ -508,6 +508,32 @@ that starts a drag), `wl_keyboard` (the serial of the key that copies) and data 
 interface sends it commands and gets events back (`app/drag.rs`). Under X11 (the author's Plasma
 session), none of this starts: Evidence keeps its own clipboard.
 
+Sandboxed applications and the sidebar (lot E-19). A Flatpak application (Vesktop, Zen…) cannot
+open a path of the host it gets in `text/uri-list`: Evidence also offers
+`application/vnd.portal.filetransfer`, in a drag and on the clipboard, as GNOME Files and Dolphin
+do. When the other application asks for it, Evidence gives the files to the document portal as
+descriptors (`org.freedesktop.portal.FileTransfer`: `StartTransfer`, read only and stopping once
+read, then `AddFiles`, `src/portal.rs`) and writes the key; the other application gets the files
+in its sandbox with `RetrieveFiles`. Received, the lists of paths come first; when a list names
+no file of this machine (a sandbox's own paths) and the offer has the portal's key, the key is
+read and the portal gives the files, and a document of the portal (`/run/user/<uid>/doc/…`) is
+always copied, never moved. The session starts `xdg-document-portal` (`sherlockos-session`).
+The sidebar's favourites and the trash take drops: their rows are found by id when a drag comes
+in (an iced operation), a drop on a favourite moves (or copies, with Ctrl) into it, on the trash
+puts in the trash, undone by Ctrl+Z. Each step goes to the log at the `info` level (`drag out`,
+`drag started` with the types offered, `drag entered the window`, `drop` with the type chosen,
+`files dropped on the window` with the action and the place, `drag ended`), so that
+`session.log` tells where a drag stopped; « drag not started: no press seen » says the press did
+not reach the thread (a drag right after the window opened).
+
+The thread is the interface's from the start (lot Q-87): the application takes its link as it is
+built, not once the window's `Opened` has come back with the window's handles. The compositor
+shows the window at its first frame, and on a slow machine (software rendering) `Opened`, then
+the handles, came back well after: a press in between was not a press that may drag, and the
+drag never began, with nothing in the log (`a_file_is_dragged_onto_a_place_of_the_sidebar`
+failing in CI). Before the window's surface reaches the thread, a drag starts from the surface
+the button was pressed on, which the thread's own `wl_pointer` knows from its `enter`.
+
 One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
 Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
 thread of the drag and drop reads it on a queue of its own, as one state of the protocol. The

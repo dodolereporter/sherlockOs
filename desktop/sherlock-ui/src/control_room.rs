@@ -189,6 +189,19 @@ pub mod texts {
     pub const SHERLOCK: &str = "Sherlock";
     pub const SHERLOCK_ABOUT: &str = "Ce que Sherlock surveille pour toi.";
 
+    // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.
+    pub const PRESENCES: &str = "Présences";
+    pub const PRESENCE_PANEL: &str = "Dans son panneau";
+    pub const PRESENCE_PANEL_HELP: &str = "Sherlock animé en haut du panneau où tu lui parles.";
+    pub const PRESENCE_COMPANION: &str = "Compagnon à l'écran";
+    pub const PRESENCE_COMPANION_HELP: &str =
+        "Un petit Sherlock sur ton bureau, que tu déplaces et que tu caches.";
+    pub const PRESENCE_BAR: &str = "Dans la barre";
+    pub const PRESENCE_BAR_HELP: &str =
+        "Sa tête parmi les indicateurs, avec une pastille qui dit ce qu'il fait.";
+    pub const PRESENCE_WORDS: &str =
+        "sherlock mascotte présence compagnon panneau barre tête afficher masquer";
+
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: &str = "Alertes";
 

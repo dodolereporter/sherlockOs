@@ -97,6 +97,15 @@ click stops every share. The portal announces the applications sharing on the se
 `StopAll`, method `Sharing`); the bar listens to that signal and to the portal leaving the
 bus, and calls `StopAll` without starting the portal. It grows in and fades in, and out.
 
+## Languages (I-10)
+
+The picker and the bar's « Arrêter le partage » speak the session's language (ADR 0047): the
+service calls `sherlock_ui::i18n::init()` and the picker it starts inherits the session's
+environment. The texts are `desktop/sherlock-ui/locales/{fr,en}/screen-share.ftl`, the name of
+the PipeWire stream (« Partage d'écran », "Screen sharing") included.
+`the_picker_speaks_french_and_english_in_both_themes` captures it in both languages and both
+themes (`<target>/tmp/portal-i18n-*`).
+
 ## Installation
 
 `just install-session` builds `sherlock-portal` and prints where its files go:

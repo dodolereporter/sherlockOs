@@ -907,9 +907,13 @@ impl Lock {
     /// The rescue screen: its line, and on the screen of the pointer the name and the field, in
     /// the middle of the plain background.
     fn rescue_view(&self, id: window::Id, colors: &Colors) -> Element<'_, Message> {
-        let mut page = column![text(ui::RESCUE).size(ui::NAME_SIZE).color(colors.secondary)]
-            .align_x(Alignment::Center)
-            .spacing(ui::NAME_GAP);
+        let mut page = column![
+            text(ui::RESCUE.get())
+                .size(ui::NAME_SIZE)
+                .color(colors.secondary)
+        ]
+        .align_x(Alignment::Center)
+        .spacing(ui::NAME_GAP);
         if self.primary.is_none_or(|p| p == id) {
             page = page
                 .push(
@@ -981,7 +985,7 @@ impl Lock {
             let text_color = fade(colors.text, presence);
             let placeholder = fade(colors.placeholder, presence);
             // Read-only while the form leaves: no key goes into a field on its way out.
-            let input = text_input(ui::PASSWORD, self.shown().as_str())
+            let input = text_input(ui::PASSWORD.get(), self.shown().as_str())
                 .id(field())
                 .secure(!self.reveal)
                 .on_input_maybe(
@@ -1059,10 +1063,10 @@ impl Lock {
     /// The line under the pill: why the password was refused.
     fn hint(&self, colors: &Colors) -> Element<'_, Message> {
         let words = match self.phase {
-            Phase::Refused(_, Refusal::Wrong) => ui::WRONG,
-            Phase::Refused(_, Refusal::TooMany) => ui::TOO_MANY,
-            Phase::Refused(_, Refusal::Unavailable) => ui::UNAVAILABLE,
-            Phase::Refused(_, Refusal::Busy) => ui::BUSY,
+            Phase::Refused(_, Refusal::Wrong) => ui::WRONG.get(),
+            Phase::Refused(_, Refusal::TooMany) => ui::TOO_MANY.get(),
+            Phase::Refused(_, Refusal::Unavailable) => ui::UNAVAILABLE.get(),
+            Phase::Refused(_, Refusal::Busy) => ui::BUSY.get(),
             _ => "",
         };
         text(words)
@@ -1077,11 +1081,11 @@ impl Lock {
         let buttons = Machine::ALL.map(|machine| {
             let armed = self.armed.get() == Some(machine);
             let (icon, label) = match machine {
-                Machine::Sleep => (Icon::Sleep, ui::SLEEP),
-                Machine::Reboot => (Icon::Restart, ui::REBOOT),
-                Machine::PowerOff => (Icon::Power, ui::POWER_OFF),
+                Machine::Sleep => (Icon::Sleep, ui::SLEEP.get()),
+                Machine::Reboot => (Icon::Restart, ui::REBOOT.get()),
+                Machine::PowerOff => (Icon::Power, ui::POWER_OFF.get()),
             };
-            let label = if armed { ui::CONFIRM } else { label };
+            let label = if armed { ui::CONFIRM.get() } else { label };
             let (fill, hover, edge) = (
                 fade(if armed { colors.armed } else { colors.button }, presence),
                 fade(colors.button_hover, presence),
