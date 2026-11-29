@@ -28,8 +28,8 @@ release_jobs=(scripts packages image disk install publish)
 release_groups=(Bureau Evidence Sherlock Distribution Installateur Jeu Labo Langues
     # check-language: allow-next-line
     "CI et qualité" Divers)
-# Release notes say nothing of how the code is written (co-authors, generated text, subagents,
-# orchestration): a subject that does is left out, and the notes are checked again once written.
+# Release notes say nothing of how the code is written (co-authors, generated text and the like):
+# a subject that does is left out, and the notes are checked again once written.
 # What Sherlock does, Claude Code and its agent included, is a function of the system and stays.
 # check-language: allow-next-line
 release_unlisted='co-authored|generated with|sub-?agents?|sous-agents?|orchestrat'

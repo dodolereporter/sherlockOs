@@ -89,7 +89,7 @@ each, without its lot, under a heading given by the lot's prefix.
 | `Q` | « CI et qualité » |
 | Anything else | « Divers » |
 
-A subject about how the code is written (co-authors, generated text, subagents, orchestration:
+A subject about how the code is written (co-authors, generated text and the like:
 `release_unlisted` in `release.sh`) is left out of the notes, and the notes are checked again
 before publishing. What Sherlock does stays, Claude Code and its agent included.
 
