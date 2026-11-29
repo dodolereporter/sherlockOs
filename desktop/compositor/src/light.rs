@@ -207,7 +207,7 @@ fn notify_and_wait(clicked: &Sender<()>) -> zbus::Result<()> {
         .interface(SERVICE)?
         .build();
     let signals = zbus::blocking::MessageIterator::for_match_rule(rule, &bus, None)?;
-    let actions = ["default", text::OPEN];
+    let actions = ["default", text::OPEN.get()];
     let hints: HashMap<&str, Value<'_>> = HashMap::new();
     let reply = bus.call_method(
         Some(SERVICE),
@@ -215,11 +215,11 @@ fn notify_and_wait(clicked: &Sender<()>) -> zbus::Result<()> {
         Some(SERVICE),
         "Notify",
         &(
-            text::APP,
+            text::APP.get(),
             0u32,
             "",
-            text::TITLE,
-            text::BODY,
+            text::TITLE.get(),
+            text::BODY.get(),
             &actions[..],
             hints,
             -1i32,

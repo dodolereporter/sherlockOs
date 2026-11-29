@@ -582,19 +582,19 @@ impl State {
         let mut lines;
         let mut step_lines = Vec::new();
         if pending.plan.is_empty() {
-            lines = vec![text::TITLE.to_owned(), text::tool(&pending.tool)];
+            lines = vec![text::TITLE.get().to_owned(), text::tool(&pending.tool)];
             lines.extend(argument_lines(&pending.arguments));
             lines.push(match pending.level {
-                Level::Read | Level::Action => text::ACTION.to_owned(),
+                Level::Read | Level::Action => text::ACTION.get().to_owned(),
                 Level::Destructive => format!("{} {}", text::DESTRUCTIVE, text::HOLD),
             });
         } else {
-            lines = vec![text::PLAN_TITLE.to_owned()];
+            lines = vec![text::PLAN_TITLE.get().to_owned()];
             for (i, step) in pending.plan.iter().enumerate() {
                 let level = match step.level {
-                    Level::Read => text::READ,
-                    Level::Action => text::CHANGES,
-                    Level::Destructive => text::ERASES,
+                    Level::Read => text::READ.get(),
+                    Level::Action => text::CHANGES.get(),
+                    Level::Destructive => text::ERASES.get(),
                 };
                 if step.level == Level::Destructive {
                     step_lines.push((i, lines.len(), step.confirmed));
@@ -619,9 +619,9 @@ impl State {
                     lines.push(format!("  {part}"));
                 }
             }
-            lines.push(text::PLAN_HINT.to_owned());
+            lines.push(text::PLAN_HINT.get().to_owned());
             if !step_lines.is_empty() {
-                lines.push(text::PLAN_HOLD.to_owned());
+                lines.push(text::PLAN_HOLD.get().to_owned());
             }
         }
         let line = f64::from(ui::LINE_HEIGHT + ui::LINE_GAP);
@@ -728,16 +728,22 @@ pub(crate) fn push_items(
     label(
         items,
         layout.allow,
-        text::ALLOW,
+        text::ALLOW.get(),
         allow_color,
         colors.on_button,
     );
-    label(items, layout.deny, text::DENY, colors.deny, colors.text);
+    label(
+        items,
+        layout.deny,
+        text::DENY.get(),
+        colors.deny,
+        colors.text,
+    );
     for (_, rect, confirmed) in &layout.steps {
         let (name, bg) = if *confirmed {
-            (text::CONFIRMED, colors.allow)
+            (text::CONFIRMED.get(), colors.allow)
         } else {
-            (text::HOLD_STEP, colors.danger)
+            (text::HOLD_STEP.get(), colors.danger)
         };
         label(items, *rect, name, bg, colors.on_button);
     }
