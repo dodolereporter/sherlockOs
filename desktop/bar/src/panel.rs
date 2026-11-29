@@ -502,7 +502,7 @@ mod tests {
         (surface_left + ix as f32, surface_top + iy as f32)
     }
 
-    /// Every screen of the brief, as logical heights: 1280 × 720, 1366 × 768 at 1.25,
+    /// Every reference screen, as logical heights: 1280 × 720, 1366 × 768 at 1.25,
     /// 1920 × 1080 at 1.5, 1280 × 800 at 1.5, 4K at 2 and at 1.
     const SCREENS: [f32; 6] = [720.0, 614.4, 720.0, 533.3, 1080.0, 2160.0];
 

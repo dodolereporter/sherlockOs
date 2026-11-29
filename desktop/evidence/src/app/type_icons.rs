@@ -1,7 +1,8 @@
 //! The icons of the files by their type (lot E-16): the type of each name and the icon of each
 //! type are found off the interface thread, once, and kept for the life of the window. Until
-//! then, and when the theme has none, a glyph of the type's family shows. The folders take
-//! SherlockOS's own pictures when its theme has them, else their drawing.
+//! then, a glyph of the type's family shows. The icons come from SherlockOS's theme alone, down
+//! to its `unknown` (lot E-20). The folders take SherlockOS's own pictures when its theme has
+//! them, else their drawing.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;

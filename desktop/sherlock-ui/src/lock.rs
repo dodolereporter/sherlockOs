@@ -94,6 +94,10 @@ pub mod screen {
     /// variable font at its default instance only, and a thin or medium weight falls back to
     /// another font of the system.
     pub const DATE_SIZE: f32 = 20.0;
+    /// The height of a line of text, times its size: iced's, the text centred in it. The
+    /// compositor draws the date and the time at the same place until the first image (lot
+    /// I-05c).
+    pub const LINE_HEIGHT: f32 = 1.3;
 
     /// The bubble of Sherlock: its diameter, the gap under it, the name under that.
     pub fn bubble(height: f32) -> f32 {

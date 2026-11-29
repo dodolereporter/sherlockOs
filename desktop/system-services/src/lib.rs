@@ -18,6 +18,7 @@ pub mod names;
 pub mod network;
 pub mod notify;
 pub mod secret;
+pub mod time;
 pub mod watch;
 
 use zbus::DBusError;
