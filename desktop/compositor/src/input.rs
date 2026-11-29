@@ -404,10 +404,10 @@ impl State {
             let loc = self.below_top_bar(&gesture.window, loc, pointer);
             self.move_window(&gesture.window, loc, true);
             // The screen under the pointer: its edges snap, its work area receives the window.
-            gesture.zone = self.space.output_under(pointer).next().and_then(|output| {
-                let area = self.space.output_geometry(output)?;
+            gesture.zone = self.input_output_under(pointer).and_then(|output| {
+                let area = self.space.output_geometry(&output)?;
                 let zone = Zone::under(area, pointer, ui::SNAP_EDGE, ui::SNAP_CORNER)?;
-                Some((zone, output.clone()))
+                Some((zone, output))
             });
             return;
         };
@@ -641,10 +641,7 @@ impl State {
             return None;
         }
         let output = self
-            .space
-            .output_under(at)
-            .next()
-            .cloned()
+            .input_output_under(at)
             .or_else(|| self.window_output(window))?;
         let screen = self.space.output_geometry(&output)?;
         let x = at.x.clamp(

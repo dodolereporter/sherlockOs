@@ -2511,6 +2511,24 @@ behaviour before this lot without reinstalling anything: `touch
 session again; delete the file to try again. Send the log lines around `opening it` and the
 kernel's (`journalctl -k -b -1 | grep -i nvidia`).
 
+### « Dupliquer » is a mirror (lot Q-82)
+
+With « Dupliquer », the second screen is a true mirror of the laptop's (`State::mirror_of`):
+
+- **It draws the laptop's scene**, its anchored surfaces included (the bar, the dock, the
+  notifications, which the shell anchors to the laptop's screen only), fitted into its own
+  frame and centred, the rest left to the background (`State::shown_as`, applied by
+  `Scene::screens` and to the pointer). Before, it drew its own place in the space, whose
+  layers are empty: no bar, no dock on it.
+- **It takes no input**: the screen under the pointer, for the anchored surfaces, the
+  fullscreen edges, snapping, the lock surfaces and new windows, is never the mirror
+  (`State::input_output_under`). Before, a click over the bar could land on the mirror's empty
+  layers, and the bar and the dock looked frozen.
+- Surfaces a client anchors to the mirror still get their frame callbacks with its frames,
+  though they do not show.
+
+Test: `tests/session_lock.rs`, `duplicated_the_second_screen_mirrors_the_first_and_the_bar_keeps_its_input`.
+
 ### Frames of each screen in the log (lot Q-68)
 
 While there are several screens, each one's frames since the last report go to the log every
