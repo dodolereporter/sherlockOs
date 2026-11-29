@@ -23,6 +23,8 @@ fn main() -> std::process::ExitCode {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .init();
+    // The session's language and regional formats (ADR 0047), before anything is drawn.
+    sherlock_ui::i18n::init();
     if pick {
         let request = picker::read_request();
         return match portal::chooser::run(request) {

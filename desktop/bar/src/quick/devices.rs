@@ -174,8 +174,12 @@ impl Quick {
     pub(super) fn view_devices(&self) -> Element<'_, Message> {
         let read = self.bluetooth.ready();
         let powered = read.is_some_and(|b| b.powered);
-        let back = ui::icon_button(Icon::Back, words::BACK, Some(Message::ShowDevices(false)));
-        let title = text(words::BLUETOOTH)
+        let back = ui::icon_button(
+            Icon::Back,
+            words::BACK.get(),
+            Some(Message::ShowDevices(false)),
+        );
+        let title = text(words::BLUETOOTH.get())
             .font(typography::TITLE)
             .size(panels::TITLE_SIZE);
         let switch: Option<fn(bool) -> Message> = read.map(|_| switch_bluetooth as fn(bool) -> _);
@@ -189,8 +193,8 @@ impl Quick {
         .align_y(Alignment::Center);
         let body: Element<'_, Message> = match read {
             Some(read) if read.powered => self.device_list(&read.devices),
-            Some(_) => notice(words::BLUETOOTH_OFF_LINE),
-            None => notice(words::UNAVAILABLE),
+            Some(_) => notice(words::BLUETOOTH_OFF_LINE.get()),
+            None => notice(words::UNAVAILABLE.get()),
         };
         let mut page = column![head, body]
             .spacing(metrics::GAP_INLINE)
@@ -207,7 +211,7 @@ impl Quick {
             );
         }
         page = page.push(super::settings_link(
-            words::BLUETOOTH_SETTINGS,
+            words::BLUETOOTH_SETTINGS.get(),
             Some(super::BLUETOOTH_PAGE),
         ));
         page.into()
@@ -217,17 +221,20 @@ impl Quick {
         let mut rows: Vec<Element<'a, Message>> = Vec::new();
         let (paired, found): (Vec<&Device>, Vec<&Device>) = devices.iter().partition(|d| d.paired);
         if !paired.is_empty() {
-            rows.push(ui::section_label(words::MY_DEVICES).into());
+            rows.push(ui::section_label(words::MY_DEVICES.get()).into());
             rows.extend(paired.into_iter().map(|d| self.device_row(d)));
         }
-        let mut other = row![ui::section_label(words::OTHER_DEVICES), space::horizontal()]
-            .align_y(Alignment::Center);
+        let mut other = row![
+            ui::section_label(words::OTHER_DEVICES.get()),
+            space::horizontal()
+        ]
+        .align_y(Alignment::Center);
         if self.scanning.is_some() {
-            other = other.push(ui::description(words::SEARCHING));
+            other = other.push(ui::description(words::SEARCHING.get()));
         }
         rows.push(other.into());
         if found.is_empty() {
-            rows.push(ui::description(words::NO_DEVICE).into());
+            rows.push(ui::description(words::NO_DEVICE.get()).into());
         }
         rows.extend(found.into_iter().map(|d| self.device_row(d)));
         scroll(Column::with_children(rows).spacing(metrics::GAP_TIGHT))
@@ -238,13 +245,13 @@ impl Quick {
     fn device_row<'a>(&'a self, device: &'a Device) -> Element<'a, Message> {
         let busy = self.device_busy.as_deref() == Some(device.path.as_str());
         let line = match (busy, device.paired) {
-            (true, true) => words::CONNECTING.to_owned(),
-            (true, false) => words::PAIRING.to_owned(),
+            (true, true) => words::CONNECTING.get().to_owned(),
+            (true, false) => words::PAIRING.get().to_owned(),
             (false, _) => words::device_line(device.connected, device.battery),
         };
         let forget = device.paired.then(|| {
             let ask = Message::Forget(device.path.clone());
-            ui::icon_button(Icon::Trash, words::FORGET, Some(ask)).into()
+            ui::icon_button(Icon::Trash, words::FORGET.get(), Some(ask)).into()
         });
         let click = Some(Message::Device(device.path.clone()));
         let line = panels::device_row(glyph(device.kind), &device.name, line, click, forget);
@@ -252,8 +259,8 @@ impl Quick {
             return line;
         }
         let buttons = row![
-            ui::danger_button(words::FORGET, Some(Message::ConfirmForget(true))),
-            ui::secondary_button(words::CANCEL, Some(Message::ConfirmForget(false))),
+            ui::danger_button(words::FORGET.get(), Some(Message::ConfirmForget(true))),
+            ui::secondary_button(words::CANCEL.get(), Some(Message::ConfirmForget(false))),
         ]
         .spacing(metrics::GAP_INLINE / 2.0);
         let ask = column![
@@ -289,12 +296,12 @@ impl Quick {
         let mut buttons = row![].spacing(metrics::GAP_INLINE / 2.0);
         if confirm {
             buttons = buttons.push(ui::primary_button(
-                words::CONFIRM_BUTTON,
+                words::CONFIRM_BUTTON.get(),
                 Some(Message::Answer(true)),
             ));
         }
         buttons = buttons.push(ui::secondary_button(
-            words::CANCEL,
+            words::CANCEL.get(),
             Some(Message::Answer(false)),
         ));
         let card = container(card.push(buttons))

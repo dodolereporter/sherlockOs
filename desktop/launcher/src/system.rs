@@ -150,20 +150,20 @@ pub enum Placement {
 pub struct System {
     placement: Placement,
     /// Each command, its folded name and its keywords.
-    commands: Vec<(Power, String, &'static [&'static str])>,
+    commands: Vec<(Power, String, Vec<&'static str>)>,
 }
 
 impl System {
     pub fn new(placement: Placement) -> Self {
         let command = |power| {
             let (title, _, _) = describe(power);
-            let words: &'static [&'static str] = match power {
-                Power::Lock => &text::LOCK_WORDS,
-                Power::LogOut => &text::LOG_OUT_WORDS,
-                Power::Reboot => &text::REBOOT_WORDS,
-                Power::PowerOff => &text::POWER_OFF_WORDS,
+            let words = match power {
+                Power::Lock => text::LOCK_WORDS,
+                Power::LogOut => text::LOG_OUT_WORDS,
+                Power::Reboot => text::REBOOT_WORDS,
+                Power::PowerOff => text::POWER_OFF_WORDS,
             };
-            (power, fold(title), words)
+            (power, fold(title), words.get().split_whitespace().collect())
         };
         Self {
             placement,
@@ -184,16 +184,20 @@ impl Default for System {
 /// Title, line and glyph of a command.
 pub fn describe(power: Power) -> (&'static str, &'static str, Glyph) {
     match power {
-        Power::Lock => (text::LOCK, text::LOCK_LINE, Glyph::Lock),
-        Power::LogOut => (text::LOG_OUT, text::LOG_OUT_LINE, Glyph::LogOut),
-        Power::Reboot => (text::REBOOT, text::REBOOT_LINE, Glyph::Reboot),
-        Power::PowerOff => (text::POWER_OFF, text::POWER_OFF_LINE, Glyph::PowerOff),
+        Power::Lock => (text::LOCK.get(), text::LOCK_LINE.get(), Glyph::Lock),
+        Power::LogOut => (text::LOG_OUT.get(), text::LOG_OUT_LINE.get(), Glyph::LogOut),
+        Power::Reboot => (text::REBOOT.get(), text::REBOOT_LINE.get(), Glyph::Reboot),
+        Power::PowerOff => (
+            text::POWER_OFF.get(),
+            text::POWER_OFF_LINE.get(),
+            Glyph::PowerOff,
+        ),
     }
 }
 
 impl Source for System {
     fn section(&self) -> &'static str {
-        text::SYSTEM
+        text::SYSTEM.get()
     }
 
     /// The commands found by their name first, then those found by a keyword, each in the

@@ -10,7 +10,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
-use desktop_config::{alerts, clipboard, graphics, keyboard, lock, pointer, touchpad, wallpaper};
+use desktop_config::{
+    alerts, clipboard, graphics, keyboard, lock, pointer, sherlock, touchpad, wallpaper,
+};
 use dock_config::DockConfig;
 
 /// Where each file is, and where the installed wallpapers are.
@@ -28,6 +30,8 @@ pub struct Paths {
     pub clipboard: PathBuf,
     /// Sherlock's alerts (lot A-22).
     pub alerts: PathBuf,
+    /// Where Sherlock shows itself: its three presences (lot A-24).
+    pub sherlock: PathBuf,
     /// The card that renders the session (lot D-40).
     pub graphics: PathBuf,
     /// Where the applications and `mimeapps.list` are, the current desktops (lower case,
@@ -55,6 +59,7 @@ impl Paths {
             lock: desktop.join(lock::FILE),
             clipboard: desktop.join(clipboard::FILE),
             alerts: desktop.join(alerts::FILE),
+            sherlock: desktop.join(sherlock::FILE),
             graphics: desktop.join(graphics::FILE),
             wallpaper_dirs,
             apps: mime_apps::Dirs {
@@ -82,6 +87,7 @@ impl Paths {
             lock: lock::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
             alerts: alerts::config_file(var)?,
+            sherlock: sherlock::config_file(var)?,
             graphics: graphics::config_file(var)?,
             apps: mime_apps::Dirs::from_env(&home),
             desktops,
@@ -111,6 +117,7 @@ pub enum File {
     Clipboard,
     Graphics,
     Alerts,
+    Sherlock,
 }
 
 impl Paths {
@@ -127,6 +134,7 @@ impl Paths {
             File::Clipboard => &self.clipboard,
             File::Graphics => &self.graphics,
             File::Alerts => &self.alerts,
+            File::Sherlock => &self.sherlock,
         }
     }
 }
@@ -141,7 +149,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -152,6 +160,7 @@ impl File {
         Self::Clipboard,
         Self::Graphics,
         Self::Alerts,
+        Self::Sherlock,
     ];
 }
 
@@ -168,6 +177,7 @@ pub struct Settings {
     pub clipboard: clipboard::Config,
     pub graphics: graphics::Config,
     pub alerts: alerts::Config,
+    pub sherlock: sherlock::Config,
 }
 
 impl Settings {
@@ -247,6 +257,11 @@ impl Settings {
                 self.alerts = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Sherlock => {
+                let (config, problems) = sherlock::Config::parse_lenient(text);
+                self.sherlock = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -267,6 +282,7 @@ impl Settings {
             File::Clipboard => self.clipboard = other.clipboard,
             File::Graphics => self.graphics = other.graphics,
             File::Alerts => self.alerts = other.alerts,
+            File::Sherlock => self.sherlock = other.sherlock,
         }
     }
 
@@ -313,6 +329,7 @@ impl Settings {
             File::Clipboard => self.clipboard.write_into(text),
             File::Graphics => self.graphics.write_into(text),
             File::Alerts => self.alerts.write_into(text),
+            File::Sherlock => self.sherlock.write_into(text),
         }
     }
 

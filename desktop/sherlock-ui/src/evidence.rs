@@ -176,3 +176,23 @@ const _: () = {
     assert!(LASSO_THRESHOLD < crate::metrics::LIST_ROW_HEIGHT / 2.0);
     assert!(LASSO_SCROLL / 60.0 < LASSO_EDGE);
 };
+
+/// The colours of the tags (lot E-18), in the Finder's order: red, orange, yellow, green, blue,
+/// purple, grey. The same in both themes, as the folders: a mark on an object.
+pub const TAG_COLORS: [Color; 7] = [
+    Color::rgb(0xF2, 0x5C, 0x54),
+    Color::rgb(0xF5, 0x9E, 0x3B),
+    Color::rgb(0xF2, 0xCC, 0x3C),
+    Color::rgb(0x5B, 0xC2, 0x6A),
+    Color::rgb(0x4A, 0x9B, 0xE8),
+    Color::rgb(0xB0, 0x7C, 0xE0),
+    Color::rgb(0x9A, 0xA0, 0xA8),
+];
+/// Side of a tag's dot beside a name, and in the menu, the sidebar.
+pub const TAG_DOT: f32 = 10.0;
+pub const TAG_DOT_MENU: f32 = 16.0;
+/// How much the dots of one item overlap, and the ring that parts them.
+pub const TAG_OVERLAP: f32 = 4.0;
+pub const TAG_RING: f32 = 1.5;
+/// Gap between the dots of the menu.
+pub const TAG_MENU_GAP: f32 = 6.0;

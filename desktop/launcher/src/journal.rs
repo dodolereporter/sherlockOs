@@ -93,26 +93,24 @@ pub fn read(path: &Path) -> Vec<Entry> {
     entries
 }
 
-/// The line of an entry, in French, as the board writes them.
+/// The line of an entry, in the interface's language, as the board writes them.
 pub fn line(entry: &Entry) -> String {
-    use sherlock_ui::launcher::sherlock::text;
-    let mut said = match entry.decision.as_str() {
-        "granted" if entry.level == "lecture" => format!("{} {}", text::JOURNAL_READ, entry.tool),
-        "granted" => format!("{}{}", entry.tool, text::JOURNAL_CONSENTED),
-        "timed-out" => format!("{}{}", entry.tool, text::JOURNAL_TIMED_OUT),
-        "unavailable" => format!("{}{}", entry.tool, text::JOURNAL_NOBODY),
-        _ => format!("{}{}", entry.tool, text::JOURNAL_REFUSED),
-    };
-    if matches!(entry.outcome.as_deref(), Some("error" | "failed")) {
-        said.push_str(text::JOURNAL_ERROR);
-    }
-    said
+    sherlock_ui::launcher::sherlock::journal_line(
+        &entry.decision,
+        entry.level == "lecture",
+        &entry.tool,
+        matches!(entry.outcome.as_deref(), Some("error" | "failed")),
+    )
 }
 
-/// The time of an entry, « 21:46 », in the local time zone.
+/// The time of an entry, « 21:46 » or "9:46 PM" as the region writes it, in the local time
+/// zone.
 pub fn time(entry: &Entry) -> String {
     match appearance_config::local(entry.time) {
-        Ok(tm) => format!("{:02}:{:02}", tm.tm_hour, tm.tm_min),
+        Ok(tm) => sherlock_ui::i18n::Region::current().clock(
+            u8::try_from(tm.tm_hour).unwrap_or_default(),
+            u8::try_from(tm.tm_min).unwrap_or_default(),
+        ),
         Err(_) => String::new(),
     }
 }

@@ -230,7 +230,9 @@ pub struct Dock {
     /// Writes the pinned list on a thread of its own.
     saver: crate::save::Saver,
     /// The thread of the drags from the Applications view, kept alive with its link.
-    dnd: Option<crate::dnd::Link>,
+    pub(crate) dnd: Option<crate::dnd::Link>,
+    /// Files dragged over the dock (lot D-21n).
+    pub file_drop: Option<crate::drop::FileDrop>,
     /// The item of the stack's content under the pointer, the press on one of them, and whether
     /// one is dragged out (lot D-21k2).
     stack_drag: crate::stack::DragOut,
@@ -288,6 +290,7 @@ impl Dock {
             placed: Vec::new(),
             saver: crate::save::Saver::default(),
             dnd: None,
+            file_drop: None,
             stack_drag: crate::stack::DragOut::default(),
         };
         dock.rebuild(false);
@@ -606,7 +609,7 @@ impl Dock {
     }
 
     /// The time of the clock, never before the last event's.
-    fn clock(&mut self) -> Duration {
+    pub(crate) fn clock(&mut self) -> Duration {
         self.now = self.now.max(self.origin.elapsed());
         self.now
     }
@@ -1836,7 +1839,7 @@ impl Dock {
         };
         let shown = stack.items.len().min(dock::FAN_MAX);
         self.fan_label = match stack.total.max(stack.items.len()).saturating_sub(shown) {
-            0 => dock::text::OPEN_IN_EVIDENCE.to_owned(),
+            0 => dock::text::OPEN_IN_EVIDENCE.get().to_owned(),
             more => dock::text::more_in_evidence(more),
         };
         let side = dock::FAN_ICON as u32;
@@ -2337,6 +2340,10 @@ impl Dock {
             Event::Over(x, y) => self.hole_at(Point::new(x, y)),
             Event::Left => self.close_hole(),
             Event::Dropped(id) => self.drop_app(&id),
+            Event::FilesOver(x, y) => self.files_over(Point::new(x, y)),
+            Event::FilesKnown(paths) => self.files_known(paths),
+            Event::FilesLeft => self.files_left(),
+            Event::FilesDropped(paths) => self.files_dropped(paths),
             // A file dragged out of the stack: its content closes once it is dropped.
             Event::DragEnded(_) if self.stack_drag.ended() => self.close_menu(),
             Event::DragEnded(_) => Task::none(),
