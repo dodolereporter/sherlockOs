@@ -304,11 +304,24 @@ pub fn hex(c: Color) -> String {
 
 /// The `index.theme` of a theme: the name and description a cursor setting shows.
 pub fn index_theme(variant: Variant) -> String {
-    let (name, comment) = match variant {
-        Variant::Dark => (cursor::DARK_NAME, cursor::DARK_COMMENT),
-        Variant::Light => (cursor::LIGHT_NAME, cursor::LIGHT_COMMENT),
+    let (name, comment, name_en, comment_en) = match variant {
+        Variant::Dark => (
+            cursor::DARK_NAME,
+            cursor::DARK_COMMENT,
+            cursor::DARK_NAME_EN,
+            cursor::DARK_COMMENT_EN,
+        ),
+        Variant::Light => (
+            cursor::LIGHT_NAME,
+            cursor::LIGHT_COMMENT,
+            cursor::LIGHT_NAME_EN,
+            cursor::LIGHT_COMMENT_EN,
+        ),
     };
-    format!("[Icon Theme]\nName={name}\nComment={comment}\nInherits=default\n")
+    format!(
+        "[Icon Theme]\nName={name}\nName[en]={name_en}\nComment={comment}\n\
+         Comment[en]={comment_en}\nInherits=default\n"
+    )
 }
 
 #[cfg(test)]
