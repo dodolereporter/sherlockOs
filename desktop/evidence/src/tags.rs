@@ -91,9 +91,12 @@ struct Store {
     tags: Option<HashMap<PathBuf, Vec<String>>>,
 }
 
-/// Where the tags go when a file system has no extended attributes.
+/// Where the tags go when a file system has no extended attributes: set once per process,
+/// the first place given is kept (one user, one data folder).
 pub fn use_store(path: PathBuf) {
-    if let Ok(mut store) = STORE.lock() {
+    if let Ok(mut store) = STORE.lock()
+        && store.is_none()
+    {
         *store = Some(Store { path, tags: None });
     }
 }
