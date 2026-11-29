@@ -325,6 +325,7 @@ name = "bar"
 version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock-config",
  "iced",
  "iced_exwlshell",
@@ -338,6 +339,7 @@ dependencies = [
  "notifications",
  "notifications-config",
  "shell-protocol",
+ "sherlock-state",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
@@ -1985,6 +1987,7 @@ version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
+ "sha2",
  "sherlock-ui",
 ]
 
@@ -2061,6 +2064,15 @@ name = "input-sys"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36eee07d8e02bd95bf52b2e642cf13d33701b94c6e4b04fbf1d1fb07e9cb19e7"
+
+[[package]]
+name = "install-engine"
+version = "2027.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "io-lifetimes"

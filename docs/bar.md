@@ -30,6 +30,25 @@ desktop and its three discs: 7.9 to 8.6 at rest, 6.5 to 7.1 under the hover veil
 under the open veil. The contrast test of `sherlock-ui` checks it in every state. The cream dot
 is at 8.8 or more.
 
+
+## Sherlock's head (lot A-24)
+
+Among the indicators, before the status button, Sherlock's tile at the size of the status
+icons (`sherlock_ui::presence::HEAD`, 18 px), with a dot at its lower right corner, ringed with
+the bar's glass, that says what Sherlock does: none at rest, blue while it listens, green while
+it thinks (breathing over 1.4 s, still under « Réduire les animations »), amber while a step
+waits for the agreement or a watcher alerts, green for a success, salmon for a failure. Its
+tooltip says it in words. It follows Sherlock's single state (`sherlock-state`, see
+`docs/sherlockd.md`) and `bar = on` of `sherlock.conf`, both on a thread of their own
+(`head.rs`); off, nothing shows.
+
+![The head, Sherlock waiting for an agreement](../desktop/bar/screenshots/head-waiting.png)
+![The head on a 1366 screen, Sherlock thinking](../desktop/bar/screenshots/head-1366-thinking.png)
+
+Test: `render::sherlock_s_head_shows_its_state_in_the_bar` (rest, thinking, waiting, failure,
+at two widths, and hidden), `head::tests`, `presence::tests` (the dot breathes only while
+Sherlock thinks, never with reduced motion).
+
 ## What it shows
 
 | Place | Content | Source |
@@ -762,6 +781,16 @@ active session set the brightness. Nothing runs as root, nothing uses `sudo`. So
 exception: PipeWire has no D-Bus interface, and `pactl` talks to the user's own sound server.
 The calls run in iced tasks, never on the interface thread; `pactl` and the sysfs reads on a
 thread of their own each, never on iced's pool.
+
+**Do not disturb, clicked quickly** (Q-83). A click switches the tile and the moon at once and
+writes the file on a thread of its own; each write is numbered (`focus::Writes`). The threads
+may finish in any order: a result, or a read of the file, that a newer click overtook is left
+aside, and no read goes while a write is on its way, so the tile, its colors and the switch of
+its page never go back to an older state and come again (their animations never replay). The
+file keeps the last click: a write older than the last one written leaves it alone. The read
+once a minute (set from Control Room, or its end reached) goes through the quick settings too,
+so the moon of the bar and the tile always agree. Wi-Fi and Bluetooth show only what
+NetworkManager and BlueZ confirm, without a state of their own in between: nothing to go back.
 
 **Time limits.** Every D-Bus connection of the bar has a `method_timeout`: 5 s on the session
 bus and for the reads on the system bus, 60 s for the actions on the system bus, long enough

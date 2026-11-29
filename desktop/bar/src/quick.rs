@@ -38,7 +38,7 @@ mod devices;
 mod focus;
 pub mod sound;
 
-pub use focus::Span;
+pub use focus::{Span, Writes};
 pub use sound::{Devices, read as read_devices};
 
 /// A value read from a service.
@@ -270,6 +270,9 @@ pub struct Quick {
     pub do_not_disturb: Option<bool>,
     /// When Do not disturb ends by itself, while it holds (D-23e).
     pub dnd_until: Option<u64>,
+    /// The writes of Do not disturb asked and those done (Q-83): a read or a write that an
+    /// newer click overtook never brings an older state back.
+    pub dnd_writes: focus::Writes,
     pub page: Page,
     /// The network chosen that needs its password, and the password typed.
     pub joining: Option<Network>,
@@ -373,8 +376,9 @@ pub enum Message {
     ToggleDoNotDisturb,
     /// Do not disturb for a time, on until switched off, or off (D-23e).
     DoNotDisturb(Span),
-    /// The notifications file read, or written (`true`), off the interface thread.
-    DoNotDisturbRead(Result<NotificationsConfig, Problem>, bool),
+    /// The notifications file read, or written (`true`), off the interface thread, with the
+    /// number of the last write asked when it started (Q-83).
+    DoNotDisturbRead(Result<NotificationsConfig, Problem>, bool, u64),
     /// The durations of Do not disturb, or back.
     ShowFocus(bool),
     Volume(u8),
@@ -703,8 +707,8 @@ impl Quick {
                 return self.set_do_not_disturb(span);
             }
             Message::DoNotDisturb(span) => return self.set_do_not_disturb(span),
-            Message::DoNotDisturbRead(read, written) => {
-                return self.do_not_disturb_read(read, written);
+            Message::DoNotDisturbRead(read, written, asked) => {
+                return self.do_not_disturb_read(read, written, asked);
             }
             Message::ShowFocus(show) => self.show_focus(show),
             Message::Volume(value) => {
