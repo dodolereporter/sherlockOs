@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
 mod drag;
+pub(crate) use drag::place_id;
 
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::channel::oneshot;
@@ -482,6 +483,8 @@ pub enum Message {
     DndReady(Option<crate::dnd::Handles>),
     /// Drag and drop and the clipboard of files, from the Wayland side.
     Dnd(crate::dnd::Event),
+    /// Where the sidebar's places are, for the drops on them (lot E-19).
+    PlaceBounds(Vec<(drag::Place, iced::Rectangle)>),
     /// The path field: typed, Enter, a suggestion clicked, closed.
     PathInput(String),
     PathSubmit,
@@ -1344,6 +1347,7 @@ impl App {
             }
             Message::DndReady(handles) => return self.dnd_ready(handles),
             Message::Dnd(event) => return self.dnd_event(event),
+            Message::PlaceBounds(places) => self.dnd.places = places,
             Message::Scrolled(offset, height) => {
                 self.scroll = (offset, height);
                 self.drag_lasso();
@@ -2705,21 +2709,7 @@ impl App {
                 return self.load(&[]);
             }
             Command::Trash if !in_trash && !selected.is_empty() => {
-                let Some(trash) = self.config.trash.clone() else {
-                    return Task::none();
-                };
-                let count = selected.len();
-                return self.spawn_step(texts::MOVE_TO_TRASH.into(), move || {
-                    let ids = selected
-                        .iter()
-                        .map(|path| trash.put(path))
-                        .collect::<ops::Result<Vec<_>>>()?;
-                    Ok((
-                        texts::trashed(count),
-                        Vec::new(),
-                        Some(Undoable::Trashed(ids)),
-                    ))
-                });
+                return self.trash_paths(selected);
             }
             Command::Restore if in_trash => return self.restore(),
             Command::EmptyTrash if in_trash => {
@@ -2803,6 +2793,25 @@ impl App {
     }
 
     /// Runs an operation off the interface thread, and keeps its step for Ctrl+Z (lot E-10).
+    /// Puts `paths` in the trash, off the interface thread; undone by Ctrl+Z.
+    pub(super) fn trash_paths(&mut self, paths: Vec<PathBuf>) -> Task<Message> {
+        let Some(trash) = self.config.trash.clone() else {
+            return Task::none();
+        };
+        let count = paths.len();
+        self.spawn_step(texts::MOVE_TO_TRASH.into(), move || {
+            let ids = paths
+                .iter()
+                .map(|path| trash.put(path))
+                .collect::<ops::Result<Vec<_>>>()?;
+            Ok((
+                texts::trashed(count),
+                Vec::new(),
+                Some(Undoable::Trashed(ids)),
+            ))
+        })
+    }
+
     fn spawn_step(
         &mut self,
         text: String,

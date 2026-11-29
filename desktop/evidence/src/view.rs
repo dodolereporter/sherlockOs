@@ -348,13 +348,17 @@ impl App {
                 continue;
             }
             let go = exists.then_some(Message::Go(here));
-            nav = nav.push(ui::nav_item(
-                place.icon,
-                place.label,
-                None,
-                active == Some(i),
-                go,
-            ));
+            // Its id: a drop on it goes into it (lot E-19).
+            nav = nav.push(
+                container(ui::nav_item(
+                    place.icon,
+                    place.label,
+                    None,
+                    active == Some(i),
+                    go,
+                ))
+                .id(crate::app::place_id(Some(i))),
+            );
         }
         if !self.volumes.is_empty() {
             nav = nav.push(ui::nav_section(t::DEVICES));
@@ -413,13 +417,16 @@ impl App {
         ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
-            nav = nav.push(ui::nav_item(
-                Icon::Trash,
-                t::TRASH,
-                None,
-                active,
-                Some(Message::Go(Location::Trash)),
-            ));
+            nav = nav.push(
+                container(ui::nav_item(
+                    Icon::Trash,
+                    t::TRASH,
+                    None,
+                    active,
+                    Some(Message::Go(Location::Trash)),
+                ))
+                .id(crate::app::place_id(None)),
+            );
         }
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;
         let sidebar = container(nav)
