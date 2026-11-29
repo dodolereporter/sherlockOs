@@ -25,6 +25,7 @@ make_package "$pool" nvidia-open 1.0 "depends=('linux=1.0-1')"
 make_package "$pool" nvidia-open 1.1 "depends=('linux=1.1-1')"
 make_package "$pool" sherlockos-hello 1.2
 make_package "$pool" linux 1.2
+make_package "$pool" sherlockos-hello 1.3
 pacman -U --noconfirm "$pool"/sherlockos-keyring-*.pkg.tar.zst >/dev/null
 
 download="$root/download"
