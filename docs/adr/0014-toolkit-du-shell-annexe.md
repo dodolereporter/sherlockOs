@@ -227,7 +227,7 @@ ne change rien à ce point.
   Moitié gauche, Déplacer vers le bureau (sous-menu des trois bureaux), Fermer la fenêtre.
 - Les largeurs de la partie gauche de la barre sont fixes, comme sur la planche Menus, pour
   placer le menu sans relire la mise en page. Les icônes de la partie droite (conteneurs, réseau,
-  son) ne sont pas reproduites : le brief ne les demande pas.
+  son) ne sont pas reproduites : le lot ne les demande pas.
 - Le bouton Sherlock est une pastille crème sans la mascotte.
 - iced est mesuré sur la couche waycrate 0.19.1, dernière version publiée sous le nom
   `iced_layershell`. Le renommage en `iced_exwlshell` 0.21 a été découvert pendant l'essai ; la

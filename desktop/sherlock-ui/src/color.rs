@@ -1,4 +1,4 @@
-//! Theme colors, named by role. Values from `docs/contexte.md`, `docs/design/THEME-CLAIR.md`
+//! Theme colors, named by role. Values from `docs/identity.md`, `docs/design/THEME-CLAIR.md`
 //! and the design boards. A program sets the active theme (`set_active`), and every color is
 //! read from its palette (`palette`): no component looks at the theme itself.
 

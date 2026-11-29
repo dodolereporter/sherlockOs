@@ -1,6 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
-# development build otherwise; then the install key with archiso, booted in the QEMU bench.
+# development build otherwise; then the install key with archiso, booted in the QEMU bench; then,
+# on main, the signed repository published as a GitHub release (ADR 0045).
 # What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
@@ -42,7 +43,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The scripts of the publication: shellcheck, then their tests in the Arch container.
+  # The scripts of the publication and of the updates: shellcheck, then their tests in the Arch
+  # container.
   scripts:
     name: scripts
     runs-on: ubuntu-24.04
@@ -53,8 +55,24 @@ jobs:
         with:
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
@@ -63,6 +81,12 @@ jobs:
 
       - name: just test-keyring
         run: just test-keyring
+
+      - name: just test-publish
+        run: just test-publish
+
+      - name: just test-update
+        run: just test-update
 
   packages:
     name: packages
@@ -75,14 +99,43 @@ jobs:
       artifact: ${{ steps.name.outputs.artifact }}
     steps:
       # The whole history: the version of the packages counts the commits.
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
@@ -150,23 +203,52 @@ jobs:
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
-    # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
+    # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
+    # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
       # The whole history: the version of the image counts the commits.
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
@@ -263,22 +345,51 @@ jobs:
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
-    # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
+    # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
+    # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
       BOOT_TIMEOUT: "240"
       BOOT_MEMORY: "2048"
     steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
@@ -367,12 +478,25 @@ jobs:
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    # Starts virtual machines: on the laptops only, as the image and disk jobs (lot Q-86).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
+    # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -452,3 +576,37 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
+  # The signed repository as a GitHub release, only on main, only when the key signed it and the
+  # install key, the installer and the installed system booted with it. Light: on GitHub's
+  # machines. The token may write releases in this job alone (docs/publishing.md).
+  publish:
+    name: publish
+    needs: [scripts, packages, image, disk, install]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.packages.outputs.artifact == 'sherlockos-repo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-repo
+          path: distro/output/repo
+
+      - name: Publish the release and point the index at it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_COMMIT: ${{ github.sha }}
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
+          REPO_KEEP: ${{ vars.REPO_KEEP_RELEASES || '5' }}
+        run: distro/packages/publish.sh release

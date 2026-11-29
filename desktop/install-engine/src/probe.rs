@@ -41,6 +41,27 @@ fn ask(program: &str, args: &[&str]) -> Option<(bool, String)> {
     Some((output.status.success(), text))
 }
 
+/// The partition types and file systems of `device` read as the engine reads them, without udev,
+/// which may not have probed a disk just plugged in.
+fn without_udev(device: &str) -> disks::Probed {
+    let _ = ask("udevadm", &["settle", "--timeout=30"]);
+    let types = ask("sfdisk", &["--json", device])
+        .filter(|(ok, _)| *ok)
+        .and_then(|(_, json)| disks::table_types(&json).ok())
+        .unwrap_or_default();
+    let filesystems = types
+        .iter()
+        .filter_map(|(node, _)| {
+            let part = node.display().to_string();
+            let args = ["--probe", "--match-tag", "TYPE", "--output", "value", &part];
+            ask("blkid", &args)
+                .filter(|(ok, said)| *ok && !said.trim().is_empty())
+                .map(|(_, said)| (node.clone(), said.trim().to_owned()))
+        })
+        .collect();
+    disks::Probed { types, filesystems }
+}
+
 /// Reads `device`'s Windows partitions. Writes nothing: `ntfsfix --no-action`,
 /// `ntfsresize --info`.
 pub fn probe(device: &Path) -> Result<Probe, String> {
@@ -59,7 +80,7 @@ pub fn probe(device: &Path) -> Result<Probe, String> {
     if !ok {
         return Err(format!("lsblk failed on {shown}"));
     }
-    let disk = disks::parse(&listing)
+    let disk = disks::parse_with(&listing, &without_udev(&shown))
         .map_err(|err| err.to_string())?
         .into_iter()
         .next()

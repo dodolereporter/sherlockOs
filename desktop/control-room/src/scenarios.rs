@@ -256,7 +256,7 @@ fn a_file_that_cannot_be_read_is_never_written() {
     // On screen: the setting says why, and its control does nothing.
     assert!(app.message(Change::TapToClick(false)).is_none());
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_ok());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_ok());
 }
 
 #[test]
@@ -368,8 +368,8 @@ fn the_right_click_offers_two_fingers_first_and_the_corner() {
     app.settle();
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, cr::WINDOW);
-        assert!(ui.find(t::TWO_FINGERS).is_ok());
-        ui.click(t::CORNER).expect("the corner is offered");
+        assert!(ui.find(t::TWO_FINGERS.get()).is_ok());
+        ui.click(t::CORNER.get()).expect("the corner is offered");
         ui.into_messages().collect()
     };
     assert!(matches!(
@@ -379,7 +379,7 @@ fn the_right_click_offers_two_fingers_first_and_the_corner() {
     // Drag lock waits for tap and drag, which waits for tap to click.
     let _ = app.update(Message::Set(Change::TapToClick(false)));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::DRAG_LOCK).is_ok() && ui.find(t::SWIPE_MINIMIZE).is_ok());
+    assert!(ui.find(t::DRAG_LOCK.get()).is_ok() && ui.find(t::SWIPE_MINIMIZE.get()).is_ok());
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn the_sidebar_goes_from_page_to_page() {
     let (_tmp, mut app) = bench("navigation", Vec::new());
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, cr::WINDOW);
-        ui.click(t::TOUCHPAD)
+        ui.click(t::TOUCHPAD.get())
             .expect("the touchpad page is in the sidebar");
         ui.into_messages().collect()
     };
@@ -427,7 +427,7 @@ fn the_sidebar_goes_from_page_to_page() {
     app.settle();
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, SIZES[1].0);
-        assert!(ui.find(t::APPEARANCE).is_err(), "folded");
+        assert!(ui.find(t::APPEARANCE.get()).is_err(), "folded");
         // The icon button, first in the title bar: its label is a tooltip, not a text.
         let (left, _) = sherlock_ui::metrics::TITLE_BAR_PADDING;
         let middle = sherlock_ui::metrics::ICON_BUTTON / 2.0;
@@ -562,8 +562,8 @@ fn captures_of_the_bluetooth_page() {
         if which == Theme::Dark {
             let messages: Vec<Message> = {
                 let mut ui = simulator(&app, SIZES[0].0);
-                ui.click(t::CONNECT).expect("the mouse connects");
-                ui.click(t::PAIR).expect("the speaker pairs");
+                ui.click(t::CONNECT.get()).expect("the mouse connects");
+                ui.click(t::PAIR.get()).expect("the speaker pairs");
                 ui.into_messages().collect()
             };
             assert!(
@@ -879,12 +879,12 @@ fn a_default_application_not_written_says_so() {
     app.settle();
     let _ = app.update(Message::AppWritten(Kind::Browser, false));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_ok());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_ok());
     drop(ui);
     // Written the next time: the sentence goes.
     let _ = app.update(Message::AppWritten(Kind::Browser, true));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_err());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_err());
 }
 
 #[test]
@@ -1209,6 +1209,40 @@ fn the_sidebar_and_the_lists_ask_for_the_blur() {
     }
 }
 
+/// Lot I-06: Control Room speaks French and English (ADR 0047): pages with sliders, choices
+/// and menus, and the search, in each language, both sizes; `control-room-i18n-<lang>-*`.
+#[test]
+fn control_room_speaks_french_and_english() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Dark);
+    for (language, code, search, found) in [
+        (Language::French, "fr", "clic", "Clic droit"),
+        (Language::English, "en", "click", "Right-click"),
+    ] {
+        set_thread_language(Some(language));
+        assert_eq!(cr::texts::RIGHT_CLICK.get(), found);
+        for (page, page_name) in [
+            (Page::Appearance, "appearance"),
+            (Page::Keyboard, "keyboard"),
+            (Page::Touchpad, "touchpad"),
+            (Page::Accessibility, "accessibility"),
+        ] {
+            let (_tmp, mut app) = bench("capture-i18n", Vec::new());
+            let _ = app.update(Message::Go(page));
+            app.settle();
+            for &(size, size_name) in &SIZES {
+                let name = format!("i18n-{code}-{page_name}-{size_name}");
+                assert!(capture(&app, &name, size).exists());
+            }
+        }
+        let (_tmp, mut app) = bench("capture-i18n-search", Vec::new());
+        let _ = app.update(Message::Search(search.into()));
+        app.settle();
+        capture(&app, &format!("i18n-{code}-search"), cr::WINDOW);
+        set_thread_language(None);
+    }
+}
+
 /// Lot A-24c: Sherlock's three presences, each on its switch of the Sherlock page, written in
 /// `sherlock.conf`, where the launcher, the companion and the bar read them.
 #[test]
@@ -1277,4 +1311,147 @@ fn captures_of_sherlock_s_memory() {
             assert!(path.exists(), "{}", path.display());
         }
     }
+}
+
+/// Lot I-07: the « Langue et région » page. The language and the region are written apart, in
+/// `locale.conf`; keyboards are added, moved and removed, in order, never more than
+/// `MAX_KEYBOARDS` nor twice the same, the first being the one the keyboard page shows; the
+/// time zones show their city, country and offset, and are found by a city or a country.
+/// Both sizes, both themes, `language-<size>-<theme>`, and the page in English,
+/// `language-en-wide-light`.
+#[test]
+fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
+    use crate::app::{Pick, keyboards};
+    let (_tmp, mut app) = bench("language", Vec::new());
+    let _ = app.update(Message::Go(Page::Language));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(1))));
+    let _ = app.update(Message::Set(Change::Region(Pick::Known(0))));
+    assert_eq!(app.settings.locale.language.as_deref(), Some("en_US.UTF-8"));
+    assert_eq!(app.settings.locale.region.as_deref(), Some("fr_FR.UTF-8"));
+
+    let us = cr::KEYBOARD_LAYOUTS
+        .iter()
+        .position(|(l, v, _)| *l == "us" && v.is_empty());
+    let bepo = cr::KEYBOARD_LAYOUTS
+        .iter()
+        .position(|(_, v, _)| *v == "bepo");
+    let (us, bepo) = (us.expect("us"), bepo.expect("bépo"));
+    let _ = app.update(Message::Set(Change::Layout(LayoutChoice::Known(0))));
+    let _ = app.update(Message::Set(Change::AddKeyboard(us)));
+    let _ = app.update(Message::Set(Change::AddKeyboard(bepo)));
+    let _ = app.update(Message::Set(Change::AddKeyboard(us)));
+    let list = |app: &App| keyboards(&app.settings.keyboard);
+    let pair = |l: &str, v: &str| (l.to_owned(), v.to_owned());
+    assert_eq!(
+        list(&app),
+        [pair("fr", ""), pair("us", ""), pair("fr", "bepo")]
+    );
+    assert_eq!(app.settings.keyboard.layout.as_deref(), Some("fr,us,fr"));
+    assert_eq!(app.settings.keyboard.variant, ",,bepo");
+    for i in 0..cr::KEYBOARD_LAYOUTS.len() {
+        let _ = app.update(Message::Set(Change::AddKeyboard(i)));
+    }
+    assert_eq!(list(&app).len(), cr::MAX_KEYBOARDS);
+    while list(&app).len() > 3 {
+        let _ = app.update(Message::Set(Change::RemoveKeyboard(3)));
+    }
+    let _ = app.update(Message::Set(Change::MoveKeyboard(2, true)));
+    assert_eq!(
+        list(&app),
+        [pair("fr", ""), pair("fr", "bepo"), pair("us", "")]
+    );
+    let _ = app.update(Message::Set(Change::MoveKeyboard(0, true)));
+    let _ = app.update(Message::Set(Change::MoveKeyboard(2, false)));
+    assert_eq!(list(&app)[0], pair("fr", ""), "nothing moves past an end");
+    let _ = app.update(Message::Set(Change::RemoveKeyboard(1)));
+    assert_eq!(list(&app), [pair("fr", ""), pair("us", "")]);
+
+    use crate::app::ZoneChoice;
+    let zones = |app: &mut App| {
+        let code = |c: &str| String::from(c);
+        app.zones = vec![
+            ZoneChoice::new("UTC", &[], Some(0)),
+            ZoneChoice::new("America/St_Johns", &[code("CA")], Some(-12_600)),
+            ZoneChoice::new("Asia/Kolkata", &[code("IN")], Some(19_800)),
+            ZoneChoice::new(
+                "Europe/Berlin",
+                &[code("DE"), code("DK"), code("SE")],
+                Some(3600),
+            ),
+            ZoneChoice::new("Europe/London", &[code("GB"), code("GG")], Some(0)),
+            ZoneChoice::new("Europe/Paris", &[code("FR"), code("MC")], Some(3600)),
+        ];
+        app.zone = Some(String::from("Europe/Paris"));
+    };
+    zones(&mut app);
+    let labels: Vec<&str> = app.zones.iter().map(|z| z.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "UTC",
+            "Saint-Jean de Terre-Neuve · Canada (UTC\u{2212}3:30)",
+            "Calcutta · Inde (UTC+5:30)",
+            "Berlin · Allemagne (UTC+1)",
+            "Londres · Royaume-Uni (UTC)",
+            "Paris · France (UTC+1)",
+        ]
+    );
+    let found = |app: &App, text: &str| -> Vec<String> {
+        app.zones
+            .iter()
+            .filter(|z| z.matches(text))
+            .map(|z| z.zone.clone())
+            .collect()
+    };
+    assert_eq!(
+        found(&app, "danemark"),
+        ["Europe/Berlin"],
+        "by a country it shares"
+    );
+    assert_eq!(found(&app, "LONDRES"), ["Europe/London"]);
+    assert_eq!(
+        found(&app, "london"),
+        ["Europe/London"],
+        "by the zone's own name"
+    );
+    assert_eq!(found(&app, "terre neuve"), ["America/St_Johns"]);
+    assert_eq!(
+        found(&app, "allemagne"),
+        ["Europe/Berlin"],
+        "accents left out"
+    );
+    assert_eq!(found(&app, "").len(), 6);
+    let _ = app.update(Message::ZoneFilter(String::from("inde")));
+    assert_eq!(app.zone_filter, "inde");
+
+    let _ = app.flush();
+    app.finish_writes();
+    let (read, _) = Settings::load(&app.paths);
+    assert_eq!(read.locale, app.settings.locale);
+    assert_eq!(read.keyboard, app.settings.keyboard);
+
+    // The captures: the page in French, its language « Français ».
+    let _ = app.update(Message::ZoneFilter(String::new()));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(0))));
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        app.settle();
+        for &(size, size_name) in &SIZES[..] {
+            let path = capture(&app, &format!("language-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    // And in English, its language « English »: the whole page switches.
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(1))));
+    zones(&mut app);
+    assert_eq!(app.zones[2].label, "Kolkata · India (UTC+5:30)");
+    {
+        let _theme = in_theme(Theme::Light);
+        app.settle();
+        let path = capture(&app, "language-en-wide-light", SIZES[0].0);
+        assert!(path.exists(), "{}", path.display());
+    }
+    set_thread_language(None);
 }

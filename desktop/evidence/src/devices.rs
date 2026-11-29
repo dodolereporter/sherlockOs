@@ -144,7 +144,7 @@ impl Volume {
     /// The line under or beside the name: free space when mounted.
     pub fn detail(&self) -> Option<String> {
         if self.locked {
-            return Some(t::LOCKED.to_owned());
+            return Some(t::LOCKED.get().to_owned());
         }
         self.free.map(|free| t::free_space(&texts::size(free)))
     }
@@ -334,11 +334,11 @@ impl DeviceError {
 impl fmt::Display for DeviceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Busy => t::DEVICE_BUSY,
-            Self::NotAllowed => t::DEVICE_NOT_ALLOWED,
-            Self::Locked => t::DEVICE_LOCKED,
-            Self::Unavailable => t::DEVICE_UNAVAILABLE,
-            Self::Failed(_) => t::DEVICE_FAILED,
+            Self::Busy => t::DEVICE_BUSY.get(),
+            Self::NotAllowed => t::DEVICE_NOT_ALLOWED.get(),
+            Self::Locked => t::DEVICE_LOCKED.get(),
+            Self::Unavailable => t::DEVICE_UNAVAILABLE.get(),
+            Self::Failed(_) => t::DEVICE_FAILED.get(),
         })
     }
 }

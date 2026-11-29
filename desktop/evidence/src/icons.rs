@@ -1,15 +1,17 @@
 //! Application icons for the « Ouvrir avec » submenu and the chooser: found as the rest of the
-//! session finds them (`icon_theme::session_lookup`: SherlockOS's theme, then the user's, then
-//! hicolor and the pixmaps folder, lot UI-13), or at an absolute path, and decoded off the
-//! interface thread.
+//! session finds them (`icon_theme::session_lookup`: SherlockOS's theme, then hicolor, then the
+//! user's theme, then the pixmaps folder, lots UI-13 and E-20), or at an absolute path, and
+//! decoded off the interface thread.
 //!
-//! The icons of the file types (lot E-16) come the same way: the names the MIME database gives
-//! (`MimeDb::icon_names`), the closest type first, down to its generic family; a `.desktop` file
-//! shows its application's icon. The folders take SherlockOS's own icon when its theme has one
+//! The icons of the file types (lot E-16) come from SherlockOS's theme alone (lot E-20): the
+//! first of the names the MIME database gives (`MimeDb::icon_names`: the closest type first,
+//! down to its generic family) that the theme has, else its `unknown`; never another theme's. A
+//! `.desktop` file shows its application's icon. The folders take SherlockOS's own icon
 //! (`folder`, `user-home`, `folder-documents`…), else their drawing (`sherlock_ui::folder`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use iced::widget::{image, svg};
 use mime_apps::Catalog;
@@ -55,25 +57,31 @@ const TYPE_LOOKUP: (u32, u32) = (64, 2);
 /// Largest `.desktop` file read for its `Icon` key.
 const MAX_DESKTOP_FILE: u64 = 64 * 1024;
 
-/// Finds the icons of the file types in the icon theme chosen.
-#[derive(Debug, Clone)]
+/// Finds the icons of the file types in SherlockOS's theme.
+#[derive(Debug)]
 pub struct TypeIcons {
+    /// SherlockOS's theme alone, for the types and the folders (lot E-20).
     mime_types: icon_theme::Lookup,
-    applications: icon_theme::Lookup,
-    /// SherlockOS's theme, for the folders: only its own pictures count.
     places: icon_theme::Lookup,
+    /// SherlockOS's theme, hicolor, then the user's, for the applications of the `.desktop`
+    /// files.
+    applications: icon_theme::Lookup,
+    /// Each picture decoded once: the types that share an icon (`unknown`, `text-x-generic`)
+    /// share its handle, which the renderer then uploads once.
+    decoded: Mutex<HashMap<PathBuf, Option<AppIcon>>>,
 }
 
 impl TypeIcons {
-    /// Looks in `data_dirs` and `home/.icons` as the session does: SherlockOS's theme first,
-    /// then theme `theme` (the user's), then `hicolor`.
+    /// Looks in `data_dirs` and `home/.icons`; theme `theme` (the user's) only for the
+    /// applications.
     pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
-        let lookup = icon_theme::session_lookup(data_dirs, home, theme);
-        let ours = icon_theme::Lookup::new(data_dirs, home, Some(icon_theme::sherlockos::THEME));
+        let ours = icon_theme::sherlockos::lookup(data_dirs, home);
         Self {
-            mime_types: lookup.clone().context("MimeTypes"),
-            applications: lookup.context("Applications"),
+            mime_types: ours.clone().context("MimeTypes"),
             places: ours.context("Places"),
+            applications: icon_theme::session_lookup(data_dirs, home, theme)
+                .context("Applications"),
+            decoded: Mutex::default(),
         }
     }
 
@@ -81,13 +89,17 @@ impl TypeIcons {
     pub fn folder(&self, folder: Folder) -> Option<(PathBuf, AppIcon)> {
         let (size, scale) = TYPE_LOOKUP;
         let found = self.places.find(folder.theme_name(), size, scale)?;
-        let ours = std::ffi::OsStr::new(icon_theme::sherlockos::THEME);
-        // The themes it inherits do not count: their folders are not SherlockOS's.
-        if !found.components().any(|c| c.as_os_str() == ours) {
-            return None;
-        }
-        let icon = load_at(&found, TYPE_DECODED)?;
+        let icon = self.decode(&found)?;
         Some((found, icon))
+    }
+
+    /// The picture of `path`, decoded the first time it is asked for.
+    fn decode(&self, path: &Path) -> Option<AppIcon> {
+        let mut decoded = self.decoded.lock().unwrap_or_else(PoisonError::into_inner);
+        decoded
+            .entry(path.to_path_buf())
+            .or_insert_with(|| load_at(path, TYPE_DECODED))
+            .clone()
     }
 
     /// What the icon of `path`, of type `mime`, depends on: the type, or for a `.desktop` file
@@ -106,13 +118,14 @@ impl TypeIcons {
         let (size, scale) = TYPE_LOOKUP;
         let found = match key.strip_prefix("app:") {
             Some(name) => self.applications.find(name, size, scale),
-            None => db
-                .icon_names(key)
-                .iter()
-                .find_map(|name| self.mime_types.find(name, size, scale)),
+            None => {
+                let names = db.icon_names(key);
+                let names = names.iter().map(String::as_str);
+                icon_theme::sherlockos::find_first(&self.mime_types, names, size, scale)
+            }
         };
         let found = found?;
-        let icon = load_at(&found, TYPE_DECODED)?;
+        let icon = self.decode(&found)?;
         Some((found, icon))
     }
 }
@@ -211,5 +224,74 @@ mod tests {
         assert_eq!(find(&png.to_string_lossy(), &lookup), Some(png.clone()));
         assert_eq!(find("absent", &lookup), None);
         assert!(matches!(load(&png), Some(AppIcon::Raster(_))));
+    }
+
+    /// Lot E-20: with Adwaita and breeze installed, and named by an index of SherlockOS's written
+    /// before, a type SherlockOS's theme lacks takes the generic icon of its family there, else
+    /// its `unknown`; the application of a `.desktop` file keeps its icon of hicolor, else the
+    /// user's theme's (breeze).
+    #[test]
+    fn a_type_takes_sherlockos_generic_icon_never_adwaitas_or_breezes() {
+        let tmp = TempDir::new("generic-icons");
+        let data = tmp.path().join("share");
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg'/>";
+        let write = |path: &str, text: &str| {
+            let path = data.join("icons").join(path);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("folder");
+            std::fs::write(path, text).expect("write");
+        };
+        let index = icon_theme::sherlockos::index_theme()
+            .replace("Inherits=hicolor", "Inherits=Adwaita,breeze,hicolor");
+        write("SherlockOS/index.theme", &index);
+        for name in ["text-x-generic", "package-x-generic", "unknown"] {
+            write(&format!("SherlockOS/scalable/mimetypes/{name}.svg"), svg);
+        }
+        let scalable = "Directories=scalable/mimetypes,scalable/apps\n\
+             [scalable/mimetypes]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=MimeTypes\n\
+             [scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Applications\n";
+        for other in ["Adwaita", "breeze"] {
+            write(
+                &format!("{other}/index.theme"),
+                &format!("[Icon Theme]\nInherits=hicolor\n{scalable}"),
+            );
+            for name in [
+                "text-x-python",
+                "application-x-rar",
+                "application-x-blender",
+            ] {
+                write(&format!("{other}/scalable/mimetypes/{name}.svg"), svg);
+            }
+            write(
+                &format!("{other}/scalable/apps/utilities-terminal.svg"),
+                svg,
+            );
+        }
+        write("hicolor/index.theme", &format!("[Icon Theme]\n{scalable}"));
+        write("hicolor/scalable/apps/blender.svg", svg);
+        let mut db = mime_apps::MimeDb::default();
+        db.add_subclasses("text/x-python text/plain\n");
+        db.add_generic_icons("application/x-rar:package-x-generic\n");
+        let finder = TypeIcons::new(std::slice::from_ref(&data), None, Some("breeze"));
+        let ours = data.join("icons/SherlockOS/scalable/mimetypes");
+        for (key, icon) in [
+            ("text/x-python", "text-x-generic"),
+            ("application/x-rar", "package-x-generic"),
+            ("application/x-blender", "unknown"),
+        ] {
+            let (found, _) = finder.icon(key, &db).expect("an icon");
+            assert_eq!(found, ours.join(format!("{icon}.svg")), "{key}");
+        }
+        let (blender, _) = finder.icon("app:blender", &db).expect("hicolor's");
+        assert_eq!(
+            blender,
+            data.join("icons/hicolor/scalable/apps/blender.svg")
+        );
+        let (terminal, _) = finder
+            .icon("app:utilities-terminal", &db)
+            .expect("breeze's");
+        assert_eq!(
+            terminal,
+            data.join("icons/breeze/scalable/apps/utilities-terminal.svg")
+        );
     }
 }

@@ -80,3 +80,20 @@ checks_end() {
     fi
     printf 'all checks passed\n'
 }
+
+# make_keyring_package DIR: sherlockos-keyring built from its real recipe with KEY_PUBLIC, in DIR.
+make_keyring_package() {
+    local build
+    build="$(mktemp -d)"
+    cp /repo/distro/packages/sherlockos-keyring/PKGBUILD \
+        /repo/distro/packages/sherlockos-keyring/sherlockos-keyring.install "$build/"
+    cp "$KEY_PUBLIC" "$build/sherlockos.key"
+    printf '%s:4:\n' "$KEY_PRIMARY" >"$build/sherlockos-trusted"
+    : >"$build/sherlockos-revoked"
+    chown -R builder:builder "$build"
+    (cd "$build" && runuser -u builder -- makepkg --noconfirm --nodeps >/dev/null 2>&1) ||
+        { printf 'fake-repo: makepkg sherlockos-keyring failed\n' >&2; return 1; }
+    install -d "$1"
+    cp "$build"/sherlockos-keyring-*.pkg.tar.zst "$1/"
+    rm -rf "$build"
+}

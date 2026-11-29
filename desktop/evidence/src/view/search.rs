@@ -44,12 +44,12 @@ impl App {
         }
         let scope = ui::segmented(vec![
             (
-                t::SCOPE_FOLDER,
+                t::SCOPE_FOLDER.get(),
                 filters.scope == Scope::Folder,
                 Some(Message::SetScope(Scope::Folder)),
             ),
             (
-                t::SCOPE_SUBFOLDERS,
+                t::SCOPE_SUBFOLDERS.get(),
                 filters.scope == Scope::Subfolders,
                 Some(Message::SetScope(Scope::Subfolders)),
             ),

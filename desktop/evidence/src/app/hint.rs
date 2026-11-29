@@ -34,10 +34,10 @@ impl HintTarget {
     /// The label it shows.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Back => t::BACK,
-            Self::Forward => t::FORWARD,
-            Self::Search => t::SEARCH,
-            Self::Preview => t::PREVIEW_BUTTON,
+            Self::Back => t::BACK.get(),
+            Self::Forward => t::FORWARD.get(),
+            Self::Search => t::SEARCH.get(),
+            Self::Preview => t::PREVIEW_BUTTON.get(),
         }
     }
 }

@@ -26,7 +26,7 @@ impl App {
         let mut theme_rows = vec![self.row(
             Setting::Theme,
             width,
-            t::THEME_HELP,
+            t::THEME_HELP.get(),
             ui::segmented(modes.to_vec()),
             true,
         )];
@@ -49,14 +49,14 @@ impl App {
             theme_rows.push(self.row(
                 Setting::LightFrom,
                 width,
-                t::LIGHT_FROM_HELP,
+                t::LIGHT_FROM_HELP.get(),
                 light_menu,
                 false,
             ));
             theme_rows.push(self.row(
                 Setting::DarkFrom,
                 width,
-                t::DARK_FROM_HELP,
+                t::DARK_FROM_HELP.get(),
                 dark_menu,
                 false,
             ));
@@ -83,7 +83,7 @@ impl App {
         wallpaper_rows.push(self.row(
             Setting::FollowTheme,
             width,
-            t::FOLLOW_THEME_HELP,
+            t::FOLLOW_THEME_HELP.get(),
             follow.into(),
             false,
         ));
@@ -116,40 +116,46 @@ impl App {
                 .filter(|_| d.magnification),
         );
         let dock_rows = vec![
-            self.row(Setting::DockSize, width, t::DOCK_SIZE_HELP, size, true),
+            self.row(
+                Setting::DockSize,
+                width,
+                t::DOCK_SIZE_HELP.get(),
+                size,
+                true,
+            ),
             self.row(
                 Setting::Magnification,
                 width,
-                t::MAGNIFICATION_HELP,
+                t::MAGNIFICATION_HELP.get(),
                 magnify.into(),
                 false,
             ),
             self.row(
                 Setting::MagnificationFactor,
                 width,
-                t::MAGNIFICATION_FACTOR_HELP,
+                t::MAGNIFICATION_FACTOR_HELP.get(),
                 factor,
                 true,
             ),
             self.row(
                 Setting::AutoHide,
                 width,
-                t::AUTO_HIDE_HELP,
+                t::AUTO_HIDE_HELP.get(),
                 ui::segmented(hide.to_vec()),
                 true,
             ),
             self.row(
                 Setting::Position,
                 width,
-                t::POSITION_HELP,
+                t::POSITION_HELP.get(),
                 ui::segmented(edges.to_vec()),
                 true,
             ),
         ];
         vec![
             self.card(None, theme_rows),
-            self.card(Some(t::WALLPAPER), wallpaper_rows),
-            self.card(Some(t::DOCK), dock_rows),
+            self.card(Some(t::WALLPAPER.get()), wallpaper_rows),
+            self.card(Some(t::DOCK.get()), dock_rows),
         ]
     }
 
