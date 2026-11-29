@@ -70,6 +70,12 @@ They need Docker, like the build container (`docs/build.md`), and several GB of 
 Rust, the build of the workspace and the wallpapers. The downloaded packages and crates are kept
 in `ARCH_CACHE` (`~/.cache/sherlockos/arch` by default), outside the repository.
 
+`ARCH_CARGO_TARGET`, when set, names a folder outside the repository that the build keeps as
+cargo's target folder: the next build compiles again only the workspace's own crates, not its
+dependencies. The CI's runners keep one each (lot Q-94, `docs/ci.md`); unset, as by default, each
+build starts from nothing. The recipe dates the sources at the time of the build (`git archive`
+dates them at the commit), so that a kept target never passes a commit's crates for already built.
+
 `build.sh` builds the **last commit** (`git archive HEAD`), not the working tree: commit first.
 It says so when files are changed and not committed.
 
@@ -160,9 +166,10 @@ author's machine.
 
 ## In the CI
 
-The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs when `distro/` or the
-workflow changes in a pull request, on every commit of `main`, every Monday (a date of the
-archive that breaks shows within the week) and by hand. It:
+The workflow `.github/workflows/ci-distro.yml`, job `packages`, runs on a pull request that
+changes what the packages are made of (its job `changes`, lot Q-94, `docs/ci.md`), on the commits
+of `main` that do, every Monday (a date of the archive that breaks shows within the week) and by
+hand. It:
 
 1. runs `just packages` (a release build of the workspace, then the wallpapers: the longest part);
 2. on `main`, runs `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set;

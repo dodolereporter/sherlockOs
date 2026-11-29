@@ -24,6 +24,9 @@ stops there otherwise.
 
 ## On GitHub
 
+The releases of versions (`v2027.0.0-beta.1`…, with the ISO) are another kind, never removed:
+`docs/releases.md`. `publish.sh` only removes `repo-*` releases.
+
 | Release | Content | Changes |
 | --- | --- | --- |
 | `repo-2026.11.28-1`, `-2`… | `sherlockos.db`, `sherlockos.files`, every package, each with its `.sig` | Never, once published |
@@ -65,8 +68,8 @@ last one it took, then replaces the mirrorlist; pacman then reads one release fr
 
 ## In the CI
 
-Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image`, `disk`
-and `install`:
+Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image` (which
+also builds and boots the disk) and `install`:
 
 - only on `main`, on a push or by hand (not the Monday rebuild, which would publish the same
   versions again);

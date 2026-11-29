@@ -1073,14 +1073,18 @@ fn push_tile(
         (frame.loc.x, frame.loc.y + inset).into(),
         (frame.size.w, frame.size.h - inset).into(),
     );
+    let surface = surface.into_owned();
     items.push(Item::Window {
-        surface: surface.into_owned(),
+        surface: surface.clone(),
         rect: view.rect(content),
         clip: rect,
         geometry,
         alpha: look.opacity,
         radius,
     });
+    // A glass window keeps its blur in the view, where its picture goes (lot D-42).
+    let place = (view.rect(content), geometry);
+    crate::render::push_window_blur(items, &surface, place, (rect, radius), look.opacity);
     items.push(Item::Shadow {
         key: Key::of(owner, Part::Shadow),
         shadow: Shadow::of(rect, view.scale * zoom),
