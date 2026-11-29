@@ -115,19 +115,21 @@ pub const ICON_LOOKUP_SIZE: u32 = 40;
 /// opening window.
 pub const SPRING: motion::Spring = motion::OPEN_SPRING;
 
-/// Notification texts, in French.
+/// Notification texts (`locales/<lang>/notifications.ftl`, ADR 0047).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Shown when an application does not give its name.
-    pub const UNKNOWN_APP: &str = "Application";
+    pub const UNKNOWN_APP: Tr = Tr("notifications-unknown-app");
     /// The button that lists the actions beyond the row, as on macOS.
-    pub const OPTIONS: &str = "Options";
+    pub const OPTIONS: Tr = Tr("notifications-options");
     /// « × » on a bubble under the pointer.
-    pub const CLOSE: &str = "Fermer";
+    pub const CLOSE: Tr = Tr("notifications-close");
     /// Under a pile of bubbles, and under the pile opened.
     pub fn more(count: usize) -> String {
-        crate::panels::text::more(count)
+        crate::t!("notifications-more", count = count)
     }
-    pub const SHOW_LESS: &str = "Afficher moins";
+    pub const SHOW_LESS: Tr = Tr("notifications-show-less");
 }
 
 #[cfg(feature = "iced")]
@@ -218,7 +220,7 @@ mod styles {
         if !crowded {
             return line.into();
         }
-        line = line.push(one(text::OPTIONS, false, toggle));
+        line = line.push(one(text::OPTIONS.get(), false, toggle));
         let mut all = Column::new().push(line).spacing(BUTTON_GAP);
         if options_open {
             for (label, message) in actions.take(MAX_OPTIONS) {
@@ -247,7 +249,7 @@ mod styles {
             Some(on_press),
             CLOSE_SIZE / 2.0,
         );
-        control.label = Some(text::CLOSE);
+        control.label = Some(text::CLOSE.get());
         control.button = control
             .button
             .width(CLOSE_SIZE)
@@ -268,7 +270,7 @@ mod styles {
             Some(on_press),
             TILE_RADIUS,
         );
-        control.label = Some(text::CLOSE);
+        control.label = Some(text::CLOSE.get());
         control.button = control.button.width(TILE).height(TILE).padding(0);
         control.into()
     }

@@ -23,6 +23,7 @@ impl App {
             (Token::Kind, !filters.kinds.is_empty()),
             (Token::Date, filters.date.is_some()),
             (Token::Size, filters.size.is_some()),
+            (Token::Tag, !filters.tags.is_empty()),
         ];
         let mut line = Row::new()
             .spacing(metrics::GAP_TIGHT)

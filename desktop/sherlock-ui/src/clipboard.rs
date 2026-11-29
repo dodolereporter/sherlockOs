@@ -98,32 +98,34 @@ impl Glyph {
 /// When an item was copied, `seconds` ago, as the panel says it.
 pub fn age(seconds: u64) -> String {
     match seconds {
-        0..60 => String::from(text::NOW),
-        60..3600 => format!("il y a {} min", seconds / 60),
-        3600..86400 => format!("il y a {} h", seconds / 3600),
-        _ => format!("il y a {} j", seconds / 86400),
+        0..60 => text::NOW.into(),
+        60..3600 => crate::t!("clipboard-minutes-ago", count = seconds / 60),
+        3600..86400 => crate::t!("clipboard-hours-ago", count = seconds / 3600),
+        _ => crate::t!("clipboard-days-ago", count = seconds / 86400),
     }
 }
 
-/// Panel texts, in French.
+/// Panel texts (`locales/<lang>/clipboard.ftl`, ADR 0047).
 pub mod text {
-    pub const PLACEHOLDER: &str = "Rechercher dans le presse-papiers";
+    use crate::i18n::Tr;
+
+    pub const PLACEHOLDER: Tr = Tr("clipboard-placeholder");
     /// Nothing copied yet, nothing found, the history turned off.
-    pub const EMPTY: &str = "Rien n'a encore été copié";
-    pub const NOTHING: &str = "Aucun résultat";
-    pub const OFF: &str = "L'historique du presse-papiers est désactivé";
-    pub const OFF_LINE: &str = "Active-le dans Control Room, page Presse-papiers";
+    pub const EMPTY: Tr = Tr("clipboard-empty");
+    pub const NOTHING: Tr = Tr("clipboard-nothing");
+    pub const OFF: Tr = Tr("clipboard-off");
+    pub const OFF_LINE: Tr = Tr("clipboard-off-line");
     /// The compositor does not offer the history: another compositor.
-    pub const UNAVAILABLE: &str = "Historique indisponible dans cette session";
-    pub const CLEAR: &str = "Tout effacer";
+    pub const UNAVAILABLE: Tr = Tr("clipboard-unavailable");
+    pub const CLEAR: Tr = Tr("clipboard-clear");
     /// The footer: what Enter does (ADR 0030).
-    pub const FOOTER: &str = "Entrée pour copier, puis Ctrl + V pour coller";
-    pub const PIN: &str = "Épingler";
-    pub const UNPIN: &str = "Désépingler";
-    pub const REMOVE: &str = "Retirer (Suppr)";
+    pub const FOOTER: Tr = Tr("clipboard-footer");
+    pub const PIN: Tr = Tr("clipboard-pin");
+    pub const UNPIN: Tr = Tr("clipboard-unpin");
+    pub const REMOVE: Tr = Tr("clipboard-remove");
     /// The origin of a screenshot, which no application copied.
-    pub const SCREENSHOT: &str = "Capture d'écran";
-    pub const NOW: &str = "à l'instant";
+    pub const SCREENSHOT: Tr = Tr("clipboard-screenshot");
+    pub const NOW: Tr = Tr("clipboard-now");
     /// Between the application and the time.
     pub const SEPARATOR: &str = " · ";
 }
@@ -148,6 +150,13 @@ mod tests {
         assert_eq!(age(150), "il y a 2 min");
         assert_eq!(age(7200), "il y a 2 h");
         assert_eq!(age(3 * 86400), "il y a 3 j");
+        crate::i18n::set_thread_language(Some(crate::i18n::Language::English));
+        assert_eq!(age(5), "just now");
+        assert_eq!(age(60), "1 min ago");
+        assert_eq!(age(7200), "2 h ago");
+        assert_eq!(age(86400), "1 day ago");
+        assert_eq!(age(3 * 86400), "3 days ago");
+        crate::i18n::set_thread_language(None);
     }
 
     #[test]
