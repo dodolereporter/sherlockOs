@@ -2,15 +2,18 @@
 # The automatic updates of SherlockOS, run as root by its systemd service (lot S-19). How it works:
 # docs/updates.md.
 #
-#   sherlockos-update check     follows the signed index, plans the update, checks the kernels
+#   sherlockos-update check            follows the signed index, plans, checks the kernels
+#   sherlockos-update run --scheduled  from the timer: at the time of the settings, as their mode says
+#   sherlockos-update run --now        asked by the user: installs now, whatever the mode and time
 #
 # Exit status of check: 0 up to date, 10 an update is ready, 20 held back (a kernel without its
-# NVIDIA module), 75 busy (another update or pacman runs), 1 an error.
+# NVIDIA module), 75 busy (another update or pacman runs), 1 an error. run: 0 unless an error.
 #
 # Environment variables, for the tests only:
 #   SHERLOCKOS_UPDATE_CONF      the settings, /etc/sherlockos/update.conf by default
 #   SHERLOCKOS_UPDATE_STATE     the state folder, /var/lib/sherlockos-update by default
 #   SHERLOCKOS_UPDATE_KEYRING   the key of the index, /usr/share/pacman/keyrings/sherlockos.gpg
+#   SHERLOCKOS_UPDATE_POWER     the power supplies, /sys/class/power_supply by default
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -19,6 +22,13 @@ conf="${SHERLOCKOS_UPDATE_CONF:-/etc/sherlockos/update.conf}"
 state="${SHERLOCKOS_UPDATE_STATE:-/var/lib/sherlockos-update}"
 keyring="${SHERLOCKOS_UPDATE_KEYRING:-/usr/share/pacman/keyrings/sherlockos.gpg}"
 mirrorlist=/etc/pacman.d/sherlockos-mirrorlist
+power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
+# Programs during which nothing is installed: games (Steam's launcher, gamescope).
+busy_programs=(gamescope gamescope-wl reaper)
+# Units that must still be active after the update when they were before.
+critical_units=(dbus.service systemd-logind.service NetworkManager.service greetd.service)
+# Packages after whose update the machine should restart.
+restart_packages='^(linux|linux-lts|nvidia-open|nvidia-open-lts|nvidia-utils|systemd|glibc|mesa|sherlockos-compositor)$'
 lock=/run/lock/sherlockos-update.lock
 # Each kernel and the package of its NVIDIA modules, which depends on its exact version (ADR 0042).
 kernel_modules=(linux:nvidia-open linux-lts:nvidia-open-lts)
@@ -207,7 +217,161 @@ check() {
     return 10
 }
 
-[[ $# -ge 1 ]] || { log "usage: sherlockos-update check"; exit 2; }
+# Whether the scheduled time has come since the last run: the last occurrence of the time of
+# the settings, today or yesterday, is after the last run. A machine off at that time updates
+# at its next start.
+due() {
+    local now today last=0
+    now="$(date +%s)"
+    today="$(date -d "today ${setting[time]}" +%s)"
+    [[ "$now" -ge "$today" ]] || today="$(date -d "yesterday ${setting[time]}" +%s)"
+    [[ -f "$state/last-run" ]] && last="$(cat "$state/last-run")"
+    [[ "$last" =~ ^[0-9]+$ ]] || last=0
+    [[ "$last" -lt "$today" ]]
+}
+mark_run() {
+    date +%s >"$state/last-run"
+}
+
+# Why the update must wait, or nothing: on battery under the least charge, or during a game or a
+# presentation (a program of busy_programs, or an inhibitor of logind that blocks idle, which
+# video players and presentation programs take).
+wait_reason() {
+    local supply mains=0 battery="" capacity
+    for supply in "$power"/*; do
+        [[ -f "$supply/type" ]] || continue
+        case "$(cat "$supply/type")" in
+            Mains) [[ "$(cat "$supply/online" 2>/dev/null)" == 1 ]] && mains=1 ;;
+            Battery)
+                capacity="$(cat "$supply/capacity" 2>/dev/null || echo 0)"
+                [[ "$capacity" =~ ^[0-9]+$ ]] || capacity=0
+                [[ -z "$battery" || "$capacity" -lt "$battery" ]] && battery="$capacity"
+                ;;
+        esac
+    done
+    if [[ "$mains" == 0 && -n "$battery" && "$battery" -lt "${setting[min_battery]}" ]]; then
+        echo "on battery at $battery %"
+        return
+    fi
+    local program
+    for program in "${busy_programs[@]}"; do
+        if pgrep -x "$program" >/dev/null; then
+            echo "$program is running"
+            return
+        fi
+    done
+    if busctl --json=short call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager ListInhibitors 2>/dev/null |
+        jq -e '.data[0][] | select(.[0] | split(":") | index("idle")) | select(.[3] == "block")' \
+            >/dev/null 2>&1; then
+        echo "a program keeps the screen awake"
+    fi
+}
+
+# The units active now, among critical_units, and the failed ones.
+units_active() {
+    local unit
+    for unit in "${critical_units[@]}"; do
+        systemctl is-active --quiet "$unit" 2>/dev/null && echo "$unit"
+    done
+    return 0
+}
+units_failed() {
+    systemctl list-units --state=failed --plain --no-legend 2>/dev/null | awk '{ print $1 }' | sort
+}
+
+snapshot() {
+    snapper --no-dbus -c root create --cleanup-algorithm number --print-number "$@"
+}
+
+# Installs the plan made by check: the snapshot before, the databases of the plan put in place,
+# the keyrings first, then the whole upgrade, the checks after, the snapshot after.
+install_plan() {
+    local count pre sync keyrings active_before failed_before problems="" restart=no unit
+    count="$(wc -l <"$state/plan")"
+    if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
+        fail "no snapshot can be taken (snapper, configuration root): nothing installed"
+    fi
+    # The description shows in the boot menu: interface text, in French.
+    # check-language: allow-next-line
+    pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
+        fail "the snapshot before the update failed: nothing installed"
+    log "snapshot $pre taken"
+    active_before="$(units_active)"
+    failed_before="$(units_failed)"
+
+    # The databases of the plan, each renamed into place: pacman installs exactly what the
+    # check planned and the guard let through.
+    for sync in "$state"/db/sync/*.db "$state"/db/sync/*.db.sig; do
+        [[ -f "$sync" ]] || continue
+        cp -f "$sync" "/var/lib/pacman/sync/.$(basename "$sync").new"
+        mv -f "/var/lib/pacman/sync/.$(basename "$sync").new" "/var/lib/pacman/sync/$(basename "$sync")"
+    done
+    mapfile -t keyrings < <(awk '$1 ~ /-keyring$/ { print $1 }' "$state/plan")
+    # snap-pac's own snapshots are skipped: the two of the update are enough.
+    if [[ ${#keyrings[@]} -gt 0 ]]; then
+        SNAP_PAC_SKIP=y pacman -S --noconfirm --needed "${keyrings[@]}" ||
+            fail "the keyrings could not be updated: see snapshot $pre"
+    fi
+    SNAP_PAC_SKIP=y pacman -Su --noconfirm || fail "pacman failed: the system can go back to snapshot $pre"
+
+    pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
+    for unit in $active_before; do
+        systemctl is-active --quiet "$unit" 2>/dev/null || problems="${problems:+$problems; }$unit stopped"
+    done
+    for unit in $(comm -13 <(printf '%s\n' "$failed_before") <(units_failed)); do
+        problems="${problems:+$problems; }$unit failed"
+    done
+    if awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages" ||
+        [[ ! -d "/usr/lib/modules/$(uname -r)" ]]; then
+        restart=yes
+    fi
+    # check-language: allow-next-line
+    snapshot --type post --pre-number "$pre" --description "Après la mise à jour" >/dev/null ||
+        log "warning: the snapshot after the update failed"
+    if [[ -n "$problems" ]]; then
+        log "installed, with problems: $problems"
+        record result=problems "installed=$count" "restart=$restart" "snapshot=$pre" "reason=$problems"
+    else
+        log "installed: $count package(s), restart: $restart"
+        record result=installed "installed=$count" "restart=$restart" "snapshot=$pre" available=0
+    fi
+}
+
+# run: check, then, as the settings and the conditions allow, download and install.
+run() {
+    local when="$1" status=0 reason
+    if [[ "$when" == --scheduled ]]; then
+        [[ "${setting[mode]}" != never ]] || { log "mode never: nothing to do"; return 0; }
+        due || { log "not yet: next update at ${setting[time]}"; return 0; }
+    fi
+    take_lock
+    check || status=$?
+    case "$status" in
+        0 | 20) mark_run; return 0 ;;
+        10) ;;
+        *) return "$status" ;;
+    esac
+    pacman -Swu --dbpath "$state/db" --noconfirm >/dev/null || fail "the packages cannot be downloaded"
+    if [[ "$when" == --scheduled && "${setting[mode]}" == notify ]]; then
+        log "downloaded, waiting for the user"
+        record result=ready
+        mark_run
+        return 0
+    fi
+    reason="$(wait_reason)"
+    if [[ -n "$reason" ]]; then
+        log "waiting: $reason"
+        record result=waiting "reason=$reason"
+        return 0
+    fi
+    # An attempt counts, even if it fails: the next one is at the next scheduled time, not a
+    # snapshot every quarter of an hour.
+    mark_run
+    install_plan
+}
+
+[[ $# -ge 1 ]] || { log "usage: sherlockos-update check | run --scheduled | run --now"; exit 2; }
 [[ "$(id -u)" == 0 ]] || { log "sherlockos-update runs as root"; exit 2; }
 read_settings
 mkdir -p "$state"
@@ -217,6 +381,10 @@ case "$1" in
         status=0
         check || status=$?
         exit "$status"
+        ;;
+    run)
+        [[ "${2:-}" =~ ^--(scheduled|now)$ ]] || { log "usage: sherlockos-update run --scheduled | --now"; exit 2; }
+        run "$2"
         ;;
     *)
         log "unknown command: $1"
