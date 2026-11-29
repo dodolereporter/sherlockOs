@@ -1,0 +1,98 @@
+# The splash
+
+`sherlockos-plymouth` is plymouth's theme of SherlockOS (lot S-20). As on Ubuntu, Fedora or
+Manjaro, the maker's logo that the firmware shows at power-on (the ACPI BGRT image, ROG or ASUS on
+the reference machine) stays on the screen, at the very place the firmware drew it: no flash
+between the firmware and the splash. SherlockOS's logo (the ring and the word, the author's
+picture) comes below it, and below both a discreet bar goes back and forth, after the board
+`docs/design/planches/Demarrage.dc.html` (a green part of 84 px crossing a track of 220 by 5,
+easing in and out, 2 s). Nothing blinks.
+
+Without a firmware logo (none, or one the firmware marks invalid), the background is the one of
+the system screens, `#0A1424`, with SherlockOS's logo and the bar.
+
+The same screen shows at shutdown and reboot. When a disk asks for its LUKS password, a field in
+the style of the login screen shows below the logos, with a lock and a cream dot per character.
+Escape shows plymouth's details, as on any plymouth theme.
+
+## How
+
+The theme uses plymouth's own `two-step` plugin, whose firmware background reads
+`/sys/firmware/acpi/bgrt` (`status`, `xoffset`, `yoffset`, the image) and draws the image where
+the firmware put it, on black as the firmware does (`UseFirmwareBackground` in every mode). Our
+logo is its `watermark.png`, centred at 63 % of the height, clear of a firmware logo centred on the screen (OVMF's is); the bar is its throbber, at 74 %; the
+password's field takes the bar's place. A plymouth script cannot read the firmware's logo, which
+is why the theme is not a script.
+
+| File | What it is |
+| --- | --- |
+| `distro/packages/sherlockos/plymouth/sherlockos.plymouth` | The theme: places, colours, the firmware background |
+| `distro/packages/sherlockos/plymouth/watermark.png` | SherlockOS's wordmark (`assets/logo/sherlockos-wordmark.png`, `docs/boot-theme.md`) reduced to 320 px wide |
+| `distro/packages/sherlockos/plymouth/render.sh` | The bar's 60 frames, the field, its dot and its lock, rendered at the build with `rsvg-convert` |
+| `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |
+| `distro/packages/sherlockos/sherlockos-plymouth.install` | Makes it plymouth's theme (`plymouth-set-default-theme`) |
+| `distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf` | `plymouth` right after `udev` or `systemd` in `HOOKS`, before `encrypt` |
+
+The pictures are drawn at 1x: on a screen plymouth counts as HiDPI (2560 by 1600 on 14 inches),
+plymouth doubles them. The firmware's logo keeps its own pixels.
+
+## From the firmware to the login screen without a flash
+
+| Step | What keeps the screen still |
+| --- | --- |
+| GRUB | The menu hidden after a good boot (`docs/boot-theme.md`): GRUB then draws nothing, and the firmware's logo stays; when the menu shows, its mode is kept for the kernel (`gfxpayload=keep`) |
+| Kernel | `quiet loglevel=3`, `vt.global_cursor_default=0`: no text, no cursor. The EFI stub is quiet too |
+| initramfs | `plymouth` right after `udev` in `HOOKS` (see below), the graphics drivers from the `kms` hook; `rd.udev.log_level=3` |
+| systemd | `systemd.show_status=auto`: only errors |
+| Login screen | `plymouth-quit.service` quits with `--retain-splash` (a drop-in of the package): the splash stays until greetd's compositor draws over it, instead of the text console in between |
+
+The command line is the one of the « SherlockOS » entry (`sherlockos_splash` in GRUB's
+`theme.cfg`). It holds `plymouth.ignore-serial-consoles`, so that a serial console (the bench's)
+does not take the splash's place.
+
+## The disk's password
+
+A root encrypted with LUKS is opened in the initramfs by the `encrypt` hook, placed before
+`filesystems` (the installer, ADR 0050). For the password to be asked in the splash's style,
+`plymouth` must come before `encrypt`: Arch's `encrypt` hook then asks through
+`plymouth ask-for-password`. With a systemd initramfs, `sd-encrypt` asks through
+`systemd-ask-password`, which plymouth answers the same way, as long as `plymouth` comes after
+`systemd`.
+
+The package guarantees the order whatever `HOOKS` the system sets, the installer's included:
+`/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf`, read last (its name sorts after the
+others), takes `plymouth` out of `HOOKS` and puts it back right after `udev` or `systemd`. The
+expected order is therefore, for the installer:
+
+```
+HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block encrypt filesystems grub-btrfs-overlayfs)
+```
+
+The installer may write `HOOKS` with or without `plymouth`; it must not put `encrypt` before
+`udev`. The boot marker checks the order on the disk, the order with `encrypt` added, and prints
+whether Arch's `encrypt` hook asks through plymouth.
+
+## NVIDIA
+
+On a laptop whose screen is on the integrated card (the reference machine, the ASUS G14 in its
+hybrid mode), the splash draws on `amdgpu` or `i915`, which the `kms` hook puts in the initramfs.
+When the screen is on the NVIDIA card (a MUX switched to the dedicated card, a desktop), the
+command line holds `nvidia-drm.modeset=1 nvidia-drm.fbdev=1`; the splash then draws once the
+NVIDIA modules load, or on the firmware's framebuffer until they do. Putting the NVIDIA modules
+in the initramfs belongs to the kernel set (J-10).
+
+## The test
+
+The CI job `disk` boots through GRUB with `BOOT_CAPTURES=1`: a screenshot every second during the
+boot (the splash between the menu and the login screen), then the bench presses the power button
+and takes the shutdown's (`shutdown-<second>.png`), all in the `disk-boot` artifact. QEMU's
+firmware (OVMF) draws its own logo and publishes it as a BGRT, so the screenshots show the
+placement under a firmware logo; the boot marker prints what `/sys/firmware/acpi/bgrt` holds. It
+checks that plymouth's theme is `sherlockos` and that it is in the initramfs of `linux`.
+
+The copies of the disk that `distro/tests/disk-variant.sh` writes for the boot menu's screenshots
+add `bgrt_disable` to the command line: the one at 800 by 600 runs long enough to show the
+splash without a firmware logo.
+
+Not tried in the bench: the LUKS password (the disk is not encrypted), the reference machine's
+cards.
