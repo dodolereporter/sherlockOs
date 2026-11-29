@@ -61,8 +61,9 @@ a snapshot, and that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.c
 `BOOT-OK` only comes when all of them pass, and the kernel's release is written before it, so that
 the log says which kernel booted.
 
-The CI job `disk` (`.github/workflows/ci-distro.yml`, after `packages`) builds the disk and boots
-it twice: through GRUB, whose default entry starts `linux`, with a network card, then `linux-lts` started by QEMU with
+The CI job `image` (`.github/workflows/ci-distro.yml`, after `packages`) builds the disk and boots
+it twice, before it builds the install key that carries the disk's system (one build of the disk
+for both since lot Q-94): through GRUB, whose default entry starts `linux`, with a network card, then `linux-lts` started by QEMU with
 the command line of the « Démarrage de secours » entry. The menu itself is not driven in the
 bench: choosing its second entry is tried on the author's machine. The serial logs and the
 screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not uploaded.

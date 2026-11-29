@@ -78,11 +78,13 @@ The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a
 own:
 
 1. downloads the repository built by `packages`;
-2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
-3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
-   `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
+2. runs `just disk`, restores the build image of the bench from the cache of `ci-boot.yml`, and
+   boots the disk with each of its kernels (`docs/disk.md`); the key's installer carries this disk's
+   system, built once for both since lot Q-94;
+3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
+4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-4. uploads the serial log and the screenshot as `image-boot`, even on failure.
+5. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with
 `SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of
