@@ -26,6 +26,7 @@ pub mod drag;
 pub mod evidence;
 pub mod gpu;
 pub mod greeter;
+pub mod i18n;
 pub mod icon;
 pub mod launcher;
 pub mod light;
@@ -60,6 +61,8 @@ pub mod controls;
 pub mod ellipsis;
 #[cfg(feature = "iced")]
 pub mod focus;
+#[cfg(feature = "iced")]
+pub mod folder;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
 #[cfg(feature = "iced")]
