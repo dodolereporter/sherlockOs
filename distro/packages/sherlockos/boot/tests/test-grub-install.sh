@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests sherlockos-grub-install with grub-install, sherlockos-grub-config and efibootmgr stood in
 # for, in throwaway folders, on any machine with bash: the installer's options found on the EFI
-# partition, the modules on it or in /boot, nothing done without GRUB of SherlockOS, and GRUB of
+# partition, nothing done without GRUB of SherlockOS, and GRUB of
 # before put back when grub-install, the menu or the check fails. `just test-update`, and the
 # `scripts` job of the CI.
 set -euo pipefail
@@ -15,7 +15,7 @@ trap 'rm -rf "$root"' EXIT
 not() {
     ! "$@" >/dev/null 2>&1
 }
-export SHERLOCKOS_GRUB_ESP="$root/efi" SHERLOCKOS_GRUB_BOOT="$root/boot" SHERLOCKOS_GRUB_LIB="$root/lib" \
+export SHERLOCKOS_GRUB_ESP="$root/efi" SHERLOCKOS_GRUB_LIB="$root/lib" \
     SHERLOCKOS_GRUB_BACKUP="$root/backup" SHERLOCKOS_GRUB_EFIVARS="$root/efivars" FAKE_ROOT="$root"
 install -d "$root/bin" "$root/lib"
 echo "normal 2.14" >"$root/lib/normal.mod"
@@ -50,8 +50,8 @@ export PATH="$root/bin:$PATH"
 
 # A partition as the installer leaves it: the entry, the fallback, the modules and menu on it.
 layout() {
-    rm -rf "${root:?}/efi" "${root:?}/boot" "${root:?}/calls"
-    mkdir -p "$root/efi/EFI/SherlockOS" "$root/efi/EFI/BOOT" "$root/efi/grub/x86_64-efi" "$root/boot"
+    rm -rf "${root:?}/efi" "${root:?}/calls"
+    mkdir -p "$root/efi/EFI/SherlockOS" "$root/efi/EFI/BOOT" "$root/efi/grub/x86_64-efi"
     echo old >"$root/efi/EFI/SherlockOS/grubx64.efi"
     echo old >"$root/efi/EFI/BOOT/BOOTX64.EFI"
     echo "normal 2.12" >"$root/efi/grub/x86_64-efi/normal.mod"
@@ -85,11 +85,6 @@ rm -r "$root/efi/EFI/SherlockOS"
 "$script" >/dev/null
 check "the fallback path alone: no firmware's entry made" not grep -q bootloader-id "$root/calls"
 
-layout
-mv "$root/efi/grub" "$root/boot/grub"
-"$script" >/dev/null
-check "the modules in /boot: they stay there" grep -q -- "--boot-directory=$root/boot " "$root/calls"
-check "and the menu too" test "$(cat "$root/boot/grub/grub.cfg")" == "menu new"
 
 layout
 rm -r "$root/efi/EFI/SherlockOS" "$root/efi/EFI/BOOT"

@@ -60,12 +60,13 @@ pacman hook, `90-sherlockos-grub.hook`, which runs `sherlockos-grub-install` aft
 transaction that installs or upgrades `grub` or `sherlockos-boot`:
 
 1. it finds what the installer wrote: the firmware's entry (`EFI/SherlockOS/grubx64.efi`), the
-   fallback path (`EFI/BOOT/BOOTX64.EFI`), the modules and the menu on the partition (`/efi/grub`)
-   or in `/boot/grub`; nothing on a system without them (an image being built);
+   fallback path (`EFI/BOOT/BOOTX64.EFI`); nothing on a system without them (an image being
+   built);
 2. it copies them into `/var/lib/sherlockos/grub-backup`;
 3. it runs `grub-install` with the installer's options (`--target=x86_64-efi
-   --efi-directory=/efi --bootloader-id=SherlockOS`, then `--removable`, the same boot folder),
-   the firmware's entry written only when it is missing and the variables can be written;
+   --efi-directory=/efi --boot-directory=/efi --bootloader-id=SherlockOS`, then `--removable`):
+   the modules and the menu in `/efi/grub`, where a rollback leaves them; the firmware's entry is
+   written only when it is missing and the variables can be written;
 4. it writes the menu again with `sherlockos-grub-config`;
 5. it checks the binaries, that the modules are those of the package, and the menu with
    `grub-script-check`. Anything that fails puts the copy back: the partition keeps the GRUB of

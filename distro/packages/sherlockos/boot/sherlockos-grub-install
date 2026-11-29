@@ -2,13 +2,13 @@
 # Writes GRUB again on the EFI partition when the grub package changes (its pacman hook,
 # sherlockos-grub.hook), with the options of the installer: the firmware's entry « SherlockOS »
 # (EFI/SherlockOS) and the fallback path (EFI/BOOT/BOOTX64.EFI) when the partition has them, the
-# modules where they are now; then the menu, from sherlockos-grub-config. GRUB's files are copied
+# modules and the menu in /efi/grub, as the installer (S-21x) and the disk's build (S-11c) put them;
+# then the menu, from sherlockos-grub-config. GRUB's files are copied
 # before, checked after, and put back when anything fails: the partition is never left with half
 # a GRUB. docs/disk.md.
 #
 # Environment variables, for the tests only:
 #   SHERLOCKOS_GRUB_ESP      the EFI partition, /efi by default
-#   SHERLOCKOS_GRUB_BOOT     the system's /boot, /boot by default
 #   SHERLOCKOS_GRUB_LIB      GRUB's modules of the package, /usr/lib/grub/x86_64-efi by default
 #   SHERLOCKOS_GRUB_EFIVARS  the firmware's variables, /sys/firmware/efi/efivars by default
 #   SHERLOCKOS_GRUB_BACKUP   where the copy goes, /var/lib/sherlockos/grub-backup by default
@@ -16,7 +16,6 @@ set -euo pipefail
 export LC_ALL=C
 
 esp="${SHERLOCKOS_GRUB_ESP:-/efi}"
-system_boot="${SHERLOCKOS_GRUB_BOOT:-/boot}"
 lib="${SHERLOCKOS_GRUB_LIB:-/usr/lib/grub/x86_64-efi}"
 efivars="${SHERLOCKOS_GRUB_EFIVARS:-/sys/firmware/efi/efivars}"
 backup="${SHERLOCKOS_GRUB_BACKUP:-/var/lib/sherlockos/grub-backup}"
@@ -38,12 +37,8 @@ if [[ ${#entries[@]} -eq 0 ]]; then
     say "no GRUB of SherlockOS on $esp: nothing to do"
     exit 0
 fi
-# The modules and the menu: on the EFI partition (since lot S-11c), or in /boot.
-if [[ -d "$esp/grub/x86_64-efi" || ! -d "$system_boot/grub/x86_64-efi" ]]; then
-    boot="$esp"
-else
-    boot="$system_boot"
-fi
+# The modules and the menu, on the EFI partition, where a rollback leaves them (lot S-11c).
+boot="$esp"
 
 # The copy of what is changed: the EFI binaries and GRUB's folder.
 rm -rf "$backup"
