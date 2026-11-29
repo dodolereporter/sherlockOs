@@ -21,6 +21,7 @@ use sherlock_ui::{
 use smithay::{
     input::keyboard::Keysym,
     output::{Mode, Output},
+    reexports::calloop::RegistrationToken,
     utils::{Logical, Point, Rectangle, Size},
 };
 
@@ -28,7 +29,7 @@ use crate::{
     State,
     damage::{Key, Part},
     displays::{Setting, Wanted},
-    mission_control::{Label, RectF},
+    mission_control::RectF,
     output::View,
     render::Item,
 };
@@ -43,12 +44,25 @@ struct Open {
     opened_at: Duration,
     moved_at: Duration,
     do_not_disturb: bool,
+    /// The card under the pointer.
+    hovered: Option<usize>,
+}
+
+/// A screen plugged in, said by a bubble (lot D-39c): when, its name, how it is projected on.
+#[derive(Debug, Clone)]
+struct Plugged {
+    at: Duration,
+    name: String,
+    choice: Projection,
+    hovered: bool,
 }
 
 /// The chooser, and Do not disturb as it was before a projection switched it on.
 #[derive(Debug, Default)]
 pub struct Chooser {
     open: Option<Open>,
+    /// The panel going away: since when, and as it was (lot D-39c).
+    closing: Option<(Duration, Open)>,
     /// `notifications.conf`, in the real session; none in the tests that do not give one.
     notifications: Option<PathBuf>,
     /// Do not disturb was switched on by a projection: switched off again when it ends.
@@ -58,19 +72,35 @@ pub struct Chooser {
     /// A presentation runs, « Dupliquer » or « Étendre » chosen with Super + P: notifications
     /// show on the laptop's screen only (lot D-39b).
     presenting: bool,
+    /// The screens changed: they come back from black since then (lot D-39c).
+    transition: Option<Duration>,
+    /// Screens plugged in, coming from black since then.
+    arrivals: Vec<(Output, Duration)>,
+    plugged: Option<Plugged>,
+    /// The timer that closes the panel after `IDLE_CLOSE` without a change of the choice.
+    timer: Option<RegistrationToken>,
+    /// The last pictures drawn, and what they were drawn from.
+    pictures: std::cell::RefCell<Vec<(u64, crate::picture::Picture)>>,
 }
 
 /// The anchored surfaces that show on the laptop's screen only during a presentation: the
 /// notifications' bubbles (lot D-39b).
 const MAIN_SCREEN_ONLY: [&str; 1] = ["notifications"];
 
-/// What the panel is on a screen: its rectangle, the tiles, the line of Do not disturb.
+/// What the panel is on the main screen: its rectangle, the cards, the line of Do not disturb.
 #[derive(Debug, Clone)]
 pub struct Layout {
     pub panel: RectF,
     pub title: RectF,
     pub tiles: [RectF; 4],
     pub option: RectF,
+}
+
+/// The bubble of a screen plugged in, and its button « Changer ».
+#[derive(Debug, Clone)]
+pub struct Bubble {
+    pub rect: RectF,
+    pub button: RectF,
 }
 
 /// The internal screen: its connector is `eDP`, `LVDS` or `DSI`.
@@ -82,10 +112,10 @@ fn internal(output: &Output) -> bool {
 /// The label of a choice.
 fn label(choice: Projection) -> &'static str {
     match choice {
-        Projection::Laptop => text::LAPTOP,
-        Projection::Duplicate => text::DUPLICATE,
-        Projection::Extend => text::EXTEND,
-        Projection::Second => text::SECOND,
+        Projection::Laptop => text::LAPTOP.get(),
+        Projection::Duplicate => text::DUPLICATE.get(),
+        Projection::Extend => text::EXTEND.get(),
+        Projection::Second => text::SECOND.get(),
     }
 }
 
@@ -153,17 +183,17 @@ impl State {
         })
     }
 
-    /// Super + P: opens the panel on the choice after the current one, or moves to the next
-    /// choice when it is open. Nothing with a single screen.
+    /// Super + P: opens the panel on the current projection, or moves to the next choice
+    /// when it is open. Nothing with a single screen.
     pub fn toggle_projection(&mut self) {
         let now = self.now();
         self.queue_redraw();
-        if let Some(open) = self.projection.open.as_mut() {
-            open.previous = open.selected;
-            open.selected = (open.selected + 1) % Projection::ALL.len();
-            open.moved_at = now;
-            let selected = Projection::ALL[open.selected].as_str();
-            tracing::info!(selected, "Super + P again: the next choice");
+        if self.projection.open.is_some() {
+            self.move_projection(1);
+            if let Some(open) = self.projection.open {
+                let selected = Projection::ALL[open.selected].as_str();
+                tracing::info!(selected, "Super + P again: the next choice");
+            }
             return;
         }
         let Some((laptop, second)) = self.projection_screens() else {
@@ -171,19 +201,22 @@ impl State {
             return;
         };
         let current = self.projection_now().unwrap_or(Projection::Laptop);
-        let at = Projection::ALL
+        let selected = Projection::ALL
             .iter()
             .position(|p| *p == current)
             .unwrap_or(0);
-        let selected = (at + 1) % Projection::ALL.len();
         self.projection.open = Some(Open {
             selected,
             previous: selected,
             opened_at: now,
-            moved_at: now.saturating_sub(ui::SLIDE),
+            moved_at: now,
             do_not_disturb: true,
+            hovered: None,
         });
+        self.projection.closing = None;
+        self.projection.plugged = None;
         self.projection.drawn.borrow_mut().clear();
+        self.arm_projection_timer();
         tracing::info!(
             laptop = laptop.name(),
             second = second.name(),
@@ -193,61 +226,137 @@ impl State {
         );
     }
 
-    /// A key while the panel is open.
-    pub fn projection_key(&mut self, sym: Keysym) {
+    /// The highlight moves `step` cards on, round.
+    fn move_projection(&mut self, step: usize) {
         let now = self.now();
-        self.queue_redraw();
         let Some(open) = self.projection.open.as_mut() else {
             return;
         };
         let count = Projection::ALL.len();
-        let step = match sym {
-            Keysym::Right | Keysym::Down | Keysym::p | Keysym::P => Some(1),
-            Keysym::Left | Keysym::Up => Some(count - 1),
-            _ => None,
-        };
-        if let Some(step) = step {
-            open.previous = open.selected;
-            open.selected = (open.selected + step) % count;
-            open.moved_at = now;
-            return;
+        open.previous = open.selected;
+        open.selected = (open.selected + step) % count;
+        open.moved_at = now;
+        self.arm_projection_timer();
+        self.queue_redraw();
+    }
+
+    /// The panel closes, without applying anything, `IDLE_CLOSE` after the choice last moved.
+    fn arm_projection_timer(&mut self) {
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        if let Some(token) = self.projection.timer.take() {
+            self.loop_handle.remove(token);
         }
+        let timer = Timer::from_duration(ui::IDLE_CLOSE);
+        let armed = self.loop_handle.insert_source(timer, |_, _, state| {
+            state.projection.timer = None;
+            let idle = state
+                .projection
+                .open
+                .is_some_and(|o| state.now().saturating_sub(o.moved_at) >= ui::IDLE_CLOSE);
+            if idle {
+                tracing::info!("projection chooser: closed after a while without a change");
+                state.close_projection();
+            }
+            TimeoutAction::Drop
+        });
+        match armed {
+            Ok(token) => self.projection.timer = Some(token),
+            Err(err) => tracing::warn!("projection chooser timer: {}", err.error),
+        }
+    }
+
+    /// The panel goes, on its spring, without applying anything.
+    fn close_projection(&mut self) {
+        if let Some(open) = self.projection.open.take() {
+            self.projection.closing = Some((self.now(), open));
+        }
+        if let Some(token) = self.projection.timer.take() {
+            self.loop_handle.remove(token);
+        }
+        self.queue_redraw();
+    }
+
+    /// Applies the choice of the panel, which closes; the screens come back from black when
+    /// the choice changes them (lot D-39c).
+    fn apply_projection(&mut self, choice: Projection, quiet: bool) {
+        let changes = self.projection_now() != Some(choice);
+        self.close_projection();
+        if changes && !sherlock_ui::motion::reduced() {
+            self.projection.transition = Some(self.now());
+        }
+        self.project(choice, quiet);
+    }
+
+    /// The pointer over the panel: the card under it is lit.
+    pub(crate) fn projection_motion(&mut self, at: Point<f64, Logical>) {
+        let hovered = self
+            .projection_main()
+            .and_then(|o| self.projection_layout(&o))
+            .and_then(|l| l.tiles.iter().position(|t| t.contains(at)));
+        if let Some(open) = self.projection.open.as_mut()
+            && open.hovered != hovered
+        {
+            open.hovered = hovered;
+            self.queue_redraw();
+        }
+        let over = self
+            .projection_main()
+            .and_then(|o| self.plugged_layout(&o))
+            .is_some_and(|b| b.button.contains(at));
+        if let Some(plugged) = self.projection.plugged.as_mut()
+            && plugged.hovered != over
+        {
+            plugged.hovered = over;
+            self.queue_redraw();
+        }
+    }
+
+    /// A key while the panel is open.
+    pub fn projection_key(&mut self, sym: Keysym) {
+        self.queue_redraw();
+        let Some(open) = self.projection.open else {
+            return;
+        };
+        let count = Projection::ALL.len();
         match sym {
-            Keysym::space => open.do_not_disturb = !open.do_not_disturb,
+            Keysym::Right | Keysym::Down | Keysym::p | Keysym::P => self.move_projection(1),
+            Keysym::Left | Keysym::Up => self.move_projection(count - 1),
+            Keysym::space => {
+                if let Some(open) = self.projection.open.as_mut() {
+                    open.do_not_disturb = !open.do_not_disturb;
+                }
+            }
             Keysym::Return | Keysym::KP_Enter => {
-                let (choice, quiet) = (Projection::ALL[open.selected], open.do_not_disturb);
-                self.projection.open = None;
+                let choice = Projection::ALL[open.selected];
                 tracing::info!(choice = choice.as_str(), "projection chooser: Enter");
-                self.project(choice, quiet);
+                self.apply_projection(choice, open.do_not_disturb);
             }
             Keysym::Escape => {
-                self.projection.open = None;
                 tracing::info!("projection chooser: closed by Escape");
+                self.close_projection();
             }
             _ => {}
         }
     }
 
-    /// A click while the panel is open: on a choice, it is applied; outside, the panel closes.
+    /// A click while the panel is open: on a card, its choice is applied; outside, the panel
+    /// closes without a change.
     pub fn projection_click(&mut self, at: Point<f64, Logical>) {
         let Some(open) = self.projection.open else {
             return;
         };
         self.queue_redraw();
-        let layouts: Vec<Layout> = self
-            .space
-            .outputs()
-            .filter_map(|o| self.projection_layout(o))
-            .collect();
-        for layout in &layouts {
+        let layout = self
+            .projection_main()
+            .and_then(|o| self.projection_layout(&o));
+        if let Some(layout) = layout {
             if let Some(i) = layout.tiles.iter().position(|t| t.contains(at)) {
-                self.projection.open = None;
                 let choice = Projection::ALL[i];
                 tracing::info!(
                     choice = choice.as_str(),
                     "projection chooser: a click on a choice"
                 );
-                self.project(choice, open.do_not_disturb);
+                self.apply_projection(choice, open.do_not_disturb);
                 return;
             }
             if layout.option.contains(at) {
@@ -260,8 +369,22 @@ impl State {
                 return;
             }
         }
-        self.projection.open = None;
         tracing::info!("projection chooser: closed by a click outside");
+        self.close_projection();
+    }
+
+    /// A press on the bubble of a screen plugged in: « Changer » opens the chooser. Whether it
+    /// took the press.
+    pub(crate) fn plugged_click(&mut self, at: Point<f64, Logical>) -> bool {
+        let Some(bubble) = self.projection_main().and_then(|o| self.plugged_layout(&o)) else {
+            return false;
+        };
+        if bubble.button.contains(at) {
+            self.projection.plugged = None;
+            self.toggle_projection();
+            return true;
+        }
+        bubble.rect.contains(at)
     }
 
     /// Applies `choice`, and Do not disturb for the time of the projection when `quiet`.
@@ -383,18 +506,29 @@ impl State {
         }
     }
 
-    /// The second screen `output` was plugged in: projected on as it was last time, if it was.
+    /// The second screen `output` was plugged in: projected on as it was last time, if it was;
+    /// it comes from black, and a bubble says how it is projected on, with « Changer » (lot
+    /// D-39c).
     pub(crate) fn projection_plugged(&mut self, output: &Output) {
-        let Some(choice) = self.saved_projection(output) else {
-            return;
-        };
+        let second = self
+            .projection_screens()
+            .is_some_and(|(_, second)| second == *output);
+        if second && !sherlock_ui::motion::reduced() {
+            let now = self.now();
+            self.projection.arrivals.retain(|(o, _)| o != output);
+            self.projection.arrivals.push((output.clone(), now));
+        }
+        let saved = self.saved_projection(output);
         let output = output.clone();
         // Not while the screen is being added: the hardware is busy with it.
         self.loop_handle.insert_idle(move |state| {
-            if state
+            if !state
                 .projection_screens()
                 .is_some_and(|(_, second)| second == output)
             {
+                return;
+            }
+            if let Some(choice) = saved {
                 tracing::info!(
                     screen = output.name(),
                     choice = choice.as_str(),
@@ -402,6 +536,31 @@ impl State {
                 );
                 state.project(choice, false);
             }
+            let Some(choice) = state.projection_now() else {
+                return;
+            };
+            let properties = output.physical_properties();
+            let name = format!("{} {}", properties.make, properties.model);
+            let name = name.trim();
+            let name = if name.is_empty() || properties.make == "compositor" {
+                output.name()
+            } else {
+                name.to_owned()
+            };
+            // The names come from the screen's EDID, which the screen writes: printable
+            // characters only, and short.
+            let name: String = name
+                .chars()
+                .filter(|c| !c.is_control() && !matches!(c, '\u{200b}'..='\u{206f}'))
+                .take(ui::BUBBLE_NAME)
+                .collect();
+            state.projection.plugged = Some(Plugged {
+                at: state.now(),
+                name,
+                choice,
+                hovered: false,
+            });
+            state.queue_redraw();
         });
     }
 
@@ -454,14 +613,52 @@ impl State {
             .or_else(|| self.pointer_output())
     }
 
-    /// The panel on `output`, while it is open.
+    /// The screen the panel and the bubble show on: the laptop's when lit, else the other.
+    pub fn projection_main(&self) -> Option<Output> {
+        let (laptop, second) = self.projection_screens()?;
+        let lit = |o: &Output| self.space.outputs().any(|x| x == o);
+        if lit(&laptop) {
+            Some(laptop)
+        } else {
+            lit(&second).then_some(second)
+        }
+    }
+
+    /// The bubble of the screen just plugged in, on `output`, while it shows.
+    pub fn plugged_layout(&self, output: &Output) -> Option<Bubble> {
+        let plugged = self.projection.plugged.as_ref()?;
+        if self.now().saturating_sub(plugged.at) >= ui::BUBBLE_STAYS
+            || self.projection_main().as_ref() != Some(output)
+        {
+            return None;
+        }
+        let screen = self.space.output_geometry(output)?.to_f64();
+        let (w, h) = (f64::from(ui::BUBBLE_WIDTH), f64::from(ui::BUBBLE_HEIGHT));
+        let x = screen.loc.x + (screen.size.w - w) / 2.0;
+        let y = screen.loc.y + f64::from(ui::BUBBLE_TOP);
+        let rect = Rectangle::new((x, y).into(), (w, h).into());
+        let (bw, bh) = (
+            f64::from(ui::BUBBLE_BUTTON_WIDTH),
+            f64::from(ui::BUBBLE_BUTTON_HEIGHT),
+        );
+        let inset = (h - bh) / 2.0;
+        let button = Rectangle::new((x + w - inset - bw, y + inset).into(), (bw, bh).into());
+        Some(Bubble { rect, button })
+    }
+
+    /// The panel on `output`, while it is open or closing: on the main screen only.
     pub fn projection_layout(&self, output: &Output) -> Option<Layout> {
-        self.projection.open?;
+        if self.projection.open.is_none() && self.projection.closing.is_none() {
+            return None;
+        }
+        if self.projection_main().as_ref() != Some(output) {
+            return None;
+        }
         let screen = self.space.output_geometry(output)?.to_f64();
         let (tw, th, gap) = (
-            f64::from(ui::TILE_WIDTH),
-            f64::from(ui::TILE_HEIGHT),
-            f64::from(ui::TILE_GAP),
+            f64::from(ui::CARD_WIDTH),
+            f64::from(ui::CARD_HEIGHT),
+            f64::from(ui::CARD_GAP),
         );
         let padding = f64::from(ui::PADDING);
         let inner = 4.0 * tw + 3.0 * gap;
@@ -494,147 +691,237 @@ impl State {
     }
 }
 
-/// How far the panel has appeared at `now`, and where the highlight is between two tiles.
-fn motion(open: &Open, now: Duration) -> (f64, f64) {
-    let ratio = |since: Duration, span: Duration| {
-        (now.saturating_sub(since).as_secs_f64() / span.as_secs_f64()).clamp(0.0, 1.0)
+/// How far the panel has appeared (or still shows while it closes) at `now`, and where the
+/// highlight is between two cards. At once with reduced motion.
+fn motion(open: &Open, closing: Option<Duration>, now: Duration) -> (f64, f64) {
+    if sherlock_ui::motion::reduced() {
+        return (if closing.is_some() { 0.0 } else { 1.0 }, 1.0);
+    }
+    let since = |at: Duration| now.saturating_sub(at).as_secs_f64();
+    let appear = match closing {
+        Some(at) => 1.0 - (since(at) / ui::CLOSE.as_secs_f64()).clamp(0.0, 1.0),
+        None => 1.0 - ui::SPRING.solve(1.0, 0.0, since(open.opened_at)).0,
     };
-    let ease = |t: f64| 1.0 - (1.0 - t).powi(3);
-    (
-        ease(ratio(open.opened_at, ui::APPEAR)),
-        ease(ratio(open.moved_at, ui::SLIDE)),
-    )
+    let t = (since(open.moved_at) / ui::SLIDE.as_secs_f64()).clamp(0.0, 1.0);
+    let slide = 1.0 - (1.0 - t).powi(3);
+    (appear.clamp(0.0, 1.2), slide)
 }
 
-/// The panel on `output`, in front of the desktop, and whether it moves.
+/// A picture drawn again only when what it shows changes; `id` tells.
+fn picture(
+    state: &State,
+    id: u64,
+    draw: impl FnOnce() -> Option<tiny_skia::Pixmap>,
+) -> Option<crate::picture::Picture> {
+    let mut kept = state.projection.pictures.borrow_mut();
+    if let Some((_, picture)) = kept.iter().find(|(k, _)| *k == id) {
+        return Some(picture.clone());
+    }
+    let picture = crate::picture::Picture::of(draw()?, id);
+    kept.push((id, picture.clone()));
+    // The panel and the bubble, a few looks of each.
+    if kept.len() > 8 {
+        kept.remove(0);
+    }
+    Some(picture)
+}
+
+fn hash(what: impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher;
+    let mut hasher = std::hash::DefaultHasher::new();
+    what.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// A glass on `output`: its picture, the glass and its border, the blur behind, its shadow.
+fn glass(
+    items: &mut Vec<Item>,
+    view: &View,
+    (rect, radius, alpha): (RectF, f32, f32),
+    (parts, picture): ([Part; 4], Option<crate::picture::Picture>),
+    colors: &Colors,
+) {
+    let frame = view.rect(rect);
+    let scale = view.scale as f32;
+    let radius = radius * scale;
+    if let Some(picture) = picture {
+        items.push(Item::Picture {
+            key: Key::of(None, parts[0]),
+            rect: frame,
+            picture,
+            alpha,
+        });
+    }
+    items.push(Item::Shape {
+        key: Key::of(None, parts[1]),
+        rect: frame,
+        fill: colors.panel.premultiplied(),
+        border: colors.border.premultiplied(),
+        border_width: scale,
+        radius,
+        alpha,
+    });
+    items.push(Item::Blur {
+        key: Key::of(None, parts[2]),
+        rects: crate::render::rounded_rects(frame, radius),
+        alpha,
+    });
+    items.push(Item::Shadow {
+        key: Key::of(None, parts[3]),
+        shadow: crate::render::Shadow::of(frame, view.scale),
+        color: color::palette().shadow.premultiplied(),
+        radius,
+        alpha,
+    });
+}
+
+/// The chooser, the bubble of a screen plugged in, and the black a change of the screens comes
+/// back from, on `output`, in front of the desktop; whether something moves.
 pub(crate) fn push_items(
     items: &mut Vec<Item>,
     state: &State,
     (output, view): (&Output, &View),
     now: Duration,
 ) -> bool {
-    let (Some(open), Some(layout)) = (state.projection.open, state.projection_layout(output))
-    else {
-        return false;
-    };
-    // Once per screen and opening, in the log: where the panel shows, and how (lot Q-67).
-    {
-        let mut drawn = state.projection.drawn.borrow_mut();
-        if !drawn.contains(&output.name()) {
-            drawn.push(output.name());
-            tracing::info!(
-                screen = output.name(),
-                scale = view.scale,
-                panel = ?view.rect(layout.panel),
-                frame = ?view.frame,
-                "projection chooser drawn"
-            );
-        }
-    }
     let colors = Colors::of(color::palette());
-    let (appear, slide) = motion(&open, now);
-    let grow = f64::from(ui::APPEAR_SCALE) + (1.0 - f64::from(ui::APPEAR_SCALE)) * appear;
-    let center = layout.panel.loc + layout.panel.size.downscale(2.0).to_point();
-    // Every rectangle grows from the panel's centre while it appears.
-    let place = |r: RectF| -> RectF {
-        let loc = center + (r.loc - center).upscale(grow);
-        Rectangle::new(loc, r.size.upscale(grow))
+    let mut moving = false;
+    // The screens changed, or this one was just plugged in: back from black.
+    let black = |since: Duration, span: Duration| {
+        let t = now.saturating_sub(since).as_secs_f64() / span.as_secs_f64();
+        (t < 1.0).then_some((1.0 - t * t) as f32)
     };
-    let alpha = appear as f32;
-    let scale = view.scale as f32;
-    let mut part = 0;
-    let mut shape = |items: &mut Vec<Item>, r: RectF, fill: color::Color, radius: f32| {
+    let fade = state
+        .projection
+        .transition
+        .and_then(|at| black(at, ui::TRANSITION))
+        .into_iter()
+        .chain(
+            state
+                .projection
+                .arrivals
+                .iter()
+                .filter(|(o, _)| o == output)
+                .filter_map(|(_, at)| black(*at, ui::ARRIVAL)),
+        )
+        .fold(0.0f32, f32::max);
+    if fade > 0.0 {
+        moving = true;
+        let dark = sherlock_ui::screen_off::BLACK.premultiplied();
         items.push(Item::Shape {
-            key: Key::of(None, Part::Projection(part)),
-            rect: view.rect(place(r)),
-            fill: fill.premultiplied(),
-            border: fill.premultiplied(),
+            key: Key::of(None, Part::Projection(9)),
+            rect: view.frame,
+            fill: dark,
+            border: dark,
             border_width: 0.0,
-            radius: radius * scale,
-            alpha,
+            radius: 0.0,
+            alpha: fade,
         });
-        part += 1;
-    };
-    let mut labels = 0;
-    let mut text = |items: &mut Vec<Item>, r: RectF, words: &str, bg, fg| {
-        let at = view.rect(place(r));
-        items.push(Item::Label {
-            key: Key::of(None, Part::ProjectionLabel(labels)),
-            rect: at,
-            label: Label {
-                text: words.to_owned(),
-                size: (at.size.w.max(1) as u32, at.size.h.max(1) as u32),
-                scale,
-                background: bg,
-                color: fg,
-                icon: None,
-            },
-            alpha,
-        });
-        labels += 1;
-    };
-    // Front to back: the texts, the pictures, the highlight, the tiles, the panel.
-    let option = if open.do_not_disturb {
-        text::DO_NOT_DISTURB_ON
-    } else {
-        text::DO_NOT_DISTURB_OFF
-    };
-    text(items, layout.option, option, colors.panel, colors.secondary);
-    text(items, layout.title, text::TITLE, colors.panel, colors.text);
-    let (pw, ph, pg) = (
-        f64::from(ui::PICTURE_WIDTH),
-        f64::from(ui::PICTURE_HEIGHT),
-        f64::from(ui::PICTURE_GAP),
-    );
-    for (i, (tile, choice)) in layout.tiles.iter().zip(Projection::ALL).enumerate() {
-        let selected = i == open.selected;
-        let (bg, fg) = if selected {
-            (colors.selected, colors.on_selected)
-        } else {
-            (colors.tile, colors.text)
-        };
-        let label_height = f64::from(ui::LABEL_HEIGHT);
-        let words = Rectangle::new(
-            (
-                tile.loc.x + 6.0,
-                tile.loc.y + tile.size.h - label_height - 6.0,
-            )
-                .into(),
-            (tile.size.w - 12.0, label_height).into(),
-        );
-        text(items, words, label(choice), bg, fg);
-        // Two screens: lit, off, side by side, or one over the other for « Dupliquer ».
-        let top = tile.loc.y + 14.0;
-        let left = tile.loc.x + (tile.size.w - 2.0 * pw - pg) / 2.0;
-        let (first, second_lit) = match choice {
-            Projection::Laptop => (true, false),
-            Projection::Second => (false, true),
-            _ => (true, true),
-        };
-        let lit = |on: bool| if on { fg } else { colors.off };
-        if choice == Projection::Duplicate {
-            let behind = Rectangle::new((left + pg + 6.0, top + 4.0).into(), (pw, ph).into());
-            let front = Rectangle::new((left + 6.0, top - 2.0).into(), (pw, ph).into());
-            shape(items, front, lit(true), ui::PICTURE_RADIUS);
-            shape(items, behind, lit(true), ui::PICTURE_RADIUS);
-        } else {
-            let a = Rectangle::new((left, top).into(), (pw, ph).into());
-            let b = Rectangle::new((left + pw + pg, top).into(), (pw, ph).into());
-            shape(items, a, lit(first), ui::PICTURE_RADIUS);
-            shape(items, b, lit(second_lit), ui::PICTURE_RADIUS);
-        }
-        if !selected {
-            shape(items, *tile, colors.tile, ui::TILE_RADIUS);
-        }
     }
-    // The highlight slides from the tile it was on.
-    let from = layout.tiles[open.previous];
-    let to = layout.tiles[open.selected];
-    let x = from.loc.x + (to.loc.x - from.loc.x) * slide;
-    let highlight = Rectangle::new((x, to.loc.y).into(), to.size);
-    shape(items, highlight, colors.selected, ui::TILE_RADIUS);
-    shape(items, layout.panel, colors.panel, ui::RADIUS);
-    appear < 1.0 || slide < 1.0
+    // The panel, open or closing.
+    let open = state
+        .projection
+        .open
+        .map(|o| (o, None))
+        .or(state.projection.closing.map(|(at, o)| (o, Some(at))));
+    if let (Some((open, closing)), Some(layout)) = (open, state.projection_layout(output)) {
+        // Once per screen and opening, in the log: where the panel shows, and how (lot Q-67).
+        {
+            let mut drawn = state.projection.drawn.borrow_mut();
+            if !drawn.contains(&output.name()) {
+                drawn.push(output.name());
+                tracing::info!(
+                    screen = output.name(),
+                    scale = view.scale,
+                    panel = ?view.rect(layout.panel),
+                    frame = ?view.frame,
+                    "projection chooser drawn"
+                );
+            }
+        }
+        let (appear, slide) = motion(&open, closing, now);
+        let current = state
+            .projection_now()
+            .and_then(|p| Projection::ALL.iter().position(|q| *q == p));
+        let look = crate::projection_draw::Look {
+            scale: view.scale as f32,
+            selected: open.selected,
+            previous: open.previous,
+            slide: slide as f32,
+            hovered: open.hovered,
+            current,
+            do_not_disturb: open.do_not_disturb,
+            labels: Projection::ALL.map(|p| label(p).to_owned()),
+            title: text::TITLE.get().to_owned(),
+            option: match open.do_not_disturb {
+                true => text::DO_NOT_DISTURB_ON.get().to_owned(),
+                false => text::DO_NOT_DISTURB_OFF.get().to_owned(),
+            },
+        };
+        let id = hash(format!("{look:?}{colors:?}{:?}", layout.panel.size));
+        let picture = picture(state, id, || {
+            crate::projection_draw::panel(layout.panel, &layout.tiles, &colors, &look)
+        });
+        // It grows from its centre as it appears.
+        let grow =
+            f64::from(ui::APPEAR_SCALE) + (1.0 - f64::from(ui::APPEAR_SCALE)) * appear.min(1.0);
+        let center = layout.panel.loc + layout.panel.size.downscale(2.0).to_point();
+        let size = layout.panel.size.upscale(grow);
+        let rect = Rectangle::new(center - size.downscale(2.0).to_point(), size);
+        let alpha = appear.clamp(0.0, 1.0) as f32;
+        let parts = [
+            Part::Projection(0),
+            Part::Projection(1),
+            Part::Projection(2),
+            Part::Projection(3),
+        ];
+        glass(
+            items,
+            view,
+            (rect, ui::RADIUS, alpha),
+            (parts, picture),
+            &colors,
+        );
+        moving |= alpha < 1.0
+            || slide < 1.0
+            || closing.is_some_and(|at| now.saturating_sub(at) < ui::CLOSE);
+    }
+    // The bubble of a screen plugged in.
+    if let (Some(plugged), Some(bubble)) = (&state.projection.plugged, state.plugged_layout(output))
+    {
+        let since = now.saturating_sub(plugged.at);
+        let edge = |t: Duration| (t.as_secs_f64() / ui::CLOSE.as_secs_f64()).clamp(0.0, 1.0);
+        let alpha = edge(since).min(edge(ui::BUBBLE_STAYS.saturating_sub(since))) as f32;
+        let sentence = text::plugged(&plugged.name, label(plugged.choice));
+        let change = text::CHANGE.get();
+        let scale = view.scale as f32;
+        let id = hash(format!(
+            "{sentence}{change}{scale}{}{colors:?}",
+            plugged.hovered
+        ));
+        let picture = picture(state, id, || {
+            crate::projection_draw::bubble(
+                bubble.rect,
+                bubble.button,
+                &colors,
+                (scale, &sentence, change, plugged.hovered),
+            )
+        });
+        let parts = [
+            Part::Projection(4),
+            Part::Projection(5),
+            Part::Projection(6),
+            Part::Projection(7),
+        ];
+        glass(
+            items,
+            view,
+            (bubble.rect, ui::BUBBLE_RADIUS, alpha),
+            (parts, picture),
+            &colors,
+        );
+        moving = true;
+    }
+    moving
 }
 
 #[cfg(test)]
@@ -649,11 +936,14 @@ mod tests {
             opened_at: Duration::ZERO,
             moved_at: Duration::from_millis(100),
             do_not_disturb: true,
+            hovered: None,
         };
-        assert_eq!(motion(&open, Duration::ZERO).0, 0.0);
-        assert_eq!(motion(&open, ui::APPEAR * 2).0, 1.0);
-        let (_, half) = motion(&open, Duration::from_millis(100) + ui::SLIDE / 2);
+        assert_eq!(motion(&open, None, Duration::ZERO).0, 0.0);
+        assert!((motion(&open, None, Duration::from_secs(2)).0 - 1.0).abs() < 0.01);
+        let (_, half) = motion(&open, None, Duration::from_millis(100) + ui::SLIDE / 2);
         assert!(half > 0.5 && half < 1.0, "{half}");
-        assert_eq!(label(Projection::Extend), text::EXTEND);
+        let closing = Duration::from_secs(3);
+        assert_eq!(motion(&open, Some(closing), closing + ui::CLOSE).0, 0.0);
+        assert_eq!(label(Projection::Extend), text::EXTEND.get());
     }
 }

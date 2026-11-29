@@ -180,7 +180,7 @@ impl Glyph {
 
 fn app_name(note: &Notification) -> &str {
     if note.app_name.is_empty() {
-        ui::text::UNKNOWN_APP
+        ui::text::UNKNOWN_APP.get()
     } else {
         &note.app_name
     }
@@ -758,7 +758,7 @@ fn card(b: &Bubble) -> Element<'_, Message> {
         ));
     } else if b.expanded_leader {
         content = content.push(pile_button(
-            ui::text::SHOW_LESS.to_owned(),
+            ui::text::SHOW_LESS.get().to_owned(),
             Message::Expand(app.clone(), false),
         ));
     }

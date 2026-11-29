@@ -32,7 +32,7 @@ pub fn as_data(facts: &[String]) -> String {
     )
 }
 
-fn tools() -> Vec<Value> {
+pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "lire_memoire",

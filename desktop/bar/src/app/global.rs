@@ -426,6 +426,13 @@ impl Bar {
         let Some((menu, id)) = self.picked(level, index) else {
             return Task::none();
         };
+        // The keyboard layout menu is the bar's own (lot I-02e): no application to tell.
+        if menu == super::layouts::address() {
+            return match super::layouts::layout_of(id) {
+                Some(layout) => self.pick_keyboard_layout(layout),
+                None => Task::none(),
+            };
+        }
         tracing::debug!(id, "menu entry picked");
         self.close_app_menus().chain(Task::perform(
             async move {

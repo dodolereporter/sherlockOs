@@ -62,6 +62,12 @@ impl Dot {
 }
 
 /// What the head says, for the screen readers and the tooltip.
+/// Sherlock's companion on the screen (lot A-24d): the side of his bubble, its room for the
+/// shadow and the hide button, and how far from the screen's corner it first stands.
+pub const COMPANION: f32 = 112.0;
+pub const COMPANION_ROOM: f32 = 12.0;
+pub const COMPANION_MARGIN: i32 = 32;
+
 pub mod text {
     pub const REST: &str = "Sherlock";
     pub const LISTENING: &str = "Sherlock t'écoute";
@@ -69,6 +75,21 @@ pub mod text {
     pub const ATTENTION: &str = "Sherlock attend ton accord";
     pub const SUCCESS: &str = "Sherlock a fini";
     pub const FAILURE: &str = "Sherlock n'a pas pu finir";
+    /// The button of the companion that hides it (lot A-24d): Control Room shows it again.
+    pub const HIDE_COMPANION: &str = "Masquer le compagnon";
+}
+
+/// The companion's bubble (lot A-24d): round, the glass of the panels, their border.
+#[cfg(feature = "iced")]
+pub fn companion_bubble(theme: &iced::Theme) -> iced::widget::container::Style {
+    let p = crate::theme::palette(theme);
+    iced::widget::container::Style {
+        background: Some(iced::Background::Color(p.glass.into())),
+        border: iced::border::width(crate::metrics::BORDER_WIDTH)
+            .color(p.border)
+            .rounded(COMPANION / 2.0),
+        ..iced::widget::container::Style::default()
+    }
 }
 
 #[cfg(test)]
