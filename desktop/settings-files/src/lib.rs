@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
 use desktop_config::{
-    alerts, clipboard, graphics, keyboard, locale, lock, pointer, time, touchpad, wallpaper,
+    alerts, clipboard, graphics, keyboard, locale, lock, pointer, sherlock, time, touchpad,
+    wallpaper,
 };
 use dock_config::DockConfig;
 
@@ -30,6 +31,8 @@ pub struct Paths {
     pub clipboard: PathBuf,
     /// Sherlock's alerts (lot A-22).
     pub alerts: PathBuf,
+    /// Where Sherlock shows itself: its three presences (lot A-24).
+    pub sherlock: PathBuf,
     /// The card that renders the session (lot D-40).
     pub graphics: PathBuf,
     /// The session's language and region, `$XDG_CONFIG_HOME/locale.conf`, and whether the
@@ -61,6 +64,7 @@ impl Paths {
             lock: desktop.join(lock::FILE),
             clipboard: desktop.join(clipboard::FILE),
             alerts: desktop.join(alerts::FILE),
+            sherlock: desktop.join(sherlock::FILE),
             graphics: desktop.join(graphics::FILE),
             locale: config_home.join(locale::FILE),
             time: desktop.join(time::FILE),
@@ -90,6 +94,7 @@ impl Paths {
             lock: lock::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
             alerts: alerts::config_file(var)?,
+            sherlock: sherlock::config_file(var)?,
             graphics: graphics::config_file(var)?,
             locale: std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
@@ -127,6 +132,7 @@ pub enum File {
     Alerts,
     Locale,
     Time,
+    Sherlock,
 }
 
 impl Paths {
@@ -145,6 +151,7 @@ impl Paths {
             File::Alerts => &self.alerts,
             File::Locale => &self.locale,
             File::Time => &self.time,
+            File::Sherlock => &self.sherlock,
         }
     }
 }
@@ -159,7 +166,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -172,6 +179,7 @@ impl File {
         Self::Alerts,
         Self::Locale,
         Self::Time,
+        Self::Sherlock,
     ];
 }
 
@@ -190,6 +198,7 @@ pub struct Settings {
     pub alerts: alerts::Config,
     pub locale: locale::Config,
     pub time: time::Config,
+    pub sherlock: sherlock::Config,
 }
 
 impl Settings {
@@ -279,6 +288,11 @@ impl Settings {
                 self.time = config;
                 problems
             }
+            File::Sherlock => {
+                let (config, problems) = sherlock::Config::parse_lenient(text);
+                self.sherlock = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -301,6 +315,7 @@ impl Settings {
             File::Alerts => self.alerts = other.alerts,
             File::Locale => self.locale = other.locale.clone(),
             File::Time => self.time = other.time,
+            File::Sherlock => self.sherlock = other.sherlock,
         }
     }
 
@@ -351,6 +366,7 @@ impl Settings {
             File::Alerts => self.alerts.write_into(text),
             File::Locale => self.locale.write_into(text),
             File::Time => self.time.write_into(text),
+            File::Sherlock => self.sherlock.write_into(text),
         }
     }
 

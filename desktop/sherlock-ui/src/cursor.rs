@@ -31,11 +31,17 @@ pub const LIGHT: CursorColors = CursorColors {
     track: Color::rgba(0x14, 0x23, 0x3B, 0.22),
 };
 
-/// Names and descriptions of the two cursor themes, as a cursor setting lists them.
+/// Names and descriptions of the two cursor themes, as a cursor setting lists them. An
+/// `index.theme` holds every language at once (`Name`, then `Name[en]`), so these are not Fluent
+/// messages: French, then English (lot I-08).
 pub const DARK_NAME: &str = "SherlockOS";
 pub const DARK_COMMENT: &str = "Curseurs de SherlockOS pour le bureau sombre";
 pub const LIGHT_NAME: &str = "SherlockOS clair";
 pub const LIGHT_COMMENT: &str = "Curseurs de SherlockOS pour le bureau clair";
+pub const DARK_NAME_EN: &str = "SherlockOS";
+pub const DARK_COMMENT_EN: &str = "SherlockOS cursors for the dark desktop";
+pub const LIGHT_NAME_EN: &str = "SherlockOS Light";
+pub const LIGHT_COMMENT_EN: &str = "SherlockOS cursors for the light desktop";
 
 /// The arc of the waiting cursors makes a turn in this time.
 pub const SPIN_TURN: Duration = Duration::from_secs(1);

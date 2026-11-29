@@ -37,7 +37,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    fn of(pixmap: Pixmap, what: impl Hash) -> Self {
+    pub(crate) fn of(pixmap: Pixmap, what: impl Hash) -> Self {
         let mut hasher = DefaultHasher::new();
         what.hash(&mut hasher);
         (pixmap.width(), pixmap.height()).hash(&mut hasher);

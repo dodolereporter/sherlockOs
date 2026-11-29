@@ -212,6 +212,16 @@ pub mod texts {
     pub const SHERLOCK: Tr = Tr("cr-sherlock");
     pub const SHERLOCK_ABOUT: Tr = Tr("cr-sherlock-about");
 
+    // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.
+    pub const PRESENCES: Tr = Tr("cr-presences");
+    pub const PRESENCE_PANEL: Tr = Tr("cr-presence-panel");
+    pub const PRESENCE_PANEL_HELP: Tr = Tr("cr-presence-panel-help");
+    pub const PRESENCE_COMPANION: Tr = Tr("cr-presence-companion");
+    pub const PRESENCE_COMPANION_HELP: Tr = Tr("cr-presence-companion-help");
+    pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
+    pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
+    pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
 

@@ -6,6 +6,8 @@
 //! its variants once generated (`<id>/<width>x<height>.png`). See "Wallpapers" in
 //! `docs/compositor.md`.
 
+use crate::i18n::Tr;
+
 /// Group of wallpapers in the picker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
@@ -21,9 +23,9 @@ impl Category {
     /// Name shown in the interface.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Default => "Par défaut",
-            Self::Emblems => "Emblèmes",
-            Self::Investigations => "Enquêtes",
+            Self::Default => Tr("wallpapers-default").get(),
+            Self::Emblems => Tr("wallpapers-emblems").get(),
+            Self::Investigations => Tr("wallpapers-investigations").get(),
         }
     }
 }
@@ -41,7 +43,8 @@ pub enum ThemeVariant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wallpaper {
     pub id: &'static str,
-    pub name: &'static str,
+    /// Its name, in the interface's language (`locales/<lang>/wallpapers.ftl`).
+    pub name: Tr,
     pub category: Category,
     pub variant: ThemeVariant,
     /// Id of its pendant in the other theme, if the author made one.
@@ -50,7 +53,7 @@ pub struct Wallpaper {
 
 const fn wallpaper(
     id: &'static str,
-    name: &'static str,
+    name: Tr,
     category: Category,
     variant: ThemeVariant,
 ) -> Wallpaper {
@@ -75,26 +78,66 @@ use {Category::*, ThemeVariant::*};
 /// The collection, in the picker's order: the dark theme, then the light one.
 pub const ALL: [Wallpaper; 15] = [
     paired(
-        wallpaper("first-clue", "Le premier indice", Default, Dark),
+        wallpaper("first-clue", Tr("wallpapers-first-clue"), Default, Dark),
         "first-clue-light",
     ),
-    wallpaper("ring", "L'anneau", Emblems, Dark),
-    wallpaper("jade-relief", "Relief de jade", Emblems, Dark),
-    wallpaper("aurora", "Aurore polaire", Emblems, Dark),
-    wallpaper("paper-eclipse", "Éclipse de papier", Emblems, Light),
-    wallpaper("rain-trail", "La piste sous la pluie", Investigations, Dark),
-    wallpaper("missing-page", "La page disparue", Investigations, Dark),
-    wallpaper("last-train", "Le dernier train", Investigations, Dark),
+    wallpaper("ring", Tr("wallpapers-ring"), Emblems, Dark),
+    wallpaper("jade-relief", Tr("wallpapers-jade-relief"), Emblems, Dark),
+    wallpaper("aurora", Tr("wallpapers-aurora"), Emblems, Dark),
+    wallpaper(
+        "paper-eclipse",
+        Tr("wallpapers-paper-eclipse"),
+        Emblems,
+        Light,
+    ),
+    wallpaper(
+        "rain-trail",
+        Tr("wallpapers-rain-trail"),
+        Investigations,
+        Dark,
+    ),
+    wallpaper(
+        "missing-page",
+        Tr("wallpapers-missing-page"),
+        Investigations,
+        Dark,
+    ),
+    wallpaper(
+        "last-train",
+        Tr("wallpapers-last-train"),
+        Investigations,
+        Dark,
+    ),
     paired(
-        wallpaper("first-clue-light", "Premier indice", Default, Light),
+        wallpaper(
+            "first-clue-light",
+            Tr("wallpapers-first-clue-light"),
+            Default,
+            Light,
+        ),
         "first-clue",
     ),
-    wallpaper("porcelain", "Porcelaine", Emblems, Light),
-    wallpaper("lagoon", "Lagon", Emblems, Light),
-    wallpaper("folded-paper", "Papier plié", Emblems, Light),
-    wallpaper("greenhouse", "La serre", Investigations, Light),
-    wallpaper("observatory", "L'observatoire", Investigations, Light),
-    wallpaper("rowboat", "La barque", Investigations, Light),
+    wallpaper("porcelain", Tr("wallpapers-porcelain"), Emblems, Light),
+    wallpaper("lagoon", Tr("wallpapers-lagoon"), Emblems, Light),
+    wallpaper(
+        "folded-paper",
+        Tr("wallpapers-folded-paper"),
+        Emblems,
+        Light,
+    ),
+    wallpaper(
+        "greenhouse",
+        Tr("wallpapers-greenhouse"),
+        Investigations,
+        Light,
+    ),
+    wallpaper(
+        "observatory",
+        Tr("wallpapers-observatory"),
+        Investigations,
+        Light,
+    ),
+    wallpaper("rowboat", Tr("wallpapers-rowboat"), Investigations, Light),
 ];
 
 /// Id of the wallpaper of a new session, in the dark theme: Sherlock in the ring. It follows
@@ -122,7 +165,10 @@ mod tests {
 
     #[test]
     fn the_default_wallpaper_follows_the_theme() {
-        assert_eq!(by_id(DEFAULT).map(|w| w.name), Some("Le premier indice"));
+        assert_eq!(
+            by_id(DEFAULT).map(|w| w.name.get()),
+            Some("Le premier indice")
+        );
         assert_eq!(for_theme(DEFAULT, Dark), "first-clue");
         assert_eq!(for_theme(DEFAULT, Light), "first-clue-light");
         assert_eq!(for_theme("first-clue-light", Dark), "first-clue");

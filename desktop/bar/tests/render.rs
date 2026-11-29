@@ -241,6 +241,45 @@ fn the_bar_shows_time_date_and_workspaces() {
     assert!(matches!(messages[..], [Message::SelectWorkspace(1)]));
 }
 
+/// The bar and its Sherlock menu in English when the session is (I-02c): the date, the
+/// percentage, the menu's entries, a shortcut's keys. `bar-en`, `sherlock-menu-en`.
+#[test]
+fn the_bar_and_its_menu_speak_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        let mut ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
+        for text in ["21:46", "Tue 24 Nov", "82%", "3 · Jeu"] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the bar");
+        }
+        assert_written(capture(ui, "bar-en"));
+        state.cursor = Some(1);
+        let size = menu_size(&state);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_menu());
+        for text in [
+            "Signed in",
+            "About This Computer",
+            "Settings",
+            "Lock",
+            "Shut Down",
+        ] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the menu");
+        }
+        assert_written(capture(ui, "sherlock-menu-en"));
+    });
+    let keys = vec![vec![
+        String::from("Control"),
+        String::from("Shift"),
+        String::from("Return"),
+    ]];
+    assert_eq!(
+        sherlock_ui::strings::top_bar::shortcut(&keys),
+        "Ctrl+Shift+Return"
+    );
+    set_thread_language(None);
+}
+
 #[test]
 fn a_click_in_the_menu_picks_its_entry() {
     let state = sample();
@@ -489,6 +528,46 @@ fn the_panels_render_in_both_themes() {
             assert_written(capture(ui, &format!("control-centre-long-name{suffix}")));
         });
     }
+}
+
+/// The panels in English when the session is (I-02b): `calendar-en` (the month's name and
+/// the days), `control-centre-en`, `wifi-networks-en`; the battery's line and the profiles.
+#[test]
+fn the_panels_speak_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        state.panel_margins = panel::margins(false);
+        state.month = Some(Month {
+            year: 2026,
+            month: 11,
+        });
+        state.history = board_history();
+        let size = panel_size(&state, Panel::Calendar);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Calendar));
+        assert!(ui.find("November 2026").is_ok());
+        assert!(ui.find("Mo").is_ok());
+        assert!(ui.find("Clear All").is_ok());
+        assert_written(capture(ui, "calendar-en"));
+
+        board_quick(&mut state);
+        let size = panel_size(&state, Panel::Control);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert!(ui.find("Focus").is_ok());
+        assert!(ui.find("Balanced").is_ok());
+        assert_written(capture(ui, "control-centre-en"));
+
+        let _ = state.quick.update(quick::Message::ShowNetworks(true));
+        state.quick.tick(state.quick.now + Duration::from_secs(5));
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert!(ui.find("Other Network…").is_ok());
+        assert_written(capture(ui, "wifi-networks-en"));
+    });
+    let left =
+        sherlock_ui::panels::text::battery(82, sherlock_ui::panels::text::Charging::No(Some(192)));
+    assert!(left.ends_with(" · 3 h 12 min left"), "{left}");
+    set_thread_language(None);
 }
 
 /// Do not disturb for a time (D-23e): the moon among the indicators (`bar-do-not-disturb`), the

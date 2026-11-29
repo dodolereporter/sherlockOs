@@ -88,8 +88,15 @@ impl App {
                     .on_submit(Message::RenameSubmit)
                     .into()
             }
+            // The tags' dots before the name, as the Finder's (lot E-18).
             _ => container(
-                ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_MEDIUM),
+                Row::new()
+                    .push(self.tag_marks(entry))
+                    .push(
+                        ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_MEDIUM),
+                    )
+                    .spacing(metrics::GAP_ICON)
+                    .align_y(Alignment::Center),
             )
             .center_x(Length::Fill)
             .into(),

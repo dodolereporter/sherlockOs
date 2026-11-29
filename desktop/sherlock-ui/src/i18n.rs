@@ -92,6 +92,21 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
     "control-room",
     "places",
+    "bar",
+    "compositor",
+    "dock",
+    "lock",
+    "greeter",
+    "consent",
+    "panel",
+    "launcher",
+    "apps",
+    "notifications",
+    "clipboard",
+    "screen-share",
+    "sherlock",
+    "wallpapers",
+    "presence",
 ];
 
 /// The language chosen, 0 until read from the session.
@@ -185,12 +200,18 @@ fn format(language: Language, key: &str, args: Option<&FluentArgs<'_>>) -> Optio
 /// The message `key` in the interface's language, with `args`: French when the language lacks
 /// it, the key itself when French lacks it too.
 pub fn translate(key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    translate_in(language(), key, args)
+}
+
+/// The message `key` in `language`, whatever the interface's: French when the language lacks
+/// it, the key itself when French lacks it too.
+pub fn translate_in(language: Language, key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
     let mut fluent = FluentArgs::new();
     for (name, value) in args {
         fluent.set(*name, value.clone());
     }
     let args = (!args.is_empty()).then_some(&fluent);
-    format(language(), key, args)
+    format(language, key, args)
         .or_else(|| format(Language::FALLBACK, key, args))
         .unwrap_or_else(|| key.to_owned())
 }
@@ -259,6 +280,14 @@ impl Tr {
         kept.insert((language, self.0), text);
         text
     }
+
+    /// The text in `language`, whatever the interface's: a name looked for in every language
+    /// (a folder made in another session, lot I-04). French when `language` lacks it.
+    pub fn in_language(self, language: Language) -> String {
+        format(language, self.0, None)
+            .or_else(|| format(Language::FALLBACK, self.0, None))
+            .unwrap_or_else(|| self.0.to_owned())
+    }
 }
 
 impl std::fmt::Display for Tr {
@@ -307,6 +336,12 @@ impl PartialEq<Tr> for str {
 impl From<Tr> for &'static str {
     fn from(tr: Tr) -> Self {
         tr.get()
+    }
+}
+
+impl From<Tr> for std::borrow::Cow<'static, str> {
+    fn from(tr: Tr) -> Self {
+        std::borrow::Cow::Borrowed(tr.get())
     }
 }
 

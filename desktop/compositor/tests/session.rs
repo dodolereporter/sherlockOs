@@ -137,11 +137,12 @@ mod tests {
             agent.display()
         );
         // The portals started before the session are started again with its environment
-        // (lot D-28f): fakes that record what they are asked.
+        // (lot D-28f), and the document portal is started (lot E-19): fakes that record
+        // every call they get.
         for tool in ["pkill", "systemctl"] {
             s.fake(
                 tool,
-                &format!("#!/bin/sh\necho \"$@\" > '{}/{tool}'\n", o.display()),
+                &format!("#!/bin/sh\necho \"$@\" >> '{}/{tool}'\n", o.display()),
             );
         }
         let log = s.run(&[("SHERLOCKOS_POLKIT_AGENTS", agents)]);
@@ -149,8 +150,11 @@ mod tests {
         assert!(s.out("pkill").contains("sherlock-portal"), "{log}");
         let restarted = s.out("systemctl");
         assert_eq!(
-            restarted.trim(),
-            "--user try-restart xdg-desktop-portal.service"
+            restarted.lines().collect::<Vec<_>>(),
+            [
+                "--user try-restart xdg-desktop-portal.service",
+                "--user start xdg-document-portal.service"
+            ]
         );
         assert_eq!(s.out("args").split_whitespace().next(), Some("--xwayland"));
         assert_eq!(s.out("keyring").trim(), "--start --components=secrets");

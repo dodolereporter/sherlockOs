@@ -56,6 +56,15 @@ only on the shell socket (ADR 0021): a thread reads the items and their thumbnai
 file, 1 MiB at most) and hands the panel each consistent state at `done`; the requests (`paste`,
 `set_pinned`, `remove`, `clear`) leave from the interface's thread without waiting.
 
+## Languages (I-10)
+
+The panel speaks the session's language (ADR 0047): `main` calls `sherlock_ui::i18n::init()`,
+and its texts are `desktop/sherlock-ui/locales/{fr,en}/clipboard.ftl` (`clipboard-…` keys), the
+age of an item included (« il y a 2 h », "2 h ago"). The previews and the names of applications
+are what was copied, untranslated. `the_panel_speaks_french_and_english_in_both_themes` captures
+the items and the history turned off in both languages and both themes
+(`<target>/tmp/clipboard-i18n-*`).
+
 ## Tests
 
 `cargo test -p clipboard-panel`: the order and the search (`items.rs`), the selection that

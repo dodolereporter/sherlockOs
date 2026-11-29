@@ -13,6 +13,8 @@
 # Environment variables:
 #   BOOT_TIMEOUT   seconds given to the boot, 90 by default
 #   BOOT_MEMORY    memory of the virtual machine in MiB, 1024 by default
+#   BOOT_CPU       processor model under KVM: `host` on bare metal, `max` inside a virtual
+#                  machine by default (qemu-cpu.sh)
 #   BOOT_KERNEL    a kernel that QEMU starts itself, instead of the boot loader of the image,
 #                  with BOOT_INITRD (its initramfs) and BOOT_APPEND (its command line)
 #   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
@@ -82,9 +84,12 @@ trap cleanup EXIT
 # The UEFI variables must be writable: work on a throwaway copy.
 cp "$ovmf_vars" "$temp/vars.fd"
 
+# shellcheck source=distro/tests/qemu-cpu.sh
+. "$here/qemu-cpu.sh"
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-    acceleration=(-accel kvm -cpu host)
-    printf 'boot: KVM available\n'
+    cpu="$(qemu_cpu)"
+    acceleration=(-accel kvm -cpu "$cpu")
+    printf 'boot: KVM available, processor %s\n' "$cpu"
 else
     acceleration=(-accel tcg -cpu max)
     printf 'boot: no KVM, QEMU emulates the processor (slower)\n'

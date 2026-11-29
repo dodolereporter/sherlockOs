@@ -50,6 +50,8 @@ pub enum Request {
     /// Opens Sherlock's panel with this request written in its field, not sent (lot A-22): the
     /// action « Sherlock peut s'en occuper » of an alert. One line, `MAX_ASK` bytes at most.
     Ask(String),
+    /// Opens Sherlock's panel, its field empty: a click on his head in the bar (lot A-24c).
+    Sherlock,
 }
 
 impl Request {
@@ -60,6 +62,7 @@ impl Request {
             Self::Hide => String::from("hide"),
             Self::Show => String::from("show"),
             Self::Ask(request) => format!("ask {request}"),
+            Self::Sherlock => String::from("sherlock"),
         }
     }
 
@@ -75,6 +78,7 @@ impl Request {
             "toggle" => Some(Self::Toggle),
             "hide" => Some(Self::Hide),
             "show" => Some(Self::Show),
+            "sherlock" => Some(Self::Sherlock),
             _ => None,
         }
     }

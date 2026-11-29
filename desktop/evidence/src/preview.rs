@@ -19,8 +19,14 @@ const READ_LIMIT: u64 = 16 * 1024;
 /// Width of a tab in the preview.
 const TAB: &str = "    ";
 /// Longest a preview may take: a slow disk or a stuck mount gives up rather than holding a
-/// thread of the pool.
-const TIMEOUT: Duration = Duration::from_secs(2);
+/// thread of the pool. The tests give a minute (lot Q-78): what they check is what the preview
+/// shows, and that a read that never ends is given up, never how fast the machine is; a loaded
+/// test machine took more than two seconds to decode a picture of four pixels.
+const TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(60)
+} else {
+    Duration::from_secs(2)
+};
 
 /// What the preview panel shows.
 #[derive(Debug, Clone)]
@@ -36,11 +42,19 @@ pub enum Preview {
 /// Runs `work` on its own thread and waits at most `TIMEOUT` for it. A read that never
 /// returns (a dead network mount) is left behind instead of blocking the caller.
 fn with_timeout<T: Send + 'static>(work: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    with_patience(work, TIMEOUT)
+}
+
+/// `with_timeout`, waiting at most `patience`.
+fn with_patience<T: Send + 'static>(
+    work: impl FnOnce() -> Option<T> + Send + 'static,
+    patience: Duration,
+) -> Option<T> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(work());
     });
-    receiver.recv_timeout(TIMEOUT).ok().flatten()
+    receiver.recv_timeout(patience).ok().flatten()
 }
 
 /// Opens a file for the preview only if it is a regular file. `O_NONBLOCK`: even if it was
@@ -562,6 +576,22 @@ mod tests {
         text.extend("é".as_bytes());
         std::fs::write(&cut, text).expect("write");
         assert!(matches!(load(&entry(cut)), Preview::Text(_)));
+    }
+
+    /// A read that never ends is given up: the caller gets nothing and goes on. Returning at
+    /// all is the proof; no duration of the machine is measured.
+    #[test]
+    fn a_read_that_never_ends_is_given_up() {
+        let (_keep, never) = mpsc::channel::<()>();
+        let stuck = with_patience(
+            move || {
+                let _ = never.recv();
+                Some(())
+            },
+            Duration::from_millis(50),
+        );
+        assert!(stuck.is_none());
+        assert_eq!(with_patience(|| Some(1), TIMEOUT), Some(1));
     }
 
     #[test]
