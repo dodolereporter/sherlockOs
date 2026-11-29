@@ -265,7 +265,14 @@ package_sherlockos-desktop() {
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
     noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+    # The everyday programs, existing ones packaged by Arch until ours exist (docs/plan.md, lot
+    # S-26): a browser, a terminal, Flatpak (Arch's package brings the Flathub remote) to install
+    # the rest, a text editor, a PDF and an image viewer, a player, and printing.
+    firefox kitty flatpak gnome-text-editor papers loupe mpv cups
   )
+  # Printing listens from the first boot: the socket starts CUPS when an application prints.
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
 }
 
 package_sherlockos-greeter() {
