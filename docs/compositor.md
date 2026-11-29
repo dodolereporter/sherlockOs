@@ -1673,6 +1673,18 @@ menus of the applications view use it.
   ms), the next blur asks whether the chip is done. `LATE_IN_A_ROW` (8) late blurs in a row,
   and the veil takes over for the session, with a warning in the journal. Smithay's GL bindings
   have no timer queries: the fence only says "not done after a frame".
+- **In motion** (lot D-42, ADR 0051). The blur is composed with the surface it is behind: same
+  place, same scale, same corners, same opacity, cut the same way, and gone with it. A surface's
+  blur is drawn at the opacity the compositor gives the surface (an opening, a closing), times
+  the one its client gives with `sherlock_glass_v1` (applied at the commit, with the region);
+  none at 0. The last image of a closing window or shell menu keeps the region and opacity of
+  its glass, read when it closes, shrunk and faded with it (`render::ghost_blur`), and gone with
+  it. Mission Control draws the blur of a glass window where it shows the window. The shell's
+  programs animate their glass themselves (sherlock-ui's `animated::Reveal`): they declare its
+  region where it is drawn and its opacity at each frame, so both follow the glass frame by
+  frame (see "Blur behind glass" in `docs/sherlock-ui.md`). With the animations off
+  (« Réduire les animations », « Effets visuels : Aucun »), menus and windows go at once, their
+  blur with them, and the shell's glass jumps to its end with its blur.
 - **Trials.** `SHERLOCKOS_BLUR=blur`, `veil` or `off` chooses what glass gets behind it,
   whatever the renderer: to see the blur in a nested session on the software renderer.
 - **Limits.** The blur samples inside its area only: a little lighter near its edges. A region
@@ -1690,6 +1702,23 @@ test, the real bar with its calendar, the real dock and the on-screen display, w
 the blur: `cargo build -p bar -p dock && cargo test -p compositor --test headless -- --ignored
 blur_board` writes `screenshots/blur-board.png` (dark then light, 1440 × 900),
 `blur-board-1920x1080.png` and `blur-board-2560x1600.png` (scale 1.5).
+
+In motion (lot D-42): `cargo test -p compositor --test headless -- blur_follows closing_takes`.
+A glass that grows from 0.9 and fades in, then folds back: at each frame its blur is exactly its
+shape, at its opacity, none at 0, none once its surface is gone; over stripes, the pixels in the
+middle are sharp at 0, blurred at 1, in between at 0.5, and those of its place at rest outside
+its shape stay sharp. A menu of the bar closed by a click elsewhere, and a glass window that
+closes: at four instants of their closing, the blur is inside the last image, as wide and as
+low, at its opacity; none after; none at once with the animations off. The boards, with the
+real bar, the launcher and Super + P, five frames of each opening and closing:
+`cargo build -p bar -p launcher && cargo test -p compositor --test headless -- --ignored
+blur_motion_board` writes `screenshots/blur-motion-<what>-after.png` (`BLUR_MOTION_TAG=before`
+for the code before the lot) and prints the median and mean time to draw a frame. Before the
+lot, the blur shows whole behind a panel, the launcher or a menu from their first frame to their
+last; after it, it grows and fades with them. Measured on the bench of the lot (Mesa's software
+renderer, other builds beside it): the median frame of the six animations takes 0.57 to 0.64 ms
+after the lot, 0.64 to 0.66 ms before; a frame that computes the blur again 4.65 ms after,
+4.63 ms before (`a_frame_with_blur_stays_cheap_on_the_software_renderer`, three runs each).
 
 ### Raise (lot D-19d)
 

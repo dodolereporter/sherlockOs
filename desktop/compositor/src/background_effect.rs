@@ -1,11 +1,18 @@
 //! What clients ask to have blurred behind their surfaces (lot D-37, ADR 0027):
 //! `ext_background_effect_v1`, and KDE's `org_kde_kwin_blur` for Qt applications (lot D-37b).
 //! The region a surface gives, in its own coordinates, applies at its commit; `blur.rs` draws
-//! the blur behind it. See "Blur behind glass" in `docs/compositor.md`.
+//! the blur behind it. The opacity of that blur comes with `sherlock_glass_v1` (lot D-42, ADR
+//! 0051), double-buffered the same way: a glass that fades gives it at each frame. See "Blur
+//! behind glass" in `docs/compositor.md`.
 
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},
+};
+
+use shell_protocol::glass::server::{
+    sherlock_glass_manager_v1::{self as glass_manager, SherlockGlassManagerV1},
+    sherlock_glass_v1::{self as glass, SherlockGlassV1},
 };
 
 use smithay::{
@@ -17,7 +24,8 @@ use smithay::{
         },
         wayland_server::{
             Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
-            backend::ClientId, protocol::wl_surface::WlSurface,
+            backend::{ClientId, ObjectId},
+            protocol::wl_surface::WlSurface,
         },
     },
     utils::{Logical, Rectangle},
@@ -36,6 +44,7 @@ use crate::State;
 pub(crate) fn create_global(dh: &DisplayHandle) {
     dh.create_global::<State, ExtBackgroundEffectManagerV1, ()>(1, ());
     dh.create_global::<State, OrgKdeKwinBlurManager, ()>(1, ());
+    dh.create_global::<State, SherlockGlassManagerV1, ()>(1, ());
 }
 
 /// The blur region of a surface, double-buffered: the pending one applies at its commit.
@@ -72,6 +81,49 @@ pub fn region(surface: &WlSurface) -> Vec<Rectangle<i32, Logical>> {
         states.cached_state.get::<BlurRegion>().current().0.clone()
     });
     current.map_or_else(Vec::new, |r| resolve(&r, Rectangle::from_size(size)))
+}
+
+/// The opacity of the blur behind `surface`, from 0 to 1: what its client last gave with
+/// `sherlock_glass_v1`, applied at its commit; 1 when it gave none.
+pub fn opacity(surface: &WlSurface) -> f32 {
+    with_states(surface, |states| {
+        states.cached_state.get::<GlassOpacity>().current().0
+    })
+    .unwrap_or(1.0)
+}
+
+/// The opacity of the blur of a surface, double-buffered like its region. `None`: whole.
+#[derive(Debug, Clone, Copy, Default)]
+struct GlassOpacity(Option<f32>);
+
+impl Cacheable for GlassOpacity {
+    fn commit(&mut self, _: &DisplayHandle) -> Self {
+        *self
+    }
+
+    fn merge_into(self, into: &mut Self, _: &DisplayHandle) {
+        *into = self;
+    }
+}
+
+/// The glass object that speaks for a surface: the last one made for it.
+#[derive(Default)]
+struct GlassOwner(Mutex<Option<ObjectId>>);
+
+/// Sets the pending opacity of `surface`, if `glass` still speaks for it.
+fn set_opacity(glass: &SherlockGlassV1, surface: &WlSurface, opacity: Option<f32>) {
+    if !surface.is_alive() {
+        return;
+    }
+    with_states(surface, |states| {
+        let owner = states
+            .data_map
+            .get_or_insert_threadsafe(GlassOwner::default);
+        let current = owner.0.lock().ok().and_then(|o| o.clone());
+        if current.as_ref() == Some(&glass.id()) {
+            *states.cached_state.get::<GlassOpacity>().pending() = GlassOpacity(opacity);
+        }
+    });
 }
 
 /// The rectangles added and taken away by a region, as disjoint rectangles inside `bounds`.
@@ -250,6 +302,67 @@ impl Dispatch<OrgKdeKwinBlur, KdeBlur> for State {
                 set_pending(&blur.surface, Some(attributes));
             }
             // Releasing the object keeps the blur, as with KWin: `unset` takes it away.
+            _ => {}
+        }
+    }
+}
+
+impl GlobalDispatch<SherlockGlassManagerV1, ()> for State {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        resource: New<SherlockGlassManagerV1>,
+        _: &(),
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        data_init.init(resource, ());
+    }
+}
+
+impl Dispatch<SherlockGlassManagerV1, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &SherlockGlassManagerV1,
+        request: glass_manager::Request,
+        _: &(),
+        _: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        if let glass_manager::Request::GetGlass { id, surface } = request {
+            let glass = data_init.init(id, surface.clone());
+            if surface.is_alive() {
+                with_states(&surface, |states| {
+                    let owner = states
+                        .data_map
+                        .get_or_insert_threadsafe(GlassOwner::default);
+                    if let Ok(mut owner) = owner.0.lock() {
+                        *owner = Some(glass.id());
+                    }
+                });
+            }
+        }
+    }
+}
+
+impl Dispatch<SherlockGlassV1, WlSurface> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        glass: &SherlockGlassV1,
+        request: glass::Request,
+        surface: &WlSurface,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        match request {
+            glass::Request::SetOpacity { opacity } => {
+                let opacity = opacity.clamp(0.0, 1.0) as f32;
+                set_opacity(glass, surface, Some(opacity));
+            }
+            // Whole again from the next commit.
+            glass::Request::Destroy => set_opacity(glass, surface, None),
             _ => {}
         }
     }
