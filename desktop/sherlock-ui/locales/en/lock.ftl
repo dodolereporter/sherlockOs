@@ -1,0 +1,43 @@
+# Texts of the lock screen and of its rescue screen (lot I-04). Plain, warm and direct English,
+# sentence case.
+
+lock-rescue-title = Locked
+lock-rescue-hint = Press Enter to try again
+lock-password = Password
+lock-show-password = Show password
+lock-hide-password = Hide password
+lock-unlock = Unlock
+lock-wrong = Wrong password
+lock-too-many = Too many tries. Wait a moment before trying again.
+lock-unavailable = Couldn't check the password. Try again.
+lock-busy = Still checking. Try again in a moment.
+lock-caps-lock = Caps Lock is on
+lock-sleep = Sleep
+lock-reboot = Restart
+lock-power-off = Shut down
+lock-confirm = Click again to confirm
+lock-rescue = Rescue lock screen
+lock-weekday = { $weekday ->
+    [1] Monday
+    [2] Tuesday
+    [3] Wednesday
+    [4] Thursday
+    [5] Friday
+    [6] Saturday
+   *[7] Sunday
+}
+lock-month = { $month ->
+    [1] January
+    [2] February
+    [3] March
+    [4] April
+    [5] May
+    [6] June
+    [7] July
+    [8] August
+    [9] September
+    [10] October
+    [11] November
+   *[12] December
+}
+lock-date = { $weekday }, { $month } { $day }

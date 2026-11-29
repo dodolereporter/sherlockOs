@@ -3,8 +3,9 @@
 `desktop/icon-theme` finds the file of an icon from its name (the `Icon` key of a desktop
 entry), as the freedesktop Icon Theme specification describes it. It is meant for every
 program of the desktop that shows icons: the launcher since D-22b, the dock since D-03, the
-bar's notification area, the Applications view, and Evidence since UI-13. It depends on the
-standard library only (the generator below adds `image`, behind the feature `render`).
+bar's notification area, the Applications view, and Evidence since UI-13 (and for the file
+types and the folders since E-16). It depends on the standard library only (the generator below adds `image`,
+behind the feature `render`).
 
 ## API
 
@@ -37,8 +38,11 @@ let file = lookup.find("kitty", 30, 2);                         // Option<PathBu
 
 ## SherlockOS's theme
 
-`assets/icons/sherlockos/`, installed as `<data dir>/icons/SherlockOS` (`install.sh` of the
-session puts it in `/usr/local/share/icons`), lot UI-13. A freedesktop theme: `apps`
+Made by `just icons` in `target/icons/sherlockos/` from the sources of `assets/icons/source/`,
+installed as `<data dir>/icons/SherlockOS` (`install.sh` of the session puts it in
+`/usr/local/share/icons`, the package `sherlockos-themes` in `/usr/share/icons`), lot UI-13. Only
+the sources are committed (lot UI-13d): the package makes the theme at its build, and the tests
+that need it make what they need. A freedesktop theme: `apps`
 (`Applications`: the applications, `view-app-grid`, and the pages of Control Room, `cr-*`),
 `places` (`Places`), `mimetypes` (`MimeTypes`) and `status` (`Status`: `avatar-default`), each at 16, 24, 32, 48, 64,
 128, 256 and 512 pixels, at scale 1 and 2 (`48x48@2`), and `scalable`. Its index `Inherits`
@@ -66,14 +70,33 @@ family on the grid of the theme, centred, as macOS sizes its icons on a canvas o
 An SVG source (the applications') is placed the same way, in a new root. Then each picture is
 reduced to every size, at scale 1 and 2 (Lanczos, then a light unsharp mask up to 64 pixels, where
 a reduced picture blurs), compressed as much as the PNG encoder can, and `index.theme` is written;
-the result is committed. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
+the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not square, is refused. 74 names are expected and 71 have their picture; only
-`application-x-appimage`, `text-calendar` and `application-x-sqlite3` are still to come, and fall
-back to the themes after it. The second lot of the author (the `cr-*` pages, four folders,
-`text-markdown`, `application-json`, `image-svg+xml`) comes from his originals of 1254 pixels
-with a margin.
+is not square, is refused. 114 names are expected and all 114 have their picture, which a test
+checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
+`application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
+`application-x-sqlite3`) comes from his originals of 1254 pixels with a margin. His third lot
+redraws the 23 documents (the `mimetypes` sheets) with a thin slate outline, so that they stay
+visible on the light desktop at 16 and 24 pixels (`board-small.png` below); its removable drive
+was not taken, the first one stays.
+
+**The developer's files** (lot UI-13e): the author's fourth lot, 40 icons on the same sheet,
+each with a badge: a language, a format or a tool (Java, `.class`, `.jar`, Kotlin, Gradle,
+Maven, Rust, C, C++, headers, Go, C#, the shell, Make, CMake, WebAssembly, patches, logs,
+JavaScript, TypeScript, JSX, TSX, CSS, SCSS, Vue, Svelte, Python, PHP, Ruby, SQL, YAML, TOML,
+XML, CSV, Jupyter, `.env`, lock files, Git's files, certificates, keys). Each is named after
+its shared-mime-info type (`text-x-java`, `application-x-yaml`…), and the theme links the other
+names of the same type to it (`sherlockos::ALIASES`: `application-yaml`, `text-x-python3`,
+`text-x-c`, `application-javascript`, `text-x-sh`…), in every folder (`make::link_aliases`).
+The types shared-mime-info lacks are SherlockOS's own, given by `mime_apps::mime`'s patterns
+(`SHERLOCKOS_GLOBS`, read after the database's): `application/x-typescript` (`*.ts`, above
+MPEG-TS; `*.mts` stays a video), `text/tsx` (above Tiled's tilesets), `text/jsx`, `text/x-vue`, `text/x-svelte`,
+`text/x-dotenv` (`.env`, `.env.*`), `text/x-lock` (`*.lock`, `package-lock.json`),
+`text/x-gitignore` (`.gitignore`, `.gitattributes`, `.gitmodules`), `application/x-pem-key`
+(`*.key`, above Keynote's). Evidence names a file's icon after its type (lot E-16b), so a `.py`, a `pom.xml`, a
+`Makefile`, a `.env` or a `.key` take theirs. The traced logos are credited in
+`THIRD_PARTY.md`.
 
 The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
 `sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
@@ -91,14 +114,21 @@ corner before and after:
 ![A corner of Evidence before and after, enlarged three times](icon-theme/corner-evidence.png)
 ![A corner of the network page, its gradient kept](icon-theme/corner-cr-network.png)
 
-![Every icon at 128 and 64 pixels, on the dark and the light desktop](icon-theme/board.png)
+**The sources** (lot UI-13d) went once through `oxipng` 9.1.5 (`-o 4 --strip safe`), a lossless
+optimization: 59 MB became 42 MB, their pixels the same. `assets/icons/source/pixels.txt` records
+the SHA-256 of each source's pixels (`just icons-manifest` writes it again after a source is
+added or changed), and a test checks the sources against it; the theme made from the optimized
+sources is the one made before, byte for byte. Zopfli (`-Z`) saved 0.2 % more for a hundred times
+the time: not used.
 
-At 32, 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
+![Every icon at 64 and 32 pixels, on the dark and the light desktop](icon-theme/board.png)
+
+At 24 and 16 pixels (`board-small.png`): the rounded squares, the folders and the objects
 read; on the sheets, the badges (PDF, script, font, package, executable) blur at 16, and the
 blank sheets (`text-x-generic`, `unknown`) barely stand out on the light desktop. Drawings made
 for 16 and 24, as macOS has, would fix it.
 
-![The same at 32, 24 and 16 pixels](icon-theme/board-small.png)
+![The same at 24 and 16 pixels](icon-theme/board-small.png)
 
 ## Lookup
 
@@ -127,13 +157,13 @@ a closer one, the `@2` folder at scale 2, a scalable folder's range, the closest
 context narrowing the folders, theme names and folders climbing out refused, absolute names, names with an extension, `$HOME/.icons` first, a
 missing theme, and the user's theme from GTK then from Plasma.
 
-`tests/sherlockos.rs`: every source of `assets/icons/source` is in the theme at every size and
-scale, its index is the one `index_theme` writes (`just icons` was run), and with the theme
-installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
+`tests/sherlockos.rs`: the sources have the pixels of `pixels.txt`; one icon of each family is
+made at two sizes, with its sides, the same bytes twice, its index the one `index_theme`
+writes; and with that theme installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
 missing one falls back to the user's theme (the trash), then to hicolor (the terminal).
 
 ## Limits
 
 - No `icon-theme.cache`: the files are looked for directly.
 - No XPM.
-- Evidence still has its own copy (see above).
+- Evidence still has its own copy for the applications of « Ouvrir avec » (see above).

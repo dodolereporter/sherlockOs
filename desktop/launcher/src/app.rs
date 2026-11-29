@@ -39,6 +39,12 @@ pub const REQUEST: &str = "sherlock-request";
 #[derive(Clone)]
 pub struct Mascot(pub Option<Arc<sherlock_3d::Model>>);
 
+/// Whether Sherlock shows in his panel: `panel` of `sherlock.conf` at `path` (lot A-24c), on
+/// without the file or without a path; a file that cannot be read keeps him there too.
+pub fn panel_mascot(path: Option<&std::path::Path>) -> bool {
+    path.is_none_or(|path| desktop_config::sherlock::Config::read(path).map_or(true, |c| c.panel))
+}
+
 impl std::fmt::Debug for Mascot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Mascot")
@@ -94,6 +100,8 @@ pub enum Message {
     Submit,
     /// Sherlock's model, read on the pool.
     Mascot(Mascot),
+    /// `panel` of `sherlock.conf`, read as the panel opens (lot A-24c).
+    PanelMascot(bool),
     /// The journal shown, or the conversation again (lot A-19d); all its entries or the
     /// conversation's; its entries, read on the pool.
     ShowJournal,
@@ -228,6 +236,10 @@ pub struct Launcher {
     /// request. None in the tests.
     state: Option<std::path::PathBuf>,
     mascot: Option<Mascot>,
+    /// `sherlock.conf` (lot A-24c), and whether Sherlock shows in his panel (`panel`), read
+    /// each time the panel opens. None in the tests: shown.
+    pub presences: Option<std::path::PathBuf>,
+    pub panel_mascot: bool,
     /// The journal's entries while it shows, newest first, and whether all show.
     pub journal: Option<Vec<crate::journal::Entry>>,
     pub journal_all: bool,
@@ -273,6 +285,8 @@ impl Launcher {
             sherlockd: crate::sherlock::program(),
             state: None,
             mascot: None,
+            presences: None,
+            panel_mascot: true,
             journal: None,
             journal_all: false,
             journal_path: crate::journal::path(),
@@ -331,6 +345,12 @@ impl Launcher {
     /// Publishes Sherlock's state at `path` (lot A-24).
     pub fn publishing(mut self, path: Option<std::path::PathBuf>) -> Self {
         self.state = path;
+        self
+    }
+
+    /// Reads whether Sherlock shows in his panel from `path`, `sherlock.conf` (lot A-24c).
+    pub fn with_presences(mut self, path: Option<std::path::PathBuf>) -> Self {
+        self.presences = path;
         self
     }
 
@@ -604,6 +624,10 @@ impl Launcher {
                 self.mascot = Some(mascot);
                 return Task::none();
             }
+            Message::PanelMascot(shown) => {
+                self.panel_mascot = shown;
+                return self.load_mascot();
+            }
             Message::Request(request) => {
                 self.request = request;
                 return Task::none();
@@ -660,6 +684,15 @@ impl Launcher {
             Message::Service(Request::Hide) if self.shown() => return self.close(),
             // An alert's « Sherlock peut s'en occuper » (lot A-22): the panel, its request
             // written in the field, waiting for the user to send it.
+            // A click on Sherlock's head in the bar (lot A-24c): his panel, as it was left.
+            Message::Service(Request::Sherlock) => {
+                let shown = if self.shown() {
+                    Task::none()
+                } else {
+                    self.show()
+                };
+                return shown.chain(self.open_sherlock(""));
+            }
             Message::Service(Request::Ask(request)) => {
                 let shown = if self.shown() {
                     Task::none()
@@ -989,6 +1022,21 @@ impl Launcher {
         ask.chain(self.close())
     }
 
+    /// Sherlock's model, read on the pool the first time he shows in the panel.
+    fn load_mascot(&self) -> Task<Message> {
+        if self.mascot.is_some() || !self.panel_mascot {
+            return Task::none();
+        }
+        Task::perform(
+            async {
+                let model = sherlock_3d::locate::find()
+                    .and_then(|path| sherlock_3d::Model::open(&path).ok());
+                Mascot(model.map(Arc::new))
+            },
+            Message::Mascot,
+        )
+    }
+
     /// Opens the panel « Demande à Sherlock » (lot A-19), and hands it `request` when there is
     /// one. Sherlock's model is read on the pool the first time.
     fn open_sherlock(&mut self, request: &str) -> Task<Message> {
@@ -996,17 +1044,13 @@ impl Launcher {
         self.menu = None;
         let now = self.clock();
         self.drawn.retarget(now, f64::from(self.height()));
-        let mascot = match self.mascot {
-            Some(_) => Task::none(),
-            None => Task::perform(
-                async {
-                    let model = sherlock_3d::locate::find()
-                        .and_then(|path| sherlock_3d::Model::open(&path).ok());
-                    Mascot(model.map(Arc::new))
-                },
-                Message::Mascot,
-            ),
-        };
+        // Whether Sherlock shows there, read off the interface thread each time; his model
+        // then, once, only when he does.
+        let presences = self.presences.clone();
+        let mascot = Task::perform(
+            async move { panel_mascot(presences.as_deref()) },
+            Message::PanelMascot,
+        );
         let asked = self.ask_sherlock(request);
         let listening = self.listening(true);
         Task::batch([
@@ -1130,7 +1174,8 @@ impl Launcher {
         if self.sherlock {
             let content = crate::sherlock::view(
                 &self.conversation,
-                self.mascot.as_ref().and_then(|m| m.0.clone()),
+                self.panel_mascot
+                    .then(|| self.mascot.as_ref().and_then(|m| m.0.clone())),
                 self.now,
                 crate::sherlock::Field {
                     text: &self.request,
@@ -1154,7 +1199,7 @@ impl Launcher {
             return sherlock_ui::glass::glass(panel, look::RADIUS).into();
         }
         let p = color::palette();
-        let field = text_input(texts::PLACEHOLDER, &self.query)
+        let field = text_input(texts::PLACEHOLDER.get(), &self.query)
             .id(QUERY)
             .on_input(Message::Query)
             .size(look::QUERY_SIZE)
@@ -1163,7 +1208,7 @@ impl Launcher {
         let search = row![
             ui::icon(Icon::Search, look::SEARCH_ICON, p.accent_text),
             field,
-            key_cap(texts::ESCAPE, false),
+            key_cap(texts::ESCAPE.get(), false),
         ]
         .spacing(look::GAP)
         .align_y(Alignment::Center)
@@ -1199,7 +1244,7 @@ impl Launcher {
             list = list.push(self.moved(key, *top, item));
         }
         if items.is_empty() && !self.query.trim().is_empty() {
-            let nothing = ui::body(texts::NOTHING).color(p.text_secondary);
+            let nothing = ui::body(texts::NOTHING.get()).color(p.text_secondary);
             list = list.push(
                 container(nothing)
                     .height(look::ROW_HEIGHT)
@@ -1254,9 +1299,9 @@ impl Launcher {
     /// The line under a result: its own, or what its first Enter or copy did.
     fn subtitle<'a>(&self, hit: &'a Hit, index: usize) -> Option<&'a str> {
         if self.armed() == Some(index) {
-            Some(texts::CONFIRM)
+            Some(texts::CONFIRM.get())
         } else if self.copied == Some(index) {
-            Some(texts::COPIED)
+            Some(texts::COPIED.get())
         } else {
             hit.subtitle.as_deref()
         }
@@ -1299,14 +1344,14 @@ impl Launcher {
         if let Some((_, pinned)) = self.menu.filter(|(at, _)| *at == index) {
             // The menu, inside the row on its right: it never leaves the panel.
             let label = if pinned {
-                dock_texts::UNPIN
+                dock_texts::UNPIN.get()
             } else {
-                dock_texts::KEEP
+                dock_texts::KEEP.get()
             };
             let item = ui::menu_item(label, Trailing::None, Some(Message::Pin));
             line = line.push(ui::floating_menu([item.into()], look::MENU_WIDTH));
         } else if selected && hit.action != Action::Disabled {
-            line = line.push(key_cap(texts::ENTER, true));
+            line = line.push(key_cap(texts::ENTER.get(), true));
         }
         let row = button(line)
             .on_press(Message::Pick(index))
@@ -1351,9 +1396,9 @@ pub fn view_warm_up<'a, M: 'a>() -> Element<'a, M> {
     let p = color::palette();
     let content = row![
         ui::icon(Icon::Search, look::SEARCH_ICON, p.accent_text),
-        text(texts::PLACEHOLDER).size(look::QUERY_SIZE),
-        ui::body(texts::APPLICATIONS).font(typography::UI_MEDIUM),
-        ui::section_label(texts::FILES),
+        text(texts::PLACEHOLDER.get()).size(look::QUERY_SIZE),
+        ui::body(texts::APPLICATIONS.get()).font(typography::UI_MEDIUM),
+        ui::section_label(texts::FILES.get()),
     ];
     shadowed(content, 0.0, Elevation::Flat).into()
 }

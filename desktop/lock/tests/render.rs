@@ -354,7 +354,7 @@ mod tests {
         show_form(&mut s);
         let mut ui =
             Simulator::with_size(lock::settings(), (1920.0, 1080.0), s.lock.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite(FAKE);
         let messages: Vec<String> = ui.into_messages().map(|m| format!("{m:?}")).collect();
         assert!(messages.iter().any(|m| m == "Typed(***)"), "{messages:?}");
@@ -552,7 +552,7 @@ mod tests {
         s.lock.set_elapsed(sherlock_ui::lock::CURTAIN);
         let size = (1920.0, 1080.0);
         let mut ui = Simulator::with_size(lock::settings(), size, s.lock.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite("ab");
         let typed = ui
             .into_messages()

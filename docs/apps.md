@@ -310,6 +310,13 @@ of their names yet and the test reads no other theme. The initial's tile takes t
 icon's rounded square on its canvas, 824 of 1024 (`apps::ICON_BODY`, the grid of lot UI-13b), so
 that it looks the same size beside the theme's icons.
 
+## Languages (I-03)
+
+The view speaks the session's language (ADR 0047): `main` calls `sherlock_ui::i18n::init()`, and
+its texts, chips of the categories included, are `desktop/sherlock-ui/locales/{fr,en}/apps.ftl`
+(`apps-…` keys). `the_view_speaks_english_when_the_session_does` captures the grid and the list
+in English, in both themes (`apps-en-*`).
+
 ## Animations
 
 After macOS. Everything is computed from the time, from the springs of `sherlock_ui::motion`.

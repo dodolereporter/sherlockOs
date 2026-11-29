@@ -1,7 +1,8 @@
-//! Interface texts, in French with the informal "tu", and their formatting: dates, sizes,
-//! item counts. Programs write no interface text in their code: they take it from here. The
-//! `evidence` module holds the texts of Evidence, the file manager; the launcher and Sherlock
-//! will reuse them to talk about files.
+//! Interface texts and their formatting: dates, sizes, item counts. The shared formats are
+//! translated (`locales/<lang>/common.ftl`, ADR 0047); the modules below are moved to the
+//! translations program by program, and stay in French until then. Programs write no
+//! interface text in their code: they take it from here. The `evidence` module holds the texts
+//! of Evidence, the file manager; the launcher and Sherlock will reuse them to talk about files.
 
 /// A local date and time, already converted by the program (time zone included).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,69 +32,87 @@ impl LocalTime {
     }
 }
 
-/// Abbreviated months, as on the mock-ups: "22 nov.".
-const MONTHS: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-    "déc.",
-];
+/// Abbreviated month, in the interface's language: « nov. », "Nov".
+fn month(when: LocalTime) -> String {
+    crate::t!("common-month-short", month = when.month.clamp(1, 12))
+}
 
-/// Short date of a listing: "aujourd'hui, 21:40", "hier, 18:02", "22 nov.", "3 mars 2025"
-/// for another year.
+/// Short date of a listing: « aujourd'hui, 21:40 », « hier, 18:02 », « 22 nov. », « 3 mars 2025 »
+/// for another year; the clock as the region writes it (`i18n::Region`, lot I-01).
 pub fn short_date(when: LocalTime, now: LocalTime) -> String {
-    let clock = format!("{:02}:{:02}", when.hour, when.minute);
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
     match now.days() - when.days() {
-        0 => format!("aujourd'hui, {clock}"),
-        1 => format!("hier, {clock}"),
-        _ if when.year == now.year => format!("{} {month}", when.day),
-        _ => format!("{} {month} {}", when.day, when.year),
+        0 => crate::t!("common-today-at", time = time),
+        1 => crate::t!("common-yesterday-at", time = time),
+        _ if when.year == now.year => {
+            crate::t!("common-date-this-year", day = when.day, month = month(when))
+        }
+        _ => crate::t!(
+            "common-date-other-year",
+            day = when.day,
+            month = month(when),
+            year = when.year
+        ),
     }
 }
 
-/// Full date: "22 nov. 2026, 18:02".
+/// Full date: « 22 nov. 2026, 18:02 ».
 pub fn full_date(when: LocalTime) -> String {
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
-    format!(
-        "{} {month} {}, {:02}:{:02}",
-        when.day, when.year, when.hour, when.minute
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
+    crate::t!(
+        "common-date-full",
+        day = when.day,
+        month = month(when),
+        year = when.year,
+        time = time
     )
 }
 
-/// Size of a file: "816 octets", "48 Ko", "1,5 Mo". A kilo is a thousand, as disk
-/// datasheets write it.
+/// Size of a file: « 816 octets », « 48 Ko », « 1,5 Mo ». A kilo is a thousand, as disk
+/// datasheets write it; the decimal separator is the region's.
 pub fn size(bytes: u64) -> String {
     const KILO: u64 = 1000;
     const MEGA: u64 = KILO * KILO;
     const GIGA: u64 = MEGA * KILO;
-    let decimal = |unit: u64, name: &str| {
+    let region = crate::i18n::Region::current();
+    let decimal = |unit: u64| {
         let tenths = (bytes * 10 + unit / 2) / unit;
-        match tenths % 10 {
-            0 => format!("{} {name}", tenths / 10),
-            rest => format!("{},{rest} {name}", tenths / 10),
-        }
+        let digits = usize::from(!tenths.is_multiple_of(10));
+        region.number(tenths as f64 / 10.0, digits)
     };
     match bytes {
-        0 | 1 => format!("{bytes} octet"),
-        b if b < KILO => format!("{b} octets"),
-        b if b < MEGA => format!("{} Ko", (b + KILO / 2) / KILO),
-        b if b < GIGA => decimal(MEGA, "Mo"),
-        _ => decimal(GIGA, "Go"),
+        b if b < KILO => crate::t!("common-size-bytes", count = b),
+        b if b < MEGA => crate::t!(
+            "common-size-kilo",
+            size = region.number(((b + KILO / 2) / KILO) as f64, 0)
+        ),
+        b if b < GIGA => crate::t!("common-size-mega", size = decimal(MEGA)),
+        _ => crate::t!("common-size-giga", size = decimal(GIGA)),
     }
 }
 
 /// Content of a folder: « vide », « 1 élément », « 6 éléments ».
 pub fn items(count: usize) -> String {
-    match count {
-        0 => String::from("vide"),
-        1 => String::from("1 élément"),
-        n => format!("{n} éléments"),
-    }
+    crate::t!("common-items", count = count)
 }
 
 /// Texts of Evidence, the file manager.
 pub mod evidence {
     /// Name of the application, in its title bar.
     pub const APP_NAME: &str = "Evidence";
+
+    /// The tags (lot E-18): their section, and the colours' names until the user changes them.
+    pub const TAGS: &str = "Étiquettes";
+    pub const TAG_NAMES: [&str; 7] = ["Rouge", "Orange", "Jaune", "Vert", "Bleu", "Violet", "Gris"];
+
+    /// Files that kept their tags as they were.
+    pub fn tags_refused(n: usize) -> String {
+        if n == 1 {
+            String::from("Un élément n'a pas pu être étiqueté.")
+        } else {
+            format!("{n} éléments n'ont pas pu être étiquetés.")
+        }
+    }
 
     // Sidebar places.
     pub const FAVORITES: &str = "Favoris";
@@ -103,6 +122,8 @@ pub mod evidence {
     pub const DOCUMENTS: &str = "Documents";
     pub const DOWNLOADS: &str = "Téléchargements";
     pub const PICTURES: &str = "Images";
+    pub const MUSIC: &str = "Musique";
+    pub const VIDEOS: &str = "Vidéos";
     pub const PROJECTS: &str = "Projets";
     pub const TRASH: &str = "Corbeille";
     /// Devices: disks, keys, cards.
@@ -130,6 +151,39 @@ pub mod evidence {
     pub const LOGIN_PASSWORD: &str = "Mot de passe";
     pub const LOGIN_REMEMBER: &str = "Retenir dans le trousseau";
     pub const LOGIN_CONNECT: &str = "Se connecter";
+    /// The search's tokens (lot E-15): their names, their choices, where it looks.
+    pub const FILTER_KIND: &str = "Type";
+    pub const FILTER_TAG: &str = "Étiquette";
+    pub const FILTER_DATE: &str = "Date";
+    pub const FILTER_SIZE: &str = "Taille";
+    pub const FILTER_ANY: &str = "Tous";
+    pub const FILTER_IMAGES: &str = "Images";
+    pub const FILTER_DOCUMENTS: &str = "Documents";
+    pub const FILTER_VIDEOS: &str = "Vidéos";
+    pub const FILTER_AUDIO: &str = "Audio";
+    pub const FILTER_ARCHIVES: &str = "Archives";
+    pub const FILTER_FOLDERS: &str = "Dossiers";
+    pub const FILTER_TODAY: &str = "Aujourd'hui";
+    pub const FILTER_WEEK: &str = "7 derniers jours";
+    pub const FILTER_MONTH: &str = "30 derniers jours";
+    pub const FILTER_YEAR: &str = "12 derniers mois";
+    pub const FILTER_SMALL: &str = "Moins de 1 Mo";
+    pub const FILTER_MEDIUM: &str = "De 1 à 100 Mo";
+    pub const FILTER_LARGE: &str = "Plus de 100 Mo";
+    pub const SCOPE_FOLDER: &str = "Ce dossier";
+    pub const SCOPE_SUBFOLDERS: &str = "Sous-dossiers aussi";
+    pub const FILTER_CLEAR: &str = "Effacer";
+    /// The « Présentation » menu (lot E-15b): the list's groups.
+    pub const PRESENTATION: &str = "Présentation";
+    pub const GROUP_BY: &str = "Grouper par";
+    pub const GROUP_NONE: &str = "Aucun";
+    pub const GROUP_OTHER: &str = "Autres";
+    pub const GROUP_YESTERDAY: &str = "Hier";
+    pub const GROUP_OLDER: &str = "Plus ancien";
+    /// A token and what it keeps: « Type : Images, Vidéos ».
+    pub fn token(name: &str, chosen: &str) -> String {
+        format!("{name} : {chosen}")
+    }
     /// On a server of the « Réseau » section: choose the name and the password, even when
     /// the guest gets in (lot Q-56).
     pub const LOGIN_AS: &str = "Se connecter en tant que…";

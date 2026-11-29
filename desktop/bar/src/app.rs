@@ -24,6 +24,7 @@ use sherlock_ui::surface::{self, Elevation};
 use sherlock_ui::{metrics, panels, screen_share, strings, typography};
 
 mod global;
+mod layouts;
 mod pins;
 mod tray;
 
@@ -144,6 +145,10 @@ pub struct Bar {
     heights: HashMap<Id, f32>,
     /// The notification area: its icons, its chevron and its popup (lot D-45).
     pub tray: Tray,
+    /// Where the keyboard layout's button is in the bar, for its menu (lot I-02e).
+    keyboard_button: Option<iced::Rectangle>,
+    /// Sherlock's head among the indicators (lot A-24).
+    pub head: crate::head::Head,
 }
 
 /// An indicator of the bar. Together they make one button, which opens the control centre.
@@ -257,10 +262,18 @@ pub enum Message {
     CloseAppMenus,
     /// The notification area learnt something (lot D-45).
     Tray(crate::tray::Event),
+    /// Sherlock's state, and whether its head shows (lot A-24).
+    Head(sherlock_state::State, bool),
+    /// A click on Sherlock's head: the launcher opens his panel (lot A-24c).
+    OpenSherlock,
     /// The chevron clicked: the popup opens, or closes.
     ToggleTray,
     /// Where the chevron is drawn in the bar surface.
     TrayChevron(iced::Rectangle),
+    /// The keyboard layout's button clicked: its menu opens, or closes (lot I-02e).
+    ToggleKeyboardMenu,
+    /// Where the keyboard layout's button is in the bar.
+    KeyboardButton(iced::Rectangle),
     /// A button of the mouse on the icon of this key.
     TrayClick(String, Click),
     /// The wheel over the icon of this key.
@@ -320,6 +333,7 @@ impl Bar {
             || self.global.running()
             || self.share_unfold.running()
             || self.tray.running()
+            || self.head.running()
             || (self.panel.is_some() && (self.unfold.running() || self.quick.running() || swapping))
     }
 
@@ -366,6 +380,7 @@ impl Bar {
             Subscription::run(crate::screen_share::watch).map(Message::Sharing),
             Subscription::run(|| watch(Auto::default(), "workspaces")).map(Message::Desktop),
             Subscription::run(crate::tray::watch).map(Message::Tray),
+            Subscription::run(crate::head::watch).map(|(state, shown)| Message::Head(state, shown)),
             self.shell_events
                 .as_ref()
                 .map_or_else(Subscription::none, |events| {
@@ -382,8 +397,12 @@ impl Bar {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tray(event) => return self.tray_event(event),
+            Message::Head(state, shown) => self.head.set(state, shown, animated::clock()),
+            Message::OpenSherlock => crate::head::open_panel(self.head.launcher.clone()),
             Message::ToggleTray => return self.toggle_tray(),
             Message::TrayChevron(bounds) => self.tray.chevron = Some(bounds),
+            Message::KeyboardButton(bounds) => self.keyboard_button_at(bounds),
+            Message::ToggleKeyboardMenu => return self.toggle_keyboard_menu(),
             Message::TrayClick(key, click) => return self.tray_click(&key, click),
             Message::TrayScroll(key, delta) => return self.tray_scroll(&key, delta),
             Message::TrayHover(key) => self.tray.hovered = key,
@@ -426,8 +445,9 @@ impl Bar {
             Message::Clock(time) => {
                 self.clock = Some(time);
                 // Once a minute, Do not disturb read again off the interface thread: set from
-                // Control Room, or its end reached.
-                return read_do_not_disturb();
+                // Control Room, or its end reached. Through the quick settings, so that the
+                // moon and the tile agree, and a read never overtakes a click (Q-83).
+                return self.quick.read_do_not_disturb().map(Message::Quick);
             }
             Message::DoNotDisturb(on) => self.do_not_disturb = on,
             Message::Battery(battery) => self.battery = Some(battery),
@@ -1328,6 +1348,57 @@ impl Bar {
     /// The indicators, one button with one pill around them all, which opens the control centre
     /// (UI-02: one by one they opened the same panel), then the date and time, which open the
     /// calendar: ghost buttons, whose padding the gaps give back.
+    /// Sherlock's head (lot A-24): its tile, and the dot of its state at its lower right
+    /// corner, ringed with the bar's glass.
+    fn view_head(&self) -> Element<'static, Message> {
+        use iced::widget::{Space, container, stack, svg};
+        use sherlock_ui::presence::{DOT, DOT_RING, HEAD};
+        let palette = color::palette();
+        let tile = svg(svg::Handle::from_memory(
+            sherlock_ui::app_icon::AppIcon::Sherlock.svg().as_bytes(),
+        ))
+        .width(HEAD)
+        .height(HEAD);
+        let mut layers = stack![tile].width(HEAD).height(HEAD);
+        if let Some(fill) = self.head.dot().color(palette) {
+            let elapsed = animated::clock().saturating_sub(self.head.since);
+            let alpha = self
+                .head
+                .dot()
+                .opacity(elapsed, sherlock_ui::motion::reduced());
+            let ring = palette.top_bar_glass;
+            let dot =
+                container(Space::new().width(DOT).height(DOT)).style(move |_| container::Style {
+                    background: Some(iced::Background::Color(
+                        color::Color {
+                            a: fill.a * alpha,
+                            ..fill
+                        }
+                        .into(),
+                    )),
+                    border: iced::Border::default()
+                        .rounded(DOT)
+                        .width(DOT_RING)
+                        .color(color::Color { a: 1.0, ..ring }),
+                    ..container::Style::default()
+                });
+            let corner = container(dot)
+                .width(HEAD + DOT_RING)
+                .height(HEAD + DOT_RING)
+                .align_right(HEAD + DOT_RING)
+                .align_bottom(HEAD + DOT_RING);
+            layers = layers.push(corner);
+        }
+        let label = crate::head::label(self.head.state);
+        // A click opens Sherlock's panel (lot A-24c).
+        iced::widget::tooltip(
+            panels::bar_button(layers, false, Some(Message::OpenSherlock)),
+            ui::body(label),
+            iced::widget::tooltip::Position::Bottom,
+        )
+        .into()
+    }
+
     fn view_indicators(
         &self,
         ring: &impl Fn(ui::Control<'static, Message>, Target) -> ui::Control<'static, Message>,
@@ -1345,11 +1416,18 @@ impl Bar {
         if let Some(chevron) = self.view_chevron() {
             buttons = buttons.push(chevron);
         }
+        if self.head.shown {
+            buttons = buttons.push(self.view_head());
+        }
         let status: Vec<_> = self
             .indicators()
             .into_iter()
             .map(|(_, content)| content)
             .collect();
+        // The keyboard layout, before the indicators, when there are several (lot I-02e).
+        if let Some(keyboard) = self.view_keyboard() {
+            buttons = buttons.push(keyboard);
+        }
         if !status.is_empty() {
             let line = row(status)
                 .spacing(metrics::STATUS_GAP)
@@ -1449,7 +1527,7 @@ impl Bar {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
             let mut entries = vec![
-                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN),
+                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
                 ui::menu_separator(),
             ];
             for (i, action) in Action::ALL.into_iter().enumerate() {
@@ -1458,7 +1536,7 @@ impl Bar {
                 }
                 let armed = self.armed.is_some_and(|(a, _)| a == action);
                 let label = if armed {
-                    panels::text::CONFIRM
+                    panels::text::CONFIRM.get()
                 } else {
                     action.label()
                 };
@@ -1523,29 +1601,6 @@ pub fn appearance(path: &Path) -> UnboundedReceiver<Theme> {
         tracing::warn!(%error, "the bar will not follow the appearance file");
     }
     receiver
-}
-
-/// Whether Do not disturb holds, read from the notifications file on a thread of its own.
-fn read_do_not_disturb() -> Task<Message> {
-    let Some(path) = notifications_config::path() else {
-        return Task::none();
-    };
-    let (sender, receiver) = iced::futures::channel::oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name(String::from("do-not-disturb"))
-        .spawn(move || {
-            let on = notifications_config::NotificationsConfig::load(&path)
-                .is_ok_and(|(config, _)| config.active_now());
-            let _ = sender.send(on);
-        });
-    if let Err(error) = spawned {
-        tracing::warn!(%error, "cannot read Do not disturb");
-        return Task::none();
-    }
-    Task::perform(
-        async move { receiver.await.unwrap_or(false) },
-        Message::DoNotDisturb,
-    )
 }
 
 /// The screen of a surface, from iced_exwlshell's reports.

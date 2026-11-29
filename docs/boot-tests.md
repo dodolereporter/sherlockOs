@@ -54,6 +54,7 @@ A few choices:
 | --- | --- | --- |
 | `BOOT_TIMEOUT` | `90` | Seconds given to the boot |
 | `BOOT_MEMORY` | `1024` | Memory of the virtual machine, in MiB |
+| `BOOT_CPU` | `host`, or `max` inside a virtual machine | The processor model under KVM (see "Processor model") |
 | `BOOT_NETWORK` | `0` | `1`: a virtio network card behind QEMU's user network (DHCP and DNS from QEMU) |
 | `BOOT_KERNEL`, `BOOT_INITRD`, `BOOT_APPEND` | none | A kernel, its initramfs and its command line that QEMU starts itself, instead of the image's boot loader (the fallback kernel of `docs/disk.md`) |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
@@ -73,6 +74,21 @@ its own, once its boot has ended cleanly (`docs/image.md`). To keep
 kernel messages out of the line, it first lowers the console log level (`dmesg -n 1`), and it keeps
 the kernel timestamps on (`CONFIG_PRINTK_TIME`), which let the bench recognise a message that still
 gets in.
+
+## Processor model
+
+Under KVM, the bench gives the virtual machine the processor model `host` on bare metal, and
+`max` when the machine that runs it is itself a virtual machine (the `hypervisor` flag of
+`/proc/cpuinfo`): on the author's runners under WSL and Hyper-V (`W11-DOCKER-*`), `host` hands
+OVMF processor features the nested hypervisor does not honour, and OVMF stops on a general
+protection fault (`X64 Exception Type - 0D`) before any boot loader. `BOOT_CPU` forces a model.
+`distro/tests/qemu-cpu.sh` holds the choice, for `boot.sh` and `ovmf-check.sh`.
+
+`distro/tests/ovmf-check.sh`, run in the build container by the workflow `runner-check.yml`,
+starts OVMF three times with an empty disk, 2048 MiB and each model (the chosen one, `host`, `max`), and says
+which reach the boot manager without an exception within 90 s (the runners share their
+processors: under load, 30 s was too short, on the laptops too); it fails when the chosen one does
+not, so that an incapable runner shows there rather than in a pull request.
 
 ## Reading the BOOT-OK line
 

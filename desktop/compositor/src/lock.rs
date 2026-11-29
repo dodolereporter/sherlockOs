@@ -960,7 +960,7 @@ impl State {
         &self,
         pos: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let origin = self.space.output_geometry(output)?.loc;
         let s = self.lock.surfaces.iter().find(|s| &s.output == output)?;
         let surface = s.surface.wl_surface();
@@ -1140,7 +1140,10 @@ pub fn items(state: &State, (output, view): (&Output, &View), now: Duration) -> 
         let height = f64::from(ui::RESCUE_LABEL_HEIGHT);
         let gap = f64::from(ui::RESCUE_GAP);
         let center = view.area.loc.to_f64() + view.area.size.to_f64().downscale(2.0).to_point();
-        for (i, text) in [ui::RESCUE_TITLE, ui::RESCUE_HINT].into_iter().enumerate() {
+        for (i, text) in [ui::RESCUE_TITLE.get(), ui::RESCUE_HINT.get()]
+            .into_iter()
+            .enumerate()
+        {
             let width = f64::from(label_width(text));
             let y = center.y - height - gap / 2.0 + i as f64 * (height + gap);
             let loc = (center.x - width / 2.0, y);

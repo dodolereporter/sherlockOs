@@ -55,6 +55,8 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 thiserror = "=2.0.21"
 
 [dev-dependencies]
+# SherlockOS's icon theme, made from its sources for the tests (lot UI-13d).
+icon-theme = { path = "../icon-theme", features = ["render"] }
 iced_test = "=0.14.0"
 # The `pages` example counts the SVG pictures iced_wgpu rasterizes, which it logs through `log`:
 # the version iced already pulls.

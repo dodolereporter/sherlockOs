@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use crate::i18n::Tr;
+
 use crate::motion::{self, Spring};
 
 /// The choice of the user, under Sherlock's bubble, which is the only avatar (lot D-24d, as on
@@ -64,22 +66,67 @@ pub const REAPPEAR_STAGGER: Duration = Duration::from_millis(40);
 pub const REAPPEAR_LAST: Duration = Duration::from_millis(500);
 
 /// The texts of the screen.
-pub const OTHER: &str = "Autre…";
-pub const USER_NAME: &str = "Nom d'utilisateur";
-pub const DESKTOP: &str = "Bureau";
-pub const GAME: &str = "Mode jeu";
-pub const GAME_SOON: &str = "Le mode jeu arrive bientôt";
-pub const OTHER_SESSIONS: &str = "Autres sessions";
-pub const HIDE_SESSIONS: &str = "Masquer les autres sessions";
+pub const OTHER: Tr = Tr("greeter-other");
+pub const USER_NAME: Tr = Tr("greeter-user-name");
+pub const DESKTOP: Tr = Tr("greeter-desktop");
+pub const GAME: Tr = Tr("greeter-game");
+pub const GAME_SOON: Tr = Tr("greeter-game-soon");
+pub const OTHER_SESSIONS: Tr = Tr("greeter-other-sessions");
+pub const HIDE_SESSIONS: Tr = Tr("greeter-hide-sessions");
 /// Shown when the session chosen is not ours: « Session : Plasma (Wayland) ».
 pub fn session_line(name: &str) -> String {
-    format!("Session : {name}")
+    crate::t!("greeter-session", name = name)
 }
-pub const LOG_IN: &str = "Se connecter";
-pub const FAILED: &str = "Connexion impossible. Réessaie.";
-pub const UNSUPPORTED: &str = "Cette demande n'est pas encore prise en charge ici.";
-pub const NO_SESSION: &str = "Aucune session à ouvrir.";
-pub const NO_USER: &str = "Tape ton nom d'utilisateur.";
+pub const LOG_IN: Tr = Tr("greeter-log-in");
+pub const FAILED: Tr = Tr("greeter-failed");
+pub const UNSUPPORTED: Tr = Tr("greeter-unsupported");
+pub const NO_SESSION: Tr = Tr("greeter-no-session");
+pub const NO_USER: Tr = Tr("greeter-no-user");
+
+/// The choice of the language and the keyboard (lot I-05): its pill in the bottom left
+/// corner, its menu, the languages each named in its own words, the layouts of
+/// `control_room::KEYBOARD_LAYOUTS` named in the screen's language.
+pub const REGION: Tr = Tr("greeter-region");
+pub const REGION_LANGUAGE: Tr = Tr("greeter-region-language");
+pub const REGION_KEYBOARD: Tr = Tr("greeter-region-keyboard");
+pub const REGION_HINT: Tr = Tr("greeter-region-hint");
+
+/// The name of `language`, in its own words.
+pub fn language_name(language: crate::i18n::Language) -> &'static str {
+    match language {
+        crate::i18n::Language::French => Tr("greeter-language-fr"),
+        crate::i18n::Language::English => Tr("greeter-language-en"),
+    }
+    .get()
+}
+
+/// The names of the layouts of `control_room::KEYBOARD_LAYOUTS`, in the same order, in the
+/// screen's language.
+pub const LAYOUT_NAMES: [Tr; 15] = [
+    Tr("greeter-layout-fr"),
+    Tr("greeter-layout-fr-afnor"),
+    Tr("greeter-layout-fr-bepo"),
+    Tr("greeter-layout-fr-mac"),
+    Tr("greeter-layout-be"),
+    Tr("greeter-layout-ch-fr"),
+    Tr("greeter-layout-ca"),
+    Tr("greeter-layout-us"),
+    Tr("greeter-layout-us-intl"),
+    Tr("greeter-layout-gb"),
+    Tr("greeter-layout-de"),
+    Tr("greeter-layout-es"),
+    Tr("greeter-layout-it"),
+    Tr("greeter-layout-pt"),
+    Tr("greeter-layout-nl"),
+];
+
+/// The region's pill and menu: the pill's height, the menu's width, an entry's height, the
+/// height of a section's title, the margin of the menu from the corner.
+pub const REGION_HEIGHT: f32 = 30.0;
+pub const REGION_MENU_WIDTH: f32 = 300.0;
+pub const REGION_ENTRY: f32 = 28.0;
+pub const REGION_TITLE: f32 = 26.0;
+pub const REGION_MARGIN: f32 = 16.0;
 
 #[cfg(test)]
 mod tests {
@@ -108,6 +155,21 @@ mod tests {
                 + screen::MACHINE_BUTTON
                 + screen::bottom(height);
             assert!(used < height * 0.9, "{height}: {used}");
+        }
+    }
+
+    #[test]
+    fn each_layout_has_its_name_in_the_same_order() {
+        for (name, (layout, variant, _)) in LAYOUT_NAMES
+            .iter()
+            .zip(crate::control_room::KEYBOARD_LAYOUTS)
+        {
+            let key = if variant.is_empty() {
+                format!("greeter-layout-{layout}")
+            } else {
+                format!("greeter-layout-{layout}-{variant}")
+            };
+            assert_eq!(name.key(), key);
         }
     }
 }

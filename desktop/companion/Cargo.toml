@@ -1,0 +1,45 @@
+[package]
+name = "companion"
+description = "Sherlock's companion on the screen: the mascot in a small bubble, moved and hidden (lot A-24d)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sherlockos-companion"
+path = "src/main.rs"
+
+[dependencies]
+# The same as the bar and the dock (docs/bar.md).
+iced = { version = "=0.14.0", default-features = false, features = [
+    "advanced",
+    "tiny-skia",
+    "svg",
+    "web-colors",
+    "crisp",
+    "thread-pool",
+    "wayland",
+] }
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+# Its theme, its settings, the shell socket (workspace crate).
+launcher = { path = "../launcher" }
+shell-protocol = { path = "../shell-protocol", features = ["client"] }
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
+# The mascot, in 3D on the GPU, its still picture in software (workspace crate).
+sherlock-3d = { path = "../sherlock-3d" }
+# Sherlock's single state, and `sherlock.conf` (workspace crates).
+sherlock-state = { path = "../../sherlock/sherlock-state" }
+desktop-config = { path = "../desktop-config" }
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
+
+[dev-dependencies]
+iced_test = "=0.14.0"
+
+[lints]
+workspace = true
