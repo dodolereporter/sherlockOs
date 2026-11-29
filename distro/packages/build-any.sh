@@ -49,8 +49,11 @@ build() {
     printf 'packages-any: %s added to the repository\n' "$(basename "$work/$name"-*.pkg.tar.zst)"
 }
 
-build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify} \
-    "$repo"/distro/update/*.{service,timer,rules} "$repo"/distro/update/update.{conf,schema.json}
+shopt -s nullglob
+build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify,sherlockos-migrate} \
+    "$repo"/distro/update/*.{service,timer,rules} "$repo"/distro/update/update.{conf,schema.json} \
+    "$repo"/distro/update/migrations/[0-9][0-9][0-9][0-9]-*
+shopt -u nullglob
 if [[ -f "$packages/sherlockos-keyring/sherlockos.key" ]]; then
     build sherlockos-keyring "$packages/sherlockos-keyring/"{sherlockos-keyring.install,sherlockos.key,sherlockos-trusted,sherlockos-revoked}
 else

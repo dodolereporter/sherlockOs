@@ -335,16 +335,16 @@ fn hide_in(path: PathBuf) {
     }
 }
 
-/// `companion = off` in the file at `path`, written whole.
+/// `companion = off` in the file at `path`, written whole. The line is always written, even
+/// while off is the default (lot A-25): if the default changes again, a companion the user hid
+/// stays hidden.
 pub fn hide(path: &std::path::Path) -> std::io::Result<()> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
-    let mut config = desktop_config::sherlock::Config::parse_lenient(&text).0;
-    config.companion = false;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let new = path.with_extension("new");
-    std::fs::write(&new, config.write_into(&text))?;
+    std::fs::write(&new, desktop_config::conf::set(&text, "companion", "off"))?;
     std::fs::rename(&new, path)
 }
 

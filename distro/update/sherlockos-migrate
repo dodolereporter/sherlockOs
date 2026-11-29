@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# The migrations of an installed SherlockOS (lot S-25): the changes an update brings to what no
+# package owns (the file systems, fstab, the boot loader, files the installer wrote), so that a
+# system installed from any preview reaches the next one by its updates, without being installed
+# again. How to write one: docs/updates.md.
+#
+#   sherlockos-migrate status     applied=NNNN, then pending=NAME for each migration to apply
+#   sherlockos-migrate run        applies those, in order, each once; stops at the first failure
+#   sherlockos-migrate baseline   marks every migration present as applied (a new installation)
+#
+# A migration is an executable file /usr/lib/sherlockos/migrations/NNNN-name (four digits, then
+# lower case letters, digits and -), run as root from /, with nothing on its standard input. It
+# must give the same result when run again. The number of the last one applied is kept in
+# /var/lib/sherlockos/migration; the name of a failed one in /var/lib/sherlockos/migration-failed.
+#
+# Exit status: 0, or 1 when a migration failed or the migrations cannot be read.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_MIGRATIONS       the migrations, /usr/lib/sherlockos/migrations by default
+#   SHERLOCKOS_MIGRATE_STATE    the state folder, /var/lib/sherlockos by default
+#   SHERLOCKOS_MIGRATE_LOG      the journal, /var/log/sherlockos/migrations.log by default
+set -euo pipefail
+umask 022
+export LC_ALL=C
+
+folder="${SHERLOCKOS_MIGRATIONS:-/usr/lib/sherlockos/migrations}"
+state="${SHERLOCKOS_MIGRATE_STATE:-/var/lib/sherlockos}"
+journal="${SHERLOCKOS_MIGRATE_LOG:-/var/log/sherlockos/migrations.log}"
+name_pattern='^[0-9]{4}-[a-z0-9][a-z0-9-]*$'
+# A migration that runs longer is stopped, and counts as failed.
+time_limit=30m
+
+# Everything said goes to the standard output (the journal of the update service) and to the
+# journal of the migrations, which lives in @log: it survives going back to a snapshot.
+log() {
+    printf '%s\n' "$*"
+    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >>"$journal" 2>/dev/null || true
+}
+fail() {
+    log "error: $*" >&2
+    exit 1
+}
+
+# The migrations shipped, in the order of their numbers, into the array `list`. Two with the same
+# number are refused: their order would be a guess.
+list=()
+load() {
+    local path name last=""
+    [[ -d "$folder" ]] || return 0
+    for path in "$folder"/*; do
+        [[ -e "$path" ]] || continue
+        name="${path##*/}"
+        if [[ ! "$name" =~ $name_pattern || ! -f "$path" || ! -x "$path" ]]; then
+            log "warning: $path is not a migration: ignored" >&2
+            continue
+        fi
+        [[ "${name%%-*}" != "$last" ]] || fail "two migrations are numbered $last"
+        last="${name%%-*}"
+        list+=("$name")
+    done
+}
+
+# The number of the last migration applied, into `applied`: 0000 when none was (a system
+# installed before the migrations existed runs them all, which each must allow).
+applied=0000
+read_state() {
+    [[ -f "$state/migration" ]] && applied="$(cat "$state/migration")"
+    [[ "$applied" =~ ^[0-9]{4}$ ]] || fail "$state/migration does not hold the number of a migration"
+}
+mark() {
+    mkdir -p "$state"
+    printf '%s\n' "$1" >"$state/migration.new"
+    mv -f "$state/migration.new" "$state/migration"
+    applied="$1"
+}
+is_pending() {
+    [[ $((10#${1%%-*})) -gt $((10#$applied)) ]]
+}
+
+status() {
+    local name
+    printf 'applied=%s\n' "$applied"
+    for name in "${list[@]}"; do
+        if is_pending "$name"; then
+            printf 'pending=%s\n' "$name"
+        fi
+    done
+}
+
+# Each line a migration prints, in the journals, after its name.
+prefix() {
+    local line
+    while IFS= read -r line; do
+        log "$1: $line"
+    done
+}
+
+run() {
+    local name code count=0
+    mkdir -p "$state" "$(dirname "$journal")"
+    exec 8>"$state/.migrate.lock"
+    flock -n 8 || fail "the migrations are already running"
+    rm -f "$state/migration-failed"
+    for name in "${list[@]}"; do
+        is_pending "$name" || continue
+        log "migration $name: start"
+        code=0
+        (cd / && SHERLOCKOS_MIGRATION="$name" timeout "$time_limit" "$folder/$name") </dev/null 2>&1 |
+            prefix "$name" || code=$?
+        if [[ "$code" -ne 0 ]]; then
+            printf '%s\n' "$name" >"$state/migration-failed"
+            log "migration $name: failed (status $code); the next ones are not applied"
+            exit 1
+        fi
+        mark "${name%%-*}"
+        count=$((count + 1))
+        log "migration $name: done"
+    done
+    log "migrations: $count applied, the last one applied is $applied"
+}
+
+[[ $# -eq 1 ]] || { log "usage: sherlockos-migrate status | run | baseline"; exit 2; }
+load
+read_state
+case "$1" in
+    status) status ;;
+    run) run ;;
+    baseline)
+        mark "$(if [[ ${#list[@]} -gt 0 ]]; then printf '%s' "${list[-1]%%-*}"; else printf 0000; fi)"
+        log "migrations: a new system, every one marked applied, up to $applied"
+        ;;
+    *)
+        log "unknown command: $1"
+        exit 2
+        ;;
+esac

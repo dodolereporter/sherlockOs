@@ -18,6 +18,9 @@ use crate::{
     steps::{self, Step, Table, WindowsState},
 };
 
+/// The program of the migrations, in the installed system (package `sherlockos-update`).
+const MIGRATE: &str = "/usr/lib/sherlockos/sherlockos-migrate";
+
 /// Where things are, outside the plan: they belong to the key, not to the user's choices.
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -710,8 +713,13 @@ impl Runner<'_> {
         // The image's machine id would be the same on every installed disk.
         let _ = fs::remove_file(self.target("/etc/machine-id"));
         let target = self.paths.target.display().to_string();
-        self.command("systemd-machine-id-setup", &["--root", &target])
-            .map(drop)
+        self.command("systemd-machine-id-setup", &["--root", &target])?;
+        // A new system has nothing to migrate: every migration it ships is marked applied, so
+        // that its updates apply only those that come after (docs/updates.md).
+        if self.target(MIGRATE).is_file() {
+            self.chroot(&[MIGRATE, "baseline"])?;
+        }
+        Ok(())
     }
 
     fn account(&mut self) -> Result<(), RunError> {

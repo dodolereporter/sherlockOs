@@ -64,7 +64,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `write-system` | The system image (btrfs, `docs/disk.md`) written on the second partition | yes |
 | `identity` | A new UUID for btrfs (`btrfstune -U`), the EFI partition's read | |
 | `mount` | The subvolumes as the image's fstab lists them, btrfs grown to the partition, the new UUIDs in fstab and GRUB's menu | |
-| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id | |
+| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id, every migration marked applied (`docs/updates.md`) | |
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
