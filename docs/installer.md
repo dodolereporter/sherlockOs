@@ -101,7 +101,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `write-system` | The system image (btrfs, `docs/disk.md`) written on the second partition | yes |
 | `identity` | A new UUID for btrfs (`btrfstune -U`), the EFI partition's read | |
 | `mount` | The subvolumes as the image's fstab lists them, btrfs grown to the partition, the new UUIDs in fstab and GRUB's menu | |
-| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id | |
+| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id, every migration marked applied (`docs/updates.md`) | |
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
@@ -115,7 +115,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `check` | Also: the firmware's variables writable; the disk's EFI partition (lsblk's partitions put back under their disk by PKNAME, as it lists them flat without NAME; its type read from the table with `sfdisk --json`, and file systems with `blkid --probe`, when udev has not probed the disk yet), shared if it has 64 MiB free; BitLocker refused; `ntfsfix --no-action` refuses a hibernated volume (fast startup) or one to be checked, saying what to do in Windows; `ntfsresize --no-action` at the size asked; room for the image and 4 GiB | |
 | `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info --force` (the shrink marks the volume for Windows' check at its next start) | yes |
 | `partition` | In the largest free space: SherlockOS's own EFI partition first when Windows' is too full, then SherlockOS | |
-| `bootloader` | The firmware's entry only (the fallback path stays Windows'); each system `os-prober` finds on an EFI partition gets an entry in `/efi/grub/other-systems.cfg`, which the menu reads last and `sherlockos-grub-config` never rewrites | |
+| `bootloader` | The firmware's entry only: the fallback path stays Windows', marked in `/etc/sherlockos/grub-not-fallback` so that `sherlockos-grub-install` never writes it; each system `os-prober` finds on an EFI partition, and Windows' boot manager on the shared one in any case, gets an entry in `/efi/grub/other-systems.cfg`, which the menu reads last and `sherlockos-grub-config` never rewrites | |
 
 The other steps are those of an erased disk.
 
@@ -195,6 +195,7 @@ machine):
 | `finish` | `/var/log/sherlockos-install.log` | never |
 
 | `bootloader`, beside Windows | `/efi/grub/other-systems.cfg`: an entry for each system `os-prober` found | never (a system added later: run `os-prober` again) |
+| `bootloader`, beside Windows | `/etc/sherlockos/grub-not-fallback`: the fallback path is Windows' | never |
 
 | `partition`, `encrypt`, encrypted | The clear `/boot` (ext4), the LUKS2 container, its recovery key in a second slot | never |
 | `configure`, encrypted | `/boot` in `/etc/fstab`, `/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf`, `cryptdevice=` in `/etc/kernel/cmdline` | migration |

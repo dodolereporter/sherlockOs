@@ -52,6 +52,31 @@ reboot** (the update service does). `build.sh` runs the same script for `@`; `gr
 not used, it cannot probe a folder in a container. grub-btrfs writes its snapshot entries beside
 the menu (`/efi/grub/grub-btrfs.cfg`).
 
+## GRUB after an update (lot S-25)
+
+The EFI binaries and the modules on the partition come from the `grub` package at the time they
+were written: pacman updates `/usr/lib/grub`, never the EFI partition. `sherlockos-boot` adds a
+pacman hook, `90-sherlockos-grub.hook`, which runs `sherlockos-grub-install` after each
+transaction that installs or upgrades `grub` or `sherlockos-boot`:
+
+1. it finds what the installer wrote: the firmware's entry (`EFI/SherlockOS/grubx64.efi`), the
+   fallback path (`EFI/BOOT/BOOTX64.EFI`), but never the fallback path of a system installed
+   beside Windows, which is Windows' (the installer's mark `/etc/sherlockos/grub-not-fallback`);
+   nothing on a system without them (an image being built);
+2. it copies them into `/var/lib/sherlockos/grub-backup`;
+3. it runs `grub-install` with the installer's options (`--target=x86_64-efi
+   --efi-directory=/efi --boot-directory=/efi --bootloader-id=SherlockOS`, then `--removable`):
+   the modules and the menu in `/efi/grub`, where a rollback leaves them; the firmware's entry is
+   written only when it is missing and the variables can be written;
+4. it writes the menu again with `sherlockos-grub-config`;
+5. it checks the binaries, that the modules are those of the package, and the menu with
+   `grub-script-check`. Anything that fails puts the copy back: the partition keeps the GRUB of
+   before, which still boots the kernels of before, and the hook's error shows in pacman's output.
+
+`distro/packages/sherlockos/boot/tests/test-grub-install.sh` (`just test-update`) runs it with
+`grub-install` stood in for. The upgrade test (`docs/updates.md`) checks on a real update that the
+modules on the partition are those of the `grub` installed.
+
 ## The test
 
 The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume and

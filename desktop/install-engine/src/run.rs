@@ -18,6 +18,9 @@ use crate::{
     steps::{self, Step, Table, WindowsState},
 };
 
+/// The program of the migrations, in the installed system (package `sherlockos-update`).
+const MIGRATE: &str = "/usr/lib/sherlockos/sherlockos-migrate";
+
 /// Where things are, outside the plan: they belong to the key, not to the user's choices.
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -882,8 +885,13 @@ impl Runner<'_> {
         // The image's machine id would be the same on every installed disk.
         let _ = fs::remove_file(self.target("/etc/machine-id"));
         let target = self.paths.target.display().to_string();
-        self.command("systemd-machine-id-setup", &["--root", &target])
-            .map(drop)
+        self.command("systemd-machine-id-setup", &["--root", &target])?;
+        // A new system has nothing to migrate: every migration it ships is marked applied, so
+        // that its updates apply only those that come after (docs/updates.md).
+        if self.target(MIGRATE).is_file() {
+            self.chroot(&[MIGRATE, "baseline"])?;
+        }
+        Ok(())
     }
 
     fn account(&mut self) -> Result<(), RunError> {
@@ -955,11 +963,21 @@ impl Runner<'_> {
                 .chroot(&steps::grub_install(steps::GrubInstall::Removable))
                 .map(drop);
         }
-        // Beside Windows, its fallback path stays its own; the boot managers os-prober finds
+        // Beside Windows, its fallback path stays its own, also when GRUB is written again.
+        self.write(
+            steps::NOT_FALLBACK_MARK,
+            "# EFI/BOOT/BOOTX64.EFI is Windows' (installed beside it): never written by SherlockOS.\n",
+        )?;
+        // The boot managers os-prober finds
         // go into the file the menu reads last, which sherlockos-grub-config never rewrites.
         let (_, found) = self.ask("os-prober", &[])?;
+        let efi = PathBuf::from(&state.efi);
+        let windows = self
+            .target("/efi")
+            .join(steps::WINDOWS_BOOT_MANAGER.trim_start_matches('/'));
+        let windows_on_efi = find_ignoring_case(&windows);
         let mut entries = String::new();
-        for (partition, path, name) in steps::efi_systems(&found) {
+        for (partition, path, name) in steps::systems_beside(&found, &efi, windows_on_efi) {
             let shown = partition.display().to_string();
             let uuid = self.command("blkid", &["-s", "UUID", "-o", "value", &shown])?;
             entries.push_str(&steps::efi_entry(&name, uuid.trim(), &path));
@@ -969,6 +987,30 @@ impl Runner<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether a file exists, its path read without case as FAT does (Windows writes `EFI/Microsoft`,
+/// others `EFI/microsoft`).
+fn find_ignoring_case(path: &Path) -> bool {
+    if path.exists() {
+        return true;
+    }
+    let mut here = PathBuf::from("/");
+    for part in path.components().skip(1) {
+        let wanted = part.as_os_str().to_string_lossy().to_lowercase();
+        let Ok(entries) = fs::read_dir(&here) else {
+            return false;
+        };
+        let next = entries.flatten().map(|e| e.path()).find(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().to_lowercase() == wanted)
+        });
+        match next {
+            Some(next) => here = next,
+            None => return false,
+        }
+    }
+    here.is_file()
 }
 
 /// The size of a block device, in bytes.
