@@ -474,12 +474,16 @@ impl Runner<'_> {
             if let Some(why) = windows_state.refusal() {
                 return Err(RunError::Refused(format!("{part}: {why}")));
             }
-            // A dry run: ntfsresize refuses a volume Windows left hibernated or to be checked.
+            // A dry run, never with --force: ntfsresize refuses a volume Windows left hibernated
+            // or marked for its check, and so does the installer, before writing anything.
             let bytes = shrink.bytes.to_string();
-            self.command(
+            let (dry_ok, dry_said) = self.ask(
                 "ntfsresize",
                 &["--no-action", "--no-progress-bar", "--size", &bytes, &part],
             )?;
+            if let Some(why) = steps::dry_run_refusal(&dry_said, dry_ok) {
+                return Err(RunError::Refused(format!("{part}: {why}")));
+            }
             table = table.shrunk(
                 &shrink.partition,
                 steps::sectors_for(shrink.bytes, table.sectorsize),

@@ -119,6 +119,14 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 
 The other steps are those of an erased disk.
 
+Windows is refused, before anything is written, when it is hibernated, uses fast startup, is
+marked for a check of its disk, or is encrypted by BitLocker: it must be shut down fully, fast
+startup turned off (`ntfsfix --no-action`, then the dry run of `ntfsresize`, never forced). The
+only `--force` is the read after SherlockOS's own shrink.
+
+**For the user:** at the first start of Windows after the installation, Windows checks its disk
+(chkdsk) once. This is normal: the shrink marks the volume for that check.
+
 ### Encrypted (ADR 0050, proposed)
 
 `partition` adds a clear `/boot` (ext4, 1 GiB) before SherlockOS's partition; the step `encrypt`
@@ -128,9 +136,10 @@ inside. `configure` moves the image's `/boot` onto its partition (and `/etc/fsta
 `encrypt` hook before `filesystems` (`/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf`) and
 `cryptdevice=UUID=…:sherlockos` to `/etc/kernel/cmdline`; `bootloader` gives
 `sherlockos-grub-config` the clear `/boot` (`--boot-uuid`), so that the menu reads the kernels at
-its top, GRUB being unable to open the container. The initramfs asks the passphrase, in the splash once Plymouth's hook is there. A recovery key
-(eight groups of six digits) goes into a second slot and is given once to the window
-(`{"event":"recovery-key"}`), which shows it on the last page; it is never in the journal.
+its top, GRUB being unable to open the container. The initramfs asks the passphrase, in the
+splash once Plymouth's hook is there. A recovery key (eight groups of six digits) goes into a
+second slot and is given once to the window (`{"event":"recovery-key"}`), which shows it on the
+last page; it is never in the journal.
 
 When the account's password changes, Control Room is to offer changing the disk's too: the two
 are separate slots (ADR 0050).
