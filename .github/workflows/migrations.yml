@@ -1,0 +1,36 @@
+# Migrations: a pull request that changes what an installation writes outside the packages (the
+# installer's steps, the disk's build and files) comes with a migration for the systems already
+# installed, or says why none is needed (ADR 0052, docs/installer.md). Light, on GitHub's machines.
+name: Migrations
+
+on:
+  pull_request:
+    # Edited: a reason written in the pull request's text is read again.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The text of the pull request goes through the environment, never into the command line.
+      - name: A migration, or the reason why none
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: distro/update/check-migrations.sh "$BASE" "$HEAD"
