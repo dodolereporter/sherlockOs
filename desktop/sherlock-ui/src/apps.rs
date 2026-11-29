@@ -1,7 +1,7 @@
 //! Applications view (lots D-41, UI-15): every installed application in a floating glass
 //! panel, after the Apps of macOS Tahoe, the « Applications » mode of the launcher. No design
 //! board draws it: the panel takes the launcher's glass, search row and rows
-//! (`crate::launcher`), the values below follow the identity rules of `docs/contexte.md`.
+//! (`crate::launcher`), the values below follow the identity rules of `docs/identity.md`.
 
 use crate::color::{self, Color, Palette};
 use crate::launcher;

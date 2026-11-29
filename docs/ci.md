@@ -43,7 +43,7 @@ tests beside them do not slow those services down. A test that keeps a global of
 (the color theme of the captures) is safe there, each process having its own; under `cargo test`
 those tests still take a lock, as before.
 
-The image build and the boot in QEMU, required by rule 3 of `CLAUDE.md`, run in a second workflow,
+The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
 `.github/workflows/ci-boot.yml`, job `test-boot`, described in `docs/boot-tests.md`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `verify` and `test-boot` both are.
@@ -54,7 +54,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
 be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
-the Arch container (`docs/publishing.md`).
+the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+publishes the signed repository as a GitHub release (`docs/publishing.md`).
 
 ## How it sets up
 
@@ -289,5 +290,5 @@ rule or a ruleset ("Require status checks to pass").
 As of 24 November 2026, this setting is not available on this repository: it is private, and
 GitHub reserves branch protection of private repositories to the Pro plan. The API answers
 "Upgrade to GitHub Pro or make this repository public to enable this feature". Meanwhile, rule 1
-of `CLAUDE.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
+of `CONTRIBUTING.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
 `CI Rust / verify` and `CI boot / test-boot` are all green.

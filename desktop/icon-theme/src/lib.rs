@@ -1,14 +1,19 @@
 //! Icon lookup by name, after the freedesktop Icon Theme specification: in the chosen theme and
 //! the themes it inherits from, then in `hicolor`, then in the base folders and `pixmaps`. In
-//! each theme an exact size (and scale) wins, else the closest one. No `icon-theme.cache`: the
-//! files are looked for directly. See `docs/icon-theme.md`.
+//! each theme an exact size (and scale) wins, else the closest one. No `icon-theme.cache`: each
+//! folder of a theme is listed once, the first time it is looked in, and each answer is kept
+//! (lot E-20). See `docs/icon-theme.md`.
 //!
-//! The bar, the dock, the launcher, the Applications view and Evidence use it, through
-//! `session_lookup`: SherlockOS's own theme first (`sherlockos`, lot UI-13), then the theme the
-//! user chose.
+//! The bar, the dock, the launcher, the Applications view and Evidence use it: SherlockOS's own
+//! theme alone for what the desktop draws (`sherlockos::lookup`: the file types, the places, the
+//! states), SherlockOS's then `hicolor` then the user's theme for the applications
+//! (`session_lookup`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(feature = "render")]
 pub mod make;
@@ -24,6 +29,16 @@ pub const FALLBACK_THEME: &str = "hicolor";
 /// The largest key file read. `hicolor`'s `index.theme` lists every size and context and already
 /// holds 55 KiB; the biggest themes stay under a few hundred.
 pub const MAX_KEY_FILE_SIZE: u64 = 512 * 1024;
+
+/// How long the listings of the folders are trusted: past it, the next lookup compares the time
+/// of change of each folder listed, and lists again those that changed. An icon installed while
+/// a program runs is found within this delay.
+pub const RECHECK: Duration = Duration::from_secs(5);
+
+/// Answers kept at most, and names kept per folder: past them, the answers are forgotten and a
+/// folder's other names are not read (a folder of an icon theme holds a few thousand).
+const MAX_ANSWERS: usize = 4096;
+const MAX_LISTING: usize = 65_536;
 
 /// A key file (`index.theme`, `settings.ini`, `kdeglobals`): `[Group]` headers, `Key=Value`
 /// lines, `#` comments. The first value of a key wins.
@@ -150,8 +165,86 @@ struct Theme {
     dirs: Vec<Dir>,
 }
 
-/// Where icons are looked for, read once: the themes' indexes are parsed here, the icon files
-/// are looked for at each `find`.
+/// What a lookup learnt from the disk, shared by its copies (lot E-20).
+#[derive(Debug, Default)]
+struct Cache {
+    /// The icon files of each folder looked in, with the folder's time of change; `None` for
+    /// a folder that does not exist.
+    listings: HashMap<PathBuf, (Option<SystemTime>, Option<HashSet<OsString>>)>,
+    /// The file of each name, size and scale asked for, or `None`.
+    answers: HashMap<(String, u32, u32), Option<PathBuf>>,
+    /// When the listings were last compared with the folders.
+    checked: Option<Instant>,
+    /// The folders listed and the times of change read: the disk accesses made.
+    probes: u64,
+}
+
+impl Cache {
+    /// The time of change of `dir`, `None` when it does not exist.
+    fn changed(&mut self, dir: &Path) -> Option<SystemTime> {
+        self.probes += 1;
+        std::fs::metadata(dir).and_then(|m| m.modified()).ok()
+    }
+
+    /// Whether `dir` holds `file`, listing `dir` the first time.
+    fn holds(&mut self, dir: &Path, file: &str) -> bool {
+        if !self.listings.contains_key(dir) {
+            let changed = self.changed(dir);
+            let names = changed.and_then(|_| {
+                self.probes += 1;
+                let entries = std::fs::read_dir(dir).ok()?;
+                let icon = |n: &OsString| {
+                    let n = n.to_string_lossy();
+                    EXTENSIONS.iter().any(|e| n.ends_with(&format!(".{e}")))
+                };
+                Some(
+                    entries
+                        .filter_map(|e| e.ok().map(|e| e.file_name()))
+                        .filter(icon)
+                        .take(MAX_LISTING)
+                        .collect(),
+                )
+            });
+            self.listings.insert(dir.to_path_buf(), (changed, names));
+        }
+        self.listings
+            .get(dir)
+            .and_then(|(_, names)| names.as_ref())
+            .is_some_and(|names| names.contains(std::ffi::OsStr::new(file)))
+    }
+
+    /// Once `RECHECK` has passed: forgets the listings of the folders that changed since they
+    /// were read, and then every answer.
+    fn recheck(&mut self) {
+        let now = Instant::now();
+        if self
+            .checked
+            .is_some_and(|at| now.duration_since(at) < RECHECK)
+        {
+            return;
+        }
+        self.checked = Some(now);
+        let dirs: Vec<(PathBuf, Option<SystemTime>)> = self
+            .listings
+            .iter()
+            .map(|(dir, (changed, _))| (dir.clone(), *changed))
+            .collect();
+        let mut stale = false;
+        for (dir, changed) in dirs {
+            if self.changed(&dir) != changed {
+                self.listings.remove(&dir);
+                stale = true;
+            }
+        }
+        if stale {
+            self.answers.clear();
+        }
+    }
+}
+
+/// Where icons are looked for: the themes' indexes are parsed once, here; each folder of a theme
+/// is listed the first time it is looked in, and each answer is kept, so that asking again for
+/// an icon reads nothing (lot E-20). A copy shares what was read.
 #[derive(Debug, Clone, Default)]
 pub struct Lookup {
     /// `$HOME/.icons`, then `<data dir>/icons` for each data directory.
@@ -162,12 +255,12 @@ pub struct Lookup {
     themes: Vec<Theme>,
     /// Only the folders of this `Context`, when set.
     context: Option<String>,
+    cache: Arc<Mutex<Cache>>,
 }
 
 impl Lookup {
-    /// Looks in `data_dirs` (most important first, `$XDG_DATA_HOME` included) and in
-    /// `home/.icons`, theme `theme` first. A theme that is not installed is skipped.
-    pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
+    /// The base folders of `data_dirs` and `home`, without any theme.
+    fn bare(data_dirs: &[PathBuf], home: Option<&Path>) -> Self {
         let bases: Vec<PathBuf> = home
             .map(|h| h.join(".icons"))
             .into_iter()
@@ -178,12 +271,30 @@ impl Lookup {
             .cloned()
             .chain(data_dirs.iter().map(|d| d.join("pixmaps")))
             .collect();
-        let mut lookup = Self {
+        Self {
             bases,
             fallback,
-            themes: Vec::new(),
-            context: None,
-        };
+            ..Self::default()
+        }
+    }
+
+    /// Theme `theme` alone (lot E-20): neither what it inherits, nor `hicolor`, nor the base
+    /// folders and `pixmaps`. Nothing when it is not installed.
+    pub fn only(data_dirs: &[PathBuf], home: Option<&Path>, theme: &str) -> Self {
+        let mut lookup = Self::bare(data_dirs, home);
+        lookup.fallback.clear();
+        if is_inside(theme)
+            && let Some(index) = lookup.index(theme)
+        {
+            lookup.themes.push(Theme::read(theme.to_owned(), &index));
+        }
+        lookup
+    }
+
+    /// Looks in `data_dirs` (most important first, `$XDG_DATA_HOME` included) and in
+    /// `home/.icons`, theme `theme` first. A theme that is not installed is skipped.
+    pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
+        let mut lookup = Self::bare(data_dirs, home);
         let mut seen: Vec<String> = Vec::new();
         let mut pending: Vec<String> = theme.map(str::to_owned).into_iter().collect();
         while let Some(name) = pending.pop() {
@@ -216,6 +327,7 @@ impl Lookup {
         }
         if let Some(index) = self.index(name) {
             self.themes.insert(0, Theme::read(name.to_owned(), &index));
+            self.cache = Arc::default();
         }
         self
     }
@@ -224,7 +336,18 @@ impl Lookup {
     /// files to try for an application icon.
     pub fn context(mut self, context: &str) -> Self {
         self.context = Some(context.to_owned());
+        self.cache = Arc::default();
         self
+    }
+
+    /// The disk accesses made so far by this lookup and its copies: folders listed, times of
+    /// change read, absolute paths checked.
+    pub fn probes(&self) -> u64 {
+        self.cache().probes
+    }
+
+    fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The themes searched, in order.
@@ -243,6 +366,7 @@ impl Lookup {
     pub fn find(&self, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
         let path = Path::new(name);
         if path.is_absolute() {
+            self.cache().probes += 1;
             return path.is_file().then(|| path.to_path_buf());
         }
         let name = EXTENSIONS
@@ -254,15 +378,38 @@ impl Lookup {
             return None;
         }
         let scale = scale.max(1);
-        self.themes
+        let mut cache = self.cache();
+        cache.recheck();
+        let key = (name.to_owned(), size, scale);
+        if let Some(answer) = cache.answers.get(&key) {
+            return answer.clone();
+        }
+        let answer = self
+            .themes
             .iter()
-            .find_map(|theme| self.find_in_theme(theme, name, size, scale))
-            .or_else(|| self.fallback.iter().find_map(|dir| file_in(dir, name)))
+            .find_map(|theme| self.find_in_theme(&mut cache, theme, name, size, scale))
+            .or_else(|| {
+                self.fallback
+                    .iter()
+                    .find_map(|dir| file_in(&mut cache, dir, name))
+            });
+        if cache.answers.len() >= MAX_ANSWERS {
+            cache.answers.clear();
+        }
+        cache.answers.insert(key, answer.clone());
+        answer
     }
 
     /// `LookupIcon`: the first folder of an exact size, else the closest one; between equals,
     /// the first folder written.
-    fn find_in_theme(&self, theme: &Theme, name: &str, size: u32, scale: u32) -> Option<PathBuf> {
+    fn find_in_theme(
+        &self,
+        cache: &mut Cache,
+        theme: &Theme,
+        name: &str,
+        size: u32,
+        scale: u32,
+    ) -> Option<PathBuf> {
         let mut closest: Option<(u32, PathBuf)> = None;
         let dirs = theme.dirs.iter().filter(|dir| {
             self.context
@@ -278,7 +425,7 @@ impl Lookup {
             let found = self
                 .bases
                 .iter()
-                .find_map(|base| file_in(&base.join(&theme.name).join(&dir.path), name));
+                .find_map(|base| file_in(cache, &base.join(&theme.name).join(&dir.path), name));
             let Some(found) = found else {
                 continue;
             };
@@ -309,23 +456,36 @@ fn is_inside(relative: &str) -> bool {
     !relative.is_empty() && !relative.contains("..") && !relative.starts_with('/')
 }
 
-/// `dir/name.<ext>` for the first extension that exists.
-fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
+/// `dir/name.<ext>` for the first extension that exists, as `dir`'s listing says.
+fn file_in(cache: &mut Cache, dir: &Path, name: &str) -> Option<PathBuf> {
     EXTENSIONS
         .iter()
-        .map(|ext| dir.join(format!("{name}.{ext}")))
-        .find(|p| p.is_file())
+        .map(|ext| format!("{name}.{ext}"))
+        .find(|file| cache.holds(dir, file))
+        .map(|file| dir.join(file))
 }
 
-/// The lookup of the session's programs (lot UI-13): SherlockOS's theme first, then the theme
-/// the user chose (`user`, from `user_theme`) and what it inherits, then `hicolor`. Without a
-/// chosen theme, SherlockOS's and what its `index.theme` inherits. A theme that is not installed
-/// is skipped: everything is then found as before.
+/// The lookup of the applications' icons in the session's programs: SherlockOS's theme first
+/// (lot UI-13), then `hicolor`, where an application installs its own icon, then the theme the
+/// user chose (`user`, from `user_theme`) and what it inherits, for an application whose icon
+/// only its own desktop's theme draws (Dolphin's or Kate's, in breeze), then the base folders
+/// and `pixmaps` (lot E-20). SherlockOS's `Inherits` is not followed. Only for the
+/// applications: what the desktop draws itself (file types, places, actions, states) comes from
+/// `sherlockos::lookup`, never from another theme.
 pub fn session_lookup(data_dirs: &[PathBuf], home: Option<&Path>, user: Option<&str>) -> Lookup {
-    match user.filter(|u| *u != sherlockos::THEME) {
-        Some(user) => Lookup::new(data_dirs, home, Some(user)).first(sherlockos::THEME),
-        None => Lookup::new(data_dirs, home, Some(sherlockos::THEME)),
+    let user = user.filter(|u| *u != sherlockos::THEME);
+    let mut lookup = Lookup::new(data_dirs, home, user).first(sherlockos::THEME);
+    if let Some(at) = lookup.themes.iter().position(|t| t.name == FALLBACK_THEME) {
+        let hicolor = lookup.themes.remove(at);
+        let after = usize::from(
+            lookup
+                .themes
+                .first()
+                .is_some_and(|t| t.name == sherlockos::THEME),
+        );
+        lookup.themes.insert(after, hicolor);
     }
+    lookup
 }
 
 /// The icon theme the user chose: GTK's (`gtk-icon-theme-name` in
@@ -543,17 +703,6 @@ mod tests {
     }
 
     #[test]
-    fn an_index_that_never_ends_is_ignored() {
-        let tmp = TempDir::new("zero");
-        let data = fake_data(&tmp);
-        let theme = tmp.0.join("share/icons/Endless");
-        std::fs::create_dir_all(&theme).expect("folder");
-        std::os::unix::fs::symlink("/dev/zero", theme.join("index.theme")).expect("link");
-        let lookup = Lookup::new(&[data], None, Some("Endless"));
-        assert_eq!(lookup.themes(), ["hicolor"]);
-    }
-
-    #[test]
     fn the_user_theme_is_read_from_gtk_then_plasma() {
         let tmp = TempDir::new("user");
         let config = tmp.0.join("config");
@@ -568,5 +717,141 @@ mod tests {
             "# comment\n[Settings]\ngtk-icon-theme-name = Exemple\n",
         );
         assert_eq!(user_theme(&config).as_deref(), Some("Exemple"));
+    }
+
+    #[test]
+    fn an_index_that_never_ends_is_ignored() {
+        let tmp = TempDir::new("zero");
+        let data = fake_data(&tmp);
+        let theme = tmp.0.join("share/icons/Endless");
+        std::fs::create_dir_all(&theme).expect("folder");
+        std::os::unix::fs::symlink("/dev/zero", theme.join("index.theme")).expect("link");
+        let lookup = Lookup::new(&[data], None, Some("Endless"));
+        assert_eq!(lookup.themes(), ["hicolor"]);
+    }
+
+    /// A theme of three fixed folders, two of `MimeTypes` and one of `Applications`, each
+    /// `(folder, name)` of `icons` a picture in it.
+    fn theme(tmp: &TempDir, theme: &str, inherits: &str, icons: &[(&str, &str)]) {
+        let folders = ["16x16/mimetypes", "64x64@2/mimetypes", "48x48/apps"];
+        let mut index = format!(
+            "[Icon Theme]\nName={theme}\nInherits={inherits}\nDirectories={}\n",
+            folders.join(",")
+        );
+        for folder in folders {
+            let (size, scale) = match folder {
+                "16x16/mimetypes" => (16, 1),
+                "64x64@2/mimetypes" => (64, 2),
+                _ => (48, 1),
+            };
+            let context = if folder.ends_with("apps") {
+                "Applications"
+            } else {
+                "MimeTypes"
+            };
+            index.push_str(&format!(
+                "[{folder}]\nSize={size}\nScale={scale}\nType=Fixed\nContext={context}\n"
+            ));
+        }
+        tmp.write(&format!("share/icons/{theme}/index.theme"), &index);
+        for (folder, name) in icons {
+            tmp.write(&format!("share/icons/{theme}/{folder}/{name}.png"), "png");
+        }
+    }
+
+    /// Lot E-20: a type SherlockOS's theme lacks takes the generic icon of its family there,
+    /// else its `unknown`, never Adwaita's or breeze's, installed and even named by an index
+    /// written before; an application keeps its icon of `hicolor`.
+    #[test]
+    fn a_type_takes_sherlockos_generic_icon_never_another_themes() {
+        let tmp = TempDir::new("generic");
+        let mime = "64x64@2/mimetypes";
+        theme(
+            &tmp,
+            sherlockos::THEME,
+            "Adwaita,breeze,hicolor",
+            &[(mime, "text-x-generic"), (mime, "unknown")],
+        );
+        for other in ["Adwaita", "breeze"] {
+            let icons = [
+                (mime, "text-x-python"),
+                (mime, "application-x-blender"),
+                (mime, "text-x-generic"),
+                ("48x48/apps", "utilities-terminal"),
+            ];
+            theme(&tmp, other, "hicolor", &icons);
+        }
+        theme(&tmp, "hicolor", "", &[("48x48/apps", "blender")]);
+        let data = [tmp.0.join("share")];
+        let types = sherlockos::lookup(&data, None).context("MimeTypes");
+        assert_eq!(types.themes(), [sherlockos::THEME]);
+        let python = sherlockos::find_first(&types, ["text-x-python", "text-x-generic"], 64, 2);
+        assert_eq!(
+            tail(python),
+            "SherlockOS/64x64@2/mimetypes/text-x-generic.png"
+        );
+        let names = ["application-x-blender", "application-x-generic"];
+        let blender = sherlockos::find_first(&types, names, 64, 2);
+        assert_eq!(tail(blender), "SherlockOS/64x64@2/mimetypes/unknown.png");
+        // The applications: SherlockOS's, then hicolor's, where an application puts its own,
+        // then breeze's, chosen in GTK's settings, for one only breeze draws.
+        let apps = session_lookup(&data, None, Some("breeze")).context("Applications");
+        assert_eq!(apps.themes(), [sherlockos::THEME, "hicolor", "breeze"]);
+        assert_eq!(
+            tail(apps.find("blender", 48, 1)),
+            "hicolor/48x48/apps/blender.png"
+        );
+        let terminal = apps.find("utilities-terminal", 48, 1);
+        assert_eq!(tail(terminal), "breeze/48x48/apps/utilities-terminal.png");
+        assert_eq!(
+            session_lookup(&data, None, None).themes(),
+            [sherlockos::THEME, "hicolor"]
+        );
+        // The index SherlockOS writes now names hicolor alone.
+        tmp.write(
+            "share/icons/SherlockOS/index.theme",
+            &sherlockos::index_theme(),
+        );
+        let lookup = Lookup::new(&data, None, Some(sherlockos::THEME));
+        assert_eq!(lookup.themes(), [sherlockos::THEME, "hicolor"]);
+    }
+
+    /// Lot E-20: each folder is listed once, and an answer asked again reads nothing; once
+    /// `RECHECK` has passed, a folder that changed is listed again.
+    #[test]
+    fn the_disk_is_read_once_per_folder_and_never_for_an_answer_known() {
+        let tmp = TempDir::new("probes");
+        let mime = "64x64@2/mimetypes";
+        let names: Vec<String> = (0..60).map(|i| format!("type-{i}")).collect();
+        let icons: Vec<(&str, &str)> = names
+            .iter()
+            .step_by(3)
+            .map(|n| (mime, n.as_str()))
+            .collect();
+        theme(&tmp, sherlockos::THEME, "hicolor", &icons);
+        theme(&tmp, "hicolor", "", &[]);
+        let data = [tmp.0.join("share"), tmp.0.join("other")];
+        let lookup = Lookup::new(&data, None, Some(sherlockos::THEME)).context("MimeTypes");
+        for name in &names {
+            let _ = lookup.find(name, 64, 2);
+        }
+        // Two folders of the context in two themes, in two base folders, then four last resorts:
+        // each read once (its time of change, then its names when it exists). A stat per
+        // folder and extension, as before, made 60 × 2 × 2 × 2 + 60 × 4 × 2 = 960.
+        let first = lookup.probes();
+        assert!(first <= 2 * 2 * 2 * 2 + 4 * 2, "{first} accesses");
+        for name in &names {
+            let _ = lookup.find(name, 64, 2);
+        }
+        assert_eq!(lookup.probes(), first, "the answers known read nothing");
+        assert!(lookup.find("type-1", 64, 2).is_none());
+        // A picture added: found once the listings are compared again.
+        std::thread::sleep(Duration::from_millis(50));
+        tmp.write("share/icons/SherlockOS/64x64@2/mimetypes/type-1.png", "png");
+        lookup.cache().checked = None;
+        assert_eq!(
+            tail(lookup.find("type-1", 64, 2)),
+            "SherlockOS/64x64@2/mimetypes/type-1.png"
+        );
     }
 }

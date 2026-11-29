@@ -3697,6 +3697,7 @@ dependencies = [
  "iced_test",
  "resvg",
  "serde_json",
+ "tracing",
  "unic-langid",
  "wgpu",
 ]

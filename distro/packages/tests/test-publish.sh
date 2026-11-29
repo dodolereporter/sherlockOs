@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Tests publish.sh against a fake GitHub (fake-gh) and a fake signed repository, in the Arch
+# container: `just test-publish`, and the `scripts` job of the CI. No network, no real key.
+set -euo pipefail
+
+repo=/repo
+here="$repo/distro/packages/tests"
+# shellcheck source=distro/arch/setup.sh
+. "$repo/distro/arch/setup.sh"
+# shellcheck source=distro/packages/tests/fake-repo.sh
+. "$here/fake-repo.sh"
+arch_setup jq >/dev/null
+
+root="$(mktemp -d)"
+chmod 755 "$root"
+trap 'rm -rf "$root"' EXIT
+make_key "$root"
+make_package "$root/repo" sherlockos-keyring 20261128
+make_package "$root/repo" sherlockos-hello 1.0
+sign_repo "$root/repo"
+
+install -d "$root/bin"
+ln -s "$here/fake-gh" "$root/bin/gh"
+export PATH="$root/bin:$PATH"
+export FAKE_GH_STATE="$root/github"
+export GITHUB_REPOSITORY=example/sherlockos
+export PUBLISH_COMMIT=0123456789abcdef0123456789abcdef01234567
+PACMAN_SIGNING_KEY="$(cat "$KEY_SECRET")"
+export PACMAN_SIGNING_KEY
+export PACMAN_SIGNING_KEY_ID="$KEY_ID"
+export REPO_DIR="$root/repo"
+export REPO_PUBLIC_KEY="$KEY_PUBLIC"
+export REPO_DOWNLOAD_URL="file://$FAKE_GH_STATE/download"
+export REPO_KEEP=2
+publish="$repo/distro/packages/publish.sh"
+day="$(date -u +%Y.%m.%d)"
+gpg --batch --yes --dearmor --output "$root/public.gpg" "$KEY_PUBLIC"
+
+# The index as a client reads it: signed by the project's key, then the value of a field.
+index_field() {
+    gpgv --quiet --keyring "$root/public.gpg" --output - \
+        "$FAKE_GH_STATE/download/repo-current/sherlockos-index.asc" 2>/dev/null |
+        sed -n "s/^$1=//p"
+}
+published() {
+    [[ -f "$FAKE_GH_STATE/download/$1/sherlockos.db" ]]
+}
+not() {
+    ! "$@" >/dev/null 2>&1
+}
+absent() {
+    [[ ! -e "$FAKE_GH_STATE/releases/$1" ]]
+}
+
+check "a first release is published" "$publish" release
+check "it is repo-<date>-1, with the database and its signature" \
+    test -f "$FAKE_GH_STATE/download/repo-$day-1/sherlockos.db.sig"
+check "with every package and its signature" \
+    test -f "$FAKE_GH_STATE/download/repo-$day-1/sherlockos-hello-1.0-1-any.pkg.tar.zst.sig"
+check "but not the .tar.zst copies of the database" \
+    test ! -e "$FAKE_GH_STATE/download/repo-$day-1/sherlockos.db.tar.zst"
+check "the signed index points at it" test "$(index_field tag)" == "repo-$day-1"
+first_serial="$(index_field serial)"
+
+check "a second release" "$publish" release
+check "a third release" "$publish" release
+check "the third is repo-<date>-3 and the index points at it" test "$(index_field tag)" == "repo-$day-3"
+check "REPO_KEEP=2: the oldest release is removed" absent "repo-$day-1"
+check "the two last ones stay" published "repo-$day-2"
+
+sleep 1
+check "going back: point at repo-<date>-2" "$publish" point "repo-$day-2"
+check "the index points at it" test "$(index_field tag)" == "repo-$day-2"
+check "with a greater serial" test "$(index_field serial)" -gt "$first_serial"
+check "a release that does not exist is refused" not "$publish" point "repo-$day-9"
+
+FAKE_GH_STATE="$root/github" gh release create "repo-$day-7" --draft --repo x
+check "a release with a draft left behind" "$publish" release
+check "the draft is removed" absent "repo-$day-7"
+check "a number of the day is never given twice" published "repo-$day-8"
+check "the index names the new release" test "$(index_field tag)" == "repo-$day-8"
+check "REPO_KEEP=2: the one before stays, the older ones go" \
+    test -d "$FAKE_GH_STATE/download/repo-$day-3" -a ! -e "$FAKE_GH_STATE/download/repo-$day-2"
+
+touch "$root/repo/DEVELOPMENT"
+check "a development build is refused" not "$publish" release
+rm "$root/repo/DEVELOPMENT"
+
+cp "$root/repo/sherlockos-hello-1.0-1-any.pkg.tar.zst.sig" "$root/good.sig"
+rm "$root/repo/sherlockos-hello-1.0-1-any.pkg.tar.zst.sig"
+check "an unsigned package is refused" not "$publish" release
+other="$(mktemp -d)"
+(make_key "$other" && gpg --batch --yes --detach-sign --no-armor --local-user "$KEY_ID!" \
+    --output "$root/repo/sherlockos-hello-1.0-1-any.pkg.tar.zst.sig" \
+    "$root/repo/sherlockos-hello-1.0-1-any.pkg.tar.zst")
+check "a package signed by another key is refused" not "$publish" release
+cp "$root/good.sig" "$root/repo/sherlockos-hello-1.0-1-any.pkg.tar.zst.sig"
+
+mv "$root/repo/sherlockos-keyring-20261128-1-any.pkg.tar.zst" "$root/keyring.pkg.tar.zst"
+check "a repository without sherlockos-keyring is refused" not "$publish" release
+mv "$root/keyring.pkg.tar.zst" "$root/repo/sherlockos-keyring-20261128-1-any.pkg.tar.zst"
+
+before="$(index_field tag)"
+check "nothing refused changed the index" test "$(index_field tag)" == "$before"
+check "and the repository is still publishable" "$publish" release
+rm -rf "$other"
+checks_end

@@ -192,8 +192,8 @@ otherwise, its dates and numbers in the region's formats. Its texts are in
   When SherlockOS's icon theme (lot UI-13) holds a picture of the folder (`folder`,
   `user-home`, `user-desktop`, `folder-documents`, `folder-download`, `folder-pictures`,
   `folder-music`, `folder-videos`, `user-trash`: `Folder::theme_name`), that picture is shown
-  instead; the folders of other themes do not replace the drawing. They are looked up once per
-  catalog read, off the interface thread.
+  instead; no other theme is looked in (lot E-20). They are looked up once per catalog read, off
+  the interface thread.
 - Colour tags, as the Finder's (lot E-18, `src/tags.rs`): seven colours (red, orange, yellow,
   green, blue, purple, grey), each with a name (by default the colour's, in French). A file's
   tags are names, kept in the extended attribute `user.xdg.tags`, a list separated by commas,
@@ -218,20 +218,24 @@ otherwise, its dates and numbers in the region's formats. Its texts are in
   the menu's. Tags given by another program under a name that is not a colour's are kept on
   the file but not shown. The sidebar scrolls when the sections no longer fit.
 - Files show the icon of their type (lot E-16b): the type comes from the name
-  (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
-  (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
-  Plasma's setting, then `hicolor`), in the `MimeTypes` folders.
+  (shared-mime-info, as « Ouvrir avec »), the icon from SherlockOS's theme alone
+  (`icon_theme::sherlockos::lookup`, lot E-20), in its `MimeTypes` folders: never Adwaita's,
+  breeze's or the theme chosen in GTK's or Plasma's settings, even installed.
   The names tried, in order (`MimeDb::icon_names`): the type's own icon (`mime/icons`, else
   `application-pdf` for `application/pdf`), the same for each type it derives from
   (`text/x-csrc`, then `text/plain`), then its generic icon (`mime/generic-icons`, else
-  `text-x-generic`, `image-x-generic`, `audio-x-generic`, `video-x-generic`). A `.desktop` file
-  shows its application's icon (its `Icon` key, `Applications` folders). Without an icon in the
-  theme, the glyph of the family (picture, music, video, else a page). The thumbnails of the
+  `text-x-generic`, `image-x-generic`, `audio-x-generic`, `video-x-generic`), the first the theme
+  has, else its `unknown` (`sherlockos::find_first`). A `.desktop` file shows its application's
+  icon (its `Icon` key, `Applications` folders of SherlockOS's theme, then `hicolor`, then the
+  user's theme). Until the
+  icon is known, the glyph of the family (picture, music, video, else a page). The thumbnails of the
   grid and the gallery (E-14) still come first. Everywhere a file shows: grid, list, columns,
   gallery and its strip, preview tile, front card of a drag. The type of each name and the icon
   of each type are found off the interface thread, 2000 names a pass (`app/type_icons.rs`), and
   kept for the window's life: one file read per type, not per file. A picture icon is decoded
-  to 160 px at most, with the bounds of the application icons.
+  to 160 px at most, with the bounds of the application icons, once per picture: the types that
+  share one (`unknown`) share its handle. The lookup lists each folder of the theme once and
+  keeps its answers (`docs/icon-theme.md`, lot E-20).
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
   or « Aperçu » in the bar's menu hide the preview and show it again: it slides out to the right

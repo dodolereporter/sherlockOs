@@ -128,7 +128,7 @@ impl Bench {
 
 /// Runs the tasks as iced would, until none is left. Widget operations (focus, scrolling),
 /// the clipboard and the window have no screen here.
-fn drain(app: &mut App, task: Task<Message>) {
+pub(crate) fn drain(app: &mut App, task: Task<Message>) {
     let mut queue = vec![task];
     while let Some(task) = queue.pop() {
         let Some(stream) = iced_runtime::task::into_stream(task) else {
@@ -3297,10 +3297,11 @@ fn the_files_show_the_icon_of_their_type() {
          [scalable/places]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Places\n",
     )
     .expect("index");
-    let pdf_red = "#ff0000";
+    // hicolor's PDF in orange, SherlockOS's `unknown` in red: the captures show the latter.
+    let pdf_orange = "#ff8000";
     fs::write(
         hicolor.join("scalable/mimetypes/application-pdf.svg"),
-        svg(pdf_red),
+        svg(pdf_orange),
     )
     .expect("pdf");
     fs::write(
@@ -3309,8 +3310,9 @@ fn the_files_show_the_icon_of_their_type() {
     )
     .expect("txt");
     fs::write(hicolor.join("scalable/apps/kate.svg"), svg("#ff00ff")).expect("app");
-    // SherlockOS's theme (lot UI-13) comes first: its text icon and its music folder; a folder
-    // of another theme does not replace the drawing.
+    // SherlockOS's theme (lot UI-13) alone draws the types (lot E-20): its text icon, its
+    // `unknown` for the others, and its music folder; another theme's folder or type does not
+    // replace the drawing or SherlockOS's icon.
     let ours = data.join("icons").join(icon_theme::sherlockos::THEME);
     for folder in ["scalable/mimetypes", "scalable/places"] {
         fs::create_dir_all(ours.join(folder)).expect("theme");
@@ -3325,6 +3327,7 @@ fn the_files_show_the_icon_of_their_type() {
         svg("#ffff00"),
     )
     .expect("txt");
+    fs::write(ours.join("scalable/mimetypes/unknown.svg"), svg("#ff0000")).expect("unknown");
     fs::write(
         ours.join("scalable/places/folder-music.svg"),
         svg("#00ffff"),
@@ -3379,8 +3382,8 @@ fn the_files_show_the_icon_of_their_type() {
     let pdf = entry(&bench, "rapport.pdf");
     let (pdf_icon, _) = bench.app.type_icons.found(&pdf).expect("pdf");
     assert!(
-        !from_ours(pdf_icon),
-        "hicolor's when SherlockOS's theme has none"
+        pdf_icon.ends_with("SherlockOS/scalable/mimetypes/unknown.svg"),
+        "SherlockOS's unknown, not hicolor's PDF: {pdf_icon:?}"
     );
     use sherlock_ui::folder::Folder;
     let (music, _) = bench
@@ -3396,8 +3399,11 @@ fn the_files_show_the_icon_of_their_type() {
         bench.app.folder_icon(Folder::Documents).is_none(),
         "drawn: none in the theme"
     );
+    // Without `audio-x-generic` in the theme, the song too takes its `unknown`; the glyph of
+    // its family shows only until then.
     let song = entry(&bench, "chanson.mp3");
-    assert!(bench.app.type_icon(&song).is_none());
+    let (song_icon, _) = bench.app.type_icons.found(&song).expect("song");
+    assert!(song_icon.ends_with("SherlockOS/scalable/mimetypes/unknown.svg"));
     assert_eq!(bench.app.type_glyph(&song), sherlock_ui::icon::Icon::Music);
     for (key, mode, name) in [
         ("1", ViewMode::Icons, "grid"),
@@ -3413,7 +3419,10 @@ fn the_files_show_the_icon_of_their_type() {
                 .pixels()
                 .filter(|p| p.0[0] > 240 && p.0[1] < 20 && p.0[2] < 20)
                 .count();
-            assert!(red > 30, "{name} {size:?}: the PDF's icon drawn ({red})");
+            assert!(
+                red > 30,
+                "{name} {size:?}: SherlockOS's unknown drawn ({red})"
+            );
         }
     }
 }

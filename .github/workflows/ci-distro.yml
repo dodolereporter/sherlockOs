@@ -1,6 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
-# development build otherwise; then the install key with archiso, booted in the QEMU bench.
+# development build otherwise; then the install key with archiso, booted in the QEMU bench; then,
+# on main, the signed repository published as a GitHub release (ADR 0045).
 # What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
@@ -79,6 +80,9 @@ jobs:
 
       - name: just test-keyring
         run: just test-keyring
+
+      - name: just test-publish
+        run: just test-publish
 
   packages:
     name: packages
@@ -508,3 +512,37 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
+  # The signed repository as a GitHub release, only on main, only when the key signed it and the
+  # install key, the installer and the installed system booted with it. Light: on GitHub's
+  # machines. The token may write releases in this job alone (docs/publishing.md).
+  publish:
+    name: publish
+    needs: [scripts, packages, image, disk, install]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.packages.outputs.artifact == 'sherlockos-repo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-repo
+          path: distro/output/repo
+
+      - name: Publish the release and point the index at it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_COMMIT: ${{ github.sha }}
+          PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
+          PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
+          REPO_KEEP: ${{ vars.REPO_KEEP_RELEASES || '5' }}
+        run: distro/packages/publish.sh release
