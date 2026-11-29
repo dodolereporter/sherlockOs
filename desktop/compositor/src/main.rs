@@ -35,6 +35,9 @@ use tracing_subscriber::EnvFilter;
 fn main() -> Result<(), Error> {
     let options = Options::parse(std::env::args_os().skip(1))?;
     options.check_environment(|key| std::env::var_os(key))?;
+    // The session's language and regional formats, for what the compositor draws and says
+    // (ADR 0047, lot I-04).
+    sherlock_ui::i18n::init();
     // The card that renders the real session, chosen before the first thread (lot D-40).
     let plan = (!options.nested && !options.headless)
         .then(|| compositor::card::plan(|key| std::env::var_os(key)));
