@@ -21,6 +21,7 @@ pub mod network;
 pub mod ops;
 pub mod pathbar;
 pub mod places;
+pub mod portal;
 pub mod prefs;
 pub mod preview;
 pub mod probe;

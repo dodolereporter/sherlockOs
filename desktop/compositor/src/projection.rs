@@ -82,10 +82,10 @@ fn internal(output: &Output) -> bool {
 /// The label of a choice.
 fn label(choice: Projection) -> &'static str {
     match choice {
-        Projection::Laptop => text::LAPTOP,
-        Projection::Duplicate => text::DUPLICATE,
-        Projection::Extend => text::EXTEND,
-        Projection::Second => text::SECOND,
+        Projection::Laptop => text::LAPTOP.get(),
+        Projection::Duplicate => text::DUPLICATE.get(),
+        Projection::Extend => text::EXTEND.get(),
+        Projection::Second => text::SECOND.get(),
     }
 }
 
@@ -575,12 +575,18 @@ pub(crate) fn push_items(
     };
     // Front to back: the texts, the pictures, the highlight, the tiles, the panel.
     let option = if open.do_not_disturb {
-        text::DO_NOT_DISTURB_ON
+        text::DO_NOT_DISTURB_ON.get()
     } else {
-        text::DO_NOT_DISTURB_OFF
+        text::DO_NOT_DISTURB_OFF.get()
     };
     text(items, layout.option, option, colors.panel, colors.secondary);
-    text(items, layout.title, text::TITLE, colors.panel, colors.text);
+    text(
+        items,
+        layout.title,
+        text::TITLE.get(),
+        colors.panel,
+        colors.text,
+    );
     let (pw, ph, pg) = (
         f64::from(ui::PICTURE_WIDTH),
         f64::from(ui::PICTURE_HEIGHT),
@@ -654,6 +660,6 @@ mod tests {
         assert_eq!(motion(&open, ui::APPEAR * 2).0, 1.0);
         let (_, half) = motion(&open, Duration::from_millis(100) + ui::SLIDE / 2);
         assert!(half > 0.5 && half < 1.0, "{half}");
-        assert_eq!(label(Projection::Extend), text::EXTEND);
+        assert_eq!(label(Projection::Extend), text::EXTEND.get());
     }
 }
