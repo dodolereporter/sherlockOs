@@ -835,6 +835,17 @@ already (`apps/src/icons.rs`), now with `rasterize_file`.
 - **Automatic** (lot D-37b): with `layer-shell`, `surface::shadowed` with the `Menu` or
   `Panel` elevation asks for the blur over its rounded bounds by itself: every menu, submenu,
   floating menu and panel of the shell. `Flat` does not: it only learns the renderer.
+- **In motion** (lot D-42, ADR 0051): a glass declares itself where it is drawn, not where it
+  is laid out. Each `animated::Reveal` lays its motion (scale around its origin, offset, cut,
+  opacity) on `glass_motion` while its content is operated on; nested ones compose. A glass
+  under it gives the region of its bounds moved, scaled (its radius too) and cut, and the
+  opacity of the motion (`iced_exwlshell::BlurOpacity`), which goes to the compositor with
+  `sherlock_glass_v1`, on the surfaces' own connection, before the commit of the frame. Until
+  that protocol is bound (the first frames of a program, or another compositor), a glass that
+  is not whole declares no blur: it would show whole. A
+  `Reveal` taking no input (a page on its way out) still declares its glass. A content drawn
+  moved by its parent (iced's `float`, the notification bubbles that slide) says so with
+  `Reveal::drawn_at`.
 - **Too slow** (lot D-37b): `LATE_AFTER` and `LATE_IN_A_ROW` say when the compositor gives up
   the blur for the veil. See "Blur behind glass" in
   `docs/compositor.md` and ADR 0027.

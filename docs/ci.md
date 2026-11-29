@@ -57,7 +57,9 @@ only runs on a pull request that changes what the packages and the images are ma
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
 the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
-publishes the signed repository as a GitHub release (`docs/publishing.md`).
+publishes the signed repository as a GitHub release (`docs/publishing.md`). The workflow Release
+(`.github/workflows/release.yml`, by hand) cuts a beta, a release candidate or a version from a
+commit of `main` that CI distro passed, with that run's ISO (`docs/releases.md`).
 
 ## What a pull request runs
 
@@ -148,16 +150,15 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 
 ## The author's machines
 
-Since lot Q-80, the heavy jobs run on the author's own runners when the code is the
-repository's: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
+Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
+and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
 they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
 | Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`boot-bench`, `image`, `install`) too |
-| Pull request from a branch of this repository | The same |
-| Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
+| Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
 A fork's pull request can change the workflows themselves, so the routing alone does not protect

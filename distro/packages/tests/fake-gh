@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# A stand-in for gh in the tests of publish.sh: the releases of a repository kept in a folder,
-# $FAKE_GH_STATE. Only the calls publish.sh makes are understood. A published release's assets
-# are served under $FAKE_GH_STATE/download/<tag>, a draft's are not, as on GitHub.
+# A stand-in for gh in the tests of publish.sh and release.sh: the releases of a repository kept
+# in a folder, $FAKE_GH_STATE. Only the calls these scripts make are understood. A published
+# release's assets are served under $FAKE_GH_STATE/download/<tag>, a draft's are not, as on
+# GitHub; its title, notes and flags are kept beside it. The tags are those of the published
+# releases and the lines of $FAKE_GH_STATE/tags; the runs of CI distro, their jobs and artifacts
+# are the files runs.json, jobs.json and artifacts.json, and the artifact's files are in artifact/.
 set -euo pipefail
 
 state="${FAKE_GH_STATE:?}"
@@ -16,11 +19,19 @@ fail() {
 # The positional arguments, without the options and their values.
 args=()
 draft=""
+flags=()
+title=""
+notes=""
+dir=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --repo | --target | --title | --notes) shift 2 ;;
+        --repo | --target | --notes | --name) shift 2 ;;
+        --title) title="$2"; shift 2 ;;
+        --notes-file) notes="$2"; shift 2 ;;
+        --dir) dir="$2"; shift 2 ;;
         --draft | --draft=true) draft=true; shift ;;
         --draft=false) draft=false; shift ;;
+        --prerelease | --latest | --latest=false) flags+=("$1"); shift ;;
         --*) shift ;;
         *) args+=("$1"); shift ;;
     esac
@@ -28,6 +39,14 @@ done
 set -- "${args[@]}"
 
 case "$1 ${2:-}" in
+    api\ *tags*)
+        { cat "$state/tags" 2>/dev/null || true; grep -lx false "$state"/draft-* 2>/dev/null |
+            sed 's|.*/draft-||'; } | jq -R . | jq -s 'map({name: .})'
+        ;;
+    api\ *workflows/ci-distro.yml/runs*) cat "$state/runs.json" ;;
+    api\ *actions/runs/*/jobs*) cat "$state/jobs.json" ;;
+    api\ *actions/runs/*/artifacts*) cat "$state/artifacts.json" ;;
+    "run download") mkdir -p "${dir:?}" && cp -r "$state/artifact/." "$dir/" ;;
     api\ *)
         printf '['
         first=1
@@ -45,6 +64,9 @@ case "$1 ${2:-}" in
         [[ ! -d "$state/releases/$3" ]] || fail "release $3 exists"
         mkdir "$state/releases/$3"
         printf '%s\n' "${draft:-false}" >"$state/draft-$3"
+        printf '%s\n' "$title" >"$state/title-$3"
+        printf '%s\n' "${flags[@]}" >"$state/flags-$3"
+        [[ -z "$notes" ]] || cp "$notes" "$state/notes-$3"
         [[ "${draft:-false}" == true ]] || ln -s "../releases/$3" "$state/download/$3"
         ;;
     "release upload")
