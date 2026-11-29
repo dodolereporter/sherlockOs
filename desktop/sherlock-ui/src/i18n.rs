@@ -96,6 +96,8 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "lock",
     "consent",
     "panel",
+    "launcher",
+    "apps",
 ];
 
 /// The language chosen, 0 until read from the session.

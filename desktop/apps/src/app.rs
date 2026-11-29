@@ -157,7 +157,7 @@ impl Entry {
         match self {
             Self::Keep => dock_texts::KEEP.get(),
             Self::Unpin => dock_texts::UNPIN.get(),
-            Self::Show => texts::SHOW,
+            Self::Show => texts::SHOW.get(),
         }
     }
 }
@@ -1249,7 +1249,7 @@ impl View {
     /// The launcher's search row, the grid and list toggle at its end.
     fn view_search(&self) -> Element<'_, Message> {
         let p = color::palette();
-        let field = text_input(texts::PLACEHOLDER, &self.query)
+        let field = text_input(texts::PLACEHOLDER.get(), &self.query)
             .id(QUERY)
             .on_input(Message::Query)
             .size(glass::QUERY_SIZE)
@@ -1258,8 +1258,8 @@ impl View {
         let mode =
             |mode, glyph, label| (glyph, label, self.mode == mode, Some(Message::Mode(mode)));
         let toggle = ui::icon_segmented(vec![
-            mode(Mode::Grid, Icon::Grid, texts::GRID),
-            mode(Mode::List, Icon::Rows, texts::LIST),
+            mode(Mode::Grid, Icon::Grid, texts::GRID.get()),
+            mode(Mode::List, Icon::Rows, texts::LIST.get()),
         ]);
         row![
             ui::icon(Icon::Search, glass::SEARCH_ICON, p.accent_text),
@@ -1294,7 +1294,7 @@ impl View {
     /// The applications: the recent ones and the grid, or the list; « Aucune application ».
     fn view_body(&self, layout: &look::Layout, opacity: f32) -> Element<'_, Message> {
         if self.count() == 0 {
-            let nothing = ui::body(texts::NOTHING).color(color::palette().text_secondary);
+            let nothing = ui::body(texts::NOTHING.get()).color(color::palette().text_secondary);
             return container(nothing)
                 .center_x(Length::Fill)
                 .padding(look::CHIPS_PADDING)
@@ -1313,9 +1313,9 @@ impl View {
                 .into()
         };
         if !self.recent.is_empty() {
-            items.push(label(texts::RECENT));
+            items.push(label(texts::RECENT.get()));
             items.push(self.view_line(0, &self.recent, opacity));
-            items.push(label(texts::APPLICATIONS));
+            items.push(label(texts::APPLICATIONS.get()));
         }
         let first = self.recent.len();
         match self.mode {

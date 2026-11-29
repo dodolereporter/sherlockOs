@@ -580,7 +580,7 @@ fn the_view_renders_on_every_screen_in_both_themes() {
         {
             let view = opened(width, height);
             assert!(shows(&view, "Calculatrice"));
-            assert!(shows(&view, &texts::RECENT.to_uppercase()));
+            assert!(shows(&view, &texts::RECENT.get().to_uppercase()));
             let name = format!("apps-{name}{suffix}");
             assert!(capture(&view, &name).expect("screenshot written") > 10_000);
         }
@@ -592,7 +592,7 @@ fn the_view_renders_on_every_screen_in_both_themes() {
         let name = format!("apps-search{suffix}");
         assert!(capture(&view, &name).expect("screenshot written") > 10_000);
         let _ = view.update(Message::Query("zzz".into()));
-        assert!(shows(&view, texts::NOTHING));
+        assert!(shows(&view, texts::NOTHING.get()));
         // The list, a chip chosen.
         let mut view = opened(1366.0, 768.0);
         let _ = view.update(Message::Mode(Mode::List));
@@ -705,6 +705,43 @@ fn the_menu_renders_in_both_themes() {
         assert!(shows(&view, sherlock_ui::dock::text::KEEP.get()));
         let name = format!("apps-menu{suffix}");
         assert!(capture(&view, &name).expect("screenshot written") > 10_000);
+    }
+    color::set_active(Theme::Dark);
+}
+
+/// Lot I-03: the view in English, as a session in English shows it, names of the applications
+/// included, in both themes; the French captures are those above. `apps-en-*`.
+#[test]
+fn the_view_speaks_english_when_the_session_does() {
+    use apps::app::Mode;
+    use apps::categories::Category;
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    for (which, suffix) in [(Theme::Dark, ""), (Theme::Light, "-light")] {
+        let _theme = in_theme(which);
+        set_thread_language(Some(Language::English));
+        let apps = Apps::load(&dirs(), &["en_US".into(), "en".into()], terminal())
+            .with_icons(icons().context("Applications"))
+            .with_icon_size(look::ICON_LOOKUP, look::ICON_SCALE);
+        let (view, _) = recorded(Catalog::new(apps).with_fallback(icons()));
+        let mut view = view;
+        let _ = view.update(Message::Surface(iced::window::Id::unique()));
+        let _ = view.update(Message::Resized(Size::new(1366.0, 768.0)));
+        let mut view = view
+            .with_recents(RECENT.map(String::from).to_vec())
+            .opened();
+        for text in ["Calculator", "RECENT", "APPLICATIONS", "All", "Utilities"] {
+            assert!(shows(&view, text), "{text}");
+        }
+        let name = format!("apps-en-1366x768{suffix}");
+        assert!(capture(&view, &name).expect("screenshot written") > 10_000);
+        let _ = view.update(Message::Mode(Mode::List));
+        let _ = view.update(Message::Category(Category::System));
+        assert!(shows(&view, "System"));
+        let name = format!("apps-en-list{suffix}");
+        assert!(capture(&view, &name).expect("screenshot written") > 10_000);
+        let _ = view.update(Message::Query("zzz".into()));
+        assert!(shows(&view, "No applications"));
+        set_thread_language(None);
     }
     color::set_active(Theme::Dark);
 }

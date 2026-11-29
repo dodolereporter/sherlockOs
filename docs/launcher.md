@@ -416,6 +416,23 @@ does not open Mission Control: the gesture key is no longer alone when it is rel
 - Without `XDG_RUNTIME_DIR` (or with a relative one, which the XDG specification ignores), or
   when the file cannot be opened, the launcher runs without the lock and logs a warning.
 
+## Languages (I-03)
+
+The launcher and its panel « Demande à Sherlock » speak the session's language (ADR 0047,
+`docs/i18n.md`): `main` calls `sherlock_ui::i18n::init()` before anything is drawn. Their texts
+are `desktop/sherlock-ui/locales/{fr,en}/launcher.ftl` (`launcher-…` keys); `launcher::text` and
+`launcher::sherlock::text` hold `Tr` constants.
+
+- The words that find a system command are a message per language, separated by spaces: the
+  French list keeps the English words it already had (`logout`, `shutdown`).
+- The journal's lines are whole sentences around the tool's name
+  (`sherlock::journal_line`), and their time follows the region's clock (« 21:46 », "9:46 PM").
+- The calculator writes its result with the separator of the query, the region's when the
+  query has none.
+- The names of applications come from their `.desktop` files, in the session's locale, as before.
+- `tests/languages.rs` captures the results, a system command, the plan and the journal in
+  both languages and both themes: `target/tmp/launcher-i18n-{fr,en}-{dark,light}-*`.
+
 ## Performance
 
 Lot P-02, after the author found the launcher slow to appear. Measured on the reference laptop

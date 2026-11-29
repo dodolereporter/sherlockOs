@@ -320,7 +320,7 @@ impl Panel {
         let search = row![
             ui::icon(Icon::Search, glass::SEARCH_ICON, p.accent_text),
             field,
-            key_cap(glass::text::ESCAPE),
+            key_cap(glass::text::ESCAPE.get()),
         ]
         .spacing(glass::GAP)
         .align_y(Alignment::Center)

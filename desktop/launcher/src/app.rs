@@ -1154,7 +1154,7 @@ impl Launcher {
             return sherlock_ui::glass::glass(panel, look::RADIUS).into();
         }
         let p = color::palette();
-        let field = text_input(texts::PLACEHOLDER, &self.query)
+        let field = text_input(texts::PLACEHOLDER.get(), &self.query)
             .id(QUERY)
             .on_input(Message::Query)
             .size(look::QUERY_SIZE)
@@ -1163,7 +1163,7 @@ impl Launcher {
         let search = row![
             ui::icon(Icon::Search, look::SEARCH_ICON, p.accent_text),
             field,
-            key_cap(texts::ESCAPE, false),
+            key_cap(texts::ESCAPE.get(), false),
         ]
         .spacing(look::GAP)
         .align_y(Alignment::Center)
@@ -1199,7 +1199,7 @@ impl Launcher {
             list = list.push(self.moved(key, *top, item));
         }
         if items.is_empty() && !self.query.trim().is_empty() {
-            let nothing = ui::body(texts::NOTHING).color(p.text_secondary);
+            let nothing = ui::body(texts::NOTHING.get()).color(p.text_secondary);
             list = list.push(
                 container(nothing)
                     .height(look::ROW_HEIGHT)
@@ -1254,9 +1254,9 @@ impl Launcher {
     /// The line under a result: its own, or what its first Enter or copy did.
     fn subtitle<'a>(&self, hit: &'a Hit, index: usize) -> Option<&'a str> {
         if self.armed() == Some(index) {
-            Some(texts::CONFIRM)
+            Some(texts::CONFIRM.get())
         } else if self.copied == Some(index) {
-            Some(texts::COPIED)
+            Some(texts::COPIED.get())
         } else {
             hit.subtitle.as_deref()
         }
@@ -1306,7 +1306,7 @@ impl Launcher {
             let item = ui::menu_item(label, Trailing::None, Some(Message::Pin));
             line = line.push(ui::floating_menu([item.into()], look::MENU_WIDTH));
         } else if selected && hit.action != Action::Disabled {
-            line = line.push(key_cap(texts::ENTER, true));
+            line = line.push(key_cap(texts::ENTER.get(), true));
         }
         let row = button(line)
             .on_press(Message::Pick(index))
@@ -1351,9 +1351,9 @@ pub fn view_warm_up<'a, M: 'a>() -> Element<'a, M> {
     let p = color::palette();
     let content = row![
         ui::icon(Icon::Search, look::SEARCH_ICON, p.accent_text),
-        text(texts::PLACEHOLDER).size(look::QUERY_SIZE),
-        ui::body(texts::APPLICATIONS).font(typography::UI_MEDIUM),
-        ui::section_label(texts::FILES),
+        text(texts::PLACEHOLDER.get()).size(look::QUERY_SIZE),
+        ui::body(texts::APPLICATIONS.get()).font(typography::UI_MEDIUM),
+        ui::section_label(texts::FILES.get()),
     ];
     shadowed(content, 0.0, Elevation::Flat).into()
 }
