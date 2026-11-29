@@ -433,8 +433,9 @@ impl Bar {
             Message::Clock(time) => {
                 self.clock = Some(time);
                 // Once a minute, Do not disturb read again off the interface thread: set from
-                // Control Room, or its end reached.
-                return read_do_not_disturb();
+                // Control Room, or its end reached. Through the quick settings, so that the
+                // moon and the tile agree, and a read never overtakes a click (Q-83).
+                return self.quick.read_do_not_disturb().map(Message::Quick);
             }
             Message::DoNotDisturb(on) => self.do_not_disturb = on,
             Message::Battery(battery) => self.battery = Some(battery),
@@ -1583,29 +1584,6 @@ pub fn appearance(path: &Path) -> UnboundedReceiver<Theme> {
         tracing::warn!(%error, "the bar will not follow the appearance file");
     }
     receiver
-}
-
-/// Whether Do not disturb holds, read from the notifications file on a thread of its own.
-fn read_do_not_disturb() -> Task<Message> {
-    let Some(path) = notifications_config::path() else {
-        return Task::none();
-    };
-    let (sender, receiver) = iced::futures::channel::oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name(String::from("do-not-disturb"))
-        .spawn(move || {
-            let on = notifications_config::NotificationsConfig::load(&path)
-                .is_ok_and(|(config, _)| config.active_now());
-            let _ = sender.send(on);
-        });
-    if let Err(error) = spawned {
-        tracing::warn!(%error, "cannot read Do not disturb");
-        return Task::none();
-    }
-    Task::perform(
-        async move { receiver.await.unwrap_or(false) },
-        Message::DoNotDisturb,
-    )
 }
 
 /// The screen of a surface, from iced_exwlshell's reports.
