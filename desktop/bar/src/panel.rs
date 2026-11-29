@@ -290,7 +290,7 @@ fn card(group: &Group, options: Option<u32>, open: bool) -> Element<'_, Message>
     let hidden = group.entries.len().saturating_sub(panels::GROUP_MAX);
     if hidden > 0 {
         let label = if open {
-            sherlock_ui::notifications::text::SHOW_LESS.to_owned()
+            sherlock_ui::notifications::text::SHOW_LESS.get().to_owned()
         } else {
             words::more(hidden)
         };
