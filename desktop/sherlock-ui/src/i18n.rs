@@ -90,9 +90,11 @@ macro_rules! domains {
 #[rustfmt::skip]
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
+    "bar",
     "compositor",
     "dock",
     "lock",
+    "consent",
     "panel",
     "launcher",
     "apps",
@@ -192,12 +194,18 @@ fn format(language: Language, key: &str, args: Option<&FluentArgs<'_>>) -> Optio
 /// The message `key` in the interface's language, with `args`: French when the language lacks
 /// it, the key itself when French lacks it too.
 pub fn translate(key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    translate_in(language(), key, args)
+}
+
+/// The message `key` in `language`, whatever the interface's: French when the language lacks
+/// it, the key itself when French lacks it too.
+pub fn translate_in(language: Language, key: &str, args: &[(&str, FluentValue<'_>)]) -> String {
     let mut fluent = FluentArgs::new();
     for (name, value) in args {
         fluent.set(*name, value.clone());
     }
     let args = (!args.is_empty()).then_some(&fluent);
-    format(language(), key, args)
+    format(language, key, args)
         .or_else(|| format(Language::FALLBACK, key, args))
         .unwrap_or_else(|| key.to_owned())
 }

@@ -32,7 +32,8 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use sherlock_ui::color;
-use sherlock_ui::consent::{self as ui, Colors, text};
+use sherlock_ui::consent::{self as ui, Colors};
+use sherlock_ui::consent_steps::{self as steps, Described, describe, visible};
 use smithay::{
     input::keyboard::Keysym,
     output::Output,
@@ -47,7 +48,7 @@ use smithay::{
 use crate::{
     State,
     damage::{Key, Part},
-    mission_control::{Label, RectF},
+    mission_control::RectF,
     output::View,
     render::Item,
 };
@@ -131,6 +132,8 @@ pub enum Choice {
     Deny,
     /// The button of a destructive step of a plan, from 0.
     Step(usize),
+    /// The « Détails » of a step, from 0: its arguments shown or hidden (lot A-21b).
+    Details(usize),
 }
 
 /// The consent socket, its connections and the requests waiting, the first one shown.
@@ -149,6 +152,11 @@ pub(crate) struct Consents {
     /// The button a press began on, once armed: a release grants or refuses only there.
     pressed: Option<Choice>,
     hovered: Option<Choice>,
+    /// The steps whose « Détails » are open, and how far the steps are scrolled (lot A-21b).
+    open: Vec<usize>,
+    scroll: f64,
+    /// The last picture drawn, and what it was drawn from.
+    drawn: std::cell::RefCell<Option<(u64, crate::picture::Picture)>>,
 }
 
 /// The socket next to the Wayland socket at `socket`: `<name>-consent`.
@@ -180,25 +188,6 @@ pub(crate) fn allowed(stream: &UnixStream, peers: Peers) -> bool {
     }
 }
 
-/// Whether `c` would show a text other than the one used: the control characters, the line
-/// and paragraph separators, the zero-width and bidirectional marks. `sherlockd` escapes them
-/// (`\u202e`); one that still comes is shown as « ? », never dropped nor applied.
-fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{2028}' | '\u{2029}' | '\u{200b}'..='\u{200f}' | '\u{feff}' | '\u{061c}'
-        )
-        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-}
-
-/// `text` with every hidden character shown as « ? ».
-fn visible(text: &str) -> String {
-    text.chars()
-        .map(|c| if hidden(c) { '?' } else { c })
-        .collect()
-}
-
 /// `text` cut to `max` characters, « … » at the end when cut.
 fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
@@ -207,15 +196,16 @@ fn cut(text: &str, max: usize) -> String {
     }
 }
 
-/// The arguments on lines of `ARGUMENT_COLUMNS` characters, `ARGUMENT_LINES` at most.
+/// The arguments as they came, made visible, on lines of `DETAILS_COLUMNS` characters,
+/// `DETAILS_LINES` at most: the rest ends with « … ». What « Détails » shows.
 fn argument_lines(arguments: &str) -> Vec<String> {
     let chars: Vec<char> = visible(arguments).chars().collect();
     let mut lines: Vec<String> = chars
-        .chunks(ui::ARGUMENT_COLUMNS)
+        .chunks(ui::DETAILS_COLUMNS)
         .map(|c| c.iter().collect())
         .collect();
-    if lines.len() > ui::ARGUMENT_LINES {
-        lines.truncate(ui::ARGUMENT_LINES);
+    if lines.len() > ui::DETAILS_LINES {
+        lines.truncate(ui::DETAILS_LINES);
         if let Some(last) = lines.last_mut() {
             last.pop();
             last.push('…');
@@ -440,6 +430,8 @@ impl State {
 
     /// The next request comes, or the window goes and the keyboard goes back.
     fn consent_next(&mut self) {
+        self.consent.open.clear();
+        self.consent.scroll = 0.0;
         self.consent.held = None;
         self.consent.hovered = None;
         self.consent.pressed = None;
@@ -539,6 +531,15 @@ impl State {
                         step.confirmed = true;
                     }
                 }
+                (Some(Choice::Details(index)), _) => {
+                    let open = &mut self.consent.open;
+                    match open.iter().position(|i| *i == index) {
+                        Some(at) => {
+                            open.remove(at);
+                        }
+                        None => open.push(index),
+                    }
+                }
                 (Some(Choice::Allow), _) if plan => self.consent_answer(true),
                 (Some(Choice::Allow), Some(Level::Destructive)) => {
                     if long_enough {
@@ -553,21 +554,45 @@ impl State {
         self.queue_redraw();
     }
 
-    /// The button under `at`, on whichever screen.
+    /// The button under `at`, on whichever screen: a step's button or « Détails » only where
+    /// the steps show, not scrolled out of the viewport.
     pub fn consent_target(&self, at: Point<f64, Logical>) -> Option<Choice> {
         let outputs: Vec<Output> = self.space.outputs().cloned().collect();
         outputs.iter().find_map(|output| {
             let layout = self.consent_layout(output)?;
+            let inside = |rect: &RectF| layout.viewport.contains(at) && rect.contains(at);
             let steps = layout
                 .steps
                 .iter()
+                .filter(|(_, rect, _)| inside(rect))
                 .map(|(i, rect, _)| (Choice::Step(*i), *rect));
+            let details = layout
+                .details_toggles
+                .iter()
+                .filter(|(_, rect)| inside(rect))
+                .map(|(i, rect)| (Choice::Details(*i), *rect));
             [(Choice::Allow, layout.allow), (Choice::Deny, layout.deny)]
                 .into_iter()
                 .chain(steps)
+                .chain(details)
                 .find(|(_, rect)| rect.contains(at))
                 .map(|(choice, _)| choice)
         })
+    }
+
+    /// The wheel over the window: its steps scroll, within their bounds.
+    pub fn consent_scroll(&mut self, amount: f64) {
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        let max = outputs
+            .iter()
+            .filter_map(|o| self.consent_layout(o))
+            .map(|l| l.max_scroll)
+            .fold(0.0, f64::max);
+        let scroll = (self.consent.scroll + amount).clamp(0.0, max);
+        if scroll != self.consent.scroll {
+            self.consent.scroll = scroll;
+            self.queue_redraw();
+        }
     }
 
     /// Where the window and its parts are on `output`, in the space.
@@ -578,84 +603,212 @@ impl State {
             .front()
             .filter(|_| self.consent_shown())?;
         let screen = self.space.output_geometry(output)?.to_f64();
-        // The lines; for a plan, the line of each destructive step, which has its button.
-        let mut lines;
-        let mut step_lines = Vec::new();
-        if pending.plan.is_empty() {
-            lines = vec![text::TITLE.get().to_owned(), text::tool(&pending.tool)];
-            lines.extend(argument_lines(&pending.arguments));
-            lines.push(match pending.level {
-                Level::Read | Level::Action => text::ACTION.get().to_owned(),
-                Level::Destructive => format!("{} {}", text::DESTRUCTIVE, text::HOLD),
-            });
+        let single = pending.plan.is_empty();
+        // The steps: one for a single call.
+        let asked: Vec<(&str, Level, &str, bool)> = if single {
+            vec![(&pending.tool, pending.level, &pending.arguments, false)]
         } else {
-            lines = vec![text::PLAN_TITLE.get().to_owned()];
-            for (i, step) in pending.plan.iter().enumerate() {
-                let level = match step.level {
-                    Level::Read => text::READ.get(),
-                    Level::Action => text::CHANGES.get(),
-                    Level::Destructive => text::ERASES.get(),
-                };
-                if step.level == Level::Destructive {
-                    step_lines.push((i, lines.len(), step.confirmed));
-                }
-                // The step's line leaves room for its button; its arguments on two lines at
-                // most (`sherlockd` already cut each long value in its middle).
-                lines.push(cut(&text::step(i + 1, &step.tool, level), 44));
-                let arguments = argument_lines(&step.arguments);
-                let kept = arguments.len().min(2);
-                for (n, part) in arguments.iter().take(kept).enumerate() {
-                    let more = n + 1 == kept && arguments.len() > kept;
-                    let part = if more {
-                        format!(
-                            "{}…",
-                            part.chars()
-                                .take(ui::ARGUMENT_COLUMNS - 1)
-                                .collect::<String>()
-                        )
-                    } else {
-                        part.clone()
-                    };
-                    lines.push(format!("  {part}"));
-                }
-            }
-            lines.push(text::PLAN_HINT.get().to_owned());
-            if !step_lines.is_empty() {
-                lines.push(text::PLAN_HOLD.get().to_owned());
-            }
-        }
-        let line = f64::from(ui::LINE_HEIGHT + ui::LINE_GAP);
-        let (padding, width) = (f64::from(ui::PADDING), f64::from(ui::WIDTH));
-        let buttons = f64::from(ui::BUTTON_HEIGHT);
-        let height = 2.0 * padding + lines.len() as f64 * line + padding + buttons;
+            pending
+                .plan
+                .iter()
+                .map(|s| (s.tool.as_str(), s.level, s.arguments.as_str(), s.confirmed))
+                .collect()
+        };
+        let (pad, width) = (f64::from(ui::PADDING), f64::from(ui::WIDTH));
         let x = screen.loc.x + (screen.size.w - width) / 2.0;
-        // A long plan on a small screen starts at its top rather than above it.
+        let inner = width - 2.0 * pad;
+        // Each step, laid out from the top of the content.
+        let row_pad = f64::from(ui::ROW_PADDING);
+        let text_left = row_pad + f64::from(ui::ICON_DISC + ui::ICON_GAP);
+        let mut rows = Vec::new();
+        let mut top = 0.0;
+        for (index, (tool, level, arguments, confirmed)) in asked.iter().enumerate() {
+            let said: Described = describe(tool, arguments);
+            let hold = !single && *level == Level::Destructive;
+            let hold_room = if hold {
+                f64::from(ui::HOLD_WIDTH) + row_pad
+            } else {
+                0.0
+            };
+            let room = inner - text_left - row_pad - hold_room;
+            let lines = crate::consent_draw::wrap(&said.segments, room);
+            let open = self.consent.open.contains(&index);
+            let details = open.then(|| argument_lines(arguments));
+            let text_h = lines.len().max(1) as f64 * f64::from(ui::TEXT_LINE);
+            let mut height = text_h + f64::from(ui::META_LINE);
+            if let Some(lines) = &details {
+                height += lines.len() as f64 * f64::from(ui::DETAILS_LINE)
+                    + f64::from(3.0 * ui::DETAILS_GAP);
+            }
+            let height = height.max(f64::from(ui::ICON_DISC)) + 2.0 * row_pad;
+            let level_label = match level {
+                Level::Read => Some((steps::text::READ_ONLY.get().to_owned(), false)),
+                Level::Destructive => Some((steps::text::IRREVERSIBLE.get().to_owned(), true)),
+                Level::Action => None,
+            };
+            let details_label = format!(
+                "{} {}",
+                steps::text::DETAILS.get(),
+                if open { "⌄" } else { "›" }
+            );
+            rows.push(RowLayout {
+                index,
+                at: (0.0, top),
+                size: (inner, height),
+                icon: said.family.icon().path(),
+                lines,
+                level: level_label,
+                details_label,
+                details,
+                destructive: *level == Level::Destructive,
+                hold: None,
+                hold_label: if *confirmed {
+                    steps::text::APPROVED.get().to_owned()
+                } else {
+                    steps::text::HOLD.get().to_owned()
+                },
+                confirmed: *confirmed,
+            });
+            top += height + f64::from(ui::ROW_GAP);
+        }
+        let content = (top - f64::from(ui::ROW_GAP)).max(0.0);
+        // The title block, the hint and the buttons around the steps.
+        let header = f64::from(ui::HEAD) + f64::from(ui::SECTION_GAP);
+        let irreversible = asked.iter().filter(|a| a.1 == Level::Destructive).count();
+        let hint_text = match (single, pending.level, irreversible) {
+            (true, Level::Destructive, _) => steps::text::HINT_DESTRUCTIVE.get(),
+            (true, ..) => steps::text::HINT_ACTION.get(),
+            (false, _, 0) => steps::text::HINT_PLAN.get(),
+            (false, ..) => steps::text::HINT_PLAN_HOLD.get(),
+        };
+        let hint = crate::consent_draw::wrap_words(hint_text, ui::META_SIZE, inner);
+        let buttons = f64::from(ui::BUTTON_HEIGHT);
+        let footer = f64::from(ui::SECTION_GAP)
+            + hint.len() as f64 * f64::from(ui::META_LINE)
+            + f64::from(ui::ROW_GAP) * 2.0
+            + buttons;
+        let most = (screen.size.h * f64::from(ui::MAX_HEIGHT))
+            .max(header + footer + f64::from(ui::MIN_VIEWPORT));
+        let viewport_h = content.min(most - 2.0 * pad - header - footer).max(0.0);
+        let height = 2.0 * pad + header + viewport_h + footer;
         let y = screen.loc.y + ((screen.size.h - height) / 2.0).max(0.0);
         let panel = Rectangle::new((x, y).into(), (width, height).into());
-        let step_width = f64::from(ui::STEP_BUTTON_WIDTH);
-        let steps = step_lines
-            .into_iter()
-            .map(|(index, at, confirmed)| {
-                let top = y + padding + at as f64 * line;
-                let loc = (x + width - padding - step_width, top);
-                let rect =
-                    Rectangle::new(loc.into(), (step_width, f64::from(ui::LINE_HEIGHT)).into());
-                (index, rect, confirmed)
-            })
-            .collect();
+        let viewport = Rectangle::new(
+            (x + pad, y + pad + header).into(),
+            (inner, viewport_h).into(),
+        );
+        let max_scroll = (content - viewport_h).max(0.0);
+        let scroll = self.consent.scroll.min(max_scroll);
+        // Rows in the space, and the rectangles one clicks.
+        let mut steps = Vec::new();
+        let mut details_toggles = Vec::new();
+        let meta_font = crate::consent_draw::Fonts::get();
+        for row in &mut rows {
+            let row_top = viewport.loc.y + row.at.1 - scroll;
+            if row.destructive && !single {
+                let bx = row.size.0 - row_pad - f64::from(ui::HOLD_WIDTH);
+                row.hold = Some((bx, row.at.1 + row_pad));
+                let loc = (viewport.loc.x + bx, row_top + row_pad);
+                let size = (f64::from(ui::HOLD_WIDTH), f64::from(ui::HOLD_HEIGHT));
+                steps.push((
+                    row.index,
+                    Rectangle::new(loc.into(), size.into()),
+                    row.confirmed,
+                ));
+            }
+            let meta_top =
+                row_top + row_pad + row.lines.len().max(1) as f64 * f64::from(ui::TEXT_LINE);
+            let level_w = match (&row.level, meta_font) {
+                (Some((label, _)), Some(f)) => {
+                    f64::from(crate::consent_draw::Fonts::measure(
+                        &f.medium,
+                        ui::META_SIZE,
+                        label,
+                    )) + f64::from(ui::META_GAP)
+                }
+                _ => 0.0,
+            };
+            let details_w = meta_font.map_or(f64::from(ui::HOLD_WIDTH), |f| {
+                f64::from(crate::consent_draw::Fonts::measure(
+                    &f.medium,
+                    ui::META_SIZE,
+                    &row.details_label,
+                ))
+            });
+            let loc = (viewport.loc.x + text_left + level_w, meta_top);
+            let size = (details_w, f64::from(ui::META_LINE));
+            details_toggles.push((row.index, Rectangle::new(loc.into(), size.into())));
+        }
         let (bw, gap) = (f64::from(ui::BUTTON_WIDTH), f64::from(ui::BUTTON_GAP));
-        let by = y + height - padding - buttons;
-        let allow = Rectangle::new((x + width - padding - bw, by).into(), (bw, buttons).into());
+        let by = y + height - pad - buttons;
+        let allow = Rectangle::new((x + width - pad - bw, by).into(), (bw, buttons).into());
         let deny = Rectangle::new((allow.loc.x - gap - bw, by).into(), (bw, buttons).into());
+        let hint_y =
+            by - f64::from(ui::ROW_GAP) * 2.0 - hint.len() as f64 * f64::from(ui::META_LINE);
         Some(ConsentLayout {
             screen,
             panel,
-            lines,
+            viewport,
+            scroll,
+            max_scroll,
+            title: steps::text::TITLE.get().to_owned(),
+            summary: steps::summary(asked.len(), irreversible),
+            rows,
+            hint,
+            hint_at: Point::from((x + pad, hint_y)),
             allow,
             deny,
-            destructive: pending.plan.is_empty() && pending.level == Level::Destructive,
+            allow_label: steps::text::ALLOW.get().to_owned(),
+            deny_label: steps::text::DENY.get().to_owned(),
+            destructive: single && pending.level == Level::Destructive,
             steps,
+            details_toggles,
         })
+    }
+}
+
+/// A piece of a line of a step's sentence: our words or a value, from `x` of the line, `width`
+/// wide (a value's pill).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub segment: steps::Segment,
+    pub x: f64,
+    pub width: f64,
+}
+
+pub type Line = Vec<Piece>;
+
+/// A step as laid out, in the content of the steps (before they scroll).
+#[derive(Debug, Clone)]
+pub struct RowLayout {
+    pub index: usize,
+    pub at: (f64, f64),
+    pub size: (f64, f64),
+    pub icon: &'static str,
+    pub lines: Vec<Line>,
+    /// « Lecture seule » or « Irréversible » (the latter in red), none for an action.
+    pub level: Option<(String, bool)>,
+    pub details_label: String,
+    /// The arguments as they came, when « Détails » is open.
+    pub details: Option<Vec<String>>,
+    pub destructive: bool,
+    /// Where the button of a destructive step of a plan is, in the content.
+    pub hold: Option<(f64, f64)>,
+    pub hold_label: String,
+    pub confirmed: bool,
+}
+
+impl RowLayout {
+    /// The sentence as plain text, values in quotes: for the tests.
+    pub fn sentence(&self) -> String {
+        self.lines
+            .iter()
+            .flatten()
+            .map(|p| match &p.segment {
+                steps::Segment::Words(w) => w.clone(),
+                steps::Segment::Value(v) => format!("« {v} »"),
+            })
+            .collect()
     }
 }
 
@@ -664,15 +817,29 @@ impl State {
 pub struct ConsentLayout {
     pub screen: RectF,
     pub panel: RectF,
-    pub lines: Vec<String>,
+    /// Where the steps show, and how far they are scrolled in it, at most.
+    pub viewport: RectF,
+    pub scroll: f64,
+    pub max_scroll: f64,
+    pub title: String,
+    pub summary: String,
+    pub rows: Vec<RowLayout>,
+    pub hint: Vec<String>,
+    pub hint_at: Point<f64, Logical>,
     pub allow: RectF,
     pub deny: RectF,
+    pub allow_label: String,
+    pub deny_label: String,
+    /// A single destructive call: « Autoriser » is held.
     pub destructive: bool,
     /// The button of each destructive step of a plan: its step, where, whether confirmed.
     pub steps: Vec<(usize, RectF, bool)>,
+    /// The « Détails » of each step: its step, where.
+    pub details_toggles: Vec<(usize, RectF)>,
 }
 
-/// The window on `output`, in front of everything, and whether it moves (a hold under way).
+/// The window on `output`, in front of everything, and whether it moves (its entry, or a hold
+/// under way).
 pub(crate) fn push_items(
     items: &mut Vec<Item>,
     state: &State,
@@ -683,106 +850,98 @@ pub(crate) fn push_items(
     };
     let colors = Colors::of(color::palette());
     let scale = view.scale as f32;
-    let mut part = 0;
-    let mut shape = |items: &mut Vec<Item>, rect: RectF, fill: color::Color, radius: f32| {
-        items.push(Item::Shape {
-            key: Key::of(None, Part::Consent(part)),
-            rect: view.rect(rect),
-            fill: fill.premultiplied(),
-            border: fill.premultiplied(),
-            border_width: 0.0,
-            radius: radius * scale,
-            alpha: 1.0,
-        });
-        part += 1;
-    };
-    let mut labels = 0;
-    let mut label = |items: &mut Vec<Item>, rect: RectF, text: &str, bg, fg| {
-        let at = view.rect(rect);
-        items.push(Item::Label {
-            key: Key::of(None, Part::ConsentLabel(labels)),
-            rect: at,
-            label: Label {
-                text: text.to_owned(),
-                size: (at.size.w.max(1) as u32, at.size.h.max(1) as u32),
-                scale,
-                background: bg,
-                color: fg,
-                icon: None,
-            },
-            alpha: 1.0,
-        });
-        labels += 1;
-    };
+    let now = state.now();
     let held = state.consent.held.map(|since| {
-        let ratio = state.now().saturating_sub(since).as_secs_f64() / ui::HOLD.as_secs_f64();
-        ratio.min(1.0)
+        let ratio = now.saturating_sub(since).as_secs_f64() / ui::HOLD.as_secs_f64();
+        ratio.min(1.0) as f32
     });
-    // Front to back: the buttons' texts, the hold's fill, the buttons, the lines, the panel,
-    // the scrim over the whole screen.
-    let allow_color = if layout.destructive {
-        colors.danger
-    } else {
-        colors.allow
-    };
-    label(
-        items,
-        layout.allow,
-        text::ALLOW.get(),
-        allow_color,
-        colors.on_button,
-    );
-    label(
-        items,
-        layout.deny,
-        text::DENY.get(),
-        colors.deny,
-        colors.text,
-    );
-    for (_, rect, confirmed) in &layout.steps {
-        let (name, bg) = if *confirmed {
-            (text::CONFIRMED.get(), colors.allow)
-        } else {
-            (text::HOLD_STEP.get(), colors.danger)
-        };
-        label(items, *rect, name, bg, colors.on_button);
-    }
-    // The hold's fill, under the button being held.
     let holding = match state.consent.pressed {
-        Some(Choice::Step(index)) => layout.steps.iter().find(|s| s.0 == index).map(|s| s.1),
-        _ => Some(layout.allow),
+        Some(Choice::Step(index)) => Some(Choice::Step(index)),
+        _ => Some(Choice::Allow),
     };
-    if let (Some(ratio), Some(button)) = (held, holding) {
-        let mut fill = button;
-        fill.size.h = 4.0;
-        fill.loc.y += button.size.h - 4.0;
-        fill.size.w *= ratio;
-        shape(items, fill, colors.on_button, 2.0);
+    let look = crate::consent_draw::Look {
+        scale,
+        hovered: state.consent.hovered,
+        held: held.zip(holding).map(|(r, c)| (c, r)),
+    };
+    // The entry: from a little smaller and transparent, on a spring; at once with reduced motion.
+    let since = now.saturating_sub(state.consent.shown_at.unwrap_or(now));
+    let (progress, entering) = if sherlock_ui::motion::reduced() {
+        (1.0, false)
+    } else {
+        let (offset, speed) = ui::ENTRY_SPRING.solve(1.0, 0.0, since.as_secs_f64());
+        (1.0 - offset, offset.abs() > 0.001 || speed.abs() > 0.01)
+    };
+    let alpha = progress.clamp(0.0, 1.0) as f32;
+    let grow = f64::from(ui::ENTRY_SCALE) + (1.0 - f64::from(ui::ENTRY_SCALE)) * progress;
+    let mut panel = layout.panel;
+    let center = panel.loc + panel.size.downscale(2.0).to_point();
+    panel.size = panel.size.upscale(grow);
+    panel.loc = center - panel.size.downscale(2.0).to_point();
+    let frame = view.rect(panel);
+    // The picture of what is inside the glass, drawn again only when it changes.
+    let id = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::hash::DefaultHasher::new();
+        format!("{layout:?}{look:?}{colors:?}").hash(&mut hasher);
+        hasher.finish()
+    };
+    let picture = {
+        let mut drawn = state.consent.drawn.borrow_mut();
+        match drawn.as_ref() {
+            Some((kept, picture)) if *kept == id => Some(picture.clone()),
+            _ => {
+                let made = crate::consent_draw::draw(&layout, &colors, look)
+                    .map(|pixmap| crate::picture::Picture::of(pixmap, id));
+                if let Some(picture) = &made {
+                    *drawn = Some((id, picture.clone()));
+                }
+                made
+            }
+        }
+    };
+    // Front to back: the picture, the glass and its border, the blur behind it, its shadow,
+    // the scrim over the whole screen.
+    if let Some(picture) = picture {
+        items.push(Item::Picture {
+            key: Key::of(None, Part::ConsentPicture),
+            rect: frame,
+            picture,
+            alpha,
+        });
     }
-    let (padding, line) = (
-        f64::from(ui::PADDING),
-        f64::from(ui::LINE_HEIGHT + ui::LINE_GAP),
-    );
-    for (i, text) in layout.lines.iter().enumerate() {
-        let y = layout.panel.loc.y + padding + i as f64 * line;
-        let rect = Rectangle::new(
-            (layout.panel.loc.x + padding, y).into(),
-            (
-                layout.panel.size.w - 2.0 * padding,
-                f64::from(ui::LINE_HEIGHT),
-            )
-                .into(),
-        );
-        let fg = if i == 0 {
-            colors.text
-        } else {
-            colors.secondary
-        };
-        label(items, rect, text, colors.panel, fg);
-    }
-    shape(items, layout.panel, colors.panel, ui::RADIUS);
-    shape(items, layout.screen, colors.scrim, 0.0);
-    held.is_some()
+    let radius = ui::RADIUS * scale;
+    items.push(Item::Shape {
+        key: Key::of(None, Part::Consent(0)),
+        rect: frame,
+        fill: colors.panel.premultiplied(),
+        border: colors.border.premultiplied(),
+        border_width: scale,
+        radius,
+        alpha,
+    });
+    items.push(Item::Blur {
+        key: Key::of(None, Part::Consent(1)),
+        rects: crate::render::rounded_rects(frame, radius),
+        alpha,
+    });
+    items.push(Item::Shadow {
+        key: Key::of(None, Part::Consent(2)),
+        shadow: crate::render::Shadow::of(frame, view.scale),
+        color: color::palette().shadow.premultiplied(),
+        radius,
+        alpha,
+    });
+    items.push(Item::Shape {
+        key: Key::of(None, Part::Consent(3)),
+        rect: view.rect(layout.screen),
+        fill: colors.scrim.premultiplied(),
+        border: colors.scrim.premultiplied(),
+        border_width: 0.0,
+        radius: 0.0,
+        alpha: alpha.max(0.01),
+    });
+    held.is_some() || entering
 }
 
 #[cfg(test)]
@@ -793,13 +952,13 @@ mod tests {
     fn a_hidden_character_is_shown_never_applied() {
         let lines = argument_lines("{\"chemin\":\"facture\u{202e}txt.exe\u{200b}\u{2066}\"}");
         assert_eq!(lines, ["{\"chemin\":\"facture?txt.exe??\"}"]);
-        assert_eq!(visible("vider\u{061c}\ncorbeille"), "vider??corbeille");
+        assert_eq!(visible("vider\u{061c}\ncorbeille"), "vider?↵corbeille");
     }
 
     #[test]
     fn the_arguments_are_cut_and_never_break_a_line() {
         let lines = argument_lines(&format!("{{\"a\":\"x\ny\"}}{}", "z".repeat(500)));
-        assert_eq!(lines.len(), ui::ARGUMENT_LINES);
+        assert_eq!(lines.len(), ui::DETAILS_LINES);
         assert!(lines.iter().all(|l| !l.contains('\n')));
         assert!(lines.last().unwrap().ends_with('…'));
         assert_eq!(

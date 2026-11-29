@@ -949,12 +949,30 @@ the window itself and answers (`consent.rs`):
   level that is not one of the two closes the connection. Four requests wait per connection,
   sixteen in all: more are refused at once.
 - **Drawn in front of everything**, the overlay layer, the screenshot tool and the clicks
-  included: a scrim over each screen and a panel in its middle, its title, the tool, its
-  arguments (4 lines of 56 characters at most, « … » after; a control character, a line
-  separator, a zero-width or bidirectional mark shown as « ? », never dropped nor applied, so
-  that the name shown is the one used), what
-  the action does, « Refuser » and « Autoriser ». Its texts are ours; nothing a client draws is
-  shown in it. Hidden while the session is locked; shown again on unlocking, armed again only
+  included: a scrim over each screen, and in its middle a panel of glass (lot A-21b; the blur
+  behind it, its shadow, the continuous corners; nearly opaque, so that nothing behind reads
+  through), drawn into one picture again only when what it shows changes (`consent_draw.rs`):
+  - Sherlock's head, « Sherlock voudrait… », and a summary (« 4 étapes, dont une
+    irréversible »);
+  - each step on a line of its own: the icon of its family (folder, move, trash, network,
+    package, game, setting…) and **a sentence of ours** for its tool
+    (`sherlock_ui::consent_steps`, translated), the call's values set in it **as pills**,
+    never as words: a value is escaped (a line break shows « ↵ », a control character, a
+    line separator, a zero-width or bidirectional mark « ? »), cut in its middle past 40
+    characters, and only ever shown inside its pill, so that the model's text cannot pass for
+    the window's own words. A tool of another server is said « Utiliser l'outil … », its name
+    a value. The arguments as they came stay one click away, under « Détails » (the code font,
+    8 lines of 58 characters at most);
+  - a read is marked « Lecture seule »; a destructive step has a soft red line, « Irréversible »
+    and, in a plan, its own « Maintenir » button whose ring fills while it is held 1.5 s, then
+    a check and « Accord donné »;
+  - a long plan scrolls inside the panel (the wheel; a thin bar says where), whose height
+    stays within 82 % of the screen;
+  - the hint, then « Refuser » and « Autoriser », bottom right; for a single destructive tool,
+    « Autoriser » is red and has the ring.
+
+  It comes in on a spring, from a little smaller and transparent; at once with « Réduire les
+  animations ». Hidden while the session is locked; shown again on unlocking, armed again only
   after 0.6 s, so that a key or a click meant for the lock screen grants nothing.
 - **Its input is reserved**: while it is shown, no client has the keyboard (not even an
   exclusive layer), nor the pointer; popups are dismissed; every key goes to it, but the console
@@ -964,7 +982,8 @@ the window itself and answers (`consent.rs`):
   A click counts only when its press began on the button, once armed: a press under way
   when the window appeared (a drag), or begun on « Refuser », released on « Autoriser », grants
   nothing. An action is granted by a click on « Autoriser » or by Enter; a destructive tool only by
-  « Autoriser » held 1.5 s (`consent::HOLD`), a bar filling along its edge, Enter doing nothing.
+  « Autoriser » held 1.5 s (`consent::HOLD`), its ring filling, Enter doing nothing. A click on
+  « Détails » or the wheel grants nothing.
   When the asking process goes away (its socket closes), its requests are withdrawn and the
   window goes; `sherlockd` refuses on its side when nobody answers within 60 s.
 - **Tests** (`tests/mission_control.rs`, which shares its harness): the window is the first item
@@ -979,15 +998,18 @@ the window itself and answers (`consent.rs`):
   decisions and the outcome (see `docs/sherlockd.md`, "From end to end").
 - **A plan** (lot A-21, the amendment of ADR 0031): `{"id", "plan": [{"tool", "level",
   "arguments"}]}`, `level` one of `read`, `action`, `destructive`, 1 to 12 steps (more closes
-  the connection). The window shows every step, numbered, with its tool, what it does
-  (« lecture », « modifie », « irréversible ») and its arguments on two lines at most; each
-  destructive step has its own « Maintenir » button, held for 1.5 s to confirm it
-  (« Confirmée »). « Autoriser » (or Enter) accepts the plan, Escape or « Refuser » refuses it:
-  `{"id", "decision", "held": [bool]}`, `held` naming the destructive steps confirmed; one not
-  confirmed is asked again when its call comes. A long plan on a small screen starts at the
-  screen's top. Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own`;
-  captures `screenshots/consent-plan-1366x768.png` and `consent-plan-1920x1080.png`
-  (`captures_of_a_plan_in_the_consent_window`, `--ignored`).
+  the connection). The window shows every step as above; each destructive step has its own
+  « Maintenir » button, held for 1.5 s to confirm it. « Autoriser » (or Enter) accepts the
+  plan, Escape or « Refuser » refuses it: `{"id", "decision", "held": [bool]}`, `held` naming
+  the destructive steps confirmed; one not confirmed is asked again when its call comes.
+  Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own` (the sentences
+  and the summary); `sherlock_ui::consent_steps` (each template in French and English, a hostile
+  value escaped and cut, a value that tries to open a pill of its own); `sherlockd`'s
+  `consent_sentences` (every tool of its servers has a sentence). Captures
+  (`captures_of_a_plan_in_the_consent_window`, `--ignored`):
+  `screenshots/consent-plan-<1366x768|1920x1080>-<fr|en>-<dark|light>.png`, a plan of twelve
+  steps scrolled (`consent-plan-long-1366x768-fr-dark.png`), and the window before lot A-21b
+  (`consent-plan-before-*.png`).
 
 ## The windows, for Sherlock (lot A-12, ADR 0032, proposed)
 
