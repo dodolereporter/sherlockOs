@@ -37,7 +37,7 @@ Ces choix ne se rediscutent pas en cours de lot. Pour en changer un, on écrit u
 | --- | --- | --- |
 | Cible | x86\_64, UEFI. Ton portable (Ryzen 7, RTX 3060) sert de référence | Conçu générique, validé d'abord sur une seule machine |
 | Base | Arch Linux : glibc, systemd, pacman (ADR 0040) | Steam exige glibc. systemd simplifie Docker, les sessions et les journaux |
-| Dépôt | Un seul dépôt : `distro/`, `desktop/`, `sherlock/`, `docs/` | Une seule CI, des agents qui voient l'ensemble |
+| Dépôt | Un seul dépôt : `distro/`, `desktop/`, `sherlock/`, `docs/` | Une seule CI, des contributeurs qui voient l'ensemble |
 | Desktop | Rust, Smithay, iced | Voie déjà suivie par COSMIC. iced reste à confirmer par le lot D-00 |
 | Shell | Barre, dock, lanceur et notifications en programmes séparés | Un plantage n'emporte pas la session |
 | GPU | NVIDIA d'abord, modules noyau ouverts, version du pilote épinglée | L'écran interne de ton portable passe par la puce AMD, donc Mesa est requis |
@@ -73,13 +73,13 @@ Après J11 vient la finition, que j'estime à 6 à 12 mois de plus pour le nivea
 
 ## Lots de travail
 
-Un lot tient dans une demande de fusion et se vérifie par une commande ou un test. La colonne « Accepté quand » est le critère que l'agent doit prouver. Les lots sans dépendance commune peuvent tourner en parallèle.
+Un lot tient dans une demande de fusion et se vérifie par une commande ou un test. La colonne « Accepté quand » est le critère que la demande de fusion doit prouver. Les lots sans dépendance commune peuvent tourner en parallèle.
 
 ### Piste Q : qualité et fondations
 
 | Lot | Contenu | Dépend de | Accepté quand |
 | --- | --- | --- | --- |
-| Q-01 | Squelette du dépôt, CLAUDE.md, modèle d'ADR, version de Rust épinglée | Aucun | `cargo build --workspace` passe sur un poste vierge |
+| Q-01 | Squelette du dépôt, CONTRIBUTING.md, modèle d'ADR, version de Rust épinglée | Aucun | `cargo build --workspace` passe sur un poste vierge |
 | Q-02 | CI Rust : format, clippy sans avertissement, tests | Q-01 | Une demande de fusion avec un avertissement est refusée |
 | Q-03 | Conteneur de build de la distribution | Q-01 | Le build ne dépend de rien d'autre que du conteneur |
 | Q-04 | Banc de test QEMU : boot sans écran, marqueur sur le port série, capture d'écran | Q-03 | La CI échoue si l'image ne boote pas en 90 secondes |
@@ -255,16 +255,16 @@ Ces lots ajoutent environ un mois, surtout sur J6 et J7. Je ne décale pas les d
 | --- | --- | --- |
 | Pilote NVIDIA instable sous Wayland | Scintillement, mémoire qui monte, écran figé | Version épinglée, test d'une heure avant toute montée de version, console de secours |
 | Périmètre qui gonfle | Un lot sans critère d'acceptation, une idée ajoutée en cours de route | Tout ajout passe par un ADR et repousse un autre lot |
-| Code d'agents non relu | Demandes de fusion énormes, tests absents | Lots petits, CI stricte, relecture par un second agent, ton test sur la machine |
+| Code non relu | Demandes de fusion énormes, tests absents | Lots petits, CI stricte, relecture, ton test sur la machine |
 | Sherlock agit sans accord | Une action apparaît au journal sans accord associé | Courtier testé automatiquement, lot A-20 avant toute action destructive |
 | Maintenance des paquets | Rapport de veille qui s'allonge | Base réduite, veille Q-06, mises à jour groupées une fois par mois |
-| Ton temps de relecture | Des demandes de fusion attendent plus d'une semaine | Trois agents en parallèle au maximum |
+| Ton temps de relecture | Des demandes de fusion attendent plus d'une semaine | Peu de lots ouverts en même temps |
 | Steam change ses fichiers | Bibliothèque vide dans l'app Jeux | Lecture isolée dans un module, repli sur l'ouverture du client Steam |
 | Droits sur la mascotte | Le dépôt la présente comme la mascotte de l'assistant d'ITHome | À vérifier avant toute publication de l'OS |
 
 ## Ambitions au-delà de la 0.1
 
-- **IA locale sur NPU.** C'est l'objectif de Sherlock à terme : un modèle qui tourne sur le NPU ou la carte graphique, hors ligne et privé. Les NPU des PC actuels ne suffisent pas encore, donc Sherlock passe par le cloud en attendant. Le fournisseur de modèle de `sherlockd` reste une interface pour qu'un fournisseur local s'ajoute sans refonte. Ce module sera planifié quand le matériel suivra (voir `docs/contexte.md`, « Ambition : une IA locale, sur NPU »).
+- **IA locale sur NPU.** C'est l'objectif de Sherlock à terme : un modèle qui tourne sur le NPU ou la carte graphique, hors ligne et privé. Les NPU des PC actuels ne suffisent pas encore, donc Sherlock passe par le cloud en attendant. Le fournisseur de modèle de `sherlockd` reste une interface pour qu'un fournisseur local s'ajoute sans refonte. Ce module sera planifié quand le matériel suivra (voir `docs/sherlock-agent.md`, « Ambition: a local model, on the NPU »).
 
 ## Questions ouvertes
 

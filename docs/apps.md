@@ -36,7 +36,7 @@ not in them: the glass is dense (0.96) enough that it changes little.
 ## What it shows
 
 No design board draws this view: it takes the launcher's panel (board `Panneaux.dc.html`), the
-identity rules of `docs/contexte.md` and the Apps of macOS Tahoe.
+identity rules of `docs/identity.md` and the Apps of macOS Tahoe.
 
 | Element | View |
 | --- | --- |
