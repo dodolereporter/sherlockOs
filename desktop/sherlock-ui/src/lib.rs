@@ -61,6 +61,8 @@ pub mod controls;
 pub mod ellipsis;
 #[cfg(feature = "iced")]
 pub mod focus;
+#[cfg(feature = "iced")]
+pub mod folder;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
 #[cfg(feature = "iced")]
