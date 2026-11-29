@@ -642,6 +642,9 @@ pub mod sherlock {
         pub const OFFLINE: Tr = Tr("launcher-sherlock-offline");
         pub const NO_SHERLOCKD: Tr = Tr("launcher-sherlock-no-sherlockd");
         pub const FAILED_ANSWER: Tr = Tr("launcher-sherlock-failed-answer");
+        /// Claude Code, Sherlock's model, is missing or not logged in (lot I-09).
+        pub const NOT_INSTALLED: Tr = Tr("launcher-sherlock-not-installed");
+        pub const NOT_LOGGED_IN: Tr = Tr("launcher-sherlock-not-logged-in");
         /// The journal (lot A-19d), as on the board, and its filters. Its lines are messages
         /// with the tool's name: `journal_line`.
         pub const JOURNAL: Tr = Tr("launcher-sherlock-journal");
