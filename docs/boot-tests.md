@@ -85,9 +85,10 @@ protection fault (`X64 Exception Type - 0D`) before any boot loader. `BOOT_CPU` 
 `distro/tests/qemu-cpu.sh` holds the choice, for `boot.sh` and `ovmf-check.sh`.
 
 `distro/tests/ovmf-check.sh`, run in the build container by the workflow `runner-check.yml`,
-starts OVMF for 30 s with an empty disk and each model (the chosen one, `host`, `max`), and says
-which reach the boot manager without an exception; it fails when the chosen one does not, so that
-an incapable runner shows there rather than in a pull request.
+starts OVMF three times with an empty disk, 2048 MiB and each model (the chosen one, `host`, `max`), and says
+which reach the boot manager without an exception within 90 s (the runners share their
+processors: under load, 30 s was too short, on the laptops too); it fails when the chosen one does
+not, so that an incapable runner shows there rather than in a pull request.
 
 ## Reading the BOOT-OK line
 

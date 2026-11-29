@@ -137,7 +137,7 @@ Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86
 `W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
 after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
 back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
-starts OVMF three times with 2048 MiB and each processor model (`docs/boot-tests.md`). Run
+starts OVMF three times with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`). Run
 `Runner check` again after changing a machine.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
