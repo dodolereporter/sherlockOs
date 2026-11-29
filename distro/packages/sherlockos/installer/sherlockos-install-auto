@@ -24,5 +24,6 @@ else
 	# The whole journal: the bench keeps the serial log, and the reason may be far up.
 	printf 'sherlockos-install: the journal:\n' >"$serial"
 	cat /var/log/sherlockos-install.log >"$serial" 2>&1
-	printf 'INSTALL-FAILED\n' >"$serial"
+	# On a line of its own: the journal may end without a line ending.
+	printf '\nINSTALL-FAILED\n' >"$serial"
 fi
