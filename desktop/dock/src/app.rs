@@ -1836,7 +1836,7 @@ impl Dock {
         };
         let shown = stack.items.len().min(dock::FAN_MAX);
         self.fan_label = match stack.total.max(stack.items.len()).saturating_sub(shown) {
-            0 => dock::text::OPEN_IN_EVIDENCE.to_owned(),
+            0 => dock::text::OPEN_IN_EVIDENCE.get().to_owned(),
             more => dock::text::more_in_evidence(more),
         };
         let side = dock::FAN_ICON as u32;
