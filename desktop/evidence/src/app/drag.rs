@@ -131,8 +131,25 @@ impl App {
             .map(|(place, _)| place.clone())
     }
 
-    /// The window's Wayland handles: the drag and drop thread starts on them.
+    /// The drag and drop thread started with the connection, taken as the application is built:
+    /// a press on a row right after the window shows, before its `Opened` comes back, already
+    /// may become a drag (lot Q-87).
+    pub(super) fn dnd_early(&mut self) -> Task<Message> {
+        let Some((link, events)) = dnd::early() else {
+            return Task::none();
+        };
+        self.dnd.link = Some(link);
+        Task::run(events, Message::Dnd)
+    }
+
+    /// The window's Wayland handles: the thread gets the window's surface, or starts on them.
     pub(super) fn dnd_ready(&mut self, handles: Option<dnd::Handles>) -> Task<Message> {
+        if self.dnd.link.is_some() {
+            if let Some(handles) = handles {
+                self.dnd.send(Command::Surface(handles));
+            }
+            return Task::none();
+        }
         let Some((link, events)) = handles.and_then(dnd::start) else {
             tracing::info!("no drag and drop with the other applications (not on Wayland)");
             return Task::none();

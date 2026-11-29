@@ -94,6 +94,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "compositor",
     "dock",
     "lock",
+    "greeter",
     "consent",
     "panel",
     "launcher",

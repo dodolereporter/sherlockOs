@@ -40,13 +40,14 @@ it thinks (breathing over 1.4 s, still under « Réduire les animations »), amb
 waits for the agreement or a watcher alerts, green for a success, salmon for a failure. Its
 tooltip says it in words. It follows Sherlock's single state (`sherlock-state`, see
 `docs/sherlockd.md`) and `bar = on` of `sherlock.conf`, both on a thread of their own
-(`head.rs`); off, nothing shows.
+(`head.rs`); off, nothing shows. A click on it opens Sherlock's panel (lot A-24c): `sherlock`
+to the launcher's service, on a thread of its own (`head::open_panel`).
 
 ![The head, Sherlock waiting for an agreement](../desktop/bar/screenshots/head-waiting.png)
 ![The head on a 1366 screen, Sherlock thinking](../desktop/bar/screenshots/head-1366-thinking.png)
 
 Test: `render::sherlock_s_head_shows_its_state_in_the_bar` (rest, thinking, waiting, failure,
-at two widths, and hidden), `head::tests`, `presence::tests` (the dot breathes only while
+at two widths, and hidden), `head::tests` (and its click, `sherlock` to a fake launcher), `presence::tests` (the dot breathes only while
 Sherlock thinks, never with reduced motion).
 
 ## What it shows
