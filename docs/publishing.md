@@ -9,12 +9,12 @@ the key to installed systems, in the `sherlockos-keyring` package; lot S-12c pub
 | Path | Content |
 | --- | --- |
 | `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.key` |
-| `distro/packages/build-keyring.sh` | Builds `sherlockos-keyring` into `distro/output/repo`, after `build.sh` (`just packages`) |
+| `distro/packages/build-any.sh` | Builds `sherlockos-keyring` (and `sherlockos-update`, `docs/updates.md`) into `distro/output/repo`, after `build.sh` (`just packages`) |
 | `distro/packages/publish.sh` | Publishes `distro/output/repo` as a release, points the index at it, removes old releases |
 | `distro/packages/tests/` | `test-keyring.sh`, `test-publish.sh` with a fake `gh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
 | `.github/workflows/repo-point.yml` | Points the index at an older release, by hand |
 
-Without `sherlockos.key`, `build-keyring.sh` builds nothing and says so; a repository without
+Without `sherlockos.key`, `build-any.sh` builds no keyring and says so; a repository without
 `sherlockos-keyring` is never published.
 
 On `main`, once `sign.sh` has signed, `test-signed-repo.sh` (`just test-signed-repo`) trusts the
@@ -36,19 +36,28 @@ format=1
 serial=20261128153000
 tag=repo-2026.11.28-1
 commit=<the commit the repository was built from>
+arch_snapshot=2026/11/27
 ```
 
-An installed system writes the release of the index into `/etc/pacman.d/sherlockos-mirrorlist`,
-included by `[sherlockos]` in `pacman.conf`:
+An installed system writes the release of the index, and Arch's archive at `arch_snapshot`,
+into two mirrorlists behind one link, `/etc/pacman.d/sherlockos-mirrors` (`docs/updates.md`),
+included by `pacman.conf`:
 
 ```ini
 [sherlockos]
 SigLevel = Required DatabaseRequired
-Include = /etc/pacman.d/sherlockos-mirrorlist
+Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
+
+[core]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+# the same for [extra] and [multilib]
 ```
 
 ```ini
+# sherlockos-mirrors/sherlockos
 Server = https://github.com/dodolereporter/sherlockOs/releases/download/repo-2026.11.28-1
+# sherlockos-mirrors/arch
+Server = https://archive.archlinux.org/repos/2026/11/27/$repo/os/$arch
 ```
 
 The update service (S-19) checks the index's signature and that its `serial` is greater than the

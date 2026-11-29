@@ -7,6 +7,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by arch-snapshot.yml on its branch: a pull request opened by the CI's token starts
+  # no workflow by itself.
+  workflow_dispatch:
 
 # The token only reads the repository. The cache and the artifacts have their own token.
 permissions:
@@ -32,6 +35,19 @@ jobs:
       # Archive of the build image, outside the repository.
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

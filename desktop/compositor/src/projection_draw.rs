@@ -15,13 +15,13 @@ use crate::decorations::raster;
 use crate::mission_control::RectF;
 
 /// The interface's font at two weights, and the titles'.
-struct Fonts {
-    regular: FontRef<'static>,
+pub(crate) struct Fonts {
+    pub(crate) regular: FontRef<'static>,
     semibold: FontRef<'static>,
     title: FontRef<'static>,
 }
 
-fn fonts() -> Option<&'static Fonts> {
+pub(crate) fn fonts() -> Option<&'static Fonts> {
     static FONTS: OnceLock<Option<Fonts>> = OnceLock::new();
     FONTS
         .get_or_init(|| {
@@ -61,7 +61,7 @@ fn measure(font: &FontRef<'_>, size: f32, text: &str) -> f32 {
 }
 
 /// Writes `text` centred on `center_x`, its line centred on `middle`.
-fn centered(
+pub(crate) fn centered(
     pixmap: &mut Pixmap,
     font: &FontRef<'_>,
     size: f32,
