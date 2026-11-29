@@ -27,7 +27,8 @@ after checks that refuse each risky state with its explanation.**
   space after the shrink must hold the system's image and 4 GiB.
 - **The shrink.** `ntfsresize --size` (the file system first), then `sfdisk -N` with the new size
   rounded up to 1 MiB (the partition keeps its start: nothing of Windows moves), then
-  `ntfsresize --info` reads the volume again.
+  `ntfsresize --info --force` reads the volume again (the shrink marks it for Windows' check at
+  its next start, which then runs `chkdsk` once).
 - **The EFI partition.** Windows' is shared when it has 64 MiB free (GRUB needs a few); otherwise
   SherlockOS makes its own (512 MiB) at the start of the free space.
 - **Boot.** `grub-install` registers « SherlockOS » with the firmware; the disk's fallback path

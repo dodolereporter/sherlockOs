@@ -110,7 +110,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | Step | What it does | Destroys data |
 | --- | --- | --- |
 | `check` | Also: the firmware's variables writable; the disk's EFI partition (lsblk's partitions put back under their disk by PKNAME, as it lists them flat without NAME; its type read from the table with `sfdisk --json`, and file systems with `blkid --probe`, when udev has not probed the disk yet), shared if it has 64 MiB free; BitLocker refused; `ntfsfix --no-action` refuses a hibernated volume (fast startup) or one to be checked, saying what to do in Windows; `ntfsresize --no-action` at the size asked; room for the image and 4 GiB | |
-| `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info` | yes |
+| `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info --force` (the shrink marks the volume for Windows' check at its next start) | yes |
 | `partition` | In the largest free space: SherlockOS's own EFI partition first when Windows' is too full, then SherlockOS | |
 | `bootloader` | The firmware's entry only (the fallback path stays Windows'); each system `os-prober` finds on an EFI partition gets an entry in `/efi/grub/other-systems.cfg`, which the menu reads last and `sherlockos-grub-config` never rewrites | |
 

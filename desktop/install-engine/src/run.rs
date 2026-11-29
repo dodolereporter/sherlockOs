@@ -512,8 +512,13 @@ impl Runner<'_> {
             Some(&format!(",{sectors}\n")),
         )?;
         self.command("udevadm", &["settle"])?;
-        // Read again, as a check that Windows' file system is whole.
-        self.command("ntfsresize", &["--info", "--no-progress-bar", &part])?;
+        // Read again, as a check that Windows' file system is whole and fits its partition.
+        // ntfsresize has just marked the volume for Windows' check at its next start, as it
+        // always does: --force reads it all the same.
+        self.command(
+            "ntfsresize",
+            &["--info", "--force", "--no-progress-bar", &part],
+        )?;
         state.table = Some(self.read_table()?);
         Ok(())
     }
