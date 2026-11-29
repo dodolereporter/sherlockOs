@@ -13,9 +13,11 @@ compositor-projection-title = Project
 compositor-projection-laptop = Laptop screen only
 compositor-projection-duplicate = Duplicate
 compositor-projection-extend = Extend
-compositor-projection-second = Second screen only
+compositor-projection-second = External screen only
 compositor-projection-dnd-on = Do not disturb while projecting: on (Space)
 compositor-projection-dnd-off = Do not disturb while projecting: off (Space)
+compositor-plugged = { $name } connected — { $choice }
+compositor-plugged-change = Change
 
 ## On-screen display
 compositor-microphone-on = Microphone on

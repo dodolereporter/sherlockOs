@@ -1221,6 +1221,10 @@ impl State {
             // Sherlock's consent window: no client has the pointer (lot A-11b).
             self.consent_motion(location);
             None
+        } else if self.projection_open() {
+            // The projection chooser: its cards light under the pointer (lot D-39c).
+            self.projection_motion(location);
+            None
         } else if self.picking_area() {
             // The area of a screenshot: no client has the pointer (lot D-35c).
             self.tool_motion(location);
@@ -1340,6 +1344,11 @@ impl State {
             if button == BTN_LEFT && state == ButtonState::Pressed {
                 self.projection_click(location);
             }
+            return;
+        }
+        // The bubble of a screen plugged in: « Changer » opens the chooser (lot D-39c).
+        if button == BTN_LEFT && state == ButtonState::Pressed && self.plugged_click(location) {
+            pointer.frame(self);
             return;
         }
         if self.picking_area() {
