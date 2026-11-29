@@ -10,6 +10,13 @@ fn desktop() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The keys the code names: the desktop's programs, and sherlockd (lot I-09).
+fn used_keys() -> std::collections::BTreeSet<String> {
+    let mut used = check::used_keys(&desktop());
+    used.extend(check::used_keys(&desktop().join("../sherlock")));
+    used
+}
+
 #[test]
 fn every_key_is_in_every_language() {
     assert_eq!(
@@ -17,7 +24,7 @@ fn every_key_is_in_every_language() {
         Vec::<String>::new(),
         "files Fluent cannot read"
     );
-    let used = check::used_keys(&desktop());
+    let used = used_keys();
     assert!(used.contains("common-items"), "the code's keys are found");
     for (language, keys) in check::missing(&used) {
         assert!(keys.is_empty(), "{}: missing {keys:?}", language.code());
@@ -26,7 +33,44 @@ fn every_key_is_in_every_language() {
 
 /// The parts of the code moved to the translations, by file: from the start of the file to
 /// the line that starts with `until` (the rest is not translated yet).
-const TRANSLATED: [(&str, &str); 1] = [("src/texts.rs", "/// Texts of Evidence")];
+const TRANSLATED: [(&str, &str); 9] = [
+    ("src/texts.rs", "/// Texts of Evidence"),
+    // The compositor's and the lock screen's (lot I-04).
+    ("src/consent.rs", "#[cfg(test)]"),
+    ("src/projection.rs", "#[cfg(test)]"),
+    ("src/screenshot.rs", "#[cfg(test)]"),
+    ("src/screenshot_tool.rs", "#[cfg(test)]"),
+    ("src/light.rs", "#[cfg(test)]"),
+    ("src/osd.rs", "#[cfg(test)]"),
+    ("src/screen_off.rs", "#[cfg(test)]"),
+    ("src/lock.rs", "#[cfg(test)]"),
+];
+
+/// The parts of a file moved to the translations, when the rest holds other strings (a glyph's
+/// path, an SVG document): from the line that starts with `from` to the one that starts with
+/// `until`, or the end of the file when `until` is empty.
+const TRANSLATED_PARTS: [(&str, &str, &str); 6] = [
+    // The launcher and the Apps view (lot I-03).
+    ("src/launcher.rs", "pub mod text {", "/// Line glyphs"),
+    (
+        "src/launcher.rs",
+        "pub mod sherlock {",
+        "    /// The line of a step",
+    ),
+    ("src/apps.rs", "pub mod text {", "#[cfg(feature"),
+    // The notifications, the clipboard panel, the screen sharing (lot I-10).
+    ("src/notifications.rs", "pub mod text {", "#[cfg(feature"),
+    (
+        "src/clipboard.rs",
+        "/// When an item was copied",
+        "#[cfg(test)]",
+    ),
+    (
+        "src/screen_share.rs",
+        "pub mod text {",
+        "/// The name shown for",
+    ),
+];
 
 /// The string literals of a Rust text, comments left out.
 fn literals(text: &str) -> Vec<String> {
@@ -45,7 +89,9 @@ fn literals(text: &str) -> Vec<String> {
 
 /// Whether a literal reads as words: two letters in a row, outside `{…}`, and not a key.
 fn is_text(literal: &str) -> bool {
-    if check::is_key(literal) {
+    // A message key, or a name such as `XDG_PICTURES_DIR`.
+    let constant = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    if check::is_key(literal) || (!literal.is_empty() && literal.chars().all(constant)) {
         return false;
     }
     let mut depth = 0;
@@ -78,7 +124,23 @@ fn the_translated_code_holds_no_interface_text() {
             "{file}: interface text in Rust: {found:?}"
         );
     }
+    for (file, from, until) in TRANSLATED_PARTS {
+        let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file))
+            .expect("read");
+        let start = text.find(from).expect("the start of the part");
+        let part = &text[start..];
+        let part = match until {
+            "" => part,
+            until => part.split(until).next().unwrap_or_default(),
+        };
+        let found: Vec<String> = literals(part).into_iter().filter(|l| is_text(l)).collect();
+        assert!(
+            found.is_empty(),
+            "{file}, from {from:?}: interface text in Rust: {found:?}"
+        );
+    }
     assert!(is_text("vide") && !is_text("common-items") && !is_text("{hour:02}:{minute:02}"));
+    assert!(!is_text("XDG_PICTURES_DIR") && is_text("Bureau"));
 }
 
 #[test]
@@ -120,7 +182,7 @@ fn the_shared_formats_follow_the_language_and_the_region() {
 #[test]
 #[ignore = "a report, run by `just i18n-missing`"]
 fn missing_keys() {
-    let used = check::used_keys(&desktop());
+    let used = used_keys();
     for error in check::errors() {
         println!("unreadable: {error}");
     }

@@ -83,7 +83,7 @@ pub fn applications_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 /// Opens the applications view, or closes it when it is open: a second one closes the first.
 pub fn toggle_applications() -> Result<u32, LaunchError> {
     let program = applications_program(|key| std::env::var_os(key));
-    spawn(&program, &[], None, None)
+    spawn::<&str>(&program, &[], None, None)
 }
 
 /// Opens the trash in Evidence (`trash:///`, lot D-21j), found beside the session's programs or
@@ -130,13 +130,13 @@ pub fn launcher_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 /// the launcher closes, as with the shortcut.
 pub fn open_launcher() -> Result<u32, LaunchError> {
     let program = launcher_program(|key| std::env::var_os(key));
-    spawn(&program, &[], None, None)
+    spawn::<&str>(&program, &[], None, None)
 }
 
 /// Starts `program` with `args`, in `dir`, and returns at once.
-fn spawn(
+pub(crate) fn spawn<S: AsRef<std::ffi::OsStr>>(
     program: &Path,
-    args: &[String],
+    args: &[S],
     dir: Option<&Path>,
     token: Option<&str>,
 ) -> Result<u32, LaunchError> {

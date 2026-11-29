@@ -3,6 +3,9 @@
 //! ways, while the compositor creates the objects that carry them (`wl_data_offer`).
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::fd::{AsFd as _, OwnedFd};
@@ -318,6 +321,16 @@ mod tests {
 
     impl Bench {
         fn start(name: &str) -> Self {
+            Self::start_with(name, |_| {})
+        }
+
+        /// `start`, with `prepare` filling the folder before Evidence lists it.
+        fn start_with(name: &str, prepare: impl Fn(&std::path::Path)) -> Self {
+            Self::start_on(name, prepare, None)
+        }
+
+        /// `start_with`, Evidence on the session bus at `bus` (a document portal of the tests).
+        fn start_on(name: &str, prepare: impl Fn(&std::path::Path), bus: Option<&str>) -> Self {
             let tmp = std::env::temp_dir()
                 .join(format!("evidence-wayland-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&tmp);
@@ -326,6 +339,7 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::create_dir_all(&runtime).unwrap();
             std::fs::write(folder.join("rapport.pdf"), PDF).unwrap();
+            prepare(&folder);
             let event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap();
             let mut state = State::new(&event_loop).unwrap();
             state.add_output((1440, 900).into(), 1.0);
@@ -341,6 +355,7 @@ mod tests {
                 .env("WAYLAND_DISPLAY", &socket)
                 .env("PATH", "/usr/bin:/bin")
                 .env("RUST_LOG", "info,evidence=debug,sherlock_ui::scroll=trace")
+                .envs(bus.map(|b| ("DBUS_SESSION_BUS_ADDRESS", b.to_owned())))
                 .stdout(out.try_clone().unwrap())
                 .stderr(out)
                 .spawn()
@@ -1002,6 +1017,92 @@ mod tests {
             .map(|n| n.1.abs())
             .fold(0.0, f32::max);
         assert!(peak > 1.0 && peak < 60.0, "a small bounce: {peak} px");
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19, as on the laptop: a file dragged onto a folder of the same window moves into
+    /// it, the drag going through the compositor as any other.
+    #[test]
+    fn a_file_is_dragged_onto_a_folder_of_the_same_window() {
+        // The folder comes first in the listing, the file second.
+        let mut bench = Bench::start_with("drag-inside", |folder| {
+            std::fs::create_dir(folder.join("dossier")).unwrap();
+        });
+        let moved = bench.folder.join("dossier/rapport.pdf");
+        let folder_row = bench.first_row();
+        let file_row = (
+            folder_row.0,
+            folder_row.1 + f64::from(sherlock_ui::metrics::LIST_ROW_HEIGHT),
+        );
+        bench.press(file_row);
+        bench.pump(Duration::from_millis(300));
+        bench.move_to(file_row, folder_row);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the folder", |_| moved.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Where the sidebar's first favourite (the home folder) is, in the screen.
+    fn home_place(bench: &Bench) -> (f64, f64) {
+        use sherlock_ui::metrics as m;
+        let window = bench.evidence_window().unwrap();
+        let (top, _, _) = m::SIDEBAR_PADDING;
+        let (section_top, _, section_bottom) = m::NAV_SECTION_PADDING;
+        let label = sherlock_ui::typography::SECTION_LABEL_SIZE * 1.3;
+        let y = m::TITLE_BAR_HEIGHT
+            + m::TOOLBAR_HEIGHT
+            + 2.0 * m::BORDER_WIDTH
+            + top
+            + section_top
+            + label
+            + section_bottom
+            + m::NAV_ITEM_HEIGHT / 2.0;
+        (
+            f64::from(window.loc.x) + 60.0,
+            f64::from(window.loc.y) + f64::from(y),
+        )
+    }
+
+    /// Lot E-19: a file dragged onto a place of the sidebar moves into it.
+    #[test]
+    fn a_file_is_dragged_onto_a_place_of_the_sidebar() {
+        let mut bench = Bench::start("drag-sidebar");
+        let row = bench.first_row();
+        let home = bench.folder.parent().unwrap().join("rapport.pdf");
+        bench.press(row);
+        bench.pump(Duration::from_millis(300));
+        let place = home_place(&bench);
+        bench.move_to(row, place);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the home folder", |_| home.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19: copied in Evidence, a file is given to a sandboxed application through the
+    /// document portal: the other application reads only the portal's key, and gets the file.
+    #[test]
+    fn a_sandboxed_application_gets_the_file_through_the_portal() {
+        let bus = super::support::portal::Bus::start();
+        let mut bench = Bench::start_on("portal", |_| {}, Some(&bus.address));
+        bench.pump(Duration::from_secs(2));
+        let row = bench.first_row();
+        bench.press(row);
+        bench.release();
+        bench.pump(Duration::from_millis(300));
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.pump(Duration::from_millis(60));
+        bench.key(KEY_C, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        bench.pump(Duration::from_millis(300));
+        let key = read_selection(&mut bench, "application/vnd.portal.filetransfer");
+        assert!(!key.is_empty(), "a key:\n{}", bench.log_tail());
+        let files = evidence::portal::retrieve_on(&bus.connect(), &key);
+        assert_eq!(files, Some(vec![bench.folder.join("rapport.pdf")]));
         assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
     }
 }

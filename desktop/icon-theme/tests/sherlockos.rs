@@ -51,6 +51,98 @@ mod tests {
         theme
     }
 
+    /// Lot UI-13e: each alias names an icon of the theme, never one of its own, and the theme
+    /// links it to that icon's picture.
+    #[test]
+    fn the_aliases_link_to_their_icons() {
+        let names: Vec<&str> = CONTEXTS
+            .iter()
+            .flat_map(|c| c.icons.iter().copied())
+            .collect();
+        for (alias, icon) in sherlockos::ALIASES {
+            assert!(
+                names.contains(&icon),
+                "{alias}: {icon} is an icon of the theme"
+            );
+            assert!(!names.contains(&alias), "{alias}: not an icon of its own");
+        }
+        let theme = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("aliases");
+        let _ = std::fs::remove_dir_all(&theme);
+        let only = Only {
+            names: Some(vec![String::from("application-x-yaml")]),
+            sizes: Some(vec![16]),
+        };
+        make::build(&sources(), &theme, &only).unwrap();
+        let folder = theme.join("16x16/mimetypes");
+        for alias in ["application-yaml", "text-yaml", "text-x-yaml"] {
+            let link = folder.join(format!("{alias}.png"));
+            assert_eq!(
+                std::fs::read_link(&link).unwrap(),
+                Path::new("application-x-yaml.png")
+            );
+            assert!(link.is_file(), "{alias} resolves");
+        }
+        assert!(
+            !folder.join("text-x-python3.png").exists(),
+            "its icon not made"
+        );
+    }
+
+    /// Lot UI-13e: the developer's files take their icons, through shared-mime-info's types
+    /// (when the machine has the database) and SherlockOS's own patterns: a type names an icon
+    /// of the theme, or an alias of one.
+    #[test]
+    fn the_developer_files_find_their_icons() {
+        let names: Vec<&str> = CONTEXTS
+            .iter()
+            .flat_map(|c| c.icons.iter().copied())
+            .collect();
+        let empty = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-data");
+        let system = Path::new("/usr/share");
+        let dirs = mime_apps::Dirs {
+            config_home: empty.clone(),
+            config_dirs: Vec::new(),
+            data_home: empty,
+            data_dirs: vec![system.to_path_buf()],
+        };
+        let db = mime_apps::MimeDb::load(&dirs);
+        let own = [
+            "app.ts",
+            "App.tsx",
+            "Button.jsx",
+            "Page.vue",
+            "Card.svelte",
+            ".gitignore",
+            ".env",
+            "Cargo.lock",
+            "server.key",
+        ];
+        let standard = [
+            "main.py",
+            "Main.java",
+            "Main.class",
+            "app.jar",
+            "main.rs",
+            "main.go",
+            "ci.yml",
+            "Cargo.toml",
+            "pom.xml",
+            "Makefile",
+            "CMakeLists.txt",
+            "build.gradle",
+            "cert.pem",
+        ];
+        let with_database = system.join("mime/globs2").is_file();
+        let files = own.iter().chain(standard.iter().filter(|_| with_database));
+        for file in files {
+            let mime = db.type_of(Path::new(file), false);
+            let icon = mime.replace('/', "-");
+            let known = names.contains(&icon.as_str())
+                || sherlockos::ALIASES.iter().any(|(alias, _)| *alias == icon);
+            assert!(known, "{file}: {mime} has no icon in the theme");
+        }
+    }
+
     #[test]
     fn the_sources_have_the_pixels_of_the_manifest() {
         let recorded = std::fs::read_to_string(sources().join(make::MANIFEST)).unwrap();

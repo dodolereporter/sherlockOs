@@ -105,15 +105,20 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
         sessions = sessions.len(),
         "login screen"
     );
+    // The layout chosen on the screen goes where the compositor of the login screen reads its
+    // own (lot I-05).
+    let keyboard = desktop_config::keyboard::config_file(|key| std::env::var_os(key));
     let make = move || {
-        Greeter::new(
+        let mut greeter = Greeter::new(
             users.clone(),
             sessions.clone(),
             memory.clone(),
             Arc::new(Greetd::default()),
             Arc::new(MemoryFile(path.clone())),
             Arc::new(lock::machine::Systemctl),
-        )
+        );
+        greeter.set_keyboard_file(keyboard.clone());
+        greeter
     };
     iced_exwlshell::daemon(
         move || (make(), start()),

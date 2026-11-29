@@ -29,11 +29,11 @@ impl Action {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::About => text::ABOUT,
-            Self::Settings => text::SETTINGS,
-            Self::Lock => text::LOCK,
-            Self::LogOut => text::LOG_OUT,
-            Self::PowerOff => text::POWER_OFF,
+            Self::About => text::ABOUT.get(),
+            Self::Settings => text::SETTINGS.get(),
+            Self::Lock => text::LOCK.get(),
+            Self::LogOut => text::LOG_OUT.get(),
+            Self::PowerOff => text::POWER_OFF.get(),
         }
     }
 
