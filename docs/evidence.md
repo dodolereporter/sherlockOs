@@ -188,6 +188,29 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   `folder-music`, `folder-videos`, `user-trash`: `Folder::theme_name`), that picture is shown
   instead; the folders of other themes do not replace the drawing. They are looked up once per
   catalog read, off the interface thread.
+- Colour tags, as the Finder's (lot E-18, `src/tags.rs`): seven colours (red, orange, yellow,
+  green, blue, purple, grey), each with a name (by default the colour's, in French). A file's
+  tags are names, kept in the extended attribute `user.xdg.tags`, a list separated by commas,
+  as the freedesktop "Common Extended Attributes" say: Dolphin and other file managers read
+  them. A file system without extended attributes (`ENOTSUP`, `EPERM`) gets them in
+  Evidence's file instead, `$XDG_DATA_HOME/evidence/tags` (a path, a tab, the tags). The names
+  of the colours are in `$XDG_CONFIG_HOME/evidence/tags`, one per line; a name is trimmed,
+  without a comma, 40 characters at most. The tags are read with each item, off the
+  interface thread. The menu of the selection has a row of seven dots, before « Mettre à la
+  corbeille »: a dot gives its tag to every selected item, or takes it from them all when each
+  has it (the Finder's rule); its ring says so. The items change at once, the files are written
+  off the interface thread; those that refuse are said in the status bar. An item's tags show
+  as dots, overlapping, ringed in the window's colour: after the name in the list, the columns
+  and the gallery, before it in the grid.
+  The sidebar's « Étiquettes » section (lot E-18b) lists the seven colours, a dot and a name
+  each: a click searches the tag through the home folder and its subfolders (the search of lot
+  E-15, scope « Sous-dossiers aussi », with the tag's token); the walk reads a file's tags
+  before reading the file, so that its bounds keep the tagged items. A right click renames the
+  colour in place: the name is checked (no comma, not another colour's), kept, and the files under
+  the home folder that had the old name get the new one, off the interface thread. The search's
+  « Étiquette » token keeps the items with one of the colours chosen, from a row of dots as
+  the menu's. Tags given by another program under a name that is not a colour's are kept on
+  the file but not shown. The sidebar scrolls when the sections no longer fit.
 - Files show the icon of their type (lot E-16b): the type comes from the name
   (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
   (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
@@ -496,6 +519,14 @@ puts in the trash, undone by Ctrl+Z. Each step goes to the log at the `info` lev
 `files dropped on the window` with the action and the place, `drag ended`), so that
 `session.log` tells where a drag stopped; « drag not started: no press seen » says the press did
 not reach the thread (a drag right after the window opened).
+
+The thread is the interface's from the start (lot Q-87): the application takes its link as it is
+built, not once the window's `Opened` has come back with the window's handles. The compositor
+shows the window at its first frame, and on a slow machine (software rendering) `Opened`, then
+the handles, came back well after: a press in between was not a press that may drag, and the
+drag never began, with nothing in the log (`a_file_is_dragged_onto_a_place_of_the_sidebar`
+failing in CI). Before the window's surface reaches the thread, a drag starts from the surface
+the button was pressed on, which the thread's own `wl_pointer` knows from its `enter`.
 
 One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
 Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
@@ -825,6 +856,14 @@ user's; no test calls the real UDisks.
   glyph; SherlockOS's theme wins where it has the icon (the text, the music folder), the others
   answer where it has none (the PDF), and a folder it lacks stays drawn, even when another
   theme has one; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
+- `tags::tests` (the names kept and checked, the tags on the attribute or in the file) and
+  `scenarios::a_colour_tag_is_given_shown_and_taken_away` (lot E-18): two tags given from the
+  menu's dots, read back from the file and with the folder, drawn in the grid and the list,
+  dark and light, at 1366 × 768 and 720 × 460 (`target/tmp/tags-*`), then taken away.
+- `scenarios::the_tags_are_searched_filtered_and_renamed` (lot E-18b): the sidebar's red
+  finds a red file two folders down, the token keeps a folder's red item, a colour renamed
+  keeps its file's tag; captures of the sidebar, dark and light, at 1366 × 768 and 720 × 460
+  (`target/tmp/tags-sidebar-*`).
 - `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
   xdg-user-dirs, the folders filled in the grid and the list; captures
   `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.

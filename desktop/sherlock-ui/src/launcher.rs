@@ -209,52 +209,55 @@ impl Colors {
     }
 }
 
-/// Launcher texts, in French.
+/// Launcher texts (`locales/<lang>/launcher.ftl`, ADR 0047).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Placeholder of the search field (the board's hidden label).
-    pub const PLACEHOLDER: &str = "Rechercher ou lancer";
-    pub const ESCAPE: &str = "Échap";
-    pub const ENTER: &str = "Entrée";
+    pub const PLACEHOLDER: Tr = Tr("launcher-placeholder");
+    pub const ESCAPE: Tr = Tr("launcher-key-escape");
+    pub const ENTER: Tr = Tr("launcher-key-enter");
     /// Section of the installed applications.
-    pub const APPLICATIONS: &str = "Applications";
+    pub const APPLICATIONS: Tr = Tr("launcher-applications");
     /// Shown when nothing matches. The board has no such state.
-    pub const NOTHING: &str = "Aucun résultat";
+    pub const NOTHING: Tr = Tr("launcher-nothing");
 
     /// Sections, in the order of the panel. The board has neither the calculator nor the
     /// system commands.
-    pub const CALCULATOR: &str = "Calculatrice";
-    pub const SYSTEM: &str = "Système";
-    pub const FILES: &str = "Fichiers";
-    pub const SHERLOCK: &str = "Sherlock";
+    pub const CALCULATOR: Tr = Tr("launcher-calculator");
+    pub const SYSTEM: Tr = Tr("launcher-system");
+    pub const FILES: Tr = Tr("launcher-files");
+    pub const SHERLOCK: Tr = Tr("launcher-sherlock");
 
     /// The calculator's line, then the line once the result is copied.
-    pub const COPY: &str = "Entrée pour copier le résultat";
-    pub const COPIED: &str = "Copié";
+    pub const COPY: Tr = Tr("launcher-copy");
+    pub const COPIED: Tr = Tr("launcher-copied");
 
-    /// System commands: title, line, and the words that find them (folded, without accents).
-    pub const LOCK: &str = "Verrouiller";
-    pub const LOCK_LINE: &str = "Verrouille ta session";
-    pub const LOCK_WORDS: [&str; 3] = ["verrouiller", "verrou", "lock"];
-    pub const LOG_OUT: &str = "Se déconnecter";
-    pub const LOG_OUT_LINE: &str = "Ferme ta session";
-    pub const LOG_OUT_WORDS: [&str; 4] = ["deconnexion", "deconnecter", "logout", "quitter"];
-    pub const REBOOT: &str = "Redémarrer";
-    pub const REBOOT_LINE: &str = "Redémarre l'ordinateur";
-    pub const REBOOT_WORDS: [&str; 3] = ["redemarrer", "reboot", "restart"];
-    pub const POWER_OFF: &str = "Éteindre";
-    pub const POWER_OFF_LINE: &str = "Éteins l'ordinateur";
-    pub const POWER_OFF_WORDS: [&str; 4] = ["eteindre", "arreter", "shutdown", "poweroff"];
+    /// System commands: title, line, and the words that find them (folded, without accents,
+    /// separated by spaces: each language lists its own, and may keep the English ones).
+    pub const LOCK: Tr = Tr("launcher-lock");
+    pub const LOCK_LINE: Tr = Tr("launcher-lock-line");
+    pub const LOCK_WORDS: Tr = Tr("launcher-lock-words");
+    pub const LOG_OUT: Tr = Tr("launcher-log-out");
+    pub const LOG_OUT_LINE: Tr = Tr("launcher-log-out-line");
+    pub const LOG_OUT_WORDS: Tr = Tr("launcher-log-out-words");
+    pub const REBOOT: Tr = Tr("launcher-reboot");
+    pub const REBOOT_LINE: Tr = Tr("launcher-reboot-line");
+    pub const REBOOT_WORDS: Tr = Tr("launcher-reboot-words");
+    pub const POWER_OFF: Tr = Tr("launcher-power-off");
+    pub const POWER_OFF_LINE: Tr = Tr("launcher-power-off-line");
+    pub const POWER_OFF_WORDS: Tr = Tr("launcher-power-off-words");
     /// The line of « Se déconnecter », « Redémarrer » and « Éteindre » after a first Enter.
-    pub const CONFIRM: &str = "Appuie encore sur Entrée pour confirmer";
+    pub const CONFIRM: Tr = Tr("launcher-confirm");
 
     /// A file right in the personal folder: the line under its name.
-    pub const HOME: &str = "Dossier personnel";
+    pub const HOME: Tr = Tr("launcher-home");
 
     /// The last entry, its line from the board, and its line while sherlockd cannot take a
     /// request from the shell.
-    pub const ASK: &str = "Demander à Sherlock";
-    pub const ASK_LINE: &str = "Tab pour lui passer la recherche";
-    pub const SOON: &str = "Bientôt";
+    pub const ASK: Tr = Tr("launcher-ask");
+    pub const ASK_LINE: Tr = Tr("launcher-ask-line");
+    pub const SOON: Tr = Tr("launcher-soon");
 }
 
 /// Line glyphs of the result tiles, on the grid and stroke of `crate::icon`. The board draws
@@ -617,55 +620,64 @@ pub mod sherlock {
     pub const APPEAR: Duration = Duration::from_millis(220);
     pub const APPEAR_OFFSET: f32 = 8.0;
 
-    /// The texts of the panel, in French.
+    /// The texts of the panel (`launcher.ftl`, `launcher-sherlock-…` keys).
     pub mod text {
-        pub const TITLE: &str = "Demande à Sherlock";
-        pub const SUBTITLE: &str = "Il agit sur le système par ses serveurs MCP, et il te demande avant de modifier quoi \
-             que ce soit.";
-        pub const FIELD: &str = "Ta demande";
-        pub const EMPTY: &str = "Pose ta question à Sherlock. Échap pour revenir.";
-        pub const THINKING: &str = "Sherlock réfléchit…";
-        pub const PLAN: &str = "Le plan de Sherlock";
+        use crate::i18n::Tr;
+
+        pub const TITLE: Tr = Tr("launcher-sherlock-title");
+        pub const SUBTITLE: Tr = Tr("launcher-sherlock-subtitle");
+        pub const FIELD: Tr = Tr("launcher-sherlock-field");
+        pub const EMPTY: Tr = Tr("launcher-sherlock-empty");
+        pub const THINKING: Tr = Tr("launcher-sherlock-thinking");
+        pub const PLAN: Tr = Tr("launcher-sherlock-plan");
         /// A step of the plan no call has taken yet (lot A-19e).
-        pub const PLANNED: &str = "Prévue";
+        pub const PLANNED: Tr = Tr("launcher-sherlock-planned");
         /// The states of a step, as the board says them.
-        pub const WAITING: &str = "Attend ton accord";
-        pub const FREE: &str = "Libre";
-        pub const CONSENTED: &str = "Avec ton accord";
-        pub const REFUSED: &str = "Refusée";
-        pub const DONE: &str = "fait";
-        pub const FAILED: &str = "Erreur";
+        pub const WAITING: Tr = Tr("launcher-sherlock-waiting");
+        pub const FREE: Tr = Tr("launcher-sherlock-free");
+        pub const CONSENTED: Tr = Tr("launcher-sherlock-consented");
+        pub const REFUSED: Tr = Tr("launcher-sherlock-refused");
+        pub const FAILED: Tr = Tr("launcher-sherlock-failed");
         /// No answer.
-        pub const OFFLINE: &str = "Pas de connexion à Internet : Sherlock en a besoin pour réfléchir. Réessaie une fois \
-             connecté.";
-        pub const NO_SHERLOCKD: &str =
-            "Sherlock ne répond pas : son service (sherlockd) est introuvable.";
-        pub const FAILED_ANSWER: &str = "Sherlock n'a pas pu répondre.";
-        /// The journal (lot A-19d), as on the board, its filters, and its lines: « A lu : x »,
-        /// « x, avec ton accord », « x : refusé ».
-        pub const JOURNAL: &str = "Journal";
-        pub const JOURNAL_SUBTITLE: &str = "Tout ce que Sherlock fait est noté";
-        pub const CONVERSATION: &str = "Conversation";
-        pub const THIS_CONVERSATION: &str = "Cette conversation";
-        pub const EVERYTHING: &str = "Tout";
-        pub const JOURNAL_EMPTY: &str = "Rien de noté pour l'instant.";
-        pub const JOURNAL_READ: &str = "A lu :";
-        pub const JOURNAL_CONSENTED: &str = ", avec ton accord";
-        pub const JOURNAL_REFUSED: &str = " : refusé";
-        pub const JOURNAL_TIMED_OUT: &str = " : pas de réponse, refusé";
-        pub const JOURNAL_NOBODY: &str = " : refusé, personne pour donner l'accord";
-        pub const JOURNAL_ERROR: &str = " (erreur)";
+        pub const OFFLINE: Tr = Tr("launcher-sherlock-offline");
+        pub const NO_SHERLOCKD: Tr = Tr("launcher-sherlock-no-sherlockd");
+        pub const FAILED_ANSWER: Tr = Tr("launcher-sherlock-failed-answer");
+        /// The journal (lot A-19d), as on the board, and its filters. Its lines are messages
+        /// with the tool's name: `journal_line`.
+        pub const JOURNAL: Tr = Tr("launcher-sherlock-journal");
+        pub const JOURNAL_SUBTITLE: Tr = Tr("launcher-sherlock-journal-subtitle");
+        pub const CONVERSATION: Tr = Tr("launcher-sherlock-conversation");
+        pub const THIS_CONVERSATION: Tr = Tr("launcher-sherlock-this-conversation");
+        pub const EVERYTHING: Tr = Tr("launcher-sherlock-everything");
+        pub const JOURNAL_EMPTY: Tr = Tr("launcher-sherlock-journal-empty");
     }
 
     /// The line of a step's state: the level it ran at, and whether it is done.
     pub fn state_line(state: &str, read: bool) -> String {
         let level = if read { text::FREE } else { text::CONSENTED };
         match state {
-            "waiting" => text::WAITING.to_owned(),
-            "granted" => level.to_owned(),
-            "refused" => text::REFUSED.to_owned(),
-            "done" => format!("{level} · {}", text::DONE),
-            _ => text::FAILED.to_owned(),
+            "waiting" => text::WAITING.into(),
+            "granted" => level.into(),
+            "refused" => text::REFUSED.into(),
+            "done" => crate::t!("launcher-sherlock-done", level = level.get()),
+            _ => text::FAILED.into(),
+        }
+    }
+
+    /// A line of the journal: the tool's name in the sentence of its decision (« A lu : x »,
+    /// « x, avec ton accord », « x : refusé »), and whether the call then failed.
+    pub fn journal_line(decision: &str, read: bool, tool: &str, failed: bool) -> String {
+        let line = match decision {
+            "granted" if read => crate::t!("launcher-sherlock-journal-read", tool = tool),
+            "granted" => crate::t!("launcher-sherlock-journal-consented", tool = tool),
+            "timed-out" => crate::t!("launcher-sherlock-journal-timed-out", tool = tool),
+            "unavailable" => crate::t!("launcher-sherlock-journal-nobody", tool = tool),
+            _ => crate::t!("launcher-sherlock-journal-refused", tool = tool),
+        };
+        if failed {
+            crate::t!("launcher-sherlock-journal-error", line = line)
+        } else {
+            line
         }
     }
 }

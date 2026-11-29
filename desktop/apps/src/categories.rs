@@ -40,16 +40,16 @@ impl Category {
     /// The label of its chip, in French.
     pub fn label(self) -> &'static str {
         match self {
-            Self::All => text::ALL,
-            Self::Productivity => text::PRODUCTIVITY,
-            Self::Creativity => text::CREATIVITY,
-            Self::Development => text::DEVELOPMENT,
-            Self::Internet => text::INTERNET,
-            Self::Games => text::GAMES,
-            Self::Multimedia => text::MULTIMEDIA,
-            Self::Utilities => text::UTILITIES,
-            Self::System => text::SYSTEM,
-            Self::Other => text::OTHER,
+            Self::All => text::ALL.get(),
+            Self::Productivity => text::PRODUCTIVITY.get(),
+            Self::Creativity => text::CREATIVITY.get(),
+            Self::Development => text::DEVELOPMENT.get(),
+            Self::Internet => text::INTERNET.get(),
+            Self::Games => text::GAMES.get(),
+            Self::Multimedia => text::MULTIMEDIA.get(),
+            Self::Utilities => text::UTILITIES.get(),
+            Self::System => text::SYSTEM.get(),
+            Self::Other => text::OTHER.get(),
         }
     }
 

@@ -30,6 +30,7 @@ fn folder_name(dir: &std::path::Path) -> String {
 fn line<'a>(
     entry: &'a Entry,
     picture: Element<'a, Message>,
+    marks: Option<Element<'a, Message>>,
     lit: bool,
     on_press: Message,
 ) -> Element<'a, Message> {
@@ -42,6 +43,7 @@ fn line<'a>(
         )
         .width(Length::Fill),
     ]
+    .push(marks)
     .spacing(metrics::GAP_ICON)
     .align_y(Alignment::Center);
     if entry.kind == Kind::Folder {
@@ -65,17 +67,14 @@ fn line<'a>(
 /// own.
 fn side_column<'a>(
     column: &'a DirColumn,
-    picture: impl Fn(&Entry) -> Element<'a, Message>,
+    picture: impl Fn(&Entry) -> (Element<'a, Message>, Option<Element<'a, Message>>),
     lit: impl Fn(&Entry) -> bool,
     on_press: impl Fn(usize) -> Message,
 ) -> Element<'a, Message> {
-    let lines = Column::with_children(
-        column
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(i, entry)| line(entry, picture(entry), lit(entry), on_press(i))),
-    )
+    let lines = Column::with_children(column.entries.iter().enumerate().map(|(i, entry)| {
+        let (picture, marks) = picture(entry);
+        line(entry, picture, marks, lit(entry), on_press(i))
+    }))
     .padding([metrics::LIST_TOP_GAP, 0.0]);
     scroll(lines).height(Length::Fill).into()
 }
@@ -125,7 +124,7 @@ impl App {
             let lit = |e: &Entry| way.contains(&e.path.as_path());
             let side = side_column(
                 column,
-                |e| self.entry_picture(e, metrics::LIST_ICON),
+                |e| (self.entry_picture(e, metrics::LIST_ICON), self.tag_marks(e)),
                 lit,
                 move |i| Message::ColumnClick(depth, i),
             );
@@ -151,7 +150,7 @@ impl App {
         let right: Element<'_, Message> = match (&self.peek, self.single()) {
             (Some(peek), _) => side_column(
                 peek,
-                |e| self.entry_picture(e, metrics::LIST_ICON),
+                |e| (self.entry_picture(e, metrics::LIST_ICON), self.tag_marks(e)),
                 |_| false,
                 Message::PeekClick,
             ),
@@ -188,6 +187,7 @@ impl App {
                     _ => line(
                         entry,
                         self.entry_picture(entry, metrics::LIST_ICON),
+                        self.tag_marks(entry),
                         selected,
                         Message::Click(i),
                     ),

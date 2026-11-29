@@ -178,7 +178,7 @@ impl Conversation {
             }
             Err(error) => {
                 tracing::warn!(%error, "sherlockd does not start");
-                self.end(text::NO_SHERLOCKD.to_owned(), now);
+                self.end(text::NO_SHERLOCKD.get().to_owned(), now);
                 None
             }
         }
@@ -242,10 +242,10 @@ impl Conversation {
             }
             "failed" => {
                 let said = match field("reason") {
-                    "offline" => text::OFFLINE.to_owned(),
+                    "offline" => text::OFFLINE.get().to_owned(),
                     // sherlockd's own words: what to install, or how to log in.
                     "not-installed" | "not-logged-in" => field("message").to_owned(),
-                    _ => text::FAILED_ANSWER.to_owned(),
+                    _ => text::FAILED_ANSWER.get().to_owned(),
                 };
                 self.end(said, now);
             }
@@ -256,7 +256,7 @@ impl Conversation {
     /// sherlockd stopped writing: an exchange still running ends without an answer.
     pub fn closed(&mut self, now: Duration) {
         if self.running() {
-            self.end(text::FAILED_ANSWER.to_owned(), now);
+            self.end(text::FAILED_ANSWER.get().to_owned(), now);
         }
         self.stop();
     }
@@ -306,10 +306,12 @@ impl Drop for Conversation {
 }
 
 /// The panel, `width` wide: Sherlock in his bubble and the title, the conversation (scrolled to
-/// its end), the field of the next request. `field` names the field, for the focus.
+/// its end), the field of the next request. `field` names the field, for the focus. `mascot`
+/// is `None` when Sherlock does not show in his panel (`panel = off`, lot A-24c): the title
+/// alone then.
 pub fn view<'a, M: Clone + 'a>(
     conversation: &'a Conversation,
-    model: Option<std::sync::Arc<sherlock_3d::Model>>,
+    mascot: Option<Option<std::sync::Arc<sherlock_3d::Model>>>,
     now: Duration,
     field: Field<'a, M>,
     journal: Journal<'a, M>,
@@ -320,41 +322,42 @@ pub fn view<'a, M: Clone + 'a>(
     use sherlock_ui::launcher as look;
     use sherlock_ui::{color, typography};
     let p = color::palette();
-    let bubble = container(
-        sherlock_3d::Sherlock3d::new(model)
-            .mood(conversation.mood(now))
-            // He follows the pointer over the panel's surface (lot M-01).
-            .follow_pointer(true)
-            .head_follows(!sherlock_ui::motion::reduced())
-            .width(tokens::BUBBLE)
-            .height(tokens::BUBBLE),
-    )
-    .width(tokens::BUBBLE)
-    .height(tokens::BUBBLE)
-    .clip(true);
+    let bubble = mascot.map(|model| {
+        container(
+            sherlock_3d::Sherlock3d::new(model)
+                .mood(conversation.mood(now))
+                // He follows the pointer over the panel's surface (lot M-01).
+                .follow_pointer(true)
+                .head_follows(!sherlock_ui::motion::reduced())
+                .width(tokens::BUBBLE)
+                .height(tokens::BUBBLE),
+        )
+        .width(tokens::BUBBLE)
+        .height(tokens::BUBBLE)
+        .clip(true)
+    });
     let title = column![
-        text(tokens::text::TITLE)
+        text(tokens::text::TITLE.get())
             .size(look::QUERY_SIZE)
             .font(typography::UI_SEMIBOLD),
-        ui::ellipsis(tokens::text::SUBTITLE)
+        ui::ellipsis(tokens::text::SUBTITLE.get())
             .size(tokens::SMALL_SIZE)
             .color(p.text_secondary)
             .width(Length::Fill),
     ]
     .spacing(2);
     let switch = match journal.entries {
-        Some(_) => tokens::text::CONVERSATION,
-        None => tokens::text::JOURNAL,
+        Some(_) => tokens::text::CONVERSATION.get(),
+        None => tokens::text::JOURNAL.get(),
     };
-    let header = row![
-        bubble,
-        title,
-        ui::secondary_button(switch, Some(journal.toggle))
-    ]
-    .spacing(look::GAP)
-    .align_y(Alignment::Center)
-    .padding([0.0, look::SEARCH_PADDING])
-    .height(tokens::HEADER_HEIGHT);
+    let header = row![]
+        .push(bubble)
+        .push(title)
+        .push(ui::secondary_button(switch, Some(journal.toggle)))
+        .spacing(look::GAP)
+        .align_y(Alignment::Center)
+        .padding([0.0, look::SEARCH_PADDING])
+        .height(tokens::HEADER_HEIGHT);
     let words = |said: &'a str, tint: color::Color| {
         text(said)
             .size(tokens::TEXT_SIZE)
@@ -371,7 +374,7 @@ pub fn view<'a, M: Clone + 'a>(
     };
     let mut body = column![].spacing(tokens::GAP).padding(tokens::PADDING);
     if conversation.exchanges.is_empty() {
-        body = body.push(words(tokens::text::EMPTY, p.text_secondary));
+        body = body.push(words(tokens::text::EMPTY.get(), p.text_secondary));
     }
     for exchange in &conversation.exchanges {
         let asked = container(words(&exchange.request, p.text_primary))
@@ -383,7 +386,7 @@ pub fn view<'a, M: Clone + 'a>(
             body = body.push(appear(words(said, p.text_primary).into(), *born));
         }
         if !exchange.steps.is_empty() || !exchange.plan.is_empty() {
-            body = body.push(ui::section_label(tokens::text::PLAN));
+            body = body.push(ui::section_label(tokens::text::PLAN.get()));
         }
         // A card of the plan: its number, two lines, its state.
         let card = |number: usize, first: String, second: String, state: String, waiting: bool| {
@@ -410,7 +413,7 @@ pub fn view<'a, M: Clone + 'a>(
         for (place, planned) in exchange.plan.iter().enumerate() {
             let taken = exchange.steps.iter().find(|s| s.plan == Some(place));
             let state = taken.map_or_else(
-                || tokens::text::PLANNED.to_owned(),
+                || tokens::text::PLANNED.get().to_owned(),
                 |s| tokens::state_line(&s.state, s.read),
             );
             let waiting = taken.is_some_and(|s| s.state == "waiting");
@@ -445,30 +448,37 @@ pub fn view<'a, M: Clone + 'a>(
             body = body.push(appear(words(failure, p.text_secondary).into(), ended));
         }
         if exchange.running() {
-            body = body.push(words(tokens::text::THINKING, p.text_tertiary));
+            body = body.push(words(tokens::text::THINKING.get(), p.text_tertiary));
         }
     }
     if let Some(entries) = journal.entries {
         let all = journal.all;
         let filters = row![
             ui::chip(
-                tokens::text::THIS_CONVERSATION,
+                tokens::text::THIS_CONVERSATION.get(),
                 !all,
                 Some((journal.filter)(false))
             ),
-            ui::chip(tokens::text::EVERYTHING, all, Some((journal.filter)(true))),
+            ui::chip(
+                tokens::text::EVERYTHING.get(),
+                all,
+                Some((journal.filter)(true))
+            ),
         ]
         .spacing(tokens::STEP_GAP);
 
-        let mut list = column![ui::section_label(tokens::text::JOURNAL_SUBTITLE), filters]
-            .spacing(tokens::GAP)
-            .padding(tokens::PADDING);
+        let mut list = column![
+            ui::section_label(tokens::text::JOURNAL_SUBTITLE.get()),
+            filters
+        ]
+        .spacing(tokens::GAP)
+        .padding(tokens::PADDING);
         let shown: Vec<_> = entries
             .iter()
             .filter(|e| all || conversation.owns(e))
             .collect();
         if shown.is_empty() {
-            list = list.push(words(tokens::text::JOURNAL_EMPTY, p.text_secondary));
+            list = list.push(words(tokens::text::JOURNAL_EMPTY.get(), p.text_secondary));
         }
         for entry in shown {
             let line = row![
@@ -493,7 +503,7 @@ pub fn view<'a, M: Clone + 'a>(
         .anchor_bottom()
         .height(Length::Fill)
         .width(Length::Fill);
-    let mut input = text_input(tokens::text::FIELD, field.text)
+    let mut input = text_input(tokens::text::FIELD.get(), field.text)
         .id(field.id)
         .size(look::QUERY_SIZE)
         .padding(0)
@@ -703,11 +713,14 @@ mod tests {
             &json!({"event": "failed", "reason": "offline", "message": "x"}),
             Duration::ZERO,
         );
-        assert_eq!(c.exchanges[0].failure.as_deref(), Some(text::OFFLINE));
+        assert_eq!(c.exchanges[0].failure.as_deref(), Some(text::OFFLINE.get()));
         assert_eq!(c.mood(Duration::from_secs(1)), Mood::Sorry);
         let mut c = running("Bonjour");
         c.closed(Duration::ZERO);
-        assert_eq!(c.exchanges[0].failure.as_deref(), Some(text::FAILED_ANSWER));
+        assert_eq!(
+            c.exchanges[0].failure.as_deref(),
+            Some(text::FAILED_ANSWER.get())
+        );
         // sherlockd missing: said at once.
         let mut c = Conversation::default();
         let events = c.ask(
@@ -716,7 +729,10 @@ mod tests {
             Duration::ZERO,
         );
         assert!(events.is_none());
-        assert_eq!(c.exchanges[0].failure.as_deref(), Some(text::NO_SHERLOCKD));
+        assert_eq!(
+            c.exchanges[0].failure.as_deref(),
+            Some(text::NO_SHERLOCKD.get())
+        );
     }
 
     #[test]

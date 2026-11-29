@@ -478,7 +478,7 @@ mod tests {
             false,
             h.state.now(),
         );
-        assert!(format!("{:?}", items[0]).contains("ConsentLabel"));
+        assert!(format!("{:?}", items[0]).contains("ConsentPicture"));
         // No client gets the keyboard, a key or a click meanwhile.
         assert!(h.state.focused_window().is_none());
         let (buttons, keys) = (h.client.buttons, h.client.keys.len());
@@ -520,24 +520,26 @@ mod tests {
         let (dir, mut stream) = consent(&mut h);
         let plan = r#"{"id":9,"plan":[
             {"tool":"lister_dossier","level":"read","arguments":"{\"chemin\":\"~/Téléchargements\"}"},
-            {"tool":"deplacer","level":"action","arguments":"{\"de\":\"a.pdf\",\"vers\":\"PDF\"}"},
+            {"tool":"deplacer","level":"action","arguments":"{\"chemin\":\"a.pdf\",\"destination\":\"PDF\"}"},
             {"tool":"supprimer_definitivement","level":"destructive","arguments":"{\"chemin\":\"vieux.iso\"}"},
             {"tool":"vider_corbeille","level":"destructive","arguments":"{}"}]}"#;
         let line = format!("{}\n", plan.replace('\n', ""));
         stream.write_all(line.as_bytes()).unwrap();
         h.run_until("the plan", |_, s| s.consent_shown());
         let layout = h.state.consent_layout(&h.output(0)).unwrap();
-        let text = layout.lines.join("\n");
-        for seen in [
-            "1. lister_dossier",
-            "2. deplacer",
-            "PDF",
-            "3. supprimer_definitivement",
-            "vieux.iso",
-            "4. vider_corbeille",
-        ] {
-            assert!(text.contains(seen), "{seen} in {text}");
-        }
+        // Each step in our words, its values in pills (lot A-21b): never the bare tool name of
+        // one of our servers.
+        let said: Vec<String> = layout.rows.iter().map(|r| r.sentence()).collect();
+        assert_eq!(
+            said,
+            [
+                "Regarder ce que contient « ~/Téléchargements »",
+                "Déplacer « a.pdf » vers « PDF »",
+                "Supprimer « vieux.iso » définitivement",
+                "Utiliser l'outil « vider_corbeille »",
+            ]
+        );
+        assert_eq!(layout.summary, "4 étapes, dont 2 irréversibles");
         assert_eq!(layout.steps.len(), 2, "a button for each destructive step");
         std::thread::sleep(sherlock_ui::consent::ARMING);
         // Step 3 held long enough; step 4 only clicked: not confirmed.
@@ -1225,8 +1227,11 @@ mod tests {
         color::set_active(Theme::Dark);
     }
 
-    /// Captures of a plan in the consent window (lot A-21), on a small screen and on a
-    /// 1920 × 1080 one, the third step confirmed: they go to `screenshots/`.
+    /// Captures of a plan in the consent window (lots A-21, A-21b), on a small screen and on a
+    /// 1920 × 1080 one, in French and English, dark and light: the last step confirmed, the
+    /// « Détails » of the move open. Then a plan of twelve steps, scrolled. They go to
+    /// `screenshots/consent-plan-<size>-<language>-<theme>.png` and `consent-plan-long-….png`;
+    /// `consent-plan-before-<size>.png` is the window before lot A-21b.
     #[test]
     #[ignore = "needs Mesa's EGL; writes the captures: run it with --ignored"]
     fn captures_of_a_plan_in_the_consent_window() {
@@ -1253,8 +1258,33 @@ mod tests {
         // SAFETY: the context was just made and is used by this renderer alone.
         let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
         let scene = Scene::new(&mut renderer).unwrap();
-        let plan = r#"{"id":1,"plan":[{"tool":"lister_dossier","level":"read","arguments":"{\"chemin\":\"~/Téléchargements\"}"},{"tool":"creer_dossier","level":"action","arguments":"{\"chemin\":\"~/Téléchargements/PDF\"}"},{"tool":"deplacer","level":"action","arguments":"{\"de\":\"~/Téléchargements/facture.pdf\",\"vers\":\"~/Téléchargements/PDF\"}"},{"tool":"supprimer_definitivement","level":"destructive","arguments":"{\"chemin\":\"~/Téléchargements/vieux.iso\"}"}]}"#;
-        for ((w, h), name) in [((1366, 768), "1366x768"), ((1920, 1080), "1920x1080")] {
+        let plan = r#"{"id":1,"plan":[{"tool":"lister_dossier","level":"read","arguments":"{\"chemin\":\"~/Téléchargements\"}"},{"tool":"creer_dossier","level":"action","arguments":"{\"chemin\":\"~/Téléchargements/PDF\"}"},{"tool":"deplacer","level":"action","arguments":"{\"chemin\":\"~/Téléchargements/facture.pdf\",\"destination\":\"~/Téléchargements/PDF\"}"},{"tool":"supprimer_definitivement","level":"destructive","arguments":"{\"chemin\":\"~/Téléchargements/vieux.iso\"}"}]}"#;
+        use sherlock_ui::color::Theme;
+        use sherlock_ui::i18n::{Language, set_language};
+        let long_step = r#"{"tool":"redemarrer_conteneur","level":"action","arguments":"{\"conteneur\":\"front-next\"}"}"#;
+        let long = format!(
+            "{{\"id\":2,\"plan\":[{},{}]}}",
+            [long_step; 11].join(","),
+            r#"{"tool":"supprimer_volume","level":"destructive","arguments":"{\"volume\":\"cache\"}"}"#
+        );
+        let mut shots = Vec::new();
+        for language in [(Language::French, "fr"), (Language::English, "en")] {
+            for theme in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+                for size in [((1366, 768), "1366x768"), ((1920, 1080), "1920x1080")] {
+                    shots.push((language, theme, size, plan, ""));
+                }
+            }
+        }
+        shots.push((
+            (Language::French, "fr"),
+            (Theme::Dark, "dark"),
+            ((1366, 768), "1366x768"),
+            &long,
+            "long-",
+        ));
+        for ((language, lang), (theme, look), ((w, h), name), plan, kind) in shots {
+            set_language(language);
+            color::set_active(theme);
             let mut harness = Harness::start(&[(w, h)]);
             let p = color::palette();
             let _shown = harness.open(
@@ -1269,13 +1299,22 @@ mod tests {
             harness.run_until("the plan", |_, s| s.consent_shown());
             std::thread::sleep(sherlock_ui::consent::ARMING);
             let layout = harness.state.consent_layout(&harness.output(0)).unwrap();
-            let step = layout.steps[0].1;
-            harness
-                .state
-                .pointer_motion(step.loc + step.size.downscale(2.0).to_point(), 30);
-            harness.button(true);
-            std::thread::sleep(sherlock_ui::consent::HOLD);
-            harness.button(false);
+            let middle = |r: smithay::utils::Rectangle<f64, smithay::utils::Logical>| {
+                r.loc + r.size.downscale(2.0).to_point()
+            };
+            if kind.is_empty() {
+                // The « Détails » of the move, open.
+                harness.click(middle(layout.details_toggles[2].1));
+                let layout = harness.state.consent_layout(&harness.output(0)).unwrap();
+                harness.state.pointer_motion(middle(layout.steps[0].1), 30);
+                harness.button(true);
+                std::thread::sleep(sherlock_ui::consent::HOLD);
+                harness.button(false);
+            } else {
+                // Scrolled down a little, the pointer on « Autoriser ».
+                harness.state.consent_scroll(120.0);
+                harness.state.pointer_motion(middle(layout.allow), 30);
+            }
             let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
             let views = harness.state.views();
             let at = harness.state.now();
@@ -1313,13 +1352,15 @@ mod tests {
                     .collect();
             }
             let path = format!(
-                "{}/screenshots/consent-plan-{name}.png",
+                "{}/screenshots/consent-plan-{kind}{name}-{lang}-{look}.png",
                 env!("CARGO_MANIFEST_DIR")
             );
             image::save_buffer(&path, &pixels, w as u32, h as u32, image::ColorType::Rgba8)
                 .unwrap();
             let _ = std::fs::remove_dir_all(dir);
         }
+        set_language(Language::French);
+        color::set_active(Theme::Dark);
     }
 
     // Sherlock's windows server (lot A-12) acts through the windows socket: a fake one here,

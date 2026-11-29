@@ -1,35 +1,37 @@
 //! Shared interface texts, in French and using « tu ». A program writes no interface text
 //! itself: it takes it from here.
 
-/// Abbreviated days of the week, Monday to Sunday.
-pub const WEEKDAYS_SHORT: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
-
-/// Abbreviated months, January to December.
-pub const MONTHS_SHORT: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-    "déc.",
-];
-
-/// Short date of the top bar, such as « mar. 24 nov. ». `weekday` goes from 1 (Monday) to 7,
-/// `month` from 1 to 12. Returns `None` outside these bounds.
+/// Short date of the top bar, such as « mar. 24 nov. », or « Tue 24 Nov » in English.
+/// `weekday` goes from 1 (Monday) to 7, `month` from 1 to 12. Returns `None` outside these
+/// bounds.
 pub fn short_date(weekday: u8, day: u8, month: u8) -> Option<String> {
-    let weekday = WEEKDAYS_SHORT.get(usize::from(weekday).checked_sub(1)?)?;
-    let month = MONTHS_SHORT.get(usize::from(month).checked_sub(1)?)?;
-    Some(format!("{weekday} {day} {month}"))
+    if !(1..=7).contains(&weekday) || !(1..=12).contains(&month) {
+        return None;
+    }
+    let weekday = crate::t!("bar-weekday-short", weekday = weekday);
+    let month = crate::t!("common-month-short", month = month);
+    Some(crate::t!(
+        "bar-date",
+        weekday = weekday,
+        day = day,
+        month = month
+    ))
 }
 
-/// 24-hour time, such as « 09:05 ».
+/// A time of day in the session's regional format: « 09:05 », or « 9:05 AM ».
 pub fn clock(hour: u8, minute: u8) -> String {
-    format!("{hour:02}:{minute:02}")
+    crate::i18n::Region::current().clock(hour, minute)
 }
 
-/// Percentage, with the French narrow no-break space: « 55 % ».
+/// Percentage, with the French narrow no-break space: « 55 % », « 55% » in English.
 pub fn percent(value: u8) -> String {
-    format!("{value}\u{202F}%")
+    crate::t!("common-percent", value = value)
 }
 
 /// Top bar texts.
 pub mod top_bar {
+    use crate::i18n::Tr;
+
     /// Workspace label: its number, then its name if it has one (« 1 · Code »).
     pub fn workspace(number: usize, name: Option<&str>) -> String {
         match name {
@@ -39,12 +41,12 @@ pub mod top_bar {
     }
 
     /// Below the user name, at the top of the Sherlock menu.
-    pub const SESSION_OPEN: &str = "Session ouverte";
-    pub const ABOUT: &str = "À propos de cet ordinateur";
-    pub const SETTINGS: &str = "Réglages";
-    pub const LOCK: &str = "Verrouiller";
-    pub const LOG_OUT: &str = "Fermer la session";
-    pub const POWER_OFF: &str = "Éteindre";
+    pub const SESSION_OPEN: Tr = Tr("bar-session-open");
+    pub const ABOUT: Tr = Tr("bar-about");
+    pub const SETTINGS: Tr = Tr("bar-settings");
+    pub const LOCK: Tr = Tr("bar-lock");
+    pub const LOG_OUT: Tr = Tr("bar-log-out");
+    pub const POWER_OFF: Tr = Tr("bar-power-off");
     /// The shortcuts the compositor binds, shown beside their entry (lot Q-31).
     pub const SETTINGS_KEYS: &str = "Super+,";
     pub const LOCK_KEYS: &str = "Super+L";
@@ -54,24 +56,32 @@ pub mod top_bar {
     pub const MORE_MENUS: &str = "»";
 
     /// A keyboard shortcut of an application's menu, from its key combinations as D-Bus
-    /// menus name them (`[["Control", "Shift", "S"]]`): « Ctrl+Maj+S », the names of a French
-    /// keyboard. Combinations pressed in turn are separated by a comma: « Ctrl+T, O ».
+    /// menus name them (`[["Control", "Shift", "S"]]`): « Ctrl+Maj+S », the names of the
+    /// keyboard in the interface's language (« Ctrl+Shift+S » in English). Combinations pressed in turn are separated by a comma: « Ctrl+T, O ».
     pub fn shortcut(combinations: &[Vec<String>]) -> String {
         let combinations = combinations.iter().map(|keys| combination(keys));
         combinations.collect::<Vec<_>>().join(", ")
     }
 
+    /// The names of the keys that change with the language.
+    const SHIFT: Tr = Tr("bar-key-shift");
+    const RETURN: Tr = Tr("bar-key-return");
+    const DELETE: Tr = Tr("bar-key-delete");
+    const BACKSPACE: Tr = Tr("bar-key-backspace");
+    const ESCAPE: Tr = Tr("bar-key-escape");
+    const SPACE: Tr = Tr("bar-key-space");
+
     fn combination(keys: &[String]) -> String {
         let name = |key: &str| match key {
             "Control" => String::from("Ctrl"),
-            "Shift" => String::from("Maj"),
+            "Shift" => SHIFT.get().to_owned(),
             "Alt" => String::from("Alt"),
             "Super" => String::from("Super"),
-            "Return" => String::from("Entrée"),
-            "Delete" => String::from("Suppr"),
-            "BackSpace" => String::from("Retour arrière"),
-            "Escape" => String::from("Échap"),
-            "space" => String::from("Espace"),
+            "Return" => RETURN.get().to_owned(),
+            "Delete" => DELETE.get().to_owned(),
+            "BackSpace" => BACKSPACE.get().to_owned(),
+            "Escape" => ESCAPE.get().to_owned(),
+            "space" => SPACE.get().to_owned(),
             "Tab" => String::from("Tab"),
             "Left" => String::from("←"),
             "Right" => String::from("→"),

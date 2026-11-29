@@ -29,6 +29,9 @@ iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["m
 # pieces of its view (workspace crate).
 lock = { path = "../lock" }
 sherlock-3d = { path = "../sherlock-3d" }
+# The keyboard layout chosen on the screen, written to the `keyboard.conf` the compositor of
+# the login screen follows (lot I-05; workspace crate).
+desktop-config = { path = "../desktop-config" }
 sherlock-ui = { path = "../sherlock-ui" }
 # AccountsService on the system bus, for the real names and the system accounts: the version
 # and features the workspace pins.
