@@ -44,6 +44,8 @@ pub struct Entry {
     pub labels: Labels,
     /// How deep under the folder shown, in the list with folders unfolded (lot E-13d).
     pub depth: u8,
+    /// Its tags, by name (lot E-18, `tags`).
+    pub tags: Vec<String>,
 }
 
 /// Texts of a row of the listing.
@@ -89,6 +91,7 @@ impl Entry {
             origin: None,
             labels: Labels::default(),
             depth: 0,
+            tags: crate::tags::read(path),
         };
         entry.relabel(clock::now());
         Ok(entry)
@@ -296,6 +299,7 @@ mod tests {
             origin: None,
             labels: Labels::default(),
             depth: 0,
+            tags: Vec::new(),
         };
         entry.relabel(None);
         entry

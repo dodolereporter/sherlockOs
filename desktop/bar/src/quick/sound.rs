@@ -151,8 +151,12 @@ impl Quick {
     }
 
     pub(super) fn view_sound(&self) -> Element<'_, Message> {
-        let back = ui::icon_button(Icon::Back, words::BACK, Some(Message::ShowSound(false)));
-        let title = text(words::SOUND)
+        let back = ui::icon_button(
+            Icon::Back,
+            words::BACK.get(),
+            Some(Message::ShowSound(false)),
+        );
+        let title = text(words::SOUND.get())
             .font(typography::TITLE)
             .size(panels::TITLE_SIZE);
         let head = row![back, title, space::horizontal()]
@@ -160,8 +164,8 @@ impl Quick {
             .align_y(Alignment::Center);
         let Some(devices) = self.audio.ready() else {
             let line = match &self.audio {
-                Load::Failed(_) => words::NO_OUTPUT,
-                _ => words::LOADING,
+                Load::Failed(_) => words::NO_OUTPUT.get(),
+                _ => words::LOADING.get(),
             };
             return column![head, super::notice(line)]
                 .spacing(metrics::GAP_INLINE)
@@ -171,19 +175,19 @@ impl Quick {
         // The output's volume over its devices, the microphone's over its own (Q-72), as the
         // Sound module of macOS.
         let mut rows: Vec<Element<'_, Message>> = vec![
-            ui::section_label(words::OUTPUT).into(),
+            ui::section_label(words::OUTPUT.get()).into(),
             self.volume_slider(),
         ];
         rows.extend(list(&devices.outputs, &devices.output, Device::Output));
-        rows.push(ui::section_label(words::INPUT).into());
+        rows.push(ui::section_label(words::INPUT.get()).into());
         if devices.inputs.is_empty() {
-            rows.push(ui::description(words::NO_INPUT).into());
+            rows.push(ui::description(words::NO_INPUT.get()).into());
         }
         if let Some(sound) = devices.microphone {
             let (glyph, label) = if sound.muted {
-                (Glyph::MicrophoneMuted, words::UNMUTE_MICROPHONE)
+                (Glyph::MicrophoneMuted, words::UNMUTE_MICROPHONE.get())
             } else {
-                (Glyph::Microphone, words::MUTE_MICROPHONE)
+                (Glyph::Microphone, words::MUTE_MICROPHONE.get())
             };
             let value = u8::try_from(sound.volume.min(100)).unwrap_or(100);
             rows.push(panels::held_slider_row(
@@ -208,7 +212,7 @@ impl Quick {
             );
         }
         page = page.push(super::settings_link(
-            words::SOUND_SETTINGS,
+            words::SOUND_SETTINGS.get(),
             Some(super::SOUND_PAGE),
         ));
         page.into()

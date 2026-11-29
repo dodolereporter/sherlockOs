@@ -4,6 +4,7 @@
 //! when the screen goes off for inactivity or by its shortcut, and backwards when it comes
 //! back. No board draws it: the measures below are choices of the lot.
 
+use crate::i18n::Tr;
 use std::time::Duration;
 
 use crate::color::{Color, Palette};
@@ -46,7 +47,7 @@ pub const REDUCED_FADE: Duration = Duration::from_millis(200);
 
 /// What the pill of the warning says, `seconds` before the lock.
 pub fn locking_in(seconds: u64) -> String {
-    format!("Verrouillage dans {seconds} s")
+    crate::t!("compositor-locking-in", seconds = seconds)
 }
 
 /// What fills the screen around the picture: black, as a television off.
@@ -54,6 +55,6 @@ pub const BLACK: Color = Color::rgb(0, 0, 0);
 
 /// Who keeps the session awake through logind, and why (lot D-47): what `systemd-inhibit
 /// --list` and the automatic updates show.
-pub const KEEP_AWAKE_WHO: &str = "SherlockOS";
-pub const KEEP_AWAKE_FULLSCREEN: &str = "Une vidéo ou un jeu en plein écran";
-pub const KEEP_AWAKE_PRESENTATION: &str = "Une présentation en cours";
+pub const KEEP_AWAKE_WHO: Tr = Tr("compositor-keep-awake-who");
+pub const KEEP_AWAKE_FULLSCREEN: Tr = Tr("compositor-keep-awake-fullscreen");
+pub const KEEP_AWAKE_PRESENTATION: Tr = Tr("compositor-keep-awake-presentation");

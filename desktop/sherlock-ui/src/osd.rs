@@ -80,8 +80,8 @@ const _: () = {
 };
 
 /// What the pill of the microphone says, in place of a gauge.
-pub const MICROPHONE_ON: &str = "Micro activé";
-pub const MICROPHONE_OFF: &str = "Micro coupé";
+pub const MICROPHONE_ON: crate::i18n::Tr = crate::i18n::Tr("compositor-microphone-on");
+pub const MICROPHONE_OFF: crate::i18n::Tr = crate::i18n::Tr("compositor-microphone-off");
 
 /// What the pill shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

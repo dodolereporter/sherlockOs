@@ -2,6 +2,6 @@
 Type=Application
 Name=SherlockOS
 Comment=Le bureau de SherlockOS, avec Sherlock
-Exec=/usr/local/libexec/sherlockos/sherlockos-session
-TryExec=/usr/local/libexec/sherlockos/sherlockos-session
+Exec=/usr/lib/sherlockos/sherlockos-session
+TryExec=/usr/lib/sherlockos/sherlockos-session
 DesktopNames=SherlockOS
