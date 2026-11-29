@@ -165,15 +165,15 @@ pub enum LayoutChoice {
 }
 
 impl LayoutChoice {
-    /// The choice that `config` holds.
+    /// The choice that `config` holds: its first layout (lot I-07: the others are on the
+    /// « Langue et région » page).
     pub(crate) fn of(config: &keyboard_config::Config) -> Self {
-        let Some(layout) = &config.layout else {
-            return Self::System;
-        };
-        cr::KEYBOARD_LAYOUTS
-            .iter()
-            .position(|(l, v, _)| l == layout && *v == config.variant)
-            .map_or(Self::Other, Self::Known)
+        match keyboards(config).first() {
+            None => Self::System,
+            Some((layout, variant)) => {
+                known_layout(layout, variant).map_or(Self::Other, Self::Known)
+            }
+        }
     }
 
     /// What the menu offers: the system's, then every known layout.
@@ -191,6 +191,94 @@ impl std::fmt::Display for LayoutChoice {
             Self::Other => texts::OTHER_LAYOUT.get(),
         };
         f.write_str(name)
+    }
+}
+
+/// The index in `KEYBOARD_LAYOUTS` of a layout and its variant.
+pub(crate) fn known_layout(layout: &str, variant: &str) -> Option<usize> {
+    cr::KEYBOARD_LAYOUTS
+        .iter()
+        .position(|(l, v, _)| *l == layout && *v == variant)
+}
+
+/// The layouts of `config`, in order: xkb's lists, `fr,us` with the variants `,intl`.
+pub(crate) fn keyboards(config: &keyboard_config::Config) -> Vec<(String, String)> {
+    let Some(layouts) = &config.layout else {
+        return Vec::new();
+    };
+    let variants: Vec<&str> = config.variant.split(',').collect();
+    layouts
+        .split(',')
+        .enumerate()
+        .map(|(i, l)| {
+            (
+                l.to_owned(),
+                variants.get(i).copied().unwrap_or("").to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// `config` with the layouts `list`: none leaves the system's.
+fn set_keyboards(config: &mut keyboard_config::Config, list: &[(String, String)]) {
+    if list.is_empty() {
+        config.layout = None;
+        config.variant.clear();
+        return;
+    }
+    config.layout = Some(
+        list.iter()
+            .map(|(l, _)| l.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    let variants: Vec<&str> = list.iter().map(|(_, v)| v.as_str()).collect();
+    config.variant = if variants.iter().all(|v| v.is_empty()) {
+        String::new()
+    } else {
+        variants.join(",")
+    };
+}
+
+/// A choice of a list that is the system's or one of a table (`LANGUAGES`, `REGIONS`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    System,
+    Known(usize),
+}
+
+/// A language of the menu, a region of the menu, a keyboard to add.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LanguagePick(pub Pick);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegionPick(pub Pick);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AddPick(pub Option<usize>);
+
+impl std::fmt::Display for LanguagePick {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            Pick::System => texts::SYSTEM_DEFAULT.get(),
+            Pick::Known(i) => cr::LANGUAGES.get(i).map_or("", |(_, n)| n.get()),
+        })
+    }
+}
+
+impl std::fmt::Display for RegionPick {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            Pick::System => texts::SYSTEM_DEFAULT.get(),
+            Pick::Known(i) => cr::REGIONS.get(i).map_or("", |(_, n)| n.get()),
+        })
+    }
+}
+
+impl std::fmt::Display for AddPick {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            None => texts::ADD_KEYBOARD.get(),
+            Some(i) => cr::KEYBOARD_LAYOUTS.get(i).map_or("", |(_, _, n)| n.get()),
+        })
     }
 }
 
@@ -238,6 +326,14 @@ pub enum Change {
     ReduceTransparency(bool),
     IncreaseContrast(bool),
     Effects(appearance_config::Effects),
+    /// « Langue et région » (lot I-07): the language and the region of the session, a layout
+    /// added, removed or moved, the time zone following the location.
+    InterfaceLanguage(Pick),
+    Region(Pick),
+    AddKeyboard(usize),
+    RemoveKeyboard(usize),
+    MoveKeyboard(usize, bool),
+    AutoTimeZone(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,6 +397,9 @@ pub enum Message {
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
     Displays(DisplayChange),
+    /// A time zone chosen by hand, and whether the system took it (lot I-07).
+    SetTimeZone(String),
+    TimeZoneSet(bool),
 }
 
 /// Something that comes in and goes out: a spring from 0 to 1, and a fade.
@@ -412,6 +511,11 @@ pub struct App {
     pub(crate) main: Option<window::Id>,
     /// The open dropdown list, in its popup (lot CR-01b).
     pub(crate) list: Option<(window::Id, sherlock_ui::list_button::List<Message>)>,
+    /// The time zones offered, the system's, and whether the last one chosen was refused
+    /// (« Langue et région », lot I-07).
+    pub(crate) zones: Vec<String>,
+    pub(crate) zone: Option<String>,
+    pub(crate) zone_refused: bool,
 }
 
 impl App {
@@ -479,6 +583,11 @@ impl App {
             displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
             memory: crate::memory::Memory::at(sherlock_memory::default_path()),
+            zones: system_services::time::zones(std::path::Path::new(system_services::time::ZONES)),
+            zone: system_services::time::current(std::path::Path::new(
+                system_services::time::LOCALTIME,
+            )),
+            zone_refused: false,
         };
         let load = Task::perform(async move { thumbnails::load(&dirs) }, |found| {
             Message::Thumbnails(Arc::new(found))
@@ -841,6 +950,28 @@ impl App {
             }
             Message::Catalog(catalog) => self.catalog = Some(catalog),
             Message::Displays(change) => self.update_displays(change),
+            Message::SetTimeZone(zone) => {
+                if !system_services::time::valid(&zone) {
+                    return Task::none();
+                }
+                self.zone = Some(zone.clone());
+                self.zone_refused = false;
+                return Task::perform(
+                    async move {
+                        let bus = crate::bluetooth::action_bus().await.ok()?;
+                        system_services::time::set_zone(&bus, &zone).await.ok()
+                    },
+                    |done| Message::TimeZoneSet(done.is_some()),
+                );
+            }
+            Message::TimeZoneSet(done) => {
+                self.zone_refused = !done;
+                if !done {
+                    self.zone = system_services::time::current(std::path::Path::new(
+                        system_services::time::LOCALTIME,
+                    ));
+                }
+            }
             Message::TryKeys(text) => {
                 self.trial = text.chars().take(cr::TRIAL_MAX).collect();
             }
@@ -1106,7 +1237,14 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::Position(_) => File::Dock,
         Change::ShowClicks(_) => File::Pointer,
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
-        Change::Layout(_) | Change::RepeatDelay(_) | Change::RepeatRate(_) => File::Keyboard,
+        Change::Layout(_)
+        | Change::RepeatDelay(_)
+        | Change::RepeatRate(_)
+        | Change::AddKeyboard(_)
+        | Change::RemoveKeyboard(_)
+        | Change::MoveKeyboard(..) => File::Keyboard,
+        Change::InterfaceLanguage(_) | Change::Region(_) => File::Locale,
+        Change::AutoTimeZone(_) => File::Time,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
         Change::Alert(_) => File::Alerts,
         Change::MainCard(_) => File::Graphics,
@@ -1157,12 +1295,54 @@ fn apply(s: &mut Settings, change: Change) {
             s.keyboard.layout = None;
             s.keyboard.variant.clear();
         }
+        // The first layout replaced; the others stay (« Langue et région »).
         Change::Layout(LayoutChoice::Known(i)) => {
             if let Some((layout, variant, _)) = cr::KEYBOARD_LAYOUTS.get(i) {
-                s.keyboard.layout = Some((*layout).to_owned());
-                s.keyboard.variant = (*variant).to_owned();
+                let mut list = keyboards(&s.keyboard);
+                let first = ((*layout).to_owned(), (*variant).to_owned());
+                list.retain(|k| *k != first);
+                list.insert(0, first);
+                set_keyboards(&mut s.keyboard, &list);
             }
         }
+        Change::AddKeyboard(i) => {
+            let mut list = keyboards(&s.keyboard);
+            if let Some((layout, variant, _)) = cr::KEYBOARD_LAYOUTS.get(i) {
+                let added = ((*layout).to_owned(), (*variant).to_owned());
+                if !list.contains(&added) && list.len() < cr::MAX_KEYBOARDS {
+                    list.push(added);
+                    set_keyboards(&mut s.keyboard, &list);
+                }
+            }
+        }
+        Change::RemoveKeyboard(at) => {
+            let mut list = keyboards(&s.keyboard);
+            if at < list.len() {
+                list.remove(at);
+                set_keyboards(&mut s.keyboard, &list);
+            }
+        }
+        Change::MoveKeyboard(at, up) => {
+            let mut list = keyboards(&s.keyboard);
+            let to = if up { at.checked_sub(1) } else { Some(at + 1) };
+            if let Some(to) = to.filter(|to| *to < list.len() && at < list.len()) {
+                list.swap(at, to);
+                set_keyboards(&mut s.keyboard, &list);
+            }
+        }
+        Change::InterfaceLanguage(pick) => {
+            s.locale.language = match pick {
+                Pick::System => None,
+                Pick::Known(i) => cr::LANGUAGES.get(i).map(|(l, _)| (*l).to_owned()),
+            };
+        }
+        Change::Region(pick) => {
+            s.locale.region = match pick {
+                Pick::System => None,
+                Pick::Known(i) => cr::REGIONS.get(i).map(|(l, _)| (*l).to_owned()),
+            };
+        }
+        Change::AutoTimeZone(on) => s.time.automatic_time_zone = on,
         Change::Layout(LayoutChoice::Other) => {}
         Change::RepeatDelay(v) => {
             let step = cr::REPEAT_DELAY_STEP as f32;

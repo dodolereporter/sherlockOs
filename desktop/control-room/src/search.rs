@@ -19,6 +19,7 @@ pub enum Page {
     Network,
     Appearance,
     Keyboard,
+    Language,
     Touchpad,
     Lock,
     Clipboard,
@@ -28,13 +29,14 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
         Self::Network,
         Self::Appearance,
         Self::Keyboard,
+        Self::Language,
         Self::Touchpad,
         Self::Lock,
         Self::Clipboard,
@@ -51,6 +53,7 @@ impl Page {
             Self::Network => t::NETWORK.get(),
             Self::Appearance => t::APPEARANCE.get(),
             Self::Keyboard => t::KEYBOARD.get(),
+            Self::Language => t::LANGUAGE_PAGE.get(),
             Self::Touchpad => t::TOUCHPAD.get(),
             Self::Lock => t::LOCK.get(),
             Self::Clipboard => t::CLIPBOARD.get(),
@@ -69,6 +72,7 @@ impl Page {
             Self::Network => t::NETWORK_ABOUT.get(),
             Self::Appearance => t::APPEARANCE_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
+            Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
             Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
             Self::Lock => t::LOCK_ABOUT.get(),
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
@@ -87,6 +91,7 @@ impl Page {
             Self::Network => "network",
             Self::Appearance => "appearance",
             Self::Keyboard => "keyboard",
+            Self::Language => "language",
             Self::Touchpad => "touchpad",
             Self::Lock => "lock",
             Self::Clipboard => "clipboard",
@@ -108,6 +113,7 @@ impl Page {
             Self::Network => Icon::Network,
             Self::Appearance => Icon::Image,
             Self::Keyboard => Icon::Keyboard,
+            Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
             Self::Lock => Icon::Lock,
             Self::Clipboard => Icon::Document,
@@ -155,6 +161,11 @@ pub enum Setting {
     RepeatDelay,
     RepeatRate,
     Shortcuts,
+    InterfaceLanguage,
+    Region,
+    Keyboards,
+    AutoTimeZone,
+    TimeZone,
     OutputDevice,
     OutputVolume,
     InputDevice,
@@ -178,7 +189,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 66] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -213,6 +224,11 @@ impl Setting {
         Self::RepeatDelay,
         Self::RepeatRate,
         Self::Shortcuts,
+        Self::InterfaceLanguage,
+        Self::Region,
+        Self::Keyboards,
+        Self::AutoTimeZone,
+        Self::TimeZone,
         Self::OutputDevice,
         Self::OutputVolume,
         Self::InputDevice,
@@ -288,6 +304,15 @@ impl Setting {
             Self::RepeatDelay => (Keyboard, t::REPEAT_DELAY.get(), t::REPEAT_WORDS.get()),
             Self::RepeatRate => (Keyboard, t::REPEAT_RATE.get(), t::REPEAT_WORDS.get()),
             Self::Shortcuts => (Keyboard, t::SHORTCUTS.get(), t::SHORTCUT_WORDS.get()),
+            Self::InterfaceLanguage => (
+                Language,
+                t::INTERFACE_LANGUAGE.get(),
+                t::LANGUAGE_WORDS.get(),
+            ),
+            Self::Region => (Language, t::REGION.get(), t::REGION_WORDS.get()),
+            Self::Keyboards => (Language, t::KEYBOARDS.get(), t::KEYBOARDS_WORDS.get()),
+            Self::AutoTimeZone => (Language, t::AUTO_TIME_ZONE.get(), t::TIME_ZONE_WORDS.get()),
+            Self::TimeZone => (Language, t::TIME_ZONE.get(), t::TIME_ZONE_WORDS.get()),
             Self::OutputDevice => (Sound, t::OUTPUT_DEVICE.get(), t::SOUND_WORDS.get()),
             Self::OutputVolume => (Sound, t::OUTPUT_VOLUME.get(), t::SOUND_WORDS.get()),
             Self::InputDevice => (Sound, t::INPUT_DEVICE.get(), t::MICROPHONE_WORDS.get()),
@@ -351,6 +376,12 @@ impl Setting {
             Page::Keyboard => match self {
                 Self::Shortcuts => return None,
                 _ => File::Keyboard,
+            },
+            Page::Language => match self {
+                Self::InterfaceLanguage | Self::Region => File::Locale,
+                Self::Keyboards => File::Keyboard,
+                Self::AutoTimeZone => File::Time,
+                _ => return None,
             },
             Page::Lock => File::Lock,
             Page::Clipboard => File::Clipboard,

@@ -87,6 +87,7 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Pavé tactile et souris » | Right click: « Appuyer à deux doigts » (default) or « Coin en bas à droite »; tap to click; natural scrolling; speed; off while typing | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
 | « Pavé tactile et souris » | Gestures: three fingers down (« Rien » or « Réduire la fenêtre »), tap and drag, drag lock; the gestures that do not change are listed | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
 | « Pavé tactile et souris » | « Montrer les clics » | `$XDG_CONFIG_HOME/sherlockos/pointer.conf` | Compositor |
+| « Langue et région » | Language of the interface, region of the formats (an example under it), the keyboards in their order (added, moved, removed, `MAX_KEYBOARDS` at most), the time zone and whether it follows the place | `$XDG_CONFIG_HOME/locale.conf`, `$XDG_CONFIG_HOME/sherlockos/keyboard.conf`, `$XDG_CONFIG_HOME/sherlockos/time.conf`; the zone through `timedated` | The session (at the next login), the compositor, the system |
 | « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | Every application |
 | « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | Compositor (D-25a, D-25o) |
 | « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
@@ -221,6 +222,23 @@ One device at a time: its line says « Connexion… » or « Appairage… » and
 The page follows what BlueZ announces (`bluetooth::changes`): another program connecting a
 device, a battery level, a device found. `control-room --page bluetooth` opens it, as the
 bar's « Réglages Bluetooth… » does.
+
+### Language and region (I-07)
+
+The page keeps the language apart from the formats (ADR 0047): the language goes to `LANG` and
+`LANGUAGE`, the region to `LC_TIME`, `LC_NUMERIC` and the other formats, in `locale.conf`, which
+the session reads at the next login (`docs/i18n.md`). The keyboards are xkb's lists in
+`keyboard.conf` (`fr,us` with the variants `,`): the first is the one « Clavier » shows, the
+others are added from the same menu of layouts, moved up and down, removed. No keyboard shortcut
+switches them: with several, the bar's menu does, with a click (I-02); the login screen's choice
+belongs to the greeter (I-05). The time zone is the system's: chosen in a menu of
+`zone1970.tab`, set through `timedated` (polkit asks; a refusal says so in its help line). The
+switch « Fuseau automatique » is kept in `time.conf` for the service that will follow the place;
+none does yet.
+
+![Language and region, dark](control-room/language-wide-dark.png)
+![Language and region, light](control-room/language-wide-light.png)
+![Language and region, narrow, dark](control-room/language-narrow-dark.png)
 
 ## Changes made elsewhere
 

@@ -1281,3 +1281,73 @@ fn captures_of_sherlock_s_memory() {
         }
     }
 }
+
+/// Lot I-07: the « Langue et région » page. The language and the region are written apart, in
+/// `locale.conf`; keyboards are added, moved and removed, in order, never more than
+/// `MAX_KEYBOARDS` nor twice the same, the first being the one the keyboard page shows; the
+/// time zone's switch is kept. Both sizes, both themes: `language-<size>-<theme>`.
+#[test]
+fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
+    use crate::app::{Pick, keyboards};
+    let (_tmp, mut app) = bench("language", Vec::new());
+    let _ = app.update(Message::Go(Page::Language));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(1))));
+    let _ = app.update(Message::Set(Change::Region(Pick::Known(0))));
+    assert_eq!(app.settings.locale.language.as_deref(), Some("en_US.UTF-8"));
+    assert_eq!(app.settings.locale.region.as_deref(), Some("fr_FR.UTF-8"));
+
+    let us = cr::KEYBOARD_LAYOUTS
+        .iter()
+        .position(|(l, v, _)| *l == "us" && v.is_empty());
+    let bepo = cr::KEYBOARD_LAYOUTS
+        .iter()
+        .position(|(_, v, _)| *v == "bepo");
+    let (us, bepo) = (us.expect("us"), bepo.expect("bépo"));
+    let _ = app.update(Message::Set(Change::Layout(LayoutChoice::Known(0))));
+    let _ = app.update(Message::Set(Change::AddKeyboard(us)));
+    let _ = app.update(Message::Set(Change::AddKeyboard(bepo)));
+    let _ = app.update(Message::Set(Change::AddKeyboard(us)));
+    let list = |app: &App| keyboards(&app.settings.keyboard);
+    let pair = |l: &str, v: &str| (l.to_owned(), v.to_owned());
+    assert_eq!(
+        list(&app),
+        [pair("fr", ""), pair("us", ""), pair("fr", "bepo")]
+    );
+    assert_eq!(app.settings.keyboard.layout.as_deref(), Some("fr,us,fr"));
+    assert_eq!(app.settings.keyboard.variant, ",,bepo");
+    for i in 0..cr::KEYBOARD_LAYOUTS.len() {
+        let _ = app.update(Message::Set(Change::AddKeyboard(i)));
+    }
+    assert_eq!(list(&app).len(), cr::MAX_KEYBOARDS);
+    while list(&app).len() > 3 {
+        let _ = app.update(Message::Set(Change::RemoveKeyboard(3)));
+    }
+    let _ = app.update(Message::Set(Change::MoveKeyboard(2, true)));
+    assert_eq!(
+        list(&app),
+        [pair("fr", ""), pair("fr", "bepo"), pair("us", "")]
+    );
+    let _ = app.update(Message::Set(Change::MoveKeyboard(0, true)));
+    let _ = app.update(Message::Set(Change::MoveKeyboard(2, false)));
+    assert_eq!(list(&app)[0], pair("fr", ""), "nothing moves past an end");
+    let _ = app.update(Message::Set(Change::RemoveKeyboard(1)));
+    assert_eq!(list(&app), [pair("fr", ""), pair("us", "")]);
+    let _ = app.update(Message::Set(Change::AutoTimeZone(false)));
+    assert!(!app.settings.time.automatic_time_zone);
+
+    let _ = app.flush();
+    app.finish_writes();
+    let (read, _) = Settings::load(&app.paths);
+    assert_eq!(read.locale, app.settings.locale);
+    assert_eq!(read.keyboard, app.settings.keyboard);
+    assert_eq!(read.time, app.settings.time);
+
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        app.settle();
+        for &(size, size_name) in &SIZES[..] {
+            let path = capture(&app, &format!("language-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+}

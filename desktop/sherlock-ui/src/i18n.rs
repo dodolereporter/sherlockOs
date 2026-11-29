@@ -466,6 +466,10 @@ impl Region {
                 thousands: '\u{2019}',
                 ..Self::FRENCH
             },
+            ("de" | "es" | "it" | "pt", _) => Self {
+                thousands: '.',
+                ..Self::FRENCH
+            },
             ("en", _) => english,
             _ => Self::FRENCH,
         }
