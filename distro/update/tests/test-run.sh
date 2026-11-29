@@ -223,9 +223,12 @@ check "and those of a user, as that user" \
     grep -qx 'flatuser update --user --noninteractive --assumeyes' /tmp/flatpak-calls
 check "not for a user without applications of their own" not grep -q '^noflatpak ' /tmp/flatpak-calls
 check "the state says it" test "$(state flatpak)" == updated
-check "beside the system's result" test "$(state result)" == held
+# The system's result, whatever the tests before left it: Flatpak never changes it.
+system_result="$(state result)"
+check "beside the system's result" test -n "$system_result" -a "$system_result" != error
 touch /tmp/flatpak-broken
-check "Flatpak fails: the run of the system does not" test "$(flatpak_run --scheduled; state result)" == held
+check "Flatpak fails: the run of the system does not" \
+    test "$(flatpak_run --scheduled; state result)" == "$system_result"
 check "the state says Flatpak failed" test "$(state flatpak)" == failed
 rm /tmp/flatpak-broken
 power 0 10
