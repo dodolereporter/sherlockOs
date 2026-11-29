@@ -227,6 +227,11 @@ test-keyring:
 test-publish:
     distro/arch/container.sh distro/packages/tests/test-publish.sh
 
+# Tests the tags of the version releases, then release.sh against a fake GitHub (docs/releases.md)
+test-release:
+    distro/packages/tests/test-release-tag.sh
+    distro/packages/tests/test-release.sh
+
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
     distro/arch/container.sh distro/update/tests/test-check.sh
@@ -239,7 +244,7 @@ test-update:
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
     shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
-    shellcheck -x distro/packages/publish.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD
+    shellcheck -x distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
 
