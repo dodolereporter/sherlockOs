@@ -55,7 +55,9 @@ that changes `distro/` or the workflow, on `main`, every Monday and by hand; whe
 be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
 the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
-publishes the signed repository as a GitHub release (`docs/publishing.md`).
+publishes the signed repository as a GitHub release (`docs/publishing.md`). The workflow Release
+(`.github/workflows/release.yml`, by hand) cuts a beta, a release candidate or a version from a
+commit of `main` that CI distro passed, with that run's ISO (`docs/releases.md`).
 
 ## How it sets up
 

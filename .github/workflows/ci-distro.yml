@@ -85,6 +85,9 @@ jobs:
       - name: just test-publish
         run: just test-publish
 
+      - name: just test-release
+        run: just test-release
+
       - name: just test-update
         run: just test-update
 

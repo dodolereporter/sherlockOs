@@ -24,6 +24,9 @@ stops there otherwise.
 
 ## On GitHub
 
+The releases of versions (`v2027.0.0-beta.1`…, with the ISO) are another kind, never removed:
+`docs/releases.md`. `publish.sh` only removes `repo-*` releases.
+
 | Release | Content | Changes |
 | --- | --- | --- |
 | `repo-2026.11.28-1`, `-2`… | `sherlockos.db`, `sherlockos.files`, every package, each with its `.sig` | Never, once published |
