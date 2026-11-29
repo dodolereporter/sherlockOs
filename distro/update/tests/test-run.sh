@@ -28,6 +28,20 @@ case "$1" in
         ;;
 esac
 STUB
+# loginctl: one active Wayland session of user1; systemd-run: what would be started is logged.
+cat >"$root/bin/loginctl" <<'STUB'
+#!/usr/bin/env bash
+case "$1 ${*: -2:1}" in
+    "list-sessions "*) echo "2 1000 user1 seat0 tty2" ;;
+    "show-session Name") echo user1 ;;
+    "show-session Type") echo wayland ;;
+    "show-session Active") echo yes ;;
+esac
+STUB
+cat >"$root/bin/systemd-run" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_ROOT/notified"
+STUB
 cp /usr/bin/sleep "$root/bin/gamescope"
 chmod +x "$root/bin/"*
 export PATH="$root/bin:$PATH" FAKE_ROOT="$root"
@@ -45,6 +59,10 @@ power 1 80
 install -d "/usr/lib/modules/$(uname -r)"
 version() {
     pacman -Q "$1" | awk '{ print $2 }'
+}
+# told KIND: how many notifications of that kind user1 was sent.
+told() {
+    grep -c -- "--machine=user1@.host .* $1\( \|$\)" "$root/notified" 2>/dev/null || echo 0
 }
 snapshots() {
     grep -c create "$root/snapper" 2>/dev/null || echo 0
@@ -83,6 +101,7 @@ check "pacman's databases are those of the plan" \
     cmp -s /var/lib/pacman/sync/sherlockos.db "$download/repo-2026.01.02-1/sherlockos.db"
 check "the state says it" test "$(state result)" == installed
 check "no restart needed" test "$(state restart)" == no
+check "the user is told, in the session" test "$(told installed)" == 1
 check "a second scheduled run the same day does nothing" test "$(status run --scheduled)" == 0
 check "and says so" grep -q 'not yet' "$root/out"
 
@@ -94,21 +113,25 @@ check "mode notify: a scheduled run" test "$(status run --scheduled)" == 0
 check "downloads" test -f "$root/cache/sherlockos-hello-1.2-1-any.pkg.tar.zst"
 check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
 check "the state says it is ready" test "$(state result)" == ready
+check "the user is told it is ready" test "$(told ready)" == 1
 check "asked by the user, it installs" test "$(status run --now)" == 0
 check "1.2 is installed" test "$(version sherlockos-hello)" == 1.2-1
 check "a unit failed after: the state says it" test "$(state result)" == problems
 check "and names it" grep -q 'broken.service failed' /var/lib/sherlockos-update/state
+check "the user is told, with the snapshot" grep -q 'problems 1 [0-9]' "$root/notified"
 
 release repo-2026.01.04-1 sherlockos-hello-1.2 linux-1.1 nvidia-open-1.1
 index repo-2026.01.04-1
 touch "$root/snapper-broken"
 check "no snapshot possible: refused" test "$(status run --now)" == 1
 check "nothing installed" test "$(version linux)" == 1.0-1
+check "the user is told it failed" test "$(told error)" == 1
 rm "$root/snapper-broken"
 check "with snapshots: the kernel and its module" test "$(status run --now)" == 0
 check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
+check "the user is asked to restart" test "$(told restart)" == 1
 
 release repo-2026.01.05-1 sherlockos-hello-1.2 linux-1.2 nvidia-open-1.1
 index repo-2026.01.05-1
@@ -117,6 +140,9 @@ check "a kernel without its module: held, not an error" test "$(status run --now
 check "nothing installed" test "$(version linux)" == 1.1-1
 check "no snapshot taken" test "$(snapshots)" == "$before"
 check "the state says it is held" test "$(state result)" == held
+check "the user is told it is held" test "$(told held)" == 1
+status run --now >/dev/null
+check "once for the same release" test "$(told held)" == 1
 
 settings mode=never time=00:00
 rm -f /var/lib/sherlockos-update/last-run

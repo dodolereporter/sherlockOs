@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2034,SC2154 # makepkg reads the variables and sets srcdir, pkgdir.
 # The public key that signs the [sherlockos] repository, for pacman's keyring (lot S-12b), as
-# archlinux-keyring does for Arch's. Built by distro/packages/build-keyring.sh (docs/publishing.md).
+# archlinux-keyring does for Arch's. Built by distro/packages/build-any.sh (docs/publishing.md).
 #
 # sherlockos.key: the public key, armored. sherlockos-trusted: the primary keys pacman-key trusts
 # fully, "<fingerprint>:4:", checked here against the key. sherlockos-revoked: the fingerprints
