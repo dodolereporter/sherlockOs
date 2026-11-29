@@ -188,6 +188,10 @@ test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
     distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" distro/tests/boot.sh {{ quote(image) }}
 
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+test-install image plan="distro/tests/install/erase.json":
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" distro/tests/install.sh {{ quote(image) }} {{ quote(plan) }}
+
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
     {{ quote(just_executable()) }} witness silent

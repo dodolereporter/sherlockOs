@@ -103,6 +103,8 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "clipboard",
     "screen-share",
     "sherlock",
+    "wallpapers",
+    "presence",
 ];
 
 /// The language chosen, 0 until read from the session.
@@ -303,6 +305,12 @@ impl PartialEq<Tr> for &str {
 impl PartialEq<Tr> for str {
     fn eq(&self, other: &Tr) -> bool {
         self == other.get()
+    }
+}
+
+impl From<Tr> for std::borrow::Cow<'static, str> {
+    fn from(tr: Tr) -> Self {
+        std::borrow::Cow::Borrowed(tr.get())
     }
 }
 
