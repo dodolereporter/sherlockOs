@@ -10,6 +10,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # By hand: the bench always runs, as on main.
+  workflow_dispatch:
 
 # The token only reads the repository. The cache and the artifacts have their own token.
 permissions:
@@ -184,9 +186,10 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
-  # The required check (branch protection of main): green when the bench passed, or when the pull
-  # request does not change it and the bench was skipped; red otherwise. A light job, always
-  # reported, so that a pull request is never left waiting for it.
+  # The required check (branch protection of main): green when the bench passed, or when it was
+  # skipped because `changes` said the pull request does not touch it (and only then); red when
+  # the bench failed, timed out or was cancelled, or was skipped for any other reason. A light
+  # job, always reported, so that a pull request is never left waiting for it (docs/ci.md).
   test-boot:
     name: test-boot
     needs: [changes, boot-bench]
@@ -198,10 +201,11 @@ jobs:
         env:
           BOOT: ${{ needs.changes.outputs.boot }}
           BENCH: ${{ needs.boot-bench.result }}
+          EVENT: ${{ github.event_name }}
         run: |
           if [[ "$BENCH" == success ]]; then
             echo "the boot bench passed"
-          elif [[ "$BENCH" == skipped && "$BOOT" == false ]]; then
+          elif [[ "$BENCH" == skipped && "$BOOT" == false && "$EVENT" == pull_request ]]; then
             echo "the pull request does not change the boot bench: nothing to boot (docs/ci.md)"
           else
             echo "::error::the boot bench did not pass: $BENCH (job boot-bench)"

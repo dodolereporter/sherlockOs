@@ -87,6 +87,16 @@ one that changes Evidence builds the packages and the images, but does not run t
   run on every pull request, as before.
 - When `changes` cannot tell (no merge commit) or fails, the heavy jobs run: one too many, never
   one missing.
+
+What the required check `test-boot` says, from the result of `boot-bench`:
+
+| `boot-bench` | `test-boot` |
+| --- | --- |
+| Success | Green |
+| Failure, or over its time limit | Red |
+| Cancelled | Red |
+| Skipped, `changes` having said `boot=false` on a pull request | Green: nothing to boot |
+| Skipped any other way (the run cancelled before it started; on main or by hand it never skips) | Red |
 - A new path that the packages or the bench read goes into the lists of `changes.sh`, and into
   the `push` paths of `ci-distro.yml` for the first one; `changes.sh --self-test` runs first in
   each `changes` job.
