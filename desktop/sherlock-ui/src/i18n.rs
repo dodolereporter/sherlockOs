@@ -90,6 +90,7 @@ macro_rules! domains {
 #[rustfmt::skip]
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
+    "control-room",
     "evidence",
     "bar",
     "compositor",
@@ -306,6 +307,12 @@ impl PartialEq<Tr> for &str {
 impl PartialEq<Tr> for str {
     fn eq(&self, other: &Tr) -> bool {
         self == other.get()
+    }
+}
+
+impl From<Tr> for &'static str {
+    fn from(tr: Tr) -> Self {
+        tr.get()
     }
 }
 

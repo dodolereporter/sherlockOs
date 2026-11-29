@@ -97,12 +97,12 @@ impl App {
         if compact {
             line = line.push(ui::icon_button(
                 Icon::Sidebar,
-                t::SHOW_SIDEBAR,
+                t::SHOW_SIDEBAR.get(),
                 Some(Message::ToggleSidebar),
             ));
         }
         let controls = ui::window_controls(
-            [t::MINIMIZE, t::MAXIMIZE, t::CLOSE],
+            [t::MINIMIZE.get(), t::MAXIMIZE.get(), t::CLOSE.get()],
             [
                 Message::Window(WindowAction::Minimize),
                 Message::Window(WindowAction::Maximize),
@@ -144,7 +144,7 @@ impl App {
     ) -> Element<'_, Message> {
         let mut nav = Column::new().spacing(cr::NAV_GAP).push(
             container(ui::search_field(
-                t::SEARCH,
+                t::SEARCH.get(),
                 &self.query,
                 Some(Message::Search),
                 SEARCH,
@@ -347,17 +347,17 @@ impl App {
     ) -> Element<'a, Message> {
         let name = match setting {
             // The names out of their card are longer: the dock's are short inside it.
-            Setting::DockSize => t::DOCK_SIZE,
-            Setting::MagnificationFactor => t::MAGNIFICATION_FACTOR,
-            Setting::AutoHide => t::AUTO_HIDE,
-            Setting::Position => t::POSITION,
+            Setting::DockSize => t::DOCK_SIZE.get(),
+            Setting::MagnificationFactor => t::MAGNIFICATION_FACTOR.get(),
+            Setting::AutoHide => t::AUTO_HIDE.get(),
+            Setting::Position => t::POSITION.get(),
             _ => setting.entry().1,
         };
         // A setting whose file cannot be changed says so, under its disabled control.
         let failed = matches!(setting, Setting::App(kind) if self.apps_failed.contains(&kind));
         let help = match setting.file().is_none_or(|file| self.can_change(file)) && !failed {
             true => help,
-            false => t::LOCKED_FILE,
+            false => t::LOCKED_FILE.get(),
         };
         let label = column![
             ui::body(name).font(typography::UI_MEDIUM),

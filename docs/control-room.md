@@ -15,6 +15,16 @@ just install-control-room   # binary in ~/.local/bin, desktop entry, icon
 To try it without touching your own settings, give it a configuration folder of its own:
 `XDG_CONFIG_HOME=$(mktemp -d) cargo run --release -p control-room`.
 
+
+## Languages
+
+Control Room speaks French and English (ADR 0047, lot I-06): the session's language, French
+otherwise, its numbers and hours in the region's formats (« 59,95 Hz » or "59.95 Hz", the
+hours of the themes on the region's clock). Its texts are in
+`desktop/sherlock-ui/locales/{fr,en}/control-room.ftl`; the search finds a setting by its
+name and words in the language shown. The keyboard layouts keep their xkb names and get a
+translated name each. See `docs/i18n.md`; the captures are `control-room-i18n-{fr,en}-*`.
+
 ## Runtime (lot CR-01)
 
 On Wayland, Control Room runs on `iced_exwlshell`, as Evidence since lot E-02a (ADR 0029,

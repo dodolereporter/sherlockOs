@@ -54,14 +54,14 @@ impl Kind {
     /// Its name and the sentence under it.
     pub fn texts(self) -> (&'static str, &'static str) {
         match self {
-            Self::Browser => (t::BROWSER, t::BROWSER_HELP),
-            Self::Mail => (t::MAIL, t::MAIL_HELP),
-            Self::Editor => (t::EDITOR, t::EDITOR_HELP),
-            Self::Terminal => (t::TERMINAL, t::TERMINAL_HELP),
-            Self::Files => (t::FILES, t::FILES_HELP),
-            Self::Images => (t::IMAGES, t::IMAGES_HELP),
-            Self::Video => (t::VIDEO, t::VIDEO_HELP),
-            Self::Music => (t::MUSIC, t::MUSIC_HELP),
+            Self::Browser => (t::BROWSER.get(), t::BROWSER_HELP.get()),
+            Self::Mail => (t::MAIL.get(), t::MAIL_HELP.get()),
+            Self::Editor => (t::EDITOR.get(), t::EDITOR_HELP.get()),
+            Self::Terminal => (t::TERMINAL.get(), t::TERMINAL_HELP.get()),
+            Self::Files => (t::FILES.get(), t::FILES_HELP.get()),
+            Self::Images => (t::IMAGES.get(), t::IMAGES_HELP.get()),
+            Self::Video => (t::VIDEO.get(), t::VIDEO_HELP.get()),
+            Self::Music => (t::MUSIC.get(), t::MUSIC_HELP.get()),
         }
     }
 }

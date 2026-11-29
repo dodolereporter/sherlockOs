@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use crate::i18n::Tr;
 use crate::{metrics, motion};
 
 /// Width of the sidebar (board).
@@ -111,478 +112,527 @@ pub const TRIAL_MAX: usize = 200;
 
 /// The keyboard layouts the menu offers: xkb layout, xkb variant, name shown. Any other layout
 /// written in `keyboard.conf` still works, and shows as « Autre disposition ».
-pub const KEYBOARD_LAYOUTS: [(&str, &str, &str); 15] = [
-    ("fr", "", "Français (AZERTY)"),
-    ("fr", "afnor", "Français (AZERTY AFNOR)"),
-    ("fr", "bepo", "Français (BÉPO)"),
-    ("fr", "mac", "Français (Mac)"),
-    ("be", "", "Belge"),
-    ("ch", "fr", "Suisse romand"),
-    ("ca", "", "Français (Canada)"),
-    ("us", "", "Anglais (États-Unis)"),
-    ("us", "intl", "Anglais (international, touches mortes)"),
-    ("gb", "", "Anglais (Royaume-Uni)"),
-    ("de", "", "Allemand"),
-    ("es", "", "Espagnol"),
-    ("it", "", "Italien"),
-    ("pt", "", "Portugais"),
-    ("nl", "", "Néerlandais"),
+pub const KEYBOARD_LAYOUTS: [(&str, &str, Tr); 15] = [
+    ("fr", "", Tr("cr-layout-fr")),
+    ("fr", "afnor", Tr("cr-layout-fr-afnor")),
+    ("fr", "bepo", Tr("cr-layout-fr-bepo")),
+    ("fr", "mac", Tr("cr-layout-fr-mac")),
+    ("be", "", Tr("cr-layout-be")),
+    ("ch", "fr", Tr("cr-layout-ch-fr")),
+    ("ca", "", Tr("cr-layout-ca")),
+    ("us", "", Tr("cr-layout-us")),
+    ("us", "intl", Tr("cr-layout-us-intl")),
+    ("gb", "", Tr("cr-layout-gb")),
+    ("de", "", Tr("cr-layout-de")),
+    ("es", "", Tr("cr-layout-es")),
+    ("it", "", Tr("cr-layout-it")),
+    ("pt", "", Tr("cr-layout-pt")),
+    ("nl", "", Tr("cr-layout-nl")),
 ];
 
 /// The interface texts of Control Room, in French.
 pub mod texts {
-    // Control Room is not translated yet (ADR 0047): its window buttons keep their French.
-    pub const MINIMIZE: &str = "Réduire";
-    pub const MAXIMIZE: &str = "Agrandir";
-    pub const CLOSE: &str = "Fermer";
+    use crate::i18n::Tr;
 
-    pub const APP_NAME: &str = "Control Room";
-    pub const SEARCH: &str = "Rechercher un réglage";
-    pub const NO_RESULT: &str = "Aucun réglage ne correspond.";
-    pub const SHOW_SIDEBAR: &str = "Afficher les sections";
+    pub const MINIMIZE: Tr = Tr("cr-minimize");
+    pub const MAXIMIZE: Tr = Tr("cr-maximize");
+    pub const CLOSE: Tr = Tr("cr-close");
+
+    pub const APP_NAME: Tr = Tr("cr-app-name");
+    pub const SEARCH: Tr = Tr("cr-search");
+    pub const NO_RESULT: Tr = Tr("cr-no-result");
+    pub const SHOW_SIDEBAR: Tr = Tr("cr-show-sidebar");
     /// Under a setting whose file cannot be read or written: it is left alone.
-    pub const LOCKED_FILE: &str = "Ce fichier de réglages ne peut pas être modifié.";
+    pub const LOCKED_FILE: Tr = Tr("cr-locked-file");
 
     // Pages: their name in the sidebar, the subtitle under their title.
-    pub const APPEARANCE: &str = "Apparence";
-    pub const APPEARANCE_ABOUT: &str = "Le thème, le fond d'écran et le dock.";
-    pub const TOUCHPAD: &str = "Pavé tactile et souris";
-    pub const TOUCHPAD_ABOUT: &str = "Comment tes doigts cliquent, glissent et défilent.";
-    pub const BLUETOOTH: &str = "Bluetooth";
-    pub const BLUETOOTH_ABOUT: &str = "Tes casques, souris et claviers sans fil.";
+    pub const APPEARANCE: Tr = Tr("cr-appearance");
+    pub const APPEARANCE_ABOUT: Tr = Tr("cr-appearance-about");
+    pub const TOUCHPAD: Tr = Tr("cr-touchpad");
+    pub const TOUCHPAD_ABOUT: Tr = Tr("cr-touchpad-about");
+    pub const BLUETOOTH: Tr = Tr("cr-bluetooth");
+    pub const BLUETOOTH_ABOUT: Tr = Tr("cr-bluetooth-about");
     // The Bluetooth page (D-26o).
-    pub const BLUETOOTH_SWITCH: &str = "Bluetooth";
-    pub const BLUETOOTH_SWITCH_HELP: &str = "Les appareils appairés se reconnectent seuls.";
-    pub const BLUETOOTH_WORDS: &str = "sans fil casque écouteurs souris clavier manette appairer";
-    pub const MY_DEVICES: &str = "Mes appareils";
-    pub const NEARBY: &str = "Appareils à proximité";
-    pub const NEARBY_SEARCH: &str = "Appareils à proximité Bluetooth";
-    pub const SEARCHING: &str = "Recherche…";
-    pub const NO_PAIRED: &str = "Aucun appareil appairé.";
-    pub const NOTHING_NEARBY: &str = "Aucun appareil à proximité pour l'instant.";
-    pub const BLUETOOTH_OFF_NOTE: &str = "Le Bluetooth est coupé.";
-    pub const BLUETOOTH_LOADING: &str = "Lecture du Bluetooth…";
-    pub const BLUETOOTH_UNAVAILABLE: &str = "Pas de Bluetooth sur cet ordinateur.";
-    pub const CONNECT: &str = "Connecter";
-    pub const DISCONNECT: &str = "Déconnecter";
-    pub const PAIR: &str = "Appairer";
-    pub const RENAME: &str = "Renommer";
-    pub const CONFIRM: &str = "Confirmer";
-    pub const OK: &str = "OK";
-    pub const DEVICE_NAME: &str = "Nom de l'appareil";
-    pub const BLUETOOTH_REFUSED: &str = "Refusé.";
-    pub const BLUETOOTH_FAILED: &str = "Le Bluetooth n'a pas répondu.";
-    pub const SOUND: &str = "Son";
-    pub const SOUND_ABOUT: &str = "Où le son sort, d'où il entre, et à quel volume.";
-    pub const LOCK: &str = "Verrouillage";
-    pub const LOCK_ABOUT: &str = "Quand ta session se verrouille toute seule.";
-    pub const KEYBOARD: &str = "Clavier";
-    pub const KEYBOARD_ABOUT: &str =
-        "La disposition des touches, leur répétition et les raccourcis.";
-    pub const CLIPBOARD: &str = "Presse-papiers";
-    pub const CLIPBOARD_ABOUT: &str = "Ce que Super + V garde de ce que tu copies.";
-    pub const ACCESSIBILITY: &str = "Accessibilité";
-    pub const ACCESSIBILITY_ABOUT: &str =
-        "Des mouvements, de la transparence et du contraste à ta mesure.";
-    pub const DEFAULT_APPS: &str = "Applications par défaut";
-    pub const DEFAULT_APPS_ABOUT: &str = "Ce qui s'ouvre pour chaque sorte de fichier ou de lien.";
-    pub const SHERLOCK: &str = "Sherlock";
-    pub const SHERLOCK_ABOUT: &str = "Ce que Sherlock surveille pour toi.";
+    pub const BLUETOOTH_SWITCH: Tr = Tr("cr-bluetooth-switch");
+    pub const BLUETOOTH_SWITCH_HELP: Tr = Tr("cr-bluetooth-switch-help");
+    pub const BLUETOOTH_WORDS: Tr = Tr("cr-bluetooth-words");
+    pub const MY_DEVICES: Tr = Tr("cr-my-devices");
+    pub const NEARBY: Tr = Tr("cr-nearby");
+    pub const NEARBY_SEARCH: Tr = Tr("cr-nearby-search");
+    pub const SEARCHING: Tr = Tr("cr-searching");
+    pub const NO_PAIRED: Tr = Tr("cr-no-paired");
+    pub const NOTHING_NEARBY: Tr = Tr("cr-nothing-nearby");
+    pub const BLUETOOTH_OFF_NOTE: Tr = Tr("cr-bluetooth-off-note");
+    pub const BLUETOOTH_LOADING: Tr = Tr("cr-bluetooth-loading");
+    pub const BLUETOOTH_UNAVAILABLE: Tr = Tr("cr-bluetooth-unavailable");
+    pub const CONNECT: Tr = Tr("cr-connect");
+    pub const DISCONNECT: Tr = Tr("cr-disconnect");
+    pub const PAIR: Tr = Tr("cr-pair");
+    pub const RENAME: Tr = Tr("cr-rename");
+    pub const CONFIRM: Tr = Tr("cr-confirm");
+    pub const OK: Tr = Tr("cr-ok");
+    pub const DEVICE_NAME: Tr = Tr("cr-device-name");
+    pub const BLUETOOTH_REFUSED: Tr = Tr("cr-bluetooth-refused");
+    pub const BLUETOOTH_FAILED: Tr = Tr("cr-bluetooth-failed");
+    pub const SOUND: Tr = Tr("cr-sound");
+    pub const SOUND_ABOUT: Tr = Tr("cr-sound-about");
+    pub const LOCK: Tr = Tr("cr-lock");
+    pub const LOCK_ABOUT: Tr = Tr("cr-lock-about");
+    pub const KEYBOARD: Tr = Tr("cr-keyboard");
+    pub const KEYBOARD_ABOUT: Tr = Tr("cr-keyboard-about");
+    pub const CLIPBOARD: Tr = Tr("cr-clipboard");
+    pub const CLIPBOARD_ABOUT: Tr = Tr("cr-clipboard-about");
+    pub const ACCESSIBILITY: Tr = Tr("cr-accessibility");
+    pub const ACCESSIBILITY_ABOUT: Tr = Tr("cr-accessibility-about");
+    pub const DEFAULT_APPS: Tr = Tr("cr-default-apps");
+    pub const DEFAULT_APPS_ABOUT: Tr = Tr("cr-default-apps-about");
+    pub const SHERLOCK: Tr = Tr("cr-sherlock");
+    pub const SHERLOCK_ABOUT: Tr = Tr("cr-sherlock-about");
 
     // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.
-    pub const PRESENCES: &str = "Présences";
-    pub const PRESENCE_PANEL: &str = "Dans son panneau";
-    pub const PRESENCE_PANEL_HELP: &str = "Sherlock animé en haut du panneau où tu lui parles.";
-    pub const PRESENCE_COMPANION: &str = "Compagnon à l'écran";
-    pub const PRESENCE_COMPANION_HELP: &str =
-        "Un petit Sherlock sur ton bureau, que tu déplaces et que tu caches.";
-    pub const PRESENCE_BAR: &str = "Dans la barre";
-    pub const PRESENCE_BAR_HELP: &str =
-        "Sa tête parmi les indicateurs, avec une pastille qui dit ce qu'il fait.";
-    pub const PRESENCE_WORDS: &str =
-        "sherlock mascotte présence compagnon panneau barre tête afficher masquer";
+    pub const PRESENCES: Tr = Tr("cr-presences");
+    pub const PRESENCE_PANEL: Tr = Tr("cr-presence-panel");
+    pub const PRESENCE_PANEL_HELP: Tr = Tr("cr-presence-panel-help");
+    pub const PRESENCE_COMPANION: Tr = Tr("cr-presence-companion");
+    pub const PRESENCE_COMPANION_HELP: Tr = Tr("cr-presence-companion-help");
+    pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
+    pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
+    pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
-    pub const ALERTS: &str = "Alertes";
+    pub const ALERTS: Tr = Tr("cr-alerts");
 
     // « Sherlock » (lot A-23b): its memory, which the user reads, changes and erases.
-    pub const MEMORY: &str = "Mémoire";
-    pub const MEMORY_ABOUT: &str = "Ce que Sherlock retient de tes préférences et de tes habitudes. Il n'y ajoute rien sans ton accord.";
-    pub const MEMORY_EMPTY: &str = "Sherlock ne retient rien pour l'instant.";
-    pub const MEMORY_LOADING: &str = "Lecture de la mémoire…";
-    pub const MEMORY_EDIT: &str = "Modifier";
-    pub const MEMORY_FORGET: &str = "Oublier";
-    pub const MEMORY_SAVE: &str = "Enregistrer";
-    pub const MEMORY_FORGET_ALL: &str = "Tout oublier";
-    pub const MEMORY_FORGET_ALL_SURE: &str = "Tout oublier, vraiment ?";
-    pub const MEMORY_LENGTH: &str = "Une phrase de 180 caractères au plus, pas vide.";
-    pub const MEMORY_HIDDEN: &str = "Une seule ligne, sans caractère invisible.";
-    pub const MEMORY_MARK: &str = "Pas de « - », « # », « * » ni « > » au début.";
-    pub const MEMORY_NOT_WRITTEN: &str = "La mémoire n'a pas pu être écrite.";
-    pub const ALERT_DISK: &str = "Disque presque plein";
-    pub const ALERT_DISK_HELP: &str = "Quand il reste peu de place sur ton disque.";
-    pub const ALERT_DISK_PERCENT: &str = "Seuil du disque";
-    pub const ALERT_DISK_PERCENT_HELP: &str =
-        "La part de place libre en dessous de laquelle Sherlock te prévient.";
-    pub const ALERT_UNITS: &str = "Service en panne";
-    pub const ALERT_UNITS_HELP: &str =
-        "Quand un service du système ou de ta session s'arrête sur une erreur.";
-    pub const ALERT_BATTERY: &str = "Batterie usée";
-    pub const ALERT_BATTERY_HELP: &str = "Quand ta batterie ne tient plus sa charge d'origine.";
-    pub const ALERT_BATTERY_PERCENT: &str = "Seuil de la batterie";
-    pub const ALERT_BATTERY_PERCENT_HELP: &str =
-        "La part de sa charge d'origine en dessous de laquelle Sherlock te prévient.";
-    pub const ALERT_UPDATES: &str = "Mises à jour de sécurité";
-    pub const ALERT_UPDATES_HELP: &str =
-        "Quand des correctifs de sécurité attendent d'être installés.";
-    pub const ALERT_WORDS: &str = "sherlock alertes surveillance prévenir disque plein service panne batterie usée mises à jour sécurité";
+    pub const MEMORY: Tr = Tr("cr-memory");
+    pub const MEMORY_ABOUT: Tr = Tr("cr-memory-about");
+    pub const MEMORY_EMPTY: Tr = Tr("cr-memory-empty");
+    pub const MEMORY_LOADING: Tr = Tr("cr-memory-loading");
+    pub const MEMORY_EDIT: Tr = Tr("cr-memory-edit");
+    pub const MEMORY_FORGET: Tr = Tr("cr-memory-forget");
+    pub const MEMORY_SAVE: Tr = Tr("cr-memory-save");
+    pub const MEMORY_FORGET_ALL: Tr = Tr("cr-memory-forget-all");
+    pub const MEMORY_FORGET_ALL_SURE: Tr = Tr("cr-memory-forget-all-sure");
+    pub const MEMORY_LENGTH: Tr = Tr("cr-memory-length");
+    pub const MEMORY_HIDDEN: Tr = Tr("cr-memory-hidden");
+    pub const MEMORY_MARK: Tr = Tr("cr-memory-mark");
+    pub const MEMORY_NOT_WRITTEN: Tr = Tr("cr-memory-not-written");
+    pub const ALERT_DISK: Tr = Tr("cr-alert-disk");
+    pub const ALERT_DISK_HELP: Tr = Tr("cr-alert-disk-help");
+    pub const ALERT_DISK_PERCENT: Tr = Tr("cr-alert-disk-percent");
+    pub const ALERT_DISK_PERCENT_HELP: Tr = Tr("cr-alert-disk-percent-help");
+    pub const ALERT_UNITS: Tr = Tr("cr-alert-units");
+    pub const ALERT_UNITS_HELP: Tr = Tr("cr-alert-units-help");
+    pub const ALERT_BATTERY: Tr = Tr("cr-alert-battery");
+    pub const ALERT_BATTERY_HELP: Tr = Tr("cr-alert-battery-help");
+    pub const ALERT_BATTERY_PERCENT: Tr = Tr("cr-alert-battery-percent");
+    pub const ALERT_BATTERY_PERCENT_HELP: Tr = Tr("cr-alert-battery-percent-help");
+    pub const ALERT_UPDATES: Tr = Tr("cr-alert-updates");
+    pub const ALERT_UPDATES_HELP: Tr = Tr("cr-alert-updates-help");
+    pub const ALERT_WORDS: Tr = Tr("cr-alert-words");
 
     /// A threshold of the alerts: « 10 % ».
     pub fn threshold(n: u8) -> String {
-        format!("{n} %")
+        crate::t!("cr-percent", value = n)
     }
 
-    pub const DISPLAYS: &str = "Écrans";
-    pub const DISPLAYS_ABOUT: &str = "La définition, la taille et la place de chaque écran.";
+    pub const DISPLAYS: Tr = Tr("cr-displays");
+    pub const DISPLAYS_ABOUT: Tr = Tr("cr-displays-about");
 
     // « Écrans ».
-    pub const ARRANGEMENT: &str = "Disposition des écrans";
-    pub const ARRANGEMENT_HELP: &str = "Glisse les écrans pour les placer comme sur ton bureau.";
-    pub const RESOLUTION: &str = "Résolution";
-    pub const RESOLUTION_HELP: &str = "Plus elle est haute, plus l'image est fine.";
-    pub const REFRESH: &str = "Fréquence";
-    pub const REFRESH_HELP: &str = "Les images que l'écran affiche chaque seconde.";
-    pub const SCALE: &str = "Échelle";
-    pub const SCALE_HELP: &str = "La taille du texte et des fenêtres.";
-    pub const ROTATION: &str = "Rotation";
-    pub const ROTATION_HELP: &str = "Pour un écran tourné sur le côté.";
-    pub const ROTATIONS: [&str; 4] = ["Standard", "90°", "180°", "270°"];
-    pub const MAIN_DISPLAY: &str = "Écran principal";
-    pub const MAIN_DISPLAY_HELP: &str = "La barre et les notifications s'y affichent.";
-    pub const MAKE_MAIN: &str = "En faire l'écran principal";
-    pub const IS_MAIN: &str = "C'est l'écran principal.";
-    pub const DISPLAY_ON: &str = "Utiliser cet écran";
-    pub const DISPLAY_ON_HELP: &str = "Éteint, il ne montre plus rien.";
-    pub const GRAPHICS_CARD: &str = "Carte graphique";
-    pub const MAIN_CARD: &str = "Carte qui dessine le bureau";
-    pub const MAIN_CARD_HELP: &str = "Automatique : la carte NVIDIA quand l'écran du portable est éteint ou son capot fermé, avec un écran branché sur elle. Compte à la prochaine ouverture de session.";
-    pub const MAIN_CARDS: [&str; 3] = ["Automatique", "Intégrée", "NVIDIA"];
-    pub const KEEP_DISPLAYS: &str = "Garder ces réglages d'affichage ?";
-    pub const KEEP: &str = "Garder";
-    pub const REVERT: &str = "Revenir";
-    pub const DISPLAYS_LOADING: &str = "Recherche des écrans…";
-    pub const DISPLAYS_UNAVAILABLE: &str = "Les écrans ne se règlent pas ici pour l'instant.";
-    pub const DISPLAY_REFUSED: &str = "L'écran a refusé ce réglage : rien n'a changé.";
-    pub const DISPLAY_OFF: &str = "Éteint";
+    pub const ARRANGEMENT: Tr = Tr("cr-arrangement");
+    pub const ARRANGEMENT_HELP: Tr = Tr("cr-arrangement-help");
+    pub const RESOLUTION: Tr = Tr("cr-resolution");
+    pub const RESOLUTION_HELP: Tr = Tr("cr-resolution-help");
+    pub const REFRESH: Tr = Tr("cr-refresh");
+    pub const REFRESH_HELP: Tr = Tr("cr-refresh-help");
+    pub const SCALE: Tr = Tr("cr-scale");
+    pub const SCALE_HELP: Tr = Tr("cr-scale-help");
+    pub const ROTATION: Tr = Tr("cr-rotation");
+    pub const ROTATION_HELP: Tr = Tr("cr-rotation-help");
+    pub const ROTATIONS: [Tr; 4] = [
+        Tr("cr-rotations-0"),
+        Tr("cr-rotations-1"),
+        Tr("cr-rotations-2"),
+        Tr("cr-rotations-3"),
+    ];
+    pub const MAIN_DISPLAY: Tr = Tr("cr-main-display");
+    pub const MAIN_DISPLAY_HELP: Tr = Tr("cr-main-display-help");
+    pub const MAKE_MAIN: Tr = Tr("cr-make-main");
+    pub const IS_MAIN: Tr = Tr("cr-is-main");
+    pub const DISPLAY_ON: Tr = Tr("cr-display-on");
+    pub const DISPLAY_ON_HELP: Tr = Tr("cr-display-on-help");
+    pub const GRAPHICS_CARD: Tr = Tr("cr-graphics-card");
+    pub const MAIN_CARD: Tr = Tr("cr-main-card");
+    pub const MAIN_CARD_HELP: Tr = Tr("cr-main-card-help");
+    pub const MAIN_CARDS: [Tr; 3] = [
+        Tr("cr-main-cards-0"),
+        Tr("cr-main-cards-1"),
+        Tr("cr-main-cards-2"),
+    ];
+    pub const KEEP_DISPLAYS: Tr = Tr("cr-keep-displays");
+    pub const KEEP: Tr = Tr("cr-keep");
+    pub const REVERT: Tr = Tr("cr-revert");
+    pub const DISPLAYS_LOADING: Tr = Tr("cr-displays-loading");
+    pub const DISPLAYS_UNAVAILABLE: Tr = Tr("cr-displays-unavailable");
+    pub const DISPLAY_REFUSED: Tr = Tr("cr-display-refused");
+    pub const DISPLAY_OFF: Tr = Tr("cr-display-off");
 
     /// What the confirmation says while it waits: « Retour aux réglages précédents dans 12 s. »
     pub fn reverting_in(seconds: u64) -> String {
-        format!("Retour aux réglages précédents dans {seconds} s.")
+        crate::t!("cr-reverting-in", seconds = seconds)
     }
 
     /// A resolution in a menu: « 1920 × 1080 », « 2560 × 1600 (recommandée) ».
     pub fn resolution(width: i32, height: i32, preferred: bool) -> String {
-        match preferred {
-            true => format!("{width} × {height} (recommandée)"),
-            false => format!("{width} × {height}"),
+        if preferred {
+            crate::t!("cr-resolution-preferred", width = width, height = height)
+        } else {
+            crate::t!("cr-resolution", width = width, height = height)
         }
     }
 
     /// A refresh rate in millihertz, as a menu shows it: « 60 Hz », « 143,98 Hz ».
     pub fn hertz(millihertz: i32) -> String {
         let hundredths = (f64::from(millihertz) / 10.0).round() as i64;
-        match hundredths % 100 {
-            0 => format!("{} Hz", hundredths / 100),
-            rest => format!("{},{rest:02} Hz", hundredths / 100),
-        }
+        let digits = if hundredths % 100 == 0 { 0 } else { 2 };
+        let value = crate::i18n::Region::current().number(hundredths as f64 / 100.0, digits);
+        crate::t!("cr-hertz", value = value)
     }
 
     /// The scales of `SCALES`, as the segmented control shows them.
-    pub const SCALE_LABELS: [&str; 5] = ["100 %", "125 %", "150 %", "175 %", "200 %"];
+    pub const SCALE_LABELS: [Tr; 5] = [
+        Tr("cr-scale-labels-0"),
+        Tr("cr-scale-labels-1"),
+        Tr("cr-scale-labels-2"),
+        Tr("cr-scale-labels-3"),
+        Tr("cr-scale-labels-4"),
+    ];
 
     /// A scale as a percentage: « 125 % ».
     pub fn percent(scale: f64) -> String {
-        format!("{} %", (scale * 100.0).round())
+        crate::t!("cr-percent", value = (scale * 100.0).round())
     }
 
-    pub const NETWORK: &str = "Réseau";
-    pub const NETWORK_ABOUT: &str = "Le Wi-Fi, les réseaux autour de toi et ceux que tu gardes.";
+    pub const NETWORK: Tr = Tr("cr-network");
+    pub const NETWORK_ABOUT: Tr = Tr("cr-network-about");
 
     // « Réseau ».
-    pub const WIFI: &str = "Wi-Fi";
-    pub const WIFI_HELP: &str = "Coupé, l'ordinateur ne cherche plus de réseau.";
-    pub const WIFI_HARDWARE_OFF: &str =
-        "Coupé par l'interrupteur ou le mode avion de l'ordinateur.";
-    pub const NETWORKS: &str = "Réseaux";
-    pub const NETWORK_LOADING: &str = "Lecture du Wi-Fi…";
-    pub const NETWORK_UNAVAILABLE: &str = "Le gestionnaire de réseau ne répond pas.";
-    pub const NO_WIFI: &str = "Aucune carte Wi-Fi trouvée.";
-    pub const NO_NETWORK: &str = "Aucun réseau trouvé.";
-    pub const CONNECTED: &str = "Connecté";
-    pub const OPEN_NETWORK: &str = "Ouvert";
-    pub const PROTECTED_NETWORK: &str = "Protégé par un mot de passe";
-    pub const ENTERPRISE_NETWORK: &str = "Entreprise ou WEP";
-    pub const FORGET: &str = "Oublier";
-    pub const SCAN: &str = "Rechercher";
-    pub const OTHER_NETWORK: &str = "Autre réseau…";
-    pub const OTHER_NETWORK_SEARCH: &str = "Rejoindre un réseau caché";
-    pub const NETWORK_NAME: &str = "Nom du réseau";
-    pub const SECURITY_NONE: &str = "Aucune";
-    pub const SECURITY_PASSWORD: &str = "Mot de passe";
-    pub const SECURITY_WEP: &str = "WEP";
-    pub const SECURITY_ENTERPRISE: &str = "Entreprise";
-    pub const PEAP: &str = "PEAP";
-    pub const TTLS: &str = "TTLS";
-    pub const IDENTITY: &str = "Identifiant";
-    pub const PASSWORD: &str = "Mot de passe";
-    pub const WEP_KEY: &str = "Clé WEP";
-    pub const DOMAIN: &str = "Domaine du serveur (facultatif)";
-    pub const DOMAIN_HELP: &str =
-        "Ton établissement le donne : il prouve que c'est bien son serveur qui répond.";
-    pub const CANCEL: &str = "Annuler";
-    pub const JOIN: &str = "Rejoindre";
-    pub const NETWORK_REFUSED: &str = "Refusé : tu n'as pas le droit de changer ce réglage.";
-    pub const NETWORK_FAILED: &str = "Échec : le réseau n'a pas pu être rejoint.";
-    pub const NETWORK_WRONG_PASSWORD: &str = "Mot de passe incorrect : le réseau l'a refusé.";
+    pub const WIFI: Tr = Tr("cr-wifi");
+    pub const WIFI_HELP: Tr = Tr("cr-wifi-help");
+    pub const WIFI_HARDWARE_OFF: Tr = Tr("cr-wifi-hardware-off");
+    pub const NETWORKS: Tr = Tr("cr-networks");
+    pub const NETWORK_LOADING: Tr = Tr("cr-network-loading");
+    pub const NETWORK_UNAVAILABLE: Tr = Tr("cr-network-unavailable");
+    pub const NO_WIFI: Tr = Tr("cr-no-wifi");
+    pub const NO_NETWORK: Tr = Tr("cr-no-network");
+    pub const CONNECTED: Tr = Tr("cr-connected");
+    pub const OPEN_NETWORK: Tr = Tr("cr-open-network");
+    pub const PROTECTED_NETWORK: Tr = Tr("cr-protected-network");
+    pub const ENTERPRISE_NETWORK: Tr = Tr("cr-enterprise-network");
+    pub const FORGET: Tr = Tr("cr-forget");
+    pub const SCAN: Tr = Tr("cr-scan");
+    pub const OTHER_NETWORK: Tr = Tr("cr-other-network");
+    pub const OTHER_NETWORK_SEARCH: Tr = Tr("cr-other-network-search");
+    pub const NETWORK_NAME: Tr = Tr("cr-network-name");
+    pub const SECURITY_NONE: Tr = Tr("cr-security-none");
+    pub const SECURITY_PASSWORD: Tr = Tr("cr-security-password");
+    pub const SECURITY_WEP: Tr = Tr("cr-security-wep");
+    pub const SECURITY_ENTERPRISE: Tr = Tr("cr-security-enterprise");
+    pub const PEAP: Tr = Tr("cr-peap");
+    pub const TTLS: Tr = Tr("cr-ttls");
+    pub const IDENTITY: Tr = Tr("cr-identity");
+    pub const PASSWORD: Tr = Tr("cr-password");
+    pub const WEP_KEY: Tr = Tr("cr-wep-key");
+    pub const DOMAIN: Tr = Tr("cr-domain");
+    pub const DOMAIN_HELP: Tr = Tr("cr-domain-help");
+    pub const CANCEL: Tr = Tr("cr-cancel");
+    pub const JOIN: Tr = Tr("cr-join");
+    pub const NETWORK_REFUSED: Tr = Tr("cr-network-refused");
+    pub const NETWORK_FAILED: Tr = Tr("cr-network-failed");
+    pub const NETWORK_WRONG_PASSWORD: Tr = Tr("cr-network-wrong-password");
 
     // « Apparence ».
-    pub const THEME: &str = "Thème";
-    pub const THEME_HELP: &str = "Sombre, clair, ou selon l'heure.";
-    pub const DARK: &str = "Sombre";
-    pub const LIGHT: &str = "Clair";
-    pub const AUTO: &str = "Auto";
-    pub const LIGHT_FROM: &str = "Clair à partir de";
-    pub const LIGHT_FROM_HELP: &str = "Le bureau passe en clair à cette heure.";
-    pub const DARK_FROM: &str = "Sombre à partir de";
-    pub const DARK_FROM_HELP: &str = "Et il repasse en sombre à celle-ci.";
-    pub const WALLPAPER: &str = "Fond d'écran";
-    pub const FOLLOW_THEME: &str = "Suivre le thème";
-    pub const FOLLOW_THEME_HELP: &str = "Prend la version claire ou sombre du fond, s'il en a une.";
-    pub const OWN_IMAGE: &str = "Ton image";
-    pub const OWN_IMAGE_HELP: &str = "Choisis un fond ci-dessous pour la remplacer.";
-    pub const NO_WALLPAPER: &str = "Aucun fond d'écran n'est installé.";
-    pub const DOCK: &str = "Dock";
-    pub const DOCK_SIZE: &str = "Taille";
-    pub const DOCK_SIZE_HELP: &str = "La taille des icônes au repos.";
-    pub const MAGNIFICATION: &str = "Grossissement";
-    pub const MAGNIFICATION_HELP: &str = "Les icônes grossissent sous le pointeur.";
-    pub const MAGNIFICATION_FACTOR: &str = "Intensité";
-    pub const MAGNIFICATION_FACTOR_HELP: &str = "Jusqu'où elles grossissent.";
-    pub const AUTO_HIDE: &str = "Masquage";
-    pub const AUTO_HIDE_HELP: &str = "Quand le dock se cache.";
-    pub const HIDE_NEVER: &str = "Jamais";
-    pub const HIDE_SMART: &str = "Plein écran";
-    pub const HIDE_ALWAYS: &str = "Toujours";
-    pub const POSITION: &str = "Position";
-    pub const POSITION_HELP: &str = "Le bord de l'écran où il se place.";
-    pub const BOTTOM: &str = "En bas";
-    pub const LEFT: &str = "À gauche";
-    pub const RIGHT: &str = "À droite";
-    pub const TOP: &str = "En haut";
+    pub const THEME: Tr = Tr("cr-theme");
+    pub const THEME_HELP: Tr = Tr("cr-theme-help");
+    pub const DARK: Tr = Tr("cr-dark");
+    pub const LIGHT: Tr = Tr("cr-light");
+    pub const AUTO: Tr = Tr("cr-auto");
+    pub const LIGHT_FROM: Tr = Tr("cr-light-from");
+    pub const LIGHT_FROM_HELP: Tr = Tr("cr-light-from-help");
+    pub const DARK_FROM: Tr = Tr("cr-dark-from");
+    pub const DARK_FROM_HELP: Tr = Tr("cr-dark-from-help");
+    pub const WALLPAPER: Tr = Tr("cr-wallpaper");
+    pub const FOLLOW_THEME: Tr = Tr("cr-follow-theme");
+    pub const FOLLOW_THEME_HELP: Tr = Tr("cr-follow-theme-help");
+    pub const OWN_IMAGE: Tr = Tr("cr-own-image");
+    pub const OWN_IMAGE_HELP: Tr = Tr("cr-own-image-help");
+    pub const NO_WALLPAPER: Tr = Tr("cr-no-wallpaper");
+    pub const DOCK: Tr = Tr("cr-dock");
+    pub const DOCK_SIZE: Tr = Tr("cr-dock-size");
+    pub const DOCK_SIZE_HELP: Tr = Tr("cr-dock-size-help");
+    pub const MAGNIFICATION: Tr = Tr("cr-magnification");
+    pub const MAGNIFICATION_HELP: Tr = Tr("cr-magnification-help");
+    pub const MAGNIFICATION_FACTOR: Tr = Tr("cr-magnification-factor");
+    pub const MAGNIFICATION_FACTOR_HELP: Tr = Tr("cr-magnification-factor-help");
+    pub const AUTO_HIDE: Tr = Tr("cr-auto-hide");
+    pub const AUTO_HIDE_HELP: Tr = Tr("cr-auto-hide-help");
+    pub const HIDE_NEVER: Tr = Tr("cr-hide-never");
+    pub const HIDE_SMART: Tr = Tr("cr-hide-smart");
+    pub const HIDE_ALWAYS: Tr = Tr("cr-hide-always");
+    pub const POSITION: Tr = Tr("cr-position");
+    pub const POSITION_HELP: Tr = Tr("cr-position-help");
+    pub const BOTTOM: Tr = Tr("cr-bottom");
+    pub const LEFT: Tr = Tr("cr-left");
+    pub const RIGHT: Tr = Tr("cr-right");
+    pub const TOP: Tr = Tr("cr-top");
 
     // « Pavé tactile et souris ».
-    pub const CLICKS: &str = "Clics";
-    pub const RIGHT_CLICK: &str = "Clic droit";
-    pub const RIGHT_CLICK_HELP: &str = "Comment tu fais un clic droit sur le pavé.";
-    pub const TWO_FINGERS: &str = "Appuyer à deux doigts";
-    pub const CORNER: &str = "Coin en bas à droite";
-    pub const TAP_TO_CLICK: &str = "Toucher pour cliquer";
-    pub const TAP_TO_CLICK_HELP: &str = "Un léger toucher suffit, sans appuyer.";
-    pub const SCROLL_AND_SPEED: &str = "Défilement et vitesse";
-    pub const NATURAL_SCROLL: &str = "Défilement naturel";
-    pub const NATURAL_SCROLL_HELP: &str = "Le contenu suit le mouvement de tes doigts.";
-    pub const SPEED: &str = "Vitesse du pointeur";
-    pub const SPEED_HELP: &str = "Plus elle est haute, plus il va loin.";
-    pub const TYPING: &str = "Désactiver pendant la frappe";
-    pub const TYPING_HELP: &str = "Ta paume ne bouge pas le pointeur quand tu écris.";
-    pub const POINTER: &str = "Pointeur";
-    pub const SHOW_CLICKS: &str = "Montrer les clics";
-    pub const SHOW_CLICKS_HELP: &str = "Un anneau vert marque chaque clic.";
-    pub const GESTURES: &str = "Gestes";
-    pub const TAP_AND_DRAG: &str = "Toucher puis glisser";
-    pub const TAP_AND_DRAG_HELP: &str = "Touche deux fois et glisse pour déplacer un objet.";
-    pub const DRAG_LOCK: &str = "Glissement prolongé";
-    pub const DRAG_LOCK_HELP: &str = "Le glissement continue un instant après avoir levé le doigt.";
-    pub const SWIPE_DOWN: &str = "Trois doigts vers le bas";
-    pub const SWIPE_DOWN_HELP: &str = "Sur le bureau, hors de Mission Control.";
-    pub const SWIPE_NOTHING: &str = "Rien";
-    pub const SWIPE_MINIMIZE: &str = "Réduire la fenêtre";
+    pub const CLICKS: Tr = Tr("cr-clicks");
+    pub const RIGHT_CLICK: Tr = Tr("cr-right-click");
+    pub const RIGHT_CLICK_HELP: Tr = Tr("cr-right-click-help");
+    pub const TWO_FINGERS: Tr = Tr("cr-two-fingers");
+    pub const CORNER: Tr = Tr("cr-corner");
+    pub const TAP_TO_CLICK: Tr = Tr("cr-tap-to-click");
+    pub const TAP_TO_CLICK_HELP: Tr = Tr("cr-tap-to-click-help");
+    pub const SCROLL_AND_SPEED: Tr = Tr("cr-scroll-and-speed");
+    pub const NATURAL_SCROLL: Tr = Tr("cr-natural-scroll");
+    pub const NATURAL_SCROLL_HELP: Tr = Tr("cr-natural-scroll-help");
+    pub const SPEED: Tr = Tr("cr-speed");
+    pub const SPEED_HELP: Tr = Tr("cr-speed-help");
+    pub const TYPING: Tr = Tr("cr-typing");
+    pub const TYPING_HELP: Tr = Tr("cr-typing-help");
+    pub const POINTER: Tr = Tr("cr-pointer");
+    pub const SHOW_CLICKS: Tr = Tr("cr-show-clicks");
+    pub const SHOW_CLICKS_HELP: Tr = Tr("cr-show-clicks-help");
+    pub const GESTURES: Tr = Tr("cr-gestures");
+    pub const TAP_AND_DRAG: Tr = Tr("cr-tap-and-drag");
+    pub const TAP_AND_DRAG_HELP: Tr = Tr("cr-tap-and-drag-help");
+    pub const DRAG_LOCK: Tr = Tr("cr-drag-lock");
+    pub const DRAG_LOCK_HELP: Tr = Tr("cr-drag-lock-help");
+    pub const SWIPE_DOWN: Tr = Tr("cr-swipe-down");
+    pub const SWIPE_DOWN_HELP: Tr = Tr("cr-swipe-down-help");
+    pub const SWIPE_NOTHING: Tr = Tr("cr-swipe-nothing");
+    pub const SWIPE_MINIMIZE: Tr = Tr("cr-swipe-minimize");
     /// The gestures that do not change: the fingers, what they do.
-    pub const FIXED_GESTURES: [(&str, &str); 3] = [
-        ("Trois doigts vers le haut", "Ouvrir Mission Control"),
-        ("Trois doigts à gauche ou à droite", "Changer de bureau"),
-        ("Deux doigts écartés ou pincés", "Zoomer dans l'application"),
+    pub const FIXED_GESTURES: [(Tr, Tr); 3] = [
+        (
+            Tr("cr-fixed-gestures-0-keys"),
+            Tr("cr-fixed-gestures-0-action"),
+        ),
+        (
+            Tr("cr-fixed-gestures-1-keys"),
+            Tr("cr-fixed-gestures-1-action"),
+        ),
+        (
+            Tr("cr-fixed-gestures-2-keys"),
+            Tr("cr-fixed-gestures-2-action"),
+        ),
     ];
 
     // « Clavier ».
-    pub const TYPING_CARD: &str = "Saisie";
-    pub const LAYOUT: &str = "Disposition";
-    pub const LAYOUT_HELP: &str = "Ce que tape chaque touche.";
-    pub const SYSTEM_LAYOUT: &str = "Celle du système";
-    pub const OTHER_LAYOUT: &str = "Autre disposition";
-    pub const REPEAT_DELAY: &str = "Délai avant répétition";
-    pub const REPEAT_DELAY_HELP: &str =
-        "Combien de temps tenir une touche avant qu'elle se répète.";
-    pub const REPEAT_RATE: &str = "Vitesse de répétition";
-    pub const REPEAT_RATE_HELP: &str = "À quel rythme elle se répète ensuite.";
-    pub const TRY_KEYS: &str = "Essai";
-    pub const TRY_KEYS_HELP: &str = "Tape ici pour essayer la disposition et la répétition.";
-    pub const TRY_KEYS_PLACEHOLDER: &str = "Tape quelques lettres…";
-    pub const SHORTCUTS: &str = "Raccourcis du bureau";
-    pub const SHORTCUTS_HELP: &str = "Dans une fenêtre d'essai, Alt remplace Super.";
+    pub const TYPING_CARD: Tr = Tr("cr-typing-card");
+    pub const LAYOUT: Tr = Tr("cr-layout");
+    pub const LAYOUT_HELP: Tr = Tr("cr-layout-help");
+    pub const SYSTEM_LAYOUT: Tr = Tr("cr-system-layout");
+    pub const OTHER_LAYOUT: Tr = Tr("cr-other-layout");
+    pub const REPEAT_DELAY: Tr = Tr("cr-repeat-delay");
+    pub const REPEAT_DELAY_HELP: Tr = Tr("cr-repeat-delay-help");
+    pub const REPEAT_RATE: Tr = Tr("cr-repeat-rate");
+    pub const REPEAT_RATE_HELP: Tr = Tr("cr-repeat-rate-help");
+    pub const TRY_KEYS: Tr = Tr("cr-try-keys");
+    pub const TRY_KEYS_HELP: Tr = Tr("cr-try-keys-help");
+    pub const TRY_KEYS_PLACEHOLDER: Tr = Tr("cr-try-keys-placeholder");
+    pub const SHORTCUTS: Tr = Tr("cr-shortcuts");
+    pub const SHORTCUTS_HELP: Tr = Tr("cr-shortcuts-help");
 
     /// The shortcuts of the desktop, as the compositor takes them: the keys, what they do.
-    pub const SHORTCUT_LIST: [(&str, &str); 16] = [
-        ("Super + Espace", "Ouvrir le lanceur"),
-        ("F4", "Afficher les applications"),
-        ("Super + Tab", "Ouvrir Mission Control"),
-        ("Super + L", "Verrouiller la session"),
-        ("Super + ↑", "Agrandir ou rétablir la fenêtre"),
+    pub const SHORTCUT_LIST: [(Tr, Tr); 16] = [
         (
-            "Super + ← ou →",
-            "Placer la fenêtre sur une moitié de l'écran",
+            Tr("cr-shortcut-list-0-keys"),
+            Tr("cr-shortcut-list-0-action"),
         ),
-        ("Super + ↓", "Remettre la fenêtre à sa place"),
-        ("Super + glisser", "Déplacer une fenêtre"),
-        ("Super + clic droit glissé", "Redimensionner une fenêtre"),
-        ("Super + 1 à 9", "Aller à ce bureau"),
-        ("Super + Maj + 1 à 9", "Envoyer la fenêtre sur ce bureau"),
-        ("Super + Ctrl + ← ou →", "Aller au bureau voisin"),
-        ("Impr. écran", "Capturer l'écran"),
-        ("Maj + Impr. écran", "Capturer une zone"),
-        ("Alt + Impr. écran", "Capturer la fenêtre"),
-        ("Ctrl + Alt + F1 à F12", "Passer à une console"),
+        (
+            Tr("cr-shortcut-list-1-keys"),
+            Tr("cr-shortcut-list-1-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-2-keys"),
+            Tr("cr-shortcut-list-2-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-3-keys"),
+            Tr("cr-shortcut-list-3-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-4-keys"),
+            Tr("cr-shortcut-list-4-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-5-keys"),
+            Tr("cr-shortcut-list-5-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-6-keys"),
+            Tr("cr-shortcut-list-6-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-7-keys"),
+            Tr("cr-shortcut-list-7-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-8-keys"),
+            Tr("cr-shortcut-list-8-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-9-keys"),
+            Tr("cr-shortcut-list-9-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-10-keys"),
+            Tr("cr-shortcut-list-10-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-11-keys"),
+            Tr("cr-shortcut-list-11-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-12-keys"),
+            Tr("cr-shortcut-list-12-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-13-keys"),
+            Tr("cr-shortcut-list-13-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-14-keys"),
+            Tr("cr-shortcut-list-14-action"),
+        ),
+        (
+            Tr("cr-shortcut-list-15-keys"),
+            Tr("cr-shortcut-list-15-action"),
+        ),
     ];
 
     /// A delay in milliseconds, a rate in repeats per second, as the sliders say them.
     pub fn milliseconds(count: u32) -> String {
-        format!("{count} ms")
+        crate::t!("cr-milliseconds", count = count)
     }
 
     pub fn per_second(count: u32) -> String {
-        format!("{count} par seconde")
+        crate::t!("cr-per-second", count = count)
     }
 
     // « Son ».
-    pub const OUTPUT: &str = "Sortie";
-    pub const OUTPUT_DEVICE: &str = "Sortie du son";
-    pub const OUTPUT_DEVICE_HELP: &str = "Le son passe par l'appareil choisi.";
-    pub const OUTPUT_VOLUME: &str = "Volume de sortie";
-    pub const INPUT: &str = "Entrée";
-    pub const INPUT_DEVICE: &str = "Micro";
-    pub const INPUT_DEVICE_HELP: &str = "Le micro que les applications entendent.";
-    pub const INPUT_VOLUME: &str = "Volume d'entrée";
-    pub const VOLUME_HELP: &str = "Glisse pour monter ou baisser.";
-    pub const NO_DEVICE: &str = "Aucun appareil trouvé.";
-    pub const SOUND_UNAVAILABLE: &str = "Le son ne répond pas pour l'instant.";
-    pub const SOUND_LOADING: &str = "Recherche des appareils…";
+    pub const OUTPUT: Tr = Tr("cr-output");
+    pub const OUTPUT_DEVICE: Tr = Tr("cr-output-device");
+    pub const OUTPUT_DEVICE_HELP: Tr = Tr("cr-output-device-help");
+    pub const OUTPUT_VOLUME: Tr = Tr("cr-output-volume");
+    pub const INPUT: Tr = Tr("cr-input");
+    pub const INPUT_DEVICE: Tr = Tr("cr-input-device");
+    pub const INPUT_DEVICE_HELP: Tr = Tr("cr-input-device-help");
+    pub const INPUT_VOLUME: Tr = Tr("cr-input-volume");
+    pub const VOLUME_HELP: Tr = Tr("cr-volume-help");
+    pub const NO_DEVICE: Tr = Tr("cr-no-device");
+    pub const SOUND_UNAVAILABLE: Tr = Tr("cr-sound-unavailable");
+    pub const SOUND_LOADING: Tr = Tr("cr-sound-loading");
 
     // « Verrouillage ».
-    pub const AUTO_LOCK: &str = "Verrouillage automatique";
-    pub const LOCK_AFTER: &str = "Verrouiller après";
-    pub const LOCK_AFTER_HELP: &str =
-        "Sans clavier ni souris pendant ce temps, la session se verrouille.";
-    pub const NEVER: &str = "Jamais";
-    pub const ONE_HOUR: &str = "1 heure";
-    pub const LOCK_WARNING: &str = "Prévenir avant de verrouiller";
-    pub const LOCK_WARNING_HELP: &str =
-        "L’écran s’assombrit avec un compte à rebours ; un geste l’annule.";
-    pub const NO_WARNING: &str = "Non";
+    pub const AUTO_LOCK: Tr = Tr("cr-auto-lock");
+    pub const LOCK_AFTER: Tr = Tr("cr-lock-after");
+    pub const LOCK_AFTER_HELP: Tr = Tr("cr-lock-after-help");
+    pub const NEVER: Tr = Tr("cr-never");
+    pub const ONE_HOUR: Tr = Tr("cr-one-hour");
+    pub const LOCK_WARNING: Tr = Tr("cr-lock-warning");
+    pub const LOCK_WARNING_HELP: Tr = Tr("cr-lock-warning-help");
+    pub const NO_WARNING: Tr = Tr("cr-no-warning");
 
     /// « 15 s ».
     pub fn seconds(n: u32) -> String {
-        format!("{n} s")
+        crate::t!("cr-seconds", count = n)
     }
 
     // « Presse-papiers ».
-    pub const CLIPBOARD_HISTORY_CARD: &str = "Historique";
-    pub const CLIPBOARD_HISTORY: &str = "Historique du presse-papiers";
-    pub const CLIPBOARD_HISTORY_HELP: &str = "Garde en mémoire tes 50 dernières copies, pour les retrouver avec Super + V. Jamais les mots de passe, rien pendant le verrouillage.";
-    pub const CLIPBOARD_KEEP: &str = "Garder après la déconnexion";
-    pub const CLIPBOARD_KEEP_HELP: &str = "Écrit l'historique sur le disque, avec les éléments épinglés. Sinon, il s'efface à la fin de la session.";
+    pub const CLIPBOARD_HISTORY_CARD: Tr = Tr("cr-clipboard-history-card");
+    pub const CLIPBOARD_HISTORY: Tr = Tr("cr-clipboard-history");
+    pub const CLIPBOARD_HISTORY_HELP: Tr = Tr("cr-clipboard-history-help");
+    pub const CLIPBOARD_KEEP: Tr = Tr("cr-clipboard-keep");
+    pub const CLIPBOARD_KEEP_HELP: Tr = Tr("cr-clipboard-keep-help");
     // Accessibility (lot D-26p).
-    pub const DISPLAY_CARD: &str = "Affichage";
-    pub const REDUCE_MOTION: &str = "Réduire les animations";
-    pub const REDUCE_MOTION_HELP: &str =
-        "Les fenêtres, les panneaux et les vues apparaissent sans glisser ni rebondir.";
-    pub const REDUCE_TRANSPARENCY: &str = "Réduire la transparence";
-    pub const REDUCE_TRANSPARENCY_HELP: &str =
-        "La barre, le dock, les menus et les bulles prennent un fond opaque.";
-    pub const INCREASE_CONTRAST: &str = "Augmenter le contraste";
-    pub const INCREASE_CONTRAST_HELP: &str =
-        "Des bordures plus nettes et des textes secondaires plus foncés, sur des fonds opaques.";
-    pub const EFFECTS: &str = "Effets visuels";
-    pub const EFFECTS_HELP: &str = "Réduits : un fondu au lieu du génie, Sherlock en image fixe et Mission Control sans fenêtres animées dans ses vignettes. Pour un ordinateur lent.";
-    pub const EFFECTS_FULL: &str = "Complets";
-    pub const EFFECTS_REDUCED: &str = "Réduits";
-    pub const EFFECTS_NONE: &str = "Aucun";
+    pub const DISPLAY_CARD: Tr = Tr("cr-display-card");
+    pub const REDUCE_MOTION: Tr = Tr("cr-reduce-motion");
+    pub const REDUCE_MOTION_HELP: Tr = Tr("cr-reduce-motion-help");
+    pub const REDUCE_TRANSPARENCY: Tr = Tr("cr-reduce-transparency");
+    pub const REDUCE_TRANSPARENCY_HELP: Tr = Tr("cr-reduce-transparency-help");
+    pub const INCREASE_CONTRAST: Tr = Tr("cr-increase-contrast");
+    pub const INCREASE_CONTRAST_HELP: Tr = Tr("cr-increase-contrast-help");
+    pub const EFFECTS: Tr = Tr("cr-effects");
+    pub const EFFECTS_HELP: Tr = Tr("cr-effects-help");
+    pub const EFFECTS_FULL: Tr = Tr("cr-effects-full");
+    pub const EFFECTS_REDUCED: Tr = Tr("cr-effects-reduced");
+    pub const EFFECTS_NONE: Tr = Tr("cr-effects-none");
 
     /// A delay before the lock: « 1 minute », « 5 minutes ».
     pub fn minutes(count: u32) -> String {
-        match count {
-            1 => String::from("1 minute"),
-            n => format!("{n} minutes"),
-        }
+        crate::t!("cr-minutes", count = count)
     }
 
     // « Applications par défaut ».
-    pub const APPS_FOR_LINKS: &str = "Internet";
-    pub const APPS_FOR_WORK: &str = "Travail";
-    pub const APPS_FOR_MEDIA: &str = "Médias";
-    pub const BROWSER: &str = "Navigateur";
-    pub const BROWSER_HELP: &str = "Ouvre les liens et les pages web.";
-    pub const MAIL: &str = "Mail";
-    pub const MAIL_HELP: &str = "Écrit quand tu cliques sur une adresse.";
-    pub const EDITOR: &str = "Éditeur de texte";
-    pub const EDITOR_HELP: &str = "Ouvre les fichiers texte et le code.";
-    pub const TERMINAL: &str = "Terminal";
-    pub const TERMINAL_HELP: &str = "S'ouvre pour les programmes en ligne de commande.";
-    pub const FILES: &str = "Fichiers";
-    pub const FILES_HELP: &str = "Ouvre les dossiers.";
-    pub const IMAGES: &str = "Images";
-    pub const IMAGES_HELP: &str = "Ouvre les photos et les captures.";
-    pub const VIDEO: &str = "Vidéo";
-    pub const VIDEO_HELP: &str = "Lit les films et les vidéos.";
-    pub const MUSIC: &str = "Musique";
-    pub const MUSIC_HELP: &str = "Lit les morceaux.";
-    pub const NO_APP: &str = "Aucune application installée.";
-    pub const APPS_LOADING: &str = "Lecture des applications…";
+    pub const APPS_FOR_LINKS: Tr = Tr("cr-apps-for-links");
+    pub const APPS_FOR_WORK: Tr = Tr("cr-apps-for-work");
+    pub const APPS_FOR_MEDIA: Tr = Tr("cr-apps-for-media");
+    pub const BROWSER: Tr = Tr("cr-browser");
+    pub const BROWSER_HELP: Tr = Tr("cr-browser-help");
+    pub const MAIL: Tr = Tr("cr-mail");
+    pub const MAIL_HELP: Tr = Tr("cr-mail-help");
+    pub const EDITOR: Tr = Tr("cr-editor");
+    pub const EDITOR_HELP: Tr = Tr("cr-editor-help");
+    pub const TERMINAL: Tr = Tr("cr-terminal");
+    pub const TERMINAL_HELP: Tr = Tr("cr-terminal-help");
+    pub const FILES: Tr = Tr("cr-files");
+    pub const FILES_HELP: Tr = Tr("cr-files-help");
+    pub const IMAGES: Tr = Tr("cr-images");
+    pub const IMAGES_HELP: Tr = Tr("cr-images-help");
+    pub const VIDEO: Tr = Tr("cr-video");
+    pub const VIDEO_HELP: Tr = Tr("cr-video-help");
+    pub const MUSIC: Tr = Tr("cr-music");
+    pub const MUSIC_HELP: Tr = Tr("cr-music-help");
+    pub const NO_APP: Tr = Tr("cr-no-app");
+    pub const APPS_LOADING: Tr = Tr("cr-apps-loading");
 
     // The search: names of the dock settings out of their card, and the other words each
     // setting is found by.
-    pub const DOCK_SIZE_SEARCH: &str = "Taille du dock";
-    pub const MAGNIFICATION_SEARCH: &str = "Intensité du grossissement";
-    pub const AUTO_HIDE_SEARCH: &str = "Masquage du dock";
-    pub const POSITION_SEARCH: &str = "Position du dock";
-    pub const DISPLAY_WORDS: &str = "écran moniteur affichage définition taille hdmi projecteur";
-    pub const GRAPHICS_WORDS: &str = "carte graphique nvidia gpu rendu dédiée intégrée amd intel";
-    pub const NETWORK_WORDS: &str = "wifi internet réseau sans fil eduroam mot de passe";
-    pub const THEME_WORDS: &str = "sombre clair nuit jour mode couleurs";
-    pub const HOURS_WORDS: &str = "thème heure automatique matin soir";
-    pub const WALLPAPER_WORDS: &str = "image arrière-plan bureau";
-    pub const DOCK_WORDS: &str = "dock icônes applications";
-    pub const CLICK_WORDS: &str = "clic trackpad souris bouton appuyer toucher";
-    pub const SCROLL_WORDS: &str = "défiler molette sens inverser trackpad";
-    pub const POINTER_WORDS: &str = "pointeur souris curseur trackpad";
-    pub const TOUCHPAD_WORDS: &str = "trackpad souris paume clavier";
-    pub const SOUND_WORDS: &str = "son audio haut-parleurs casque enceinte hdmi";
-    pub const MICROPHONE_WORDS: &str = "son audio micro microphone entrée casque";
-    pub const LOCK_WORDS: &str = "verrouillage écran veille inactivité délai sécurité";
-    pub const KEYBOARD_WORDS: &str = "clavier azerty qwerty bépo langue touches";
-    pub const REPEAT_WORDS: &str = "clavier touches répétition maintenir tenir";
-    pub const SHORTCUT_WORDS: &str = "clavier raccourcis touches super combinaisons";
-    pub const GESTURE_WORDS: &str = "gestes doigts trackpad glisser balayer";
-    pub const CLIPBOARD_WORDS: &str = "presse-papiers copier coller historique super v vie privée";
-    pub const MOTION_WORDS: &str = "animations mouvement vertige accessibilité";
-    pub const TRANSPARENCY_WORDS: &str = "transparence flou verre opaque accessibilité";
-    pub const CONTRAST_WORDS: &str = "contraste lisibilité bordures accessibilité";
-    pub const EFFECTS_WORDS: &str =
-        "effets visuels mode léger génie lent performances accessibilité";
-    pub const APPS_WORDS: &str = "applications par défaut ouvrir avec programme";
+    pub const DOCK_SIZE_SEARCH: Tr = Tr("cr-dock-size-search");
+    pub const MAGNIFICATION_SEARCH: Tr = Tr("cr-magnification-search");
+    pub const AUTO_HIDE_SEARCH: Tr = Tr("cr-auto-hide-search");
+    pub const POSITION_SEARCH: Tr = Tr("cr-position-search");
+    pub const DISPLAY_WORDS: Tr = Tr("cr-display-words");
+    pub const GRAPHICS_WORDS: Tr = Tr("cr-graphics-words");
+    pub const NETWORK_WORDS: Tr = Tr("cr-network-words");
+    pub const THEME_WORDS: Tr = Tr("cr-theme-words");
+    pub const HOURS_WORDS: Tr = Tr("cr-hours-words");
+    pub const WALLPAPER_WORDS: Tr = Tr("cr-wallpaper-words");
+    pub const DOCK_WORDS: Tr = Tr("cr-dock-words");
+    pub const CLICK_WORDS: Tr = Tr("cr-click-words");
+    pub const SCROLL_WORDS: Tr = Tr("cr-scroll-words");
+    pub const POINTER_WORDS: Tr = Tr("cr-pointer-words");
+    pub const TOUCHPAD_WORDS: Tr = Tr("cr-touchpad-words");
+    pub const SOUND_WORDS: Tr = Tr("cr-sound-words");
+    pub const MICROPHONE_WORDS: Tr = Tr("cr-microphone-words");
+    pub const LOCK_WORDS: Tr = Tr("cr-lock-words");
+    pub const KEYBOARD_WORDS: Tr = Tr("cr-keyboard-words");
+    pub const REPEAT_WORDS: Tr = Tr("cr-repeat-words");
+    pub const SHORTCUT_WORDS: Tr = Tr("cr-shortcut-words");
+    pub const GESTURE_WORDS: Tr = Tr("cr-gesture-words");
+    pub const CLIPBOARD_WORDS: Tr = Tr("cr-clipboard-words");
+    pub const MOTION_WORDS: Tr = Tr("cr-motion-words");
+    pub const TRANSPARENCY_WORDS: Tr = Tr("cr-transparency-words");
+    pub const CONTRAST_WORDS: Tr = Tr("cr-contrast-words");
+    pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
+    pub const APPS_WORDS: Tr = Tr("cr-apps-words");
 
     /// Hour of the day as the menus show it: « 07:30 ».
     pub fn hour(minutes: u32) -> String {
-        format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60)
+        crate::i18n::Region::current().clock((minutes / 60 % 24) as u8, (minutes % 60) as u8)
     }
 }
 

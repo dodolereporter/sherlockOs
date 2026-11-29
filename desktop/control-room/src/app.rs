@@ -69,8 +69,8 @@ pub struct Delay(pub u32);
 impl std::fmt::Display for Delay {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0 {
-            0 => f.write_str(texts::NEVER),
-            60 => f.write_str(texts::ONE_HOUR),
+            0 => f.write_str(texts::NEVER.get()),
+            60 => f.write_str(texts::ONE_HOUR.get()),
             n => f.write_str(&texts::minutes(n)),
         }
     }
@@ -86,7 +86,7 @@ impl std::fmt::Display for MainCardChoice {
             .iter()
             .position(|m| *m == self.0)
             .unwrap_or(0);
-        f.write_str(texts::MAIN_CARDS[at])
+        f.write_str(texts::MAIN_CARDS[at].get())
     }
 }
 
@@ -97,7 +97,7 @@ pub struct Warning(pub u32);
 impl std::fmt::Display for Warning {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0 {
-            0 => f.write_str(texts::NO_WARNING),
+            0 => f.write_str(texts::NO_WARNING.get()),
             n => f.write_str(&texts::seconds(n)),
         }
     }
@@ -194,9 +194,9 @@ impl LayoutChoice {
 impl std::fmt::Display for LayoutChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {
-            Self::System => texts::SYSTEM_LAYOUT,
-            Self::Known(i) => cr::KEYBOARD_LAYOUTS.get(*i).map_or("", |(_, _, n)| n),
-            Self::Other => texts::OTHER_LAYOUT,
+            Self::System => texts::SYSTEM_LAYOUT.get(),
+            Self::Known(i) => cr::KEYBOARD_LAYOUTS.get(*i).map_or("", |(_, _, n)| n.get()),
+            Self::Other => texts::OTHER_LAYOUT.get(),
         };
         f.write_str(name)
     }
@@ -533,7 +533,7 @@ impl App {
     }
 
     pub fn title(&self) -> String {
-        texts::APP_NAME.to_owned()
+        texts::APP_NAME.get().to_owned()
     }
 
     fn animating(&self) -> bool {

@@ -256,7 +256,7 @@ fn a_file_that_cannot_be_read_is_never_written() {
     // On screen: the setting says why, and its control does nothing.
     assert!(app.message(Change::TapToClick(false)).is_none());
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_ok());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_ok());
 }
 
 #[test]
@@ -368,8 +368,8 @@ fn the_right_click_offers_two_fingers_first_and_the_corner() {
     app.settle();
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, cr::WINDOW);
-        assert!(ui.find(t::TWO_FINGERS).is_ok());
-        ui.click(t::CORNER).expect("the corner is offered");
+        assert!(ui.find(t::TWO_FINGERS.get()).is_ok());
+        ui.click(t::CORNER.get()).expect("the corner is offered");
         ui.into_messages().collect()
     };
     assert!(matches!(
@@ -379,7 +379,7 @@ fn the_right_click_offers_two_fingers_first_and_the_corner() {
     // Drag lock waits for tap and drag, which waits for tap to click.
     let _ = app.update(Message::Set(Change::TapToClick(false)));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::DRAG_LOCK).is_ok() && ui.find(t::SWIPE_MINIMIZE).is_ok());
+    assert!(ui.find(t::DRAG_LOCK.get()).is_ok() && ui.find(t::SWIPE_MINIMIZE.get()).is_ok());
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn the_sidebar_goes_from_page_to_page() {
     let (_tmp, mut app) = bench("navigation", Vec::new());
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, cr::WINDOW);
-        ui.click(t::TOUCHPAD)
+        ui.click(t::TOUCHPAD.get())
             .expect("the touchpad page is in the sidebar");
         ui.into_messages().collect()
     };
@@ -427,7 +427,7 @@ fn the_sidebar_goes_from_page_to_page() {
     app.settle();
     let messages: Vec<Message> = {
         let mut ui = simulator(&app, SIZES[1].0);
-        assert!(ui.find(t::APPEARANCE).is_err(), "folded");
+        assert!(ui.find(t::APPEARANCE.get()).is_err(), "folded");
         // The icon button, first in the title bar: its label is a tooltip, not a text.
         let (left, _) = sherlock_ui::metrics::TITLE_BAR_PADDING;
         let middle = sherlock_ui::metrics::ICON_BUTTON / 2.0;
@@ -562,8 +562,8 @@ fn captures_of_the_bluetooth_page() {
         if which == Theme::Dark {
             let messages: Vec<Message> = {
                 let mut ui = simulator(&app, SIZES[0].0);
-                ui.click(t::CONNECT).expect("the mouse connects");
-                ui.click(t::PAIR).expect("the speaker pairs");
+                ui.click(t::CONNECT.get()).expect("the mouse connects");
+                ui.click(t::PAIR.get()).expect("the speaker pairs");
                 ui.into_messages().collect()
             };
             assert!(
@@ -879,12 +879,12 @@ fn a_default_application_not_written_says_so() {
     app.settle();
     let _ = app.update(Message::AppWritten(Kind::Browser, false));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_ok());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_ok());
     drop(ui);
     // Written the next time: the sentence goes.
     let _ = app.update(Message::AppWritten(Kind::Browser, true));
     let mut ui = simulator(&app, cr::WINDOW);
-    assert!(ui.find(t::LOCKED_FILE).is_err());
+    assert!(ui.find(t::LOCKED_FILE.get()).is_err());
 }
 
 #[test]
@@ -1206,6 +1206,40 @@ fn the_sidebar_and_the_lists_ask_for_the_blur() {
                 .matches_image(dir.join(format!("glass-{name}.png")))
                 .expect("writing")
         );
+    }
+}
+
+/// Lot I-06: Control Room speaks French and English (ADR 0047): pages with sliders, choices
+/// and menus, and the search, in each language, both sizes; `control-room-i18n-<lang>-*`.
+#[test]
+fn control_room_speaks_french_and_english() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Dark);
+    for (language, code, search, found) in [
+        (Language::French, "fr", "clic", "Clic droit"),
+        (Language::English, "en", "click", "Right-click"),
+    ] {
+        set_thread_language(Some(language));
+        assert_eq!(cr::texts::RIGHT_CLICK.get(), found);
+        for (page, page_name) in [
+            (Page::Appearance, "appearance"),
+            (Page::Keyboard, "keyboard"),
+            (Page::Touchpad, "touchpad"),
+            (Page::Accessibility, "accessibility"),
+        ] {
+            let (_tmp, mut app) = bench("capture-i18n", Vec::new());
+            let _ = app.update(Message::Go(page));
+            app.settle();
+            for &(size, size_name) in &SIZES {
+                let name = format!("i18n-{code}-{page_name}-{size_name}");
+                assert!(capture(&app, &name, size).exists());
+            }
+        }
+        let (_tmp, mut app) = bench("capture-i18n-search", Vec::new());
+        let _ = app.update(Message::Search(search.into()));
+        app.settle();
+        capture(&app, &format!("i18n-{code}-search"), cr::WINDOW);
+        set_thread_language(None);
     }
 }
 

@@ -20,7 +20,13 @@ impl App {
             ),
             false => ui::description(Delay(minutes).to_string()).into(),
         };
-        let row = self.row(Setting::LockAfter, width, t::LOCK_AFTER_HELP, menu, false);
+        let row = self.row(
+            Setting::LockAfter,
+            width,
+            t::LOCK_AFTER_HELP.get(),
+            menu,
+            false,
+        );
         // « Prévenir avant de verrouiller » (lot D-25o): the screens darken first, with a
         // countdown; it means nothing when the session never locks.
         let seconds = self.settings.lock.warn_seconds;
@@ -36,10 +42,10 @@ impl App {
         let warn = self.row(
             Setting::LockWarning,
             width,
-            t::LOCK_WARNING_HELP,
+            t::LOCK_WARNING_HELP.get(),
             warning,
             false,
         );
-        vec![self.card(Some(t::AUTO_LOCK), vec![row, warn])]
+        vec![self.card(Some(t::AUTO_LOCK.get()), vec![row, warn])]
     }
 }
