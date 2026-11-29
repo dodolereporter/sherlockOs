@@ -115,6 +115,34 @@ mod tests {
         assert_eq!(launcher.request, "Autre");
     }
 
+    /// Lot A-24c: a click on Sherlock's head in the bar opens his panel, its field empty, and
+    /// sends nothing; the panel follows `panel` of `sherlock.conf`.
+    #[test]
+    fn a_click_on_sherlock_s_head_opens_his_panel() {
+        assert_eq!(Request::parse("sherlock\n"), Some(Request::Sherlock));
+        assert_eq!(Request::Sherlock.line(), "sherlock");
+        let (mut launcher, _) = resident();
+        let _ = launcher.update(Message::Service(Request::Sherlock));
+        assert!(launcher.shown() && launcher.sherlock);
+        assert_eq!(launcher.request, "");
+        assert!(!launcher.conversation.running());
+        // `panel = off`: no Sherlock in his panel; on again, he comes back.
+        let _ = launcher.update(Message::PanelMascot(false));
+        assert!(!launcher.panel_mascot);
+        let _ = launcher.update(Message::PanelMascot(true));
+        assert!(launcher.panel_mascot);
+        let dir = std::env::temp_dir().join(format!("launcher-presences-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("sherlock.conf");
+        assert!(
+            app::panel_mascot(None) && app::panel_mascot(Some(&file)),
+            "on by default"
+        );
+        std::fs::write(&file, "panel = off\n").unwrap();
+        assert!(!app::panel_mascot(Some(&file)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn escape_and_a_start_hide_a_resident_launcher_without_ending_it() {
         let (mut launcher, _) = resident();

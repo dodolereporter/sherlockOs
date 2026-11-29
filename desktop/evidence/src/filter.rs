@@ -139,12 +139,17 @@ pub struct Filters {
     pub date: Option<DateFilter>,
     pub size: Option<SizeFilter>,
     pub scope: Scope,
+    /// Tags, by name: an item keeps when it has one of them (lot E-18).
+    pub tags: BTreeSet<String>,
 }
 
 impl Filters {
     /// Whether a token narrows what is shown.
     pub fn any(&self) -> bool {
-        !self.kinds.is_empty() || self.date.is_some() || self.size.is_some()
+        !self.kinds.is_empty()
+            || self.date.is_some()
+            || self.size.is_some()
+            || !self.tags.is_empty()
     }
 
     /// Whether `entry` passes the tokens; `now` and `midnight` for the date.
@@ -154,6 +159,7 @@ impl Filters {
                 .date
                 .is_none_or(|d| d.holds(entry.modified, now, midnight))
             && self.size.is_none_or(|s| s.holds(entry))
+            && (self.tags.is_empty() || entry.tags.iter().any(|t| self.tags.contains(t)))
     }
 }
 
@@ -173,8 +179,16 @@ pub fn midnight(now: SystemTime) -> SystemTime {
 }
 
 /// The items under `dir`, its subfolders included, whose name holds `needle` (lower case;
-/// everything when empty), within the bounds; stopped when `stop` is set.
-pub fn walk(dir: &Path, needle: &str, hidden: bool, stop: &Arc<AtomicBool>) -> Vec<Entry> {
+/// everything when empty) and that have one of `tags` (any when empty), within the bounds;
+/// stopped when `stop` is set. The tags are looked at before the item is read: a walk for a
+/// tag keeps its results for the items that have it.
+pub fn walk(
+    dir: &Path,
+    needle: &str,
+    tags: &BTreeSet<String>,
+    hidden: bool,
+    stop: &Arc<AtomicBool>,
+) -> Vec<Entry> {
     let start = Instant::now();
     let mut found = Vec::new();
     let mut visited = 0;
@@ -202,6 +216,10 @@ pub fn walk(dir: &Path, needle: &str, hidden: bool, stop: &Arc<AtomicBool>) -> V
                 pending.push((item.path(), depth + 1));
             }
             if (needle.is_empty() || name.to_lowercase().contains(needle))
+                && (tags.is_empty()
+                    || crate::tags::read(&item.path())
+                        .iter()
+                        .any(|t| tags.contains(t)))
                 && let Ok(entry) = Entry::read(&item.path(), hidden)
             {
                 found.push(entry);
@@ -261,13 +279,16 @@ mod tests {
         std::fs::write(tmp.path().join("a/rapport.txt"), "x").expect("write");
         std::os::unix::fs::symlink(tmp.path(), tmp.path().join("a/boucle")).expect("link");
         let stop = Arc::new(AtomicBool::new(false));
-        let mut names: Vec<String> = walk(tmp.path(), "rapport", false, &stop)
+        let mut names: Vec<String> = walk(tmp.path(), "rapport", &BTreeSet::new(), false, &stop)
             .into_iter()
             .map(|e| e.name)
             .collect();
         names.sort();
         assert_eq!(names, ["rapport.pdf", "rapport.txt"]);
         stop.store(true, Ordering::Relaxed);
-        assert!(walk(tmp.path(), "", false, &stop).is_empty(), "stopped");
+        assert!(
+            walk(tmp.path(), "", &BTreeSet::new(), false, &stop).is_empty(),
+            "stopped"
+        );
     }
 }

@@ -357,6 +357,15 @@ with the bar and the dock.
 
 `dbus-daemon` is needed by the D-Bus tests: on Debian and Ubuntu, package `dbus-daemon`.
 
+## Languages (I-10)
+
+The bubbles speak the session's language (ADR 0047): `main` calls `sherlock_ui::i18n::init()`,
+and their few texts (« Options », « Fermer », « Afficher moins », the count under a pile) are
+`desktop/sherlock-ui/locales/{fr,en}/notifications.ftl`. The count is the bubbles' own message
+now, no longer the bar's panel's. What an application sends (its name, title, body, actions)
+is shown as sent. `tests/languages.rs` captures a pile, closed and open, in both languages and
+both themes (`notifications-i18n-*`).
+
 ## Differences from the design board
 
 - **Bubbles**: no board draws them (see Bubbles). The time of the board's cards is not shown on

@@ -248,6 +248,11 @@ impl State {
                 .unwrap_or_default()
                 .size;
             let loc = crate::decorations::centered(&window, area, size);
+            // It comes back on its spring, from where it was (lot D-39c).
+            crate::window_data(&window)
+                .motion
+                .borrow_mut()
+                .animate_next_change();
             self.move_window(&window, loc, false);
         }
     }
