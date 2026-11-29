@@ -93,6 +93,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "compositor",
     "dock",
     "lock",
+    "panel",
 ];
 
 /// The language chosen, 0 until read from the session.

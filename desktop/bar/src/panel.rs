@@ -200,10 +200,13 @@ pub fn center<'a>(
     expanded: &std::collections::HashSet<String>,
 ) -> Element<'a, Message> {
     let empty = !matches!(history, History::Ready(groups) if !groups.is_empty());
-    let title = text(words::NOTIFICATIONS)
+    let title = text(words::NOTIFICATIONS.get())
         .font(typography::TITLE)
         .size(panels::TITLE_SIZE);
-    let clear = panels::clear_button(words::CLEAR_ALL, (!empty).then_some(Message::ClearHistory));
+    let clear = panels::clear_button(
+        words::CLEAR_ALL.get(),
+        (!empty).then_some(Message::ClearHistory),
+    );
     let header = row![title, space::horizontal(), clear]
         .align_y(Alignment::Center)
         .padding(Padding {
@@ -221,9 +224,9 @@ pub fn center<'a>(
                 .height(Length::Fill)
                 .into()
         }
-        History::Unavailable => notice(words::CENTER_UNAVAILABLE),
+        History::Unavailable => notice(words::CENTER_UNAVAILABLE.get()),
         History::Loading => space().height(Length::Fill).into(),
-        History::Ready(_) => notice(words::NO_NOTIFICATION),
+        History::Ready(_) => notice(words::NO_NOTIFICATION.get()),
     };
     column![header, body]
         .spacing(panels::CENTER_GAP)
@@ -382,12 +385,12 @@ pub fn calendar(month: Month, today: Option<Date>) -> Element<'static, Message> 
         .size(panels::TITLE_SIZE);
     let previous = ui::icon_button(
         Icon::Back,
-        words::PREVIOUS_MONTH,
+        words::PREVIOUS_MONTH.get(),
         Some(Message::ShowMonth(month.previous())),
     );
     let next = ui::icon_button(
         Icon::Chevron,
-        words::NEXT_MONTH,
+        words::NEXT_MONTH.get(),
         Some(Message::ShowMonth(month.next())),
     );
     let head = row![title, space::horizontal(), previous, next]
@@ -423,8 +426,8 @@ pub fn calendar(month: Month, today: Option<Date>) -> Element<'static, Message> 
         .into()
     });
     let agenda = column![
-        ui::section_label(words::AGENDA),
-        ui::description(words::AGENDA_SOON),
+        ui::section_label(words::AGENDA.get()),
+        ui::description(words::AGENDA_SOON.get()),
     ]
     .spacing(metrics::GAP_TIGHT * 2.0)
     .padding(Padding {
