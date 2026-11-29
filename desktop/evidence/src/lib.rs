@@ -41,6 +41,8 @@ pub mod views;
 pub mod watch;
 
 #[cfg(test)]
+mod icon_bench;
+#[cfg(test)]
 mod scenarios;
 #[cfg(test)]
 mod testing;

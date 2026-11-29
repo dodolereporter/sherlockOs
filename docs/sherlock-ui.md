@@ -362,9 +362,9 @@ Plasma's own hicolor is not touched. `just install-evidence` also installs Evide
 `~/.local/share/icons/hicolor/`, beside its desktop entry, where the dock and the launcher of a
 nested session find it.
 
-**Found.** The dock and the launcher look icons up through `icon-theme`: the user's theme first,
-then hicolor, so a theme of the user that had an `evidence` icon would win, as for any
-application. Both look up for a screen at scale 2; the scalable SVG wins at every size they
+**Found.** The dock and the launcher look icons up through `icon-theme`: SherlockOS's theme
+first, then hicolor, then the user's theme (lot E-20), so a theme of the user that had an
+`evidence` icon would not win. Both look up for a screen at scale 2; the scalable SVG wins at every size they
 draw, and the renderer rasterizes it at the size and scale of the screen: sharp at any size and
 scale. The 16 and 32 px PNGs serve the programs that ask for those sizes (file dialogs, task
 bars of other desktops).

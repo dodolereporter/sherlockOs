@@ -70,7 +70,7 @@ then `image-path` (also `image_path`), then `app_icon`.
 | --- | --- |
 | Raw pixels `(iiibiiay)` | Yes: 8 bits per sample, RGB or RGBA, 256 per side at most (`notifications::MAX_PIXELS_SIDE`; more is refused) |
 | An absolute path or a `file://` URI | PNG and SVG, read by the daemon when the notification comes (below). A URI with `%` escapes is not decoded |
-| An icon name of the theme (`firefox`) | Looked up in the user's theme by `icon-theme` (D-23d), at 40 px, then read with the same checks as a path; not found or refused, the initial of the application on a blue tile |
+| An icon name of the theme (`firefox`) | Looked up by `icon-theme` (D-23d) among the applications' icons: SherlockOS's theme, hicolor, then the user's (lot E-20), at 40 px, then read with the same checks as a path; not found or refused, the initial of the application on a blue tile |
 
 The picture shows in the 20 px tile of the header, as on the board.
 
