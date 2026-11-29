@@ -224,6 +224,9 @@ pub struct Launcher {
     pub conversation: crate::sherlock::Conversation,
     pub request: String,
     sherlockd: std::path::PathBuf,
+    /// Where Sherlock's state is published (lot A-24): `listening` while the panel waits for a
+    /// request. None in the tests.
+    state: Option<std::path::PathBuf>,
     mascot: Option<Mascot>,
     /// The journal's entries while it shows, newest first, and whether all show.
     pub journal: Option<Vec<crate::journal::Entry>>,
@@ -268,6 +271,7 @@ impl Launcher {
             conversation: crate::sherlock::Conversation::default(),
             request: String::new(),
             sherlockd: crate::sherlock::program(),
+            state: None,
             mascot: None,
             journal: None,
             journal_all: false,
@@ -322,6 +326,34 @@ impl Launcher {
         self.closing = true;
         self.presence = Animation::new(look::OPEN_SPRING, 0.0, 0.0, Duration::ZERO);
         self
+    }
+
+    /// Publishes Sherlock's state at `path` (lot A-24).
+    pub fn publishing(mut self, path: Option<std::path::PathBuf>) -> Self {
+        self.state = path;
+        self
+    }
+
+    /// Sherlock is listening (its panel waits for a request) or back at rest, unless a request
+    /// runs: then sherlockd says what it does. Written off the interface thread.
+    fn listening(&self, open: bool) -> Task<Message> {
+        let Some(path) = self.state.clone().filter(|_| !self.conversation.running()) else {
+            return Task::none();
+        };
+        let state = if open {
+            sherlock_state::State::Listening
+        } else {
+            sherlock_state::State::Rest
+        };
+        Task::perform(
+            async move {
+                if let Err(error) = sherlock_state::publish(&path, state) {
+                    tracing::debug!(%error, "state not published");
+                }
+            },
+            |()| Message::Refresh,
+        )
+        .discard()
     }
 
     /// Whether the launcher is resident.
@@ -709,6 +741,9 @@ impl Launcher {
             self.closing = true;
             let now = self.clock();
             self.presence.retarget(now, 0.0);
+            if self.sherlock {
+                return self.listening(false);
+            }
         }
         Task::none()
     }
@@ -973,7 +1008,14 @@ impl Launcher {
             ),
         };
         let asked = self.ask_sherlock(request);
-        Task::batch([self.resize(), mascot, asked, operation::focus(REQUEST)])
+        let listening = self.listening(true);
+        Task::batch([
+            self.resize(),
+            mascot,
+            asked,
+            listening,
+            operation::focus(REQUEST),
+        ])
     }
 
     /// Hands `request` to Sherlock, unless empty or one already runs.
@@ -993,9 +1035,10 @@ impl Launcher {
     /// Back to the search, the conversation kept.
     fn leave_sherlock(&mut self) -> Task<Message> {
         self.sherlock = false;
+        let rest = self.listening(false);
         let now = self.clock();
         self.drawn.retarget(now, f64::from(self.height()));
-        Task::batch([self.resize(), operation::focus(QUERY)])
+        Task::batch([self.resize(), rest, operation::focus(QUERY)])
     }
 
     /// Tells the compositor the new height of the surface, when it is the panel alone.

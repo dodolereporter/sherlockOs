@@ -433,9 +433,12 @@ mod tests {
         h.wait("the lock after inactivity", |h| h.state.is_locked());
     }
 
+    /// The arguments of each `Inhibit` call, with the read end of the pipe handed back.
+    type Taken = Vec<([String; 4], std::io::PipeReader)>;
+
     /// logind as lot D-47 sees it: each `Inhibit` call, with the other end of the descriptor
     /// it gave, which reads its end once the inhibitor is given back.
-    struct Inhibitors(Arc<Mutex<Vec<([String; 4], std::io::PipeReader)>>>);
+    struct Inhibitors(Arc<Mutex<Taken>>);
 
     #[zbus::interface(name = "org.freedesktop.login1.Manager")]
     impl Inhibitors {

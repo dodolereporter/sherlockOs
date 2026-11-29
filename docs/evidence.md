@@ -178,6 +178,31 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
 - Sidebar: Favourites (home, Desktop, Documents, Downloads, Projets when `~/Projets` exists,
   Pictures, from xdg-user-dirs), Devices, System (system disk, trash). The favourite that
   contains the current folder is active; Home only for the home folder itself.
+- Folders are filled (lot E-16, `sherlock_ui::folder`), everywhere: grid, list, columns,
+  gallery, preview, sidebar, the completions and the folded crumbs of the path bar, the picture
+  of a drag. The home, the folders of xdg-user-dirs (desktop, documents, downloads, pictures,
+  music, videos, `places::faces`) and the trash carry their pictogram engraved; any
+  other folder is plain. Same square as the glyph they replace, centered, at every scale.
+  When SherlockOS's icon theme (lot UI-13) holds a picture of the folder (`folder`,
+  `user-home`, `user-desktop`, `folder-documents`, `folder-download`, `folder-pictures`,
+  `folder-music`, `folder-videos`, `user-trash`: `Folder::theme_name`), that picture is shown
+  instead; the folders of other themes do not replace the drawing. They are looked up once per
+  catalog read, off the interface thread.
+- Files show the icon of their type (lot E-16b): the type comes from the name
+  (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
+  (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
+  Plasma's setting, then `hicolor`), in the `MimeTypes` folders.
+  The names tried, in order (`MimeDb::icon_names`): the type's own icon (`mime/icons`, else
+  `application-pdf` for `application/pdf`), the same for each type it derives from
+  (`text/x-csrc`, then `text/plain`), then its generic icon (`mime/generic-icons`, else
+  `text-x-generic`, `image-x-generic`, `audio-x-generic`, `video-x-generic`). A `.desktop` file
+  shows its application's icon (its `Icon` key, `Applications` folders). Without an icon in the
+  theme, the glyph of the family (picture, music, video, else a page). The thumbnails of the
+  grid and the gallery (E-14) still come first. Everywhere a file shows: grid, list, columns,
+  gallery and its strip, preview tile, front card of a drag. The type of each name and the icon
+  of each type are found off the interface thread, 2000 names a pass (`app/type_icons.rs`), and
+  kept for the window's life: one file read per type, not per file. A picture icon is decoded
+  to 160 px at most, with the bounds of the application icons.
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
   or « Aperçu » in the bar's menu hide the preview and show it again: it slides out to the right
@@ -366,6 +391,26 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   `the_grid_renders_headless`, `the_columns_render_headless`,
   `the_gallery_renders_headless` and `the_unfolded_list_renders_headless`, at 1366 × 768 and
   720 × 460.
+- Search tokens (lot E-15a, `filter`, `app/search`), as the Finder's: while searching, a bar
+  under the toolbar offers « Type » (« Images », « Documents », « Vidéos », « Audio », « Archives »,
+  « Dossiers », by
+  extension, several at once: its menu stays open while they are checked), « Date »
+  (aujourd'hui from local midnight, 7 or 30 days, 12 months) and « Taille » (under 1 MB, 1 to
+  100 MB, over 100 MB, files only), each a chip whose label says what it keeps and whose menu
+  is the right-click menu's (a popup on Wayland), « Effacer », and where the search looks:
+  « Ce dossier » or « Sous-dossiers aussi ». The name typed filters as it is typed, and the
+  tokens with it. Through the subfolders, a walk runs off the interface thread: 50,000 items
+  looked at, 12 levels, 2000 results and 5 s at most, links never followed, hidden items only
+  when shown; a new letter stops the walk still running and starts another. Escape, or
+  another folder, forgets the search and its tokens.
+- « Présentation » (lot E-15b): a toolbar button, after the views, opens a menu of « Trier
+  par » (the columns, as the background's menu), « Grouper par » and « Vue ». Grouped by kind
+  (the « Type » token's kinds, folders first, then « Autres »), by date (« Aujourd'hui »,
+  « Hier », 7 and 30 days, « Plus ancien ») or by size (folders, then the three sizes), the
+  list shows each group under a header row, sorted inside as chosen; a header takes a row's
+  place, so the rows, the selection's blocks (split by a header), the highlight, the lasso and
+  the hit tests count the headers above. The grid, the columns and the gallery show the folder
+  without groups; folders do not unfold while grouped.
 - Thumbnails (lot E-14, `thumbs`, `app/thumbnails`): the grid's tiles and the gallery's
   strip show a picture of what a file holds instead of its icon. Pictures (PNG, JPEG, WebP,
   GIF) are decoded with the bounds of the preview (lot E-06: size read from the header first,
@@ -756,6 +801,15 @@ whole, over the design board's blurred shadow.
 directories and `mimeapps.list` used by the tests are in the temporary folder, never the
 user's; no test calls the real UDisks.
 
+- `scenarios::the_files_show_the_icon_of_their_type` (lot E-16b): a MIME database and a
+  hicolor theme of the bench; a PDF, a text, a C source (through `text/plain` to
+  `text-x-generic`) and a `.desktop` file find their icon, an MP3 without one shows the music
+  glyph; SherlockOS's theme wins where it has the icon (the text, the music folder), the others
+  answer where it has none (the PDF), and a folder it lacks stays drawn, even when another
+  theme has one; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
+- `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
+  xdg-user-dirs, the folders filled in the grid and the list; captures
+  `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
 - `ops`: copy (with links), named pipes recreated and never read, names that are not UTF-8,
   modification times kept, a failed copy that leaves nothing, no-replace rename, duplicate and
   name conflicts, folder into itself, move and refused move, rename and invalid names, new

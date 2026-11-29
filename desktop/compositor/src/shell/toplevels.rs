@@ -18,8 +18,11 @@ use crate::State;
 
 /// Version of the global. Version 2 adds the `snapped` state of a screen, version 3 the global
 /// menu, version 4 `show_windows` for App Expose, version 5 the `attention` state of a window
-/// (lot Q-52), version 6 `kill` (lot D-21i).
-const VERSION: u32 = 6;
+/// (lot Q-52), version 6 `kill` (lot D-21i), version 7 the keyboard layouts (lot I-02d).
+const VERSION: u32 = 7;
+
+/// First version with the keyboard layouts.
+const KEYBOARD_SINCE: u32 = 7;
 
 /// First version with the global menu.
 const APP_MENU_SINCE: u32 = 3;
@@ -57,6 +60,8 @@ pub(super) struct Manager {
     resource: SherlockShellManagerV1,
     toplevels: Vec<Toplevel>,
     outputs: Outputs,
+    /// The keyboard layouts it was told last.
+    keyboard: Option<crate::keyboard::Layouts>,
     /// The first `done` was sent.
     told: bool,
 }
@@ -79,6 +84,7 @@ impl Manager {
         dh: &DisplayHandle,
         windows: &[(u32, Snapshot)],
         outputs: &[(String, Vec<u32>)],
+        keyboard: &crate::keyboard::Layouts,
     ) {
         // A manager bound at version 1 does not know the `snapped` state of a screen.
         let outputs: Outputs = match self.resource.version() {
@@ -143,6 +149,15 @@ impl Manager {
             }
         }
         self.outputs = outputs;
+        if self.resource.version() >= KEYBOARD_SINCE && self.keyboard.as_ref() != Some(keyboard) {
+            self.resource.keyboard_layouts(
+                keyboard.layouts.clone(),
+                keyboard.variants.clone(),
+                keyboard.active,
+            );
+            self.keyboard = Some(keyboard.clone());
+            changed = true;
+        }
         // Always a first `done`, even with no window and no screen.
         if changed || !self.told {
             self.resource.done();
@@ -205,11 +220,13 @@ impl GlobalDispatch<SherlockShellManagerV1, ()> for State {
             resource: data_init.init(resource, ()),
             toplevels: Vec::new(),
             outputs: Vec::new(),
+            keyboard: None,
             told: false,
         };
         // Right away, so that a roundtrip after the bind brings the whole state.
         let (windows, outputs) = state.snapshot();
-        manager.update(dh, &windows, &outputs);
+        let keyboard = state.keyboard_layouts();
+        manager.update(dh, &windows, &outputs, &keyboard);
         state.shell.managers.push(manager);
     }
 
@@ -249,6 +266,10 @@ impl Dispatch<SherlockShellManagerV1, ()> for State {
                 let ids: Vec<u32> = ids.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 tracing::debug!(?ids, "app expose asked by the shell");
                 state.show_windows(ids);
+            }
+            Request::SetKeyboardLayout { index } => {
+                tracing::debug!(index, "keyboard layout asked by the shell");
+                state.set_keyboard_layout(index);
             }
             _ => {}
         }
