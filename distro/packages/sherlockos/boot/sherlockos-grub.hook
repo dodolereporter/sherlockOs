@@ -1,0 +1,15 @@
+# Writes GRUB again on the EFI partition, with the installer's options, then its menu, each time
+# grub or sherlockos-boot is installed or upgraded: the EFI binaries and the modules stay those of
+# the package (lot S-25, docs/disk.md). Nothing on a system without GRUB of SherlockOS on /efi.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = grub
+Target = sherlockos-boot
+
+[Action]
+Description = Writing GRUB again on the EFI partition...
+When = PostTransaction
+Exec = /usr/bin/sherlockos-grub-install
+Depends = grub

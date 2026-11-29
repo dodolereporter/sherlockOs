@@ -1,0 +1,103 @@
+#!/bin/bash
+# Writes GRUB again on the EFI partition when the grub package changes (its pacman hook,
+# sherlockos-grub.hook), with the options of the installer: the firmware's entry « SherlockOS »
+# (EFI/SherlockOS) and the fallback path (EFI/BOOT/BOOTX64.EFI) when the partition has them, the
+# modules where they are now; then the menu, from sherlockos-grub-config. GRUB's files are copied
+# before, checked after, and put back when anything fails: the partition is never left with half
+# a GRUB. docs/disk.md.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_GRUB_ESP      the EFI partition, /efi by default
+#   SHERLOCKOS_GRUB_BOOT     the system's /boot, /boot by default
+#   SHERLOCKOS_GRUB_LIB      GRUB's modules of the package, /usr/lib/grub/x86_64-efi by default
+#   SHERLOCKOS_GRUB_EFIVARS  the firmware's variables, /sys/firmware/efi/efivars by default
+#   SHERLOCKOS_GRUB_BACKUP   where the copy goes, /var/lib/sherlockos/grub-backup by default
+set -euo pipefail
+export LC_ALL=C
+
+esp="${SHERLOCKOS_GRUB_ESP:-/efi}"
+system_boot="${SHERLOCKOS_GRUB_BOOT:-/boot}"
+lib="${SHERLOCKOS_GRUB_LIB:-/usr/lib/grub/x86_64-efi}"
+efivars="${SHERLOCKOS_GRUB_EFIVARS:-/sys/firmware/efi/efivars}"
+backup="${SHERLOCKOS_GRUB_BACKUP:-/var/lib/sherlockos/grub-backup}"
+id=SherlockOS
+
+say() {
+    printf 'sherlockos-grub-install: %s\n' "$*"
+}
+
+# Not an installed system (an image being built, a container): nothing of GRUB's to update.
+if [[ ! -d "$esp/EFI" ]]; then
+    say "no EFI partition on $esp: nothing to do"
+    exit 0
+fi
+entries=()
+[[ -f "$esp/EFI/$id/grubx64.efi" ]] && entries+=(entry)
+[[ -f "$esp/EFI/BOOT/BOOTX64.EFI" ]] && entries+=(removable)
+if [[ ${#entries[@]} -eq 0 ]]; then
+    say "no GRUB of SherlockOS on $esp: nothing to do"
+    exit 0
+fi
+# The modules and the menu: on the EFI partition (since lot S-11c), or in /boot.
+if [[ -d "$esp/grub/x86_64-efi" || ! -d "$system_boot/grub/x86_64-efi" ]]; then
+    boot="$esp"
+else
+    boot="$system_boot"
+fi
+
+# The copy of what is changed: the EFI binaries and GRUB's folder.
+rm -rf "$backup"
+mkdir -p "$backup"
+for item in "EFI/$id" EFI/BOOT/BOOTX64.EFI; do
+    if [[ -e "$esp/$item" ]]; then
+        mkdir -p "$backup/esp/$(dirname "$item")"
+        cp -a "$esp/$item" "$backup/esp/$item"
+    fi
+done
+[[ ! -d "$boot/grub" ]] || cp -a "$boot/grub" "$backup/grub"
+
+restore() {
+    say "putting the GRUB of before back on $esp"
+    local item
+    for item in "EFI/$id" EFI/BOOT/BOOTX64.EFI; do
+        [[ -e "$backup/esp/$item" ]] || continue
+        rm -rf "${esp:?}/$item"
+        mkdir -p "$esp/$(dirname "$item")"
+        cp -a "$backup/esp/$item" "$esp/$item"
+    done
+    if [[ -d "$backup/grub" ]]; then
+        rm -rf "${boot:?}/grub"
+        cp -a "$backup/grub" "$boot/grub"
+    fi
+    sync -f "$esp/EFI" 2>/dev/null || true
+}
+failed() {
+    say "error: $*"
+    restore
+    exit 1
+}
+
+options=(--target=x86_64-efi "--efi-directory=$esp" "--boot-directory=$boot")
+for entry in "${entries[@]}"; do
+    if [[ "$entry" == entry ]]; then
+        # The firmware's entry is written when it is missing only, and when its variables can be.
+        nvram=(--no-nvram)
+        if [[ -d "$efivars" ]] && ! efibootmgr 2>/dev/null | grep -qE "^Boot[0-9A-F]{4}\*? $id(\s|\$)"; then
+            nvram=()
+        fi
+        grub-install "${options[@]}" "--bootloader-id=$id" "${nvram[@]}" || failed "grub-install failed"
+    else
+        grub-install "${options[@]}" --removable || failed "grub-install --removable failed"
+    fi
+done
+sherlockos-grub-config "$boot/grub/grub.cfg" || failed "the menu could not be written"
+
+# The check: the binaries are there, the modules are the package's, the menu reads.
+[[ ! " ${entries[*]} " =~ " entry " || -s "$esp/EFI/$id/grubx64.efi" ]] || failed "EFI/$id/grubx64.efi is missing"
+[[ ! " ${entries[*]} " =~ " removable " || -s "$esp/EFI/BOOT/BOOTX64.EFI" ]] || failed "EFI/BOOT/BOOTX64.EFI is missing"
+cmp -s "$boot/grub/x86_64-efi/normal.mod" "$lib/normal.mod" || failed "the modules are not those of the grub package"
+if command -v grub-script-check >/dev/null; then
+    grub-script-check "$boot/grub/grub.cfg" || failed "the menu does not read"
+fi
+sync -f "$esp/EFI" 2>/dev/null || true
+say "GRUB written again on $esp (${entries[*]}), modules and menu in $boot/grub"

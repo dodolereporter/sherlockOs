@@ -229,12 +229,17 @@ package_sherlockos-game-scheduler() {
 package_sherlockos-boot() {
   pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
   arch=('any')
-  depends=(bash grub btrfs-progs util-linux)
+  depends=(bash grub btrfs-progs util-linux efibootmgr)
   cd "sherlockos-$pkgver"
   install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
     "$pkgdir/usr/bin/sherlockos-grub-config"
   install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
     "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+  # GRUB written again on the EFI partition when grub changes (lot S-25).
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-install \
+    "$pkgdir/usr/bin/sherlockos-grub-install"
+  install -Dm644 distro/packages/sherlockos/boot/sherlockos-grub.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-grub.hook"
 }
 
 package_sherlockos-desktop() {
