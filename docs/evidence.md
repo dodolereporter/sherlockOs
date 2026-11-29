@@ -497,6 +497,14 @@ puts in the trash, undone by Ctrl+Z. Each step goes to the log at the `info` lev
 `session.log` tells where a drag stopped; « drag not started: no press seen » says the press did
 not reach the thread (a drag right after the window opened).
 
+The thread is the interface's from the start (lot Q-87): the application takes its link as it is
+built, not once the window's `Opened` has come back with the window's handles. The compositor
+shows the window at its first frame, and on a slow machine (software rendering) `Opened`, then
+the handles, came back well after: a press in between was not a press that may drag, and the
+drag never began, with nothing in the log (`a_file_is_dragged_onto_a_place_of_the_sidebar`
+failing in CI). Before the window's surface reaches the thread, a drag starts from the surface
+the button was pressed on, which the thread's own `wl_pointer` knows from its `enter`.
+
 One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
 Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
 thread of the drag and drop reads it on a queue of its own, as one state of the protocol. The
