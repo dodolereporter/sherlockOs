@@ -37,7 +37,7 @@ else
 fi
 
 printf 'install: the key installs SherlockOS (%s)\n' "$plan"
-BOOT_MARKER=INSTALL-OK BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
+BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
 
 if [[ -z "${INSTALL_DISK:-}" ]]; then
