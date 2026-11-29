@@ -14,7 +14,7 @@ work=/var/tmp/sherlockos-windows-disk
 
 # shellcheck source=distro/arch/setup.sh
 . "$repo/distro/arch/setup.sh"
-arch_setup ntfs-3g dosfstools mtools grub util-linux
+arch_setup ntfsprogs dosfstools mtools grub util-linux
 
 give_back() {
     chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$(dirname "$output")" 2>/dev/null || true
