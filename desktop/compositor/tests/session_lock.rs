@@ -2339,4 +2339,312 @@ mod tests {
         assert!(!mark.exists(), "unmarked at the unlock");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// The first screen of `harness` drawn by Mesa's software renderer: RGBA rows from the top.
+    fn software_shot(
+        harness: &mut Harness,
+        renderer: &mut smithay::backend::renderer::gles::GlesRenderer,
+        scene: &compositor::render::Scene,
+        (w, h): (i32, i32),
+    ) -> Vec<u8> {
+        use compositor::{damage::Ids, wallpaper};
+        use smithay::backend::allocator::Fourcc;
+        use smithay::backend::renderer::{
+            Bind as _, ExportMem as _, Offscreen as _, TextureMapping as _,
+            damage::OutputDamageTracker, gles::GlesTexture,
+        };
+        let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+        let views: Vec<_> = harness.state.views().into_iter().take(1).collect();
+        let at = harness.state.now();
+        let drawn = scene.screens(
+            renderer,
+            &mut ids,
+            &mut harness.state,
+            &mut textures,
+            &views,
+            None,
+            at,
+        );
+        let elements = drawn.0.into_iter().next().unwrap();
+        let mut texture: GlesTexture = renderer
+            .create_buffer(Fourcc::Abgr8888, (w, h).into())
+            .unwrap();
+        let mut target = renderer.bind(&mut texture).unwrap();
+        let mut tracker = OutputDamageTracker::new((w, h), 1.0, smithay::utils::Transform::Normal);
+        let background = sherlock_ui::color::palette().desktop.premultiplied();
+        tracker
+            .render_output(renderer, &mut target, 0, &elements, background)
+            .unwrap();
+        let region = smithay::utils::Rectangle::from_size((w, h).into());
+        let mapping = renderer
+            .copy_framebuffer(&target, region, Fourcc::Abgr8888)
+            .unwrap();
+        let pixels = renderer.map_texture(&mapping).unwrap().to_vec();
+        if mapping.flipped() {
+            return pixels;
+        }
+        pixels
+            .chunks(w as usize * 4)
+            .rev()
+            .flatten()
+            .copied()
+            .collect()
+    }
+
+    /// Lot I-05c: the real lock program, no input at all, the frame callbacks sent only when the
+    /// compositor draws (something changed since its last frame, as `Pacing::wants_frame`),
+    /// each frame drawn by the real scene (Mesa's software renderer). Its images keep coming,
+    /// and the sequence goes to `screenshots/lock-noinput-<ms>.png`: the compositor's time
+    /// before the program's first image, then the program's entrance and its clock.
+    #[test]
+    #[ignore = "needs the lock program built and Mesa's EGL: LOCK_PROGRAM=target/debug/sherlockos-lock"]
+    fn the_real_lock_program_draws_without_any_input() {
+        let Ok(program) = std::env::var("LOCK_PROGRAM") else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("lock-noinput-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("lock.log");
+        let script = format!(
+            "exec env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY HOME={dir} XDG_CONFIG_HOME={dir} XDG_CACHE_HOME={dir} ICED_BACKEND={backend} \
+             RUST_LOG=info {program} 2>>{log}",
+            backend = std::env::var("LOCK_BACKEND").unwrap_or_else(|_| "tiny-skia".into()),
+            dir = dir.display(),
+            log = log.display()
+        );
+        let mut h = Harness::start(&["sh", "-c", &script], &["false"]);
+        let output = h.state.outputs()[0].clone();
+        let mut device = smithay::backend::egl::EGLDevice::enumerate().unwrap();
+        let device = device
+            .find(smithay::backend::egl::EGLDevice::is_software)
+            .unwrap();
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { smithay::backend::egl::EGLDisplay::new(device) }.unwrap();
+        let context = smithay::backend::egl::EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer =
+            unsafe { smithay::backend::renderer::gles::GlesRenderer::new(context) }.unwrap();
+        let scene = compositor::render::Scene::new(&mut renderer).unwrap();
+        let marks = [60u128, 300, 600, 900, 1400, 2000, 3000, 3900];
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("screenshots");
+        let mut taken = Vec::new();
+        h.state.lock_session();
+        let mut epoch = h.state.redraw_epoch();
+        let start = std::time::Instant::now();
+        let mut seen = Vec::new();
+        while start.elapsed() < Duration::from_secs(4) {
+            h.settle();
+            // A frame drawn when something changed: its callbacks go out.
+            if h.state.redraw_epoch() != epoch {
+                epoch = h.state.redraw_epoch();
+                let _ = software_shot(&mut h, &mut renderer, &scene, (800, 600));
+                h.state.lock_frame_shown(&output);
+                h.state.send_lock_frames(&output, h.state.now());
+            }
+            let ms = start.elapsed().as_millis();
+            if let Some(i) = marks.iter().position(|m| ms >= *m && !taken.contains(m)) {
+                taken.push(marks[i]);
+                let shot = software_shot(&mut h, &mut renderer, &scene, (800, 600));
+                image::save_buffer(
+                    shots.join(format!("lock-noinput-{:04}ms.png", marks[i])),
+                    &shot,
+                    800,
+                    600,
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            }
+            seen.push((start.elapsed().as_millis(), h.state.lock_images()));
+        }
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::process::Command::new("pkill")
+            .args(["-KILL", "-f", &program])
+            .status();
+        // Without any input, the images keep coming: the entrance, then the clock.
+        let count = |until: u128| {
+            seen.iter()
+                .filter(|(ms, _)| *ms <= until)
+                .map(|(_, n)| *n)
+                .max()
+                .unwrap_or(0)
+        };
+        assert!(count(2000) >= 5, "{seen:?}\n{text}");
+        assert!(count(4000) > count(2000), "{seen:?}\n{text}");
+    }
+
+    /// Lot I-05c: the real lock program, the screens off a while (`DARK_SECS`, 70 s by default),
+    /// then a key: an image at once, nothing killed.
+    #[test]
+    #[ignore = "needs the lock program built: LOCK_PROGRAM=target/debug/sherlockos-lock"]
+    fn the_real_lock_program_comes_back_after_the_screens_were_off() {
+        let Ok(program) = std::env::var("LOCK_PROGRAM") else {
+            return;
+        };
+        let dark: u64 = std::env::var("DARK_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(70);
+        let dir = std::env::temp_dir().join(format!("lock-dark-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("lock.log");
+        let script = format!(
+            "exec env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY HOME={dir} XDG_CONFIG_HOME={dir} XDG_CACHE_HOME={dir} ICED_BACKEND={backend} \
+             RUST_LOG=info {program} 2>>{log}",
+            backend = std::env::var("LOCK_BACKEND").unwrap_or_else(|_| "tiny-skia".into()),
+            dir = dir.display(),
+            log = log.display()
+        );
+        let mut h = Harness::start(&["sh", "-c", &script], &["false"]);
+        let output = h.state.outputs()[0].clone();
+        let mut epoch = h.state.redraw_epoch();
+        // A compositor that draws when something changed, and nothing while dark.
+        let mut turn = |h: &mut Harness| {
+            h.settle();
+            if !h.state.screens_dark() && h.state.redraw_epoch() != epoch {
+                epoch = h.state.redraw_epoch();
+                h.state.lock_frame_shown(&output);
+                h.state.send_lock_frames(&output, h.state.now());
+            }
+        };
+        h.state.lock_session();
+        let start = std::time::Instant::now();
+        while !h.state.lock_program_presented() && start.elapsed() < Duration::from_secs(20) {
+            turn(&mut h);
+        }
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            turn(&mut h);
+        }
+        h.state.screens_off(Then::Stay);
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_secs(dark) {
+            turn(&mut h);
+        }
+        let before = h.state.lock_images();
+        h.key(KEY_A);
+        let woke = std::time::Instant::now();
+        let mut first = None;
+        while woke.elapsed() < Duration::from_secs(10) {
+            turn(&mut h);
+            if first.is_none() && h.state.lock_images() > before {
+                first = Some(woke.elapsed());
+            }
+            if woke.elapsed() > Duration::from_millis(1200)
+                && woke.elapsed() < Duration::from_millis(1300)
+            {
+                h.key(KEY_A);
+            }
+        }
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::process::Command::new("pkill")
+            .args(["-KILL", "-f", &program])
+            .status();
+        assert!(
+            first.is_some_and(|f| f < Duration::from_secs(1)),
+            "an image at once after the key: {first:?}\n{text}"
+        );
+        assert_eq!(
+            h.state.lock_attempts(),
+            1,
+            "the first program, never replaced\n{text}"
+        );
+        assert!(h.state.lock_program_connected());
+    }
+
+    /// Lot I-05c, the laptop's log: locked by the inactivity, the screens off 13 minutes, then
+    /// a key; the lock program (Mesa's Vulkan) waits for the frame callback of its last image,
+    /// answers nothing meanwhile, and was killed 6 s later as hung. Now the frame callbacks go
+    /// at once when the screens come back; until a frame of them is shown, the program is
+    /// neither pinged nor timed; and a frame callback it waits for is sent before it is judged.
+    /// The time off counts for nothing, whatever its length: 1.5 s here stand for the minutes.
+    #[test]
+    fn back_from_the_screens_off_the_lock_gets_its_frame_at_once_and_is_not_killed() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        let locker = h.connect_program();
+        let locking = h.lock(locker).unwrap();
+        h.show_locked_frame();
+        h.run_until("locked", |h| h.peers[locker].seen.locked);
+        h.state.set_lock_ping_timeout(Duration::from_millis(300));
+        h.state.screens_off(Then::Stay);
+        after_the_animation(&mut h);
+        wait(&mut h, Duration::from_millis(1500));
+        // Its last image, and the frame callback it waits for before drawing again.
+        let qh = h.peers[locker].qh();
+        let _callback = locking.surface.frame(&qh, ());
+        h.peers[locker].show(&locking.surface, 800, 600);
+        h.settle();
+        let frames = h.peers[locker].seen.frames;
+        // A key: the screens come back, and the callback goes at once, not at the next tick.
+        h.key(KEY_A);
+        h.settle();
+        assert!(matches!(h.state.power_phase(), Phase::Coming { .. }));
+        assert!(
+            h.peers[locker].seen.frames > frames,
+            "the frame callback at once"
+        );
+        // It is busy drawing (or the screen slow to light): no frame of the screens back shown
+        // yet, it is not pinged nor timed, however long.
+        h.peers[locker].frozen = true;
+        after_the_animation(&mut h);
+        for _ in 0..4 {
+            h.click(400.0, 300.0);
+            wait(&mut h, Duration::from_millis(300));
+        }
+        assert_eq!(h.state.lock_attempts(), 0, "not taken for hung");
+        // A frame of the screens back shown, it answers again: it stays.
+        h.peers[locker].frozen = false;
+        h.show_frame();
+        h.click(400.0, 300.0);
+        wait(&mut h, Duration::from_millis(600));
+        assert!(h.state.lock_program_connected());
+        assert_eq!(h.state.lock_attempts(), 0);
+        // Hung while waiting for a frame callback the compositor owes it: it gets it before
+        // being judged, and only then counts as hung if it still answers nothing.
+        let _callback = locking.surface.frame(&qh, ());
+        h.peers[locker].show(&locking.surface, 800, 600);
+        h.settle();
+        assert!(h.state.lock_waits_for_frames());
+        h.peers[locker].frozen = true;
+        wait(&mut h, Duration::from_millis(1100));
+        h.click(400.0, 300.0);
+        h.run_until("the owed callback sent", |h| {
+            !h.state.lock_waits_for_frames()
+        });
+        assert_eq!(h.state.lock_attempts(), 0, "not judged while owed a frame");
+        // Truly hung, owed nothing, the screens back: the watch still works.
+        h.run_until("the hung lock program replaced", |h| {
+            h.state.lock_attempts() == 1
+        });
+        assert!(h.state.is_locked());
+    }
+
+    /// Lot I-05c: until the lock program's first image, the compositor shows the time where
+    /// the program draws it, from the first frame of the lock; the program's image replaces it.
+    #[test]
+    fn the_time_shows_from_the_first_frame_until_the_lock_programs_image() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        let locker = h.connect_program();
+        let locking = h.take_lock(locker).unwrap();
+        h.run_until("the curtain down", |h| {
+            h.state.curtain_lowering(h.state.now()).is_none()
+        });
+        let clock = |h: &Harness| {
+            h.items().iter().any(|i| {
+                matches!(
+                    i,
+                    Item::Picture { key, .. } if format!("{key:?}").contains("WaitingClock")
+                )
+            })
+        };
+        assert!(!h.lock_surface_drawn());
+        assert!(clock(&h), "the time, before the program's first image");
+        h.peers[locker].show(&locking.surface, 800, 600);
+        h.run_until("the lock surface shown", |h| h.lock_surface_drawn());
+        assert!(!clock(&h), "the program's image replaces it");
+        // The lines are the lock program's, in its language.
+        let (date, time) = compositor::waiting_clock::lines((4, 26, 11, 9, 5));
+        assert!(!date.is_empty() && time.contains("05"), "{date} {time}");
+    }
 }
