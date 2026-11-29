@@ -1,11 +1,10 @@
 #!/bin/sh
-# Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
-# the system, the kernel, our packages, the system's name, the language, the account and the network, then the
-# BOOT-OK line, only if every unit started, our packages are installed, the system is in French
-# with an AZERTY keyboard, the key's account is an administrator and the network is up when the
-# machine has one; on an installed system (root on btrfs), also only if the root is the @
-# subvolume, snapper takes a snapshot and grub-btrfs lists it (docs/boot-tests.md, docs/image.md,
-# docs/disk.md).
+# Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
+# BOOT-OK line only if every check passed: every unit started; our packages are installed; the
+# system is named SherlockOS; the Vulkan drivers and the fonts are there; French and AZERTY;
+# the key's account is an administrator; the network is up when the machine has a card; on an
+# installed system (root on btrfs), the root is the @ subvolume, snapper takes a snapshot and
+# grub-btrfs lists it; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -92,6 +91,26 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0
 	fi
+fi
+
+# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
+# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+greeter=0
+for _ in $(seq 60); do
+	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+		greeter=1
+		break
+	fi
+	sleep 1
+done
+if [ "$greeter" = 1 ]; then
+	sleep 15
+	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+fi
+printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ "$greeter" = 0 ]; then
+	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	ok=0
 fi
 
 if [ "$ok" = 1 ]; then
