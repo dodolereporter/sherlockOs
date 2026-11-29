@@ -669,18 +669,33 @@ pub fn nav_item<'a, Message: Clone + 'a>(
     } else {
         color::palette().text_secondary
     };
+    nav_item_with(
+        icon(glyph, metrics::ICON_SIZE, tint),
+        label,
+        count,
+        active,
+        on_press,
+    )
+}
+
+/// A `nav_item` with a picture of its own in place of the glyph, `metrics::ICON_SIZE` square:
+/// a filled folder (lot E-16).
+pub fn nav_item_with<'a, Message: Clone + 'a>(
+    picture: impl Into<Element<'a, Message>>,
+    label: impl text::IntoFragment<'a>,
+    count: Option<String>,
+    active: bool,
+    on_press: Option<Message>,
+) -> Control<'a, Message> {
     let font = if active {
         typography::UI_SEMIBOLD
     } else {
         typography::UI
     };
-    let mut line = row![
-        icon(glyph, metrics::ICON_SIZE, tint),
-        body(label).font(font)
-    ]
-    .spacing(metrics::GAP_ICON)
-    .align_y(Alignment::Center)
-    .height(Length::Fill);
+    let mut line = row![picture.into(), body(label).font(font)]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center)
+        .height(Length::Fill);
     if let Some(count) = count {
         line = line
             .push(space::horizontal())
