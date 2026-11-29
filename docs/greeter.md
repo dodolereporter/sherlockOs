@@ -105,7 +105,7 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
 ## Language and keyboard (lot I-05)
 
 At the bottom left of the screen, a pill shows the language and the layout in use
-(« Français · FR »). **A click** on it opens a menu with two sections: the language (Français,
+(`English · FR`, say). **A click** on it opens a menu with two sections: the language (French and
 English, each named in its own language) and the keyboard layout (the 15 layouts of the control
 room, `control_room::KEYBOARD_LAYOUTS`, their names translated). **There is no key to switch
 them**, on purpose: a shortcut changes the layout without the user noticing, and the password is
