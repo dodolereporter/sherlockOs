@@ -24,6 +24,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Vec2};
+
+use crate::gaze::Follow;
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::{self as advanced_renderer, Renderer as _};
 use iced::advanced::widget::{Tree, Widget};
@@ -49,6 +51,8 @@ pub struct Sherlock3d {
     model: Option<Arc<Model>>,
     mood: Mood,
     gaze: Option<Point>,
+    follow_pointer: bool,
+    head_follows: bool,
     camera: Camera,
     cut: Cut,
     background: Option<Color>,
@@ -64,6 +68,8 @@ impl Sherlock3d {
             model,
             mood: Mood::Idle,
             gaze: None,
+            follow_pointer: false,
+            head_follows: true,
             camera: Camera::UPPER_BODY,
             cut: Cut::Circle { radius: 1.0 },
             background: None,
@@ -82,6 +88,21 @@ impl Sherlock3d {
     /// outside, on the password field below for instance); `None` looks ahead.
     pub fn look_at(mut self, point: Option<Point>) -> Self {
         self.gaze = point;
+        self
+    }
+
+    /// Follows the pointer with the eyes and the head while it moves over the surface, then,
+    /// once it rests (`gaze::IDLE`) or leaves, looks ahead and glances around now and then
+    /// (lot M-01). A point given to `look_at` comes first.
+    pub fn follow_pointer(mut self, follow: bool) -> Self {
+        self.follow_pointer = follow;
+        self
+    }
+
+    /// Whether the head turns toward the gaze; `false` under « Réduire les animations »: the
+    /// eyes only.
+    pub fn head_follows(mut self, follows: bool) -> Self {
+        self.head_follows = follows;
         self
     }
 
@@ -137,6 +158,8 @@ impl<'a, Message: 'a> From<Sherlock3d> for Element<'a, Message> {
                     model,
                     mood: mascot.mood,
                     gaze: mascot.gaze,
+                    follow_pointer: mascot.follow_pointer,
+                    head_follows: mascot.head_follows,
                     camera: mascot.camera,
                     cut: mascot.cut,
                     background: mascot.background.map_or([0.0; 4], |c| [c.r, c.g, c.b, c.a]),
@@ -360,6 +383,8 @@ struct Scene {
     model: Arc<Model>,
     mood: Mood,
     gaze: Option<Point>,
+    follow_pointer: bool,
+    head_follows: bool,
     camera: Camera,
     cut: Cut,
     background: [f32; 4],
@@ -372,6 +397,8 @@ pub struct State {
     id: u64,
     animator: Option<Animator>,
     last: Option<Instant>,
+    /// Where he looks when nothing tells him (lot M-01).
+    follow: Follow,
 }
 
 impl Default for State {
@@ -381,6 +408,7 @@ impl Default for State {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             animator: None,
             last: None,
+            follow: Follow::default(),
         }
     }
 }
@@ -396,14 +424,39 @@ impl<Message> shader::Program<Message> for Scene {
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Option<shader::Action<Message>> {
+        // The pointer, anywhere over the surface, relative to the widget (lot M-01).
+        match event {
+            Event::Mouse(mouse::Event::CursorMoved { position }) if self.follow_pointer => {
+                state
+                    .follow
+                    .pointer(Some([position.x - bounds.x, position.y - bounds.y]));
+                return None;
+            }
+            Event::Mouse(mouse::Event::CursorLeft) => {
+                state.follow.pointer(None);
+                return None;
+            }
+            _ => {}
+        }
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
             return None;
         };
+        let dt = state.last.map_or(0.0, |last| {
+            now.saturating_duration_since(last).as_secs_f32()
+        });
+        state.follow.resize([bounds.width, bounds.height]);
+        state.follow.advance(dt);
+        let followed = self
+            .follow_pointer
+            .then(|| state.follow.target())
+            .flatten()
+            .map(|[x, y]| Point::new(x, y));
         let animator = state
             .animator
             .get_or_insert_with(|| Animator::new(self.model.clone()));
         animator.set_mood(self.mood);
-        animator.look_at(self.gaze.map(|point| {
+        animator.set_head_follows(self.head_follows);
+        animator.look_at(self.gaze.or(followed).map(|point| {
             let ndc = Vec2::new(
                 point.x / bounds.width.max(1.0) * 2.0 - 1.0,
                 1.0 - point.y / bounds.height.max(1.0) * 2.0,
@@ -415,9 +468,6 @@ impl<Message> shader::Program<Message> for Scene {
             state.last = Some(*now);
             return None;
         }
-        let dt = state.last.map_or(0.0, |last| {
-            now.saturating_duration_since(last).as_secs_f32()
-        });
         animator.advance(dt);
         state.last = Some(*now);
         Some(shader::Action::request_redraw_at(*now + FRAME))
