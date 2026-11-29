@@ -40,6 +40,30 @@ must say how recent a release is, order correctly for pacman, and leave room for
   repository (lot of the updates, ADR 0045 proposed) are not versions of the OS; the signed index
   of the repository may carry the version of the OS it holds.
 
+## Amendment of 2026-11-29: prereleases, and every version a release (proposed)
+
+- Status: proposed (2026-11-29), lot S-24, from a decision of the author: work goes on the beta of
+  `2027.0.0` with prereleases, and every version is kept.
+- **A prerelease is a tag, not a value of `VERSION`.** `VERSION` holds the version being prepared,
+  without a suffix; its betas are tagged `v<VERSION>-beta.<n>`, its release candidates
+  `v<VERSION>-rc.<n>`, the version itself `v<VERSION>`. No beta after a release candidate, nothing
+  once `v<VERSION>` exists: `VERSION` moves to the next version first. Whether the `-beta.N` form
+  of `VERSION` above is still needed for the betas of later majors is left open; the workflow cuts
+  no release from such a `VERSION`.
+- **Each is a GitHub release that is never removed**, cut by hand by the workflow Release from a
+  commit of `main` whose CI distro is green in every job: the ISO that run built and booted (never
+  a new build; compressed, or in parts, above GitHub's 2 GiB), `SHA256SUMS` and its detached
+  signature by the repository's signing subkey, notes made of the pull requests merged since the
+  release before. Betas and release candidates are GitHub prereleases, the version is the latest
+  release. The `repo-*` releases of ADR 0045 stay apart and keep their rule of 5.
+- The series `2027.0.x` stays the betas of Lisbon, as decided above; on GitHub, "prerelease" only
+  marks the betas and release candidates of one version.
+- **Not yet**: the system does not know it is a prerelease. An ISO built before the release was
+  chosen says `VERSION="2027.0.0 (Lisbon)"`, and its packages carry the development version;
+  showing « 2027.0.0 beta 1 (Lisbon) » needs an image built for the prerelease (`docs/releases.md`).
+
+How to cut one and check it: `docs/releases.md`.
+
 ## Consequences
 
 - Milestone J10, the "0.1", becomes the first public beta, `2027.0.x`.

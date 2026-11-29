@@ -450,6 +450,8 @@ pub struct Reveal<'a, Message> {
     clip: Clip,
     /// Drawn only: it takes no input and no focus (a page on its way out).
     inert: bool,
+    /// Moved by its parent where it is drawn (iced's `float`): its glass declares itself there.
+    drawn_at: Vector,
 }
 
 /// How far a mask cut below only reaches above and on the sides: beyond any surface.
@@ -475,6 +477,7 @@ pub fn reveal<'a, Message>(content: impl Into<Element<'a, Message>>) -> Reveal<'
         origin: (0.5, 0.0),
         clip: Clip::None,
         inert: false,
+        drawn_at: Vector::ZERO,
     }
 }
 
@@ -514,6 +517,41 @@ impl<Message> Reveal<'_, Message> {
     pub fn inert(mut self) -> Self {
         self.inert = true;
         self
+    }
+
+    /// Its parent draws it moved by (`x`, `y`): a `float` that translates it. Nothing changes in
+    /// how it draws; the glass inside declares its blur where it shows (lot D-42).
+    pub fn drawn_at(mut self, x: f32, y: f32) -> Self {
+        self.drawn_at = Vector::new(x, y);
+        self
+    }
+
+    /// Where its content is drawn, as glass must know it (`glass_motion`): its motion, then the
+    /// parent's move.
+    fn glass_motion(&self, bounds: Rectangle) -> crate::glass_motion::Motion {
+        let moved = self.offset != Vector::ZERO || self.scale != 1.0;
+        let (scale, offset) = match moved {
+            true => {
+                let pivot = Point::new(
+                    bounds.x + bounds.width * self.origin.0,
+                    bounds.y + bounds.height * self.origin.1,
+                );
+                let offset = Vector::new(
+                    pivot.x * (1.0 - self.scale) + self.offset.x,
+                    pivot.y * (1.0 - self.scale) + self.offset.y,
+                );
+                (self.scale, offset)
+            }
+            false => (1.0, Vector::ZERO),
+        };
+        let offset = offset + self.drawn_at;
+        let clip = self.clip_area(bounds).map(|c| c + self.drawn_at);
+        crate::glass_motion::Motion {
+            scale,
+            offset,
+            opacity: self.opacity,
+            clip,
+        }
     }
 
     /// The area it is cut to, if any, for its bounds.
@@ -576,12 +614,18 @@ impl<Message> Widget<Message, Theme, Renderer> for Reveal<'_, Message> {
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        if self.inert {
-            return;
-        }
-        self.content
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
+        let motion = self.glass_motion(layout.bounds());
+        crate::glass_motion::with(motion, || {
+            // A page on its way out takes no focus, but its glass still shows, and so does the
+            // blur behind it.
+            let content = self.content.as_widget_mut();
+            if self.inert {
+                let operation = &mut GlassOnly(operation);
+                content.operate(&mut tree.children[0], layout, renderer, operation);
+            } else {
+                content.operate(&mut tree.children[0], layout, renderer, operation);
+            }
+        });
     }
 
     fn update(
@@ -686,6 +730,26 @@ impl<Message> Widget<Message, Theme, Renderer> for Reveal<'_, Message> {
             viewport,
             translation,
         )
+    }
+}
+
+/// An operation that only sees what widgets declare of themselves (`custom`): the blur region of
+/// a glass, never its focus or its text.
+struct GlassOnly<'a>(&'a mut dyn Operation);
+
+impl Operation for GlassOnly<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        self.0
+            .traverse(&mut |operation| operate(&mut GlassOnly(operation)));
+    }
+
+    fn custom(
+        &mut self,
+        id: Option<&iced::advanced::widget::Id>,
+        bounds: Rectangle,
+        state: &mut dyn std::any::Any,
+    ) {
+        self.0.custom(id, bounds, state);
     }
 }
 
