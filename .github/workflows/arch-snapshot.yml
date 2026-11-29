@@ -1,0 +1,67 @@
+# Every week, and by hand: a pull request that moves distro/arch/snapshot, the date of the Arch
+# Linux Archive our packages and image are built with, to yesterday (docs/updates.md, ADR 0045).
+# Installed systems follow that date with the next release: it is merged only when the CI is
+# green on it (packages, image, boot). Nothing is merged here.
+name: Arch snapshot
+
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arch-snapshot
+  cancel-in-progress: false
+
+jobs:
+  advance:
+    name: advance
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Push the branch, open the pull request, start the CI on it.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      BRANCH: auto/arch-snapshot
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Move the date
+        id: date
+        run: echo "date=$(distro/update/advance-arch-snapshot.sh distro/arch/snapshot)" >>"$GITHUB_OUTPUT"
+
+      # One branch and one pull request, replaced while it is not merged.
+      - name: Push the branch and open the pull request
+        if: steps.date.outputs.date != ''
+        env:
+          DATE: ${{ steps.date.outputs.date }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -am "Q-06: move the Arch Linux Archive date to $DATE"
+          git push --force origin "$BRANCH"
+          title="Q-06: move the Arch Linux Archive date to $DATE"
+          body="Moves \`distro/arch/snapshot\` to $DATE (workflow Arch snapshot). Merge only when \`packages\`, \`image\`, \`verify\` and \`test-boot\` are green: installed systems then take Arch's packages at this date with the next release (docs/updates.md)."
+          if [[ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]]; then
+            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
+          else
+            gh pr edit "$BRANCH" --title "$title" --body "$body"
+          fi
+
+      # A pull request opened with the CI's own token starts no workflow: they are started here,
+      # on the branch, and their checks show on the pull request's commit.
+      - name: Start the CI on the branch
+        if: steps.date.outputs.date != ''
+        run: |
+          for workflow in ci-rust.yml ci-boot.yml ci-distro.yml; do
+            gh workflow run "$workflow" --ref "$BRANCH"
+          done

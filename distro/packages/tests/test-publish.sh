@@ -60,6 +60,8 @@ check "with every package and its signature" \
 check "but not the .tar.zst copies of the database" \
     test ! -e "$FAKE_GH_STATE/download/repo-$day-1/sherlockos.db.tar.zst"
 check "the signed index points at it" test "$(index_field tag)" == "repo-$day-1"
+check "with the date of the Arch Linux Archive tested" \
+    test "$(index_field arch_snapshot)" == "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
 first_serial="$(index_field serial)"
 
 check "a second release" "$publish" release

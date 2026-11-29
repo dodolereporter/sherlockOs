@@ -31,6 +31,7 @@ never run; a line that is not valid is ignored and said in the journal, and the 
 | `min_battery` | 0 to 100, percent, on battery only | `40` | Yes |
 | `index_url` | `https://` (or `file://` for the tests) | the index of `repo-current` | No |
 | `releases_url` | `https://` (or `file://`) | the releases of the repository | No |
+| `archive_url` | `https://` (or `file://`) | `https://archive.archlinux.org/repos` | No |
 
 The page of Control Room comes later; it writes this file through the settings server, from the
 schema.
@@ -41,10 +42,13 @@ schema.
    check stops with status 75.
 2. **The index.** It downloads the index (16 KiB at most, https only), checks it with `gpgv`
    and the key installed by `sherlockos-keyring`, and that its `serial` is not smaller than the
-   last one taken (`/var/lib/sherlockos-update/serial`). Then
-   `/etc/pacman.d/sherlockos-mirrorlist` names its release, written to a new file renamed over
-   the old one. A missing index, a bad signature, an older serial, an unknown format: nothing
-   changes, the machine stays on its release.
+   last one taken (`/var/lib/sherlockos-update/serial`). Then it writes, in
+   `/etc/pacman.d/sherlockos-mirrors.d/<serial>/`, `sherlockos` (the release of the index) and
+   `arch` (the Arch Linux Archive at the index's `arch_snapshot`, the date the CI built and booted
+   that release with), and switches the link `/etc/pacman.d/sherlockos-mirrors` to that folder in
+   one rename (ADR 0045): pacman reads both from the same index, or both from the previous one.
+   A missing index, a bad signature, an older serial, an unknown format or date: nothing
+   changes, the machine stays where it is.
 3. **The plan**, on a copy of the sync databases in `/var/lib/sherlockos-update/db`, with the
    real local database, as Arch's `checkupdates` does: pacman's own databases are not touched, so
    that a check never leaves a system whose databases are newer than its packages (a partial
@@ -128,6 +132,20 @@ by `notify-send` and our notification daemon:
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
 
+## Moving Arch's date
+
+Arch's packages come from the Arch Linux Archive at the date of `distro/arch/snapshot`, the one
+the CI tested (ADR 0045). The workflow `Arch snapshot` (`.github/workflows/arch-snapshot.yml`),
+every Monday and by hand, runs `distro/update/advance-arch-snapshot.sh`: yesterday's date, if
+the archive holds the databases of `core`, `extra` and `multilib` for it, written in place of
+the old one. It pushes the branch `auto/arch-snapshot`, opens (or updates) its pull request, and
+starts `CI Rust`, `CI boot` and `CI distro` on it: a pull request opened with the CI's token
+starts no workflow by itself. The pull request is merged only when they are green; the next
+release then carries the new date, and machines follow.
+
+The author allows it once: Settings, Actions, General, « Allow GitHub Actions to create and
+approve pull requests ».
+
 ## Going back
 
 Each update leaves a pair of snapshots, « Avant la mise à jour du JJ/MM/AAAA » and « Après la
@@ -178,10 +196,13 @@ package: its files, the timer enabled, the settings kept on upgrade and valid, t
 by `systemd-analyze verify`; and the notifier with `notify-send` stood in for: texts, singular
 and plural, « Redémarrer » restarts, « Installer » starts the run asked, the snapshot named,
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
-« en attente » is said once.
+« en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
+an index with a malformed date ignored, the folders of older indexes removed.
+`test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
+nothing for the same or an older day, refused when the archive lacks a repository's database.
 
 ## Not done yet
 
 - The page of Control Room (mode, time, battery, the state, « Installer maintenant »).
-- The first mirrorlist and `pacman.conf` of an installed system, and the timer in the image
-  (S-15, S-21).
+- The first `sherlockos-mirrors` link and folder, and the `Include` lines of `pacman.conf`, of an
+  installed system (S-15, S-21).
