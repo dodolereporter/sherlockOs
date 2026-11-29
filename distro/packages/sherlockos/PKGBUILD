@@ -296,7 +296,7 @@ package_sherlockos-desktop() {
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
-    sherlockos-mascot sherlockos-game-scheduler
+    sherlockos-mascot sherlockos-game-scheduler sherlockos-boot-theme
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent

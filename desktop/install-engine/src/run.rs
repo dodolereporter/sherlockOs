@@ -528,8 +528,18 @@ impl Runner<'_> {
         // which every firmware boots, the disk being SherlockOS's alone.
         let nvram = Path::new("/sys/firmware/efi/efivars").is_dir();
         self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
-        self.chroot(&steps::grub_install(steps::GrubInstall::Removable))
-            .map(drop)
+        self.chroot(&steps::grub_install(steps::GrubInstall::Removable))?;
+        // The menu's theme (lot S-19), as the disk image puts it: its pacman hook did nothing
+        // while the key was built, GRUB having no EFI partition then. Without probing: the key
+        // itself would be found as another system; the first boot that reaches the login screen
+        // probes. A theme not put leaves GRUB's plain menu, which boots: said, not fatal.
+        let theme = self.paths.target.join("usr/bin/sherlockos-boot-theme");
+        if theme.exists()
+            && let Err(error) = self.chroot(&["sherlockos-boot-theme", "--no-probe"])
+        {
+            self.note(&format!("warning: the boot menu's theme not put: {error}"));
+        }
+        Ok(())
     }
 }
 
