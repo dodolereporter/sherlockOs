@@ -207,6 +207,10 @@ and plural, « Redémarrer » restarts, « Installer » starts the run asked, th
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
 « en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
 an index with a malformed date ignored, the folders of older indexes removed.
+`test-check-migrations.sh`, in a throwaway git repository: the check of the workflow Migrations
+(ADR 0052, `docs/installer.md`), a change the installation writes refused alone, let through with a
+migration or a reason, the migrations added well numbered and executable.
+
 `test-run.sh` also asks a stand-in of `fwupdmgr`: no new firmware, then one, counted, named and
 told once, and never installed (no `update` nor `install` asked of it).
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
