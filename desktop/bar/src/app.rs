@@ -24,6 +24,7 @@ use sherlock_ui::surface::{self, Elevation};
 use sherlock_ui::{metrics, panels, screen_share, strings, typography};
 
 mod global;
+mod layouts;
 mod pins;
 mod tray;
 
@@ -144,6 +145,8 @@ pub struct Bar {
     heights: HashMap<Id, f32>,
     /// The notification area: its icons, its chevron and its popup (lot D-45).
     pub tray: Tray,
+    /// Where the keyboard layout's button is in the bar, for its menu (lot I-02e).
+    keyboard_button: Option<iced::Rectangle>,
     /// Sherlock's head among the indicators (lot A-24).
     pub head: crate::head::Head,
 }
@@ -261,10 +264,16 @@ pub enum Message {
     Tray(crate::tray::Event),
     /// Sherlock's state, and whether its head shows (lot A-24).
     Head(sherlock_state::State, bool),
+    /// A click on Sherlock's head: the launcher opens his panel (lot A-24c).
+    OpenSherlock,
     /// The chevron clicked: the popup opens, or closes.
     ToggleTray,
     /// Where the chevron is drawn in the bar surface.
     TrayChevron(iced::Rectangle),
+    /// The keyboard layout's button clicked: its menu opens, or closes (lot I-02e).
+    ToggleKeyboardMenu,
+    /// Where the keyboard layout's button is in the bar.
+    KeyboardButton(iced::Rectangle),
     /// A button of the mouse on the icon of this key.
     TrayClick(String, Click),
     /// The wheel over the icon of this key.
@@ -389,8 +398,11 @@ impl Bar {
         match message {
             Message::Tray(event) => return self.tray_event(event),
             Message::Head(state, shown) => self.head.set(state, shown, animated::clock()),
+            Message::OpenSherlock => crate::head::open_panel(self.head.launcher.clone()),
             Message::ToggleTray => return self.toggle_tray(),
             Message::TrayChevron(bounds) => self.tray.chevron = Some(bounds),
+            Message::KeyboardButton(bounds) => self.keyboard_button_at(bounds),
+            Message::ToggleKeyboardMenu => return self.toggle_keyboard_menu(),
             Message::TrayClick(key, click) => return self.tray_click(&key, click),
             Message::TrayScroll(key, delta) => return self.tray_scroll(&key, delta),
             Message::TrayHover(key) => self.tray.hovered = key,
@@ -1378,8 +1390,9 @@ impl Bar {
             layers = layers.push(corner);
         }
         let label = crate::head::label(self.head.state);
+        // A click opens Sherlock's panel (lot A-24c).
         iced::widget::tooltip(
-            container(layers).padding(panels::BAR_BUTTON_PADDING),
+            panels::bar_button(layers, false, Some(Message::OpenSherlock)),
             ui::body(label),
             iced::widget::tooltip::Position::Bottom,
         )
@@ -1411,6 +1424,10 @@ impl Bar {
             .into_iter()
             .map(|(_, content)| content)
             .collect();
+        // The keyboard layout, before the indicators, when there are several (lot I-02e).
+        if let Some(keyboard) = self.view_keyboard() {
+            buttons = buttons.push(keyboard);
+        }
         if !status.is_empty() {
             let line = row(status)
                 .spacing(metrics::STATUS_GAP)
@@ -1510,7 +1527,7 @@ impl Bar {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
             let mut entries = vec![
-                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN),
+                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
                 ui::menu_separator(),
             ];
             for (i, action) in Action::ALL.into_iter().enumerate() {
@@ -1519,7 +1536,7 @@ impl Bar {
                 }
                 let armed = self.armed.is_some_and(|(a, _)| a == action);
                 let label = if armed {
-                    panels::text::CONFIRM
+                    panels::text::CONFIRM.get()
                 } else {
                     action.label()
                 };

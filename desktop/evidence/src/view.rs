@@ -413,13 +413,17 @@ impl App {
             }
             let go = exists.then_some(Message::Go(here));
             let face = crate::places::face(&self.config.faces, &place.path);
-            nav = nav.push(ui::nav_item_with(
-                self.folder_picture(face, metrics::ICON_SIZE),
-                place.label,
-                None,
-                active == Some(i),
-                go,
-            ));
+            // Its id: a drop on it goes into it (lot E-19).
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(face, metrics::ICON_SIZE),
+                    place.label,
+                    None,
+                    active == Some(i),
+                    go,
+                ))
+                .id(crate::app::place_id(Some(i))),
+            );
         }
         if !self.volumes.is_empty() {
             nav = nav.push(ui::nav_section(t::DEVICES));
@@ -478,16 +482,20 @@ impl App {
         ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
-            nav = nav.push(ui::nav_item_with(
-                self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
-                t::TRASH,
-                None,
-                active,
-                Some(Message::Go(Location::Trash)),
-            ));
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
+                    t::TRASH,
+                    None,
+                    active,
+                    Some(Message::Go(Location::Trash)),
+                ))
+                .id(crate::app::place_id(None)),
+            );
         }
+        nav = self.tags_section(nav);
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;
-        let sidebar = container(nav)
+        let sidebar = container(scroll(nav).height(Length::Fill))
             .width(metrics::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding(Padding {
@@ -791,6 +799,7 @@ impl App {
             self.entry_picture(entry, metrics::LIST_ICON),
             name
         ]
+        .push(self.tag_marks(entry))
         .spacing(metrics::GAP_ICON)
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -1361,6 +1370,42 @@ impl App {
         opaque(container(panel).center(Length::Fill).style(theme::scrim))
     }
 
+    /// The tags' row of the menu (lot E-18): a dot per colour, ringed when every selected item
+    /// has its tag; a press gives the tag, or takes it away.
+    fn tags_row<'a>(&self, row: crate::app::TagRow) -> Element<'a, Message> {
+        use crate::app::TagRow;
+        let p = color::palette();
+        let dots = sherlock_ui::evidence::TAG_COLORS
+            .iter()
+            .enumerate()
+            .map(|(i, dot)| {
+                let on = match row {
+                    TagRow::Give => self.selection_tagged(i),
+                    TagRow::Filter => self.filters.tags.contains(&self.tag_names.0[i]),
+                };
+                let command = match row {
+                    TagRow::Give => Command::ToggleTag(i),
+                    TagRow::Filter => Command::FilterTag(i),
+                };
+                let ring = if on { p.text_primary } else { p.menu_glass };
+                let dot = ui::tag_dots(&[*dot], more::TAG_DOT_MENU, ring);
+                iced::widget::button(dot)
+                    .padding(0)
+                    .style(iced::widget::button::text)
+                    .on_press(Message::Run(command))
+                    .into()
+            });
+        container(
+            Row::with_children(dots)
+                .spacing(more::TAG_MENU_GAP)
+                .align_y(Alignment::Center),
+        )
+        .height(metrics::MENU_ITEM_HEIGHT)
+        .padding([0.0, metrics::MENU_ITEM_PADDING])
+        .align_y(Alignment::Center)
+        .into()
+    }
+
     /// An entry of the menu or submenu. `lit`: highlighted from the keyboard. Hovering an
     /// entry of the main menu opens or closes the submenu, as in any menu.
     fn menu_entry<'a>(
@@ -1380,6 +1425,7 @@ impl App {
         match item {
             MenuItem::Separator => ui::menu_separator(),
             MenuItem::Disabled(label) => ui::menu_item(label, Trailing::None, None).into(),
+            MenuItem::Tags(row) => self.tags_row(row),
             MenuItem::App(index) => {
                 let Some(app) = self.open_with.get(index) else {
                     return space().into();

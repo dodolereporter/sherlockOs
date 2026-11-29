@@ -6,8 +6,8 @@
 #
 # The session's programs go to /usr/lib/sherlockos (Arch packages never install into
 # /usr/local), their data to /usr/share/sherlockos: sherlockos-session finds both from its own
-# folder. The paths written in the code for /usr/local/libexec/sherlockos (greeter, compositor
-# tests) move with lot S-17.
+# folder; the session's entry and the portal's D-Bus service name /usr/lib/sherlockos (lot S-17;
+# `just install-session` rewrites them for /usr/local).
 
 pkgbase=sherlockos
 pkgname=(
@@ -20,6 +20,8 @@ pkgname=(
   sherlockos-wallpapers
   sherlockd
   sherlockos-release
+  sherlockos-greeter
+  sherlockos-mascot
   sherlockos-desktop
   sherlockos-installer
 )
@@ -33,13 +35,18 @@ groups=('sherlockos')
 makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm)
 # No debug package, no LTO flags given to the C parts: the Rust profile decides.
 options=(!debug !lto)
-source=("sherlockos-$pkgver.tar.gz")
-sha256sums=('SKIP')
+# The mascot's model, from the author's repository at the revision and checksum of the justfile
+# (`mascot_revision`, `mascot_sha256`), which build.sh passes (ADR 0024).
+_mascot="${SHERLOCKOS_MASCOT_REVISION:-0}"
+source=("sherlockos-$pkgver.tar.gz"
+  "sherlock-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/sherlock.glb")
+sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
+noextract=("sherlock-$_mascot.glb")
 
 # The binaries of the workspace that the packages ship.
 _programs=(
-  compositor bar dock launcher apps clipboard-panel notifications lock autostart
-  evidence control-room portal sherlockd toolkit-theme install-engine installer
+  compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
+  evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
 )
 
 prepare() {
@@ -73,11 +80,6 @@ _install_programs() {
   done
 }
 
-# Moves a path of the developer install (just install-session) to the packaged one.
-_packaged_paths() {
-  sed -e 's|/usr/local/libexec/sherlockos|/usr/lib/sherlockos|g' "$1"
-}
-
 package_sherlockos-compositor() {
   pkgdesc='Wayland compositor of SherlockOS'
   depends=(libgcc glibc libxkbcommon libinput seatd systemd-libs mesa xorg-xwayland)
@@ -104,12 +106,12 @@ package_sherlockos-shell() {
   )
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
-  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard notifications \
-    sherlockos-lock sherlockos-autostart
+  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
+    notifications sherlockos-lock sherlockos-autostart
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
-  _packaged_paths desktop/compositor/session/sherlockos.desktop |
-    install -Dm644 /dev/stdin "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
+  install -Dm644 desktop/compositor/session/sherlockos.desktop \
+    "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
   install -Dm644 desktop/compositor/session/sherlockos-portals.conf \
     "$pkgdir/usr/share/sherlockos/xdg-desktop-portal/sherlockos-portals.conf"
   install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"
@@ -149,9 +151,8 @@ package_sherlockos-portal() {
   _install_programs sherlock-portal
   install -Dm644 desktop/portal/session/sherlockos.portal \
     "$pkgdir/usr/share/xdg-desktop-portal/portals/sherlockos.portal"
-  _packaged_paths desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service |
-    install -Dm644 /dev/stdin \
-      "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service"
+  install -Dm644 desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service \
+    "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service"
 }
 
 package_sherlockos-themes() {
@@ -222,7 +223,8 @@ package_sherlockos-desktop() {
   # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications.
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
-    sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release
+    sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
+    sherlockos-mascot
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
@@ -230,11 +232,40 @@ package_sherlockos-desktop() {
   )
 }
 
+package_sherlockos-greeter() {
+  pkgdesc='The login screen of SherlockOS, on greetd'
+  depends=(greetd sherlockos-compositor sherlockos-themes libgcc glibc wayland libxkbcommon
+    vulkan-icd-loader mesa)
+  optdepends=('sherlockos-mascot: Sherlock in 3D instead of his still picture')
+  # greetd needs a greeter: this one, instead of Arch's agreety.
+  provides=(greetd-greeter)
+  backup=(etc/greetd/sherlockos.toml)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlockos-greeter
+  install -Dm644 distro/packages/sherlockos/greeter/sherlockos.toml \
+    "$pkgdir/etc/greetd/sherlockos.toml"
+  install -Dm644 distro/packages/sherlockos/greeter/greetd-sherlockos.conf \
+    "$pkgdir/usr/lib/systemd/system/greetd.service.d/sherlockos.conf"
+  install -Dm644 distro/packages/sherlockos/greeter/sherlockos-greeter.tmpfiles \
+    "$pkgdir/usr/lib/tmpfiles.d/sherlockos-greeter.conf"
+}
+
+package_sherlockos-mascot() {
+  pkgdesc="Sherlock's 3D model, for the login and lock screens"
+  arch=('any')
+  # The model of the author's repository dodolereporter/sherlock: all rights reserved, outside the
+  # license of the code (TRADEMARKS.md, ADR 0024: the image installs it).
+  license=('LicenseRef-SherlockOS-all-rights-reserved')
+  install -Dm644 "$srcdir/sherlock-$_mascot.glb" "$pkgdir/usr/share/sherlockos/mascot/sherlock.glb"
+  install -Dm644 "$srcdir/sherlockos-$pkgver/TRADEMARKS.md" \
+    "$pkgdir/usr/share/licenses/sherlockos-mascot/TRADEMARKS.md"
+}
+
 package_sherlockos-installer() {
   pkgdesc='The installer of SherlockOS: its window, and its engine, which writes the system on a disk (install key only)'
   depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
     ntfs-3g ntfsprogs os-prober cryptsetup e2fsprogs polkit openssl networkmanager wayland
-    libxkbcommon vulkan-icd-loader mesa)
+    libxkbcommon vulkan-icd-loader mesa sherlockos-mascot)
   cd "sherlockos-$pkgver"
   _install_programs sherlockos-install sherlockos-installer
   # The window opens by itself in the key's session, and stays in the applications.

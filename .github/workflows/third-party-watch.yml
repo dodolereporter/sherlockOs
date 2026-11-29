@@ -1,0 +1,54 @@
+# The watch over the crates vendored and patched in third_party/ (lot Q-85, docs/third-party.md):
+# each week, and by hand, compares them with crates.io and keeps ONE issue up to date when a
+# newer release exists, saying which of our patches it carries and which must be applied again.
+# Never a pull request: updating a vendored crate is a lot of its own.
+name: Third-party watch
+
+on:
+  schedule:
+    # Mondays at 06:17 UTC.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with crates.io
+        run: python3 -I third_party/watch.py check --report "$RUNNER_TEMP/report.md"
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The title the author chose, in French, as the issue is read by the project.
+          # check-language: allow-next-line
+          TITLE: "third_party : mises à jour disponibles"
+        run: |
+          report="$RUNNER_TEMP/report.md"
+          if [ ! -s "$report" ]; then
+            echo "Nothing new."
+            exit 0
+          fi
+          {
+            echo "A newer release of a crate vendored in \`third_party/\` is out (workflow \`third-party-watch\`, $(date -u +%F))."
+            echo "Procedure: \`docs/third-party.md\`."
+            echo
+            cat "$report"
+          } > "$RUNNER_TEMP/body.md"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" \
+            --json number,title --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi
