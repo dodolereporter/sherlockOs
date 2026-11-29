@@ -688,6 +688,7 @@ dependencies = [
  "libc",
  "mime-apps",
  "settings-files",
+ "sherlock-memory",
  "sherlock-ui",
  "smithay",
  "system-services",
@@ -2285,6 +2286,7 @@ dependencies = [
  "serde_json",
  "shell-protocol",
  "sherlock-3d",
+ "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
  "tracing",
@@ -3645,6 +3647,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-state"
+version = "2027.0.0"
+
+[[package]]
 name = "sherlock-ui"
 version = "2027.0.0"
 dependencies = [
@@ -3675,6 +3681,7 @@ dependencies = [
  "settings-files",
  "sha2",
  "sherlock-memory",
+ "sherlock-state",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
