@@ -67,7 +67,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
-| `bootloader` | `grub-install`: the firmware's entry « SherlockOS », and the fallback path `EFI/BOOT/BOOTX64.EFI` | |
+| `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI` | |
 | `finish` | The journal copied, everything unmounted | |
 
 ## The system image
