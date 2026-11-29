@@ -1,7 +1,8 @@
-//! Interface texts, in French with the informal "tu", and their formatting: dates, sizes,
-//! item counts. Programs write no interface text in their code: they take it from here. The
-//! `evidence` module holds the texts of Evidence, the file manager; the launcher and Sherlock
-//! will reuse them to talk about files.
+//! Interface texts and their formatting: dates, sizes, item counts. The shared formats are
+//! translated (`locales/<lang>/common.ftl`, ADR 0047); the modules below are moved to the
+//! translations program by program, and stay in French until then. Programs write no
+//! interface text in their code: they take it from here. The `evidence` module holds the texts
+//! of Evidence, the file manager; the launcher and Sherlock will reuse them to talk about files.
 
 /// A local date and time, already converted by the program (time zone included).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,63 +32,68 @@ impl LocalTime {
     }
 }
 
-/// Abbreviated months, as on the mock-ups: "22 nov.".
-const MONTHS: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-    "déc.",
-];
+/// Abbreviated month, in the interface's language: « nov. », "Nov".
+fn month(when: LocalTime) -> String {
+    crate::t!("common-month-short", month = when.month.clamp(1, 12))
+}
 
-/// Short date of a listing: "aujourd'hui, 21:40", "hier, 18:02", "22 nov.", "3 mars 2025"
-/// for another year.
+/// Short date of a listing: « aujourd'hui, 21:40 », « hier, 18:02 », « 22 nov. », « 3 mars 2025 »
+/// for another year; the clock as the region writes it (`i18n::Region`, lot I-01).
 pub fn short_date(when: LocalTime, now: LocalTime) -> String {
-    let clock = format!("{:02}:{:02}", when.hour, when.minute);
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
     match now.days() - when.days() {
-        0 => format!("aujourd'hui, {clock}"),
-        1 => format!("hier, {clock}"),
-        _ if when.year == now.year => format!("{} {month}", when.day),
-        _ => format!("{} {month} {}", when.day, when.year),
+        0 => crate::t!("common-today-at", time = time),
+        1 => crate::t!("common-yesterday-at", time = time),
+        _ if when.year == now.year => {
+            crate::t!("common-date-this-year", day = when.day, month = month(when))
+        }
+        _ => crate::t!(
+            "common-date-other-year",
+            day = when.day,
+            month = month(when),
+            year = when.year
+        ),
     }
 }
 
-/// Full date: "22 nov. 2026, 18:02".
+/// Full date: « 22 nov. 2026, 18:02 ».
 pub fn full_date(when: LocalTime) -> String {
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
-    format!(
-        "{} {month} {}, {:02}:{:02}",
-        when.day, when.year, when.hour, when.minute
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
+    crate::t!(
+        "common-date-full",
+        day = when.day,
+        month = month(when),
+        year = when.year,
+        time = time
     )
 }
 
-/// Size of a file: "816 octets", "48 Ko", "1,5 Mo". A kilo is a thousand, as disk
-/// datasheets write it.
+/// Size of a file: « 816 octets », « 48 Ko », « 1,5 Mo ». A kilo is a thousand, as disk
+/// datasheets write it; the decimal separator is the region's.
 pub fn size(bytes: u64) -> String {
     const KILO: u64 = 1000;
     const MEGA: u64 = KILO * KILO;
     const GIGA: u64 = MEGA * KILO;
-    let decimal = |unit: u64, name: &str| {
+    let region = crate::i18n::Region::current();
+    let decimal = |unit: u64| {
         let tenths = (bytes * 10 + unit / 2) / unit;
-        match tenths % 10 {
-            0 => format!("{} {name}", tenths / 10),
-            rest => format!("{},{rest} {name}", tenths / 10),
-        }
+        let digits = usize::from(!tenths.is_multiple_of(10));
+        region.number(tenths as f64 / 10.0, digits)
     };
     match bytes {
-        0 | 1 => format!("{bytes} octet"),
-        b if b < KILO => format!("{b} octets"),
-        b if b < MEGA => format!("{} Ko", (b + KILO / 2) / KILO),
-        b if b < GIGA => decimal(MEGA, "Mo"),
-        _ => decimal(GIGA, "Go"),
+        b if b < KILO => crate::t!("common-size-bytes", count = b),
+        b if b < MEGA => crate::t!(
+            "common-size-kilo",
+            size = region.number(((b + KILO / 2) / KILO) as f64, 0)
+        ),
+        b if b < GIGA => crate::t!("common-size-mega", size = decimal(MEGA)),
+        _ => crate::t!("common-size-giga", size = decimal(GIGA)),
     }
 }
 
 /// Content of a folder: « vide », « 1 élément », « 6 éléments ».
 pub fn items(count: usize) -> String {
-    match count {
-        0 => String::from("vide"),
-        1 => String::from("1 élément"),
-        n => format!("{n} éléments"),
-    }
+    crate::t!("common-items", count = count)
 }
 
 /// Texts of Evidence, the file manager.
