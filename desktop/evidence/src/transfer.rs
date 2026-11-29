@@ -19,7 +19,7 @@ pub const GNOME_FILES: &str = "x-special/gnome-copied-files";
 /// The paths as text, for the applications that take only text (a terminal).
 pub const TEXT: &str = "text/plain;charset=utf-8";
 /// The types offered, from the most precise.
-pub const OFFERED: [&str; 3] = [GNOME_FILES, URI_LIST, TEXT];
+pub const OFFERED: [&str; 4] = [GNOME_FILES, URI_LIST, crate::portal::FILE_TRANSFER, TEXT];
 
 /// Most files taken from one list.
 pub const MAX_FILES: usize = 10_000;

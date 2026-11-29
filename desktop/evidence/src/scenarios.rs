@@ -134,11 +134,17 @@ fn drain(app: &mut App, task: Task<Message>) {
         let Some(stream) = iced_runtime::task::into_stream(task) else {
             continue;
         };
-        let actions: Vec<_> = futures::executor::block_on(stream.collect());
-        for action in actions {
+        // Every other action is dropped as it comes: a widget operation (the places of the
+        // sidebar, lot E-19) only ends its stream once its sender is gone.
+        let mut messages = Vec::new();
+        futures::executor::block_on(stream.for_each(|action| {
             if let Action::Output(message) = action {
-                queue.push(app.update(message));
+                messages.push(message);
             }
+            futures::future::ready(())
+        }));
+        for message in messages {
+            queue.push(app.update(message));
         }
     }
 }

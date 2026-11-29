@@ -32,14 +32,16 @@ them all.
 | `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
+| `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
+| `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
 | `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`
 and `/usr/local/share/sherlockos` after `just install-session`. Arch packages never install into
-`/usr/local`. The recipe moves the paths written in the session's entry and in the portal's D-Bus
-service; the paths written in the code (the greeter's session command, a test of the compositor)
-move with lot S-17. The greeter and the mascot's model are not packaged yet (S-17).
+`/usr/local`. The files of the repository name the packaged folder (the session's entry, the
+portal's D-Bus service, the tests); `just install-session` rewrites them for `/usr/local` on the
+author's Debian (lot S-17).
 
 ## The name of the system
 

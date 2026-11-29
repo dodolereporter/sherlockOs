@@ -90,7 +90,9 @@ macro_rules! domains {
 #[rustfmt::skip]
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
+    "compositor",
     "dock",
+    "lock",
     "panel",
 ];
 
@@ -235,6 +237,14 @@ impl Tr {
         let text: &'static str = Box::leak(translate(self.0, &[]).into_boxed_str());
         kept.insert((language, self.0), text);
         text
+    }
+
+    /// The text in `language`, whatever the interface's: a name looked for in every language
+    /// (a folder made in another session, lot I-04). French when `language` lacks it.
+    pub fn in_language(self, language: Language) -> String {
+        format(language, self.0, None)
+            .or_else(|| format(Language::FALLBACK, self.0, None))
+            .unwrap_or_else(|| self.0.to_owned())
     }
 }
 
