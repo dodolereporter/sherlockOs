@@ -35,6 +35,8 @@ pub struct DesktopEntry {
     /// Every action the application declares (`Actions`), in its order, the « new window » one
     /// included: the menu of its icon lists the others.
     pub actions: Vec<Action>,
+    /// `MimeType`: the types of the files it opens, which may be dropped on its icon (lot D-21n).
+    pub mime_types: Vec<String>,
 }
 
 /// An action of a desktop entry (`[Desktop Action …]`).
@@ -88,6 +90,7 @@ impl DesktopEntry {
             try_exec: file.get(ENTRY, "TryExec").filter(|t| !t.is_empty()),
             new_window,
             actions,
+            mime_types: file.list(ENTRY, "MimeType"),
         })
     }
 

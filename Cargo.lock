@@ -634,6 +634,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "companion"
+version = "2027.0.0"
+dependencies = [
+ "desktop-config",
+ "iced",
+ "iced_exwlshell",
+ "iced_test",
+ "launcher",
+ "shell-protocol",
+ "sherlock-3d",
+ "sherlock-state",
+ "sherlock-ui",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "compositor"
 version = "2027.0.0"
 dependencies = [
@@ -960,6 +977,7 @@ version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "dock-config",
+ "evidence",
  "iced",
  "iced_exwlshell",
  "iced_test",
@@ -1639,6 +1657,7 @@ dependencies = [
 name = "greeter"
 version = "2027.0.0"
 dependencies = [
+ "desktop-config",
  "iced",
  "iced_exwlshell",
  "iced_test",
@@ -2288,6 +2307,7 @@ name = "launcher"
 version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock",
  "dock-config",
  "iced",
@@ -3676,6 +3696,7 @@ dependencies = [
  "iced_runtime",
  "iced_test",
  "resvg",
+ "serde_json",
  "unic-langid",
  "wgpu",
 ]

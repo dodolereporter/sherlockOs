@@ -8,6 +8,7 @@ pub mod autostart;
 pub mod config;
 pub mod dnd;
 pub mod drag;
+pub mod drop;
 pub mod entry;
 pub mod hide;
 pub mod icons;

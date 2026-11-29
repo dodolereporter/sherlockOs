@@ -400,8 +400,8 @@ mod tests {
     #[test]
     fn each_word_reaches_the_session_whole_through_sh() {
         assert_eq!(
-            shell_word("/usr/local/libexec/sherlockos/sherlockos-session"),
-            "/usr/local/libexec/sherlockos/sherlockos-session"
+            shell_word("/usr/lib/sherlockos/sherlockos-session"),
+            "/usr/lib/sherlockos/sherlockos-session"
         );
         assert_eq!(
             shell_word("/opt/mon bureau/start"),

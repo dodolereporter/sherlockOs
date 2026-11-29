@@ -53,6 +53,8 @@ fn main() -> ExitCode {
         .init();
     startup::step("renderer chosen", startup::elapsed());
     tracing::info!(?renderer, "renderer");
+    // The session's language and regional formats (ADR 0047), before anything is drawn.
+    sherlock_ui::i18n::init();
     if resident {
         return serve(dir.as_deref());
     }
