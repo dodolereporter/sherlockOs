@@ -1,5 +1,6 @@
 //! The quick settings of the control centre (Panels board): Wi-Fi, Bluetooth, Do not disturb,
-//! game mode, volume, brightness, keyboard backlight, graphics card, energy, and the session.
+//! game mode, volume, brightness, graphics card, energy, and the session. The keyboard backlight
+//! is set by its keys and in Control Room (Q-72).
 //! Their state, their messages, the calls to the services (`system`), and their view. While
 //! the panel is open, the volume and the brightnesses follow what changes elsewhere (`watch`,
 //! lot D-35d), but for a slider held under the pointer.
@@ -27,7 +28,6 @@ use crate::source::battery::{Battery, Charge};
 use crate::system::audio::{Device, Output, Pactl};
 use crate::system::backlight::{self, Backlight};
 use crate::system::bluetooth::{self, Bluetooth};
-use crate::system::keyboard::{self, KeyboardLight};
 use crate::system::network::{self, Network, Outcome, Security, Wifi};
 use crate::system::power::{self, Power, Profile};
 use crate::system::watch;
@@ -36,9 +36,9 @@ use crate::unfold::Unfold;
 
 mod devices;
 mod focus;
-mod sound;
+pub mod sound;
 
-pub use focus::Span;
+pub use focus::{Span, Writes};
 pub use sound::{Devices, read as read_devices};
 
 /// A value read from a service.
@@ -76,8 +76,6 @@ pub enum Service {
     Energy,
     DoNotDisturb,
     Session,
-    /// The keyboard backlight, when the machine has one.
-    Keyboard,
     /// The outputs, the inputs and the microphone (D-20g).
     Microphone,
 }
@@ -268,11 +266,13 @@ pub struct Quick {
     /// The outputs, the inputs and the microphone, read while their page is open (D-20g).
     pub audio: Load<Devices>,
     pub brightness: Load<Backlight>,
-    pub keyboard: Load<KeyboardLight>,
     pub energy: Load<Power>,
     pub do_not_disturb: Option<bool>,
     /// When Do not disturb ends by itself, while it holds (D-23e).
     pub dnd_until: Option<u64>,
+    /// The writes of Do not disturb asked and those done (Q-83): a read or a write that an
+    /// newer click overtook never brings an older state back.
+    pub dnd_writes: focus::Writes,
     pub page: Page,
     /// The network chosen that needs its password, and the password typed.
     pub joining: Option<Network>,
@@ -295,14 +295,12 @@ pub struct Quick {
     /// The last action that failed.
     pub failure: Option<(Service, Problem)>,
     pub commands: Commands,
-    /// `pactl`, the Do not disturb file and the backlights: the real ones but in tests.
+    /// `pactl`, the Do not disturb file and the backlight: the real ones but in tests.
     pub pactl: Pactl,
     pub settings: Option<PathBuf>,
     pub sysfs: PathBuf,
-    pub leds: PathBuf,
     sound_calls: SoundQueue,
     light: Throttle,
-    keyboard_calls: Throttle,
     microphone_calls: Throttle,
     /// The slider held under the pointer: a change made elsewhere does not move it.
     pub held: Option<Service>,
@@ -341,7 +339,6 @@ pub enum Message {
     MicrophoneVolume(u8),
     MuteMicrophone,
     Brightness(Load<Backlight>),
-    Keyboard(Load<KeyboardLight>),
     Energy(Load<Power>),
     ToggleWifi,
     ShowNetworks(bool),
@@ -379,14 +376,14 @@ pub enum Message {
     ToggleDoNotDisturb,
     /// Do not disturb for a time, on until switched off, or off (D-23e).
     DoNotDisturb(Span),
-    /// The notifications file read, or written (`true`), off the interface thread.
-    DoNotDisturbRead(Result<NotificationsConfig, Problem>, bool),
+    /// The notifications file read, or written (`true`), off the interface thread, with the
+    /// number of the last write asked when it started (Q-83).
+    DoNotDisturbRead(Result<NotificationsConfig, Problem>, bool, u64),
     /// The durations of Do not disturb, or back.
     ShowFocus(bool),
     Volume(u8),
     Mute,
     Light(u8),
-    KeyboardLight(u8),
     /// The slider of a service let go.
     Release(Service),
     Profile(Profile),
@@ -464,7 +461,6 @@ impl Quick {
             commands: Commands(commands),
             settings: notifications_config::path(),
             sysfs: PathBuf::from(backlight::SYSFS),
-            leds: PathBuf::from(keyboard::LEDS),
             ..Self::default()
         }
     }
@@ -484,7 +480,6 @@ impl Quick {
             self.read(Service::Bluetooth),
             self.read(Service::Sound),
             self.read(Service::Brightness),
-            self.read(Service::Keyboard),
             self.read(Service::Energy),
         ])
     }
@@ -519,13 +514,6 @@ impl Quick {
                 blocking(
                     move || backlight::find(&root),
                     |r| Message::Brightness(Load::from_result(r)),
-                )
-            }
-            Service::Keyboard => {
-                let leds = self.leds.clone();
-                on_system(
-                    move |bus| async move { keyboard::read(&bus, &leds).await },
-                    |r| Message::Keyboard(Load::from_result(r)),
                 )
             }
             Service::Microphone => self.read_devices(),
@@ -587,7 +575,6 @@ impl Quick {
                 | Message::Sound(_)
                 | Message::Audio(_)
                 | Message::Brightness(_)
-                | Message::Keyboard(_)
                 | Message::Energy(_)
         );
         if !passive {
@@ -635,15 +622,6 @@ impl Quick {
                 }
                 self.brightness = read;
                 return self.read_ended(Service::Brightness);
-            }
-            Message::Keyboard(mut read) => {
-                if let (Load::Ready(new), Some(old)) = (&mut read, self.keyboard.ready())
-                    && self.settling(Service::Keyboard)
-                {
-                    new.brightness = old.brightness;
-                }
-                self.keyboard = read;
-                return self.read_ended(Service::Keyboard);
             }
             Message::Energy(read) => {
                 self.energy = read;
@@ -729,8 +707,8 @@ impl Quick {
                 return self.set_do_not_disturb(span);
             }
             Message::DoNotDisturb(span) => return self.set_do_not_disturb(span),
-            Message::DoNotDisturbRead(read, written) => {
-                return self.do_not_disturb_read(read, written);
+            Message::DoNotDisturbRead(read, written, asked) => {
+                return self.do_not_disturb_read(read, written, asked);
             }
             Message::ShowFocus(show) => self.show_focus(show),
             Message::Volume(value) => {
@@ -758,15 +736,6 @@ impl Quick {
                 }
                 if let Some(value) = self.light.want(value) {
                     return self.send_light(value);
-                }
-            }
-            Message::KeyboardLight(value) => {
-                self.held = Some(Service::Keyboard);
-                if let Load::Ready(light) = &mut self.keyboard {
-                    light.brightness = light.raw(value);
-                }
-                if let Some(value) = self.keyboard_calls.want(value) {
-                    return self.send_keyboard(value);
                 }
             }
             Message::Release(service) => {
@@ -838,7 +807,6 @@ impl Quick {
         let next = match service {
             Service::Sound => self.sound_calls.done().map(|c| self.send_sound(c)),
             Service::Brightness => self.light.done().map(|v| self.send_light(v)),
-            Service::Keyboard => self.keyboard_calls.done().map(|v| self.send_keyboard(v)),
             Service::Microphone => self
                 .microphone_calls
                 .done()
@@ -878,19 +846,9 @@ impl Quick {
             || match service {
                 Service::Sound => self.sound_calls.busy(),
                 Service::Brightness => self.light.busy(),
-                Service::Keyboard => self.keyboard_calls.busy(),
                 Service::Microphone => self.microphone_calls.busy(),
                 _ => false,
             }
-    }
-
-    fn send_keyboard(&self, value: u8) -> Task<Message> {
-        let Some(light) = self.keyboard.ready().cloned() else {
-            return Task::none();
-        };
-        act(Service::Keyboard, move |bus| async move {
-            keyboard::set(&bus, &light, light.raw(value)).await
-        })
     }
 
     fn send_light(&self, value: u8) -> Task<Message> {
@@ -1043,8 +1001,7 @@ impl Quick {
 
 /// The changes the services announce while the control centre is open: on the system bus,
 /// NetworkManager's main object and the states of its devices, BlueZ's adapters,
-/// power-profiles-daemon and UPower's keyboard backlight (nothing when the bus cannot be
-/// reached, logged once); the sound and the screen brightness changed elsewhere (`local`).
+/// power-profiles-daemon (nothing when the bus cannot be reached, logged once); the sound and the screen brightness changed elsewhere (`local`).
 pub fn watch() -> BoxStream<'static, Service> {
     let bus = stream::once(async {
         match changes().await {
@@ -1184,16 +1141,6 @@ pub async fn changes_on(bus: &zbus::Connection) -> system::Result<BoxStream<'sta
     for (name, path, _) in power::NAMES {
         rules.push((properties(name, path)?, Service::Energy));
     }
-    // UPower tells of a change of the keyboard backlight, from a key or elsewhere.
-    rules.push((
-        zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender(keyboard::UPOWER)?
-            .interface(keyboard::INTERFACE)?
-            .member("BrightnessChanged")?
-            .build(),
-        Service::Keyboard,
-    ));
     let mut streams = Vec::new();
     for (rule, service) in rules {
         let messages = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
@@ -1261,7 +1208,7 @@ impl Quick {
         column![
             tiles,
             self.volume_row(),
-            self.lights(),
+            self.brightness_row(),
             self.energy_group(battery),
             space::vertical(),
             self.footer(user),
@@ -1343,16 +1290,29 @@ impl Quick {
     }
 
     fn volume_row(&self) -> Element<'_, Message> {
-        let (muted, volume, line) = match &self.sound {
+        let volume = self.sound.ready().map(|_| ());
+        // The chevron on its right opens the outputs, the inputs and the microphone (D-20g).
+        // The name of the output is no longer written under it (Q-72): the page says it.
+        let more = ui::icon_button(
+            Icon::Chevron,
+            words::SOUND_DEVICES.get(),
+            volume.map(|_| Message::ShowSound(true)),
+        );
+        row![self.volume_slider(), more]
+            .spacing(metrics::GAP_TIGHT)
+            .align_y(Alignment::Center)
+            .into()
+    }
+
+    /// The output's volume and its mute button, as the main page and the sound page show it.
+    pub(crate) fn volume_slider(&self) -> Element<'_, Message> {
+        let (muted, volume) = match &self.sound {
             Load::Ready(output) => (
                 output.sound.muted,
                 Some(u8::try_from(output.sound.volume.min(100)).unwrap_or(100)),
-                output.name.clone(),
             ),
-            Load::Loading => (false, None, words::LOADING.get().to_owned()),
-            Load::Failed(_) => (false, None, words::NO_OUTPUT.get().to_owned()),
+            Load::Loading | Load::Failed(_) => (false, None),
         };
-        let line = self.failed(Service::Sound).map_or(line, str::to_owned);
         let (glyph, label) = if muted {
             (Glyph::Muted, words::UNMUTE.get())
         } else {
@@ -1360,31 +1320,12 @@ impl Quick {
         };
         let mute = volume.map(|_| Message::Mute);
         let on_change: Option<fn(u8) -> Message> = volume.map(|_| Message::Volume as fn(u8) -> _);
-        let slider = panels::held_slider_row(
+        panels::held_slider_row(
             panels::glyph_button(glyph, label, mute),
             volume.unwrap_or(0),
             on_change,
             Some(Message::Release(Service::Sound)),
-        );
-        // The chevron on its right opens the outputs and the inputs (D-20g).
-        let more = ui::icon_button(
-            Icon::Chevron,
-            words::SOUND_DEVICES.get(),
-            volume.map(|_| Message::ShowSound(true)),
-        );
-        let control = row![slider, more]
-            .spacing(metrics::GAP_TIGHT)
-            .align_y(Alignment::Center);
-        let caption = ui::ellipsis(line)
-            .size(typography::SMALL_SIZE)
-            .style(panels::secondary_text);
-        let caption = container(caption).padding(Padding {
-            left: panels::SLIDER_INSET,
-            ..Padding::ZERO
-        });
-        column![control, caption]
-            .spacing(panels::CAPTION_GAP)
-            .into()
+        )
     }
 
     fn brightness_row(&self) -> Element<'_, Message> {
@@ -1394,40 +1335,6 @@ impl Quick {
         let on_change: Option<fn(u8) -> Message> = value.map(|_| Message::Light as fn(u8) -> _);
         let release = Some(Message::Release(Service::Brightness));
         panels::held_slider_row(icon, value.unwrap_or(0), on_change, release)
-    }
-
-    /// Whether the machine has a keyboard backlight, as last read: the panel opens with room
-    /// for its slider or without.
-    pub fn has_keyboard(&self) -> bool {
-        self.keyboard.ready().is_some()
-    }
-
-    /// The brightness, and under it the keyboard backlight when the machine has one and the
-    /// panel opened with room for it (a backlight found while it is open shows the next time).
-    fn lights(&self) -> Element<'_, Message> {
-        let row = crate::panel::keyboard_room()
-            .then(|| self.keyboard_row())
-            .flatten();
-        match row {
-            Some(keyboard) => column![self.brightness_row(), keyboard]
-                .spacing(metrics::GAP_SECTION)
-                .into(),
-            None => self.brightness_row(),
-        }
-    }
-
-    fn keyboard_row(&self) -> Option<Element<'_, Message>> {
-        let light = self.keyboard.ready()?;
-        let glyph = panels::glyph(Glyph::Keyboard, color::palette().text_secondary);
-        let icon = container(glyph).center(panels::ROW_BUTTON);
-        let on_change = Some(Message::KeyboardLight as fn(u8) -> _);
-        let release = Some(Message::Release(Service::Keyboard));
-        Some(panels::held_slider_row(
-            icon,
-            light.percent(),
-            on_change,
-            release,
-        ))
     }
 
     /// « Énergie »: the profiles, and the battery with its time left on the right of the
@@ -1818,27 +1725,6 @@ mod tests {
         let _ = quick.update(Message::Release(Service::Sound));
         let _ = quick.update(Message::Sound(output(55)));
         assert_eq!(volume(&quick), 20);
-    }
-
-    #[test]
-    fn the_keyboard_backlight_has_a_slider_only_when_the_machine_has_one() {
-        let mut quick = without_sound();
-        assert!(quick.keyboard_row().is_none());
-        let absent = Problem::Absent(String::from("no keyboard backlight"));
-        let _ = quick.update(Message::Keyboard(Load::Failed(absent)));
-        assert!(quick.keyboard_row().is_none());
-        let light = KeyboardLight {
-            brightness: 1,
-            max: 3,
-            through: keyboard::Through::UPower,
-        };
-        let _ = quick.update(Message::Keyboard(Load::Ready(light.clone())));
-        assert!(quick.keyboard_row().is_some());
-        assert!(quick.update(Message::KeyboardLight(100)).units() > 0);
-        assert_eq!(quick.keyboard.ready().map(|l| l.brightness), Some(3));
-        // UPower tells of a key meanwhile: the held slider stays.
-        let _ = quick.update(Message::Keyboard(Load::Ready(light)));
-        assert_eq!(quick.keyboard.ready().map(|l| l.brightness), Some(3));
     }
 
     #[test]

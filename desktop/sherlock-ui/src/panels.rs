@@ -49,20 +49,16 @@ pub const GROUP_MAX: usize = 3;
 pub const QUICK_WIDTH: f32 = 336.0;
 /// Height of the control centre panels: the board's quick settings (a grid of two rows of 56
 /// and 8, the volume and brightness rows, the two segmented groups, the user row, 14 between
-/// each), plus the line under the volume that names the output, plus the row of the keyboard
-/// backlight (D-35d). On a machine without one, the panel is `KEYBOARD_ROW` shorter (UI-04).
-/// The board's « Carte graphique » group is not there (D-20f): nothing switches the card yet.
+/// each). The volume row no longer names the output under it, and the keyboard backlight has
+/// no slider here any more: its keys and Control Room set it (Q-72). The board's « Carte
+/// graphique » group is not there (D-20f): nothing switches the card yet.
 pub const CONTROL_HEIGHT: f32 = 2.0 * (PADDING + metrics::BORDER_WIDTH)
     + (2.0 * 56.0 + 8.0)
     + 4.0 * metrics::GAP_SECTION
-    + KEYBOARD_ROW
-    + (28.0 + 4.0 + 17.0)
+    + 28.0
     + 28.0
     + (17.0 + 6.0 + 36.0)
     + (metrics::BORDER_WIDTH + 12.0 + 34.0);
-
-/// The slider of the keyboard backlight under the brightness, with its gap.
-pub const KEYBOARD_ROW: f32 = ROW_BUTTON + metrics::GAP_SECTION;
 
 /// The notification centre under the calendar, in the panel of the clock: its height. The
 /// list scrolls inside it.
@@ -1085,7 +1081,8 @@ mod tests {
         let clock = bar + BELOW_BAR + CALENDAR_HEIGHT + PANEL_GAP + CENTER_HEIGHT;
         assert!(clock < metrics::REFERENCE_SCREEN.1 - 150.0, "{clock}");
         const { assert!(CALENDAR_WIDTH <= CENTER_WIDTH) };
-        const { assert!(CALENDAR_HEIGHT < CONTROL_HEIGHT) };
+        // Since Q-72 the control centre may be shorter than the calendar alone: the popup that
+        // holds both takes the taller of each side (`panel::room`).
     }
 
     #[test]
