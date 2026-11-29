@@ -61,14 +61,16 @@ impl Dot {
     }
 }
 
-/// What the head says, for the screen readers and the tooltip.
+/// What the head says, for the screen readers and the tooltip (`locales/<lang>/presence.ftl`).
 pub mod text {
-    pub const REST: &str = "Sherlock";
-    pub const LISTENING: &str = "Sherlock t'écoute";
-    pub const THINKING: &str = "Sherlock réfléchit";
-    pub const ATTENTION: &str = "Sherlock attend ton accord";
-    pub const SUCCESS: &str = "Sherlock a fini";
-    pub const FAILURE: &str = "Sherlock n'a pas pu finir";
+    use crate::i18n::Tr;
+
+    pub const REST: Tr = Tr("presence-rest");
+    pub const LISTENING: Tr = Tr("presence-listening");
+    pub const THINKING: Tr = Tr("presence-thinking");
+    pub const ATTENTION: Tr = Tr("presence-attention");
+    pub const SUCCESS: Tr = Tr("presence-success");
+    pub const FAILURE: Tr = Tr("presence-failure");
 }
 
 #[cfg(test)]
