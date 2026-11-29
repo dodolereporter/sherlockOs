@@ -107,7 +107,7 @@ impl Apps {
 
 impl Source for Apps {
     fn section(&self) -> &'static str {
-        text::APPLICATIONS
+        text::APPLICATIONS.get()
     }
 
     /// Best score first; then by folded name, then by desktop id: the order never depends on

@@ -251,19 +251,25 @@ pub struct Calculator;
 
 impl Source for Calculator {
     fn section(&self) -> &'static str {
-        text::CALCULATOR
+        text::CALCULATOR.get()
     }
 
-    /// The result, written with a point when the query used one, with a comma otherwise.
+    /// The result, written with the separator the query used, with the region's otherwise.
     fn search(&self, query: &Query, limit: usize) -> Vec<Hit> {
         let Some(value) = evaluate(&query.raw).filter(|_| limit > 0) else {
             return Vec::new();
         };
-        let separator = if query.raw.contains('.') { '.' } else { ',' };
+        let separator = if query.raw.contains('.') {
+            '.'
+        } else if query.raw.contains(',') {
+            ','
+        } else {
+            sherlock_ui::i18n::Region::current().decimal
+        };
         let result = format(value, separator);
         vec![Hit {
             title: result.clone(),
-            subtitle: Some(text::COPY.to_owned()),
+            subtitle: Some(text::COPY.get().to_owned()),
             tile: Tile::Glyph(Glyph::Calculator),
             app: None,
             action: Action::Copy(result),

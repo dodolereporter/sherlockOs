@@ -28,6 +28,20 @@ fn every_key_is_in_every_language() {
 /// the line that starts with `until` (the rest is not translated yet).
 const TRANSLATED: [(&str, &str); 1] = [("src/texts.rs", "/// Texts of Evidence")];
 
+/// The parts of a file moved to the translations, when the rest holds other strings (a glyph's
+/// path, an SVG document): from the line that starts with `from` to the one that starts with
+/// `until`, or the end of the file when `until` is empty.
+const TRANSLATED_PARTS: [(&str, &str, &str); 3] = [
+    // The launcher and the Apps view (lot I-03).
+    ("src/launcher.rs", "pub mod text {", "/// Line glyphs"),
+    (
+        "src/launcher.rs",
+        "pub mod sherlock {",
+        "    /// The line of a step",
+    ),
+    ("src/apps.rs", "pub mod text {", "#[cfg(feature"),
+];
+
 /// The string literals of a Rust text, comments left out.
 fn literals(text: &str) -> Vec<String> {
     let mut found = Vec::new();
@@ -76,6 +90,21 @@ fn the_translated_code_holds_no_interface_text() {
         assert!(
             found.is_empty(),
             "{file}: interface text in Rust: {found:?}"
+        );
+    }
+    for (file, from, until) in TRANSLATED_PARTS {
+        let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file))
+            .expect("read");
+        let start = text.find(from).expect("the start of the part");
+        let part = &text[start..];
+        let part = match until {
+            "" => part,
+            until => part.split(until).next().unwrap_or_default(),
+        };
+        let found: Vec<String> = literals(part).into_iter().filter(|l| is_text(l)).collect();
+        assert!(
+            found.is_empty(),
+            "{file}, from {from:?}: interface text in Rust: {found:?}"
         );
     }
     assert!(is_text("vide") && !is_text("common-items") && !is_text("{hour:02}:{minute:02}"));
