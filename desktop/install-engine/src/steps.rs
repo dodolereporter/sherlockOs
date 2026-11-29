@@ -324,6 +324,28 @@ impl WindowsState {
     }
 }
 
+/// Why the dry run of the shrink (`ntfsresize --no-action --size`) refuses Windows' volume, in
+/// the words of [`WindowsState::refusal`] when it is Windows' state: hibernated, fast startup,
+/// or marked for a check. Checked before anything is written; the shrink itself never forces.
+pub fn dry_run_refusal(output: &str, succeeded: bool) -> Option<String> {
+    if succeeded {
+        return None;
+    }
+    let text = output.to_lowercase();
+    let state = if text.contains("hibernat") || text.contains("fast restart") {
+        WindowsState::Hibernated
+    } else if text.contains("scheduled for check") || text.contains("chkdsk") {
+        WindowsState::Unclean
+    } else {
+        let last = output.lines().rev().find(|l| !l.trim().is_empty());
+        return Some(format!(
+            "ntfsresize refuses the shrink: {}",
+            last.unwrap_or("no reason given").trim()
+        ));
+    };
+    state.refusal().map(str::to_owned)
+}
+
 /// The free room an EFI partition must have to be shared: GRUB and its modules.
 pub const EFI_FREE_MIN_MIB: u64 = 64;
 
@@ -604,6 +626,37 @@ mod tests {
         assert_eq!(WindowsState::from_ntfsfix("", false), WindowsState::Unclean);
         assert!(WindowsState::Ready.refusal().is_none());
         assert!(WindowsState::BitLocker.refusal().is_some());
+    }
+
+    /// A volume Windows left marked for its check (or hibernated) is refused by the check, the
+    /// first step, before the shrink: the only `--force` is the read after our own shrink.
+    #[test]
+    fn a_dirty_volume_is_refused_before_anything_is_written() {
+        let dirty = "ntfsresize v2026.9.28 (libntfs-3g)\nERROR: Volume is scheduled for check.\n\
+                     Run chkdsk /f and please try again, or see option -f.\n";
+        let why = dry_run_refusal(dirty, false).unwrap();
+        assert_eq!(why, WindowsState::Unclean.refusal().unwrap());
+        let hibernated = "The NTFS partition is in an unsafe state. Windows is hibernated.";
+        assert_eq!(
+            dry_run_refusal(hibernated, false).unwrap(),
+            WindowsState::Hibernated.refusal().unwrap()
+        );
+        assert!(dry_run_refusal("Needed relocations : 0 (0 MB)", true).is_none());
+        assert!(
+            dry_run_refusal("ERROR: New size is too small\n", false)
+                .unwrap()
+                .contains("too small")
+        );
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.target.layout = Layout::Beside {
+            shrink: Some(Shrink {
+                partition: PathBuf::from("/dev/vdb3"),
+                bytes: 20 << 30,
+            }),
+        };
+        let steps: Vec<_> = operations(&plan).iter().map(|op| op.step).collect();
+        assert_eq!(steps[0], Step::Check);
+        assert!(steps.contains(&Step::Shrink));
     }
 
     #[test]
