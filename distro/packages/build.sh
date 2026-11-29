@@ -88,13 +88,17 @@ install -d "$output"
 cp "$work"/*.pkg.tar.zst "$output/"
 
 # The other programs we package, from their authors' sources at a pinned version (one folder each
-# in distro/packages, beside sherlockos; nvidia-open belongs to the kernel set: distro/kernels).
+# in distro/packages, beside sherlockos). Not the recipes another script builds: nvidia-open
+# (the kernel set, distro/kernels), sherlockos-keyring (build-keyring.sh, once a key exists).
 for other in "$repo"/distro/packages/*/PKGBUILD; do
-    name="$(basename "$(dirname "$other")")"
-    [[ "$name" == sherlockos || "$name" == nvidia-open ]] && continue
+    folder="$(dirname "$other")"
+    name="$(basename "$folder")"
+    case "$name" in sherlockos | nvidia-open | sherlockos-keyring) continue ;; esac
     rm -rf "${work:?}-$name"
     install -d -o builder -g builder "$work-$name"
-    install -m 644 -o builder -g builder "$other" "$work-$name/"
+    # The whole folder: a recipe may come with its .install or other local files.
+    cp -a "$folder/." "$work-$name/"
+    chown -R builder:builder "$work-$name"
     mapfile -t needed < <(cd "$work-$name" && as_builder makepkg --printsrcinfo |
         sed -n 's/^\tmakedepends = //p')
     if [[ ${#needed[@]} -gt 0 ]]; then
