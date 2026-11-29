@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders SherlockOS's GRUB theme (lot S-19) at scales 1 and 2: the fonts (Inter and JetBrains
-# Mono, through grub-mkfont), the background, the wordmark, the boxes of the entries and of the
-# countdown, the entries' icons, and the theme: <output>/1x/theme.txt and <output>/2x/theme.txt,
+# Mono, through grub-mkfont), the background, the wordmark, the boxes of the entries,
+# the entries' icons, and the theme: <output>/1x/theme.txt and <output>/2x/theme.txt,
 # each folder with its pictures and fonts, since GRUB reads a theme's icons from its own folder.
 # Run by the recipe's build(), from the root of the sources. docs/boot-theme.md.
 #
@@ -89,10 +89,6 @@ EOF
     # outlined. 20 pixels on the sides, where the icon starts; 14 above and below.
     box item $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
     box select $((20 * s)) $((14 * s)) $((14 * s)) "#F4EBE3" none
-    # The countdown: a bar of 6 pixels, its track and its green part. Without a text, which would
-    # make GRUB draw it as high as a line of a font.
-    box bar $((3 * s)) $((3 * s)) $((3 * s)) "rgba(255,255,255,0.12)" none
-    box highlight $((3 * s)) $((3 * s)) $((3 * s)) "#85C595" none
 
     fonts="$dir/fonts"
     mono="$(make_font 'JetBrains Mono:style=Regular' $((16 * s)) "$fonts/mono.pf2")"
@@ -105,8 +101,6 @@ EOF
     item="$(make_font 'Inter:style=Medium' $((17 * s)) "$fonts/item.pf2")"
     selected="$(make_font 'Inter:style=SemiBold' $((17 * s)) "$fonts/selected.pf2")"
     title="$(make_font 'Inter:style=SemiBold' $((34 * s)) "$fonts/title.pf2")"
-    # GRUB makes a countdown bar at least as high as its font: a font of 2 px keeps it thin.
-    tiny="$(make_font 'Inter:style=Regular' 2 "$fonts/tiny.pf2" 0x20-0x39)"
 
     # The board's column: 700 wide, 240 left of the middle; the wordmark where Sherlock stands.
     left="50%-$((240 * s))"
@@ -158,22 +152,10 @@ terminal-font: "$mono"
     scrollbar = false
 }
 
-+ progress_bar {
-    id = "__timeout__"
-    left = $left
-    top = 50%+$((212 * s))
-    width = $width
-    height = $((6 * s + 2))
-    bar_style = "bar_*.png"
-    highlight_style = "highlight_*.png"
-    highlight_overlay = true
-    font = "$tiny"
-}
-
 + label {
     id = "__timeout__"
     left = $left
-    top = 50%+$((226 * s))
+    top = 50%+$((212 * s))
     width = $width
     height = $((20 * s))
     # check-language: allow-next-line
@@ -185,7 +167,7 @@ terminal-font: "$mono"
 
 + label {
     left = $left
-    top = 50%+$((226 * s))
+    top = 50%+$((212 * s))
     width = $width
     height = $((20 * s))
     # check-language: allow-next-line
@@ -202,7 +184,7 @@ done
 dir="$out/compact"
 fonts="$dir/fonts"
 install -d "$dir/icons" "$fonts"
-cp "$out/1x/background.png" "$out/1x"/{item,select,bar,highlight}_*.png "$dir/"
+cp "$out/1x/background.png" "$out/1x"/{item,select}_*.png "$dir/"
 cp "$out/1x/icons/"*.png "$dir/icons/"
 mono="$(make_font 'JetBrains Mono:style=Regular' 14 "$fonts/mono.pf2")"
 printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$mono" "$mono" >"$fonts/terminal.cfg"
@@ -210,7 +192,6 @@ small="$(make_font 'Inter:style=Regular' 12 "$fonts/small.pf2")"
 item="$(make_font 'Inter:style=Medium' 15 "$fonts/item.pf2")"
 selected="$(make_font 'Inter:style=SemiBold' 15 "$fonts/selected.pf2")"
 title="$(make_font 'Inter:style=SemiBold' 24 "$fonts/title.pf2")"
-tiny="$(make_font 'Inter:style=Regular' 2 "$fonts/tiny.pf2" 0x20-0x39)"
 cat >"$dir/theme.txt" <<EOF
 # SherlockOS's boot menu on a small screen, written by render.sh (lot S-19). docs/boot-theme.md.
 title-text: ""
@@ -248,18 +229,6 @@ terminal-font: "$mono"
     item_pixmap_style = "item_*.png"
     selected_item_pixmap_style = "select_*.png"
     scrollbar = false
-}
-
-+ progress_bar {
-    id = "__timeout__"
-    left = 8%
-    top = 84%
-    width = 84%
-    height = 8
-    bar_style = "bar_*.png"
-    highlight_style = "highlight_*.png"
-    highlight_overlay = true
-    font = "$tiny"
 }
 
 + label {

@@ -3,7 +3,7 @@
 `sherlockos-boot-theme` gives GRUB the look of the board `docs/design/planches/MenuBoot.dc.html`
 (lot S-19): the background of the system screens with its two discs, SherlockOS's wordmark where the board has
 Sherlock, the title « Que veux-tu démarrer ? », the entries as cards (the chosen one in cream),
-the countdown as a green bar, and the keys to use. It works with the menu that
+the countdown and the keys to use (GRUB draws its countdown bar as high as a line of text, so the theme shows the countdown as a line). It works with the menu that
 `sherlockos-grub-config` writes (`docs/disk.md`): GRUB's menu and modules are on the EFI
 partition, and so is the theme.
 
