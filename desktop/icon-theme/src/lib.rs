@@ -10,6 +10,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+#[cfg(feature = "render")]
+pub mod make;
 pub mod sherlockos;
 
 /// File formats looked for, in the order of the specification. XPM is left out: nothing in

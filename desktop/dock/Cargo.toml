@@ -52,6 +52,8 @@ wayland-backend = { version = "=0.3.17", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+# SherlockOS's icon theme, made from its sources for the captures of the fan (lot UI-13d).
+icon-theme = { path = "../icon-theme", features = ["render"] }
 iced_test = "=0.14.0"
 # A fake compositor for the window list test: the server side that smithay already pulls.
 wayland-server = "=0.31.14"

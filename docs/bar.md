@@ -782,6 +782,16 @@ exception: PipeWire has no D-Bus interface, and `pactl` talks to the user's own 
 The calls run in iced tasks, never on the interface thread; `pactl` and the sysfs reads on a
 thread of their own each, never on iced's pool.
 
+**Do not disturb, clicked quickly** (Q-83). A click switches the tile and the moon at once and
+writes the file on a thread of its own; each write is numbered (`focus::Writes`). The threads
+may finish in any order: a result, or a read of the file, that a newer click overtook is left
+aside, and no read goes while a write is on its way, so the tile, its colors and the switch of
+its page never go back to an older state and come again (their animations never replay). The
+file keeps the last click: a write older than the last one written leaves it alone. The read
+once a minute (set from Control Room, or its end reached) goes through the quick settings too,
+so the moon of the bar and the tile always agree. Wi-Fi and Bluetooth show only what
+NetworkManager and BlueZ confirm, without a state of their own in between: nothing to go back.
+
 **Time limits.** Every D-Bus connection of the bar has a `method_timeout`: 5 s on the session
 bus and for the reads on the system bus, 60 s for the actions on the system bus, long enough
 for polkit to ask for a password. `pactl` is killed after 3 s (`system::audio::TIMEOUT`). A
