@@ -103,6 +103,8 @@ pub mod evidence {
     pub const DOCUMENTS: &str = "Documents";
     pub const DOWNLOADS: &str = "Téléchargements";
     pub const PICTURES: &str = "Images";
+    pub const MUSIC: &str = "Musique";
+    pub const VIDEOS: &str = "Vidéos";
     pub const PROJECTS: &str = "Projets";
     pub const TRASH: &str = "Corbeille";
     /// Devices: disks, keys, cards.
