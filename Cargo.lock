@@ -1850,6 +1850,7 @@ dependencies = [
  "log",
  "thiserror 2.0.21",
  "tracing",
+ "wayland-client",
  "window_clipboard",
 ]
 
@@ -3697,7 +3698,9 @@ dependencies = [
  "iced_test",
  "resvg",
  "serde_json",
+ "shell-protocol",
  "unic-langid",
+ "wayland-client",
  "wgpu",
 ]
 
