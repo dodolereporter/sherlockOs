@@ -45,6 +45,13 @@ pub const MIME: &str = "application/x-sherlockos-desktop-id";
 /// The types a file dragged out of the stack is offered in (lot D-21k2): its `file://` address,
 /// as file managers and editors take it.
 pub const FILE_TYPES: [&str; 2] = ["text/uri-list", "text/plain;charset=utf-8"];
+/// The list of files a file manager or an application drags (lot D-21n).
+pub const URI_LIST: &str = "text/uri-list";
+/// The key of a transfer of the document portal, which a sandboxed application offers when its
+/// own paths mean nothing on the host (lot D-21n, as Evidence reads it, lot E-19).
+pub const FILE_TRANSFER: &str = "application/vnd.portal.filetransfer";
+/// Longest list of files read from a drag: a few thousand paths.
+const MAX_LIST_BYTES: usize = 1 << 20;
 /// Longest desktop id read from a drop.
 pub const MAX_ID_BYTES: usize = 255;
 /// Longest wait for the id once dropped.
@@ -66,6 +73,8 @@ pub enum Command {
     },
     /// The drag is over: the surface takes the pointer again from its next commit.
     Restore,
+    /// Files dragged over the dock: the icon under the pointer takes them, or not (lot D-21n).
+    TakeFiles(bool),
     /// The pointer, pressed on an item of the downloads stack, moved far enough (lot D-21k2):
     /// drag its `uri` out to an application, from the popup under the pointer, shown by `icon`
     /// drawn `side` pixels wide at `scale`.
@@ -104,6 +113,50 @@ pub enum Event {
     Dropped(String),
     /// The drag started here ended: dropped somewhere that took it, or not.
     DragEnded(bool),
+    /// Files dragged over the surface, at this place (lot D-21n).
+    FilesOver(f32, f32),
+    /// Their paths and types, read from the drag as it enters: what the icons under it are
+    /// asked to take.
+    FilesKnown(Vec<Dragged>),
+    /// They left the surface without being dropped.
+    FilesLeft,
+    /// They were dropped on the icon that said it takes them: their paths.
+    FilesDropped(Vec<PathBuf>),
+}
+
+/// A file dragged over the dock: its path, and its type with every type it derives from,
+/// closest first (`text/rust`, `text/plain`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dragged {
+    pub path: PathBuf,
+    pub types: Vec<String>,
+}
+
+impl Dragged {
+    /// `path` and its types in the MIME database `db`.
+    pub fn of(path: PathBuf, db: &mime_apps::MimeDb) -> Self {
+        let mime = db.type_of(&path, path.is_dir());
+        Self {
+            types: db.ancestors(&mime),
+            path,
+        }
+    }
+}
+
+/// The session's MIME database, read once, on a reading thread.
+fn mime_db() -> &'static mime_apps::MimeDb {
+    static DB: std::sync::OnceLock<mime_apps::MimeDb> = std::sync::OnceLock::new();
+    DB.get_or_init(|| {
+        let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+        mime_apps::MimeDb::load(&mime_apps::Dirs::from_env(&home))
+    })
+}
+
+/// What a reading thread brings back.
+enum Read {
+    Id(Option<String>),
+    Files(Vec<Dragged>),
+    Dropped(Vec<PathBuf>),
 }
 
 /// The way to the thread.
@@ -170,7 +223,7 @@ pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>
 /// The state of the thread.
 struct Worker {
     events: stream::UnboundedSender<Event>,
-    reads: mpsc::Sender<Option<String>>,
+    reads: mpsc::Sender<Read>,
     globals: Vec<(u32, String, u32)>,
     registry: WlRegistry,
     seat: Option<WlSeat>,
@@ -186,6 +239,9 @@ struct Worker {
     offers: Vec<(WlDataOffer, Vec<String>)>,
     /// The offer of an application dragged over the surface.
     over: Option<WlDataOffer>,
+    /// The offer of files dragged over the surface, the serial of its entry, and whether the
+    /// icon under the pointer takes them (lot D-21n).
+    files: Option<(WlDataOffer, u32, bool)>,
     /// The drag started here: its source and icon.
     dragging: Option<(WlDataSource, Option<WlSurface>)>,
 }
@@ -213,6 +269,7 @@ fn run(
         pointed: None,
         offers: Vec::new(),
         over: None,
+        files: None,
         dragging: None,
     };
     if let Err(err) = queue.roundtrip(&mut worker) {
@@ -232,8 +289,13 @@ fn run(
                 Err(mpsc::TryRecvError::Disconnected) => return,
             }
         }
-        while let Ok(id) = read.try_recv() {
-            worker.send(id.map_or(Event::Left, Event::Dropped));
+        while let Ok(done) = read.try_recv() {
+            worker.send(match done {
+                Read::Id(id) => id.map_or(Event::Left, Event::Dropped),
+                Read::Files(paths) => Event::FilesKnown(paths),
+                Read::Dropped(paths) if paths.is_empty() => Event::FilesLeft,
+                Read::Dropped(paths) => Event::FilesDropped(paths),
+            });
         }
         if conn.flush().is_err() {
             return;
@@ -302,6 +364,16 @@ impl Worker {
             } => (id, icon, side, scale),
             Command::Restore => {
                 surface.set_input_region(None);
+                return;
+            }
+            Command::TakeFiles(take) => {
+                if let Some((offer, serial, taken)) = &mut self.files
+                    && *taken != take
+                {
+                    *taken = take;
+                    offer.accept(*serial, take.then(|| URI_LIST.to_owned()));
+                    tracing::debug!(take, "files dragged over the dock: taken or refused");
+                }
                 return;
             }
             Command::DragFile {
@@ -389,6 +461,44 @@ impl Worker {
             .unwrap_or_default()
     }
 
+    /// Reads the files of `offer` on a thread: as it enters (`dropped` false), to know what is
+    /// dragged, or once dropped. The list of files first; when it names none here (a sandbox's
+    /// own paths) and the offer has the document portal's key, the portal gives the files.
+    fn read_files(&self, offer: &WlDataOffer, dropped: bool) {
+        let types = self.types_of(offer);
+        let portal = types.iter().any(|t| t == FILE_TRANSFER);
+        let list = types
+            .iter()
+            .any(|t| t == URI_LIST)
+            .then(|| receive(offer, URI_LIST));
+        let key = portal.then(|| receive(offer, FILE_TRANSFER));
+        let reads = self.reads.clone();
+        let spawned = thread::Builder::new()
+            .name("dock-files".into())
+            .spawn(move || {
+                let mut paths = list.flatten().map(read_list).unwrap_or_default();
+                if !paths.iter().any(|p| p.exists())
+                    && let Some(key) = key.flatten().and_then(|fd| read_bounded(fd, 256))
+                {
+                    tracing::info!(
+                        "the list names no file here: the document portal's key is read"
+                    );
+                    paths = crate::portal::retrieve(&String::from_utf8_lossy(&key));
+                }
+                paths.retain(|p| p.exists());
+                tracing::debug!(count = paths.len(), dropped, "files read from the drag");
+                let _ = reads.send(if dropped {
+                    Read::Dropped(paths)
+                } else {
+                    let db = mime_db();
+                    Read::Files(paths.into_iter().map(|p| Dragged::of(p, db)).collect())
+                });
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "cannot read the dragged files");
+        }
+    }
+
     fn forget(&mut self, offer: &WlDataOffer) {
         self.offers.retain(|o| o.0 != *offer);
         offer.destroy();
@@ -443,6 +553,39 @@ impl Worker {
         }
         self.send(Event::DragEnded(taken));
     }
+}
+
+/// Asks `offer` for its data as `mime`: the end to read it from.
+fn receive(offer: &WlDataOffer, mime: &str) -> Option<OwnedFd> {
+    let (reader, writer) = std::io::pipe().ok()?;
+    offer.receive(mime.to_owned(), writer.as_fd());
+    drop(writer);
+    Some(OwnedFd::from(reader))
+}
+
+/// What is written to `fd`, at most `max` bytes, waited `PATIENCE` at most each time.
+fn read_bounded(fd: OwnedFd, max: usize) -> Option<Vec<u8>> {
+    let mut file = File::from(fd);
+    let mut data = Vec::new();
+    let mut piece = [0; 4096];
+    loop {
+        if !readable(file.as_raw_fd(), PATIENCE) {
+            return None;
+        }
+        match file.read(&mut piece) {
+            Ok(0) => return Some(data),
+            Ok(n) if data.len() + n <= max => data.extend_from_slice(&piece[..n]),
+            _ => return None,
+        }
+    }
+}
+
+/// The local files of the list written to `fd`.
+fn read_list(fd: OwnedFd) -> Vec<PathBuf> {
+    read_bounded(fd, MAX_LIST_BYTES)
+        .and_then(|data| evidence::transfer::decode(URI_LIST, &data))
+        .map(|(_, paths)| paths)
+        .unwrap_or_default()
 }
 
 /// The desktop id written to `fd`, at most `MAX_ID_BYTES`, waited `PATIENCE` at most: `None`
@@ -572,6 +715,18 @@ impl Dispatch<WlDataDevice, ()> for Worker {
                 let Some(offer) = id else {
                     return;
                 };
+                // Files (lot D-21n): the icon under the pointer says whether it takes them.
+                let types = worker.types_of(&offer);
+                let files = types.iter().any(|t| t == URI_LIST || t == FILE_TRANSFER);
+                if files && !types.iter().any(|t| t == MIME) {
+                    tracing::info!(types = ?types, "files dragged over the dock");
+                    offer.accept(serial, None);
+                    offer.set_actions(DndAction::Copy, DndAction::Copy);
+                    worker.read_files(&offer, false);
+                    worker.files = Some((offer, serial, false));
+                    worker.send(Event::FilesOver(x as f32, y as f32));
+                    return;
+                }
                 // Only an application dragged from the view: anything else is refused.
                 if !worker.types_of(&offer).iter().any(|t| t == MIME) {
                     offer.accept(serial, None);
@@ -588,12 +743,37 @@ impl Dispatch<WlDataDevice, ()> for Worker {
                 if worker.over.is_some() {
                     worker.send(Event::Over(x as f32, y as f32));
                 }
+                if worker.files.is_some() {
+                    worker.send(Event::FilesOver(x as f32, y as f32));
+                }
             }
             wl_data_device::Event::Leave => {
                 if let Some(offer) = worker.over.take() {
                     worker.forget(&offer);
                     worker.send(Event::Left);
                 }
+                if let Some((offer, ..)) = worker.files.take() {
+                    tracing::debug!("files left the dock");
+                    worker.forget(&offer);
+                    worker.send(Event::FilesLeft);
+                }
+            }
+            wl_data_device::Event::Drop if worker.files.is_some() => {
+                let Some((offer, _, taken)) = worker.files.take() else {
+                    return;
+                };
+                if !taken {
+                    tracing::info!("files dropped on an icon that does not take them");
+                    worker.forget(&offer);
+                    worker.send(Event::FilesLeft);
+                    return;
+                }
+                tracing::info!("files dropped on the dock");
+                worker.read_files(&offer, true);
+                if offer.version() >= 3 {
+                    offer.finish();
+                }
+                worker.forget(&offer);
             }
             wl_data_device::Event::Drop => {
                 let Some(offer) = worker.over.take() else {
@@ -614,7 +794,7 @@ impl Dispatch<WlDataDevice, ()> for Worker {
                 let spawned = thread::Builder::new()
                     .name("dock-receive".into())
                     .spawn(move || {
-                        let _ = reads.send(read_id(OwnedFd::from(reader)));
+                        let _ = reads.send(Read::Id(read_id(OwnedFd::from(reader))));
                     });
                 if spawned.is_err() {
                     worker.send(Event::Left);

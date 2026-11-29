@@ -5,3 +5,4 @@ Name[fr]=Éditeur
 Exec=example-editor %F
 Icon=example-editor
 Categories=Utility;TextEditor;
+MimeType=text/plain;
