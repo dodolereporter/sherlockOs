@@ -2016,11 +2016,16 @@ fn a_server_that_wants_a_password_asks_for_it() {
 fn the_preview_hides_and_comes_back_sliding() {
     let mut bench = Bench::new("preview-toggle");
     assert!(bench.app.show_preview);
+    // Read at the instant of the key: on a busy machine the slide may be over by the time the
+    // key is handled.
+    let pressed = bench.app.now();
     bench.key(Key::Character("p".into()), Modifiers::CTRL | Modifiers::ALT);
     assert!(!bench.app.show_preview);
-    let level = bench.app.preview_level();
+    let slide = bench.app.preview_slide.expect("it slides");
+    let level = slide.value(pressed);
     assert!(level > 0.0, "still sliding out: {level}");
-    assert!(bench.app.animating(bench.app.now()));
+    assert_eq!(slide.target(), 0.0);
+    assert!(bench.app.animating(pressed));
     bench.app.settle();
     assert_eq!(bench.app.preview_level(), 0.0);
     bench.send(Message::Run(crate::app::Command::TogglePreview));
@@ -2046,9 +2051,13 @@ fn space_opens_the_large_preview() {
     assert_eq!(bench.selected(), ["a.txt"]);
     bench.app.settle();
     capture(&bench.app, "evidence-quick-look");
+    // Read at the instant of the key: on a busy machine the zoom may be over once it is handled.
+    let pressed = bench.app.now();
     bench.press(Named::Escape);
     assert!(!bench.app.looking);
-    assert!(bench.app.look_level() > 0.0, "it zooms out");
+    let zoom = bench.app.look_fade.expect("it zooms");
+    assert!(zoom.value(pressed) > 0.0, "it zooms out");
+    assert_eq!(zoom.target(), 0.0);
     bench.press(Named::Space);
     bench.press(Named::Space);
     assert!(!bench.app.looking);

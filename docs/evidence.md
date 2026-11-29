@@ -152,7 +152,8 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   32 million pixels or 16 384 on a side, only its information shows (a 420 KB PNG can hold
   12000 × 12000 pixels, 430 MB decoded). The decoder may hold 192 MB at most. A decode that is
   no longer the last one asked for, or that ran out of time, stops at its next read, so that
-  images run through with the arrows never pile up. Application icons: 1 MB per file, 1024
+  images run through with the arrows never pile up. That read fails with an error no reader
+  retries; `Interrupted` was retried, and the decode spun on its thread (lot Q-91). Application icons: 1 MB per file, 1024
   pixels on a side.
 - **Disguised files.** The preview reads the first bytes of the selected file. A program (ELF,
   Windows, `#!`) named like a document, or an image, PDF or ZIP named as another of these

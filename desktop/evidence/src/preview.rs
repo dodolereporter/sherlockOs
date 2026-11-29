@@ -94,7 +94,8 @@ const MAX_IMAGE_ALLOC: u64 = 192 * 1024 * 1024;
 /// its next read, so that images run through with the arrows never pile up in memory.
 static LATEST_IMAGE: AtomicU64 = AtomicU64::new(0);
 
-/// A file read that fails once its decode is superseded or given up.
+/// A file read that fails once its decode is superseded or given up. Not with `Interrupted`:
+/// readers retry that one (`read_exact`, `io::copy`), and the decode spun on its thread forever.
 struct Cancellable<R> {
     inner: R,
     ticket: u64,
@@ -106,7 +107,7 @@ impl<R: Read> Read for Cancellable<R> {
         if self.given_up.load(Ordering::Relaxed)
             || LATEST_IMAGE.load(Ordering::Relaxed) != self.ticket
         {
-            return Err(std::io::ErrorKind::Interrupted.into());
+            return Err(std::io::Error::other("decode superseded"));
         }
         self.inner.read(buf)
     }
@@ -445,6 +446,14 @@ mod tests {
     use super::*;
     use crate::testing::TempDir;
 
+    /// Taken by every test that decodes an image: a decode stops once another one is asked
+    /// for (`LATEST_IMAGE`), as in the preview, so two tests decoding at once cut each other.
+    static DECODES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn decoding() -> std::sync::MutexGuard<'static, ()> {
+        DECODES.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn entry(path: PathBuf) -> Entry {
         Entry::read(&path, false).expect("item")
     }
@@ -527,6 +536,7 @@ mod tests {
 
     #[test]
     fn a_picture_too_large_is_never_decoded() {
+        let _decoding = decoding();
         assert!(image_fits(6000, 4000));
         assert!(!image_fits(12_000, 12_000));
         assert!(!image_fits(MAX_IMAGE_SIDE + 1, 10));
@@ -554,6 +564,7 @@ mod tests {
 
     #[test]
     fn a_binary_an_image_and_a_folder_get_their_preview() {
+        let _decoding = decoding();
         let tmp = TempDir::new("preview-others");
         let binary = tmp.path().join("programme");
         std::fs::write(&binary, [0x7f, b'E', b'L', b'F', 0, 1]).expect("write");
@@ -576,6 +587,35 @@ mod tests {
         text.extend("é".as_bytes());
         std::fs::write(&cut, text).expect("write");
         assert!(matches!(load(&entry(cut)), Preview::Text(_)));
+    }
+
+    /// A decode given up, or superseded by the next image, stops at its next read instead of
+    /// retrying it (lot Q-91).
+    #[test]
+    fn a_decode_given_up_stops_at_its_next_read() {
+        let tmp = TempDir::new("given-up");
+        let path = tmp.path().join("photo.png");
+        image::RgbaImage::from_pixel(4, 2, image::Rgba([1, 2, 3, 255]))
+            .save(&path)
+            .expect("png");
+        let file = std::fs::File::open(&path).expect("open");
+        let reader = Cancellable {
+            inner: file,
+            ticket: LATEST_IMAGE.load(Ordering::Relaxed),
+            given_up: Arc::new(AtomicBool::new(true)),
+        };
+        let failed = with_patience(
+            move || {
+                let guessed =
+                    image::ImageReader::new(std::io::BufReader::new(reader)).with_guessed_format();
+                Some(match guessed {
+                    Ok(reader) => reader.decode().is_err(),
+                    Err(_) => true,
+                })
+            },
+            TIMEOUT,
+        );
+        assert_eq!(failed, Some(true));
     }
 
     /// A read that never ends is given up: the caller gets nothing and goes on. Returning at
