@@ -37,8 +37,24 @@ jobs:
         with:
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 

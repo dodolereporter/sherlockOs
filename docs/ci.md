@@ -147,6 +147,12 @@ a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the for
 work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
 queued behind others on the four laptop runners no longer times out before it starts.
 
+**Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
+(`~/.install-action`, its downloads and its `bin`). The runners of one machine share that home,
+and two jobs installing `just` at once broke each other's (« (deleted) », tar and mv errors). On
+the author's machines, the step « A tools folder of this runner » gives install-action a home of
+its own, `$RUNNER_TOOL_CACHE/sherlockos-tools/$RUNNER_NAME`; GitHub's machines keep theirs.
+
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
 - *prepare*, after the checkout: refuses to start, with a clear error, under 15 GB free on the
