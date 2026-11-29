@@ -140,6 +140,11 @@ back to the jobs that boot once `Runner check` proves them reliable: its step «
 starts OVMF three times with 2048 MiB and each processor model (`docs/boot-tests.md`). Run
 `Runner check` again after changing a machine.
 
+**Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
+a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
+work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
+queued behind others on the four laptop runners no longer times out before it starts.
+
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
 - *prepare*, after the checkout: refuses to start, with a clear error, under 15 GB free on the
