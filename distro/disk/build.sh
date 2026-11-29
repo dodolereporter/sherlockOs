@@ -91,6 +91,10 @@ printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kern
 arch-chroot "$root" passwd -d root
 arch-chroot "$root" locale-gen
 arch-chroot "$root" mkinitcpio -P
+# A new system: every migration it ships is applied already (docs/updates.md).
+if [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" ]]; then
+    arch-chroot "$root" /usr/lib/sherlockos/sherlockos-migrate baseline
+fi
 arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service \
     greetd.service
 
