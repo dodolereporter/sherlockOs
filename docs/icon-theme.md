@@ -4,7 +4,7 @@
 entry), as the freedesktop Icon Theme specification describes it. It is meant for every
 program of the desktop that shows icons: the launcher since D-22b, the dock since D-03, the
 bar's notification area, the Applications view, and Evidence since UI-13 (and for the file
-types since E-16). It depends on the standard library only (the generator below adds `image`,
+types and the folders since E-16). It depends on the standard library only (the generator below adds `image`,
 behind the feature `render`).
 
 ## API

@@ -3278,14 +3278,15 @@ fn the_files_show_the_icon_of_their_type() {
     .expect("globs");
     fs::write(data.join("mime/subclasses"), "text/x-csrc text/plain\n").expect("subclasses");
     let hicolor = data.join("icons/hicolor");
-    for folder in ["scalable/mimetypes", "scalable/apps"] {
+    for folder in ["scalable/mimetypes", "scalable/apps", "scalable/places"] {
         fs::create_dir_all(hicolor.join(folder)).expect("theme");
     }
     fs::write(
         hicolor.join("index.theme"),
-        "[Icon Theme]\nName=Hicolor\nDirectories=scalable/mimetypes,scalable/apps\n\n\
+        "[Icon Theme]\nName=Hicolor\nDirectories=scalable/mimetypes,scalable/apps,scalable/places\n\n\
          [scalable/mimetypes]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=MimeTypes\n\n\
-         [scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Applications\n",
+         [scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Applications\n\n\
+         [scalable/places]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Places\n",
     )
     .expect("index");
     let pdf_red = "#ff0000";
@@ -3300,6 +3301,28 @@ fn the_files_show_the_icon_of_their_type() {
     )
     .expect("txt");
     fs::write(hicolor.join("scalable/apps/kate.svg"), svg("#ff00ff")).expect("app");
+    // SherlockOS's theme (lot UI-13) comes first: its text icon and its music folder; a folder
+    // of another theme does not replace the drawing.
+    let ours = data.join("icons").join(icon_theme::sherlockos::THEME);
+    for folder in ["scalable/mimetypes", "scalable/places"] {
+        fs::create_dir_all(ours.join(folder)).expect("theme");
+    }
+    fs::write(
+        ours.join("index.theme"),
+        icon_theme::sherlockos::index_theme(),
+    )
+    .expect("index");
+    fs::write(
+        ours.join("scalable/mimetypes/text-x-generic.svg"),
+        svg("#ffff00"),
+    )
+    .expect("txt");
+    fs::write(
+        ours.join("scalable/places/folder-music.svg"),
+        svg("#00ffff"),
+    )
+    .expect("music");
+    fs::write(hicolor.join("scalable/places/folder.svg"), svg("#0000ff")).expect("other");
 
     for (name, content) in [
         ("rapport.pdf", ""),
@@ -3335,6 +3358,36 @@ fn the_files_show_the_icon_of_their_type() {
             "{name}: the icon of the theme"
         );
     }
+    let from_ours = |path: &Path| {
+        path.components()
+            .any(|c| c.as_os_str() == icon_theme::sherlockos::THEME)
+    };
+    let note = entry(&bench, "note.txt");
+    let (note_icon, _) = bench.app.type_icons.found(&note).expect("note");
+    assert!(
+        from_ours(note_icon),
+        "SherlockOS's text icon first: {note_icon:?}"
+    );
+    let pdf = entry(&bench, "rapport.pdf");
+    let (pdf_icon, _) = bench.app.type_icons.found(&pdf).expect("pdf");
+    assert!(
+        !from_ours(pdf_icon),
+        "hicolor's when SherlockOS's theme has none"
+    );
+    use sherlock_ui::folder::Folder;
+    let (music, _) = bench
+        .app
+        .folder_icon(Folder::Music)
+        .expect("SherlockOS's music folder");
+    assert!(from_ours(music));
+    assert!(
+        bench.app.folder_icon(Folder::Plain).is_none(),
+        "drawn: not SherlockOS's"
+    );
+    assert!(
+        bench.app.folder_icon(Folder::Documents).is_none(),
+        "drawn: none in the theme"
+    );
     let song = entry(&bench, "chanson.mp3");
     assert!(bench.app.type_icon(&song).is_none());
     assert_eq!(bench.app.type_glyph(&song), sherlock_ui::icon::Icon::Music);

@@ -1,12 +1,14 @@
 //! The icons of the files by their type (lot E-16): the type of each name and the icon of each
 //! type are found off the interface thread, once, and kept for the life of the window. Until
-//! then, and when the theme has none, a glyph of the type's family shows.
+//! then, and when the theme has none, a glyph of the type's family shows. The folders take
+//! SherlockOS's own pictures when its theme has them, else their drawing.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
+use sherlock_ui::folder::Folder;
 use sherlock_ui::icon::Icon;
 
 use super::{App, Message};
@@ -21,6 +23,8 @@ pub const BATCH: usize = 2000;
 pub struct Found {
     pub keys: Vec<(PathBuf, String)>,
     pub icons: Vec<(String, Option<(PathBuf, AppIcon)>)>,
+    /// SherlockOS's pictures of the folders, found once.
+    pub folders: Vec<(Folder, (PathBuf, AppIcon))>,
 }
 
 /// The types and icons known.
@@ -30,6 +34,7 @@ pub struct Known {
     keys: HashMap<PathBuf, String>,
     /// The icon of each key; `None` when the theme has none.
     icons: HashMap<String, Option<(PathBuf, AppIcon)>>,
+    folders: HashMap<Folder, (PathBuf, AppIcon)>,
     finder: Option<Arc<TypeIcons>>,
     busy: bool,
 }
@@ -43,6 +48,16 @@ impl Known {
     /// The file and the icon of the theme for `entry`.
     pub fn found(&self, entry: &Entry) -> Option<&(PathBuf, AppIcon)> {
         self.icons.get(self.keys.get(&entry.path)?)?.as_ref()
+    }
+
+    /// SherlockOS's picture of `folder`, if its theme has one.
+    pub fn folder(&self, folder: Folder) -> Option<&(PathBuf, AppIcon)> {
+        self.folders.get(&folder)
+    }
+
+    /// Forgets everything, for applications and types read again.
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
 
     /// The glyph of the family of `entry`'s type, while its icon is not known or missing.
@@ -87,12 +102,37 @@ impl App {
     /// Asks for the types and icons of the files shown that are not known yet, one pass at a
     /// time, once the applications and types are read.
     pub(super) fn type_icon_tasks(&mut self) -> Task<Message> {
-        if self.type_icons.busy {
-            return Task::none();
-        }
         let Some(catalog) = self.catalog.clone() else {
             return Task::none();
         };
+        let mut tasks = Vec::new();
+        // Once per catalog: the finder, and SherlockOS's pictures of the folders.
+        if self.type_icons.finder.is_none() {
+            let data: Vec<PathBuf> = catalog.dirs.data().cloned().collect();
+            let theme = icon_theme::user_theme(&catalog.dirs.config_home);
+            let finder = Arc::new(TypeIcons::new(
+                &data,
+                Some(self.config.home.as_path()),
+                theme.as_deref(),
+            ));
+            self.type_icons.finder = Some(finder.clone());
+            tasks.push(Task::perform(
+                async move {
+                    let folders = Folder::ALL
+                        .iter()
+                        .filter_map(|f| Some((*f, finder.folder(*f)?)))
+                        .collect();
+                    Found {
+                        folders,
+                        ..Found::default()
+                    }
+                },
+                Message::TypeIcons,
+            ));
+        }
+        if self.type_icons.busy {
+            return Task::batch(tasks);
+        }
         let unknown =
             |e: &&Entry| e.kind != Kind::Folder && !self.type_icons.keys.contains_key(&e.path);
         let side = self
@@ -108,31 +148,24 @@ impl App {
             .map(|e| e.path.clone())
             .take(BATCH)
             .collect();
-        if paths.is_empty() {
-            return Task::none();
-        }
-        let finder = self
-            .type_icons
-            .finder
-            .get_or_insert_with(|| {
-                let data: Vec<PathBuf> = catalog.dirs.data().cloned().collect();
-                let theme = icon_theme::user_theme(&catalog.dirs.config_home);
-                Arc::new(TypeIcons::new(
-                    &data,
-                    Some(self.config.home.as_path()),
-                    theme.as_deref(),
-                ))
-            })
-            .clone();
+        let Some(finder) = self.type_icons.finder.clone().filter(|_| !paths.is_empty()) else {
+            return Task::batch(tasks);
+        };
         self.type_icons.busy = true;
         let known: HashSet<String> = self.type_icons.icons.keys().cloned().collect();
-        Task::perform(
+        tasks.push(Task::perform(
             async move { find(&finder, &catalog, paths, &known) },
             Message::TypeIcons,
-        )
+        ));
+        Task::batch(tasks)
     }
 
     pub(super) fn type_icons_found(&mut self, found: Found) {
+        if !found.folders.is_empty() || found.keys.is_empty() && found.icons.is_empty() {
+            // The folders' pass, not a pass of names.
+            self.type_icons.folders.extend(found.folders);
+            return;
+        }
         self.type_icons.busy = false;
         self.type_icons.keys.extend(found.keys);
         self.type_icons.icons.extend(found.icons);
@@ -141,6 +174,11 @@ impl App {
     /// The icon of the theme for a file, if known.
     pub(crate) fn type_icon(&self, entry: &Entry) -> Option<&AppIcon> {
         self.type_icons.icon(entry)
+    }
+
+    /// SherlockOS's picture of a folder, if its theme has one.
+    pub(crate) fn folder_icon(&self, folder: Folder) -> Option<&(PathBuf, AppIcon)> {
+        self.type_icons.folder(folder)
     }
 
     /// The glyph of a file while its icon is not known or missing.

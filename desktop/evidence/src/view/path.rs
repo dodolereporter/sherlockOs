@@ -198,10 +198,8 @@ impl App {
             &edit.suggestions
         };
         let rows = names.iter().enumerate().map(|(i, name)| {
-            let icon = sherlock_ui::folder::icon(
-                sherlock_ui::folder::Folder::Plain,
-                metrics::ICON_SIZE_SMALL,
-            );
+            let icon =
+                self.folder_picture(sherlock_ui::folder::Folder::Plain, metrics::ICON_SIZE_SMALL);
             let message = live.then_some(Message::PathPick(i));
             let control = ui::menu_item_with(Some(icon), name.as_str(), Trailing::None, message);
             if edit.highlight == Some(i) {
@@ -276,7 +274,7 @@ impl App {
                 Location::Folder(path) => crate::places::face(&self.config.faces, path),
                 _ => sherlock_ui::folder::Folder::Plain,
             };
-            let icon = sherlock_ui::folder::icon(face, metrics::ICON_SIZE_SMALL);
+            let icon = self.folder_picture(face, metrics::ICON_SIZE_SMALL);
             let go = live.then(|| Message::Go(location.clone()));
             ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
@@ -323,7 +321,7 @@ impl App {
         }
         let rows = self.recent.iter().enumerate().map(|(i, (path, label))| {
             let face = crate::places::face(&self.config.faces, path);
-            let icon = sherlock_ui::folder::icon(face, metrics::ICON_SIZE_SMALL);
+            let icon = self.folder_picture(face, metrics::ICON_SIZE_SMALL);
             let go = live.then_some(Message::PathRecent(i));
             ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });

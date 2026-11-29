@@ -3,15 +3,17 @@
 //! hicolor and the pixmaps folder, lot UI-13), or at an absolute path, and decoded off the
 //! interface thread.
 //!
-//! The icons of the file types (lot E-16) come from the icon theme chosen, through the shared
-//! `icon-theme` crate: the names the MIME database gives (`MimeDb::icon_names`), the closest
-//! type first, down to its generic family; a `.desktop` file shows its application's icon.
+//! The icons of the file types (lot E-16) come the same way: the names the MIME database gives
+//! (`MimeDb::icon_names`), the closest type first, down to its generic family; a `.desktop` file
+//! shows its application's icon. The folders take SherlockOS's own icon when its theme has one
+//! (`folder`, `user-home`, `folder-documents`…), else their drawing (`sherlock_ui::folder`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::widget::{image, svg};
 use mime_apps::Catalog;
+use sherlock_ui::folder::Folder;
 
 /// Pixel size icons are decoded to: twice the 16 px they are shown at.
 const DECODED: u32 = 32;
@@ -58,16 +60,34 @@ const MAX_DESKTOP_FILE: u64 = 64 * 1024;
 pub struct TypeIcons {
     mime_types: icon_theme::Lookup,
     applications: icon_theme::Lookup,
+    /// SherlockOS's theme, for the folders: only its own pictures count.
+    places: icon_theme::Lookup,
 }
 
 impl TypeIcons {
-    /// Looks in `data_dirs` and `home/.icons`, theme `theme` first, then `hicolor`.
+    /// Looks in `data_dirs` and `home/.icons` as the session does: SherlockOS's theme first,
+    /// then theme `theme` (the user's), then `hicolor`.
     pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
-        let lookup = icon_theme::Lookup::new(data_dirs, home, theme);
+        let lookup = icon_theme::session_lookup(data_dirs, home, theme);
+        let ours = icon_theme::Lookup::new(data_dirs, home, Some(icon_theme::sherlockos::THEME));
         Self {
             mime_types: lookup.clone().context("MimeTypes"),
             applications: lookup.context("Applications"),
+            places: ours.context("Places"),
         }
+    }
+
+    /// SherlockOS's own picture of `folder`, if its theme has one: the drawing otherwise.
+    pub fn folder(&self, folder: Folder) -> Option<(PathBuf, AppIcon)> {
+        let (size, scale) = TYPE_LOOKUP;
+        let found = self.places.find(folder.theme_name(), size, scale)?;
+        let ours = std::ffi::OsStr::new(icon_theme::sherlockos::THEME);
+        // The themes it inherits do not count: their folders are not SherlockOS's.
+        if !found.components().any(|c| c.as_os_str() == ours) {
+            return None;
+        }
+        let icon = load_at(&found, TYPE_DECODED)?;
+        Some((found, icon))
     }
 
     /// What the icon of `path`, of type `mime`, depends on: the type, or for a `.desktop` file

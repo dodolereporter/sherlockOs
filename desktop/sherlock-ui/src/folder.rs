@@ -69,6 +69,22 @@ impl Folder {
         })
     }
 
+    /// Its name in an icon theme (the Icon Naming specification's `Places`): SherlockOS's
+    /// theme may hold a picture of its own, shown in place of the drawing.
+    pub fn theme_name(self) -> &'static str {
+        match self {
+            Self::Plain => "folder",
+            Self::Home => "user-home",
+            Self::Desktop => "user-desktop",
+            Self::Documents => "folder-documents",
+            Self::Downloads => "folder-download",
+            Self::Pictures => "folder-pictures",
+            Self::Music => "folder-music",
+            Self::Videos => "folder-videos",
+            Self::Trash => "user-trash",
+        }
+    }
+
     /// The drawing, without the `<svg>` around it, on the 32 grid: to lay inside another
     /// drawing (the picture of a drag).
     pub fn shapes(self) -> String {
