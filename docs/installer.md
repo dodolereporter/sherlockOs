@@ -70,6 +70,59 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `bootloader` | `grub-install`: the firmware's entry « SherlockOS », and the fallback path `EFI/BOOT/BOOTX64.EFI` | |
 | `finish` | The journal copied, everything unmounted | |
 
+## What an installation writes, and how it changes later
+
+From the first beta of 2027.0.0, an installed system reaches every later release by its updates
+(ADR 0052, proposed). Each item written outside a package is in one of three classes:
+
+- **package**: a package owns it, or a package's hook writes it again at each update;
+- **migration**: no package owns it; when the repository changes it, the pull request adds a
+  migration (`distro/update/migrations/`, `docs/updates.md`) for the systems installed before;
+- **never**: written once for this machine; an update may change its format through a
+  migration, never its value.
+
+The workflow Migrations refuses a pull request that changes the paths below without a migration or
+a line `no-migration: <why>` (`distro/update/check-migrations.sh`).
+
+**Written into the system image** by `distro/disk/build.sh` (the first installation of every
+machine):
+
+| Item | Where | Class |
+| --- | --- | --- |
+| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots` | btrfs | migration (one may be added; moving data needs care) |
+| `/etc/fstab` | `@` | migration |
+| `/etc/kernel/cmdline` | `@` | migration |
+| `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
+| `/etc/conf.d/snapper`, `/etc/snapper/configs/root` | `distro/disk/rootfs`, snapper's template | migration |
+| `/etc/default/grub-btrfs/config` (submenu, folders on `/efi/grub`) | edited in place; a `backup` file of `grub-btrfs` | migration |
+| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists) | edited in place; a `backup` file of `pacman` | migration |
+| `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
+| Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
+| The key's settings copied from `distro/image/profile/airootfs`: `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
+| `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, `/etc/hostname` | then rewritten by the installer | never (the user's choices) |
+| The locales generated, the initramfs of both kernels | `locale-gen`, `mkinitcpio -P` | package (pacman's hooks build them again) |
+| The migrations marked applied | `/var/lib/sherlockos/migration` | package (`sherlockos-migrate baseline`) |
+| GRUB on the EFI partition (`EFI/BOOT/BOOTX64.EFI`, `/grub`), its menu | `grub-mkimage`, `sherlockos-grub-config` | package (GRUB written again when `grub` or `sherlockos-boot` changes, lot S-25) |
+
+**Written by the engine** (`desktop/install-engine/src/run.rs`, `steps.rs`) on the machine:
+
+| Step | Item | Class |
+| --- | --- | --- |
+| `partition`, `format-efi` | The GPT table, its two partitions, FAT32 labelled `SHERLOCKOS` | never |
+| `identity` | btrfs's new UUID, read with the EFI partition's | never |
+| `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
+| `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id` | never |
+| `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
+| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
+| `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
+| `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
+| `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
+| `finish` | `/var/log/sherlockos-install.log` | never |
+
+The layouts beside Windows and LUKS (S-21e, S-21g) add their items here: `/etc/crypttab`, the
+`encrypt` hook, GRUB's password, the entries of the other systems.
+
 ## The system image
 
 `just image` puts the « SherlockOS » partition of `distro/output/disk/sherlockos.img` into the key
