@@ -18,6 +18,8 @@ fn main() -> std::process::ExitCode {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
     tracing::info!(?renderer, "renderer");
+    // The session's language and regional formats (ADR 0047).
+    sherlock_ui::i18n::init();
     startup::step("renderer chosen", std::time::Duration::ZERO);
     // The theme of the file before the first frame; the subscription follows it afterwards.
     startup::timed("theme read", || {

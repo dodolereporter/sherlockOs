@@ -1,4 +1,4 @@
-//! The games of the session, for the games server (lot A-18, ADR 0039): what Steam, Lutris and
+//! The games of the session, for the games server (lot A-18, ADR 0044): what Steam, Lutris and
 //! Heroic have installed, natively or as Flatpak, read from their own files (Steam's KeyValues,
 //! Heroic's JSON) or their own listing (`lutris --list-games --json`), within bounds; the cards
 //! of `/sys/class/drm`; Proton's log of a Steam game. Nothing here starts a game.

@@ -6,7 +6,7 @@
 
 ## Context
 
-Until now the OS had no name. CLAUDE.md asked to write the placeholder `NOM_OS` wherever one
+Until now the OS had no name. The rules of the repository asked to write the placeholder `NOM_OS` wherever one
 was needed, and the code followed it in several spellings: `NOM_OS` in environment variables
 and in what the session shows, `nom-os` in paths and theme names, `nom_os` in the dconf
 database of the session, `NOMOS` in the KDE color schemes, `org.nomos` in a D-Bus interface.
@@ -15,7 +15,7 @@ The author has chosen the name: SherlockOS.
 
 ## Decision
 
-The OS is called **SherlockOS**. The placeholder rule of CLAUDE.md goes away. The spellings
+The OS is called **SherlockOS**. The placeholder rule goes away. The spellings
 are:
 
 | Where | Spelling |

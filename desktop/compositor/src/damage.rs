@@ -55,9 +55,10 @@ pub enum Part {
     AddWorkspace,
     /// The on-screen display of the media keys (lot D-35).
     Osd,
-    /// Sherlock's consent window (lot A-11b): its shapes and its texts, by their order.
+    /// Sherlock's consent window (lots A-11b, A-21b): its shapes by their order, and the
+    /// picture of what is inside its glass.
     Consent(usize),
-    ConsentLabel(usize),
+    ConsentPicture,
     /// The projection chooser (lot D-39): its shapes and its texts, by their order.
     Projection(usize),
     ProjectionLabel(usize),
@@ -75,6 +76,8 @@ pub enum Part {
     /// (lot D-25a).
     LockBackground,
     LockLabel(usize),
+    /// The time the compositor shows until the lock program's or the greeter's first image.
+    WaitingClock,
     /// The screens off (lot D-38): the black, the light over the squashed picture, the picture,
     /// the line or the dot, and its halo.
     ScreenOff,

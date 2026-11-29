@@ -74,7 +74,10 @@ use smithay::{
     },
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
     wayland::{
-        compositor::{TraversalAction, send_surface_state, with_surface_tree_downward},
+        compositor::{
+            SurfaceAttributes, TraversalAction, send_surface_state, with_states,
+            with_surface_tree_downward,
+        },
         fractional_scale::with_fractional_scale,
         session_lock::{
             ExtLockSurfaceUserData, LockSurface, SessionLockHandler, SessionLockManagerGlobalData,
@@ -296,6 +299,14 @@ pub(crate) struct SessionLock {
     accepted: Option<Duration>,
     /// The program holding the lock presented an image on a lock surface.
     presented: bool,
+    /// The images the lock program committed with a buffer, since the session was locked
+    /// (lot I-05c): its animation and its clock come without any input.
+    images: u64,
+    /// The screens came back on while locked, and no frame of them was shown yet (lot I-05c):
+    /// that time does not count against the lock program, which waits for that frame.
+    waking: bool,
+    /// The minute of the time the compositor shows while waiting for the first image.
+    waiting_minute: Option<u8>,
     /// Its slowest image after a key so far.
     slowest: Duration,
     /// The first input while locked was logged.
@@ -336,6 +347,9 @@ impl SessionLock {
             away: false,
             accepted: None,
             presented: false,
+            images: 0,
+            waking: false,
+            waiting_minute: None,
             slowest: Duration::ZERO,
             input_logged: false,
             mark: std::env::var_os(MARK_VAR)
@@ -397,6 +411,11 @@ impl State {
         self.lock.away = away;
     }
 
+    /// The images the lock program committed since it was started (lot I-05c).
+    pub fn lock_images(&self) -> u64 {
+        self.lock.images
+    }
+
     /// The lock program holding the lock presented an image (lot D-25h).
     pub fn lock_program_presented(&self) -> bool {
         self.lock.owner.is_some() && self.lock.presented
@@ -441,6 +460,9 @@ impl State {
         }
         if let Some(since) = lock.waiting_image.take() {
             lock.slowest = lock.slowest.max(lock.clock.saturating_sub(since));
+        }
+        if has_content(surface) {
+            lock.images += 1;
         }
         if !lock.presented && has_content(surface) {
             lock.presented = true;
@@ -511,7 +533,7 @@ impl State {
     pub(crate) fn ping_lock_program(&mut self) {
         let recent = self.lock.pinged.is_some_and(|at| at.elapsed() < PING_EVERY);
         // Screens off, the program waits for its frame callbacks, sent slowly (lot D-38).
-        let on = self.power_phase() == crate::power::Phase::On;
+        let on = self.power_phase() == crate::power::Phase::On && !self.lock.waking;
         let lock = &mut self.lock;
         if !on || !lock.locked || lock.owner.is_none() || lock.ping.is_some() || recent {
             return;
@@ -566,10 +588,37 @@ impl State {
 
     /// The screen `output` has shown a frame built while locked, the curtain down.
     pub fn lock_frame_shown(&mut self, output: &Output) {
+        if self.power_phase() == crate::power::Phase::On {
+            self.lock.waking = false;
+        }
         if self.lock_frame_complete() && !self.lock.shown.contains(output) {
             self.lock.shown.push(output.clone());
         }
         self.confirm_lock();
+    }
+
+    /// The screens come back on while locked (lot I-05c): until a frame of them is shown, the
+    /// lock program is not pinged and its time does not count; and the lock surfaces get
+    /// their frame callbacks at once, not at the next dark tick.
+    pub(crate) fn lock_screens_waking(&mut self) {
+        if self.lock.locked {
+            self.lock.waking = true;
+        }
+    }
+
+    /// The lock program waits for a frame callback the compositor owes it: committed with its
+    /// last image, not sent yet (lot I-05c). It is not hung, it is waiting for us.
+    pub fn lock_waits_for_frames(&self) -> bool {
+        self.lock.surfaces.iter().any(|s| {
+            with_states(s.surface.wl_surface(), |states| {
+                !states
+                    .cached_state
+                    .get::<SurfaceAttributes>()
+                    .current()
+                    .frame_callbacks
+                    .is_empty()
+            })
+        })
     }
 
     /// Frame callbacks of the lock surface of `output`.
@@ -786,6 +835,24 @@ impl State {
             self.sync_log();
         }
         self.tick_lock_clock();
+        // Frame callbacks owed to the lock program go now: waiting for one, it answers
+        // nothing, and must not be taken for hung (lot I-05c).
+        if self.lock.ping.is_some() && self.lock_waits_for_frames() {
+            let time = self.now();
+            for output in self.outputs() {
+                self.send_lock_frames(&output, time);
+            }
+            if let Some(ping) = self.lock.ping.as_mut() {
+                *ping = self.lock.clock;
+            }
+        }
+        // Waiting for its first image, the time shows, drawn again at each new minute.
+        if !self.lock_program_presented() {
+            let minute = crate::waiting_clock::now().map(|t| t.4);
+            if minute != std::mem::replace(&mut self.lock.waiting_minute, minute) {
+                self.queue_redraw();
+            }
+        }
         if let Some(fault) = self.lock_fault() {
             tracing::warn!(
                 ?fault,
@@ -839,7 +906,7 @@ impl State {
     fn tick_lock_clock(&mut self) {
         // The screens off or coming back: the lock program is not pinged nor drawn, so that
         // time does not count against it either (lot D-38).
-        let dark = self.power_phase() != crate::power::Phase::On;
+        let dark = self.power_phase() != crate::power::Phase::On || self.lock.waking;
         let lock = &mut self.lock;
         let now = Instant::now();
         let step = lock
@@ -960,7 +1027,7 @@ impl State {
         &self,
         pos: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let origin = self.space.output_geometry(output)?.loc;
         let s = self.lock.surfaces.iter().find(|s| &s.output == output)?;
         let surface = s.surface.wl_surface();
@@ -1140,7 +1207,10 @@ pub fn items(state: &State, (output, view): (&Output, &View), now: Duration) -> 
         let height = f64::from(ui::RESCUE_LABEL_HEIGHT);
         let gap = f64::from(ui::RESCUE_GAP);
         let center = view.area.loc.to_f64() + view.area.size.to_f64().downscale(2.0).to_point();
-        for (i, text) in [ui::RESCUE_TITLE, ui::RESCUE_HINT].into_iter().enumerate() {
+        for (i, text) in [ui::RESCUE_TITLE.get(), ui::RESCUE_HINT.get()]
+            .into_iter()
+            .enumerate()
+        {
             let width = f64::from(label_width(text));
             let y = center.y - height - gap / 2.0 + i as f64 * (height + gap);
             let loc = (center.x - width / 2.0, y);
@@ -1159,6 +1229,9 @@ pub fn items(state: &State, (output, view): (&Output, &View), now: Duration) -> 
                 alpha: 1.0,
             });
         }
+    } else {
+        // The lock program's first image is not there yet: the time is (lot I-05c).
+        crate::waiting_clock::push(&mut items, view);
     }
     crate::curtain::push(&mut items, state, view, 1.0, 1.0);
     let fill = colors.background.premultiplied();

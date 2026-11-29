@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use sherlock_ui::folder::Folder;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::texts::evidence as texts;
 
@@ -26,43 +27,72 @@ pub fn favorites(home: &Path, user_dirs: Option<&str>) -> Vec<Place> {
     };
     vec![
         Place {
-            label: texts::HOME,
+            label: texts::HOME.get(),
             icon: Icon::Home,
             path: home.to_path_buf(),
             optional: false,
         },
         Place {
-            label: texts::DESKTOP,
+            label: texts::DESKTOP.get(),
             icon: Icon::Desktop,
-            path: lookup("XDG_DESKTOP_DIR", texts::DESKTOP),
+            path: lookup("XDG_DESKTOP_DIR", texts::DESKTOP.get()),
             optional: false,
         },
         Place {
-            label: texts::DOCUMENTS,
+            label: texts::DOCUMENTS.get(),
             icon: Icon::Document,
-            path: lookup("XDG_DOCUMENTS_DIR", texts::DOCUMENTS),
+            path: lookup("XDG_DOCUMENTS_DIR", texts::DOCUMENTS.get()),
             optional: false,
         },
         Place {
-            label: texts::DOWNLOADS,
+            label: texts::DOWNLOADS.get(),
             icon: Icon::Download,
-            path: lookup("XDG_DOWNLOAD_DIR", texts::DOWNLOADS),
+            path: lookup("XDG_DOWNLOAD_DIR", texts::DOWNLOADS.get()),
             optional: false,
         },
         // The design board's « Projets »: a plain folder of the home, shown only when it exists.
         Place {
-            label: texts::PROJECTS,
+            label: texts::PROJECTS.get(),
             icon: Icon::Folder,
             path: home.join(texts::PROJECTS),
             optional: true,
         },
         Place {
-            label: texts::PICTURES,
+            label: texts::PICTURES.get(),
             icon: Icon::Image,
-            path: lookup("XDG_PICTURES_DIR", texts::PICTURES),
+            path: lookup("XDG_PICTURES_DIR", texts::PICTURES.get()),
             optional: false,
         },
     ]
+}
+
+/// The folders with a face of their own (lot E-16): the home and the folders of the user, from
+/// `user-dirs.dirs` as the favourites. The trash shows its face from its place in the sidebar.
+pub fn faces(home: &Path, user_dirs: Option<&str>) -> Vec<(PathBuf, Folder)> {
+    let mut faces = vec![(home.to_path_buf(), Folder::Home)];
+    let keys = [
+        ("XDG_DESKTOP_DIR", texts::DESKTOP, Folder::Desktop),
+        ("XDG_DOCUMENTS_DIR", texts::DOCUMENTS, Folder::Documents),
+        ("XDG_DOWNLOAD_DIR", texts::DOWNLOADS, Folder::Downloads),
+        ("XDG_PICTURES_DIR", texts::PICTURES, Folder::Pictures),
+        ("XDG_MUSIC_DIR", texts::MUSIC, Folder::Music),
+        ("XDG_VIDEOS_DIR", texts::VIDEOS, Folder::Videos),
+    ];
+    for (key, fallback, face) in keys {
+        let path = user_dirs
+            .and_then(|content| user_dir(content, key, home))
+            .unwrap_or_else(|| home.join(fallback));
+        faces.push((path, face));
+    }
+    faces
+}
+
+/// The face of the folder at `path`: plain unless it is one of `faces`.
+pub fn face(faces: &[(PathBuf, Folder)], path: &Path) -> Folder {
+    faces
+        .iter()
+        .find(|(p, _)| p == path)
+        .map_or(Folder::Plain, |(_, face)| *face)
 }
 
 /// Reads `XDG_..._DIR="$HOME/Bureau"` from `user-dirs.dirs`.
@@ -113,5 +143,26 @@ mod tests {
             ]
         );
         assert_eq!(places[0].label, "Accueil");
+    }
+
+    #[test]
+    fn the_folders_of_the_user_have_their_face() {
+        let home = Path::new("/home/utilisateur");
+        let content = "XDG_MUSIC_DIR=\"$HOME/Son\"\nXDG_DOWNLOAD_DIR=\"/data/dl\"\n";
+        let faces = faces(home, Some(content));
+        assert_eq!(face(&faces, home), Folder::Home);
+        assert_eq!(
+            face(&faces, Path::new("/home/utilisateur/Son")),
+            Folder::Music
+        );
+        assert_eq!(face(&faces, Path::new("/data/dl")), Folder::Downloads);
+        assert_eq!(
+            face(&faces, Path::new("/home/utilisateur/Vidéos")),
+            Folder::Videos
+        );
+        assert_eq!(
+            face(&faces, Path::new("/home/utilisateur/Projets")),
+            Folder::Plain
+        );
     }
 }

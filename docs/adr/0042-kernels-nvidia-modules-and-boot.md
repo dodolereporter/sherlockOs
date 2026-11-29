@@ -1,6 +1,6 @@
 # ADR 0042: Two kernels, NVIDIA modules built and tested by our CI, GRUB on btrfs with snapshots
 
-- Status: proposed
+- Status: accepted (2026-11-28)
 - Date: 2026-11-28
 - Lot: S-11 (decisions of the author, 2026-11-28)
 
@@ -31,7 +31,7 @@ image with each kernel in the QEMU bench of Q-04. The kernel and its modules are
 without a version or symbol error (in QEMU, without an NVIDIA card, `modprobe nvidia` is
 expected to stop at "no NVIDIA device": the module was accepted by the kernel; a mismatch shows
 earlier, as `Invalid module format` or `Unknown symbol`). The real load on a card is tried on the
-author's laptop (rule 9 of `CLAUDE.md`). A machine never builds a module.
+author's laptop (rule 9 of `CONTRIBUTING.md`). A machine never builds a module.
 
 **The kernel set, locked in our repository.** The kernels, their headers, their NVIDIA modules
 and NVIDIA's user-space libraries move together, as one set whose versions are written in one

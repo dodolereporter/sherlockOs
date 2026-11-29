@@ -12,8 +12,8 @@ use crate::mission_control;
 use crate::motion::Ease;
 
 /// What the rescue screen says.
-pub const RESCUE_TITLE: &str = "Verrouillé";
-pub const RESCUE_HINT: &str = "Appuie sur Entrée pour réessayer";
+pub const RESCUE_TITLE: crate::i18n::Tr = crate::i18n::Tr("lock-rescue-title");
+pub const RESCUE_HINT: crate::i18n::Tr = crate::i18n::Tr("lock-rescue-hint");
 
 /// Height of a pill of the rescue screen, and the gap between the two.
 pub const RESCUE_LABEL_HEIGHT: f32 = mission_control::LABEL_HEIGHT;
@@ -75,6 +75,7 @@ pub mod screen {
     use std::time::Duration;
 
     use crate::color::{Color, Palette};
+    use crate::i18n::Tr;
     use crate::motion::{self, Ease, Spring};
 
     /// A length proportional to the screen's height, kept between `min` and `max`.
@@ -93,6 +94,10 @@ pub mod screen {
     /// variable font at its default instance only, and a thin or medium weight falls back to
     /// another font of the system.
     pub const DATE_SIZE: f32 = 20.0;
+    /// The height of a line of text, times its size: iced's, the text centred in it. The
+    /// compositor draws the date and the time at the same place until the first image (lot
+    /// I-05c).
+    pub const LINE_HEIGHT: f32 = 1.3;
 
     /// The bubble of Sherlock: its diameter, the gap under it, the name under that.
     pub fn bubble(height: f32) -> f32 {
@@ -241,47 +246,37 @@ pub mod screen {
     }
 
     /// The texts of the screen.
-    pub const PASSWORD: &str = "Mot de passe";
-    pub const SHOW: &str = "Afficher le mot de passe";
-    pub const HIDE: &str = "Masquer le mot de passe";
-    pub const UNLOCK: &str = "Déverrouiller";
-    pub const WRONG: &str = "Mot de passe incorrect";
-    pub const TOO_MANY: &str = "Trop d'essais. Patiente un peu avant de réessayer.";
-    pub const UNAVAILABLE: &str = "Vérification impossible. Réessaie.";
+    pub const PASSWORD: Tr = Tr("lock-password");
+    pub const SHOW: Tr = Tr("lock-show-password");
+    pub const HIDE: Tr = Tr("lock-hide-password");
+    pub const UNLOCK: Tr = Tr("lock-unlock");
+    pub const WRONG: Tr = Tr("lock-wrong");
+    pub const TOO_MANY: Tr = Tr("lock-too-many");
+    pub const UNAVAILABLE: Tr = Tr("lock-unavailable");
     /// The previous check of the password still runs (lot D-25m).
-    pub const BUSY: &str = "Vérification encore en cours. Réessaie dans un instant.";
-    pub const CAPS_LOCK: &str = "Verr. Maj activé";
-    pub const SLEEP: &str = "Veille";
-    pub const REBOOT: &str = "Redémarrer";
-    pub const POWER_OFF: &str = "Éteindre";
-    pub const CONFIRM: &str = "Reclique pour confirmer";
+    pub const BUSY: Tr = Tr("lock-busy");
+    pub const CAPS_LOCK: Tr = Tr("lock-caps-lock");
+    pub const SLEEP: Tr = Tr("lock-sleep");
+    pub const REBOOT: Tr = Tr("lock-reboot");
+    pub const POWER_OFF: Tr = Tr("lock-power-off");
+    pub const CONFIRM: Tr = Tr("lock-confirm");
     /// The line of the rescue mode (lot D-25c).
-    pub const RESCUE: &str = "Écran de verrouillage de secours";
+    pub const RESCUE: Tr = Tr("lock-rescue");
 
-    /// Days of the week, Monday to Sunday, and months, for the date of the screen.
-    const WEEKDAYS: [&str; 7] = [
-        "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
-    ];
-    const MONTHS: [&str; 12] = [
-        "janvier",
-        "février",
-        "mars",
-        "avril",
-        "mai",
-        "juin",
-        "juillet",
-        "août",
-        "septembre",
-        "octobre",
-        "novembre",
-        "décembre",
-    ];
-
-    /// « jeudi 26 novembre »: `weekday` from 1 (Monday) to 7, `month` from 1 to 12.
+    /// « jeudi 26 novembre », « Thursday, November 26 »: `weekday` from 1 (Monday) to 7,
+    /// `month` from 1 to 12.
     pub fn date(weekday: u8, day: u8, month: u8) -> Option<String> {
-        let weekday = WEEKDAYS.get(usize::from(weekday).checked_sub(1)?)?;
-        let month = MONTHS.get(usize::from(month).checked_sub(1)?)?;
-        Some(format!("{weekday} {day} {month}"))
+        if !(1..=7).contains(&weekday) || !(1..=12).contains(&month) {
+            return None;
+        }
+        let weekday = crate::t!("lock-weekday", weekday = weekday);
+        let month = crate::t!("lock-month", month = month);
+        Some(crate::t!(
+            "lock-date",
+            weekday = weekday,
+            day = day,
+            month = month
+        ))
     }
 }
 

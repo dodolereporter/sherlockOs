@@ -1,7 +1,0 @@
-# Wired network by DHCP, until S-13 chooses the network service by ADR.
-[Match]
-Type=ether
-Kind=!*
-
-[Network]
-DHCP=yes

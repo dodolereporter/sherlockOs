@@ -7,6 +7,7 @@ mod bluetooth;
 mod clipboard;
 pub(crate) mod displays;
 mod keyboard;
+mod language;
 mod lock;
 pub(crate) mod network;
 mod sherlock;

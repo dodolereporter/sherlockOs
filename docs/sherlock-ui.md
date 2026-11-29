@@ -2,7 +2,7 @@
 
 `desktop/sherlock-ui` is the visual library of the desktop: the only place where colors, sizes,
 fonts and interface texts are written. Lot D-01 fills it from the Visual identity section of
-`docs/contexte.md` and from the design boards, which are authoritative for the appearance. The
+`docs/identity.md` and from the design boards, which are authoritative for the appearance. The
 toolkit is iced 0.14 (ADR 0014), rendered on the AMD chip or in software (ADR 0018).
 
 ## Two layers
@@ -138,11 +138,11 @@ instant, with no state that advances frame by frame.
 | `FADE` | 150 ms, the top of `metrics::HOVER_MS` | Fade of appearing and clearing, hovers |
 | `WINDOW_OPEN_FADE` | 200 ms | Fade of a window opening (D-34) |
 | `WINDOW_CLOSE` | 150 ms | A window closing: its last image shrinks to `OPEN_SCALE` and fades out (D-34) |
-| `FRAME_RATE` | 60 | Frame rate to hold, animations included (`docs/contexte.md`) |
+| `FRAME_RATE` | 60 | Frame rate to hold, animations included (`docs/overview.md`) |
 | `GEOMETRY_PRECISION` | 0.5 px | Offset below which an animated geometry is settled |
 | `SCALE_PRECISION` | 0.001 | Offset below which an animated scale is settled |
 
-`docs/contexte.md` only says « ressorts » and « léger dépassement »: the stiffnesses and dampings
+`docs/identity.md` only says springs and a slight overshoot: the stiffnesses and dampings
 are choices of D-11, to review with the design. The `motion` tests hold them: overshoot
 between 0.5 and 4 %, 90 % of the run in less than 150 ms, settled within 1 % in less than
 300 ms, fade within the range of a hover. Their use in the compositor is described in
@@ -210,6 +210,20 @@ color. To add one: a variant of `Icon`, its path, a place in `Icon::ALL`. The te
 every path stays in the grid. A clickable icon on its own goes through `icon_button`, whose
 label is mandatory.
 
+Folders are not line icons (lot E-16): `folder::Folder` draws them filled, in the manner of the
+Finder, on a 32 grid, a body in `BLUE_BRIGHT` over a back and its tab in `BLUE_LIGHT`, the same
+in both themes. The folders of the user (home, desktop, documents, downloads, pictures, music,
+videos) and the trash carry their glyph engraved on the body: the glyph of `Icon` at 11 units,
+in `BLUE_DARK`, over a light edge half a unit lower. `folder::icon(face, size)` draws it in a
+square of `size`, its SVG handle made once per face; `Folder::shapes` gives the drawing alone
+for a larger picture (the drag). `component::nav_item_with` is a `nav_item` with such a
+picture in place of the glyph. `Icon::Music` and `Icon::Video` are new for them.
+
+The colour tags of Evidence (lot E-18): `evidence::TAG_COLORS`, seven colours in the Finder's
+order, the same in both themes; `component::tag_dots(colors, size, ring)` draws an item's dots,
+overlapping by `TAG_OVERLAP`, each ringed by `TAG_RING` so that they part; `TAG_DOT` beside a
+name, `TAG_DOT_MENU` in the menu. The default names are `texts::evidence::TAG_NAMES`.
+
 ### Adding a component
 
 1. Missing values first go into tokens, in `color` or `metrics`, named by role.
@@ -221,8 +235,8 @@ label is mandatory.
 
 ## Logo
 
-The logo has neither text nor name. It is redrawn by hand on a 512 grid, after the
-AI-generated board the author supplied, without automatic tracing:
+The logo has neither text nor name. It is redrawn by hand on a 512 grid, after the board the
+author supplied, without automatic tracing:
 
 | Shape | Value |
 | --- | --- |
@@ -266,7 +280,7 @@ is, then the three optical versions.
 
 ![Legibility of the logo at 16 px](../desktop/sherlock-ui/logo/png/legibility-16.png)
 
-The source board is not in the repository: it is AI-generated, irregular, weighs 760 KiB and
+The source board is not in the repository: it is irregular, weighs 760 KiB and
 has no use left once the symbol is redrawn. Its measurements are in the table above.
 
 ## Application icons (D-03)
@@ -348,9 +362,9 @@ Plasma's own hicolor is not touched. `just install-evidence` also installs Evide
 `~/.local/share/icons/hicolor/`, beside its desktop entry, where the dock and the launcher of a
 nested session find it.
 
-**Found.** The dock and the launcher look icons up through `icon-theme`: the user's theme first,
-then hicolor, so a theme of the user that had an `evidence` icon would win, as for any
-application. Both look up for a screen at scale 2; the scalable SVG wins at every size they
+**Found.** The dock and the launcher look icons up through `icon-theme`: SherlockOS's theme
+first, then hicolor, then the user's theme (lot E-20), so a theme of the user that had an
+`evidence` icon would not win. Both look up for a screen at scale 2; the scalable SVG wins at every size they
 draw, and the renderer rasterizes it at the size and scale of the screen: sharp at any size and
 scale. The 16 and 32 px PNGs serve the programs that ask for those sizes (file dialogs, task
 bars of other desktops).
@@ -441,7 +455,7 @@ looked at. A pixel-exact comparison would fail the CI at the slightest rendering
 - **Blur**: the glass is only a translucent tint. The blur is the compositor's job.
 - **Letter spacing**: iced 0.14 has none. Section labels are in uppercase without the 0.06 em
   of the board.
-- **Menu selection**: the Menus board lays the open entry at 0.30 opacity, `docs/contexte.md` says
+- **Menu selection**: the Menus board lays the open entry at 0.30 opacity, `docs/identity.md` says
   0.26. At 0.30, a shortcut in tertiary grey on that row drops to 4.46, against 4.81 at 0.26:
   the token keeps 0.26. A test shows it.
 - **Text field**: the placeholder is in secondary grey, not tertiary: the tertiary drops to
@@ -452,11 +466,11 @@ looked at. A pixel-exact comparison would fail the CI at the slightest rendering
   and 12 % on the elements without background; light blue focus ring `#8FC1E8`; disabled
   without background, tertiary text, `DIVIDER` border. The toggle that is off has no board:
   white track at 18 %, light grey knob.
-- **Border of the secondary button**: 0.20 in the Reglages board, 0.18 in `docs/contexte.md` and in
+- **Border of the secondary button**: 0.20 in the Reglages board, 0.18 in `docs/identity.md` and in
   the « Panneaux » and « Fichiers » boards. The token keeps 0.18: it is the value of the reference text
   and of most boards.
 - **Stroke of the menu icons**: the Menus board draws the chevron at 2 and the check at 2.4.
-  The token keeps 1.7 for every icon: `docs/contexte.md` sets a single range, from 1.6 to 1.7, and a
+  The token keeps 1.7 for every icon: `docs/identity.md` sets a single range, from 1.6 to 1.7, and a
   shared stroke keeps the icons consistent. At 14 px, the difference is a third of a pixel.
 - **Animations**: the hover and press veils fade (D-27, UI-01) and the toggle slides
   (UI-01); a filled button (primary, chip) still changes color at once.
@@ -825,6 +839,18 @@ already (`apps/src/icons.rs`), now with `rasterize_file`.
   the blur for the veil. See "Blur behind glass" in
   `docs/compositor.md` and ADR 0027.
 
+## The primary selection (E-17)
+
+iced's fields know neither half of the primary selection of Linux desktops. `primary::primary`,
+around a whole window's view, adds both: after a release of the left button or of a key, the
+focused field's selection (read from the tree of widgets: `text_input::State::cursor`), when not
+empty and changed, is written as `clipboard::Kind::Primary`; a press of the middle button over a
+field reads `Kind::Primary` and, when it holds text, gives the field a click there then the text
+as an input method's commit, each in a shell of its own (a widget skips an event already
+captured), so that it lands where the button was pressed. A password's dots are never copied.
+The clipboard is the runtime's: Evidence and Control Room serve it on Wayland. Tests:
+`tests/primary.rs` (a selection copied, a paste over the field and none under it).
+
 ## Scroll areas (UI-11)
 
 The author: « je n'aime pas les barres de défilement, elles ne font pas macOS ». iced's default
@@ -841,6 +867,7 @@ which behaves like macOS Sequoia with « Afficher les barres de défilement : au
 | Drag | The knob held follows the pointer, even off the zone, and stays wide. |
 | Rail | A click above or below the knob jumps by a page: the height shown less `PAGE_OVERLAP` (24 px). |
 | Limits | The wheel and the touchpad pulled past the start or the end stretch the content like a rubber band (`rubber`, the curve of macOS with `ELASTICITY` 0.55); it springs back (`BOUNCE_SPRING`, no overshoot) once they rest for `RELEASE` (80 ms). Meanwhile the knob shrinks against its end, down to a dot. |
+| Touchpad | The fingers hold the stretch while they stay down, however slowly they push, and it springs back when they lift (`axis_stop`), `HELD` (600 ms) after their last move at most (lot Q-84). A quick lift glides on, slowing down (`GLIDE_DECAY` 0.33 s, from `MIN_GLIDE` 150 px/s); fingers down again, a click or a key stop it. A glide that meets a limit bounces off it, a little past and back, with half its speed (`BOUNCE_SHARE`, at most `MAX_BOUNCE_SPEED`). |
 | Fits | Nothing shows, the wheel is left to whatever holds the area, and nothing stretches. |
 | Reduce motion | `motion::set_reduced(true)` makes the scroller appear and vanish without fading or widening, and turns the stretch off. |
 
@@ -869,6 +896,17 @@ bar's tray grid use it too: no vertical area keeps iced's own scrollable.
 per process, off by default; the program that will read the setting (from the appearance file,
 as the theme) calls it at start-up and on change.
 
+The touchpad (lot Q-84): the programs that scroll (Evidence, Control Room, Apps, the launcher)
+turn on `ExWlSettings::gestures`, so that iced_exwlshell tells the source of each scroll and the
+lift of the fingers (`gesture::current`, `GestureReceiver`). Each area claims the scrolls the
+fingers make and takes their lift; the speed at the lift is reckoned in the compositor's
+time of the moves (`Touch`), so a program that gets them late still glides as the fingers
+went. Measured first on Evidence against the headless compositor: past the end, moves a tenth
+of a second apart let the spring start between two of them, and the next one caught it (the
+stretch shown went 3.3, 3.2, 3.1, 6.3 px...): the stutter. There was no relayout at the end.
+The steps are traced at trace level (`sherlock_ui::scroll`: `layout`, `draw`, `spring`, `glide`,
+`bounce`), which the test counts.
+
 Tests: `scroll::tests` follow the scroller through time (hidden, shown, lingering, hidden; hover
 and drag widen it; reduce motion switches at once), the knob's length and place (proportional,
 minimum, absent when the content fits, squeezed by a stretch, the offset a drag gives back) and
@@ -877,7 +915,13 @@ wheel alone, the wheel stretches at the top then scrolls, a click in the rail ju
 the knob drags the content, the list stretched past its end then past its start, by wheel
 notches and by touchpad pixels, never draws over the bars above and below its area (checked
 pixel by pixel, captured as `bounce-*` at 400 × 400 and 1366 × 768), and the spring back comes
-to its limit frame by frame without passing it; and it captures a window with a sidebar and a page, each its own
+to its limit frame by frame without passing it. The touchpad model: a slow finger's stretch
+only grows while held, then springs back once, smoothly; a lost lift springs back after `HELD`;
+a quick lift glides as far as its speed takes it, slowing down; resting fingers give no glide;
+a glide into a limit bounces a little (under 60 px) and comes back. Evidence's
+`tests/wayland.rs` replays `wl_pointer.axis` from a finger through the compositor and counts
+the traced steps, not the time: no relayout and no spring while held past the end, one spring
+at the lift, a glide and one bounce after a flick into the end. And it captures a window with a sidebar and a page, each its own
 scroll area, at rest, while scrolling and hovered, dark and light, at 1280 × 800 and
 1920 × 1080, into `target/tmp/scroll/`.
 
@@ -902,3 +946,55 @@ then hovered at 1920 × 1080 (the sidebar, not scrolled, shows nothing):
   which also records what was learnt about `iced_exwlshell` 0.21. The bar components (`chip`,
   `sherlock_button`, `status`, `menu_header`) are not in the gallery: the bar has its own
   headless screenshot (`desktop/bar/tests/render.rs`).
+
+## Continuous corners (UI-14)
+
+The corners of the desktop are superellipses, not circular arcs: the curvature grows from the
+straight edge instead of jumping where the arc starts, as on macOS and iOS. One token shapes them
+all: `corner::CORNER_SMOOTHING` (0.6, iOS's; 0 gives the circular arcs back).
+
+**The shape.** A corner of radius `r` and smoothing `s` spans `R = r × (1 + s)` along each edge
+and follows `|x / R|^n + |y / R|^n = 1`, with `n = 2 + 2 s`. At 0.6 it cuts the diagonal about
+where the arc of radius `r` did, so the radii of `metrics` keep their meaning: a corner looks as
+big as before, only smoother. When the side lacks room, the smoothing gives way: a pill or a disc
+stays round.
+
+**One function, several uses** (`corner.rs`):
+
+| Use | Function |
+| --- | --- |
+| A box's signed distance | `signed_distance` |
+| The same distance in GLSL, for the compositor's shaders | `GLSL` |
+| The rows of a region (`blur::rounded_region`, the glass of the blur) | `Corner::inset` |
+| The outline of a path (tiny-skia, SVG) | `outline`, `outline_with` |
+
+Lot UI-14a puts it in the compositor (see "Continuous corners" in `docs/compositor.md`).
+
+**In iced (lot UI-14b).** iced draws every background, border and shadow of a component as a
+quad, rounded with circular arcs. Its two renderers are patched copies in `third_party`, used
+through `[patch.crates-io]` and described in each `SHERLOCKOS.md`:
+
+- `iced_wgpu`: `rounded_box_sdf` of `quad.wgsl`;
+- `iced_tiny_skia` (software, and every capture of `iced_test`): `rounded_rectangle` and the
+  distance of its shadows.
+
+Both hold a copy of the token, which `tests/quad_corner.rs` checks. So every component takes
+the continuous corner with no change of its own: buttons, fields, menus, popups, panels,
+notifications, dock tiles, the bar.
+
+**Also on the curve:**
+
+- the dock's tiles drawn as SVG (`dock::applications_icon`, the trash and the downloads), via
+  `corner::svg_path`;
+- the regions of the glass (`blur::rounded_region`).
+
+**Tests.**
+
+- `tests/quad_corner.rs` runs the patched WGSL with wgpu on the machine's Vulkan driver
+  (lavapipe in the CI) and compares each pixel with `signed_distance`.
+- `tests/corner_captures.rs` (ignored, `--ignored`) writes `screenshots/corners-<before|after>-
+  <small|large>.png`: a card, a glass panel, a menu and a dock tile, at two sizes. « Before » is
+  made on the main branch with `CORNERS_CAPTURE=before`.
+
+**Not yet on the curve.** The application icons of `assets/icons/source` keep `rx="5.28"`:
+their tile is still a circular arc.

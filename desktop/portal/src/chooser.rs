@@ -316,7 +316,7 @@ impl Picker {
     }
 
     fn view_panel(&self, width: f32) -> Element<'_, Message> {
-        let app = look::app_name(&self.request.app_id).unwrap_or(texts::SOME_APP);
+        let app = look::app_name(&self.request.app_id).unwrap_or(texts::SOME_APP.get());
         let title = text(texts::title(app))
             .font(typography::UI_SEMIBOLD)
             .size(typography::TITLE_SMALL_SIZE);
@@ -324,15 +324,15 @@ impl Picker {
         if self.both_kinds() {
             let choice = |label, kind| (label, self.kind == kind, Some(Message::Kind(kind)));
             let switch = ui::segmented(vec![
-                choice(texts::SCREENS, Kind::Screens),
-                choice(texts::WINDOWS, Kind::Windows),
+                choice(texts::SCREENS.get(), Kind::Screens),
+                choice(texts::WINDOWS.get(), Kind::Windows),
             ]);
             parts.push(container(switch).width(look::THUMB_WIDTH * 1.5).into());
         }
         parts.push(self.view_grid(width));
-        let cancel = ui::secondary_button(texts::CANCEL, Some(Message::Cancel));
+        let cancel = ui::secondary_button(texts::CANCEL.get(), Some(Message::Cancel));
         let share = (!self.chosen.is_empty()).then_some(Message::Share);
-        let share = ui::primary_button(texts::SHARE, share);
+        let share = ui::primary_button(texts::SHARE.get(), share);
         let buttons = row![Space::new().width(Length::Fill), cancel, share]
             .spacing(metrics::GAP_INLINE)
             .align_y(Alignment::Center);
@@ -351,10 +351,12 @@ impl Picker {
     fn view_grid(&self, width: f32) -> Element<'_, Message> {
         let shown = self.shown();
         if shown.is_empty() {
-            return container(text(texts::NOTHING).style(sherlock_ui::panels::secondary_text))
-                .center_x(Length::Fill)
-                .padding(look::PADDING)
-                .into();
+            return container(
+                text(texts::NOTHING.get()).style(sherlock_ui::panels::secondary_text),
+            )
+            .center_x(Length::Fill)
+            .padding(look::PADDING)
+            .into();
         }
         let columns = look::columns(width);
         let rows = shown.chunks(columns).map(|line| {
@@ -418,7 +420,7 @@ fn label(source: &Source, i: usize, all: &[Source]) -> (String, Option<String>) 
         }
         Source::Window(window) => {
             let title = match window.title.is_empty() {
-                true => String::from(texts::UNTITLED),
+                true => String::from(texts::UNTITLED.get()),
                 false => window.title.clone(),
             };
             let app = look::app_name(&window.app_id).map(str::to_owned);
@@ -630,10 +632,78 @@ mod tests {
         let (name, detail) = label(&request.sources[1], 1, &request.sources);
         assert_eq!(
             (name.as_str(), detail.as_deref()),
-            (texts::UNTITLED, Some("firefox"))
+            (texts::UNTITLED.get(), Some("firefox"))
         );
         let (name, _) = label(&request.sources[2], 2, &request.sources);
         assert_eq!(name, texts::screen(2));
+    }
+
+    /// Writes the screenshot of `view` to `<target>/tmp/<name>-tiny-skia.png`, beside the other
+    /// captures of the workspace.
+    fn capture(view: Element<'_, Message>, size: (f32, f32), name: &str) -> u64 {
+        let settings = iced::Settings {
+            fonts: sherlock_ui::typography::FONTS
+                .map(std::borrow::Cow::Borrowed)
+                .to_vec(),
+            default_font: sherlock_ui::typography::UI,
+            default_text_size: sherlock_ui::typography::UI_SIZE.into(),
+            ..iced::Settings::default()
+        };
+        let backdrop = container(view)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(sherlock_ui::theme::desktop);
+        let mut ui = iced_test::Simulator::with_size(settings, size, backdrop);
+        let snapshot = ui.snapshot(&sherlock_ui::theme::theme()).expect("snapshot");
+        let dir = std::env::var_os("CARGO_TARGET_DIR")
+            .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+            .join("tmp");
+        std::fs::create_dir_all(&dir).expect("captures folder");
+        let written = dir.join(format!("{name}-tiny-skia.png"));
+        let _ = std::fs::remove_file(&written);
+        snapshot
+            .matches_image(dir.join(format!("{name}.png")))
+            .expect("screenshot written");
+        std::fs::metadata(&written).map_or(0, |m| m.len())
+    }
+
+    /// Lot I-10: the picker in French and English, in both themes. Captures
+    /// `portal-i18n-<lang>-<theme>`.
+    #[test]
+    fn the_picker_speaks_french_and_english_in_both_themes() {
+        use sherlock_ui::color::Theme;
+        use sherlock_ui::i18n::{Language, set_thread_language};
+        for (language, said) in [
+            (
+                Language::French,
+                ["Que veux-tu partager avec Discord ?", "Partager", "Écran 2"],
+            ),
+            (
+                Language::English,
+                [
+                    "What do you want to share with Discord?",
+                    "Share",
+                    "Screen 2",
+                ],
+            ),
+        ] {
+            set_thread_language(Some(language));
+            for (which, shade) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+                color::set_active(which);
+                let mut picker = Picker::new(request(MONITOR | WINDOW, false), Vec::new());
+                let _ = picker.update(Message::Choose(0));
+                let width = look::width(1920.0);
+                let mut ui = iced_test::simulator(picker.view_panel(width));
+                for text in said {
+                    assert!(ui.find(text).is_ok(), "{text}");
+                }
+                drop(ui);
+                let name = format!("portal-i18n-{}-{shade}", language.code());
+                assert!(capture(picker.view_panel(width), (width + 80.0, 560.0), &name) > 2_000);
+            }
+        }
+        color::set_active(Theme::Dark);
+        set_thread_language(None);
     }
 
     #[test]

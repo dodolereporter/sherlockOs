@@ -28,13 +28,15 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --packages-server | --games-server [<socket>] | --watch";
+     | --packages-server | --games-server [<socket>] | --watch | --memory-server";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
 
-const SYSTEM: &str =
-    "Tu es Sherlock, l'agent de SherlockOS. Réponds en français, en tutoyant, par phrases courtes.";
+/// Who Sherlock is and how he speaks, in the session's language (ADR 0047): he answers in it.
+fn system() -> String {
+    sherlock_ui::t!("sherlock-system")
+}
 
 fn main() -> anyhow::Result<()> {
     // Logs on standard error: standard output carries the MCP protocol or the conversation.
@@ -43,6 +45,8 @@ fn main() -> anyhow::Result<()> {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
+    // The session's language: Sherlock answers in it (ADR 0047).
+    sherlock_ui::i18n::init();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args
@@ -203,6 +207,15 @@ fn main() -> anyhow::Result<()> {
             };
             packages_server::run(&apt).context("packages server")
         }
+        // Started by sherlockd itself, on the user's local memory (A-23).
+        ["--memory-server"] => {
+            let path = sherlockd::memory::default_path().context("no state folder")?;
+            sherlockd::memory::run(&path).context("memory server")
+        }
+        // For the tests: a memory file of their own.
+        ["--memory-server", "--file", file] => {
+            sherlockd::memory::run(std::path::Path::new(file)).context("memory server")
+        }
         _ => bail!("{USAGE}"),
     }
 }
@@ -291,6 +304,14 @@ async fn servers(
         Ok(client) => servers.add(client).await.context("services tools")?,
         Err(error) => tracing::warn!(%error, "no services server"),
     }
+    // The user's local memory (A-23): read freely, a fact kept with a consent.
+    let config = ServerConfig::new("memory", &exe, &["--memory-server"])
+        .timeout(Duration::from_secs(10))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("memory tools")?,
+        Err(error) => tracing::warn!(%error, "no memory server"),
+    }
     // Every setting of Control Room, by its functions (A-17).
     let config = ServerConfig::new("settings", &exe, &["--settings-server"])
         .timeout(Duration::from_secs(90))
@@ -357,6 +378,12 @@ fn emit(events: Vec<serde_json::Value>) {
     let mut stdout = std::io::stdout().lock();
     for event in events {
         let _ = writeln!(stdout, "{event}");
+        // The state its presences show (A-24).
+        if let Some(state) = sherlockd::shell::mascot(&event)
+            && let Err(error) = sherlock_state::publish_session(state)
+        {
+            tracing::debug!(%error, "state not published");
+        }
     }
     let _ = stdout.flush();
 }
@@ -368,7 +395,7 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
     use std::sync::{Arc, Mutex, PoisonError};
     runtime()?.block_on(async {
         // The plan announced first, for the shell's panel (lot A-19e).
-        let system = format!("{SYSTEM} {}", sherlockd::shell::PLAN_INSTRUCTIONS);
+        let system = format!("{} {}", system(), sherlockd::shell::PLAN_INSTRUCTIONS);
         let mut config = ClaudeCodeConfig::new(&exe()?, &system);
         if let Some(path) =
             CompositorWindow::of_session().and_then(|w| w.path().to_str().map(String::from))
@@ -385,6 +412,10 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
             .proxy_args
             .extend(["--session".into(), session.clone()]);
         let mut claude = ClaudeCode::new(config);
+        // The user's local memory, as data before the request (A-23).
+        if let Some(path) = sherlockd::memory::default_path() {
+            claude.with_memory(sherlockd::memory::as_data(&sherlockd::memory::facts(&path)));
+        }
         for (request, answer) in &input.history {
             claude.remember(request, answer);
         }
@@ -445,7 +476,7 @@ fn serve_proxy(window: Option<CompositorWindow>, session: Option<&str>) -> anyho
 /// Hands the request to Claude Code, plugged into the proxy, and prints the conversation.
 fn claude_code(request: &str) -> anyhow::Result<()> {
     runtime()?.block_on(async {
-        let mut config = ClaudeCodeConfig::new(&exe()?, SYSTEM);
+        let mut config = ClaudeCodeConfig::new(&exe()?, &system());
         // The proxy asks the session's consent window: Claude Code does not pass it the
         // Wayland variables, so its socket goes in the proxy's arguments (A-11c).
         if let Some(path) =
@@ -478,7 +509,7 @@ fn demo() -> anyhow::Result<()> {
         writeln!(out)?;
         drop(out);
 
-        let mut agent = Agent::new(script(), servers, SYSTEM, AgentConfig::default());
+        let mut agent = Agent::new(script(), servers, system(), AgentConfig::default());
         agent
             .ask("Répète « Bonjour » avec l'outil echo, puis vide la corbeille.")
             .await
@@ -557,5 +588,15 @@ mod tests {
         assert!(read_request(&b"caf\xe9"[..]).is_err());
         let long = "a".repeat(MAX_REQUEST_BYTES as usize + 1);
         assert!(read_request(long.as_bytes()).is_err());
+    }
+
+    /// Lot I-09: Sherlock answers in the session's language.
+    #[test]
+    fn sherlock_is_told_to_answer_in_the_session_language() {
+        use sherlock_ui::i18n::{Language, set_thread_language};
+        assert!(system().contains("Réponds en français"));
+        set_thread_language(Some(Language::English));
+        assert!(system().contains("Answer in English"));
+        set_thread_language(None);
     }
 }

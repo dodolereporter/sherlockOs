@@ -70,7 +70,7 @@ then `image-path` (also `image_path`), then `app_icon`.
 | --- | --- |
 | Raw pixels `(iiibiiay)` | Yes: 8 bits per sample, RGB or RGBA, 256 per side at most (`notifications::MAX_PIXELS_SIDE`; more is refused) |
 | An absolute path or a `file://` URI | PNG and SVG, read by the daemon when the notification comes (below). A URI with `%` escapes is not decoded |
-| An icon name of the theme (`firefox`) | Looked up in the user's theme by `icon-theme` (D-23d), at 40 px, then read with the same checks as a path; not found or refused, the initial of the application on a blue tile |
+| An icon name of the theme (`firefox`) | Looked up by `icon-theme` (D-23d) among the applications' icons: SherlockOS's theme, hicolor, then the user's (lot E-20), at 40 px, then read with the same checks as a path; not found or refused, the initial of the application on a blue tile |
 
 The picture shows in the 20 px tile of the header, as on the board.
 
@@ -356,6 +356,15 @@ with the bar and the dock.
   desktop disc, in both themes.
 
 `dbus-daemon` is needed by the D-Bus tests: on Debian and Ubuntu, package `dbus-daemon`.
+
+## Languages (I-10)
+
+The bubbles speak the session's language (ADR 0047): `main` calls `sherlock_ui::i18n::init()`,
+and their few texts (« Options », « Fermer », « Afficher moins », the count under a pile) are
+`desktop/sherlock-ui/locales/{fr,en}/notifications.ftl`. The count is the bubbles' own message
+now, no longer the bar's panel's. What an application sends (its name, title, body, actions)
+is shown as sent. `tests/languages.rs` captures a pile, closed and open, in both languages and
+both themes (`notifications-i18n-*`).
 
 ## Differences from the design board
 

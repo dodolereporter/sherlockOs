@@ -6,6 +6,7 @@
 //! the design. Everything here is plain geometry in logical pixels, without a renderer, so that
 //! it is tested at every screen size. See `docs/screenshots.md`.
 
+use crate::i18n::Tr;
 use std::time::Duration;
 
 use crate::color::{Color, Palette};
@@ -24,12 +25,13 @@ pub enum Mode {
 impl Mode {
     pub const ALL: [Self; 3] = [Self::Area, Self::Window, Self::Screen];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Area => "Zone",
-            Self::Window => "Fenêtre",
-            Self::Screen => "Écran entier",
+            Self::Area => Tr("compositor-screenshot-area"),
+            Self::Window => Tr("compositor-screenshot-window"),
+            Self::Screen => Tr("compositor-screenshot-screen"),
         }
+        .get()
     }
 }
 
@@ -45,12 +47,13 @@ pub enum Delay {
 impl Delay {
     pub const ALL: [Self; 3] = [Self::Off, Self::Three, Self::Ten];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Off => "Non",
-            Self::Three => "3 s",
-            Self::Ten => "10 s",
+            Self::Off => Tr("compositor-screenshot-timer-off"),
+            Self::Three => Tr("compositor-screenshot-timer-three"),
+            Self::Ten => Tr("compositor-screenshot-timer-ten"),
         }
+        .get()
     }
 
     pub const fn duration(self) -> Duration {
@@ -73,11 +76,12 @@ pub enum Destination {
 impl Destination {
     pub const ALL: [Self; 2] = [Self::CopyOnly, Self::SaveAndCopy];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::CopyOnly => "Copier seulement",
-            Self::SaveAndCopy => "Enregistrer et copier",
+            Self::CopyOnly => Tr("compositor-screenshot-copy-only"),
+            Self::SaveAndCopy => Tr("compositor-screenshot-save-and-copy"),
         }
+        .get()
     }
 }
 
@@ -94,20 +98,27 @@ pub enum Folder {
 impl Folder {
     pub const ALL: [Self; 3] = [Self::Screenshots, Self::Desktop, Self::Documents];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Screenshots => crate::screenshot::FOLDER,
-            Self::Desktop => "Bureau",
-            Self::Documents => "Documents",
+            Self::Desktop => Tr("compositor-screenshot-desktop-folder"),
+            Self::Documents => Tr("compositor-screenshot-documents-folder"),
         }
+        .get()
     }
 
     /// Its key in `user-dirs.dirs`, and the folder of the home folder used when it is not set.
-    pub const fn user_dir(self) -> (&'static str, &'static str) {
+    pub fn user_dir(self) -> (&'static str, &'static str) {
         match self {
-            Self::Screenshots => ("XDG_PICTURES_DIR", crate::screenshot::PICTURES),
-            Self::Desktop => ("XDG_DESKTOP_DIR", "Bureau"),
-            Self::Documents => ("XDG_DOCUMENTS_DIR", "Documents"),
+            Self::Screenshots => ("XDG_PICTURES_DIR", crate::screenshot::PICTURES.get()),
+            Self::Desktop => (
+                "XDG_DESKTOP_DIR",
+                Tr("compositor-screenshot-desktop-folder").get(),
+            ),
+            Self::Documents => (
+                "XDG_DOCUMENTS_DIR",
+                Tr("compositor-screenshot-documents-folder").get(),
+            ),
         }
     }
 }
@@ -124,16 +135,16 @@ pub struct Options {
 }
 
 /// Texts of the toolbar and of its options menu.
-pub const TIMER: &str = "Minuteur";
-pub const OPTIONS: &str = "Options";
-pub const CANCEL: &str = "Annuler";
-pub const CAPTURE: &str = "Capturer";
-pub const AFTER: &str = "Après la capture";
-pub const SAVE_IN: &str = "Enregistrer dans";
-pub const SHOW_CURSOR: &str = "Montrer le curseur";
+pub const TIMER: Tr = Tr("compositor-screenshot-timer");
+pub const OPTIONS: Tr = Tr("compositor-screenshot-options");
+pub const CANCEL: Tr = Tr("compositor-screenshot-cancel");
+pub const CAPTURE: Tr = Tr("compositor-screenshot-capture");
+pub const AFTER: Tr = Tr("compositor-screenshot-after");
+pub const SAVE_IN: Tr = Tr("compositor-screenshot-save-in");
+pub const SHOW_CURSOR: Tr = Tr("compositor-screenshot-show-cursor");
 /// The notification when the image only went to the clipboard.
-pub const COPIED: &str = "Capture d'écran copiée";
-pub const COPIED_BODY: &str = "Elle est dans le presse-papiers.";
+pub const COPIED: Tr = Tr("compositor-screenshot-copied");
+pub const COPIED_BODY: Tr = Tr("compositor-screenshot-copied-body");
 
 /// The size of the area, in pixels of the screen, as shown beside the pointer.
 pub fn size_text(width: u32, height: u32) -> String {
@@ -219,7 +230,7 @@ pub const HOVER: Duration = motion::FADE;
 /// back after a drag that did not throw it away.
 pub const SETTLE_SPRING: Spring = motion::SNAP_SPRING;
 /// Past an edge, the area moves less and less, as a rubber band (the formula of iOS).
-pub const RUBBER: f64 = crate::apps::RUBBER as f64;
+pub const RUBBER: f64 = 0.55;
 
 const _: () = {
     assert!(BUTTON_HEIGHT + 2.0 * BAR_PADDING == BAR_HEIGHT);
@@ -532,11 +543,11 @@ impl Control {
     pub fn label(self) -> &'static str {
         match self {
             Self::Mode(mode) => mode.label(),
-            Self::Timer => TIMER,
+            Self::Timer => TIMER.get(),
             Self::Delay(delay) => delay.label(),
-            Self::Options => OPTIONS,
-            Self::Cancel => CANCEL,
-            Self::Capture => CAPTURE,
+            Self::Options => OPTIONS.get(),
+            Self::Cancel => CANCEL.get(),
+            Self::Capture => CAPTURE.get(),
         }
     }
 
@@ -645,8 +656,8 @@ impl Bar {
 /// An entry of the options menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Entry {
-    /// A section title: not an entry one chooses.
-    Title(&'static str),
+    /// A section title, or a gap without one: not an entry one chooses.
+    Title(Option<Tr>),
     Destination(Destination),
     Folder(Folder),
     Cursor,
@@ -654,23 +665,23 @@ pub enum Entry {
 
 impl Entry {
     pub const ALL: [Self; 9] = [
-        Self::Title(AFTER),
+        Self::Title(Some(AFTER)),
         Self::Destination(Destination::CopyOnly),
         Self::Destination(Destination::SaveAndCopy),
-        Self::Title(SAVE_IN),
+        Self::Title(Some(SAVE_IN)),
         Self::Folder(Folder::Screenshots),
         Self::Folder(Folder::Desktop),
         Self::Folder(Folder::Documents),
-        Self::Title(""),
+        Self::Title(None),
         Self::Cursor,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Title(title) => title,
+            Self::Title(title) => title.map_or("", Tr::get),
             Self::Destination(d) => d.label(),
             Self::Folder(f) => f.label(),
-            Self::Cursor => SHOW_CURSOR,
+            Self::Cursor => SHOW_CURSOR.get(),
         }
     }
 
@@ -723,7 +734,7 @@ impl Menu {
         let inner = f64::from(MARK_ROOM) + text.ceil() + f64::from(BUTTON_PADDING);
         let w = (inner + 2.0 * pad) * k;
         let height = |e: &Entry| match e {
-            Entry::Title("") => f64::from(MENU_PADDING),
+            Entry::Title(None) => f64::from(MENU_PADDING),
             Entry::Title(_) => f64::from(MENU_TITLE),
             _ => f64::from(MENU_ENTRY),
         };

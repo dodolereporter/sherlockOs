@@ -41,7 +41,7 @@ impl App {
         };
         let mut cards = vec![self.card(
             None,
-            vec![self.row(Setting::Bluetooth, width, help, switch.into(), false)],
+            vec![self.row(Setting::Bluetooth, width, help.get(), switch.into(), false)],
         )];
         if !read.powered {
             let note =
@@ -58,7 +58,7 @@ impl App {
         if mine.is_empty() {
             mine.push(ui::description(t::NO_PAIRED).into());
         }
-        cards.push(self.card(Some(t::MY_DEVICES), mine));
+        cards.push(self.card(Some(t::MY_DEVICES.get()), mine));
         let mut around: Vec<Element<'_, Message>> = found.iter().map(|d| self.found(d)).collect();
         if around.is_empty() {
             around.push(ui::description(t::NOTHING_NEARBY).into());
@@ -78,7 +78,7 @@ impl App {
                 around.insert(0, head.into());
                 cards.push(self.card(None, around));
             }
-            None => cards.push(self.card(Some(t::NEARBY), around)),
+            None => cards.push(self.card(Some(t::NEARBY.get()), around)),
         }
         cards
     }
@@ -90,7 +90,7 @@ impl App {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
         let line = if busy {
-            words::CONNECTING.to_owned()
+            words::CONNECTING.get().to_owned()
         } else {
             words::device_line(device.connected, device.battery)
         };
@@ -102,23 +102,23 @@ impl App {
         };
         let free = state.busy.is_none();
         let buttons = row![
-            ui::secondary_button(action, free.then(|| bt(Msg::Device(path.clone())))),
-            ui::secondary_button(t::RENAME, Some(bt(Msg::Rename(path.clone())))),
-            ui::secondary_button(t::FORGET, Some(bt(Msg::Forget(path.clone())))),
+            ui::secondary_button(action.get(), free.then(|| bt(Msg::Device(path.clone())))),
+            ui::secondary_button(t::RENAME.get(), Some(bt(Msg::Rename(path.clone())))),
+            ui::secondary_button(t::FORGET.get(), Some(bt(Msg::Forget(path.clone())))),
         ]
         .spacing(metrics::GAP_TIGHT * 3.0);
         let mut lines = column![device_head(device, line), buttons].spacing(metrics::GAP_ICON);
         if let Some((renamed, name)) = &state.renaming
             && *renamed == device.path
         {
-            let field = ui::text_field(t::DEVICE_NAME, name, Some(|n| bt(Msg::Name(n))))
+            let field = ui::text_field(t::DEVICE_NAME.get(), name, Some(|n| bt(Msg::Name(n))))
                 .on_submit(bt(Msg::ConfirmRename(true)))
                 .width(Length::Fill);
             lines = lines.push(
                 row![
                     field,
-                    ui::primary_button(t::OK, Some(bt(Msg::ConfirmRename(true)))),
-                    ui::secondary_button(t::CANCEL, Some(bt(Msg::ConfirmRename(false)))),
+                    ui::primary_button(t::OK.get(), Some(bt(Msg::ConfirmRename(true)))),
+                    ui::secondary_button(t::CANCEL.get(), Some(bt(Msg::ConfirmRename(false)))),
                 ]
                 .spacing(metrics::GAP_TIGHT * 3.0)
                 .align_y(Alignment::Center),
@@ -129,8 +129,8 @@ impl App {
                 column![
                     ui::description(words::forget_question(&device.name)),
                     row![
-                        ui::danger_button(t::FORGET, Some(bt(Msg::ConfirmForget(true)))),
-                        ui::secondary_button(t::CANCEL, Some(bt(Msg::ConfirmForget(false)))),
+                        ui::danger_button(t::FORGET.get(), Some(bt(Msg::ConfirmForget(true)))),
+                        ui::secondary_button(t::CANCEL.get(), Some(bt(Msg::ConfirmForget(false)))),
                     ]
                     .spacing(metrics::GAP_TIGHT * 3.0),
                 ]
@@ -145,7 +145,7 @@ impl App {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
         let line = if busy {
-            words::PAIRING.to_owned()
+            words::PAIRING.get().to_owned()
         } else {
             String::new()
         };
@@ -155,7 +155,7 @@ impl App {
             .then(|| bt(Msg::Device(device.path.clone())));
         row![
             container(device_head(device, line)).width(Length::Fill),
-            ui::secondary_button(t::PAIR, pair),
+            ui::secondary_button(t::PAIR.get(), pair),
         ]
         .spacing(metrics::GAP_ROW)
         .align_y(Alignment::Center)
@@ -182,10 +182,13 @@ impl App {
             .size(panels::CODE_SIZE);
         let mut buttons = row![].spacing(metrics::GAP_TIGHT * 3.0);
         if confirm {
-            buttons = buttons.push(ui::primary_button(t::CONFIRM, Some(bt(Msg::Answer(true)))));
+            buttons = buttons.push(ui::primary_button(
+                t::CONFIRM.get(),
+                Some(bt(Msg::Answer(true))),
+            ));
         }
         buttons = buttons.push(ui::secondary_button(
-            t::CANCEL,
+            t::CANCEL.get(),
             Some(bt(Msg::Answer(false))),
         ));
         let lines = Column::new()

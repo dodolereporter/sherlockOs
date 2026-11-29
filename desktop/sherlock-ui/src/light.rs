@@ -16,8 +16,10 @@ pub const FRAMES: usize = 60;
 pub const SLOW_FRAME: Duration = Duration::from_millis(12);
 
 pub mod text {
-    pub const APP: &str = "Réglages";
-    pub const TITLE: &str = "Effets visuels réduits";
-    pub const BODY: &str = "Cette machine semble lente : les animations et la transparence sont allégées. Tu peux les rétablir dans Réglages › Accessibilité.";
-    pub const OPEN: &str = "Ouvrir l'Accessibilité";
+    use crate::i18n::Tr;
+
+    pub const APP: Tr = Tr("compositor-light-app");
+    pub const TITLE: Tr = Tr("compositor-light-title");
+    pub const BODY: Tr = Tr("compositor-light-body");
+    pub const OPEN: Tr = Tr("compositor-light-open");
 }

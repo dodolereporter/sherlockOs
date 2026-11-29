@@ -2,7 +2,7 @@
 //! system's PAM, never a real password. The screenshots go to `target/tmp/lock/`, on the
 //! pictures of the lock: each state (rest without the form, the form shown, typing, the
 //! password shown, spinner, error) in the dark and the light theme on 1920 × 1080 and 1366 × 768
-//! screens, the rest and the form on the four screens of the brief (1366 × 768, 1920 × 1080, 2560 × 1600 at
+//! screens, the rest and the form on the four reference screens (1366 × 768, 1920 × 1080, 2560 × 1600 at
 //! 1.5, 3840 × 2160 at 2, drawn at their logical size), and a second screen, which shows the
 //! time only. In software, Sherlock is his still picture.
 
@@ -255,7 +255,7 @@ mod tests {
         states(color::Theme::Light, (1366.0, 768.0), "-1366x768-light");
     }
 
-    /// The two other screens of the brief: the rest, the form and the second screen.
+    /// The two other reference screens: the rest, the form and the second screen.
     #[test]
     fn the_rest_and_the_form_render_on_large_screens() {
         let _one = THEME
@@ -354,7 +354,7 @@ mod tests {
         show_form(&mut s);
         let mut ui =
             Simulator::with_size(lock::settings(), (1920.0, 1080.0), s.lock.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite(FAKE);
         let messages: Vec<String> = ui.into_messages().map(|m| format!("{m:?}")).collect();
         assert!(messages.iter().any(|m| m == "Typed(***)"), "{messages:?}");
@@ -552,7 +552,7 @@ mod tests {
         s.lock.set_elapsed(sherlock_ui::lock::CURTAIN);
         let size = (1920.0, 1080.0);
         let mut ui = Simulator::with_size(lock::settings(), size, s.lock.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite("ab");
         let typed = ui
             .into_messages()
