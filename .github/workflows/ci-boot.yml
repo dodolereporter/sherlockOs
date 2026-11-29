@@ -10,7 +10,8 @@ on:
   pull_request:
   push:
     branches: [main]
-  # By hand: the bench always runs, as on main.
+  # By hand, and started by arch-snapshot.yml on its branch (a pull request opened by the CI's
+  # token starts no workflow by itself): the bench always runs, as on main.
   workflow_dispatch:
 
 # The token only reads the repository. The cache and the artifacts have their own token.

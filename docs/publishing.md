@@ -36,19 +36,28 @@ format=1
 serial=20261128153000
 tag=repo-2026.11.28-1
 commit=<the commit the repository was built from>
+arch_snapshot=2026/11/27
 ```
 
-An installed system writes the release of the index into `/etc/pacman.d/sherlockos-mirrorlist`,
-included by `[sherlockos]` in `pacman.conf`:
+An installed system writes the release of the index, and Arch's archive at `arch_snapshot`,
+into two mirrorlists behind one link, `/etc/pacman.d/sherlockos-mirrors` (`docs/updates.md`),
+included by `pacman.conf`:
 
 ```ini
 [sherlockos]
 SigLevel = Required DatabaseRequired
-Include = /etc/pacman.d/sherlockos-mirrorlist
+Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
+
+[core]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+# the same for [extra] and [multilib]
 ```
 
 ```ini
+# sherlockos-mirrors/sherlockos
 Server = https://github.com/dodolereporter/sherlockOs/releases/download/repo-2026.11.28-1
+# sherlockos-mirrors/arch
+Server = https://archive.archlinux.org/repos/2026/11/27/$repo/os/$arch
 ```
 
 The update service (S-19) checks the index's signature and that its `serial` is greater than the

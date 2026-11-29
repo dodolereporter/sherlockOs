@@ -30,22 +30,34 @@ written.
 | Item | Choice |
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
-| Subvolumes | `@` on `/`, `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
+| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
 | Kernels | Arch's `linux` and `linux-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
-| GRUB | `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/@/boot/grub` by the UUID of btrfs |
+| GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
 | The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); greetd and our login screen; the journal on disk |
 
-The menu is written by `build.sh` from `distro/disk/grub.cfg`, not by `grub-mkconfig`, which
-cannot probe a folder in a container. On an installed system, the installer (S-21) installs GRUB
-with `grub-install` and keeps the same two entries.
+## Rollback: the default subvolume (lot S-11c)
+
+`snapper rollback` makes a writable copy of a snapshot and sets it as the **default** subvolume of
+btrfs. For that to boot, nothing names `@`: `/` is mounted without `subvol=` in `/etc/fstab`, and
+the kernel's command line (`/etc/kernel/cmdline`: `rw` and the consoles) has no `rootflags=subvol=`,
+so the kernel mounts the default subvolume. GRUB (upstream, as Arch builds it) cannot follow the
+default subvolume by itself; its menu, on the EFI partition, names the default subvolume's path
+for the kernels, so that a kernel always comes with its own modules. `sherlockos-grub-config`
+(package `sherlockos-boot`) writes that menu from `/usr/share/sherlockos/grub.cfg.in`, for the
+subvolume `btrfs subvolume get-default /` gives: **run it after `snapper rollback`, before the
+reboot** (the update service does). `build.sh` runs the same script for `@`; `grub-mkconfig` is
+not used, it cannot probe a folder in a container. grub-btrfs writes its snapshot entries beside
+the menu (`/efi/grub/grub-btrfs.cfg`).
 
 ## The test
 
-The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume, that
-snapper takes a snapshot, and that grub-btrfs then writes its entries (`/boot/grub/grub-btrfs.cfg`).
+The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume and
+`@` the default one, that neither the command line nor `/etc/fstab` names a subvolume for `/`,
+that `sherlockos-grub-config` writes exactly the menu of `/efi/grub/grub.cfg`, that snapper takes
+a snapshot, and that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`).
 `BOOT-OK` only comes when all of them pass, and the kernel's release is written before it, so that
 the log says which kernel booted.
 
@@ -59,4 +71,5 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 ## Not done yet
 
 - The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
-- GRUB's own theme (S-19), and `grub-mkconfig` set up for our two entries (with the installer).
+- GRUB's own theme (S-19).
+- A real `snapper rollback` then a reboot: the bench boots once; tried by the lot of the updates.

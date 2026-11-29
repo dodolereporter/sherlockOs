@@ -47,6 +47,10 @@ key="${PACMAN_SIGNING_KEY_ID:-}"
 [[ "$key" =~ ^[0-9A-Fa-f]{40}$ ]] || fail "PACMAN_SIGNING_KEY_ID must be the 40 digits of the fingerprint"
 [[ -n "${PACMAN_SIGNING_KEY:-}" ]] || fail "PACMAN_SIGNING_KEY is empty"
 [[ -f "$public_key" ]] || fail "no public key in distro/packages/sherlockos-keyring/sherlockos.key"
+# The date of the Arch Linux Archive this commit builds and boots with: machines take Arch's
+# packages at that date, with this release (ADR 0045).
+arch_snapshot="$(grep -v '^#' "$here/../arch/snapshot" | head -n 1)"
+[[ "$arch_snapshot" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] || fail "distro/arch/snapshot holds no date"
 
 # A keyring of its own, thrown away at the end: the project's public key, then the subkey.
 GNUPGHOME="$(mktemp -d)"
@@ -88,6 +92,7 @@ point_index() {
         printf 'serial=%s\n' "$serial"
         printf 'tag=%s\n' "$tag"
         printf 'commit=%s\n' "$commit"
+        printf 'arch_snapshot=%s\n' "$arch_snapshot"
     } >"$index"
     printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
     gpg --batch --yes --local-user "$key!" --output "$work/$index_name" --clearsign "$index"
