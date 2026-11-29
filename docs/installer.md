@@ -20,7 +20,7 @@ SherlockOS's identity: one large card of glass over the lock screen's picture, b
 darkened; on its left a stage where Sherlock stands, animated as on the lock screen
 (`sherlock-3d`, whole body; his still picture in software), with a sentence for each step and a
 mood (he waves, looks at the list, thinks while installing, rejoices at the end, is sorry on an
-error); on its right the step's question as a title, its large choices (squircle cards, a check
+error); his eyes and head follow the pointer elsewhere (lot M-01); on its right the step's question as a title, its large choices (squircle cards, a check
 once chosen), and the buttons at the bottom right: « Retour », « Passer » when the step may be
 skipped, and the step's answer (« Oui », « Suivant », « Installer », « Redémarrer »). A question
 slides in on a spring. Its sizes are in `sherlock_ui::installer`, its texts in
