@@ -117,6 +117,14 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		"$(systemctl is-active sherlockos-update.timer)" >"$serial"
 	case "$repositories" in "sherlockos core "*) ;; *) ok=0 ;; esac
 	systemctl is-active --quiet sherlockos-update.timer || ok=0
+	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
+	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
+	# has no keyring of its own (it would be shared by every machine).
+	if [ -d /etc/pacman.d/gnupg ]; then
+		trust=$(pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
+		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
+		[ "$trust" = full ] || [ "$trust" = ultimate ] || ok=0
+	fi
 	printf 'index_url=file:///nonexistent/sherlockos-index.asc\n' >/run/sherlockos-update-test.conf
 	SHERLOCKOS_UPDATE_CONF=/run/sherlockos-update-test.conf SHERLOCKOS_UPDATE_STATE=/run/sherlockos-update-test \
 		/usr/lib/sherlockos/sherlockos-update check >/run/sherlockos-update-test.out 2>&1

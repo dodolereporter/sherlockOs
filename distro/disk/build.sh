@@ -38,6 +38,20 @@ trap give_back EXIT
 
 arch_setup arch-install-scripts btrfs-progs dosfstools mtools grub util-linux
 
+# Our packages come from this repository only. The shared package cache may hold a file of the same
+# name built and signed by another run (sherlockos-keyring keeps its version from one build to the
+# next): pacman would take it, with its signature, instead of this repository's.
+for package in "$packages"/*.pkg.tar.*; do
+    rm -f "/var/cache/pacman/pkg/${package##*/}" "/var/cache/pacman/pkg/${package##*/}.sig"
+done
+# A repository signed on main is checked against the project's key, trusted here for the build;
+# a development build of a pull request has no signatures, which the build's SigLevel allows.
+trusted="$(sed -n 's/^\([0-9A-F]\{40\}\):4:$/\1/p' "$repo/distro/packages/sherlockos-keyring/sherlockos-trusted" | head -n 1)"
+if ! pacman-key --add "$repo/distro/packages/sherlockos-keyring/sherlockos.key" >/dev/null 2>&1 ||
+    ! pacman-key --lsign-key "$trusted" >/dev/null 2>&1; then
+    fail "the project's key cannot be trusted for the build"
+fi
+
 # Our repository first, as on an installed system (ADR 0040), read from the disk.
 conf="$work/pacman.conf"
 rm -rf "$work"

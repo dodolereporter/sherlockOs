@@ -20,6 +20,12 @@ BOOT_APPEND="$(cat distro/output/disk/cmdline)" BOOT_MEMORY=2048 BOOT_TIMEOUT=24
 just test-boot distro/output/disk/sherlockos.img
 ```
 
+Our packages come from `distro/output/repo` only: files of the same name in the shared package cache
+(a `sherlockos-keyring` built and signed by another run) are removed first, and the project's key is
+trusted in the build container, so that a repository signed on main is checked; a development build
+has no signatures, which the build's `SigLevel = Optional TrustAll` allows. The disk's own
+`pacman.conf`, which requires them, is written after `pacstrap`.
+
 `just disk` runs in the privileged Arch container (`docs/packages.md`), and mounts nothing: the
 EFI partition is written with mtools, btrfs with `mkfs.btrfs --rootdir`, the partition table with
 `sfdisk`, all into files. The image is sparse: its size is that of the disk, its blocks only those
