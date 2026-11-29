@@ -26,7 +26,6 @@ moves: the frame shown stays (`paused`), the eyes and the head stay still.
 
 ![At rest](../desktop/companion/screenshots/companion-rest.png)
 ![The pointer over it, its button](../desktop/companion/screenshots/companion-hovered.png)
-![Thinking](../desktop/companion/screenshots/companion-thinking.png)
 
 ## Moved and hidden
 
@@ -53,5 +52,6 @@ again. The model is read on the pool the first time it shows. It connects to the
 `desktop/companion/tests/companion.rs`: the mood of each state; shown and taken away with its
 setting, its button writing `companion = off` with the rest of the file kept; a drag moving it
 by the pointer's move and its place kept, a press without a move keeping it; captures at rest,
-hovered with its button, thinking (`companion-*` in `target/tmp`). `place::tests`: never past
+hovered with its button, thinking (`companion-*` in `target/tmp`; in software the still picture
+is the same for every mood). `place::tests`: never past
 the edges, a place file changed by hand read sanely.
