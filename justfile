@@ -183,18 +183,23 @@ test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
     distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" distro/tests/boot.sh {{ quote(image) }}
 
+# The installation test in the build container, its settings from the environment (docs/installer.md).
+# Called by the recipes below rather than through just itself: the CI's just may be replaced on
+# the machine while a job runs, and the path of the running one then no longer exists.
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh'
+
 # Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh {{ quote(image) }} {{ quote(plan) }}
+    {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
 
 # Installs beside a fake Windows (ADR 0049): its disk made in the Arch container, then SherlockOS and Windows each started from GRUB (docs/installer.md)
 test-install-beside image:
     distro/arch/container.sh distro/tests/install/windows-disk.sh
-    INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside {{ quote(just_executable()) }} test-install {{ quote(image) }} distro/tests/install/beside.json
+    export INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside; {{ install_test }} {{ quote(image) }} distro/tests/install/beside.json
 
 # Installs on an encrypted disk (ADR 0050), then types the passphrase the initramfs asks (docs/installer.md)
 test-install-encrypted image:
-    INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted {{ quote(just_executable()) }} test-install {{ quote(image) }} distro/tests/install/encrypted.json
+    export INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted; {{ install_test }} {{ quote(image) }} distro/tests/install/encrypted.json
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
