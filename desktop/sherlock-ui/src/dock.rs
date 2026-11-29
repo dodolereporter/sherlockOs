@@ -411,6 +411,10 @@ pub const STACK_ROWS: usize = 4;
 // arc leans `FAN_ARC` to the right at its top. The rows come out of the icon one after the
 // other, `FAN_STAGGER` of the opening apart, on the spring of the menus.
 pub const FAN_MAX: usize = 10;
+
+/// An icon that refuses the files dragged over it (lot D-21n): dimmed to this opacity. One that
+/// takes them wears the focus ring.
+pub const DROP_REFUSED_OPACITY: f32 = 0.4;
 pub const FAN_ROW: f32 = 56.0;
 pub const FAN_ICON: f32 = 48.0;
 /// Half the width of the fan: its surface is centred on the icon, the items' icons over it, their

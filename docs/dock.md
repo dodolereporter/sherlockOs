@@ -821,6 +821,36 @@ other application is offered anything, and the dock accepts nothing else.
 ![The hole](../desktop/dock/screenshots/hole.png)
 ![Dropped](../desktop/dock/screenshots/dropped.png)
 
+## Files dropped on the dock (D-21n)
+
+As on macOS, files dragged from Evidence or from any application can be dropped on the dock:
+
+| Icon | It takes | What it does |
+| --- | --- | --- |
+| An application | files whose type it opens, all of them: its `MimeType`, or a type theirs derives from (`text/rust` is `text/plain`) | opens them with it: its `Exec` with `%f`, `%F`, `%u`, `%U` given the files, read again from its desktop file |
+| The trash | any file | puts them in the trash (the freedesktop trash, Evidence's `trash::Trash`) |
+| The downloads stack | files not already in its folder | copies them there; a name already taken gets « (2) », « (3) »…; a folder is left to Evidence |
+| Sherlock, the « Applications » button, a window without an application | nothing | |
+
+Dragged over the dock, the icons grow as under the pointer; the one under the files wears the
+focus ring when it takes them, and is dimmed (`DROP_REFUSED_OPACITY`) when it does not. The
+source learns it too (`wl_data_offer.accept` with `text/uri-list`, or none), and a drop on an
+icon that refuses is turned down.
+
+The drag thread (`dnd`) reads the list of files (`text/uri-list`, decoded as Evidence does) as
+the drag enters, and their types (the session's MIME database, read once, there): the icons
+are asked with what is known. A sandboxed application (Flatpak) offers its own paths, which
+mean nothing on the host, and the key of a transfer of the document portal
+(`application/vnd.portal.filetransfer`): when the list names no file here, the portal gives
+them (Evidence's `portal::retrieve`, `RetrieveFiles` on `org.freedesktop.portal.Documents`), as Evidence
+reads it (lot E-19). The list is read again at the drop. Opening, the trash and the copies run
+on threads of their own. Each step goes to the log: the types offered, the files read, the icon
+that takes or refuses them, the drop, the action and each file.
+
+![Text over the editor, which opens it](../desktop/dock/screenshots/drop-takes.png)
+![Over an application that does not say it opens it](../desktop/dock/screenshots/drop-refuses.png)
+![Over the trash](../desktop/dock/screenshots/drop-trash.png)
+
 ## Menu of an icon
 
 A right click opens the menu of the icon under the pointer, as an `xdg_popup` attached to the
