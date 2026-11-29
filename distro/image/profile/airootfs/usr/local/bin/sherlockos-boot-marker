@@ -1,11 +1,12 @@
 #!/bin/sh
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
-# system is named SherlockOS; the Vulkan drivers and the fonts are there; French and AZERTY;
+# system is named SherlockOS with its version; the Vulkan drivers and the fonts are there; French and AZERTY;
 # the key's account is an administrator; the network is up when the machine has a card; on an
-# installed system (root on btrfs), the root is the @ subvolume, snapper takes a snapshot and
-# grub-btrfs lists it; scx_lavd starts and stops; the login screen is up (docs/boot-tests.md,
-# docs/image.md, docs/disk.md, docs/game-scheduler.md).
+# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
+# menu follows it, snapper takes a snapshot and grub-btrfs lists it; scx_lavd starts and stops;
+# the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
+# docs/game-scheduler.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -76,8 +77,22 @@ fi
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
-	printf 'sherlockos: root on btrfs, subvolume %s\n' "$root" >"$serial"
+	default=$(btrfs subvolume get-default / 2>&1)
+	printf 'sherlockos: root on btrfs, subvolume %s; default subvolume: %s; command line: %s\n' \
+		"$root" "$default" "$(cat /proc/cmdline)" >"$serial"
 	[ "$root" = /@ ] || ok=0
+	# Mounted as the default subvolume, which `snapper rollback` changes: never named on the
+	# command line nor in fstab (lot S-11c).
+	case "$default" in *" path @") ;; *) ok=0 ;; esac
+	grep -q 'subvol=' /proc/cmdline && ok=0
+	awk '$2 == "/" && $4 ~ /subvol=/ { found = 1 } END { exit !found }' /etc/fstab && ok=0
+	# The menu on the EFI partition is the one sherlockos-grub-config writes for this subvolume.
+	if sherlockos-grub-config /run/sherlockos-grub.cfg && cmp -s /run/sherlockos-grub.cfg /efi/grub/grub.cfg; then
+		printf 'sherlockos: the boot menu follows the default subvolume\n' >"$serial"
+	else
+		printf 'sherlockos: the boot menu differs from sherlockos-grub-config\n' >"$serial"
+		ok=0
+	fi
 	# A snapshot, then the boot menu's entries for the snapshots, as after a pacman transaction.
 	if snapper -c root create --description boot-test >"$serial" 2>&1; then
 		printf 'sherlockos: snapper took a snapshot\n' >"$serial"
@@ -85,9 +100,9 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: snapper failed\n' >"$serial"
 		ok=0
 	fi
-	if /etc/grub.d/41_snapshots-btrfs >/dev/null 2>&1 && [ -s /boot/grub/grub-btrfs.cfg ]; then
+	if /etc/grub.d/41_snapshots-btrfs >/dev/null 2>&1 && [ -s /efi/grub/grub-btrfs.cfg ]; then
 		printf 'sherlockos: grub-btrfs wrote %s entries\n' \
-			"$(grep -c '^ *menuentry' /boot/grub/grub-btrfs.cfg)" >"$serial"
+			"$(grep -c '^ *menuentry' /efi/grub/grub-btrfs.cfg)" >"$serial"
 	else
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0

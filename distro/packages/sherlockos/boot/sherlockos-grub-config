@@ -1,0 +1,72 @@
+#!/bin/bash
+# Writes the boot menu of SherlockOS, /efi/grub/grub.cfg (lot S-11c, ADR 0042), for the default
+# subvolume of the btrfs root: the subvolume / is mounted from, which `snapper rollback` changes.
+# Run it after a rollback, before rebooting. docs/disk.md.
+#
+#   sherlockos-grub-config [output]                      reads the running system
+#   sherlockos-grub-config --root-uuid U --subvol S [--boot-uuid B] [--template T] [--cmdline C]
+#                          [output]                      for an image being built, or installed
+#
+# An encrypted system (ADR 0050) has a clear /boot of its own, which GRUB reads instead of the
+# container: B is its UUID, given, or read when /boot is a mount point of the running system. The
+# kernels are then at its top.
+#
+# The kernel's command line is /etc/kernel/cmdline (systemd's convention): `rw` and what the
+# machine needs, never `rootflags=subvol=`, so that the kernel mounts the default subvolume.
+set -euo pipefail
+
+template=/usr/share/sherlockos/grub.cfg.in
+cmdline_file=/etc/kernel/cmdline
+output=/efi/grub/grub.cfg
+root_uuid=""
+subvol=""
+boot_uuid=""
+
+fail() {
+    printf 'sherlockos-grub-config: %s\n' "$*" >&2
+    exit 1
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --root-uuid) root_uuid="${2:?}"; shift ;;
+        --subvol) subvol="${2:?}"; shift ;;
+        --boot-uuid) boot_uuid="${2:?}"; shift ;;
+        --template) template="${2:?}"; shift ;;
+        --cmdline) cmdline_file="${2:?}"; shift ;;
+        -*) fail "unknown option: $1" ;;
+        *) output="$1" ;;
+    esac
+    shift
+done
+
+if [[ -z "$root_uuid" ]]; then
+    [[ "$(findmnt -n -o FSTYPE /)" == btrfs ]] || fail "/ is not on btrfs"
+    root_uuid="$(findmnt -n -o UUID /)"
+    if [[ -z "$boot_uuid" ]] && mountpoint -q /boot; then
+        boot_uuid="$(findmnt -n -o UUID /boot)"
+    fi
+fi
+if [[ -z "$subvol" ]]; then
+    # "ID 256 gen 42 top level 5 path @": the path, relative to the top of the file system.
+    subvol="$(btrfs subvolume get-default / | sed -n 's/^ID [0-9]* gen [0-9]* top level [0-9]* path //p')"
+fi
+[[ "$root_uuid" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "not a file system UUID: $root_uuid"
+[[ "$subvol" =~ ^[A-Za-z0-9@._/-]+$ && "$subvol" != *..* ]] || fail "unexpected default subvolume: $subvol"
+params="$(tr -s '\n' ' ' <"$cmdline_file" | sed 's/ *$//')"
+[[ "$params" != *subvol=* ]] || fail "$cmdline_file must not choose a subvolume: the default one is booted"
+[[ "$params" =~ ^[A-Za-z0-9_.,:=/\ +-]*$ ]] || fail "unexpected characters in $cmdline_file"
+
+# Where GRUB finds the kernels: /boot of the default subvolume, or the top of a clear /boot.
+if [[ -n "$boot_uuid" ]]; then
+    [[ "$boot_uuid" =~ ^[0-9a-fA-F-]{8,36}$ ]] || fail "not a file system UUID: $boot_uuid"
+    boot=""
+else
+    boot_uuid="$root_uuid"
+    boot="/$subvol/boot"
+fi
+
+install -d "$(dirname "$output")"
+sed -e "s|@ROOT_UUID@|$root_uuid|g" -e "s|@SUBVOL@|$subvol|g" -e "s|@KERNEL_PARAMS@|$params|g" \
+    -e "s|@BOOT_UUID@|$boot_uuid|g" -e "s|@BOOT@|$boot|g" "$template" >"$output.new"
+mv "$output.new" "$output"

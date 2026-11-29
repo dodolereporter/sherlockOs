@@ -151,8 +151,9 @@ struct State {
     new_efi: bool,
     /// The LUKS container's partition and UUID, once made.
     luks: Option<(String, String)>,
-    /// The clear /boot partition of an encrypted system.
+    /// The clear /boot partition of an encrypted system, and its file system's UUID.
     boot: Option<String>,
+    boot_uuid: Option<String>,
     root_uuid: String,
     efi_uuid: String,
     mounted: bool,
@@ -649,7 +650,7 @@ impl Runner<'_> {
     /// The installed system opens its container: `/boot` moved to its clear partition, the
     /// `encrypt` hook, the kernel's command line, GRUB's menu reading the kernels there, and a
     /// recovery key given once to the window (ADR 0050).
-    fn configure_luks(&mut self, state: &State) -> Result<(), RunError> {
+    fn configure_luks(&mut self, state: &mut State) -> Result<(), RunError> {
         let (Some((part, uuid)), Some(boot), Some(encryption)) =
             (&state.luks, &state.boot, &self.plan.encryption)
         else {
@@ -680,11 +681,8 @@ impl Runner<'_> {
         )?;
         self.write(steps::LUKS_INITRAMFS_DROP_IN, &steps::luks_initramfs())?;
         let params = steps::luks_cmdline(&uuid);
-        if let Ok(text) = fs::read_to_string(self.target("/boot/grub/grub.cfg")) {
-            let text = steps::menu_on_boot_partition(&text, &state.root_uuid, &boot_uuid)
-                .replace(" root=UUID=", &format!(" {params} root=UUID="));
-            self.write("/boot/grub/grub.cfg", &text)?;
-        }
+        // GRUB's menu reads the kernels on this partition (bootloader step).
+        state.boot_uuid = Some(boot_uuid);
         if let Ok(text) = fs::read_to_string(self.target("/etc/kernel/cmdline")) {
             self.write(
                 "/etc/kernel/cmdline",
@@ -832,7 +830,8 @@ impl Runner<'_> {
             .iter()
             .map(|(a, b)| (a.as_str(), b.as_str()))
             .collect();
-        for file in ["/etc/fstab", "/boot/grub/grub.cfg", "/etc/kernel/cmdline"] {
+        // GRUB's menu is written by the bootloader step, for this disk's UUIDs.
+        for file in ["/etc/fstab", "/etc/kernel/cmdline"] {
             let path = self.target(file);
             if let Ok(text) = fs::read_to_string(&path) {
                 self.write(file, &steps::replace_uuids(&text, &pairs))?;
@@ -918,28 +917,37 @@ impl Runner<'_> {
     }
 
     fn bootloader(&mut self, state: &State) -> Result<(), RunError> {
-        let efi = "--efi-directory=/efi";
-        let target = "--target=x86_64-efi";
+        // The menu, on the EFI partition (/efi/grub/grub.cfg), by the installed system's own
+        // writer, for the default subvolume (lot S-11c): the kernels are read from it.
+        let target = self.paths.target.display().to_string();
+        let said = self.command("btrfs", &["subvolume", "get-default", &target])?;
+        let subvol = steps::default_subvolume(&said).ok_or_else(|| {
+            RunError::Refused(format!("no default subvolume on {target}: {}", said.trim()))
+        })?;
+        let root_uuid = state.root_uuid.clone();
+        let mut menu = vec![
+            "sherlockos-grub-config",
+            "--root-uuid",
+            &root_uuid,
+            "--subvol",
+            &subvol,
+        ];
+        // Encrypted, GRUB reads the kernels on the clear /boot (ADR 0050).
+        if let Some(boot_uuid) = &state.boot_uuid {
+            menu.extend(["--boot-uuid", boot_uuid]);
+        }
+        self.chroot(&menu)?;
         // The firmware's own entry, when its variables can be written.
-        let efivars = Path::new("/sys/firmware/efi/efivars").is_dir();
-        let mut first = vec!["grub-install", target, efi, "--bootloader-id=SherlockOS"];
-        if !efivars {
-            first.push("--no-nvram");
-        }
-        self.chroot(&first)?;
-        // The menu of lot S-19, with GRUB's password, when the system has its writer.
-        if self.target("/usr/bin/sherlockos-grub-config").is_file() {
-            self.chroot(&["sherlockos-grub-config"])?;
-        }
+        let nvram = Path::new("/sys/firmware/efi/efivars").is_dir();
+        self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
         if self.beside().is_none() {
             // The fallback path, which every firmware boots: the disk is SherlockOS's alone.
             return self
-                .chroot(&["grub-install", target, efi, "--removable"])
+                .chroot(&steps::grub_install(steps::GrubInstall::Removable))
                 .map(drop);
         }
         // Beside Windows, its fallback path stays its own; the boot managers os-prober finds
-        // join GRUB's menu.
-        let _ = state;
+        // go into the file the menu reads last, which sherlockos-grub-config never rewrites.
         let (_, found) = self.ask("os-prober", &[])?;
         let mut entries = String::new();
         for (partition, path, name) in steps::efi_systems(&found) {
@@ -948,10 +956,7 @@ impl Runner<'_> {
             entries.push_str(&steps::efi_entry(&name, uuid.trim(), &path));
         }
         if !entries.is_empty() {
-            let menu = self.target("/boot/grub/grub.cfg");
-            let mut text = fs::read_to_string(&menu).map_err(io_error(menu.display()))?;
-            text.push_str(&entries);
-            self.write("/boot/grub/grub.cfg", &text)?;
+            self.write(steps::OTHER_SYSTEMS_MENU, &entries)?;
         }
         Ok(())
     }

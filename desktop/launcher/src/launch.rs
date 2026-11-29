@@ -113,6 +113,8 @@ mod tests {
 
     #[test]
     fn a_started_program_gets_the_activation_token() {
+        // Its child would hold a copy of the lock of `instance`'s tests (`crate::PROCESSES`).
+        let _processes = crate::processes();
         let file = std::env::temp_dir().join(format!("launcher-token-{}", std::process::id()));
         let command = Command {
             program: "sh".into(),
