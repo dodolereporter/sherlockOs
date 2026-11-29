@@ -112,6 +112,13 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	# update service; its timer runs; `sherlockos-update check` answers. Its index is one that
 	# cannot be read, so that the answer does not hang on the network: no release followed yet
 	# (30) on a system just installed, a plan (0, 10, 20) on one that already followed an index.
+	# A system updated by the upgrade test (distro/tests/upgrade.sh) follows the release of the
+	# test's drive: mounted again where it was, as its mirrors are reachable on a real machine.
+	if [ -e /dev/disk/by-label/sherlockos-test ] && ! mountpoint -q /run/sherlockos-upgrade; then
+		mkdir -p /run/sherlockos-upgrade
+		mount -o ro LABEL=sherlockos-test /run/sherlockos-upgrade ||
+			printf 'sherlockos: the test drive cannot be mounted\n' >"$serial"
+	fi
 	repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
 	printf 'sherlockos: repositories %s; update timer %s\n' "$repositories" \
 		"$(systemctl is-active sherlockos-update.timer)" >"$serial"

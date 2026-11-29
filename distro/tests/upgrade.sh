@@ -57,7 +57,9 @@ printf 'upgrade: sherlockos-update installs this run, with its migrations\n'
 boot "$system" update "$here/upgrade/guest-upgrade.sh" BOOT_PERSIST=1 BOOT_DRIVE="$drive" \
     BOOT_TIMEOUT="${UPGRADE_TIMEOUT:-1800}"
 printf 'upgrade: the updated system restarts through its boot menu\n'
-boot "$system" updated-state "$here/upgrade/guest-state.sh"
+# With the drive still there: the system follows the release it holds, as a real machine still
+# reaches its mirrors after an update; the boot marker mounts it before its check of the updates.
+boot "$system" updated-state "$here/upgrade/guest-state.sh" BOOT_DRIVE="$drive"
 
 state new-state >"$output/new.state"
 state updated-state >"$output/updated.state"
