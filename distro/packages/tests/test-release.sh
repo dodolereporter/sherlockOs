@@ -54,8 +54,8 @@ runs() {
 }
 jobs() {
     { printf '{"jobs":['
-      printf '{"name":"scripts","conclusion":"success"},{"name":"packages","conclusion":"success"},'
-      printf '{"name":"image","conclusion":"success"},{"name":"disk","conclusion":"success"},'
+      printf '{"name":"changes","conclusion":"success"},{"name":"scripts","conclusion":"success"},'
+      printf '{"name":"packages","conclusion":"success"},{"name":"image","conclusion":"success"},'
       printf '{"name":"install","conclusion":"success"},{"name":"publish","conclusion":"%s"}]}\n' "$1"
     } >"$FAKE_GH_STATE/jobs.json"
 }

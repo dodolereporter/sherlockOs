@@ -21,9 +21,10 @@
 #   RELEASE_ASSET_LIMIT    the largest asset in bytes, GitHub's by default: 2 GiB less one byte
 #   RELEASE_PUBLIC_KEY     the project's public key, sherlockos-keyring/sherlockos.key by default
 
-# The jobs of CI distro that must all have passed: the image, its installation and the disk
-# booted, and the signed repository published, so the ISO holds the packages machines update to.
-release_jobs=(scripts packages image disk install publish)
+# The jobs of CI distro that must all have passed: the ISO and the installed system's disk booted
+# (both in `image` since lot Q-94), its installation, and the signed repository published, so the
+# ISO holds the packages machines update to.
+release_jobs=(changes scripts packages image install publish)
 # The headings of the notes, in their order, and the group of each lot by its prefix.
 release_groups=(Bureau Evidence Sherlock Distribution Installateur Jeu Labo Langues
     # check-language: allow-next-line

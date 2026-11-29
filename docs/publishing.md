@@ -68,8 +68,8 @@ last one it took, then replaces the mirrorlist; pacman then reads one release fr
 
 ## In the CI
 
-Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image`, `disk`
-and `install`:
+Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image` (which
+also builds and boots the disk) and `install`:
 
 - only on `main`, on a push or by hand (not the Monday rebuild, which would publish the same
   versions again);

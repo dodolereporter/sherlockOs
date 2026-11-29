@@ -54,7 +54,7 @@ made from.
 - a draft of the same tag was left by a stopped run: remove it on the releases page, then run
   again (the script never removes a release);
 - the last run of CI distro for the commit on `main` (a push or by hand) did not finish, or one
-  of its jobs is not green (`scripts`, `packages`, `image`, `disk`, `install`, `publish`);
+  of its jobs is not green (`changes`, `scripts`, `packages`, `image`, `install`, `publish`);
 - that run's artifact `sherlockos-image` has expired;
 - `SHA256SUMS.sig` is not a good signature of the project's public key;
 - the notes speak of how the code is written (`release_unlisted`).
