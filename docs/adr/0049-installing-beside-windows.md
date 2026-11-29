@@ -14,7 +14,7 @@ hibernated (fast startup is a hibernation), marked for a check, encrypted by Bit
 
 ## Decision
 
-**The engine shrinks Windows' NTFS volume with `ntfsresize` (ntfs-3g), then its partition, only
+**The engine shrinks Windows' NTFS volume with `ntfsresize` (ntfsprogs), then its partition, only
 after checks that refuse each risky state with its explanation.**
 
 - **Plan.** `layout: { "kind": "beside", "shrink": { "partition", "bytes" } | null }`. Without
@@ -39,7 +39,7 @@ after checks that refuse each risky state with its explanation.**
 
 ## Consequences
 
-- The key carries ntfs-3g and os-prober. The shrink is the only destructive step listed by the
+- The key carries ntfs-3g, ntfsprogs and os-prober. The shrink is the only destructive step listed by the
   summary in this mode.
 - A machine whose firmware variables cannot be written (no UEFI) cannot install beside Windows:
   refused by the check.
