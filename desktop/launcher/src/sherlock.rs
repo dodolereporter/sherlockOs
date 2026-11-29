@@ -709,6 +709,9 @@ mod tests {
 
     #[test]
     fn without_an_answer_the_reason_is_said() {
+        // Starts a missing sherlockd: until its `exec` fails, the child holds a copy of the lock
+        // of `instance`'s tests (`crate::PROCESSES`).
+        let _processes = crate::processes();
         let mut c = running("Bonjour");
         c.apply(
             &json!({"event": "failed", "reason": "offline", "message": "x"}),
@@ -748,6 +751,8 @@ mod tests {
 
     #[test]
     fn a_fake_sherlockd_is_read_line_by_line_and_never_gets_the_request_in_argv() {
+        // Its children would hold a copy of the lock of `instance`'s tests (`crate::PROCESSES`).
+        let _processes = crate::processes();
         let dir = std::env::temp_dir().join(format!("launcher-ask-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let fake = dir.join("sherlockd");

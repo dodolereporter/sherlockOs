@@ -417,7 +417,9 @@ does not open Mission Control: the gesture key is no longer alone when it is rel
 - A launcher whose program file was replaced since it started (a new build) reads as another
   program: the second start then does nothing and the open launcher stays until Escape.
 - The kernel drops the lock when its holder ends, crash included: a stale file never blocks
-  the next start. The file is opened close-on-exec, so started programs never inherit the lock.
+  the next start. The file is opened close-on-exec, so started programs never inherit the lock:
+  a test starts a program as the launcher does, closes the launcher, and a new one takes the
+  lock while that program still runs (lot Q-91).
 - Without `XDG_RUNTIME_DIR` (or with a relative one, which the XDG specification ignores), or
   when the file cannot be opened, the launcher runs without the lock and logs a warning.
 
