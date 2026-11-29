@@ -73,6 +73,9 @@ pub struct Icon {
 /// What the interface asks.
 #[derive(Debug)]
 pub enum Command {
+    /// The window's surface, which drags start from: the thread starts before the window
+    /// exists, with the connection (lot E-19).
+    Surface(Handles),
     /// The pointer, pressed on the selection, moved far enough: drag these files, shown by the
     /// first ones (`drag_image`).
     Drag(Vec<PathBuf>, Vec<crate::drag_image::Item>),
@@ -155,32 +158,28 @@ pub fn handles(window: &dyn iced::window::Window) -> Option<Handles> {
 /// The connection Evidence gives its Wayland runtime (`shell::run`, lot Q-63).
 static SHARED: std::sync::OnceLock<Connection> = std::sync::OnceLock::new();
 
-/// Evidence runs on `iced_exwlshell` with this connection: the drag and drop uses it too.
+/// The thread started with the connection, before the window: its link and its events,
+/// handed to the interface once.
+static EARLY: std::sync::Mutex<Option<(Link, stream::UnboundedReceiver<Event>)>> =
+    std::sync::Mutex::new(None);
+
+/// Evidence runs on `iced_exwlshell` with this connection: the drag and drop uses it too. The
+/// thread starts now, so that its pointer follows every press from the first one (lot E-19: a
+/// drag right after the window opened went without a press, « no press seen »).
 pub fn share(connection: Connection) {
-    let _ = SHARED.set(connection);
+    let _ = SHARED.set(connection.clone());
+    if let Some(started) = spawn(connection, None)
+        && let Ok(mut early) = EARLY.lock()
+    {
+        *early = Some(started);
+    }
 }
 
-/// Starts the thread on the window's connection. The events come through the receiver.
-pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>)> {
-    let conn = match SHARED.get() {
-        // The runtime's own connection, the same state of the protocol: this thread reads
-        // into an event queue of its own.
-        Some(shared) => shared.clone(),
-        // winit (X11 aside: on an old compositor) gives only its display: a second state
-        // over libwayland's, as winit's clipboard does.
-        // SAFETY: `display` is the `wl_display` of the window that iced keeps open for the
-        // whole life of the application (Evidence has one window, and quits with it).
-        // libwayland-client is thread-safe: this connection reads into an event queue of its
-        // own.
-        None => Connection::from_backend(unsafe {
-            Backend::from_foreign_display(handles.display as *mut _)
-        }),
-    };
-    // SAFETY: `surface` is the window's live `wl_surface`, of the same display, kept by winit as
-    // long as the window. It is only named in requests (`start_drag`), never destroyed here.
-    let id =
-        unsafe { ObjectId::from_ptr(WlSurface::interface(), handles.surface as *mut _) }.ok()?;
-    let surface = WlSurface::from_id(&conn, id).ok()?;
+/// Starts the thread on `conn`; `surface`, the window's, may come later (`Command::Surface`).
+fn spawn(
+    conn: Connection,
+    surface: Option<WlSurface>,
+) -> Option<(Link, stream::UnboundedReceiver<Event>)> {
     let (commands, received) = mpsc::channel();
     let (events, stream) = stream::unbounded();
     let spawned = thread::Builder::new()
@@ -196,6 +195,41 @@ pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>
             None
         }
     }
+}
+
+/// The window's surface on `conn`, from its raw pointer.
+fn surface_of(conn: &Connection, handles: Handles) -> Option<WlSurface> {
+    // SAFETY: `surface` is the window's live `wl_surface`, of the same display, kept by the
+    // runtime as long as the window. It is only named in requests (`start_drag`), never
+    // destroyed here.
+    let id =
+        unsafe { ObjectId::from_ptr(WlSurface::interface(), handles.surface as *mut _) }.ok()?;
+    WlSurface::from_id(conn, id).ok()
+}
+
+/// Starts the thread on the window's connection. The events come through the receiver.
+pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>)> {
+    // Started with the connection: it gets the window's surface now.
+    if let Some((link, stream)) = EARLY.lock().ok().and_then(|mut e| e.take()) {
+        link.send(Command::Surface(handles));
+        return Some((link, stream));
+    }
+    let conn = match SHARED.get() {
+        // The runtime's own connection, the same state of the protocol: this thread reads
+        // into an event queue of its own.
+        Some(shared) => shared.clone(),
+        // winit (X11 aside: on an old compositor) gives only its display: a second state
+        // over libwayland's, as winit's clipboard does.
+        // SAFETY: `display` is the `wl_display` of the window that iced keeps open for the
+        // whole life of the application (Evidence has one window, and quits with it).
+        // libwayland-client is thread-safe: this connection reads into an event queue of its
+        // own.
+        None => Connection::from_backend(unsafe {
+            Backend::from_foreign_display(handles.display as *mut _)
+        }),
+    };
+    let surface = surface_of(&conn, handles)?;
+    spawn(conn, Some(surface))
 }
 
 /// The text types offered and read, the preferred first.
@@ -242,8 +276,55 @@ impl iced_exwlshell::TextClipboard for SessionText {
 
 /// What a reading thread hands back.
 enum Read {
-    Dropped(WlDataOffer, Option<Vec<u8>>),
-    Pasted(String, Option<Vec<u8>>),
+    Dropped(WlDataOffer, Option<(Mode, Vec<PathBuf>)>),
+    Pasted(Option<(Mode, Vec<PathBuf>)>),
+}
+
+/// The types of files Evidence reads, the one it prefers first: the lists of paths, then the
+/// document portal's key (lot E-19), which a sandboxed application offers because its paths
+/// may mean nothing outside its sandbox.
+const RECEIVED: [&str; 3] = [
+    transfer::GNOME_FILES,
+    transfer::URI_LIST,
+    crate::portal::FILE_TRANSFER,
+];
+
+/// The files of `offer`, read first as `mime`. When the list names no file of this machine
+/// (a sandbox's own paths) and the offer has the portal's key too, the key is read and the
+/// portal gives the files. On a reading thread only: it waits on the other application and
+/// calls the session bus.
+fn files_of(
+    offer: &WlDataOffer,
+    mime: &str,
+    portal: bool,
+    data: Option<Vec<u8>>,
+) -> Option<(Mode, Vec<PathBuf>)> {
+    if mime == crate::portal::FILE_TRANSFER {
+        let key = String::from_utf8_lossy(&data?).into_owned();
+        return crate::portal::retrieve(&key).map(|paths| (Mode::Copy, paths));
+    }
+    let listed = data.and_then(|d| transfer::decode(mime, &d));
+    let here = listed
+        .as_ref()
+        .is_some_and(|(_, paths)| paths.iter().any(|p| p.exists()));
+    if here || !portal {
+        return listed;
+    }
+    tracing::info!("the list names no file here: the document portal's key is read");
+    let key = read_now(offer, crate::portal::FILE_TRANSFER)?;
+    let key = String::from_utf8_lossy(&key).into_owned();
+    crate::portal::retrieve(&key).map(|paths| (Mode::Copy, paths))
+}
+
+/// Reads `mime` from `offer` on this thread.
+fn read_now(offer: &WlDataOffer, mime: &str) -> Option<Vec<u8>> {
+    let (reader, writer) = std::io::pipe().ok()?;
+    offer.receive(mime.to_string(), writer.as_fd());
+    drop(writer);
+    if let Some(backend) = offer.backend().upgrade() {
+        let _ = backend.flush();
+    }
+    read_bounded(OwnedFd::from(reader))
 }
 
 /// The state of the thread.
@@ -301,7 +382,7 @@ struct Given {
 
 fn run(
     conn: Connection,
-    surface: WlSurface,
+    mut surface: Option<WlSurface>,
     commands: mpsc::Receiver<Command>,
     events: stream::UnboundedSender<Event>,
 ) {
@@ -346,7 +427,8 @@ fn run(
         }
         loop {
             match commands.try_recv() {
-                Ok(command) => worker.command(command, &surface, &qh),
+                Ok(Command::Surface(handles)) => surface = surface_of(&conn, handles),
+                Ok(command) => worker.command(command, surface.as_ref(), &qh),
                 Err(mpsc::TryRecvError::Empty) => break,
                 // The interface is gone.
                 Err(mpsc::TryRecvError::Disconnected) => return,
@@ -428,12 +510,17 @@ impl Worker {
         let _ = self.events.unbounded_send(event);
     }
 
-    fn command(&mut self, command: Command, surface: &WlSurface, qh: &QueueHandle<Self>) {
+    fn command(&mut self, command: Command, surface: Option<&WlSurface>, qh: &QueueHandle<Self>) {
         match command {
+            // Taken by the thread's loop.
+            Command::Surface(_) => {}
             Command::Drag(paths, items) => {
                 // Drawn here, off the interface thread: a photo's thumbnail is decoded.
                 let icon = crate::drag_image::build(&items, paths.len());
-                self.drag(paths, icon, surface, qh);
+                match surface {
+                    Some(surface) => self.drag(paths, icon, surface, qh),
+                    None => self.send(Event::DragEnded(false)),
+                }
             }
             Command::Clip(mode, paths) => {
                 let (Some(manager), Some(device), Some(serial)) =
@@ -545,10 +632,11 @@ impl Worker {
         let (Some(manager), Some(device), Some(serial)) =
             (&self.manager, &self.device, self.pressed)
         else {
-            tracing::debug!("drag not started: no press seen");
+            tracing::info!("drag not started: no press seen");
             self.send(Event::DragEnded(false));
             return;
         };
+        let count = paths.len();
         let source = manager.create_data_source(
             qh,
             Given {
@@ -562,6 +650,7 @@ impl Worker {
             .iter()
             .for_each(|t| source.offer(t.to_string()));
         source.set_actions(DndAction::Copy | DndAction::Move);
+        tracing::info!(files = count, offered = ?transfer::OFFERED, "drag started");
         let icon = icon.and_then(|icon| self.icon_surface(&icon, qh));
         device.start_drag(Some(&source), surface, icon.as_ref(), serial);
         if let Some((old, old_icon)) = self.dragging.replace((source, icon)) {
@@ -612,13 +701,9 @@ impl Worker {
         let Some(over) = &self.over else {
             return;
         };
-        let files = self
-            .types_of(&over.offer)
-            .iter()
-            .any(|t| t == transfer::URI_LIST);
-        if files && self.accept {
-            over.offer
-                .accept(over.serial, Some(transfer::URI_LIST.to_string()));
+        let chosen = self.chosen(&over.offer);
+        if let (Some(mime), true) = (chosen, self.accept) {
+            over.offer.accept(over.serial, Some(mime.to_string()));
             let preferred = match self.preferred {
                 Action::Copy => DndAction::Copy,
                 Action::Move => DndAction::Move,
@@ -630,6 +715,12 @@ impl Worker {
             over.offer
                 .set_actions(DndAction::empty(), DndAction::empty());
         }
+    }
+
+    /// The type of files Evidence takes from `offer`, the one it prefers.
+    fn chosen(&self, offer: &WlDataOffer) -> Option<&'static str> {
+        let types = self.types_of(offer);
+        RECEIVED.into_iter().find(|r| types.iter().any(|t| t == r))
     }
 
     fn types_of(&self, offer: &WlDataOffer) -> &[String] {
@@ -651,33 +742,38 @@ impl Worker {
             self.send(Event::Pasted(None));
             return;
         };
-        let types = self.types_of(&offer);
-        tracing::debug!(?types, "paste");
-        let mime = [transfer::GNOME_FILES, transfer::URI_LIST]
-            .into_iter()
-            .find(|t| types.iter().any(|o| o == t));
-        let Some(mime) = mime else {
+        let types = self.types_of(&offer).to_vec();
+        let Some(mime) = self.chosen(&offer) else {
+            tracing::info!(?types, "paste: no files offered");
             self.send(Event::Pasted(None));
             return;
         };
+        tracing::info!(?types, chosen = mime, "paste");
         let reads = self.reads.clone();
-        let (asked, mime) = (mime, mime.to_string());
-        receive(&offer, asked, move |data| {
-            let _ = reads.send(Read::Pasted(mime, data));
+        let portal = types.iter().any(|t| t == crate::portal::FILE_TRANSFER);
+        let read = offer.clone();
+        receive(&offer, mime, move |data| {
+            let _ = reads.send(Read::Pasted(files_of(&read, mime, portal, data)));
         });
     }
 
     fn read_done(&mut self, done: Read) {
         match done {
-            Read::Pasted(mime, data) => {
-                let files = data.and_then(|d| transfer::decode(&mime, &d));
+            Read::Pasted(files) => {
+                tracing::info!(files = files.as_ref().map_or(0, |f| f.1.len()), "pasted");
                 self.send(Event::Pasted(files));
             }
-            Read::Dropped(offer, data) => {
-                let files = data.and_then(|d| transfer::decode(transfer::URI_LIST, &d));
+            Read::Dropped(offer, files) => {
                 let over = self.dropped.take().filter(|o| o.offer == offer);
                 if let (Some((_, paths)), Some(over)) = (files, over) {
                     let action = over.action.unwrap_or(self.preferred);
+                    // A sandbox's document is copied, never taken from it.
+                    let action = if paths.iter().any(|p| crate::portal::is_document(p)) {
+                        Action::Copy
+                    } else {
+                        action
+                    };
+                    tracing::info!(files = paths.len(), ?action, "drop received");
                     // Version 3: the drop is done once read; the files are copied or moved
                     // by Evidence, off the interface thread.
                     if offer.version() >= 3 {
@@ -772,6 +868,7 @@ impl Dispatch<WlSeat, ()> for Worker {
         } = event
         {
             if caps.contains(wl_seat::Capability::Pointer) {
+                tracing::info!("drag and drop: the pointer is followed");
                 seat.get_pointer(qh, ());
             }
             if caps.contains(wl_seat::Capability::Keyboard) {
@@ -853,7 +950,7 @@ impl Dispatch<WlDataDevice, ()> for Worker {
                     return;
                 };
                 let at = (x as f32, y as f32);
-                tracing::debug!(?at, types = ?worker.types_of(&offer), "drag entered the window");
+                tracing::info!(?at, types = ?worker.types_of(&offer), "drag entered the window");
                 worker.over = Some(Over {
                     offer,
                     serial,
@@ -882,11 +979,19 @@ impl Dispatch<WlDataDevice, ()> for Worker {
                     return;
                 };
                 let offer = over.offer.clone();
+                let Some(mime) = worker.chosen(&offer) else {
+                    worker.send(Event::Left);
+                    return;
+                };
+                let types = worker.types_of(&offer).to_vec();
+                tracing::info!(?types, chosen = mime, "drop");
+                let portal = types.iter().any(|t| t == crate::portal::FILE_TRANSFER);
                 worker.dropped = Some(over);
                 let reads = worker.reads.clone();
                 let read = offer.clone();
-                receive(&offer, transfer::URI_LIST, move |data| {
-                    let _ = reads.send(Read::Dropped(read, data));
+                receive(&offer, mime, move |data| {
+                    let files = files_of(&read, mime, portal, data);
+                    let _ = reads.send(Read::Dropped(read, files));
                 });
             }
             _ => {}
@@ -942,6 +1047,24 @@ impl Dispatch<WlDataSource, Given> for Worker {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            wl_data_source::Event::Send { mime_type, fd }
+                if mime_type == crate::portal::FILE_TRANSFER && given.text.is_none() =>
+            {
+                // The portal's key, asked on the session bus off this thread: the files go to
+                // the portal as descriptors, the reader gets them in its sandbox (lot E-19).
+                let paths = given.paths.clone();
+                tracing::info!(
+                    files = paths.len(),
+                    "files asked through the document portal"
+                );
+                let _ = thread::Builder::new()
+                    .name("evidence-portal".into())
+                    .spawn(move || {
+                        if let Some(key) = crate::portal::export(&paths) {
+                            let _ = File::from(fd).write_all(key.as_bytes());
+                        }
+                    });
+            }
             wl_data_source::Event::Send { mime_type, fd } => {
                 let data = match &given.text {
                     Some(text) if TEXTS.contains(&mime_type.as_str()) => {
@@ -972,6 +1095,7 @@ impl Dispatch<WlDataSource, Given> for Worker {
 
 impl Worker {
     fn drag_ended(&mut self, source: &WlDataSource, taken: bool) {
+        tracing::info!(taken, "drag ended");
         source.destroy();
         let Some((dragged, icon)) = self.dragging.take() else {
             return;
