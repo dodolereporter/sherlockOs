@@ -4,7 +4,8 @@
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there; French and AZERTY;
 # the key's account is an administrator; the network is up when the machine has a card; on an
 # installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
-# menu follows it, snapper takes a snapshot and grub-btrfs lists it; scx_lavd starts and stops;
+# menu follows it, snapper takes a snapshot and grub-btrfs lists it, pacman reads our repository
+# and the update service answers; scx_lavd starts and stops;
 # the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
 # docs/game-scheduler.md).
 serial=/dev/ttyS0
@@ -107,6 +108,22 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0
 	fi
+	# The updates (lot S-25): pacman reads our repository first, through the mirrorlists of the
+	# update service; its timer runs; `sherlockos-update check` answers. Its index is one that
+	# cannot be read, so that the answer does not hang on the network: no release followed yet
+	# (30) on a system just installed, a plan (0, 10, 20) on one that already followed an index.
+	repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+	printf 'sherlockos: repositories %s; update timer %s\n' "$repositories" \
+		"$(systemctl is-active sherlockos-update.timer)" >"$serial"
+	case "$repositories" in "sherlockos core "*) ;; *) ok=0 ;; esac
+	systemctl is-active --quiet sherlockos-update.timer || ok=0
+	printf 'index_url=file:///nonexistent/sherlockos-index.asc\n' >/run/sherlockos-update-test.conf
+	SHERLOCKOS_UPDATE_CONF=/run/sherlockos-update-test.conf SHERLOCKOS_UPDATE_STATE=/run/sherlockos-update-test \
+		/usr/lib/sherlockos/sherlockos-update check >/run/sherlockos-update-test.out 2>&1
+	update=$?
+	sed 's/^/sherlockos: update check: /' /run/sherlockos-update-test.out >"$serial"
+	printf 'sherlockos: update check status %s\n' "$update" >"$serial"
+	case "$update" in 0 | 10 | 20 | 30) ;; *) ok=0 ;; esac
 fi
 
 # The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its

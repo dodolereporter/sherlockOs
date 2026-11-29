@@ -36,6 +36,32 @@ never run; a line that is not valid is ignored and said in the journal, and the 
 The page of Control Room comes later; it writes this file through the settings server, from the
 schema.
 
+## On an installed system
+
+The disk of an installed system (`distro/disk/build.sh`, written by the installer) carries
+`sherlockos-update` and `sherlockos-keyring`, and its `/etc/pacman.conf` reads `[sherlockos]`
+first, then Arch's repositories, through the mirrorlists of the service (ADR 0045):
+
+```ini
+[sherlockos]
+SigLevel = Required DatabaseRequired
+Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
+
+[core]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+```
+
+Until the first index is read, `/etc/pacman.d/sherlockos-mirrors` points at the folder `0`, made
+by the build: `sherlockos` without a server (no release is known when the disk is built: it is
+published after its test), `arch` at the date of `distro/arch/snapshot` the disk was built from.
+The first index replaces both. The installer makes pacman's keyring on the machine, which
+`pacman-key --populate` fills with the key of `sherlockos-keyring`. The timer is enabled by its
+package.
+
+The boot marker of an installed system (`docs/disk.md`) checks that pacman lists `[sherlockos]`
+before `[core]`, that the timer is active, and that `sherlockos-update check`, given an index that
+cannot be read, answers: 30 on a system just installed, a plan on one that followed an index.
+
 ## Checking: `sherlockos-update check`
 
 1. **One at a time.** A lock in `/run/lock`; if it is taken, or pacman's own lock exists, the
@@ -61,7 +87,12 @@ schema.
    update). pacman would refuse the transaction anyway; the check says why before anything is
    downloaded.
 
-Status: 0 up to date, 10 an update is ready, 20 held back, 75 busy, 1 an error.
+Before the plan, a system that has read no index since it was installed (its mirrorlist of
+`[sherlockos]` names no server yet, see below) stops there: status 30, `result=no-release`. The
+timer tries again at its next tick, without counting it as the run of the day.
+
+Status: 0 up to date, 10 an update is ready, 20 held back, 30 no release followed yet, 75 busy,
+1 an error.
 
 ## Installing: `sherlockos-update run`
 
@@ -169,7 +200,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | Key | Value |
 | --- | --- |
 | `checked` | When the state was last written, UTC |
-| `result` | `up-to-date`, `available`, `held`, `ready`, `waiting`, `installed`, `problems`, `error` |
+| `result` | `no-release`, `up-to-date`, `available`, `held`, `ready`, `waiting`, `installed`, `problems`, `error` |
 | `available` | Packages to update |
 | `installed` | Packages installed by the last update |
 | `restart` | `yes` when the last update needs a restart |
@@ -198,11 +229,10 @@ and plural, « Redémarrer » restarts, « Installer » starts the run asked, th
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
 « en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
 an index with a malformed date ignored, the folders of older indexes removed.
+`test-check.sh` also checks that a system that read no index yet stops at status 30.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
 
 ## Not done yet
 
 - The page of Control Room (mode, time, battery, the state, « Installer maintenant »).
-- The first `sherlockos-mirrors` link and folder, and the `Include` lines of `pacman.conf`, of an
-  installed system (S-15, S-21).

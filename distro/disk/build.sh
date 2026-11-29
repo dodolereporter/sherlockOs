@@ -75,6 +75,22 @@ chmod 755 "$root/usr/local/bin/sherlockos-boot-marker"
 cp -a --no-preserve=ownership --remove-destination "$repo/distro/disk/rootfs/." "$root/"
 install -m 644 /etc/pacman.d/mirrorlist "$root/etc/pacman.d/mirrorlist"
 
+# pacman reads our repository first, then Arch's, through the two mirrorlists the update service
+# writes from the signed index, behind one link (ADR 0045, docs/updates.md). Until a first index
+# is read, ours names no release, and Arch's is the archive at the date this disk was built from.
+sed -i -e '/^\[core\]$/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
+    -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
+    "$root/etc/pacman.conf"
+grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the disk's pacman.conf has no [core] to put [sherlockos] before"
+mirrors="$root/etc/pacman.d/sherlockos-mirrors"
+install -d "$mirrors.d/0"
+printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \
+    >"$mirrors.d/0/sherlockos"
+# shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
+printf '# Arch at the date this system was built from, until the first index.\nServer = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' \
+    "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" >"$mirrors.d/0/arch"
+ln -sfn sherlockos-mirrors.d/0 "$mirrors"
+
 # snapper's configuration of /, from its default template; grub-btrfs names its submenu.
 sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
     >"$root/etc/snapper/configs/root"

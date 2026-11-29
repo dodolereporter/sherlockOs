@@ -19,3 +19,7 @@ sherlockos-boot
 # Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the desktop, which
 # brings our programs and the graphics stack, the sound and the portals (lot S-14).
 sherlockos-desktop
+# The updates (docs/updates.md): the service, its timer, and the key that signs our repository and
+# its index.
+sherlockos-update
+sherlockos-keyring

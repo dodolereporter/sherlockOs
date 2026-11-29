@@ -36,6 +36,7 @@ written.
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
+| Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, both repositories through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
 | The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); greetd and our login screen; the journal on disk |
 
 ## Rollback: the default subvolume (lot S-11c)
@@ -57,7 +58,9 @@ the menu (`/efi/grub/grub-btrfs.cfg`).
 The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume and
 `@` the default one, that neither the command line nor `/etc/fstab` names a subvolume for `/`,
 that `sherlockos-grub-config` writes exactly the menu of `/efi/grub/grub.cfg`, that snapper takes
-a snapshot, and that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`).
+a snapshot, that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`), that pacman
+reads `[sherlockos]` before `[core]`, that the timer of the updates runs and that
+`sherlockos-update check` answers (`docs/updates.md`).
 `BOOT-OK` only comes when all of them pass, and the kernel's release is written before it, so that
 the log says which kernel booted.
 
