@@ -333,6 +333,9 @@ impl Stream {
     fn connect(&mut self, name: &CStr, (width, height): (u32, u32)) -> Result<(), Error> {
         let calls = self.calls;
         let thread_loop = self.thread_loop.as_ptr();
+        // The stream's name in the session's language; PipeWire copies it.
+        let description = std::ffi::CString::new(sherlock_ui::screen_share::text::STREAM.get())
+            .unwrap_or_default();
         {
             let _locked = Locked::new(self);
             // SAFETY: the loop is alive; the context and the core belong to it.
@@ -350,7 +353,7 @@ impl Stream {
                     c"media.class".as_ptr(),
                     c"Video/Source".as_ptr(),
                     c"node.description".as_ptr(),
-                    c"Partage d'écran".as_ptr(),
+                    description.as_ptr(),
                     ptr::null::<c_char>(),
                 );
                 let stream = (calls.stream_new)(core, name.as_ptr(), props);

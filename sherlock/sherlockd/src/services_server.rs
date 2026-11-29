@@ -124,7 +124,7 @@ const TOOLS: [(&str, Declared, &str, &[&str]); 9] = [
     ),
 ];
 
-fn tools() -> Vec<Value> {
+pub(crate) fn tools() -> Vec<Value> {
     TOOLS
         .iter()
         .map(|(name, level, description, arguments)| {

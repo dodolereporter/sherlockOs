@@ -34,28 +34,32 @@ pub const OPEN_PRECISION: f64 = 0.01;
 /// The bar's indicator grows from this scale as it comes, and back as it goes.
 pub const INDICATOR_SCALE: f32 = 0.9;
 
-/// Texts.
+/// Texts (`locales/<lang>/screen-share.ftl`, ADR 0047).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// The title: who asks.
     pub fn title(app: &str) -> String {
-        format!("Que veux-tu partager avec {app} ?")
+        crate::t!("screen-share-title", app = app)
     }
     /// When the application gives no name (an X11 application).
-    pub const SOME_APP: &str = "cette application";
-    pub const SCREENS: &str = "Écran";
-    pub const WINDOWS: &str = "Fenêtre";
-    pub const CANCEL: &str = "Annuler";
-    pub const SHARE: &str = "Partager";
-    pub const NOTHING: &str = "Rien à partager";
+    pub const SOME_APP: Tr = Tr("screen-share-some-app");
+    pub const SCREENS: Tr = Tr("screen-share-screens");
+    pub const WINDOWS: Tr = Tr("screen-share-windows");
+    pub const CANCEL: Tr = Tr("screen-share-cancel");
+    pub const SHARE: Tr = Tr("screen-share-share");
+    pub const NOTHING: Tr = Tr("screen-share-nothing");
     /// A screen without a description.
     pub fn screen(number: usize) -> String {
-        format!("Écran {number}")
+        crate::t!("screen-share-screen", number = number)
     }
     /// A window without a title.
-    pub const UNTITLED: &str = "Sans titre";
+    pub const UNTITLED: Tr = Tr("screen-share-untitled");
     /// The indicator of the bar: a dot, and what a click on it does.
     pub const DOT: &str = "●";
-    pub const STOP: &str = "Arrêter le partage";
+    pub const STOP: Tr = Tr("screen-share-stop");
+    /// The name of the PipeWire stream, which the sound and screen tools of the session show.
+    pub const STREAM: Tr = Tr("screen-share-stream");
 }
 
 /// The name shown for the application `app_id`: the last part of a reverse domain name
