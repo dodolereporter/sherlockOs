@@ -976,7 +976,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-wlr",
  "wayland-server",
- "zbus",
 ]
 
 [[package]]

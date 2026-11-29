@@ -48,8 +48,8 @@ pub const FILE_TYPES: [&str; 2] = ["text/uri-list", "text/plain;charset=utf-8"];
 /// The list of files a file manager or an application drags (lot D-21n).
 pub const URI_LIST: &str = "text/uri-list";
 /// The key of a transfer of the document portal, which a sandboxed application offers when its
-/// own paths mean nothing on the host (lot D-21n, as Evidence reads it, lot E-19).
-pub const FILE_TRANSFER: &str = "application/vnd.portal.filetransfer";
+/// own paths mean nothing on the host (lot D-21n): read as Evidence reads it (lot E-19).
+pub const FILE_TRANSFER: &str = evidence::portal::FILE_TRANSFER;
 /// Longest list of files read from a drag: a few thousand paths.
 const MAX_LIST_BYTES: usize = 1 << 20;
 /// Longest desktop id read from a drop.
@@ -483,7 +483,8 @@ impl Worker {
                     tracing::info!(
                         "the list names no file here: the document portal's key is read"
                     );
-                    paths = crate::portal::retrieve(&String::from_utf8_lossy(&key));
+                    paths = evidence::portal::retrieve(&String::from_utf8_lossy(&key))
+                        .unwrap_or_default();
                 }
                 paths.retain(|p| p.exists());
                 tracing::debug!(count = paths.len(), dropped, "files read from the drag");

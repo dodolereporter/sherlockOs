@@ -842,7 +842,7 @@ the drag enters, and their types (the session's MIME database, read once, there)
 are asked with what is known. A sandboxed application (Flatpak) offers its own paths, which
 mean nothing on the host, and the key of a transfer of the document portal
 (`application/vnd.portal.filetransfer`): when the list names no file here, the portal gives
-them (`portal::retrieve`, `RetrieveFiles` on `org.freedesktop.portal.Documents`), as Evidence
+them (Evidence's `portal::retrieve`, `RetrieveFiles` on `org.freedesktop.portal.Documents`), as Evidence
 reads it (lot E-19). The list is read again at the drop. Opening, the trash and the copies run
 on threads of their own. Each step goes to the log: the types offered, the files read, the icon
 that takes or refuses them, the drop, the action and each file.

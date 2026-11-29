@@ -34,12 +34,9 @@ sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # Client side of our compositor's private protocol (ADR 0021), for the windows of an application
 # that starts (workspace crate).
 shell-protocol = { path = "../shell-protocol", features = ["client"] }
-# Files dropped on the dock (lot D-21n): the trash and the lists of files Evidence already
-# writes and reads (workspace crate).
+# Files dropped on the dock (lot D-21n): the trash, the lists of files and the document portal,
+# as Evidence writes and reads them (workspace crate).
 evidence = { path = "../evidence" }
-# The document portal, for the files of a sandboxed application dropped on the dock (lot
-# D-21n): the version and features Evidence and the bar already use.
-zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 thiserror = "=2.0.21"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
