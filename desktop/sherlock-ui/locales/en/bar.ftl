@@ -27,3 +27,18 @@ bar-tray-chevron = Notification area icons
 bar-tray-empty =
     Drag an icon here
     to put it away
+bar-layout = { $layout ->
+    [fr] French
+    [us] English (US)
+    [gb] English (UK)
+    [de] German
+    [ch] Swiss
+    [be] Belgian
+    [ca] Canadian
+    [es] Spanish
+    [it] Italian
+    [pt] Portuguese
+    [nl] Dutch
+   *[other] { $layout }
+}
+bar-layout-variant = { $name } – { $variant }

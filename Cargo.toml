@@ -9,6 +9,7 @@ members = [
     "desktop/autostart",
     "desktop/bar",
     "desktop/clipboard-panel",
+    "desktop/companion",
     "desktop/compositor",
     "desktop/control-room",
     "desktop/cursor-theme",

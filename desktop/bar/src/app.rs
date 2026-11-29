@@ -24,6 +24,7 @@ use sherlock_ui::surface::{self, Elevation};
 use sherlock_ui::{metrics, panels, screen_share, strings, typography};
 
 mod global;
+mod layouts;
 mod pins;
 mod tray;
 
@@ -144,6 +145,8 @@ pub struct Bar {
     heights: HashMap<Id, f32>,
     /// The notification area: its icons, its chevron and its popup (lot D-45).
     pub tray: Tray,
+    /// Where the keyboard layout's button is in the bar, for its menu (lot I-02e).
+    keyboard_button: Option<iced::Rectangle>,
     /// Sherlock's head among the indicators (lot A-24).
     pub head: crate::head::Head,
 }
@@ -267,6 +270,10 @@ pub enum Message {
     ToggleTray,
     /// Where the chevron is drawn in the bar surface.
     TrayChevron(iced::Rectangle),
+    /// The keyboard layout's button clicked: its menu opens, or closes (lot I-02e).
+    ToggleKeyboardMenu,
+    /// Where the keyboard layout's button is in the bar.
+    KeyboardButton(iced::Rectangle),
     /// A button of the mouse on the icon of this key.
     TrayClick(String, Click),
     /// The wheel over the icon of this key.
@@ -394,6 +401,8 @@ impl Bar {
             Message::OpenSherlock => crate::head::open_panel(self.head.launcher.clone()),
             Message::ToggleTray => return self.toggle_tray(),
             Message::TrayChevron(bounds) => self.tray.chevron = Some(bounds),
+            Message::KeyboardButton(bounds) => self.keyboard_button_at(bounds),
+            Message::ToggleKeyboardMenu => return self.toggle_keyboard_menu(),
             Message::TrayClick(key, click) => return self.tray_click(&key, click),
             Message::TrayScroll(key, delta) => return self.tray_scroll(&key, delta),
             Message::TrayHover(key) => self.tray.hovered = key,
@@ -1415,6 +1424,10 @@ impl Bar {
             .into_iter()
             .map(|(_, content)| content)
             .collect();
+        // The keyboard layout, before the indicators, when there are several (lot I-02e).
+        if let Some(keyboard) = self.view_keyboard() {
+            buttons = buttons.push(keyboard);
+        }
         if !status.is_empty() {
             let line = row(status)
                 .spacing(metrics::STATUS_GAP)

@@ -1726,4 +1726,127 @@ mod tests {
             );
         }
     }
+
+    /// The main screen of `harness` drawn by Mesa's software renderer: its RGBA pixels, rows
+    /// from the top.
+    fn software_shot(
+        harness: &mut Harness,
+        renderer: &mut smithay::backend::renderer::gles::GlesRenderer,
+        scene: &compositor::render::Scene,
+        (w, h): (i32, i32),
+    ) -> Vec<u8> {
+        use compositor::{damage::Ids, wallpaper};
+        use smithay::backend::allocator::Fourcc;
+        use smithay::backend::renderer::{
+            Bind as _, ExportMem as _, Offscreen as _, TextureMapping as _,
+            damage::OutputDamageTracker, gles::GlesTexture,
+        };
+        let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+        let views: Vec<_> = harness.state.views().into_iter().take(1).collect();
+        let at = harness.state.now();
+        let drawn = scene.screens(
+            renderer,
+            &mut ids,
+            &mut harness.state,
+            &mut textures,
+            &views,
+            None,
+            at,
+        );
+        let elements = drawn.0.into_iter().next().unwrap();
+        let mut texture: GlesTexture = renderer
+            .create_buffer(Fourcc::Abgr8888, (w, h).into())
+            .unwrap();
+        let mut target = renderer.bind(&mut texture).unwrap();
+        let mut tracker = OutputDamageTracker::new((w, h), 1.0, smithay::utils::Transform::Normal);
+        let background = sherlock_ui::color::palette().desktop.premultiplied();
+        tracker
+            .render_output(renderer, &mut target, 0, &elements, background)
+            .unwrap();
+        let region = smithay::utils::Rectangle::from_size((w, h).into());
+        let mapping = renderer
+            .copy_framebuffer(&target, region, Fourcc::Abgr8888)
+            .unwrap();
+        let pixels = renderer.map_texture(&mapping).unwrap().to_vec();
+        if mapping.flipped() {
+            return pixels;
+        }
+        pixels
+            .chunks(w as usize * 4)
+            .rev()
+            .flatten()
+            .copied()
+            .collect()
+    }
+
+    /// Captures of the projection chooser (lot D-39c) on the laptop's screen, 1366 × 768 and
+    /// 1920 × 1080, in French and English, dark and light, « Dupliquer » under the highlight;
+    /// then the bubble of a screen plugged in: `screenshots/projection-<size>-<language>-
+    /// <theme>.png`, `projection-plugged-<size>-<language>-<theme>.png`.
+    #[test]
+    #[ignore = "needs Mesa's EGL; writes the captures: run it with --ignored"]
+    fn captures_of_the_projection_chooser() {
+        use compositor::render::Scene;
+        use sherlock_ui::color::{self, Theme};
+        use sherlock_ui::i18n::{Language, set_language};
+        use smithay::backend::{
+            egl::{EGLContext, EGLDevice, EGLDisplay},
+            renderer::gles::GlesRenderer,
+        };
+        let mut device = EGLDevice::enumerate().unwrap();
+        let device = device
+            .find(EGLDevice::is_software)
+            .expect("no software EGL device");
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let scene = Scene::new(&mut renderer).unwrap();
+        let dir = format!("{}/screenshots", env!("CARGO_MANIFEST_DIR"));
+        let save = |name: &str, pixels: &[u8], (w, h): (i32, i32)| {
+            let path = format!("{dir}/{name}.png");
+            image::save_buffer(&path, pixels, w as u32, h as u32, image::ColorType::Rgba8).unwrap();
+        };
+        for (language, lang) in [(Language::French, "fr"), (Language::English, "en")] {
+            for (theme, look) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+                for (size, name) in [((1366, 768), "1366x768"), ((1920, 1080), "1920x1080")] {
+                    set_language(language);
+                    color::set_active(theme);
+                    let mut harness = Harness::start(&[size, (1920, 1080)]);
+                    let p = color::palette();
+                    let _shown = harness.open("Diapositives", (700, 420), p.window, (120, 100));
+                    harness.sync();
+                    harness.state.toggle_projection();
+                    harness
+                        .state
+                        .projection_key(smithay::input::keyboard::Keysym::Left);
+                    harness
+                        .state
+                        .projection_key(smithay::input::keyboard::Keysym::Left);
+                    std::thread::sleep(Duration::from_millis(600));
+                    let shot = software_shot(&mut harness, &mut renderer, &scene, size);
+                    save(&format!("projection-{name}-{lang}-{look}"), &shot, size);
+                    // The projector unplugged, then plugged in again: its bubble.
+                    harness
+                        .state
+                        .projection_key(smithay::input::keyboard::Keysym::Escape);
+                    let projector = harness.output(1);
+                    harness.state.remove_screen(&projector);
+                    harness.sync();
+                    harness.state.add_output((1920, 1080).into(), 1.0);
+                    harness.sync();
+                    std::thread::sleep(Duration::from_millis(600));
+                    let shot = software_shot(&mut harness, &mut renderer, &scene, size);
+                    save(
+                        &format!("projection-plugged-{name}-{lang}-{look}"),
+                        &shot,
+                        size,
+                    );
+                }
+            }
+        }
+        set_language(Language::French);
+        color::set_active(Theme::Dark);
+    }
 }

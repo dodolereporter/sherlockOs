@@ -338,6 +338,18 @@ from where it was) and `tests/shell.rs`, which runs `sherlockd --ask` against a 
 `PATH` that writes a decision to the journal mid-stream: the events in order, the reason without
 Claude Code, the request refused in the arguments.
 
+### Languages (lot I-09)
+
+sherlockd calls `sherlock_ui::i18n::init()` at start, and the prompt that tells the model who
+Sherlock is names the session's language: `sherlock-system` in
+`desktop/sherlock-ui/locales/{fr,en}/sherlock.ftl` (« Réponds en français, en tutoyant… »,
+"Answer in English, in a plain, warm and direct tone…"). The launcher starts `sherlockd --ask`
+with the session's environment, so Sherlock answers in the language of the panel. The
+`message` of a `failed` event stays sherlockd's, in French, for the command line; the panel
+says `not-installed` and `not-logged-in` with its own messages, in the session's language. The
+plan's instructions, the tools' descriptions and the errors of the servers are read by the model
+or written to the logs, not shown: they stay in French.
+
 ## The proxy
 
 `sherlockd --proxy` is an MCP server over stdio. It starts Sherlock's servers (for now, the test

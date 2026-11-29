@@ -11,6 +11,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/snapshot` | The date of the Arch Linux Archive every build reads |
 | `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
+| `distro/arch/fetch.sh` | pacman's downloader: tries a file again after a connection, TLS or server error, waiting longer each time, never after a 404 (lot Q-88) |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
 | `distro/packages/sign.sh` | Signs the packages and the database, in the container |

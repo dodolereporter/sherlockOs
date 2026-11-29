@@ -33,8 +33,10 @@ const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask <
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
 
-const SYSTEM: &str =
-    "Tu es Sherlock, l'agent de SherlockOS. Réponds en français, en tutoyant, par phrases courtes.";
+/// Who Sherlock is and how he speaks, in the session's language (ADR 0047): he answers in it.
+fn system() -> String {
+    sherlock_ui::t!("sherlock-system")
+}
 
 fn main() -> anyhow::Result<()> {
     // Logs on standard error: standard output carries the MCP protocol or the conversation.
@@ -43,6 +45,8 @@ fn main() -> anyhow::Result<()> {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
+    // The session's language: Sherlock answers in it (ADR 0047).
+    sherlock_ui::i18n::init();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args
@@ -391,7 +395,7 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
     use std::sync::{Arc, Mutex, PoisonError};
     runtime()?.block_on(async {
         // The plan announced first, for the shell's panel (lot A-19e).
-        let system = format!("{SYSTEM} {}", sherlockd::shell::PLAN_INSTRUCTIONS);
+        let system = format!("{} {}", system(), sherlockd::shell::PLAN_INSTRUCTIONS);
         let mut config = ClaudeCodeConfig::new(&exe()?, &system);
         if let Some(path) =
             CompositorWindow::of_session().and_then(|w| w.path().to_str().map(String::from))
@@ -472,7 +476,7 @@ fn serve_proxy(window: Option<CompositorWindow>, session: Option<&str>) -> anyho
 /// Hands the request to Claude Code, plugged into the proxy, and prints the conversation.
 fn claude_code(request: &str) -> anyhow::Result<()> {
     runtime()?.block_on(async {
-        let mut config = ClaudeCodeConfig::new(&exe()?, SYSTEM);
+        let mut config = ClaudeCodeConfig::new(&exe()?, &system());
         // The proxy asks the session's consent window: Claude Code does not pass it the
         // Wayland variables, so its socket goes in the proxy's arguments (A-11c).
         if let Some(path) =
@@ -505,7 +509,7 @@ fn demo() -> anyhow::Result<()> {
         writeln!(out)?;
         drop(out);
 
-        let mut agent = Agent::new(script(), servers, SYSTEM, AgentConfig::default());
+        let mut agent = Agent::new(script(), servers, system(), AgentConfig::default());
         agent
             .ask("Répète « Bonjour » avec l'outil echo, puis vide la corbeille.")
             .await
@@ -584,5 +588,15 @@ mod tests {
         assert!(read_request(&b"caf\xe9"[..]).is_err());
         let long = "a".repeat(MAX_REQUEST_BYTES as usize + 1);
         assert!(read_request(long.as_bytes()).is_err());
+    }
+
+    /// Lot I-09: Sherlock answers in the session's language.
+    #[test]
+    fn sherlock_is_told_to_answer_in_the_session_language() {
+        use sherlock_ui::i18n::{Language, set_thread_language};
+        assert!(system().contains("Réponds en français"));
+        set_thread_language(Some(Language::English));
+        assert!(system().contains("Answer in English"));
+        set_thread_language(None);
     }
 }
