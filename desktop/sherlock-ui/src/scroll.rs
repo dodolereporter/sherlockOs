@@ -948,11 +948,16 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
             0.0
         };
         let over_zone = overflow && cursor.is_over(zone(bounds)) || state.grab.is_some();
+        // Traced: only the area under the pointer, the one the fingers scroll; a window's
+        // other areas (Evidence's sidebar) would slip their frames among the list's.
+        let traced = overflow && cursor.is_over(bounds);
         let cursor = inner_cursor(cursor, over_zone, stretch);
         let Some(visible) = bounds.intersection(viewport) else {
             return;
         };
-        note("draw", stretch);
+        if traced {
+            note("draw", stretch);
+        }
         if stretch.abs() < 0.1 {
             self.inner.draw(
                 &tree.children[0],
