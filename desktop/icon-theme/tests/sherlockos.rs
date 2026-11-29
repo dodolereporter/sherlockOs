@@ -1,8 +1,9 @@
 //! Lots UI-13 and UI-13d: SherlockOS's theme, made from its sources as `just icons` makes it
 //! (the theme is not committed: it is made at the build and here). The sources' pixels are the
 //! ones the manifest records, so that their lossless optimization changed nothing; some icons
-//! made at some sizes have their sides, the same bytes twice; the session finds them first, and
-//! an icon without a source falls back to the user's theme, then to hicolor.
+//! made at some sizes have their sides, the same bytes twice; the session finds them first, a
+//! place without a source takes SherlockOS's generic one, never another theme's (lot E-20), and an
+//! application without one hicolor's.
 
 // In a test module: the helpers may unwrap like the tests (clippy.toml).
 #[cfg(test)]
@@ -199,7 +200,7 @@ mod tests {
     }
 
     /// A data folder: SherlockOS's theme as installed, a theme « Autre » of the user's with a
-    /// trash, and hicolor with a terminal.
+    /// music folder, and hicolor with a terminal.
     fn data(name: &str) -> PathBuf {
         let data = std::env::temp_dir().join(format!("icon-theme-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
@@ -218,7 +219,7 @@ mod tests {
             "[Icon Theme]\nName=Autre\nInherits=hicolor\nDirectories=scalable/places\n\n\
              [scalable/places]\nSize=64\nContext=Places\nType=Scalable\n",
         );
-        write("Autre/scalable/places/user-trash.svg", svg);
+        write("Autre/scalable/places/folder-music.svg", svg);
         write(
             "hicolor/index.theme",
             "[Icon Theme]\nName=Hicolor\nDirectories=scalable/apps\n\n\
@@ -242,37 +243,41 @@ mod tests {
         let data = data("session");
         let dirs = [data.clone()];
         let names: Vec<String> = MADE.map(String::from).to_vec();
-        for user in [Some("Autre"), None] {
-            let lookup = icon_theme::session_lookup(&dirs, None, user);
-            assert_eq!(lookup.themes()[0], sherlockos::THEME, "first, {user:?}");
-            for context in &CONTEXTS {
-                for name in context.icons {
-                    let found = lookup.find(name, 48, 2);
-                    if names.iter().any(|n| n == name) {
-                        let found = found.expect("in the theme");
-                        assert_eq!(theme_of(&found), sherlockos::THEME, "{name}");
-                        assert!(found.ends_with(format!("48x48@2/{}/{name}.png", context.folder)));
-                    } else if *name == "user-trash" && user.is_some() {
-                        assert_eq!(theme_of(&found.expect("the user's")), "Autre");
-                    } else if *name == "terminal" {
-                        assert_eq!(theme_of(&found.expect("hicolor's")), "hicolor");
-                    }
+        let ours = sherlockos::lookup(&dirs, None);
+        let apps = icon_theme::session_lookup(&dirs, None, Some("Autre"));
+        // For what the desktop draws, neither « Autre » nor what an index inherits; for the
+        // applications, SherlockOS's, hicolor, then « Autre ».
+        assert_eq!(ours.themes(), [sherlockos::THEME]);
+        assert_eq!(apps.themes(), [sherlockos::THEME, "hicolor", "Autre"]);
+        for context in &CONTEXTS {
+            for name in context.icons {
+                let found = ours.find(name, 48, 2);
+                if names.iter().any(|n| n == name) {
+                    let found = found.expect("in the theme");
+                    assert_eq!(theme_of(&found), sherlockos::THEME, "{name}");
+                    assert!(found.ends_with(format!("48x48@2/{}/{name}.png", context.folder)));
+                } else {
+                    assert_eq!(found, None, "{name}: not made");
                 }
             }
-            // Its Evidence wins over hicolor's; at a size it does not have, the closest.
-            let evidence = lookup.find("evidence", 40, 1).unwrap();
-            assert_eq!(theme_of(&evidence), sherlockos::THEME);
-            // The scalable picture at a size past the fixed ones.
-            let big = lookup.find("evidence", 900, 1).unwrap();
-            assert!(
-                big.ends_with("scalable/apps/evidence.svg"),
-                "{}",
-                big.display()
-            );
         }
-        // The user's theme follows SherlockOS's, before what SherlockOS inherits.
-        let lookup = icon_theme::session_lookup(&dirs, None, Some("Autre"));
-        assert_eq!(lookup.themes(), ["SherlockOS", "Autre", "hicolor"]);
+        // « Autre » has the music folder: SherlockOS's generic folder shows instead.
+        let music = sherlockos::find_first(&ours, ["folder-music", "folder"], 48, 2).unwrap();
+        assert!(music.ends_with("SherlockOS/48x48@2/places/folder.png"));
+        assert_eq!(
+            theme_of(&apps.find("terminal", 48, 2).expect("hicolor's")),
+            "hicolor"
+        );
+        // Its Evidence wins over hicolor's; at a size it does not have, the closest.
+        let evidence = apps.find("evidence", 40, 1).unwrap();
+        assert_eq!(theme_of(&evidence), sherlockos::THEME);
+        // The scalable picture at a size past the fixed ones.
+        let big = apps.find("evidence", 900, 1).unwrap();
+        assert!(
+            big.ends_with("scalable/apps/evidence.svg"),
+            "{}",
+            big.display()
+        );
         let _ = std::fs::remove_dir_all(&data);
     }
 }

@@ -182,8 +182,9 @@ fn named(text: &str) -> Icon {
     }
 }
 
-/// The icon `name` of the user's theme, read like a file given by path (D-23d): the same checks,
-/// at twice the tile for screens at scale 2. Not found, or refused, the name stays and the
+/// The application icon `name` of the session's themes (SherlockOS's, hicolor, the user's, lot
+/// E-20), read like a file given by path (D-23d): the same checks, at twice the tile for screens
+/// at scale 2. Not found, or refused, the name stays and the
 /// bubble shows the initial. Looked up in the D-Bus thread that reads the notification, never
 /// in the interface's.
 fn themed(name: &str) -> Icon {
@@ -193,7 +194,9 @@ fn themed(name: &str) -> Icon {
         let dirs = mime_apps::Dirs::from_env(&home);
         let data: Vec<std::path::PathBuf> = dirs.data().cloned().collect();
         let theme = icon_theme::user_theme(&dirs.config_home);
-        icon_theme::Lookup::new(&data, Some(&home), theme.as_deref())
+        // An application's icon only: a state's (`dialog-warning`) of another theme is not
+        // SherlockOS's (lot E-20).
+        icon_theme::session_lookup(&data, Some(&home), theme.as_deref()).context("Applications")
     });
     themed_in(lookup, name)
 }
