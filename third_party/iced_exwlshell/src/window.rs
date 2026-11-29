@@ -411,6 +411,8 @@ where
     compositor: Option<C>,
     window_manager: WindowManager<P, C>,
     cached_layer_dimensions: HashMap<IcedId, (Size<u32>, f32)>,
+    /// The surfaces that declared glass at their last redraw (SherlockOS patch).
+    blurred: std::collections::HashSet<IcedId>,
     clipboard: ExWlShellClipboard,
     user_interfaces: UserInterfaces<P>,
     waiting_shell_actions: Vec<(Option<IcedId>, ExWlShellCustomAction)>,
@@ -461,6 +463,7 @@ where
             compositor: Default::default(),
             window_manager: WindowManager::new(),
             cached_layer_dimensions: HashMap::new(),
+            blurred: std::collections::HashSet::new(),
             clipboard: ExWlShellClipboard::unconnected(),
             user_interfaces: UserInterfaces::new(application),
             waiting_shell_actions: Default::default(),
@@ -716,8 +719,22 @@ where
         let mut regions = SurfaceRegionsCollector::default();
         ui.operate(&window.renderer, &mut regions);
         if let Some(shell_state) = ev.shell_state_mut(unit_id) {
-            if !regions.blur.is_empty() {
+            // A surface whose glass went away stages an empty region: no blur stays behind it
+            // (SherlockOS patch). One that never had glass sends nothing.
+            let glass = !regions.blur.is_empty();
+            let had = self.blurred.contains(&iced_id);
+            if glass || had || regions.has_opacity() {
+                if let Some(sink) = crate::surface_regions::blur_opacity_sink() {
+                    sink(shell_state.get_wlsurface(), regions.opacity());
+                }
+            }
+            if glass || had {
                 shell_state.stage_blur_region_if_changed(regions.blur);
+            }
+            if glass {
+                self.blurred.insert(iced_id);
+            } else {
+                self.blurred.remove(&iced_id);
             }
             if !regions.input.is_empty() {
                 shell_state.stage_input_region_if_changed(regions.input);

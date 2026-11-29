@@ -658,7 +658,8 @@ impl Runner<'_> {
             .iter()
             .map(|(a, b)| (a.as_str(), b.as_str()))
             .collect();
-        for file in ["/etc/fstab", "/boot/grub/grub.cfg", "/etc/kernel/cmdline"] {
+        // GRUB's menu is written by the bootloader step, for this disk's UUIDs.
+        for file in ["/etc/fstab", "/etc/kernel/cmdline"] {
             let path = self.target(file);
             if let Ok(text) = fs::read_to_string(&path) {
                 self.write(file, &steps::replace_uuids(&text, &pairs))?;
@@ -744,24 +745,32 @@ impl Runner<'_> {
     }
 
     fn bootloader(&mut self, state: &State) -> Result<(), RunError> {
-        let efi = "--efi-directory=/efi";
-        let target = "--target=x86_64-efi";
+        // The menu, on the EFI partition (/efi/grub/grub.cfg), by the installed system's own
+        // writer, for the default subvolume (lot S-11c): the kernels are read from it.
+        let target = self.paths.target.display().to_string();
+        let said = self.command("btrfs", &["subvolume", "get-default", &target])?;
+        let subvol = steps::default_subvolume(&said).ok_or_else(|| {
+            RunError::Refused(format!("no default subvolume on {target}: {}", said.trim()))
+        })?;
+        let root_uuid = state.root_uuid.clone();
+        self.chroot(&[
+            "sherlockos-grub-config",
+            "--root-uuid",
+            &root_uuid,
+            "--subvol",
+            &subvol,
+        ])?;
         // The firmware's own entry, when its variables can be written.
-        let efivars = Path::new("/sys/firmware/efi/efivars").is_dir();
-        let mut first = vec!["grub-install", target, efi, "--bootloader-id=SherlockOS"];
-        if !efivars {
-            first.push("--no-nvram");
-        }
-        self.chroot(&first)?;
+        let nvram = Path::new("/sys/firmware/efi/efivars").is_dir();
+        self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
         if self.beside().is_none() {
             // The fallback path, which every firmware boots: the disk is SherlockOS's alone.
             return self
-                .chroot(&["grub-install", target, efi, "--removable"])
+                .chroot(&steps::grub_install(steps::GrubInstall::Removable))
                 .map(drop);
         }
         // Beside Windows, its fallback path stays its own; the boot managers os-prober finds
-        // join GRUB's menu.
-        let _ = state;
+        // go into the file the menu reads last, which sherlockos-grub-config never rewrites.
         let (_, found) = self.ask("os-prober", &[])?;
         let mut entries = String::new();
         for (partition, path, name) in steps::efi_systems(&found) {
@@ -770,10 +779,7 @@ impl Runner<'_> {
             entries.push_str(&steps::efi_entry(&name, uuid.trim(), &path));
         }
         if !entries.is_empty() {
-            let menu = self.target("/boot/grub/grub.cfg");
-            let mut text = fs::read_to_string(&menu).map_err(io_error(menu.display()))?;
-            text.push_str(&entries);
-            self.write("/boot/grub/grub.cfg", &text)?;
+            self.write(steps::OTHER_SYSTEMS_MENU, &entries)?;
         }
         Ok(())
     }

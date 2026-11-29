@@ -936,6 +936,69 @@ fn window_blur(
         .collect()
 }
 
+/// The blur behind the window of `surface` drawn in `rect` from `geometry`, cut to its rounded
+/// `frame`, at `alpha` times the opacity its client gives it (lot D-42): the open window, and its
+/// place in Mission Control.
+pub(crate) fn push_window_blur(
+    items: &mut Vec<Item>,
+    surface: &WlSurface,
+    place: (Rectangle<i32, Physical>, Rectangle<i32, Logical>),
+    shape: (Rectangle<i32, Physical>, f32),
+    alpha: f32,
+) {
+    let alpha = alpha * crate::background_effect::opacity(surface);
+    if alpha <= 0.0 {
+        return;
+    }
+    let rects = window_blur(surface, place, shape);
+    if !rects.is_empty() {
+        let key = Key::of(Some(surface.id()), Part::Blur);
+        items.push(Item::Blur { key, rects, alpha });
+    }
+}
+
+/// The blur of a closing's last image (lot D-42): `region`, in the coordinates of the image's
+/// `rect` at rest, shrunk with it to `scale` around its center, in the frame. The image is
+/// drawn at `view.rect(anim::scaled(rect, scale))`: the blur keeps its place on it.
+pub(crate) fn ghost_blur(
+    view: &View,
+    rect: Rectangle<i32, Logical>,
+    scale: f64,
+    region: &[Rectangle<i32, Logical>],
+) -> Vec<Rectangle<i32, Physical>> {
+    let shrunk = crate::anim::scaled(rect.to_f64(), scale);
+    region
+        .iter()
+        .map(|r| {
+            let loc = shrunk.loc + r.loc.to_f64().upscale(scale);
+            view.rect(Rectangle::new(loc, r.size.to_f64().upscale(scale)))
+        })
+        .collect()
+}
+
+/// The blur `surface` asks for behind its window at rest, in the coordinates of its whole
+/// rectangle `whole` (title bar included), cut to its corners of `radius`, with the opacity its
+/// client gives it: what its closing keeps (lot D-42). `content` is where its `geometry` sits
+/// in the space.
+pub(crate) fn window_blur_at_rest(
+    surface: &WlSurface,
+    (content, geometry): (Rectangle<i32, Logical>, Rectangle<i32, Logical>),
+    whole: Rectangle<i32, Logical>,
+    radius: f32,
+) -> (Vec<Rectangle<i32, Logical>>, f32) {
+    // At scale 1 from the corner of `whole`: frame pixels are logical ones.
+    let at = |r: Rectangle<i32, Logical>| -> Rectangle<i32, Physical> {
+        Rectangle::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into())
+    };
+    let inside = Rectangle::new(content.loc - whole.loc, content.size);
+    let frame = Rectangle::from_size(whole.size);
+    let rects = window_blur(surface, (at(inside), geometry), (at(frame), radius))
+        .into_iter()
+        .map(|r| Rectangle::new((r.loc.x, r.loc.y).into(), (r.size.w, r.size.h).into()))
+        .collect();
+    (rects, crate::background_effect::opacity(surface))
+}
+
 /// A surface tree, untouched (no clip, border or shadow), placed by `at`, with the blur it asks
 /// for just behind it (lot D-37). `popups`: its menus too, in front of it (smithay lists nested
 /// menus with the root surface, so a menu never has menus of its own here).
@@ -956,8 +1019,11 @@ fn push_surface(items: &mut Vec<Item>, surface: &WlSurface, at: Placement<'_>, p
         scale: view.scale,
         alpha,
     });
+    // The blur at the opacity the client gives its glass, times the one the surface is drawn
+    // at (lot D-42): it fades with the glass, and none is drawn once the glass is gone.
+    let alpha = alpha * crate::background_effect::opacity(surface);
     let region = crate::background_effect::region(surface);
-    if !region.is_empty() {
+    if !region.is_empty() && alpha > 0.0 {
         let rects = region
             .into_iter()
             .map(|r| view.rect(Rectangle::new(loc + r.loc.to_f64(), r.size.to_f64())))
@@ -1070,15 +1136,13 @@ pub(crate) fn push_window(
         alpha: visual.opacity,
         radius,
     });
-    let rects = window_blur(surface, (rect, geometry), (frame, radius));
-    if !rects.is_empty() {
-        let key = Key::of(owner.clone(), Part::Blur);
-        items.push(Item::Blur {
-            key,
-            rects,
-            alpha: visual.opacity,
-        });
-    }
+    push_window_blur(
+        items,
+        surface,
+        (rect, geometry),
+        (frame, radius),
+        visual.opacity,
+    );
     if decorated && shadow {
         items.push(Item::Shadow {
             key: Key::of(owner, Part::Shadow),
