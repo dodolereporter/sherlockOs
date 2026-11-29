@@ -85,7 +85,8 @@ FRENCH_WORDS = {
     "serveur", "serveurs", "seul", "seule", "sortie", "sous", "suivant", "suivante",
     "survol", "taille", "tailles", "temoin", "tester", "texte", "titre", "trouve", "une",
     "utilisateur", "valeur", "variante", "variantes", "verifier", "vers", "vert", "vide",
-    "vient", "vite", "vitesse", "vue",
+    "vient", "vite", "vitesse",
+    # Not "vue": it is also the Vue framework, whose files have their icon (lot UI-13e).
 }
 
 # Names that the user or the model sees, so French on purpose, quoted in English text:

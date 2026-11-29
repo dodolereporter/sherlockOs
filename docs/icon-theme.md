@@ -72,13 +72,30 @@ a reduced picture blurs), compressed as much as the PNG encoder can, and `index.
 the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not square, is refused. 74 names are expected and all 74 have their picture, which a test
+is not square, is refused. 114 names are expected and all 114 have their picture, which a test
 checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
 `application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
 `application-x-sqlite3`) comes from his originals of 1254 pixels with a margin. His third lot
 redraws the 23 documents (the `mimetypes` sheets) with a thin slate outline, so that they stay
 visible on the light desktop at 16 and 24 pixels (`board-small.png` below); its removable drive
 was not taken, the first one stays.
+
+**The developer's files** (lot UI-13e): the author's fourth lot, 40 icons on the same sheet,
+each with a badge: a language, a format or a tool (Java, `.class`, `.jar`, Kotlin, Gradle,
+Maven, Rust, C, C++, headers, Go, C#, the shell, Make, CMake, WebAssembly, patches, logs,
+JavaScript, TypeScript, JSX, TSX, CSS, SCSS, Vue, Svelte, Python, PHP, Ruby, SQL, YAML, TOML,
+XML, CSV, Jupyter, `.env`, lock files, Git's files, certificates, keys). Each is named after
+its shared-mime-info type (`text-x-java`, `application-x-yaml`…), and the theme links the other
+names of the same type to it (`sherlockos::ALIASES`: `application-yaml`, `text-x-python3`,
+`text-x-c`, `application-javascript`, `text-x-sh`…), in every folder (`make::link_aliases`).
+The types shared-mime-info lacks are SherlockOS's own, given by `mime_apps::mime`'s patterns
+(`SHERLOCKOS_GLOBS`, read after the database's): `application/x-typescript` (`*.ts`, above
+MPEG-TS; `*.mts` stays a video), `text/tsx` (above Tiled's tilesets), `text/jsx`, `text/x-vue`, `text/x-svelte`,
+`text/x-dotenv` (`.env`, `.env.*`), `text/x-lock` (`*.lock`, `package-lock.json`),
+`text/x-gitignore` (`.gitignore`, `.gitattributes`, `.gitmodules`), `application/x-pem-key`
+(`*.key`, above Keynote's). Evidence names a file's icon after its type (lot E-16b), so a `.py`, a `pom.xml`, a
+`Makefile`, a `.env` or a `.key` take theirs. The traced logos are credited in
+`THIRD_PARTY.md`.
 
 The rounded squares are then cut again with the continuous corners of the desktop (lot UI-13c,
 `sherlock_ui::corner`, `CORNER_SMOOTHING`): the author drew circular arcs. The radius of each is
