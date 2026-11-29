@@ -43,6 +43,7 @@ git -C "$root/git" add .
 commit "Q-01: the repository (#1)"
 commit "D-10: window moving (#2)"
 commit "A-11c: sherlockd asks the consent window, for the agent loop and Claude Code alike (#3)"
+commit "Q-50: the orchestrator gives each subagent its worktree (#9)"
 commit "E-04, E-05: Evidence opens folders (#4)"
 commit "S-21b: the key installs SherlockOS on an erased disk (#5)"
 
@@ -113,7 +114,8 @@ check "with the key's fingerprint" notes v2027.0.0-beta.1 "$KEY_PRIMARY"
 check "the pull requests by domain" notes v2027.0.0-beta.1 "#### Evidence"
 check "their titles without the lot" notes v2027.0.0-beta.1 "- Evidence opens folders (#4)"
 check "the installer apart" notes v2027.0.0-beta.1 "#### Installateur"
-check "nothing about AI tools or agents" not grep -qiE "claude|agent" "$FAKE_GH_STATE/notes-v2027.0.0-beta.1"
+check "the functions of Sherlock stay, Claude Code included" notes v2027.0.0-beta.1 "for the agent loop and Claude Code alike"
+check "nothing about how the code is written" not grep -qiE "orchestrator|subagent" "$FAKE_GH_STATE/notes-v2027.0.0-beta.1"
 
 commit "D-11: rounded corners (#6)"
 check "the next beta" "$release" beta

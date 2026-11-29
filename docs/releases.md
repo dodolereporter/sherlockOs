@@ -57,7 +57,7 @@ made from.
   of its jobs is not green (`scripts`, `packages`, `image`, `disk`, `install`, `publish`);
 - that run's artifact `sherlockos-image` has expired;
 - `SHA256SUMS.sig` is not a good signature of the project's public key;
-- the notes name an AI tool or an agent.
+- the notes speak of how the code is written (`release_unlisted`).
 
 The release is created as a draft, its files are uploaded, then it is published, which makes the
 tag on the commit.
@@ -89,8 +89,9 @@ each, without its lot, under a heading given by the lot's prefix.
 | `Q` | « CI et qualité » |
 | Anything else | « Divers » |
 
-A subject that names an AI tool or an agent (`release_unlisted` in `release.sh`) is left
-out of the notes, and the notes are checked again before publishing.
+A subject about how the code is written (co-authors, generated text, subagents, orchestration:
+`release_unlisted` in `release.sh`) is left out of the notes, and the notes are checked again
+before publishing. What Sherlock does stays, Claude Code and its agent included.
 
 ## Checking an ISO
 

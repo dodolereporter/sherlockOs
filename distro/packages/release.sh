@@ -28,9 +28,11 @@ release_jobs=(scripts packages image disk install publish)
 release_groups=(Bureau Evidence Sherlock Distribution Installateur Jeu Labo Langues
     # check-language: allow-next-line
     "CI et qualité" Divers)
-# Release notes name no AI tool and no agent: a subject that does is left out of them, and the
-# notes are checked again once written.
-release_unlisted='claude|anthropic|co-authored|generated with|\b(ai|ia|llm|agents?)\b'
+# Release notes say nothing of how the code is written (co-authors, generated text, subagents,
+# orchestration): a subject that does is left out, and the notes are checked again once written.
+# What Sherlock does, Claude Code and its agent included, is a function of the system and stays.
+# check-language: allow-next-line
+release_unlisted='co-authored|generated with|sub-?agents?|sous-agents?|orchestrat'
 
 # release_tag VERSION KIND: the tag of the next release of KIND (beta, rc or final), from the tags
 # that exist, read on stdin one per line. Fails, saying why, when none may be given.
@@ -278,7 +280,7 @@ notes="$work/notes.md"
     # check-language: allow-next-line
     printf '%s\n' "${changes:-$'\n'Aucun changement.}"
 } >"$notes"
-! grep -qiE "$release_unlisted" "$notes" || fail "the notes name an AI tool or an agent"
+! grep -qiE "$release_unlisted" "$notes" || fail "the notes speak of how the code is written"
 [[ "$(wc -c <"$notes")" -lt 125000 ]] || fail "the notes are longer than GitHub takes (125000 characters)"
 
 if [[ "$dry_run" == 1 ]]; then
