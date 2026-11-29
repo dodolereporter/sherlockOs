@@ -184,6 +184,10 @@ jobs:
           name: ${{ needs.packages.outputs.artifact }}
           path: distro/output/repo
 
+      # The system the key's installer writes: the disk's btrfs partition (docs/installer.md).
+      - name: just disk, for the installer
+        run: just disk
+
       - name: just image
         run: just image
 
@@ -347,6 +351,91 @@ jobs:
           path: |
             distro/tests/output/boot-disk*/screenshot.png
             distro/tests/output/boot-disk*/serial.log
+          if-no-files-found: warn
+          retention-days: 3
+
+      # Even on failure: the job's outputs, Docker and the caches bounded.
+      - name: Clean the machine
+        if: always()
+        run: .github/scripts/ci-host.sh cleanup
+
+  # The installer (lot S-21): the key installs SherlockOS on a blank virtual disk from a plan,
+  # without its window, then that disk boots alone (docs/installer.md).
+  install:
+    name: install
+    needs: image
+    # Heavy: on the author's machines for the repository's own code (main, its branches), on
+    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
+    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Starts virtual machines: on the laptops only, as the image and disk jobs (lot Q-86).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    env:
+      BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md). The wait
+      # has its own ceiling, outside the budget of the installations (lot Q-88).
+      - name: Prepare the machine
+        timeout-minutes: 90
+        run: .github/scripts/ci-host.sh prepare
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-image
+          path: distro/output/image
+
+      # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
+      - name: Open KVM to the user, if it exists
+        if: runner.environment == 'github-hosted'
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "no /dev/kvm: QEMU will emulate the processor"
+          fi
+
+      - name: Cache key of the build image
+        id: key
+        run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build image
+        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
+        id: cache-builder
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BUILDER_ARCHIVE }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Load the restored build image
+        if: steps.cache-builder.outputs.cache-hit == 'true'
+        run: zstd -dc "$BUILDER_ARCHIVE" | docker load
+
+      # The whole disk erased, without encryption: erase.json on a 24 GiB disk.
+      - name: just test-install
+        run: just test-install "$(ls distro/output/image/*.iso)"
+
+      - name: Upload the serial logs and the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install
+          path: |
+            distro/tests/output/install/*/screenshot.png
+            distro/tests/output/install/*/serial.log
           if-no-files-found: warn
           retention-days: 3
 

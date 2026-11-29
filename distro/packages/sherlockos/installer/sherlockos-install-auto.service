@@ -1,0 +1,14 @@
+# Installs SherlockOS from a plan given by the virtual machine (docs/installer.md): the bench's
+# installation test, never on real hardware.
+[Unit]
+Description=Automated installation of SherlockOS for the QEMU bench
+ConditionVirtualization=vm
+After=multi-user.target
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/sherlockos/sherlockos-install-auto
+
+# Enabled by the package itself (a link in multi-user.target.wants): only the key has it.
+[Install]
+WantedBy=multi-user.target
