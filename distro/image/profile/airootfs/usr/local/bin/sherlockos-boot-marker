@@ -170,6 +170,20 @@ if [ "$greeter" = 0 ]; then
 	ok=0
 fi
 
+# A script the bench gives, run as root (the upgrade test, docs/updates.md): through QEMU's fw_cfg,
+# which only the hypervisor writes; nothing on a real machine. It must succeed.
+modprobe qemu_fw_cfg 2>/dev/null || true
+script=/sys/firmware/qemu_fw_cfg/by_name/opt/org.sherlockos/test-script/raw
+if [ -r "$script" ]; then
+	install -m 700 "$script" /run/sherlockos-test-script
+	if /run/sherlockos-test-script >"$serial" 2>&1; then
+		printf 'sherlockos: the test script passed\n' >"$serial"
+	else
+		printf 'sherlockos: the test script failed\n' >"$serial"
+		ok=0
+	fi
+fi
+
 if [ "$ok" = 1 ]; then
 	printf 'BOOT-OK\n' >"$serial"
 else
