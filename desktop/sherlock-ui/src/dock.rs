@@ -158,70 +158,70 @@ pub const FALLBACK_TILE: Color = Palette::DARK.blue_dark;
 pub const FALLBACK_LETTER: Color = Palette::DARK.cream;
 
 /// Dock texts, in French.
+/// The dock's texts, translated (`locales/<lang>/dock.ftl`, lot I-02).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Name of the Sherlock icon, in its label and menu.
-    pub const SHERLOCK: &str = "Sherlock";
-    pub const OPEN: &str = "Ouvrir";
-    pub const NEW_WINDOW: &str = "Nouvelle fenêtre";
-    pub const KEEP: &str = "Garder dans le Dock";
-    pub const UNPIN: &str = "Retirer du Dock";
+    pub const SHERLOCK: Tr = Tr("dock-sherlock");
+    pub const OPEN: Tr = Tr("dock-open");
+    pub const NEW_WINDOW: Tr = Tr("dock-new-window");
+    pub const KEEP: Tr = Tr("dock-keep");
+    pub const UNPIN: Tr = Tr("dock-unpin");
     /// The button that opens the applications view (D-41), in its label and menu.
-    pub const APPLICATIONS: &str = "Applications";
+    pub const APPLICATIONS: Tr = Tr("dock-applications");
     // The trash at the end of the dock (D-21j).
-    pub const TRASH: &str = "Corbeille";
-    pub const EMPTY_TRASH: &str = "Vider la corbeille";
-    pub const EMPTY_TRASH_CONFIRM: &str = "Reclique pour vider";
+    pub const TRASH: Tr = Tr("dock-trash");
+    pub const EMPTY_TRASH: Tr = Tr("dock-empty-trash");
+    pub const EMPTY_TRASH_CONFIRM: Tr = Tr("dock-empty-trash-confirm");
     // The downloads stack (D-21k).
-    pub const OPEN_IN_EVIDENCE: &str = "Ouvrir dans Evidence";
+    pub const OPEN_IN_EVIDENCE: Tr = Tr("dock-open-in-evidence");
 
     /// Over a fan that shows fewer than the folder holds (lot Q-73): « 12 de plus dans
     /// Evidence ».
     pub fn more_in_evidence(more: usize) -> String {
-        format!("{more} de plus dans Evidence")
+        crate::t!("dock-more-in-evidence", more = more)
     }
-    pub const STACK_EMPTY: &str = "Aucun fichier";
+    pub const STACK_EMPTY: Tr = Tr("dock-stack-empty");
     // The menu of the stack, as macOS's (D-21k2): its headings, their choices.
-    pub const SORT_BY: &str = "Trier par";
-    pub const SORT_NAME: &str = "Nom";
-    pub const SORT_ADDED: &str = "Date d'ajout";
-    pub const SORT_MODIFIED: &str = "Date de modification";
-    pub const SORT_CREATED: &str = "Date de création";
-    pub const SORT_KIND: &str = "Type";
-    pub const DISPLAY_AS: &str = "Afficher comme";
-    pub const DISPLAY_FOLDER: &str = "Dossier";
-    pub const DISPLAY_STACK: &str = "Pile";
-    pub const VIEW_AS: &str = "Présenter le contenu comme";
-    pub const VIEW_FAN: &str = "Éventail";
-    pub const VIEW_GRID: &str = "Grille";
-    pub const VIEW_LIST: &str = "Liste";
-    pub const VIEW_AUTOMATIC: &str = "Automatique";
-    pub const REMOVE_FROM_DOCK: &str = "Retirer du Dock";
+    pub const SORT_BY: Tr = Tr("dock-sort-by");
+    pub const SORT_NAME: Tr = Tr("dock-sort-name");
+    pub const SORT_ADDED: Tr = Tr("dock-sort-added");
+    pub const SORT_MODIFIED: Tr = Tr("dock-sort-modified");
+    pub const SORT_CREATED: Tr = Tr("dock-sort-created");
+    pub const SORT_KIND: Tr = Tr("dock-sort-kind");
+    pub const DISPLAY_AS: Tr = Tr("dock-display-as");
+    pub const DISPLAY_FOLDER: Tr = Tr("dock-display-folder");
+    pub const DISPLAY_STACK: Tr = Tr("dock-display-stack");
+    pub const VIEW_AS: Tr = Tr("dock-view-as");
+    pub const VIEW_FAN: Tr = Tr("dock-view-fan");
+    pub const VIEW_GRID: Tr = Tr("dock-view-grid");
+    pub const VIEW_LIST: Tr = Tr("dock-view-list");
+    pub const VIEW_AUTOMATIC: Tr = Tr("dock-view-automatic");
+    pub const REMOVE_FROM_DOCK: Tr = Tr("dock-remove-from-dock");
     /// The dock's own menu: the stack back in the dock.
-    pub const SHOW_DOWNLOADS: &str = "Afficher les téléchargements dans le Dock";
+    pub const SHOW_DOWNLOADS: Tr = Tr("dock-show-downloads");
     /// « Ouvrir « Téléchargements » », with the folder's name.
     pub fn open_folder(name: &str) -> String {
-        format!("Ouvrir « {name} »")
+        crate::t!("dock-open-folder", name = name)
     }
-    pub const QUIT: &str = "Quitter";
+    pub const QUIT: Tr = Tr("dock-quit");
     // The options of an icon and the end of its menu (D-21i).
-    pub const OPTIONS: &str = "Options";
-    pub const OPEN_AT_LOGIN: &str = "Ouvrir à l’ouverture de session";
-    pub const SHOW_IN_EVIDENCE: &str = "Afficher dans Evidence";
-    pub const HIDE: &str = "Masquer";
-    pub const FORCE_QUIT: &str = "Forcer à quitter";
+    pub const OPTIONS: Tr = Tr("dock-options");
+    pub const OPEN_AT_LOGIN: Tr = Tr("dock-open-at-login");
+    pub const SHOW_IN_EVIDENCE: Tr = Tr("dock-show-in-evidence");
+    pub const HIDE: Tr = Tr("dock-hide");
+    pub const FORCE_QUIT: Tr = Tr("dock-force-quit");
     /// App Expose (lot D-21c2): Mission Control on the windows of one application.
-    pub const SHOW_ALL: &str = "Afficher toutes les fenêtres";
+    pub const SHOW_ALL: Tr = Tr("dock-show-all");
     /// Title of the dock's own menu: a right click on its separator or between its icons.
-    pub const DOCK: &str = "Dock";
+    pub const DOCK: Tr = Tr("dock-dock");
     /// The entry of the dock's own menu that puts Sherlock back, or takes it out (checked).
-    pub const SHOW_SHERLOCK: &str = "Afficher Sherlock dans le Dock";
+    pub const SHOW_SHERLOCK: Tr = Tr("dock-show-sherlock");
 
     /// Number of open windows, at the top right of the menu, like « 3 en marche » on the board.
     pub fn windows(count: usize) -> String {
-        match count {
-            1 => String::from("1 fenêtre"),
-            n => format!("{n} fenêtres"),
-        }
+        crate::t!("dock-windows", count = count)
     }
 }
 

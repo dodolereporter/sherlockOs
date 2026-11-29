@@ -1299,9 +1299,9 @@ impl Launcher {
         if let Some((_, pinned)) = self.menu.filter(|(at, _)| *at == index) {
             // The menu, inside the row on its right: it never leaves the panel.
             let label = if pinned {
-                dock_texts::UNPIN
+                dock_texts::UNPIN.get()
             } else {
-                dock_texts::KEEP
+                dock_texts::KEEP.get()
             };
             let item = ui::menu_item(label, Trailing::None, Some(Message::Pin));
             line = line.push(ui::floating_menu([item.into()], look::MENU_WIDTH));
