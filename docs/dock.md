@@ -294,10 +294,11 @@ with its own `KeyFile`. `dock.conf` and the user's `mimeapps.list` are read the 
 at most (`mime_apps::file::read_bounded`).
 
 Icons are looked up by the shared `icon-theme` crate (`docs/icon-theme.md`, since D-03), as
-the Icon Theme specification says, without the cache file: in the theme of `IconTheme` in the
-configuration, else the user's (`gtk-icon-theme-name` in `$XDG_CONFIG_HOME/gtk-3.0/settings.ini`,
-which Plasma writes too, else Plasma's `kdeglobals`), with the themes it inherits, then
-`hicolor`, then `pixmaps`. Only the `Applications` directories count; the one that fits a
+the Icon Theme specification says: in SherlockOS's theme, then `hicolor`, where an application
+installs its own icon, then in the theme of `IconTheme` in the configuration, else the user's
+(`gtk-icon-theme-name` in `$XDG_CONFIG_HOME/gtk-3.0/settings.ini`, which Plasma writes too, else
+Plasma's `kdeglobals`), with the themes it inherits, for the applications only that theme draws
+(Dolphin, Kate, Konsole in breeze), then `pixmaps` (lot E-20). Only the `Applications` directories count; the one that fits a
 magnified icon (88 by default) on a scale 2 screen (`dock::ICON_SCALE`) wins, else the closest.
 A scalable icon is then drawn at the size and scale of the screen. An absolute `Icon` is taken
 as it is. Without an icon, the initial of the name on a blue tile. Our applications' icons are
@@ -710,9 +711,10 @@ its file) and tells the dock each time it fills or empties; nothing polls.
 **The icons of the places (lot Q-69).** The trash and the downloads stack are drawn as the
 applications are, in the same box, at the same size, magnified alike: their icon is looked up
 like an application's, first among SherlockOS's own icons (`dock::PLACE_ICONS`, SVG documents
-compiled in from `assets/icons/`, none drawn yet), then in the installed icon theme, in any of
-its folders (`IconLookup::find_place`: themes file `user-trash` and `folder-download` under
-`Places`, `user-trash-full` under `Status`, which the applications' lookup never reads). Only
+compiled in from `assets/icons/`, none drawn yet), then in SherlockOS's icon theme alone, never
+another theme (lot E-20), in any of its folders (`IconLookup::find_place`: `user-trash` and
+`folder-download` under `Places`, `user-trash-full` under `Status`, which the applications'
+lookup never reads). Only
 when neither has one does the dock draw its own tile (`dock::trash_icon`, `dock::stack_icon`).
 Shown as a pile, the stack keeps its cards over the folder's icon, smaller and low in it
 (`dock::stack_pile_over_folder`). Before, the stack looked for `folder-download` among the

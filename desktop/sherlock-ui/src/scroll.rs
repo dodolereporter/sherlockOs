@@ -12,7 +12,10 @@
 //! - Over its zone (`ZONE`, at the right edge) it widens to `WIDE` and a faint rail appears:
 //!   the knob can be dragged, and a click in the rail jumps by a page.
 //! - At a limit, the wheel and the touchpad stretch the content like a rubber band, and it
-//!   springs back once they stop; the knob shrinks against its end meanwhile.
+//!   springs back once they stop; the knob shrinks against its end meanwhile. On the
+//!   touchpad (lot Q-84) the stretch holds while the fingers stay down and springs back when
+//!   they lift; a quick lift glides on, slowing down, and a glide that meets a limit bounces
+//!   off it.
 //! - Its length follows the share of the content shown, never below `MIN_LENGTH`; nothing
 //!   shows when the content fits.
 //! - "Reduce motion" (`motion::reduced`) makes it appear and vanish at once, and turns off the
@@ -24,6 +27,7 @@
 //! iced's scrollable operation, and draws the scroller itself. It scrolls vertically only.
 //! See "Scroll areas (UI-11)" in `docs/sherlock-ui.md`.
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use iced::advanced::layout::{self, Layout};
@@ -82,6 +86,23 @@ pub const RELEASE: Duration = Duration::from_millis(80);
 pub const BOUNCE_SPRING: Spring = Spring::new(400.0, 40.0);
 /// Resistance of the stretch: the `c` of the rubber band of macOS, `(1 - 1 / (x c / d + 1)) d`.
 pub const ELASTICITY: f32 = 0.55;
+/// A stretch the fingers hold springs back anyway after this long without a move: the lift
+/// may never be told (lot Q-84).
+pub const HELD: Duration = Duration::from_millis(600);
+/// The moves that give the speed at the lift: those of the last tenth of a second.
+pub const SPEED_WINDOW: Duration = Duration::from_millis(100);
+/// Fingers resting this long before they lift give no glide.
+pub const REST_BEFORE_LIFT: Duration = Duration::from_millis(50);
+/// A lift slower than this does not glide, in pixels per second.
+pub const MIN_GLIDE: f32 = 150.0;
+/// The glide stops below this speed, in pixels per second.
+pub const GLIDE_END: f32 = 12.0;
+/// How quickly the glide slows down: its speed falls to about a third in this time, in seconds.
+pub const GLIDE_DECAY: f32 = 0.33;
+/// The share of the glide's speed a limit turns into a bounce.
+pub const BOUNCE_SHARE: f32 = 0.5;
+/// The fastest bounce, in pixels per second: some 45 px past the limit with `BOUNCE_SPRING`.
+pub const MAX_BOUNCE_SPEED: f32 = 2500.0;
 
 // The pure part: what shows, where, and how far the area stretches, with time given.
 
@@ -282,9 +303,36 @@ impl Stretch {
         self.last_push = Some(now);
     }
 
+    /// The fingers lifted off the touchpad: springs back now.
+    pub fn release(&mut self, now: Duration, area: f32) {
+        if self.pull != 0.0 {
+            let from = f64::from(rubber(self.pull, area));
+            self.pull = 0.0;
+            self.back = Some(Animation::new(BOUNCE_SPRING, from, 0.0, now));
+            note("spring", from as f32);
+        }
+    }
+
+    /// A glide meets the limit at `speed` (pixels per second, positive downwards): the area
+    /// bounces off it, a little past and back, with no jolt.
+    pub fn bounce(&mut self, speed: f32, now: Duration) {
+        let speed = (speed * BOUNCE_SHARE).clamp(-MAX_BOUNCE_SPEED, MAX_BOUNCE_SPEED);
+        let from = self.back.as_ref().map_or(0.0, |back| back.value(now));
+        self.pull = 0.0;
+        self.back = Some(Animation::with_velocity(
+            BOUNCE_SPRING,
+            from,
+            0.0,
+            f64::from(speed),
+            now,
+        ));
+        note("bounce", speed);
+    }
+
     /// Springs back once the wheel rests, and forgets a finished spring. Returns when to look
-    /// again, as `Presence::tick`.
-    pub fn tick(&mut self, now: Duration, area: f32) -> Option<Duration> {
+    /// again, as `Presence::tick`. While the fingers are `held` on the touchpad, the stretch
+    /// waits for them to lift, `HELD` at most.
+    pub fn tick(&mut self, now: Duration, area: f32, held: bool) -> Option<Duration> {
         if let Some(back) = &self.back {
             if back.is_done(now, motion::GEOMETRY_PRECISION) {
                 self.back = None;
@@ -295,14 +343,120 @@ impl Stretch {
         if self.pull == 0.0 {
             return None;
         }
-        let release = self.last_push.unwrap_or(now) + RELEASE;
+        let release = self.last_push.unwrap_or(now) + if held { HELD } else { RELEASE };
         if now < release {
             return Some(release);
         }
-        let from = f64::from(rubber(self.pull, area));
-        self.pull = 0.0;
-        self.back = Some(Animation::new(BOUNCE_SPRING, from, 0.0, now));
+        self.release(now, area);
         Some(now)
+    }
+}
+
+/// A scroll by the fingers on the touchpad (lot Q-84): whether they are down, their last
+/// moves, and the glide once they lift.
+#[derive(Debug, Clone, Default)]
+pub struct Touch {
+    held: bool,
+    moves: VecDeque<(Duration, f32)>,
+    glide: Option<Glide>,
+}
+
+/// The glide after a lift: its speed slows down by `GLIDE_DECAY`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Glide {
+    start: Duration,
+    speed: f32,
+    done: f32,
+}
+
+impl Glide {
+    fn speed(&self, now: Duration) -> f32 {
+        let t = now.saturating_sub(self.start).as_secs_f32();
+        self.speed * (-t / GLIDE_DECAY).exp()
+    }
+
+    fn distance(&self, now: Duration) -> f32 {
+        let t = now.saturating_sub(self.start).as_secs_f32();
+        self.speed * GLIDE_DECAY * (1.0 - (-t / GLIDE_DECAY).exp())
+    }
+}
+
+impl Touch {
+    /// The fingers are on the touchpad.
+    pub fn held(&self) -> bool {
+        self.held
+    }
+
+    /// The area glides on after a lift.
+    pub fn gliding(&self) -> bool {
+        self.glide.is_some()
+    }
+
+    /// The fingers moved by `delta` (positive downwards) at `now`: a glide in progress stops.
+    pub fn moved(&mut self, delta: f32, now: Duration) {
+        self.held = true;
+        self.glide = None;
+        self.moves.push_back((now, delta));
+        while self
+            .moves
+            .front()
+            .is_some_and(|(at, _)| now.saturating_sub(*at) > SPEED_WINDOW)
+        {
+            self.moves.pop_front();
+        }
+    }
+
+    /// The speed of the fingers at `now`, in pixels per second: none once they rest.
+    pub fn speed(&self, now: Duration) -> f32 {
+        let (Some((first, _)), Some((last, _))) = (self.moves.front(), self.moves.back()) else {
+            return 0.0;
+        };
+        if now.saturating_sub(*last) > REST_BEFORE_LIFT {
+            return 0.0;
+        }
+        let distance: f32 = self.moves.iter().map(|(_, d)| d).sum();
+        // The first move covers the time before it, unknown: one frame of the touchpad.
+        let span = last.saturating_sub(*first) + Duration::from_millis(8);
+        distance / span.as_secs_f32()
+    }
+
+    /// The fingers lifted at `now`: the speed they had.
+    pub fn lift(&mut self, now: Duration) -> f32 {
+        let speed = self.speed(now);
+        self.held = false;
+        self.moves.clear();
+        speed
+    }
+
+    /// Glides on from `now` at `speed`, if fast enough.
+    pub fn fling(&mut self, speed: f32, now: Duration) {
+        if speed.abs() >= MIN_GLIDE {
+            note("glide", speed);
+            self.glide = Some(Glide {
+                start: now,
+                speed,
+                done: 0.0,
+            });
+        }
+    }
+
+    /// Stops the glide: fingers down, a click, a key.
+    pub fn stop(&mut self) {
+        self.glide = None;
+    }
+
+    /// The distance to scroll at `now` since the last step, and the speed then; `None` once
+    /// the glide is over.
+    pub fn step(&mut self, now: Duration) -> Option<(f32, f32)> {
+        let glide = self.glide.as_mut()?;
+        let speed = glide.speed(now);
+        let distance = glide.distance(now);
+        let step = distance - glide.done;
+        glide.done = distance;
+        if speed.abs() < GLIDE_END {
+            self.glide = None;
+        }
+        Some((step, speed))
     }
 }
 
@@ -390,6 +544,10 @@ impl<'a, Message: 'a> Scroll<'a, Message> {
 struct State {
     presence: Presence,
     stretch: Stretch,
+    touch: Touch,
+    /// Where the runtime tells the lift of the fingers and their hold (lot Q-84).
+    #[cfg(feature = "layer-shell")]
+    gestures: iced_exwlshell::gesture::GestureReceiver,
     /// Where the knob was grabbed, from its top, while it is held.
     grab: Option<f32>,
     /// Offset and content height last read: an offset that changes is a scroll, whoever made it.
@@ -560,6 +718,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        note("layout", 0.0);
         self.inner.layout(&mut tree.children[0], renderer, limits)
     }
 
@@ -570,6 +729,12 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
+        #[cfg(feature = "layer-shell")]
+        operation.custom(
+            None,
+            layout.bounds(),
+            &mut tree.state.downcast_mut::<State>().gestures,
+        );
         self.inner
             .operate(&mut tree.children[0], layout, renderer, operation);
     }
@@ -599,6 +764,38 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
             state.presence.hover(over_zone, now);
         }
         let stretch = state.stretch.shown(now, area);
+
+        // The touchpad (lot Q-84): the fingers lifted, or came down again.
+        let (lifted, hold) = gestures(state);
+        if hold {
+            state.touch.stop();
+        }
+        if let Some(at) = lifted {
+            let speed = state.touch.lift(at.unwrap_or(now));
+            if state.stretch.active() {
+                state.stretch.release(now, area);
+            } else if overflow {
+                state.touch.fling(speed, now);
+            }
+        }
+        match event {
+            Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
+                if let Some(at) = claim(state) {
+                    state.touch.moved(wheel(*delta), at.unwrap_or(now));
+                } else {
+                    state.touch.stop();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Keyboard(iced::keyboard::Event::KeyPressed { .. }) => {
+                state.touch.stop();
+            }
+            _ => {}
+        }
+        let glide = match event {
+            Event::Window(iced::window::Event::RedrawRequested(_)) => state.touch.step(now),
+            _ => None,
+        };
 
         let mut to = None;
         let handled = match event {
@@ -644,6 +841,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
         if let Some(to) = to {
             self.move_to(tree, layout, renderer, to);
         }
+        if let Some((step, speed)) = glide {
+            self.glide(tree, layout, renderer, step, speed, offset, elastic, now);
+        }
         if handled {
             shell.capture_event();
             shell.request_redraw();
@@ -682,10 +882,16 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
         if !overflow {
             state.presence.hover(false, now);
         }
-        let wake = [state.presence.tick(now), state.stretch.tick(now, area)]
-            .into_iter()
-            .flatten()
-            .min();
+        let held = state.touch.held();
+        let gliding = state.touch.gliding().then_some(now);
+        let wake = [
+            state.presence.tick(now),
+            state.stretch.tick(now, area, held),
+            gliding,
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         match wake {
             Some(at) if at <= now => shell.request_redraw(),
             Some(at) => shell.request_redraw_at(Instant::now() + (at - now)),
@@ -742,10 +948,16 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
             0.0
         };
         let over_zone = overflow && cursor.is_over(zone(bounds)) || state.grab.is_some();
+        // Traced: only the area under the pointer, the one the fingers scroll; a window's
+        // other areas (Evidence's sidebar) would slip their frames among the list's.
+        let traced = overflow && cursor.is_over(bounds);
         let cursor = inner_cursor(cursor, over_zone, stretch);
         let Some(visible) = bounds.intersection(viewport) else {
             return;
         };
+        if traced {
+            note("draw", stretch);
+        }
         if stretch.abs() < 0.1 {
             self.inner.draw(
                 &tree.children[0],
@@ -860,9 +1072,89 @@ impl<Message> Scroll<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         state.stretch.push(rest, now, bounds.height);
         state.presence.scrolled(now);
+        // The lift comes to the area that stretches, not to the one inside that let it pass.
+        let _ = claim(state);
         shell.capture_event();
         shell.request_redraw();
     }
+
+    /// One frame of a glide: scrolls by `step` from `before`; met at a limit, the glide
+    /// bounces off it at `speed`.
+    #[allow(clippy::too_many_arguments)]
+    fn glide(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        step: f32,
+        speed: f32,
+        before: f32,
+        elastic: bool,
+        now: Duration,
+    ) {
+        self.move_to(tree, layout, renderer, Move::By(step));
+        let Some((bounds, content, after, _)) = self.read(tree, layout, renderer, None) else {
+            return;
+        };
+        let range = content - bounds.height;
+        let at_limit =
+            step < 0.0 && after <= FIT_TOLERANCE || step > 0.0 && after >= range - FIT_TOLERANCE;
+        if at_limit && (after - before).abs() < step.abs() - FIT_TOLERANCE {
+            let state = tree.state.downcast_mut::<State>();
+            state.touch.stop();
+            if elastic {
+                state.stretch.bounce(speed, now);
+            }
+        }
+    }
+}
+
+/// Claims the scroll being handled when fingers on the touchpad make it, so that their lift
+/// comes to this area (lot Q-84). Whether they do, and the compositor's time of the move: the
+/// speed at the lift is reckoned in it, whenever the program gets to the moves.
+#[cfg(feature = "layer-shell")]
+fn claim(state: &State) -> Option<Option<Duration>> {
+    use iced_exwlshell::gesture::{Source, current};
+    let frame = current()
+        .filter(|frame| matches!(frame.source, Some(Source::Finger | Source::Continuous)))?;
+    state
+        .gestures
+        .claim()
+        .then(|| frame.time.map(|ms| Duration::from_millis(u64::from(ms))))
+}
+
+#[cfg(not(feature = "layer-shell"))]
+fn claim(_: &State) -> Option<Option<Duration>> {
+    None
+}
+
+/// The gestures the runtime handed this area: whether the fingers lifted, and when by the
+/// compositor's clock; whether they came down again.
+#[cfg(feature = "layer-shell")]
+fn gestures(state: &mut State) -> (Option<Option<Duration>>, bool) {
+    use iced_exwlshell::gesture::Gesture;
+    let (mut lifted, mut hold) = (None, false);
+    while let Some(gesture) = state.gestures.take() {
+        match gesture {
+            Gesture::Stop(stop) => {
+                lifted = Some(stop.time.map(|ms| Duration::from_millis(u64::from(ms))));
+            }
+            Gesture::Hold(_) => hold = true,
+            _ => {}
+        }
+    }
+    (lifted, hold)
+}
+
+#[cfg(not(feature = "layer-shell"))]
+fn gestures(_: &mut State) -> (Option<Option<Duration>>, bool) {
+    (None, false)
+}
+
+/// Traces a step of the scroll for the tests that count them (lot Q-84): layouts, frames,
+/// springs and glides.
+fn note(what: &str, value: f32) {
+    tracing::trace!(target: "sherlock_ui::scroll", value, "{what}");
 }
 
 /// Pixels a wheel move scrolls, positive downwards: iced's own reading.
@@ -1067,7 +1359,7 @@ mod tests {
             // Frame by frame after the release: towards the limit, never past it.
             let mut last = pulled.abs();
             let mut frames = 0;
-            while s.tick(now, area).is_some() && frames < 300 {
+            while s.tick(now, area, false).is_some() && frames < 300 {
                 now += Duration::from_millis(16);
                 let shown = s.shown(now, area);
                 assert!(shown * sign >= -0.01, "past the limit: {shown}");
@@ -1109,7 +1401,7 @@ mod tests {
         s.push(-60.0, ms(0), area);
         assert!(s.active() && s.shown(ms(0), area) < 0.0);
         assert_eq!(
-            s.tick(ms(10), area),
+            s.tick(ms(10), area, false),
             Some(RELEASE),
             "waits for the wheel to rest"
         );
@@ -1118,14 +1410,17 @@ mod tests {
         assert_eq!(s.shown(ms(20), area), 0.0);
         s.push(-60.0, ms(30), area);
         let pulled = s.shown(ms(30), area);
-        assert_eq!(s.tick(ms(30) + RELEASE, area), Some(ms(30) + RELEASE));
+        assert_eq!(
+            s.tick(ms(30) + RELEASE, area, false),
+            Some(ms(30) + RELEASE)
+        );
         assert!(
             (s.shown(ms(30) + RELEASE, area) - pulled).abs() < 0.01,
             "no jump"
         );
         assert!(s.shown(ms(30) + RELEASE + ms(100), area) > pulled);
         let later = ms(30) + RELEASE + ms(1500);
-        assert_eq!(s.tick(later, area), None);
+        assert_eq!(s.tick(later, area, false), None);
         assert!(!s.active());
         assert_eq!(s.shown(later, area), 0.0);
     }
@@ -1158,5 +1453,138 @@ mod tests {
     fn a_page_jump_keeps_a_little_of_the_page() {
         assert_eq!(page(400.0), 400.0 - PAGE_OVERLAP);
         assert_eq!(page(30.0), 15.0);
+    }
+
+    /// Lot Q-84: a slow finger at the end of a list, its moves a tenth of a second apart. With
+    /// the wheel's timing the spring left between two moves and the next one caught it: the
+    /// content shook. Held by the fingers, the stretch only grows, then springs back once they
+    /// lift, smoothly, without passing its limit.
+    #[test]
+    fn the_fingers_hold_the_stretch_until_they_lift() {
+        let area = 400.0;
+        let frames = |held: bool| {
+            let mut s = Stretch::default();
+            let mut shown = vec![];
+            for frame in 0..40u64 {
+                let now = ms(frame * 16);
+                if frame % 7 == 0 {
+                    s.push(8.0, now, area);
+                }
+                s.tick(now, area, held);
+                shown.push(s.shown(now, area));
+            }
+            (s, shown)
+        };
+        let shook = |shown: &[f32]| shown.windows(2).any(|w| w[1] < w[0] - 0.01);
+        let (_, by_the_wheel) = frames(false);
+        assert!(shook(&by_the_wheel), "the wheel's timing: back and forth");
+        let (mut s, held) = frames(true);
+        assert!(!shook(&held), "held: it only grows: {held:?}");
+
+        let lift = ms(40 * 16);
+        let pulled = s.shown(lift, area);
+        s.release(lift, area);
+        assert!(
+            (s.shown(lift, area) - pulled).abs() < 0.01,
+            "no jump at the lift"
+        );
+        let mut last = pulled;
+        let mut now = lift;
+        while s.tick(now, area, false).is_some() {
+            now += ms(16);
+            let shown = s.shown(now, area);
+            assert!(
+                shown >= -0.01 && shown <= last + 0.01,
+                "{shown} after {last}"
+            );
+            last = shown;
+        }
+        assert!(now - lift < Duration::from_secs(1), "back within a second");
+    }
+
+    #[test]
+    fn a_stretch_the_lift_of_which_is_lost_springs_back_anyway() {
+        let area = 400.0;
+        let mut s = Stretch::default();
+        s.push(30.0, ms(0), area);
+        assert_eq!(s.tick(ms(100), area, true), Some(HELD));
+        assert_eq!(s.tick(HELD, area, true), Some(HELD));
+        assert!(s.shown(HELD + ms(200), area) < s.shown(HELD, area));
+    }
+
+    #[test]
+    fn a_quick_lift_glides_on_slowing_down() {
+        let mut t = Touch::default();
+        for i in 0..13u64 {
+            t.moved(12.0, ms(i * 8));
+        }
+        assert!(t.held());
+        let lift = ms(12 * 8 + 4);
+        let speed = t.lift(lift);
+        assert!((1200.0..1700.0).contains(&speed), "{speed} px/s");
+        assert!(!t.held());
+        t.fling(speed, lift);
+        let mut now = lift;
+        let (mut total, mut last) = (0.0, f32::MAX);
+        while let Some((step, _)) = t.step(now + ms(16)) {
+            now += ms(16);
+            assert!(
+                step >= 0.0 && step <= last + 0.01,
+                "slows down: {step} after {last}"
+            );
+            total += step;
+            last = step;
+        }
+        assert!(!t.gliding());
+        assert!(
+            (total - speed * GLIDE_DECAY).abs() < 10.0,
+            "{total} px, as far as its speed takes it"
+        );
+        assert!(now - lift < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn fingers_at_rest_before_they_lift_do_not_glide_and_fingers_down_stop_a_glide() {
+        let mut t = Touch::default();
+        t.moved(12.0, ms(0));
+        t.moved(12.0, ms(8));
+        let speed = t.lift(ms(8) + REST_BEFORE_LIFT + ms(10));
+        assert_eq!(speed, 0.0);
+        t.fling(speed, ms(100));
+        assert!(!t.gliding());
+
+        t.fling(2000.0, ms(200));
+        assert!(t.gliding());
+        t.stop();
+        assert_eq!(t.step(ms(216)), None);
+        t.fling(2000.0, ms(300));
+        t.moved(-5.0, ms(310));
+        assert!(!t.gliding(), "the fingers came back");
+    }
+
+    #[test]
+    fn a_glide_that_meets_the_limit_bounces_a_little_and_comes_back() {
+        let area = 400.0;
+        for speed in [800.0, 3000.0, 1.0e5, -3000.0] {
+            let mut s = Stretch::default();
+            s.bounce(speed, ms(0));
+            let mut now = ms(0);
+            let mut peak: f32 = 0.0;
+            while s.tick(now, area, false).is_some() {
+                now += ms(16);
+                let shown = s.shown(now, area);
+                assert!(
+                    shown * speed >= -0.01,
+                    "past the limit the other way: {shown}"
+                );
+                peak = peak.max(shown.abs());
+            }
+            assert!(
+                peak > 2.0 && peak < 60.0,
+                "a small bounce: {peak} px at {speed}"
+            );
+            assert!(now < Duration::from_secs(1), "back within a second");
+            assert!(!s.active());
+        }
     }
 }

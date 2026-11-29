@@ -1,6 +1,7 @@
 //! Application icons, found by the shared `icon-theme` crate as the Icon Theme specification
-//! describes it: the chosen theme and the themes it inherits, then `hicolor`, then `pixmaps`.
-//! Only the `Applications` folders are searched.
+//! describes it: SherlockOS's theme, then `hicolor`, then the chosen theme and the themes it
+//! inherits, then `pixmaps` (`session_lookup`). Only the `Applications` folders are searched.
+//! The places (the trash, the downloads folder) come from SherlockOS's theme alone (lot E-20).
 
 use std::path::{Path, PathBuf};
 
@@ -8,16 +9,17 @@ use icon_theme::Lookup;
 use sherlock_ui::dock;
 
 /// Where icons are looked for: the applications', and the places' (the trash, the downloads
-/// folder, lot Q-69), which themes file under `Places` or `Status`.
+/// folder, lot Q-69), which SherlockOS's theme files under `Places` or `Status`.
 #[derive(Debug, Clone)]
 pub struct IconLookup(Lookup, Lookup);
 
 impl IconLookup {
-    /// Looks in `data_dirs`: SherlockOS's theme first (lot UI-13), then theme `theme` (with
-    /// what it inherits), then `hicolor`.
+    /// Looks in `data_dirs`: SherlockOS's theme first (lot UI-13), then `hicolor`, then theme
+    /// `theme` (with what it inherits) for the applications; SherlockOS's theme alone for the
+    /// places (lot E-20).
     pub fn new(data_dirs: &[PathBuf], home: Option<&Path>, theme: Option<&str>) -> Self {
-        let lookup = icon_theme::session_lookup(data_dirs, home, theme);
-        Self(lookup.clone().context("Applications"), lookup)
+        let apps = icon_theme::session_lookup(data_dirs, home, theme).context("Applications");
+        Self(apps, icon_theme::sherlockos::lookup(data_dirs, home))
     }
 
     /// The themes searched, in order.
@@ -26,7 +28,7 @@ impl IconLookup {
     }
 
     /// File of the place icon `name` (`user-trash`, `folder-download`) for an icon of `size`
-    /// logical pixels, in any folder of the themes, as `find` looks.
+    /// logical pixels, in any folder of SherlockOS's theme, as `find` looks.
     pub fn find_place(&self, name: &str, size: u32) -> Option<PathBuf> {
         self.1.find(name, size, dock::ICON_SCALE)
     }
@@ -66,9 +68,10 @@ mod tests {
     }
 
     #[test]
-    fn the_theme_comes_before_hicolor_and_pixmaps() {
+    fn hicolor_then_the_theme_then_pixmaps() {
         let lookup = IconLookup::new(&[data()], None, Some("Exemple"));
-        assert_eq!(lookup.themes(), ["Exemple", "hicolor"]);
+        // An application's own icon (hicolor) before the theme's drawing of it (lot E-20).
+        assert_eq!(lookup.themes(), ["hicolor", "Exemple"]);
         // In the theme, the scalable icon covers 88.
         assert_eq!(
             file_of(lookup.find("example-terminal", 88)),
@@ -121,7 +124,7 @@ mod tests {
     #[test]
     fn the_places_are_found_outside_the_applications() {
         let dir = std::env::temp_dir().join(format!("dock-places-{}", std::process::id()));
-        let theme = dir.join("icons/Lieux");
+        let theme = dir.join("icons/SherlockOS");
         let write = |path: &str, text: &str| {
             let path = theme.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -129,7 +132,7 @@ mod tests {
         };
         write(
             "index.theme",
-            "[Icon Theme]\nName=Lieux\nDirectories=scalable/places,scalable/status\n\n\
+            "[Icon Theme]\nName=SherlockOS\nDirectories=scalable/places,scalable/status\n\n\
              [scalable/places]\nSize=64\nContext=Places\nType=Scalable\n\n\
              [scalable/status]\nSize=64\nContext=Status\nType=Scalable\n",
         );
@@ -137,7 +140,8 @@ mod tests {
         write("scalable/places/user-trash.svg", svg);
         write("scalable/places/folder-download.svg", svg);
         write("scalable/status/user-trash-full.svg", svg);
-        let lookup = IconLookup::new(std::slice::from_ref(&dir), None, Some("Lieux"));
+        // In SherlockOS's theme, whatever theme is chosen (lot E-20).
+        let lookup = IconLookup::new(std::slice::from_ref(&dir), None, Some("Exemple"));
         assert_eq!(lookup.find("user-trash", 64), None, "not an application");
         for (name, file) in [
             ("user-trash", "scalable/places/user-trash.svg"),

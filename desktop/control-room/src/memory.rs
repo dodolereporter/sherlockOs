@@ -140,7 +140,7 @@ impl Memory {
             }
             Change::Written(Err(error)) => {
                 tracing::warn!(%error, "Sherlock's memory not written");
-                self.problem = Some(t::MEMORY_NOT_WRITTEN);
+                self.problem = Some(t::MEMORY_NOT_WRITTEN.get());
                 return self.read();
             }
         }
@@ -151,9 +151,9 @@ impl Memory {
 /// Why a sentence is refused, in words.
 fn refused(invalid: sherlock_memory::Invalid) -> &'static str {
     match invalid {
-        sherlock_memory::Invalid::Length => t::MEMORY_LENGTH,
-        sherlock_memory::Invalid::Hidden => t::MEMORY_HIDDEN,
-        sherlock_memory::Invalid::Mark => t::MEMORY_MARK,
+        sherlock_memory::Invalid::Length => t::MEMORY_LENGTH.get(),
+        sherlock_memory::Invalid::Hidden => t::MEMORY_HIDDEN.get(),
+        sherlock_memory::Invalid::Mark => t::MEMORY_MARK.get(),
     }
 }
 
@@ -180,11 +180,11 @@ mod tests {
         // Two lines: refused, the reason shown, still editing.
         let _ = memory.update(Change::Text("Projet\nprincipal".into()));
         let _ = memory.update(Change::Save);
-        assert_eq!(memory.problem, Some(t::MEMORY_HIDDEN));
+        assert_eq!(memory.problem, Some(t::MEMORY_HIDDEN.get()));
         assert!(memory.editing.is_some());
         let _ = memory.update(Change::Text("- liste".into()));
         let _ = memory.update(Change::Save);
-        assert_eq!(memory.problem, Some(t::MEMORY_MARK));
+        assert_eq!(memory.problem, Some(t::MEMORY_MARK.get()));
         // A good sentence: the editing ends, the file's answer comes back.
         let _ = memory.update(Change::Text("Projet principal : sherlockOs".into()));
         let _ = memory.update(Change::Save);
@@ -209,6 +209,6 @@ mod tests {
         let _ = memory.update(Change::ForgetAll);
         assert!(!memory.confirm);
         let _ = memory.update(Change::Written(Err("disk full".into())));
-        assert_eq!(memory.problem, Some(t::MEMORY_NOT_WRITTEN));
+        assert_eq!(memory.problem, Some(t::MEMORY_NOT_WRITTEN.get()));
     }
 }

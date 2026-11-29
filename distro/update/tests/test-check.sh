@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Tests `sherlockos-update check` in the Arch container, against releases of a fake signed
+# repository served by file://, with a throwaway key: the index followed or refused, the plan made
+# without touching pacman's own databases, and the guard of the kernels and their NVIDIA modules.
+# `just test-update`, and the `scripts` job of the CI.
+set -euo pipefail
+
+# shellcheck source=distro/update/tests/setup.sh
+. /repo/distro/update/tests/setup.sh
+
+release repo-2026.01.01-1 sherlockos-hello-1.0 linux-1.0 nvidia-open-1.0
+index repo-2026.01.01-1
+check "a first check is up to date" test "$(status)" == 0
+check "it follows the index into the mirrorlist" test "$(server)" == repo-2026.01.01-1
+check "a time out of bounds in the settings is said and ignored" grep -q 'time=25:00 ignored' "$root/out"
+pacman -Sy --noconfirm sherlockos-hello linux nvidia-open >/dev/null
+sync_db="$(sha256sum /var/lib/pacman/sync/sherlockos.db)"
+
+release repo-2026.01.02-1 sherlockos-hello-1.1 linux-1.0 nvidia-open-1.0
+index repo-2026.01.02-1
+check "a new release: an update is ready" test "$(status)" == 10
+check "the plan names it" grep -q '^  sherlockos-hello 1.0-1 1.1-1$' "$root/out"
+check "the state says it" test "$(state available)" == 1
+check "pacman's own databases are not touched" test "$(sha256sum /var/lib/pacman/sync/sherlockos.db)" == "$sync_db"
+
+release repo-2026.01.03-1 sherlockos-hello-1.1 linux-1.1 nvidia-open-1.0
+index repo-2026.01.03-1
+check "a kernel without its NVIDIA module is held back" test "$(status)" == 20
+check "the reason is said" grep -q 'held: linux 1.1-1 without nvidia-open built for it' "$root/out"
+check "the state says it" test "$(state result)" == held
+
+release repo-2026.01.04-1 sherlockos-hello-1.1 linux-1.1 nvidia-open-1.1
+index repo-2026.01.04-1
+check "the kernel with its module is ready" test "$(status)" == 10
+
+saved="$download/repo-current/sherlockos-index.asc"
+cp "$saved" "$root/good-index.asc"
+serial=20250101000000
+index repo-2026.01.01-1
+check "an index with an older serial is ignored" test "$(status)" == 10
+check "and the mirrorlist stays" test "$(server)" == repo-2026.01.04-1
+
+other="$(mktemp -d)"
+serial=20270101000000
+(make_key "$other" && index repo-2026.01.01-1 "$KEY_ID")
+check "an index signed by another key is ignored" test "$(status)" == 10
+check "and the mirrorlist stays" test "$(server)" == repo-2026.01.04-1
+
+rm "$saved"
+check "no index: the machine stays on its release" test "$(status)" == 10
+cp "$root/good-index.asc" "$saved"
+
+touch /var/lib/pacman/db.lck
+check "while pacman runs: busy" test "$(status)" == 75
+rm /var/lib/pacman/db.lck
+rm -rf "$other"
+checks_end

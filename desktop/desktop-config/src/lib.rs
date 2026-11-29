@@ -13,10 +13,12 @@ pub mod conf;
 pub mod displays;
 pub mod graphics;
 pub mod keyboard;
+pub mod locale;
 pub mod lock;
 pub mod pointer;
 pub mod power;
 pub mod sherlock;
+pub mod time;
 pub mod touchpad;
 pub mod wallpaper;
 

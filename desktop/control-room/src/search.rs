@@ -19,6 +19,7 @@ pub enum Page {
     Network,
     Appearance,
     Keyboard,
+    Language,
     Touchpad,
     Lock,
     Clipboard,
@@ -28,13 +29,14 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
         Self::Network,
         Self::Appearance,
         Self::Keyboard,
+        Self::Language,
         Self::Touchpad,
         Self::Lock,
         Self::Clipboard,
@@ -45,36 +47,38 @@ impl Page {
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Displays => t::DISPLAYS,
-            Self::Sound => t::SOUND,
-            Self::Bluetooth => t::BLUETOOTH,
-            Self::Network => t::NETWORK,
-            Self::Appearance => t::APPEARANCE,
-            Self::Keyboard => t::KEYBOARD,
-            Self::Touchpad => t::TOUCHPAD,
-            Self::Lock => t::LOCK,
-            Self::Clipboard => t::CLIPBOARD,
-            Self::Accessibility => t::ACCESSIBILITY,
-            Self::DefaultApps => t::DEFAULT_APPS,
-            Self::Sherlock => t::SHERLOCK,
+            Self::Displays => t::DISPLAYS.get(),
+            Self::Sound => t::SOUND.get(),
+            Self::Bluetooth => t::BLUETOOTH.get(),
+            Self::Network => t::NETWORK.get(),
+            Self::Appearance => t::APPEARANCE.get(),
+            Self::Keyboard => t::KEYBOARD.get(),
+            Self::Language => t::LANGUAGE_PAGE.get(),
+            Self::Touchpad => t::TOUCHPAD.get(),
+            Self::Lock => t::LOCK.get(),
+            Self::Clipboard => t::CLIPBOARD.get(),
+            Self::Accessibility => t::ACCESSIBILITY.get(),
+            Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Sherlock => t::SHERLOCK.get(),
         }
     }
 
     /// The sentence under its title.
     pub fn about(self) -> &'static str {
         match self {
-            Self::Displays => t::DISPLAYS_ABOUT,
-            Self::Sound => t::SOUND_ABOUT,
-            Self::Bluetooth => t::BLUETOOTH_ABOUT,
-            Self::Network => t::NETWORK_ABOUT,
-            Self::Appearance => t::APPEARANCE_ABOUT,
-            Self::Keyboard => t::KEYBOARD_ABOUT,
-            Self::Touchpad => t::TOUCHPAD_ABOUT,
-            Self::Lock => t::LOCK_ABOUT,
-            Self::Clipboard => t::CLIPBOARD_ABOUT,
-            Self::Accessibility => t::ACCESSIBILITY_ABOUT,
-            Self::DefaultApps => t::DEFAULT_APPS_ABOUT,
-            Self::Sherlock => t::SHERLOCK_ABOUT,
+            Self::Displays => t::DISPLAYS_ABOUT.get(),
+            Self::Sound => t::SOUND_ABOUT.get(),
+            Self::Bluetooth => t::BLUETOOTH_ABOUT.get(),
+            Self::Network => t::NETWORK_ABOUT.get(),
+            Self::Appearance => t::APPEARANCE_ABOUT.get(),
+            Self::Keyboard => t::KEYBOARD_ABOUT.get(),
+            Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
+            Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
+            Self::Lock => t::LOCK_ABOUT.get(),
+            Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
+            Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
+            Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Sherlock => t::SHERLOCK_ABOUT.get(),
         }
     }
 
@@ -87,6 +91,7 @@ impl Page {
             Self::Network => "network",
             Self::Appearance => "appearance",
             Self::Keyboard => "keyboard",
+            Self::Language => "language",
             Self::Touchpad => "touchpad",
             Self::Lock => "lock",
             Self::Clipboard => "clipboard",
@@ -108,6 +113,7 @@ impl Page {
             Self::Network => Icon::Network,
             Self::Appearance => Icon::Image,
             Self::Keyboard => Icon::Keyboard,
+            Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
             Self::Lock => Icon::Lock,
             Self::Clipboard => Icon::Document,
@@ -155,6 +161,10 @@ pub enum Setting {
     RepeatDelay,
     RepeatRate,
     Shortcuts,
+    InterfaceLanguage,
+    Region,
+    Keyboards,
+    TimeZone,
     OutputDevice,
     OutputVolume,
     InputDevice,
@@ -181,7 +191,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 68] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -216,6 +226,10 @@ impl Setting {
         Self::RepeatDelay,
         Self::RepeatRate,
         Self::Shortcuts,
+        Self::InterfaceLanguage,
+        Self::Region,
+        Self::Keyboards,
+        Self::TimeZone,
         Self::OutputDevice,
         Self::OutputVolume,
         Self::InputDevice,
@@ -252,65 +266,103 @@ impl Setting {
     pub fn entry(self) -> (Page, &'static str, &'static str) {
         use Page::*;
         match self {
-            Self::Arrangement => (Displays, t::ARRANGEMENT, t::DISPLAY_WORDS),
-            Self::Resolution => (Displays, t::RESOLUTION, t::DISPLAY_WORDS),
-            Self::Refresh => (Displays, t::REFRESH, t::DISPLAY_WORDS),
-            Self::Scale => (Displays, t::SCALE, t::DISPLAY_WORDS),
-            Self::Rotation => (Displays, t::ROTATION, t::DISPLAY_WORDS),
-            Self::MainDisplay => (Displays, t::MAIN_DISPLAY, t::DISPLAY_WORDS),
-            Self::MainCard => (Displays, t::MAIN_CARD, t::GRAPHICS_WORDS),
-            Self::DisplayOn => (Displays, t::DISPLAY_ON, t::DISPLAY_WORDS),
-            Self::Wifi => (Network, t::WIFI, t::NETWORK_WORDS),
-            Self::Networks => (Network, t::NETWORKS, t::NETWORK_WORDS),
-            Self::OtherNetwork => (Network, t::OTHER_NETWORK_SEARCH, t::NETWORK_WORDS),
-            Self::Theme => (Appearance, t::THEME, t::THEME_WORDS),
-            Self::LightFrom => (Appearance, t::LIGHT_FROM, t::HOURS_WORDS),
-            Self::DarkFrom => (Appearance, t::DARK_FROM, t::HOURS_WORDS),
-            Self::Wallpaper => (Appearance, t::WALLPAPER, t::WALLPAPER_WORDS),
-            Self::FollowTheme => (Appearance, t::FOLLOW_THEME, t::WALLPAPER_WORDS),
-            Self::DockSize => (Appearance, t::DOCK_SIZE_SEARCH, t::DOCK_WORDS),
-            Self::Magnification => (Appearance, t::MAGNIFICATION, t::DOCK_WORDS),
-            Self::MagnificationFactor => (Appearance, t::MAGNIFICATION_SEARCH, t::DOCK_WORDS),
-            Self::AutoHide => (Appearance, t::AUTO_HIDE_SEARCH, t::DOCK_WORDS),
-            Self::Position => (Appearance, t::POSITION_SEARCH, t::DOCK_WORDS),
-            Self::RightClick => (Touchpad, t::RIGHT_CLICK, t::CLICK_WORDS),
-            Self::TapToClick => (Touchpad, t::TAP_TO_CLICK, t::CLICK_WORDS),
-            Self::NaturalScroll => (Touchpad, t::NATURAL_SCROLL, t::SCROLL_WORDS),
-            Self::Speed => (Touchpad, t::SPEED, t::POINTER_WORDS),
-            Self::Typing => (Touchpad, t::TYPING, t::TOUCHPAD_WORDS),
-            Self::ShowClicks => (Touchpad, t::SHOW_CLICKS, t::POINTER_WORDS),
-            Self::TapAndDrag => (Touchpad, t::TAP_AND_DRAG, t::GESTURE_WORDS),
-            Self::DragLock => (Touchpad, t::DRAG_LOCK, t::GESTURE_WORDS),
-            Self::SwipeDown => (Touchpad, t::SWIPE_DOWN, t::GESTURE_WORDS),
-            Self::Layout => (Keyboard, t::LAYOUT, t::KEYBOARD_WORDS),
-            Self::RepeatDelay => (Keyboard, t::REPEAT_DELAY, t::REPEAT_WORDS),
-            Self::RepeatRate => (Keyboard, t::REPEAT_RATE, t::REPEAT_WORDS),
-            Self::Shortcuts => (Keyboard, t::SHORTCUTS, t::SHORTCUT_WORDS),
-            Self::OutputDevice => (Sound, t::OUTPUT_DEVICE, t::SOUND_WORDS),
-            Self::OutputVolume => (Sound, t::OUTPUT_VOLUME, t::SOUND_WORDS),
-            Self::InputDevice => (Sound, t::INPUT_DEVICE, t::MICROPHONE_WORDS),
-            Self::InputVolume => (Sound, t::INPUT_VOLUME, t::MICROPHONE_WORDS),
-            Self::LockAfter => (Lock, t::LOCK_AFTER, t::LOCK_WORDS),
-            Self::LockWarning => (Lock, t::LOCK_WARNING, t::LOCK_WORDS),
-            Self::Bluetooth => (Bluetooth, t::BLUETOOTH_SWITCH, t::BLUETOOTH_WORDS),
-            Self::ClipboardHistory => (Clipboard, t::CLIPBOARD_HISTORY, t::CLIPBOARD_WORDS),
-            Self::ClipboardKeep => (Clipboard, t::CLIPBOARD_KEEP, t::CLIPBOARD_WORDS),
-            Self::ReduceMotion => (Accessibility, t::REDUCE_MOTION, t::MOTION_WORDS),
-            Self::ReduceTransparency => {
-                (Accessibility, t::REDUCE_TRANSPARENCY, t::TRANSPARENCY_WORDS)
-            }
-            Self::IncreaseContrast => (Accessibility, t::INCREASE_CONTRAST, t::CONTRAST_WORDS),
-            Self::Effects => (Accessibility, t::EFFECTS, t::EFFECTS_WORDS),
-            Self::App(kind) => (DefaultApps, kind.texts().0, t::APPS_WORDS),
-            Self::AlertDisk => (Sherlock, t::ALERT_DISK, t::ALERT_WORDS),
-            Self::AlertDiskPercent => (Sherlock, t::ALERT_DISK_PERCENT, t::ALERT_WORDS),
-            Self::AlertUnits => (Sherlock, t::ALERT_UNITS, t::ALERT_WORDS),
-            Self::AlertBattery => (Sherlock, t::ALERT_BATTERY, t::ALERT_WORDS),
-            Self::AlertBatteryPercent => (Sherlock, t::ALERT_BATTERY_PERCENT, t::ALERT_WORDS),
-            Self::AlertUpdates => (Sherlock, t::ALERT_UPDATES, t::ALERT_WORDS),
-            Self::PresencePanel => (Sherlock, t::PRESENCE_PANEL, t::PRESENCE_WORDS),
-            Self::PresenceCompanion => (Sherlock, t::PRESENCE_COMPANION, t::PRESENCE_WORDS),
-            Self::PresenceBar => (Sherlock, t::PRESENCE_BAR, t::PRESENCE_WORDS),
+            Self::Arrangement => (Displays, t::ARRANGEMENT.get(), t::DISPLAY_WORDS.get()),
+            Self::Resolution => (Displays, t::RESOLUTION.get(), t::DISPLAY_WORDS.get()),
+            Self::Refresh => (Displays, t::REFRESH.get(), t::DISPLAY_WORDS.get()),
+            Self::Scale => (Displays, t::SCALE.get(), t::DISPLAY_WORDS.get()),
+            Self::Rotation => (Displays, t::ROTATION.get(), t::DISPLAY_WORDS.get()),
+            Self::MainDisplay => (Displays, t::MAIN_DISPLAY.get(), t::DISPLAY_WORDS.get()),
+            Self::MainCard => (Displays, t::MAIN_CARD.get(), t::GRAPHICS_WORDS.get()),
+            Self::DisplayOn => (Displays, t::DISPLAY_ON.get(), t::DISPLAY_WORDS.get()),
+            Self::Wifi => (Network, t::WIFI.get(), t::NETWORK_WORDS.get()),
+            Self::Networks => (Network, t::NETWORKS.get(), t::NETWORK_WORDS.get()),
+            Self::OtherNetwork => (
+                Network,
+                t::OTHER_NETWORK_SEARCH.get(),
+                t::NETWORK_WORDS.get(),
+            ),
+            Self::Theme => (Appearance, t::THEME.get(), t::THEME_WORDS.get()),
+            Self::LightFrom => (Appearance, t::LIGHT_FROM.get(), t::HOURS_WORDS.get()),
+            Self::DarkFrom => (Appearance, t::DARK_FROM.get(), t::HOURS_WORDS.get()),
+            Self::Wallpaper => (Appearance, t::WALLPAPER.get(), t::WALLPAPER_WORDS.get()),
+            Self::FollowTheme => (Appearance, t::FOLLOW_THEME.get(), t::WALLPAPER_WORDS.get()),
+            Self::DockSize => (Appearance, t::DOCK_SIZE_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::Magnification => (Appearance, t::MAGNIFICATION.get(), t::DOCK_WORDS.get()),
+            Self::MagnificationFactor => (
+                Appearance,
+                t::MAGNIFICATION_SEARCH.get(),
+                t::DOCK_WORDS.get(),
+            ),
+            Self::AutoHide => (Appearance, t::AUTO_HIDE_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::Position => (Appearance, t::POSITION_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::RightClick => (Touchpad, t::RIGHT_CLICK.get(), t::CLICK_WORDS.get()),
+            Self::TapToClick => (Touchpad, t::TAP_TO_CLICK.get(), t::CLICK_WORDS.get()),
+            Self::NaturalScroll => (Touchpad, t::NATURAL_SCROLL.get(), t::SCROLL_WORDS.get()),
+            Self::Speed => (Touchpad, t::SPEED.get(), t::POINTER_WORDS.get()),
+            Self::Typing => (Touchpad, t::TYPING.get(), t::TOUCHPAD_WORDS.get()),
+            Self::ShowClicks => (Touchpad, t::SHOW_CLICKS.get(), t::POINTER_WORDS.get()),
+            Self::TapAndDrag => (Touchpad, t::TAP_AND_DRAG.get(), t::GESTURE_WORDS.get()),
+            Self::DragLock => (Touchpad, t::DRAG_LOCK.get(), t::GESTURE_WORDS.get()),
+            Self::SwipeDown => (Touchpad, t::SWIPE_DOWN.get(), t::GESTURE_WORDS.get()),
+            Self::Layout => (Keyboard, t::LAYOUT.get(), t::KEYBOARD_WORDS.get()),
+            Self::RepeatDelay => (Keyboard, t::REPEAT_DELAY.get(), t::REPEAT_WORDS.get()),
+            Self::RepeatRate => (Keyboard, t::REPEAT_RATE.get(), t::REPEAT_WORDS.get()),
+            Self::Shortcuts => (Keyboard, t::SHORTCUTS.get(), t::SHORTCUT_WORDS.get()),
+            Self::InterfaceLanguage => (
+                Language,
+                t::INTERFACE_LANGUAGE.get(),
+                t::LANGUAGE_WORDS.get(),
+            ),
+            Self::Region => (Language, t::REGION.get(), t::REGION_WORDS.get()),
+            Self::Keyboards => (Language, t::KEYBOARDS.get(), t::KEYBOARDS_WORDS.get()),
+            Self::TimeZone => (Language, t::TIME_ZONE.get(), t::TIME_ZONE_WORDS.get()),
+            Self::OutputDevice => (Sound, t::OUTPUT_DEVICE.get(), t::SOUND_WORDS.get()),
+            Self::OutputVolume => (Sound, t::OUTPUT_VOLUME.get(), t::SOUND_WORDS.get()),
+            Self::InputDevice => (Sound, t::INPUT_DEVICE.get(), t::MICROPHONE_WORDS.get()),
+            Self::InputVolume => (Sound, t::INPUT_VOLUME.get(), t::MICROPHONE_WORDS.get()),
+            Self::LockAfter => (Lock, t::LOCK_AFTER.get(), t::LOCK_WORDS.get()),
+            Self::LockWarning => (Lock, t::LOCK_WARNING.get(), t::LOCK_WORDS.get()),
+            Self::Bluetooth => (
+                Bluetooth,
+                t::BLUETOOTH_SWITCH.get(),
+                t::BLUETOOTH_WORDS.get(),
+            ),
+            Self::ClipboardHistory => (
+                Clipboard,
+                t::CLIPBOARD_HISTORY.get(),
+                t::CLIPBOARD_WORDS.get(),
+            ),
+            Self::ClipboardKeep => (Clipboard, t::CLIPBOARD_KEEP.get(), t::CLIPBOARD_WORDS.get()),
+            Self::ReduceMotion => (Accessibility, t::REDUCE_MOTION.get(), t::MOTION_WORDS.get()),
+            Self::ReduceTransparency => (
+                Accessibility,
+                t::REDUCE_TRANSPARENCY.get(),
+                t::TRANSPARENCY_WORDS.get(),
+            ),
+            Self::IncreaseContrast => (
+                Accessibility,
+                t::INCREASE_CONTRAST.get(),
+                t::CONTRAST_WORDS.get(),
+            ),
+            Self::Effects => (Accessibility, t::EFFECTS.get(), t::EFFECTS_WORDS.get()),
+            Self::App(kind) => (DefaultApps, kind.texts().0, t::APPS_WORDS.get()),
+            Self::AlertDisk => (Sherlock, t::ALERT_DISK.get(), t::ALERT_WORDS.get()),
+            Self::AlertDiskPercent => (Sherlock, t::ALERT_DISK_PERCENT.get(), t::ALERT_WORDS.get()),
+            Self::AlertUnits => (Sherlock, t::ALERT_UNITS.get(), t::ALERT_WORDS.get()),
+            Self::AlertBattery => (Sherlock, t::ALERT_BATTERY.get(), t::ALERT_WORDS.get()),
+            Self::AlertBatteryPercent => (
+                Sherlock,
+                t::ALERT_BATTERY_PERCENT.get(),
+                t::ALERT_WORDS.get(),
+            ),
+            Self::AlertUpdates => (Sherlock, t::ALERT_UPDATES.get(), t::ALERT_WORDS.get()),
+            Self::PresencePanel => (Sherlock, t::PRESENCE_PANEL.get(), t::PRESENCE_WORDS.get()),
+            Self::PresenceCompanion => (
+                Sherlock,
+                t::PRESENCE_COMPANION.get(),
+                t::PRESENCE_WORDS.get(),
+            ),
+            Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
         }
     }
 
@@ -334,6 +386,11 @@ impl Setting {
             Page::Keyboard => match self {
                 Self::Shortcuts => return None,
                 _ => File::Keyboard,
+            },
+            Page::Language => match self {
+                Self::InterfaceLanguage | Self::Region => File::Locale,
+                Self::Keyboards => File::Keyboard,
+                _ => return None,
             },
             Page::Lock => File::Lock,
             Page::Clipboard => File::Clipboard,
@@ -445,7 +502,7 @@ mod tests {
         let hit = &search("naturel")[0];
         assert_eq!(hit.setting, Setting::NaturalScroll);
         // The marks fall on the name as it is shown, accents included.
-        let name = t::NATURAL_SCROLL;
+        let name = t::NATURAL_SCROLL.get();
         assert_eq!(&name[hit.marks[0].clone()], "naturel");
         let hit = &search("defil")[0];
         assert_eq!(&name[hit.marks[0].clone()], "Défil");
@@ -456,7 +513,7 @@ mod tests {
         // « sombre » is in the name of a setting, and a word of the theme.
         let found = names("sombre");
         assert_eq!(found[0], t::DARK_FROM, "its name holds the query");
-        assert!(found.contains(&t::THEME));
+        assert!(found.contains(&t::THEME.get()));
         // A word that is not in any name: the setting is found, nothing is marked.
         let hit = search("trackpad");
         assert!(hit.iter().any(|h| h.setting == Setting::TapToClick));
@@ -472,7 +529,7 @@ mod tests {
     fn names_that_start_with_the_query_come_first() {
         let found = names("clic");
         assert_eq!(found[0], t::RIGHT_CLICK);
-        assert!(found.contains(&t::TAP_TO_CLICK));
+        assert!(found.contains(&t::TAP_TO_CLICK.get()));
     }
 
     #[test]

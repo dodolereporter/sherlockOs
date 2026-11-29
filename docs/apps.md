@@ -36,7 +36,7 @@ not in them: the glass is dense (0.96) enough that it changes little.
 ## What it shows
 
 No design board draws this view: it takes the launcher's panel (board `Panneaux.dc.html`), the
-identity rules of `docs/contexte.md` and the Apps of macOS Tahoe.
+identity rules of `docs/identity.md` and the Apps of macOS Tahoe.
 
 | Element | View |
 | --- | --- |
@@ -295,8 +295,8 @@ renamed over the list. Read back, it is bounded: 16 KiB at most, only lines that
 ids (no `/`, no leading dot, no control character, 255 bytes at most), no repeat.
 
 **Icons** (`Catalog::icon`). The SherlockOS theme only draws our own applications (`docs/icon-theme.md`):
-Firefox, Kitty or a calculator take their icon from the themes after it (the user's, Adwaita,
-breeze, hicolor). An application whose entry names no icon, or one no theme has, was shown as its
+Firefox, Kitty or a calculator take their icon from the themes after it: hicolor, where they
+install it, then the user's theme (lot E-20). An application whose entry names no icon, or one no theme has, was shown as its
 initial. Now it is looked up, in the session's themes, SherlockOS's first: by its desktop id
 (`firefox`, then `konsole` for `org.kde.konsole`), then by the generic names of its precise
 categories (`terminal` and `utilities-terminal` for a `TerminalEmulator`, `web-browser`,

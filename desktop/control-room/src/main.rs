@@ -17,6 +17,8 @@ fn main() -> iced::Result {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
     tracing::info!(?renderer, "renderer");
+    // The session's language and regional formats (ADR 0047).
+    sherlock_ui::i18n::init();
     let Some(mut config) = Config::from_env() else {
         tracing::error!("no home folder: the settings files cannot be found");
         return Ok(());
