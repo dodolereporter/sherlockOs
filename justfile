@@ -200,7 +200,7 @@ test-bench:
 # Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
 packages:
     distro/arch/container.sh distro/packages/build.sh
-    distro/arch/container.sh distro/packages/build-keyring.sh
+    distro/arch/container.sh distro/packages/build-any.sh
 
 # Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
 sign-packages:
@@ -218,9 +218,21 @@ test-signed-repo:
 test-keyring:
     distro/arch/container.sh distro/packages/tests/test-keyring.sh
 
-# Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
+# Tests the publication of the repository against a fake GitHub, in the Arch container (docs/publishing.md)
+test-publish:
+    distro/arch/container.sh distro/packages/tests/test-publish.sh
+
+# Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
+test-update:
+    distro/arch/container.sh distro/update/tests/test-check.sh
+    distro/arch/container.sh distro/update/tests/test-run.sh
+    distro/arch/container.sh distro/update/tests/test-package.sh
+    distro/update/tests/test-advance.sh
+
+# Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
-    shellcheck -x distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/sherlockos-keyring/PKGBUILD
+    shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
+    shellcheck -x distro/packages/publish.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)

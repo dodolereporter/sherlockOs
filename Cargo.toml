@@ -20,6 +20,7 @@ members = [
     "desktop/greeter",
     "desktop/icon-theme",
     "desktop/install-engine",
+    "desktop/installer",
     "desktop/launcher",
     "desktop/lock",
     "desktop/mime-apps",

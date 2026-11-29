@@ -96,11 +96,13 @@ pub enum Icon {
     Keyboard,
     /// A window with its right-hand pane: shows or hides the preview.
     Inspector,
+    /// A globe: the languages and regions (lot I-07).
+    Globe,
 }
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 56] = [
+    pub const ALL: [Self; 57] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -157,6 +159,7 @@ impl Icon {
         Self::Person,
         Self::Keyboard,
         Self::Inspector,
+        Self::Globe,
     ];
 
     /// Path on the 24 grid. All come from the mock-ups, except the cross and the two sort
@@ -271,6 +274,9 @@ impl Icon {
                 "M4.5 7h15A1.5 1.5 0 0 1 21 8.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-8A1.5 1.5 0 0 1 4.5 7zM7 10h.01M10 10h.01M14 10h.01M17 10h.01M7 12.5h.01M17 12.5h.01M8.5 15h7"
             }
             Self::Inspector => "M4 5h16v14H4zM14 5v14",
+            Self::Globe => {
+                "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9M12 3C9.4 5.4 8.1 8.4 8.1 12s1.3 6.6 3.9 9"
+            }
         }
     }
 

@@ -2143,6 +2143,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer"
+version = "2027.0.0"
+dependencies = [
+ "install-engine",
+ "serde_json",
+]
+
+[[package]]
 name = "intl-memoizer"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3699,6 +3707,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "shell-protocol",
+ "tracing",
  "unic-langid",
  "wayland-client",
  "wgpu",

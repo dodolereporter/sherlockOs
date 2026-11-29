@@ -1,12 +1,18 @@
 # CI boot: builds the witness image in the build container and boots it in QEMU.
 # Fails any pull request whose image does not boot within 90 seconds.
 # What is checked and how to run it locally: docs/boot-tests.md.
+# The bench runs on main and on the pull requests that change it (job `changes`, lot Q-94); the
+# required check `test-boot` reports on every pull request, green when the bench passed or had
+# nothing to test (docs/ci.md).
 name: CI boot
 
 on:
   pull_request:
   push:
     branches: [main]
+  # By hand, and started by arch-snapshot.yml on its branch (a pull request opened by the CI's
+  # token starts no workflow by itself): the bench always runs, as on main.
+  workflow_dispatch:
 
 # The token only reads the repository. The cache and the artifacts have their own token.
 permissions:
@@ -19,26 +25,80 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test-boot:
-    name: test-boot
+  # Whether a pull request changes the boot bench: `boot=false` skips `boot-bench`. Anything but a
+  # pull request runs it. When it cannot tell, or fails, the bench runs.
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      boot: ${{ steps.changes.outputs.boot }}
+    steps:
+      # The merge commit of the pull request and its two parents.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: The paths' own test
+        run: .github/scripts/changes.sh --self-test
+
+      - name: What the pull request changes
+        id: changes
+        run: .github/scripts/changes.sh
+
+  boot-bench:
+    name: boot-bench
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.boot != 'false' }}
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
-    # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
+    # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
+    # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
       # Archive of the build image, outside the repository.
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
@@ -127,3 +187,28 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
+  # The required check (branch protection of main): green when the bench passed, or when it was
+  # skipped because `changes` said the pull request does not touch it (and only then); red when
+  # the bench failed, timed out or was cancelled, or was skipped for any other reason. A light
+  # job, always reported, so that a pull request is never left waiting for it (docs/ci.md).
+  test-boot:
+    name: test-boot
+    needs: [changes, boot-bench]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: The result of the bench
+        env:
+          BOOT: ${{ needs.changes.outputs.boot }}
+          BENCH: ${{ needs.boot-bench.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$BENCH" == success ]]; then
+            echo "the boot bench passed"
+          elif [[ "$BENCH" == skipped && "$BOOT" == false && "$EVENT" == pull_request ]]; then
+            echo "the pull request does not change the boot bench: nothing to boot (docs/ci.md)"
+          else
+            echo "::error::the boot bench did not pass: $BENCH (job boot-bench)"
+            exit 1
+          fi

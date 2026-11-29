@@ -8,6 +8,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Started by arch-snapshot.yml on its branch: a pull request opened by the CI's token starts
+  # no workflow by itself.
+  workflow_dispatch:
 
 # The token only reads the repository.
 permissions:
@@ -58,7 +61,7 @@ jobs:
       # EGL device, on which the compositor's genie test draws (lot D-19). dbus-daemon runs the
       # private session buses of the notification daemon's tests. mesa-vulkan-drivers gives
       # lavapipe, Mesa's software Vulkan driver, on which sherlock-3d renders the mascot.
-      # Keep this list in line with the prerequisites of CLAUDE.md and docs/ci.md.
+      # Keep this list in line with the prerequisites of CONTRIBUTING.md and docs/ci.md.
       - name: Install the system libraries
         # The runner image also lists packages.microsoft.com, which we do not use and which
         # sometimes answers 403: an error of `apt-get update` that failed the whole job. Its
@@ -122,7 +125,7 @@ jobs:
       # EGL device, on which the compositor's genie test draws (lot D-19). dbus-daemon runs the
       # private session buses of the notification daemon's tests. mesa-vulkan-drivers gives
       # lavapipe, Mesa's software Vulkan driver, on which sherlock-3d renders the mascot.
-      # Keep this list in line with the prerequisites of CLAUDE.md and docs/ci.md.
+      # Keep this list in line with the prerequisites of CONTRIBUTING.md and docs/ci.md.
       - name: Install the system libraries
         run: |
           sudo apt-get update

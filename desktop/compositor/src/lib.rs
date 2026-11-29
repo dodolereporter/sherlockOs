@@ -71,6 +71,7 @@ pub mod theme;
 pub mod touchpad;
 pub mod triggers;
 pub mod udev;
+pub mod waiting_clock;
 pub mod wallpaper;
 pub mod window_anim;
 pub mod winit;

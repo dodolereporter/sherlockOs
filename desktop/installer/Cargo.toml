@@ -1,0 +1,18 @@
+[package]
+name = "installer"
+description = "The installer of SherlockOS: its window, from the language to the restart"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The plan, the steps and the disks of the engine (workspace crate).
+install-engine = { path = "../install-engine" }
+
+[dev-dependencies]
+serde_json = "=1.0.154"
+
+[lints]
+workspace = true

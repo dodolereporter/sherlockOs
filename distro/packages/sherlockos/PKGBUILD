@@ -22,6 +22,8 @@ pkgname=(
   sherlockos-release
   sherlockos-greeter
   sherlockos-mascot
+  sherlockos-game-scheduler
+  sherlockos-boot
   sherlockos-desktop
   sherlockos-installer
 )
@@ -43,6 +45,10 @@ source=("sherlockos-$pkgver.tar.gz"
 sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
 noextract=("sherlock-$_mascot.glb")
 
+# Cargo's target folder: in the sources, or one kept from the builds before, outside them, when
+# build.sh is given one (the CI's runners, docs/packages.md).
+_target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
+
 # The binaries of the workspace that the packages ship.
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
@@ -51,12 +57,20 @@ _programs=(
 
 prepare() {
   cd "sherlockos-$pkgver"
+  # The sources dated now, not at the commit as git archive dates them: cargo judges the
+  # workspace's crates by their dates, and a kept target folder built after a commit would pass
+  # that commit's sources for up to date, and ship the binaries of the build before.
+  find . -exec touch -h {} +
   cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
   cd "sherlockos-$pkgver"
-  export CARGO_TARGET_DIR=target
+  export CARGO_TARGET_DIR="$_target"
+  # The data made below stays in the sources' target folder, whichever cargo builds in. The
+  # programs of a kept one go, so that a program no longer built is never shipped from before.
+  install -d target
+  find "$_target/release" -maxdepth 1 -type f -delete 2>/dev/null || true
   local package packages=()
   for package in "${_programs[@]}"; do
     packages+=(-p "$package")
@@ -76,7 +90,7 @@ build() {
 _install_programs() {
   local program
   for program in "$@"; do
-    install -Dm755 "target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
+    install -Dm755 "$_target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
   done
 }
 
@@ -213,6 +227,28 @@ package_sherlockd() {
   _install_programs sherlockd
 }
 
+package_sherlockos-game-scheduler() {
+  pkgdesc='The scheduler of game mode: scx_lavd through sched_ext, started and stopped by game mode'
+  arch=('any')
+  depends=(scx-scheds polkit systemd)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/sherlockos-game-scheduler.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-game-scheduler.service"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/50-sherlockos-game-scheduler.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-game-scheduler.rules"
+}
+
+package_sherlockos-boot() {
+  pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
+  arch=('any')
+  depends=(bash grub btrfs-progs util-linux)
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
+    "$pkgdir/usr/bin/sherlockos-grub-config"
+  install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
+    "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+}
+
 package_sherlockos-desktop() {
   pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
   arch=('any')
@@ -224,7 +260,7 @@ package_sherlockos-desktop() {
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
-    sherlockos-mascot
+    sherlockos-mascot sherlockos-game-scheduler
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent

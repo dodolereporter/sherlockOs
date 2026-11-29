@@ -10,8 +10,11 @@
 # PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID to the container, for sign.sh only.
 #
 # Environment variables:
-#   ARCH_CACHE   folder of the pacman and cargo caches on the host,
-#                ${XDG_CACHE_HOME:-$HOME/.cache}/sherlockos/arch by default
+#   ARCH_CACHE          folder of the pacman and cargo caches on the host,
+#                       ${XDG_CACHE_HOME:-$HOME/.cache}/sherlockos/arch by default
+#   ARCH_CARGO_TARGET   folder on the host kept as cargo's target folder by the packages' build,
+#                       so that the next build only compiles what changed (the CI's runners,
+#                       docs/packages.md); unset, each build starts from nothing
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,8 +60,37 @@ case "$cache/" in
 esac
 mkdir -p "$cache/pacman" "$cache/cargo"
 options+=(--volume "$cache/pacman:/var/cache/pacman/pkg" --volume "$cache/cargo:/cache/cargo")
+if [[ -n "${ARCH_CARGO_TARGET:-}" ]]; then
+    target="$(realpath -m "$ARCH_CARGO_TARGET")"
+    case "$target/" in
+        "$(realpath "$repo")/"*) fail "the cargo target ($target) must be outside the repository" ;;
+    esac
+    mkdir -p "$target"
+    options+=(--volume "$target:/cache/target" --env SHERLOCKOS_CARGO_TARGET_DIR=/cache/target)
+fi
 
 if [[ -t 0 && -t 1 ]]; then
     options+=(--tty)
 fi
-exec docker run "${options[@]}" "$image" "$@"
+
+# The scripts give their files back at their end, but a container stopped from outside (a job
+# cancelled, a timeout) never reaches it, and its root-owned files broke the next job's checkout
+# on the same runner (lot Q-93). So, whatever ends the container: it is removed, then a second
+# container gives distro/output and distro/tests/output back to this user.
+name="sherlockos-arch-$$"
+options+=(--name "$name")
+# shellcheck disable=SC2317 # Called by the trap.
+give_back() {
+    docker rm --force "$name" >/dev/null 2>&1 || true
+    for folder in distro/output distro/tests/output; do
+        [[ -e "$repo/$folder" ]] || continue
+        docker run --rm --user 0 --entrypoint chown --volume "$repo/distro:/distro" "$image" \
+            -R "$(id -u):$(id -g)" "/$folder" >/dev/null 2>&1 || true
+    done
+}
+trap give_back EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+status=0
+docker run "${options[@]}" "$image" "$@" || status=$?
+exit "$status"

@@ -70,6 +70,9 @@ wayland-client = { version = "=0.31.15", optional = true }
 # French and English compiled in. `unic-langid` names the languages for the bundles.
 fluent-bundle = "=0.16.0"
 unic-langid = "=0.9.6"
+# The steps of the scroll areas, at trace level, which the touchpad tests count (lot Q-84).
+# The version the programs already pull: nothing new is compiled.
+tracing = "=0.1.44"
 
 [dev-dependencies]
 # Headless rendering of the gallery, for the snapshot test and the mouse test.

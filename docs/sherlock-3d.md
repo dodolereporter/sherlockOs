@@ -57,7 +57,7 @@ Never change the model here: it is produced by Blender scripts in its own reposi
 
 ## Playing the clips
 
-The rules come from the model's repository (`docs/contexte.md`, Sherlock, the mascot):
+The rules come from the model's repository (`docs/identity.md`, Sherlock, the mascot):
 
 - A body action is sampled over the bind pose: it sets the whole body and hides the
   accessories (scale 0). Without one, every accessory shows: `repos` starts at load.

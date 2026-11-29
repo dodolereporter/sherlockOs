@@ -76,6 +76,8 @@ pub enum Part {
     /// (lot D-25a).
     LockBackground,
     LockLabel(usize),
+    /// The time the compositor shows until the lock program's or the greeter's first image.
+    WaitingClock,
     /// The screens off (lot D-38): the black, the light over the squashed picture, the picture,
     /// the line or the dot, and its halo.
     ScreenOff,

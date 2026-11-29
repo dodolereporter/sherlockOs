@@ -30,9 +30,9 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoGio => f.write_str(texts::NETWORK_NO_GIO),
-            Self::Credentials => f.write_str(texts::NETWORK_CREDENTIALS),
-            Self::Timeout => f.write_str(texts::NETWORK_TIMEOUT),
+            Self::NoGio => f.write_str(texts::NETWORK_NO_GIO.get()),
+            Self::Credentials => f.write_str(texts::NETWORK_CREDENTIALS.get()),
+            Self::Timeout => f.write_str(texts::NETWORK_TIMEOUT.get()),
             Self::Failed(why) => f.write_str(&texts::network_failed(why)),
         }
     }

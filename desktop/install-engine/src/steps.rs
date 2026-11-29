@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::plan::{Layout, Plan};
 
@@ -16,7 +16,7 @@ pub const FREE_MIB: u64 = 4096;
 
 /// One step of an installation. Its id names it in the events and in the installer's window,
 /// which shows its own text for each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Step {
     /// Reads the disk: large enough, nothing of it mounted.

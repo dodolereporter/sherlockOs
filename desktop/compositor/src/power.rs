@@ -215,6 +215,13 @@ impl State {
         if matches!(self.power.phase, Phase::Leaving { .. } | Phase::Dark { .. }) {
             tracing::info!("the screens come back");
             self.power.phase = Phase::Coming { since: self.now() };
+            self.lock_screens_waking();
+            // Every surface gets its frame callback at once (lot I-05c): one blocked waiting
+            // for it while dark (Mesa's Vulkan and EGL) draws for the screens coming back,
+            // rather than at the next dark tick, a second later.
+            for output in self.outputs() {
+                self.send_frames(&output);
+            }
             self.queue_redraw();
         }
     }

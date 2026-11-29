@@ -43,18 +43,63 @@ tests beside them do not slow those services down. A test that keeps a global of
 (the color theme of the captures) is safe there, each process having its own; under `cargo test`
 those tests still take a lock, as before.
 
-The image build and the boot in QEMU, required by rule 3 of `CLAUDE.md`, run in a second workflow,
-`.github/workflows/ci-boot.yml`, job `test-boot`, described in `docs/boot-tests.md`. It adds two
+The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
+`.github/workflows/ci-boot.yml`, job `boot-bench`, described in `docs/boot-tests.md`, behind the
+required check `test-boot`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
-A pull request is green only if `verify` and `test-boot` both are.
+A pull request is green only if `checks`, `verify` and `test-boot` all are.
 
 Our packages and the `[sherlockos]` pacman repository are built by a third workflow,
-`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`. It is heavy
-(a release build of the workspace in an Arch Linux container), so it only runs on a pull request
-that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
-be green too.
+`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`; then its job
+`image` builds and boots the disk of an installed system and the install key (`docs/disk.md`,
+`docs/image.md`), and `install` installs from that key (`docs/installer.md`). It is heavy, so it
+only runs on a pull request that changes what the packages and the images are made of, on the
+commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
-the Arch container (`docs/publishing.md`).
+the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+publishes the signed repository as a GitHub release (`docs/publishing.md`).
+
+## What a pull request runs
+
+Since lot Q-94, the heavy jobs run only for the pull requests that need them. Each of the two
+heavy workflows starts with a light job, `changes`, on GitHub's machines: it runs
+`.github/scripts/changes.sh`, which compares the merge commit of the pull request with its base
+(`git diff --no-renames --name-only`, no third-party action) and says what the pull request
+touches.
+
+| Workflow | Its heavy jobs run when the pull request changes |
+| --- | --- |
+| `ci-distro.yml`: `scripts`, `packages`, `image`, `install` | `distro/`, `desktop/`, `sherlock/`, `third_party/`, `assets/`, `TRADEMARKS.md`, `docs/design/images/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, `VERSION`, `justfile`, `ci-distro.yml`, `.github/scripts/` |
+| `ci-boot.yml`: `boot-bench` | `distro/builder/`, `distro/tests/`, `justfile`, `ci-boot.yml`, `.github/scripts/` |
+
+The first list is what the recipe ships or builds from (`distro/packages/sherlockos/PKGBUILD`: the
+workspace's crates, the vendored ones, the cursors, wallpapers and icons of `assets/`, Sherlock's
+still picture that the lock screen and `sherlock-3d` build in, the mascot's license), and what
+builds the images. A pull request that only changes the docs or `ci-rust.yml` runs none of them;
+one that changes Evidence builds the packages and the images, but does not run the boot bench.
+
+- On `main`, every Monday and by hand, `changes` says yes to everything: `main` builds the image
+  and publishes. `ci-distro.yml` still runs on `main` only for the commits that change the first
+  list (its `push` paths, which the script's self-test checks against its list).
+- A skipped job shows as skipped, never as waiting. The required check `test-boot` is a light job
+  after `boot-bench`, always reported: green when the bench passed or was skipped because the pull
+  request does not change it, red when the bench failed or was cancelled. `checks` and `verify`
+  run on every pull request, as before.
+- When `changes` cannot tell (no merge commit) or fails, the heavy jobs run: one too many, never
+  one missing.
+
+What the required check `test-boot` says, from the result of `boot-bench`:
+
+| `boot-bench` | `test-boot` |
+| --- | --- |
+| Success | Green |
+| Failure, or over its time limit | Red |
+| Cancelled | Red |
+| Skipped, `changes` having said `boot=false` on a pull request | Green: nothing to boot |
+| Skipped any other way (the run cancelled before it started; on main or by hand it never skips) | Red |
+- A new path that the packages or the bench read goes into the lists of `changes.sh`, and into
+  the `push` paths of `ci-distro.yml` for the first one; `changes.sh --self-test` runs first in
+  each `changes` job.
 
 ## How it sets up
 
@@ -104,13 +149,13 @@ the Arch container (`docs/publishing.md`).
 ## The author's machines
 
 Since lot Q-80, the heavy jobs run on the author's own runners when the code is the
-repository's: `packages`, `image` and `disk` of `ci-distro.yml`, and `test-boot` of
+repository's: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
 they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`): `[self-hosted, Linux, X64, laptop]` |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`boot-bench`, `image`, `install`) too |
 | Pull request from a branch of this repository | The same |
 | Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
@@ -135,17 +180,32 @@ them on 2026-11-28:
 | `sudo` | No | Yes, not used |
 | `/tmp` | Shared by the 4 | One per container |
 
-Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86): on the
-`W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
-after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
-back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
-starts OVMF three times with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`). Run
+Both kinds build (`packages`) and start virtual machines (lot Q-90). From lot Q-86 to Q-90,
+only the laptops started them: the red `test-boot` of the self-hosted runs had come from the
+`W11-DOCKER` runners (no `BOOT-OK` after 90 s, or OVMF stopping on a general protection
+fault). `Runner check` then proved them: its step « OVMF under KVM » starts OVMF three times
+with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`), and passed
+on all eight. If a boot fails on one of them again, its log names the runner. Run
 `Runner check` again after changing a machine.
 
 **Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
 a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
-work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
+work (30 minutes for `boot-bench`, 75 for `image`, 60 for `install`, 90 for `packages`), so that a job
 queued behind others on the four laptop runners no longer times out before it starts.
+
+**Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
+(`~/.install-action`, its downloads and its `bin`). The runners of one machine share that home,
+and two jobs installing `just` at once broke each other's (« (deleted) », tar and mv errors). On
+the author's machines, the step « A tools folder of this runner » gives install-action a home of
+its own, `$RUNNER_TOOL_CACHE/sherlockos-tools/$RUNNER_NAME`; GitHub's machines keep theirs.
+
+**Files left as root** (lot Q-93): the Arch container (`distro/arch/container.sh`) runs as root;
+its scripts give their files back at their end, but a container stopped from outside (a job
+cancelled, a timeout) never got there, and its root-owned files in `distro/output` broke the next
+job's checkout on the same runner. `container.sh` now removes its container and gives
+`distro/output` and `distro/tests/output` back to the runner's user from the host side, whatever
+ended it; and each heavy job removes such leftovers through a container before its checkout,
+inside the workspace only.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
@@ -159,9 +219,23 @@ queued behind others on the four laptop runners no longer times out before it st
   `distro/output` and `distro/tests/output` (through a container if root left files there) and
   the build image's archive; removes stopped containers, untagged images and the build cache over
   2 GB; trims the pacman and cargo caches of the runner to 3 GB (packages not read for 3 days
-  first, then all of it). The two base images stay: the bench's build image and the pinned
+  first, then all of it); removes the runner's cargo target (below) when it is over its limit. The
+  two base images stay: the bench's build image and the pinned
   `archlinux` image, replaced when their definition changes (the old one is then pruned);
 - *KVM*: the step that opens `/dev/kvm` with `sudo` runs on GitHub's machines only.
+
+**One build per run, a cargo target per runner** (lot Q-94). Only `packages` compiles: `image`
+and `install` take its repository and its ISO as artifacts, and the bench's build image comes from
+Docker or the cache. `image` builds the disk of an installed system once, boots it, then builds
+the key whose installer carries it: before, a job `disk` built the same disk a second time beside
+`image`. And *prepare* points `ARCH_CARGO_TARGET` at `$RUNNER_TOOL_CACHE/sherlockos-target`: the
+release build of the workspace stays on the runner for its next `packages` job, which compiles
+again only the workspace's crates, not their dependencies (`docs/packages.md`). It is bounded by
+`SHERLOCKOS_CI_TARGET_GB`, checked by *cleanup*: over it, the whole folder goes, and the next
+build compiles everything once. The default is 4 GB on a bare machine (the laptop) and 0, no
+target kept, for a runner in a container (`/.dockerenv`): the `W11-DOCKER` runners keep their
+files in the virtual disk of Docker Desktop, on a `C:` of the desktop computer with about 20 GB
+free. Set the variable on a runner to choose otherwise.
 
 Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/bin` by
 `taiki-e/install-action`, without `sudo`; everything else runs in containers.
@@ -179,8 +253,8 @@ Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/
 - network access to github.com, Docker Hub, `archive.archlinux.org`, `snapshot.debian.org` and
   crates.io;
 - 15 GB free at the start of a job, more is better: `packages` writes several GB (the release
-  build in its container, the packages), `image` and `disk` an image of a few GB each, before
-  cleanup;
+  build in its container, the packages), `image` a disk and an image of a few GB each, before
+  cleanup, and the runner's cargo target stays (up to 4 GB, none in a container by default);
 - the runners of one machine as the same user, or at least sharing `/tmp`, for the slots.
 
 Settings of a machine, in the `.env` file of each of its runners (then restart the runner), or
@@ -191,6 +265,7 @@ as `--env` of a runner's container:
 | `SHERLOCKOS_CI_HEAVY_SLOTS` | 2 | Heavy jobs at the same time on the machine (laptop: 15 GB of memory, 2) |
 | `SHERLOCKOS_CI_MIN_FREE_GB` | 15 | Free space a heavy job needs to start |
 | `SHERLOCKOS_CI_CACHE_GB` | 3 | Size kept of the pacman and cargo caches, per runner |
+| `SHERLOCKOS_CI_TARGET_GB` | 4, 0 in a container | Size kept of the cargo target of `packages`, per runner; 0 keeps none |
 | `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks, shared by the runners of the machine |
 
 **Runners in containers.** Each container has its own `/tmp`: the heavy slots count the jobs of
@@ -268,8 +343,9 @@ In the pull request, the `CI Rust / checks`, `CI Rust / verify` or `CI boot / te
 turns red. The
 "Details" link opens the log: the last recipe started by `just` is the one that failed, and its
 output gives the file and line at fault. Fix it, run the same recipe locally (`just verify`, or
-`just test-boot` and `just test-bench`), push. For `test-boot`, the `boot-screenshots` artifact
-keeps the screenshot and the serial log.
+`just test-boot` and `just test-bench`), push. For `test-boot`, the log of the bench is in the job
+`CI boot / boot-bench`, and the `boot-screenshots` artifact keeps the screenshot and the serial
+log.
 
 Never disable a lint or a test to get the CI to pass.
 
@@ -282,5 +358,5 @@ rule or a ruleset ("Require status checks to pass").
 As of 24 November 2026, this setting is not available on this repository: it is private, and
 GitHub reserves branch protection of private repositories to the Pro plan. The API answers
 "Upgrade to GitHub Pro or make this repository public to enable this feature". Meanwhile, rule 1
-of `CLAUDE.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
+of `CONTRIBUTING.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
 `CI Rust / verify` and `CI boot / test-boot` are all green.

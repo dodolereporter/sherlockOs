@@ -27,10 +27,10 @@ impl GroupBy {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::None => texts::GROUP_NONE,
-            Self::Kind => texts::FILTER_KIND,
-            Self::Date => texts::FILTER_DATE,
-            Self::Size => texts::FILTER_SIZE,
+            Self::None => texts::GROUP_NONE.get(),
+            Self::Kind => texts::FILTER_KIND.get(),
+            Self::Date => texts::FILTER_DATE.get(),
+            Self::Size => texts::FILTER_SIZE.get(),
         }
     }
 
@@ -39,7 +39,7 @@ impl GroupBy {
         match self {
             Self::None => (0, ""),
             Self::Kind => KindFilter::ALL.iter().position(|k| k.holds(entry)).map_or(
-                (u8::MAX, texts::GROUP_OTHER),
+                (u8::MAX, texts::GROUP_OTHER.get()),
                 |i| {
                     // Folders first, as in the list.
                     let kind = KindFilter::ALL[i];
@@ -54,20 +54,20 @@ impl GroupBy {
             Self::Date => {
                 let day = Duration::from_secs(86_400);
                 match entry.modified {
-                    Some(m) if m >= midnight => (0, texts::FILTER_TODAY),
-                    Some(m) if m >= midnight - day => (1, texts::GROUP_YESTERDAY),
-                    Some(m) if m >= now - 7 * day => (2, texts::FILTER_WEEK),
-                    Some(m) if m >= now - 30 * day => (3, texts::FILTER_MONTH),
-                    _ => (4, texts::GROUP_OLDER),
+                    Some(m) if m >= midnight => (0, texts::FILTER_TODAY.get()),
+                    Some(m) if m >= midnight - day => (1, texts::GROUP_YESTERDAY.get()),
+                    Some(m) if m >= now - 7 * day => (2, texts::FILTER_WEEK.get()),
+                    Some(m) if m >= now - 30 * day => (3, texts::FILTER_MONTH.get()),
+                    _ => (4, texts::GROUP_OLDER.get()),
                 }
             }
             Self::Size => {
                 const MB: u64 = 1_000_000;
                 match entry.kind {
-                    Kind::Folder => (0, texts::FILTER_FOLDERS),
-                    _ if entry.size < MB => (1, texts::FILTER_SMALL),
-                    _ if entry.size <= 100 * MB => (2, texts::FILTER_MEDIUM),
-                    _ => (3, texts::FILTER_LARGE),
+                    Kind::Folder => (0, texts::FILTER_FOLDERS.get()),
+                    _ if entry.size < MB => (1, texts::FILTER_SMALL.get()),
+                    _ if entry.size <= 100 * MB => (2, texts::FILTER_MEDIUM.get()),
+                    _ => (3, texts::FILTER_LARGE.get()),
                 }
             }
         }

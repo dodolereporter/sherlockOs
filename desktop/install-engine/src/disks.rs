@@ -1,0 +1,193 @@
+//! The disks of the machine, as `lsblk --json` lists them: what the installer may offer, and what
+//! each one holds (an existing Windows, other systems), read without privileges.
+
+use std::path::PathBuf;
+
+use serde::Deserialize;
+
+/// The columns asked of `lsblk`, in bytes (`--bytes`).
+pub const LSBLK_COLUMNS: &str = "PATH,TYPE,SIZE,MODEL,TRAN,RM,RO,FSTYPE,LABEL,MOUNTPOINT,PARTTYPE";
+
+/// A whole disk the installer could write on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Disk {
+    pub path: PathBuf,
+    pub model: String,
+    pub bytes: u64,
+    /// USB, SD card: shown last, with its own icon.
+    pub removable: bool,
+    pub partitions: Vec<Partition>,
+}
+
+/// A partition of a disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Partition {
+    pub path: PathBuf,
+    pub bytes: u64,
+    pub fstype: Option<String>,
+    pub label: Option<String>,
+    pub kind: Kind,
+}
+
+/// What a partition is, as far as the installer cares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Efi,
+    /// Windows' own data (NTFS on a basic data partition).
+    Windows,
+    /// Windows' recovery or reserved partitions.
+    WindowsSystem,
+    Linux,
+    Swap,
+    Other,
+}
+
+const EFI: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
+const MICROSOFT_DATA: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
+const MICROSOFT_RESERVED: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
+const WINDOWS_RECOVERY: &str = "de94bba4-06d1-4d40-a16a-bfd50179d6ac";
+
+#[derive(Deserialize)]
+struct Listing {
+    blockdevices: Vec<Device>,
+}
+
+#[derive(Deserialize)]
+struct Device {
+    path: PathBuf,
+    #[serde(rename = "type")]
+    kind: String,
+    size: Option<u64>,
+    model: Option<String>,
+    tran: Option<String>,
+    #[serde(default)]
+    rm: bool,
+    #[serde(default)]
+    ro: bool,
+    fstype: Option<String>,
+    label: Option<String>,
+    mountpoint: Option<String>,
+    parttype: Option<String>,
+    #[serde(default)]
+    children: Vec<Device>,
+}
+
+impl Device {
+    fn in_use(&self) -> bool {
+        self.mountpoint.is_some() || self.children.iter().any(Device::in_use)
+    }
+}
+
+/// The disks of a listing of `lsblk --json --bytes --output LSBLK_COLUMNS`: whole disks that can
+/// be written, none of whose parts is mounted. The key itself, mounted, is never among them.
+pub fn parse(json: &str) -> Result<Vec<Disk>, serde_json::Error> {
+    let listing: Listing = serde_json::from_str(json)?;
+    let mut disks: Vec<Disk> = listing
+        .blockdevices
+        .into_iter()
+        .filter(|d| d.kind == "disk" && !d.ro && !d.in_use() && d.size.unwrap_or(0) > 0)
+        .map(|d| Disk {
+            removable: d.rm || d.tran.as_deref() == Some("usb"),
+            model: d
+                .model
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_owned(),
+            bytes: d.size.unwrap_or(0),
+            partitions: d
+                .children
+                .into_iter()
+                .filter(|c| c.kind == "part")
+                .map(partition)
+                .collect(),
+            path: d.path,
+        })
+        .collect();
+    disks.sort_by_key(|d| d.removable);
+    Ok(disks)
+}
+
+fn partition(device: Device) -> Partition {
+    let parttype = device
+        .parttype
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let fstype = device.fstype.as_deref().unwrap_or_default();
+    let kind = match (parttype.as_str(), fstype) {
+        (EFI, _) => Kind::Efi,
+        (MICROSOFT_DATA, "ntfs" | "BitLocker") => Kind::Windows,
+        (MICROSOFT_RESERVED | WINDOWS_RECOVERY, _) => Kind::WindowsSystem,
+        (_, "swap") => Kind::Swap,
+        (_, "ext4" | "btrfs" | "xfs" | "f2fs" | "crypto_LUKS") => Kind::Linux,
+        _ => Kind::Other,
+    };
+    Partition {
+        path: device.path,
+        bytes: device.size.unwrap_or(0),
+        fstype: device.fstype,
+        label: device.label,
+        kind,
+    }
+}
+
+impl Disk {
+    /// Whether Windows is on this disk.
+    pub fn has_windows(&self) -> bool {
+        self.partitions.iter().any(|p| p.kind == Kind::Windows)
+    }
+
+    /// Whether the disk holds anything at all.
+    pub fn is_blank(&self) -> bool {
+        self.partitions.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LISTING: &str = r#"{ "blockdevices": [
+        { "path": "/dev/sda", "type": "disk", "size": 32017047552, "model": "Cle USB ",
+          "tran": "usb", "rm": true, "ro": false, "fstype": "iso9660", "label": "SHERLOCKOS",
+          "mountpoint": null, "parttype": null, "children": [
+            { "path": "/dev/sda1", "type": "part", "size": 2000000000, "model": null, "tran": null,
+              "rm": true, "ro": false, "fstype": "iso9660", "label": "SHERLOCKOS",
+              "mountpoint": "/run/archiso/bootmnt", "parttype": null } ] },
+        { "path": "/dev/nvme0n1", "type": "disk", "size": 1024209543168, "model": "SSD 1TB",
+          "tran": "nvme", "rm": false, "ro": false, "fstype": null, "label": null,
+          "mountpoint": null, "parttype": null, "children": [
+            { "path": "/dev/nvme0n1p1", "type": "part", "size": 104857600, "fstype": "vfat",
+              "parttype": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "mountpoint": null },
+            { "path": "/dev/nvme0n1p2", "type": "part", "size": 16777216, "fstype": null,
+              "parttype": "e3c9e316-0b5c-4db8-817d-f92df00215ae", "mountpoint": null },
+            { "path": "/dev/nvme0n1p3", "type": "part", "size": 500000000000, "fstype": "ntfs",
+              "label": "Windows", "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+              "mountpoint": null } ] },
+        { "path": "/dev/vdb", "type": "disk", "size": 25769803776, "ro": false,
+          "mountpoint": null },
+        { "path": "/dev/sr0", "type": "rom", "size": 1073741312, "ro": true, "mountpoint": null },
+        { "path": "/dev/zram0", "type": "disk", "size": 4294967296, "ro": false,
+          "mountpoint": "[SWAP]" }
+    ] }"#;
+
+    #[test]
+    fn the_key_and_the_disks_in_use_are_left_out() {
+        let disks = parse(LISTING).unwrap();
+        let paths: Vec<_> = disks.iter().map(|d| d.path.display().to_string()).collect();
+        assert_eq!(paths, ["/dev/nvme0n1", "/dev/vdb"]);
+    }
+
+    #[test]
+    fn windows_is_found() {
+        let disks = parse(LISTING).unwrap();
+        let nvme = &disks[0];
+        assert_eq!(nvme.model, "SSD 1TB");
+        assert!(nvme.has_windows());
+        let kinds: Vec<_> = nvme.partitions.iter().map(|p| p.kind).collect();
+        assert_eq!(kinds, [Kind::Efi, Kind::WindowsSystem, Kind::Windows]);
+        assert!(disks[1].is_blank());
+        assert!(!disks[1].has_windows());
+    }
+}
