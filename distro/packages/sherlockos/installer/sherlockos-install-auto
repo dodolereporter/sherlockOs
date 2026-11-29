@@ -8,10 +8,19 @@ modprobe qemu_fw_cfg 2>/dev/null || true
 plan=/sys/firmware/qemu_fw_cfg/by_name/opt/org.sherlockos/install-plan/raw
 [ -r "$plan" ] || exit 0
 
+# A service leads its own session, so opening the serial port makes it the session's terminal;
+# when the serial getty starts it hangs that terminal up, and the hangup's SIGHUP would kill the
+# installation half way. Ignored here, it stays ignored in the engine. The engine's events go
+# to a file, read back on the port at the end: writes on a hung up port are lost.
+trap '' HUP
+events=/run/sherlockos-install.events
+
 printf '\nsherlockos-install: a plan is given, the installation starts\n' >"$serial"
-if /usr/lib/sherlockos/sherlockos-install run "$plan" >"$serial" 2>&1; then
+if /usr/lib/sherlockos/sherlockos-install run "$plan" >"$events" 2>&1; then
+	tail -n 20 "$events" >"$serial" 2>&1
 	printf 'INSTALL-OK\n' >"$serial"
 else
+	tail -n 20 "$events" >"$serial" 2>&1
 	printf 'sherlockos-install: the end of the journal:\n' >"$serial"
 	tail -n 40 /var/log/sherlockos-install.log >"$serial" 2>&1
 	printf 'INSTALL-FAILED\n' >"$serial"
