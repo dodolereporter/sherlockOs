@@ -246,11 +246,13 @@ package_sherlockos-desktop() {
   # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
   # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
   # the polkit agent the session starts; Noto for the applications, and the families of
-  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications.
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware too
+  # (lot S-23a): a dependency reaches the systems already installed at their next update, a line
+  # of the images' package lists only the new ones.
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
-    sherlockos-mascot sherlockos-game-scheduler
+    sherlockos-mascot sherlockos-game-scheduler sherlockos-hardware
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
