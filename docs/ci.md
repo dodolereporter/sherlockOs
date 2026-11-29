@@ -155,6 +155,14 @@ and two jobs installing `just` at once broke each other's (« (deleted) », tar 
 the author's machines, the step « A tools folder of this runner » gives install-action a home of
 its own, `$RUNNER_TOOL_CACHE/sherlockos-tools/$RUNNER_NAME`; GitHub's machines keep theirs.
 
+**Files left as root** (lot Q-93): the Arch container (`distro/arch/container.sh`) runs as root;
+its scripts give their files back at their end, but a container stopped from outside (a job
+cancelled, a timeout) never got there, and its root-owned files in `distro/output` broke the next
+job's checkout on the same runner. `container.sh` now removes its container and gives
+`distro/output` and `distro/tests/output` back to the runner's user from the host side, whatever
+ended it; and each heavy job removes such leftovers through a container before its checkout,
+inside the workspace only.
+
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
 - *prepare*, after the checkout: refuses to start, with a clear error, under 15 GB free on the
