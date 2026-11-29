@@ -98,6 +98,9 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "panel",
     "launcher",
     "apps",
+    "notifications",
+    "clipboard",
+    "screen-share",
 ];
 
 /// The language chosen, 0 until read from the session.
