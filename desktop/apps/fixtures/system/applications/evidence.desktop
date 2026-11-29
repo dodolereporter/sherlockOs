@@ -4,3 +4,4 @@ Name=Evidence
 GenericName[fr]=Gestionnaire de fichiers
 Exec=evidence %U
 Icon=evidence
+Categories=System;FileManager;Utility;

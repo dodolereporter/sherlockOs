@@ -26,23 +26,6 @@ pub enum Panel {
 }
 
 thread_local! {
-    /// Whether the control centre opened with room for the keyboard backlight's slider. On the
-    /// interface thread, where the bar sets it when it opens the panel.
-    static KEYBOARD_ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Gives the control centre the row of the keyboard backlight, or takes it away: on a machine
-/// without one, the panel is shorter instead of keeping an empty row (UI-04).
-pub fn reserve_keyboard(room: bool) {
-    KEYBOARD_ROOM.with(|cell| cell.set(room));
-}
-
-/// Whether the control centre has the row of the keyboard backlight.
-pub fn keyboard_room() -> bool {
-    KEYBOARD_ROOM.with(std::cell::Cell::get)
-}
-
-thread_local! {
     /// The logical height of the bar's screen, when the compositor gave it: a panel never goes
     /// past its bottom (UI-08). On the interface thread, set when a panel opens.
     static SCREEN_HEIGHT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
@@ -90,11 +73,7 @@ impl Panel {
     /// `center_height`.
     pub fn content_size(self) -> (f32, f32) {
         match self {
-            Self::Control if keyboard_room() => (panels::QUICK_WIDTH, panels::CONTROL_HEIGHT),
-            Self::Control => (
-                panels::QUICK_WIDTH,
-                panels::CONTROL_HEIGHT - panels::KEYBOARD_ROW,
-            ),
+            Self::Control => (panels::QUICK_WIDTH, panels::CONTROL_HEIGHT),
             Self::Calendar => (
                 panels::CENTER_WIDTH,
                 panels::CALENDAR_HEIGHT + panels::PANEL_GAP + center_height(),
@@ -221,10 +200,13 @@ pub fn center<'a>(
     expanded: &std::collections::HashSet<String>,
 ) -> Element<'a, Message> {
     let empty = !matches!(history, History::Ready(groups) if !groups.is_empty());
-    let title = text(words::NOTIFICATIONS)
+    let title = text(words::NOTIFICATIONS.get())
         .font(typography::TITLE)
         .size(panels::TITLE_SIZE);
-    let clear = panels::clear_button(words::CLEAR_ALL, (!empty).then_some(Message::ClearHistory));
+    let clear = panels::clear_button(
+        words::CLEAR_ALL.get(),
+        (!empty).then_some(Message::ClearHistory),
+    );
     let header = row![title, space::horizontal(), clear]
         .align_y(Alignment::Center)
         .padding(Padding {
@@ -242,9 +224,9 @@ pub fn center<'a>(
                 .height(Length::Fill)
                 .into()
         }
-        History::Unavailable => notice(words::CENTER_UNAVAILABLE),
+        History::Unavailable => notice(words::CENTER_UNAVAILABLE.get()),
         History::Loading => space().height(Length::Fill).into(),
-        History::Ready(_) => notice(words::NO_NOTIFICATION),
+        History::Ready(_) => notice(words::NO_NOTIFICATION.get()),
     };
     column![header, body]
         .spacing(panels::CENTER_GAP)
@@ -311,7 +293,7 @@ fn card(group: &Group, options: Option<u32>, open: bool) -> Element<'_, Message>
     let hidden = group.entries.len().saturating_sub(panels::GROUP_MAX);
     if hidden > 0 {
         let label = if open {
-            sherlock_ui::notifications::text::SHOW_LESS.to_owned()
+            sherlock_ui::notifications::text::SHOW_LESS.get().to_owned()
         } else {
             words::more(hidden)
         };
@@ -403,12 +385,12 @@ pub fn calendar(month: Month, today: Option<Date>) -> Element<'static, Message> 
         .size(panels::TITLE_SIZE);
     let previous = ui::icon_button(
         Icon::Back,
-        words::PREVIOUS_MONTH,
+        words::PREVIOUS_MONTH.get(),
         Some(Message::ShowMonth(month.previous())),
     );
     let next = ui::icon_button(
         Icon::Chevron,
-        words::NEXT_MONTH,
+        words::NEXT_MONTH.get(),
         Some(Message::ShowMonth(month.next())),
     );
     let head = row![title, space::horizontal(), previous, next]
@@ -444,8 +426,8 @@ pub fn calendar(month: Month, today: Option<Date>) -> Element<'static, Message> 
         .into()
     });
     let agenda = column![
-        ui::section_label(words::AGENDA),
-        ui::description(words::AGENDA_SOON),
+        ui::section_label(words::AGENDA.get()),
+        ui::description(words::AGENDA_SOON.get()),
     ]
     .spacing(metrics::GAP_TIGHT * 2.0)
     .padding(Padding {
@@ -520,15 +502,14 @@ mod tests {
         (surface_left + ix as f32, surface_top + iy as f32)
     }
 
-    /// Every screen of the brief, as logical heights: 1280 × 720, 1366 × 768 at 1.25,
+    /// Every reference screen, as logical heights: 1280 × 720, 1366 × 768 at 1.25,
     /// 1920 × 1080 at 1.5, 1280 × 800 at 1.5, 4K at 2 and at 1.
     const SCREENS: [f32; 6] = [720.0, 614.4, 720.0, 533.3, 1080.0, 2160.0];
 
     #[test]
     fn the_panels_fit_in_every_screen_and_scroll_what_does_not() {
         let top = metrics::TOP_BAR_MARGIN_TOP + metrics::TOP_BAR_HEIGHT + panels::BELOW_BAR;
-        for keyboard in [false, true] {
-            reserve_keyboard(keyboard);
+        {
             // Unknown screen: the board's sizes.
             reserve_screen(None);
             for panel in [Panel::Control, Panel::Calendar] {
@@ -560,7 +541,6 @@ mod tests {
         assert_eq!(height, Panel::Calendar.content_size().1);
         assert!(center_height() < panels::CENTER_HEIGHT);
         reserve_screen(None);
-        reserve_keyboard(false);
     }
 
     #[test]

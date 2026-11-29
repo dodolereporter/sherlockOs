@@ -58,7 +58,7 @@ pub const HOVER_FADE: Duration = motion::FADE;
 /// of another one, on the grid of `icon`.
 pub const RESTORE_ICON: &str = "M7 10h7v7H7zM10 10V7h7v7h-3";
 /// Two presses on the same bar within this delay are a double click, which maximizes. The
-/// usual value of GTK and KDE: `docs/contexte.md` gives none.
+/// usual value of GTK and KDE: `docs/identity.md` gives none.
 pub const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// The three buttons, from left to right.

@@ -294,10 +294,11 @@ with its own `KeyFile`. `dock.conf` and the user's `mimeapps.list` are read the 
 at most (`mime_apps::file::read_bounded`).
 
 Icons are looked up by the shared `icon-theme` crate (`docs/icon-theme.md`, since D-03), as
-the Icon Theme specification says, without the cache file: in the theme of `IconTheme` in the
-configuration, else the user's (`gtk-icon-theme-name` in `$XDG_CONFIG_HOME/gtk-3.0/settings.ini`,
-which Plasma writes too, else Plasma's `kdeglobals`), with the themes it inherits, then
-`hicolor`, then `pixmaps`. Only the `Applications` directories count; the one that fits a
+the Icon Theme specification says: in SherlockOS's theme, then `hicolor`, where an application
+installs its own icon, then in the theme of `IconTheme` in the configuration, else the user's
+(`gtk-icon-theme-name` in `$XDG_CONFIG_HOME/gtk-3.0/settings.ini`, which Plasma writes too, else
+Plasma's `kdeglobals`), with the themes it inherits, for the applications only that theme draws
+(Dolphin, Kate, Konsole in breeze), then `pixmaps` (lot E-20). Only the `Applications` directories count; the one that fits a
 magnified icon (88 by default) on a scale 2 screen (`dock::ICON_SCALE`) wins, else the closest.
 A scalable icon is then drawn at the size and scale of the screen. An absolute `Icon` is taken
 as it is. Without an icon, the initial of the name on a blue tile. Our applications' icons are
@@ -710,9 +711,10 @@ its file) and tells the dock each time it fills or empties; nothing polls.
 **The icons of the places (lot Q-69).** The trash and the downloads stack are drawn as the
 applications are, in the same box, at the same size, magnified alike: their icon is looked up
 like an application's, first among SherlockOS's own icons (`dock::PLACE_ICONS`, SVG documents
-compiled in from `assets/icons/`, none drawn yet), then in the installed icon theme, in any of
-its folders (`IconLookup::find_place`: themes file `user-trash` and `folder-download` under
-`Places`, `user-trash-full` under `Status`, which the applications' lookup never reads). Only
+compiled in from `assets/icons/`, none drawn yet), then in SherlockOS's icon theme alone, never
+another theme (lot E-20), in any of its folders (`IconLookup::find_place`: `user-trash` and
+`folder-download` under `Places`, `user-trash-full` under `Status`, which the applications'
+lookup never reads). Only
 when neither has one does the dock draw its own tile (`dock::trash_icon`, `dock::stack_icon`).
 Shown as a pile, the stack keeps its cards over the folder's icon, smaller and low in it
 (`dock::stack_pile_over_folder`). Before, the stack looked for `folder-download` among the
@@ -767,7 +769,19 @@ changes, not its content.
   - « Grille »: the glass grid, four columns; past four rows it scrolls (UI-11).
   - « Liste »: a menu of its items with their glyphs, a folder marked with a chevron; an item
     opens as in the grid. The submenus of the folders are not there yet.
-  - « Automatique » (the default): the fan for ten items at most, else the grid.
+  - « Automatique » (the default): the fan, whatever the count, as macOS (lot Q-73): its ten
+    newest (`FAN_MAX`), each the icon of its kind in the icon theme (`stack::theme_icon_of`, the
+    names SherlockOS's theme draws, looked up once per kind; without one, its glyph on a tile),
+    and over them « Ouvrir dans Evidence », or « 30 de plus dans Evidence » when the folder
+    holds more (`Stack::total`). The grid and the list stay one right click away
+    (« Présenter le contenu comme »). On a dock on a side, the grid.
+  - Only its items, each its name and its icon, and the button over them take the pointer
+    (Q-81, `stack::fan_targets`): the fan's popup gets that input region
+    (`wl_surface.set_input_region`) as it opens, and the rest of its surface lets clicks
+    through. A click beside an item reaches what is below, and the compositor closes the popup
+    as it closes any menu of the shell on a click outside it; Escape closes it too.
+
+![The fan of 3, 10 and 40 downloads](../desktop/dock/screenshots/fan-40.png)
 - An item of the content, in any presentation, is dragged out to an application (lot D-21k2):
   pressed on it, the pointer goes `DRAG_THRESHOLD` away. `dnd` starts the drag from the popup
   under the pointer, offering the file's `file://` address in `text/uri-list` and
@@ -808,6 +822,36 @@ other application is offered anything, and the dock accepts nothing else.
 
 ![The hole](../desktop/dock/screenshots/hole.png)
 ![Dropped](../desktop/dock/screenshots/dropped.png)
+
+## Files dropped on the dock (D-21n)
+
+As on macOS, files dragged from Evidence or from any application can be dropped on the dock:
+
+| Icon | It takes | What it does |
+| --- | --- | --- |
+| An application | files whose type it opens, all of them: its `MimeType`, or a type theirs derives from (`text/rust` is `text/plain`) | opens them with it: its `Exec` with `%f`, `%F`, `%u`, `%U` given the files, read again from its desktop file |
+| The trash | any file | puts them in the trash (the freedesktop trash, Evidence's `trash::Trash`) |
+| The downloads stack | files not already in its folder | copies them there; a name already taken gets « (2) », « (3) »…; a folder is left to Evidence |
+| Sherlock, the « Applications » button, a window without an application | nothing | |
+
+Dragged over the dock, the icons grow as under the pointer; the one under the files wears the
+focus ring when it takes them, and is dimmed (`DROP_REFUSED_OPACITY`) when it does not. The
+source learns it too (`wl_data_offer.accept` with `text/uri-list`, or none), and a drop on an
+icon that refuses is turned down.
+
+The drag thread (`dnd`) reads the list of files (`text/uri-list`, decoded as Evidence does) as
+the drag enters, and their types (the session's MIME database, read once, there): the icons
+are asked with what is known. A sandboxed application (Flatpak) offers its own paths, which
+mean nothing on the host, and the key of a transfer of the document portal
+(`application/vnd.portal.filetransfer`): when the list names no file here, the portal gives
+them (Evidence's `portal::retrieve`, `RetrieveFiles` on `org.freedesktop.portal.Documents`), as Evidence
+reads it (lot E-19). The list is read again at the drop. Opening, the trash and the copies run
+on threads of their own. Each step goes to the log: the types offered, the files read, the icon
+that takes or refuses them, the drop, the action and each file.
+
+![Text over the editor, which opens it](../desktop/dock/screenshots/drop-takes.png)
+![Over an application that does not say it opens it](../desktop/dock/screenshots/drop-refuses.png)
+![Over the trash](../desktop/dock/screenshots/drop-trash.png)
 
 ## Menu of an icon
 
@@ -892,6 +936,20 @@ Keyboard:
 
 The dock keeps its focus and its menu cursor in its own state, like the bar (see `docs/bar.md`).
 Hovering an enabled entry highlights it too.
+
+## Languages (I-02a)
+
+The dock speaks the session's language (ADR 0047): `sherlock_ui::dock::text` holds `Tr` keys and
+three formatted messages (`more_in_evidence`, `open_folder`, `windows`), whose texts live in
+`desktop/sherlock-ui/locales/{fr,en}/dock.ftl`. `main` calls `sherlock_ui::i18n::init()` before
+anything is drawn. French stays the default; the names of applications and of their actions come
+from their `.desktop` files and are not translated here.
+
+| French | English |
+| --- | --- |
+| ![The stack's menu in French](../desktop/dock/screenshots/stack-menu.png) | ![The stack's menu in English](../desktop/dock/screenshots/stack-menu-en.png) |
+| ![The trash's menu in French](../desktop/dock/screenshots/trash-menu.png) | ![The trash's menu in English](../desktop/dock/screenshots/trash-menu-en.png) |
+| ![An icon's menu in French](../desktop/dock/screenshots/menu-options.png) | ![An icon's menu in English](../desktop/dock/screenshots/dock-menu-en.png) |
 
 ## Running and checking by hand
 
@@ -1072,7 +1130,8 @@ X focus): the keyboard steps were checked in the nested KWin.
 - **Pinned order** (`dock-config`): `move_pinned` before another id, at the end, unchanged.
 - **Rendering** (`tests/render.rs`): headless screenshots at rest, magnified with the label, on
   the left edge, with an open application after the separator, and of the menu; the pointer tracked over the surface; a disabled entry picks nothing; unpinning
-  keeps Sherlock in the middle.
+  keeps Sherlock in the middle. In English (`set_thread_language`), the trash, the stack's and
+  the trash's menus and an application's menu carry the English texts.
 
 ## Differences from the design board
 

@@ -30,18 +30,18 @@ impl App {
             self.row(
                 Setting::ClipboardHistory,
                 width,
-                t::CLIPBOARD_HISTORY_HELP,
+                t::CLIPBOARD_HISTORY_HELP.get(),
                 history.into(),
                 false,
             ),
             self.row(
                 Setting::ClipboardKeep,
                 width,
-                t::CLIPBOARD_KEEP_HELP,
+                t::CLIPBOARD_KEEP_HELP.get(),
                 keep.into(),
                 false,
             ),
         ];
-        vec![self.card(Some(t::CLIPBOARD_HISTORY_CARD), rows)]
+        vec![self.card(Some(t::CLIPBOARD_HISTORY_CARD.get()), rows)]
     }
 }

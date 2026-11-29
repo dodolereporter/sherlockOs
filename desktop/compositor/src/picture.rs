@@ -37,7 +37,7 @@ pub struct Picture {
 }
 
 impl Picture {
-    fn of(pixmap: Pixmap, what: impl Hash) -> Self {
+    pub(crate) fn of(pixmap: Pixmap, what: impl Hash) -> Self {
         let mut hasher = DefaultHasher::new();
         what.hash(&mut hasher);
         (pixmap.width(), pixmap.height()).hash(&mut hasher);
@@ -110,19 +110,16 @@ pub fn thumbnail(
     Some(Picture::of(pixmap, ("thumbnail", serial)))
 }
 
+/// A `w` × `h` rectangle with the continuous corners of the desktop (lot UI-14).
 fn rounded(w: f32, h: f32, radius: f32) -> Option<tiny_skia::Path> {
-    let r = radius.min(w / 2.0).min(h / 2.0).max(0.0);
+    let smoothing = sherlock_ui::corner::CORNER_SMOOTHING;
+    let points = sherlock_ui::corner::outline(w, h, radius, smoothing, 12);
     let mut path = PathBuilder::new();
-    // A rounded rectangle with quadratic corners, close enough to circles at these sizes.
-    path.move_to(r, 0.0);
-    path.line_to(w - r, 0.0);
-    path.quad_to(w, 0.0, w, r);
-    path.line_to(w, h - r);
-    path.quad_to(w, h, w - r, h);
-    path.line_to(r, h);
-    path.quad_to(0.0, h, 0.0, h - r);
-    path.line_to(0.0, r);
-    path.quad_to(0.0, 0.0, r, 0.0);
+    let (first, rest) = points.split_first()?;
+    path.move_to(first.0, first.1);
+    for (x, y) in rest {
+        path.line_to(*x, *y);
+    }
     path.close();
     path.finish()
 }

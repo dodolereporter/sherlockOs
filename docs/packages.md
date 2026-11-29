@@ -11,6 +11,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/snapshot` | The date of the Arch Linux Archive every build reads |
 | `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
+| `distro/arch/fetch.sh` | pacman's downloader: tries a file again after a connection, TLS or server error, waiting longer each time, never after a 404 (lot Q-88) |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
 | `distro/packages/sign.sh` | Signs the packages and the database, in the container |
@@ -28,16 +29,30 @@ them all.
 | `sherlockos-evidence` | Evidence, linked into `/usr/bin`, and its desktop entry |
 | `sherlockos-control-room` | Control Room and its desktop entry |
 | `sherlockos-portal` | `sherlock-portal`, its portal file and its D-Bus service |
-| `sherlockos-themes` | The cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
+| `sherlockos-themes` | The icon theme (`/usr/share/icons/SherlockOS`), the cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
+| `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
+| `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
+| `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
+| `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
+| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`
 and `/usr/local/share/sherlockos` after `just install-session`. Arch packages never install into
-`/usr/local`. The recipe moves the paths written in the session's entry and in the portal's D-Bus
-service; the paths written in the code (the greeter's session command, a test of the compositor)
-move with lot S-17. The greeter and the mascot's model are not packaged yet (S-17).
+`/usr/local`. The files of the repository name the packaged folder (the session's entry, the
+portal's D-Bus service, the tests); `just install-session` rewrites them for `/usr/local` on the
+author's Debian (lot S-17).
+
+## The name of the system
+
+Arch's `filesystem` package owns `/usr/lib/os-release`, which `/etc/os-release` links to. Rather
+than rebuilding `filesystem`, `sherlockos-release` keeps its own file in
+`/usr/lib/sherlockos/os-release` and a pacman hook (`sherlockos-release.hook`) copies it over
+Arch's each time `filesystem` or `sherlockos-release` is installed or upgraded: a new
+`filesystem` from Arch never brings the name back. `pacman -Qkk filesystem` reports the file as
+changed, which is expected.
 
 ## Commands
 
@@ -64,9 +79,17 @@ Server = file:///path/to/sherlockOs/distro/output/repo
 
 ## Versions
 
-**Ours.** `<workspace version>.r<number of commits>.g<commit>`, for instance
-`0.0.0.r1234.g0123456789`: every commit of `main` gives a greater version, so that `pacman -Syu`
-takes it. The CI checks out the whole history for the count; a shallow clone is refused.
+**Ours** (ADR 0046). The version of SherlockOS is in `VERSION` at the root, `2027.0.0` now
+(YEAR.MAJOR.MINOR, `-beta.N` for the betas of a later major); the workspace's `Cargo.toml` carries
+the same, which `build.sh` checks. The packages of a commit tagged `v<VERSION>` carry it alone
+(`2027.2.0-beta.1` becomes `2027.2.0beta1` for pacman); every other commit gives
+`<version>.r<commits>.g<commit>`, for instance `2027.0.0.r1234.g0123456789`, greater at each
+commit of `main`, so that `pacman -Syu` takes it. The CI checks out the whole history for the
+count; a shallow clone is refused. `distro/tests/versions.sh` checks these forms and the order
+`vercmp` gives them; `build.sh` runs it first. `sherlockos-release` writes the version into
+`os-release`: `VERSION="2027.0.0 (Lisbon)"`, `VERSION_ID=2027.0`, `VERSION_CODENAME=lisbon` (the
+codename of each major in `distro/packages/sherlockos/release/codenames`), `BUILD_ID=` the
+version of the packages.
 
 **Arch's.** Every build reads the Arch Linux Archive at the date of `distro/arch/snapshot`
 (`https://archive.archlinux.org/repos/<date>/`), and the container image is pinned by its digest

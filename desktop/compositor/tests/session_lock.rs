@@ -969,7 +969,7 @@ mod tests {
         assert!(h.peers[app].seen.keys.is_empty());
     }
 
-    /// The screens of the brief: a small laptop, the author's screen, a 2560 × 1600 at 1.5 and a
+    /// The reference screens: a small laptop, the author's screen, a 2560 × 1600 at 1.5 and a
     /// 4K at 2. Each gets a lock surface of its logical size, drawn on it alone.
     const SCREENS: [((i32, i32), f64); 4] = [
         ((1366, 768), 1.0),
@@ -1169,6 +1169,83 @@ mod tests {
                 h.peers[dock].seen.frames > before
             });
         }
+    }
+
+    /// Lot Q-82: duplicated, the second screen mirrors the laptop's: it draws its scene, its
+    /// bar included (the bar is anchored to the laptop's screen only, as the shell does); the
+    /// pointer over the bar reaches the bar, not the mirror's empty layers; the bar gets its
+    /// frame callbacks.
+    #[test]
+    fn duplicated_the_second_screen_mirrors_the_first_and_the_bar_keeps_its_input() {
+        use compositor::render::Item;
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        h.state.add_output((1920, 1080).into(), 1.0);
+        let bar = h.connect_shell();
+        let peer = &h.peers[bar];
+        let qh = peer.qh();
+        let shell: ZwlrLayerShellV1 = peer.bind();
+        let seat: WlSeat = peer.bind();
+        let _pointer = seat.get_pointer(&qh, ());
+        let (name, version) = peer
+            .seen
+            .globals
+            .iter()
+            .find(|g| g.1 == "wl_output")
+            .map(|g| (g.0, g.2))
+            .unwrap();
+        let output: WlOutput = peer.registry.bind(name, version.min(4), &qh, ());
+        let surface = peer.bind::<WlCompositor>().create_surface(&qh, ());
+        let layer =
+            shell.get_layer_surface(&surface, Some(&output), Layer::Top, "bar".into(), &qh, ());
+        layer.set_anchor(Anchor::Top | Anchor::Left | Anchor::Right);
+        layer.set_size(0, 36);
+        surface.commit();
+        h.run_until("the bar configured", |h| h.peers[bar].seen.layer_configured);
+        h.settle();
+        h.peers[bar].show(&surface, 800, 36);
+        h.settle();
+        h.state
+            .project(desktop_config::displays::Projection::Duplicate, false);
+        h.settle();
+        let outputs = h.state.outputs();
+        let (laptop, second) = (outputs[0].clone(), outputs[1].clone());
+        assert_eq!(h.state.mirror_of(&second), Some(laptop.clone()));
+        assert_eq!(h.state.mirror_of(&laptop), None);
+        // The mirror draws the laptop's scene, the bar included, fitted to its 1920 × 1080.
+        let views = h.state.views();
+        let view = views.iter().find(|(o, _)| *o == second).unwrap().1;
+        let (shown, mirror) = h.state.shown_as(&second, view);
+        assert_eq!(shown, laptop);
+        assert_eq!(mirror.area.size, (800, 600).into());
+        let (items, _) =
+            compositor::render::items(&h.state, (&shown, &mirror), None, false, h.state.now());
+        let server = smithay::desktop::layer_map_for_output(&laptop)
+            .layers()
+            .next()
+            .unwrap()
+            .wl_surface()
+            .clone();
+        assert!(
+            items
+                .iter()
+                .any(|i| matches!(i, Item::Surface { surface, .. } if *surface == server)),
+            "the mirror draws the bar"
+        );
+        // A click on the bar reaches it: the mirror, over the same place, takes no input.
+        let presses = h.peers[bar].seen.presses;
+        h.click(400.0, 18.0);
+        h.run_until("the click on the bar", |h| {
+            h.peers[bar].seen.presses > presses
+        });
+        // Its frame callbacks come with the laptop's frames.
+        let before = h.peers[bar].seen.frames;
+        let _callback = surface.frame(&h.peers[bar].qh(), ());
+        surface.commit();
+        h.settle();
+        h.state.send_frames(&laptop);
+        h.run_until("the bar's frame callback", |h| {
+            h.peers[bar].seen.frames > before
+        });
     }
 
     #[test]

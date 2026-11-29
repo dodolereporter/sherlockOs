@@ -1,23 +1,144 @@
 #!/bin/sh
-# Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
-# the system, our packages, then the BOOT-OK line, only if every unit started and our packages are
-# installed (docs/boot-tests.md, docs/image.md).
+# Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
+# BOOT-OK line only if every check passed: every unit started; our packages are installed; the
+# system is named SherlockOS; the Vulkan drivers and the fonts are there; French and AZERTY;
+# the key's account is an administrator; the network is up when the machine has a card; on an
+# installed system (root on btrfs), the root is the @ subvolume, snapper takes a snapshot and
+# grub-btrfs lists it; scx_lavd starts and stops; the login screen is up (docs/boot-tests.md,
+# docs/image.md, docs/disk.md, docs/game-scheduler.md).
 serial=/dev/ttyS0
+ok=1
 
 # The kernel prints nothing but emergencies from now on, so that its messages stay out of the line.
 dmesg -n 1 || true
 
 state=$(systemctl is-system-running --wait)
+[ "$state" = running ] || ok=0
 # One line per package of ours: name and version.
 packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
+[ -n "$packages" ] || ok=0
+
 {
 	# A first line ending, in case a login prompt is waiting on the port.
 	printf '\nsherlockos: system %s\n' "$state"
 	systemctl --failed --no-legend --plain
+	printf 'sherlockos: kernel %s\n' "$(uname -r)"
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
 
-if [ "$state" = running ] && [ -n "$packages" ]; then
+# The system's name, from os-release (sherlockos-release).
+release=$(grep -E '^(ID|NAME)=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: os-release %s\n' "$release" >"$serial"
+[ "$release" = 'ID=sherlockos NAME="SherlockOS" ' ] || ok=0
+# Its version (ADR 0046): VERSION_ID is YEAR.MAJOR, the betas of 2027 are named Lisbon.
+version=$(grep -E '^VERSION(_ID|_CODENAME)?=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: version %s\n' "$version" >"$serial"
+printf '%s\n' "$version" | grep -qE '^VERSION="20[0-9]{2}\.[0-9.]+(-beta\.[0-9]+)? \(Lisbon\)" VERSION_CODENAME=lisbon VERSION_ID=20[0-9]{2}\.[0-9]+ $' || ok=0
+
+# The graphics stack (lot S-14): lavapipe, the Vulkan driver of a machine without a card for
+# it (QEMU), and the fonts.
+# The drivers are recognised by the library their ICD file loads, whatever Mesa names the file
+# (lvp_icd.json, lvp_icd.x86_64.json...).
+for library in libvulkan_lvp.so libvulkan_radeon.so; do
+	grep -qs "\"library_path\": *\"[^\"]*$library\"" /usr/share/vulkan/icd.d/*.json || ok=0
+done
+font=$(fc-match -f '%{family[0]}' sans-serif 2>&1)
+printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
+	"$(find /usr/share/vulkan/icd.d -name '*.json' -printf '%f ' 2>/dev/null)" "$font" >"$serial"
+case "$font" in Noto*) ;; *) ok=0 ;; esac
+
+# French and AZERTY by default, as systemd-localed reads them.
+locale=$(localectl status 2>&1)
+printf '%s\n' "$locale" | sed 's/^ */sherlockos: /' >"$serial"
+for setting in 'LANG=fr_FR.UTF-8' 'VC Keymap: fr' 'X11 Layout: fr'; do
+	printf '%s\n' "$locale" | grep -q "$setting" || ok=0
+done
+
+# The key's account, an administrator, when the image has one.
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	groups=$(id -nG live 2>/dev/null)
+	printf 'sherlockos: account live, groups %s\n' "$groups" >"$serial"
+	case " $groups " in *" wheel "*) ;; *) ok=0 ;; esac
+fi
+
+# NetworkManager brings the wired network up by itself, when the machine has one.
+wired=0
+for device in /sys/class/net/*; do
+	[ "${device##*/}" = lo ] || wired=1
+done
+if [ "$wired" = 1 ]; then
+	nm-online -q -t 60 || true
+	network=$(nmcli -t -f STATE general 2>&1)
+	printf 'sherlockos: network %s\n' "$network" >"$serial"
+	nmcli -t -f DEVICE,TYPE,STATE device 2>&1 | sed 's/^/sherlockos: device /' >"$serial"
+	case "$network" in connected*) ;; *) ok=0 ;; esac
+fi
+
+if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
+	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
+	printf 'sherlockos: root on btrfs, subvolume %s\n' "$root" >"$serial"
+	[ "$root" = /@ ] || ok=0
+	# A snapshot, then the boot menu's entries for the snapshots, as after a pacman transaction.
+	if snapper -c root create --description boot-test >"$serial" 2>&1; then
+		printf 'sherlockos: snapper took a snapshot\n' >"$serial"
+	else
+		printf 'sherlockos: snapper failed\n' >"$serial"
+		ok=0
+	fi
+	if /etc/grub.d/41_snapshots-btrfs >/dev/null 2>&1 && [ -s /boot/grub/grub-btrfs.cfg ]; then
+		printf 'sherlockos: grub-btrfs wrote %s entries\n' \
+			"$(grep -c '^ *menuentry' /boot/grub/grub-btrfs.cfg)" >"$serial"
+	else
+		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
+		ok=0
+	fi
+fi
+
+# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
+# unit starts, and gives it back when it stops.
+scheduler() {
+	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
+		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
+}
+systemctl start sherlockos-game-scheduler.service
+on=""
+for _ in $(seq 20); do
+	on=$(scheduler)
+	case "$on" in "enabled lavd"*) break ;; esac
+	sleep 1
+done
+systemctl stop sherlockos-game-scheduler.service
+off=""
+for _ in $(seq 20); do
+	off=$(scheduler)
+	case "$off" in disabled*) break ;; esac
+	sleep 1
+done
+printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+case "$off" in disabled*) ;; *) ok=0 ;; esac
+
+# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
+# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+greeter=0
+for _ in $(seq 60); do
+	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+		greeter=1
+		break
+	fi
+	sleep 1
+done
+if [ "$greeter" = 1 ]; then
+	sleep 15
+	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+fi
+printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ "$greeter" = 0 ]; then
+	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	ok=0
+fi
+
+if [ "$ok" = 1 ]; then
 	printf 'BOOT-OK\n' >"$serial"
 else
 	printf 'sherlockos: no BOOT-OK, the boot did not end cleanly\n' >"$serial"

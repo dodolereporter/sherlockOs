@@ -11,7 +11,7 @@ publish.workspace = true
 # Shell toolkit (ADR 0014). The rendering functions come from sherlock-ui; `thread-pool` is
 # named here because copies and git status run off the interface thread.
 # `image-without-codecs` enables the image widget of the preview, without the dozens of formats
-# pulled by the `image` feature: only PNG and JPEG are decoded (`image` dependency below).
+# pulled by the `image` feature: only the formats of the `image` dependency below are decoded.
 iced = { version = "=0.14.0", default-features = false, features = [
     "image-without-codecs",
     "thread-pool",
@@ -19,14 +19,16 @@ iced = { version = "=0.14.0", default-features = false, features = [
 # Wayland runtime (ADR 0029): an `xdg_toplevel` window, and soon its menus as `xdg_popup`s.
 # Same version and features as the bar, the dock and the launcher; already in the lock.
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
-# Image preview decoders, PNG and JPEG only. Version pulled by iced 0.14.
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+# Image decoders of the preview and the thumbnails (lot E-14): PNG, JPEG, WebP, GIF, pure
+# Rust (`image-webp`, `gif`). Version pulled by iced 0.14.
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # Local time (localtime_r) for the dates of the listing and the trash. Already pulled by iced
 # and winit: only the declaration is new.
 libc = "=0.2.191"
 # Installed applications, file types and default applications (workspace crate).
 mime-apps = { path = "../mime-apps" }
-# Icon lookup as the rest of the session does it: SherlockOS's theme first (lot UI-13).
+# Icon lookup as the rest of the session does it: SherlockOS's theme first (lot UI-13), for the
+# applications, the file types and the folders (lot E-16).
 icon-theme = { path = "../icon-theme" }
 # `layer-shell`: the glass asks the compositor for the blur behind it (lot UI-12): the menus
 # and the other popups over their shadow, the sidebar.
@@ -47,6 +49,9 @@ wayland-backend = { version = "=0.3.17", default-features = false, features = [
     "dlopen",
 ] }
 wayland-client = "=0.31.15"
+# The primary selection of the fields (lot E-17): `zwp_primary_selection_v1`, served by the
+# thread of the clipboard. Already in the lock; `unstable` adds it.
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",
@@ -67,7 +72,6 @@ serde_json = "=1.0.154"
 # screen, and another application, as the compositor's own tests do. Same versions.
 compositor = { path = "../compositor" }
 smithay = { version = "=0.7.0", default-features = false }
-wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true

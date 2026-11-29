@@ -59,19 +59,30 @@ impl App {
             }
             stack(layers).into()
         } else {
+            // A sidebar of glass beside the page, the desktop blurred behind it, as the
+            // Finder's (lot CR-01c): the window's body is painted beside it, not under it.
             let page = size.width - cr::SIDEBAR_WIDTH - metrics::BORDER_WIDTH;
-            row![self.sidebar(), vline(), self.page_area(page)].into()
+            let sidebar = self.sidebar_with(theme::sidebar_glass);
+            let page = container(self.page_area(page))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::window);
+            row![sherlock_ui::glass::glass(sidebar, 0.0), vline(), page].into()
         };
-        let page = column![
-            self.title_bar(compact),
-            ui::divider(),
-            container(body).height(Length::Fill)
-        ];
-        // The window's body is painted here: on Wayland its surface starts transparent.
-        container(page)
+        // The window's body is painted here, but under the wide sidebar: on Wayland its surface
+        // starts transparent.
+        let top = container(column![self.title_bar(compact), ui::divider()])
+            .width(Length::Fill)
+            .style(theme::window);
+        let body = container(body).height(Length::Fill);
+        let body = if compact {
+            body.width(Length::Fill).style(theme::window)
+        } else {
+            body
+        };
+        column![top, body]
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(theme::window)
             .into()
     }
 
@@ -86,12 +97,12 @@ impl App {
         if compact {
             line = line.push(ui::icon_button(
                 Icon::Sidebar,
-                t::SHOW_SIDEBAR,
+                t::SHOW_SIDEBAR.get(),
                 Some(Message::ToggleSidebar),
             ));
         }
         let controls = ui::window_controls(
-            [t::MINIMIZE, t::MAXIMIZE, t::CLOSE],
+            [t::MINIMIZE.get(), t::MAXIMIZE.get(), t::CLOSE.get()],
             [
                 Message::Window(WindowAction::Minimize),
                 Message::Window(WindowAction::Maximize),
@@ -123,9 +134,17 @@ impl App {
 
     /// The search, then the pages, or the settings found while a query is typed.
     fn sidebar(&self) -> Element<'_, Message> {
+        self.sidebar_with(theme::sidebar)
+    }
+
+    /// The sidebar, in `style`: opaque over the page, glass beside it (lot CR-01c).
+    fn sidebar_with(
+        &self,
+        style: fn(&iced::Theme) -> iced::widget::container::Style,
+    ) -> Element<'_, Message> {
         let mut nav = Column::new().spacing(cr::NAV_GAP).push(
             container(ui::search_field(
-                t::SEARCH,
+                t::SEARCH.get(),
                 &self.query,
                 Some(Message::Search),
                 SEARCH,
@@ -171,7 +190,7 @@ impl App {
             .width(cr::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding([vertical, side])
-            .style(theme::sidebar)
+            .style(style)
             .into()
     }
 
@@ -273,6 +292,7 @@ impl App {
                 Page::Network => self.network_page(inner),
                 Page::Appearance => self.appearance(inner),
                 Page::Keyboard => self.keyboard(inner),
+                Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
                 Page::Accessibility => self.accessibility(inner),
                 Page::Lock => self.lock(inner),
@@ -328,17 +348,17 @@ impl App {
     ) -> Element<'a, Message> {
         let name = match setting {
             // The names out of their card are longer: the dock's are short inside it.
-            Setting::DockSize => t::DOCK_SIZE,
-            Setting::MagnificationFactor => t::MAGNIFICATION_FACTOR,
-            Setting::AutoHide => t::AUTO_HIDE,
-            Setting::Position => t::POSITION,
+            Setting::DockSize => t::DOCK_SIZE.get(),
+            Setting::MagnificationFactor => t::MAGNIFICATION_FACTOR.get(),
+            Setting::AutoHide => t::AUTO_HIDE.get(),
+            Setting::Position => t::POSITION.get(),
             _ => setting.entry().1,
         };
         // A setting whose file cannot be changed says so, under its disabled control.
         let failed = matches!(setting, Setting::App(kind) if self.apps_failed.contains(&kind));
         let help = match setting.file().is_none_or(|file| self.can_change(file)) && !failed {
             true => help,
-            false => t::LOCKED_FILE,
+            false => t::LOCKED_FILE.get(),
         };
         let label = column![
             ui::body(name).font(typography::UI_MEDIUM),

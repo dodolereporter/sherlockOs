@@ -39,6 +39,9 @@ impl App {
         let left = metrics::TOOLBAR_PADDING
             + 2.0 * (metrics::ICON_BUTTON + metrics::GAP_ICON)
             + ui::icon_segmented_width(crate::views::ViewMode::ALL.len())
+            + metrics::GAP_ICON
+            // The « Présentation » button (lot E-15b).
+            + metrics::ICON_BUTTON
             + metrics::GAP_ICON;
         let search = if self.search_folded() {
             metrics::ICON_BUTTON
@@ -97,10 +100,14 @@ impl App {
 
     /// The field, shaking when the path led nowhere.
     fn path_field<'a>(&'a self, edit: &'a PathEdit) -> Element<'a, Message> {
-        let field = ui::text_field(t::PATH_PLACEHOLDER, &edit.text, Some(Message::PathInput))
-            .id(PATH)
-            .on_submit(Message::PathSubmit)
-            .width(Length::Fill);
+        let field = ui::text_field(
+            t::PATH_PLACEHOLDER.get(),
+            &edit.text,
+            Some(Message::PathInput),
+        )
+        .id(PATH)
+        .on_submit(Message::PathSubmit)
+        .width(Length::Fill);
         reveal(field)
             .offset(edit.shake_offset(self.now()), 0.0)
             .into()
@@ -129,7 +136,7 @@ impl App {
             })
             .collect();
         let chevron = metrics::ICON_SIZE_TINY + 2.0 * metrics::BREADCRUMB_GAP;
-        let fold_width = label_width(t::FOLDED, false) + 2.0 * padding + chevron;
+        let fold_width = label_width(t::FOLDED.get(), false) + 2.0 * padding + chevron;
         let (_, span) = self.path_bar_span();
         let widths: Vec<f32> = labels.iter().map(|(_, w)| *w).collect();
         let folded = pathbar::fold(
@@ -195,14 +202,10 @@ impl App {
             &edit.suggestions
         };
         let rows = names.iter().enumerate().map(|(i, name)| {
-            let icon = ui::icon(
-                Icon::Folder,
-                metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
-            );
+            let icon =
+                self.folder_picture(sherlock_ui::folder::Folder::Plain, metrics::ICON_SIZE_SMALL);
             let message = live.then_some(Message::PathPick(i));
-            let control =
-                ui::menu_item_with(Some(icon.into()), name.as_str(), Trailing::None, message);
+            let control = ui::menu_item_with(Some(icon), name.as_str(), Trailing::None, message);
             if edit.highlight == Some(i) {
                 control.status(button::Status::Hovered).into()
             } else {
@@ -271,13 +274,13 @@ impl App {
         let level = self.folded.level(self.now());
         let live = self.folded.open;
         let rows = self.folded.items.iter().map(|(label, location)| {
-            let icon = ui::icon(
-                Icon::Folder,
-                metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
-            );
+            let face = match location {
+                Location::Folder(path) => crate::places::face(&self.config.faces, path),
+                _ => sherlock_ui::folder::Folder::Plain,
+            };
+            let icon = self.folder_picture(face, metrics::ICON_SIZE_SMALL);
             let go = live.then(|| Message::Go(location.clone()));
-            ui::menu_item_with(Some(icon.into()), label.as_str(), Trailing::None, go).into()
+            ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
         let menu = ui::floating_menu(rows, metrics::CONTEXT_SUBMENU_WIDTH);
         let slide = (1.0 - level) * more::COMPLETION_SLIDE;
@@ -320,17 +323,14 @@ impl App {
         if self.recent.is_empty() {
             return None;
         }
-        let rows = self.recent.iter().enumerate().map(|(i, (_, label))| {
-            let icon = ui::icon(
-                Icon::Folder,
-                metrics::ICON_SIZE_SMALL,
-                color::palette().blue,
-            );
+        let rows = self.recent.iter().enumerate().map(|(i, (path, label))| {
+            let face = crate::places::face(&self.config.faces, path);
+            let icon = self.folder_picture(face, metrics::ICON_SIZE_SMALL);
             let go = live.then_some(Message::PathRecent(i));
-            ui::menu_item_with(Some(icon.into()), label.as_str(), Trailing::None, go).into()
+            ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
         let list = column![
-            ui::section_label(t::RECENT_FOLDERS),
+            ui::section_label(t::RECENT_FOLDERS.get()),
             Column::with_children(rows)
         ];
         Some(list.spacing(metrics::GAP_TIGHT).into())
@@ -365,8 +365,8 @@ impl App {
         card = card.push(
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::PathCancel)),
-                ui::primary_button(t::GO, Some(Message::PathSubmit)),
+                ui::secondary_button(t::CANCEL.get(), Some(Message::PathCancel)),
+                ui::primary_button(t::GO.get(), Some(Message::PathSubmit)),
             ]
             .spacing(metrics::BUTTON_STACK_GAP),
         );

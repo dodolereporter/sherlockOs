@@ -3,3 +3,4 @@ Type=Application
 Name=Kitty
 GenericName[fr]=Émulateur de terminal
 Exec=kitty
+Categories=System;TerminalEmulator;

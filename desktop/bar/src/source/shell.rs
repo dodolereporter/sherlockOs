@@ -30,7 +30,7 @@ use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_manager_v1::{self as workspaces, ExtWorkspaceManagerV1},
 };
 
-use super::workspaces::{AppMenu, Desktop, Group, Placeholder, Workspace};
+use super::workspaces::{AppMenu, Desktop, Group, Layouts, Placeholder, Workspace};
 use super::{Source, SourceError};
 
 /// `wl_output` version that gives the screen's name.
@@ -41,6 +41,8 @@ const OUTPUT_RELEASE: u32 = 3;
 pub const RETRY: Duration = Duration::from_secs(3);
 /// `sherlock_shell_manager_v1` version with the global menu.
 pub const APP_MENU_VERSION: u32 = 3;
+/// `sherlock_shell_manager_v1` version with the keyboard layouts (lot I-02d).
+pub const KEYBOARD_VERSION: u32 = 7;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -101,7 +103,7 @@ impl Shell {
             }
         }
         let manager = globals.bind(&handle, 1..=1, ())?;
-        let shell: SherlockShellManagerV1 = globals.bind(&handle, 1..=APP_MENU_VERSION, ())?;
+        let shell: SherlockShellManagerV1 = globals.bind(&handle, 1..=KEYBOARD_VERSION, ())?;
         queue.roundtrip(&mut objects)?;
         // The first batches are read right away: `wait` waits for the next ones.
         objects.changed = false;
@@ -175,6 +177,21 @@ impl Switcher {
         self.shell.version() >= APP_MENU_VERSION
     }
 
+    /// Makes the keyboard layout `index` the one in use, when the compositor knows the layouts
+    /// (version 7), without waiting.
+    pub fn set_keyboard_layout(&self, index: usize) {
+        let Ok(index) = u32::try_from(index) else {
+            return;
+        };
+        if self.shell.version() < KEYBOARD_VERSION {
+            return;
+        }
+        self.shell.set_keyboard_layout(index);
+        if let Err(error) = self.connection.flush() {
+            tracing::warn!(index, %error, "cannot change the keyboard layout");
+        }
+    }
+
     /// Passes a change of the registrar on to the compositor, without waiting.
     pub fn app_menu(&self, change: crate::registrar::Change) {
         if !self.has_app_menus() {
@@ -222,6 +239,14 @@ pub fn switch_to(id: &str) {
         Some(switcher) if switcher.activate(id) => tracing::debug!(id, "workspace asked"),
         Some(_) => tracing::warn!(id, "no such workspace"),
         None => tracing::warn!(id, "not connected to the compositor's workspaces"),
+    }
+}
+
+/// Asks the compositor for the keyboard layout `index` (lot I-02e).
+pub fn set_keyboard_layout(index: usize) {
+    match lock(&SWITCHER).as_ref() {
+        Some(switcher) => switcher.set_keyboard_layout(index),
+        None => tracing::warn!(index, "not connected to the compositor's shell protocol"),
     }
 }
 
@@ -336,6 +361,9 @@ struct Objects {
     /// Settled by `sherlock_shell_v1`.
     settled_windows: Vec<Settled>,
     settled_covered: BTreeSet<String>,
+    /// The keyboard layouts as last told, then settled by `sherlock_shell_v1`.
+    keyboard: Layouts,
+    settled_keyboard: Layouts,
     /// A batch was settled since the last `wait`.
     changed: bool,
 }
@@ -439,6 +467,7 @@ impl Objects {
             })
             .collect();
         self.settled_covered = self.covered.clone();
+        self.settled_keyboard = self.keyboard.clone();
         self.changed = true;
     }
 
@@ -469,6 +498,7 @@ impl Objects {
             app,
             covered: self.settled_covered.clone(),
             live: true,
+            keyboard: self.settled_keyboard.clone(),
         }
     }
 }
@@ -649,6 +679,11 @@ impl Dispatch<SherlockShellManagerV1, ()> for Objects {
             shell::Event::OutputRemoved { name } => {
                 state.covered.remove(&name);
             }
+            shell::Event::KeyboardLayouts {
+                layouts,
+                variants,
+                active,
+            } => state.keyboard = Layouts::parse(&layouts, &variants, active),
             shell::Event::Done => state.settle_windows(),
             _ => {}
         }

@@ -12,7 +12,7 @@ use sherlock_ui::evidence as more;
 use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, RENAME};
-use crate::listing::{Entry, Kind};
+use crate::listing::Entry;
 
 impl App {
     /// Above the grid, where the list has its column headers: the slider of the icons' size.
@@ -81,10 +81,6 @@ impl App {
         let selected = self.selection.contains(i);
         let size = self.view_memory.icon_size;
         let (width, height) = self.tile_size();
-        let tint = match entry.kind {
-            Kind::Folder => color::palette().blue_light,
-            _ => color::palette().text_secondary,
-        };
         let name: Element<'a, Message> = match &self.renaming {
             Some((path, value)) if *path == entry.path => {
                 ui::text_field("", value, Some(Message::RenameInput))
@@ -92,18 +88,31 @@ impl App {
                     .on_submit(Message::RenameSubmit)
                     .into()
             }
+            // The tags' dots before the name, as the Finder's (lot E-18).
             _ => container(
-                ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_MEDIUM),
+                Row::new()
+                    .push(self.tag_marks(entry))
+                    .push(
+                        ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_MEDIUM),
+                    )
+                    .spacing(metrics::GAP_ICON)
+                    .align_y(Alignment::Center),
             )
             .center_x(Length::Fill)
             .into(),
         };
-        let body = column![
-            container(ui::icon(entry.icon(), size, tint)).center_x(Length::Fill),
-            name
-        ]
-        .spacing(metrics::GAP_TIGHT)
-        .align_x(Alignment::Center);
+        // The thumbnail once made (lot E-14), else the icon.
+        let picture: Element<'a, Message> = match self.thumbnails.get(entry) {
+            Some(handle) => iced::widget::image(handle.clone())
+                .width(size)
+                .height(size)
+                .content_fit(iced::ContentFit::Contain)
+                .into(),
+            None => self.entry_picture(entry, size),
+        };
+        let body = column![container(picture).center_x(Length::Fill), name]
+            .spacing(metrics::GAP_TIGHT)
+            .align_x(Alignment::Center);
         let tile = container(body)
             .width(width)
             .height(height)
