@@ -2,6 +2,7 @@
 Type=Application
 Name=SherlockOS
 Comment=Le bureau de SherlockOS, avec Sherlock
+Comment[en]=The SherlockOS desktop, with Sherlock
 Exec=/usr/lib/sherlockos/sherlockos-session
 TryExec=/usr/lib/sherlockos/sherlockos-session
 DesktopNames=SherlockOS
