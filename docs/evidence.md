@@ -202,6 +202,15 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   off the interface thread; those that refuse are said in the status bar. An item's tags show
   as dots, overlapping, ringed in the window's colour: after the name in the list, the columns
   and the gallery, before it in the grid.
+  The sidebar's « Étiquettes » section (lot E-18b) lists the seven colours, a dot and a name
+  each: a click searches the tag through the home folder and its subfolders (the search of lot
+  E-15, scope « Sous-dossiers aussi », with the tag's token); the walk reads a file's tags
+  before reading the file, so that its bounds keep the tagged items. A right click renames the
+  colour in place: the name is checked (no comma, not another colour's), kept, and the files under
+  the home folder that had the old name get the new one, off the interface thread. The search's
+  « Étiquette » token keeps the items with one of the colours chosen, from a row of dots as
+  the menu's. Tags given by another program under a name that is not a colour's are kept on
+  the file but not shown. The sidebar scrolls when the sections no longer fit.
 - Files show the icon of their type (lot E-16b): the type comes from the name
   (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
   (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
@@ -843,6 +852,10 @@ user's; no test calls the real UDisks.
   `scenarios::a_colour_tag_is_given_shown_and_taken_away` (lot E-18): two tags given from the
   menu's dots, read back from the file and with the folder, drawn in the grid and the list,
   dark and light, at 1366 × 768 and 720 × 460 (`target/tmp/tags-*`), then taken away.
+- `scenarios::the_tags_are_searched_filtered_and_renamed` (lot E-18b): the sidebar's red
+  finds a red file two folders down, the token keeps a folder's red item, a colour renamed
+  keeps its file's tag; captures of the sidebar, dark and light, at 1366 × 768 and 720 × 460
+  (`target/tmp/tags-sidebar-*`).
 - `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
   xdg-user-dirs, the folders filled in the grid and the list; captures
   `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
