@@ -241,6 +241,13 @@ if [ -n "$systemd" ]; then
 	systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null ||
 		echo "session: xdg-desktop-portal not restarted" >&2
 fi
+# The document portal: the files Evidence gives a sandboxed application (Flatpak) go through it
+# (application/vnd.portal.filetransfer, lot E-19). D-Bus starts it on demand too; started here,
+# its FUSE folder (/run/user/<uid>/doc) is there before the first drag.
+if [ -n "$systemd" ]; then
+	systemctl --user start xdg-document-portal.service 2>/dev/null ||
+		echo "session: xdg-document-portal not started" >&2
+fi
 keep() {
 	stops=""
 	delay=1

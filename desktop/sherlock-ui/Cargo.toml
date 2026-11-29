@@ -56,6 +56,10 @@ resvg = { version = "=0.45.1", optional = true, default-features = false }
 # The surface regions of the toolkit of the shell, the version the bar and the dock pin: its
 # `BlurRegions` carries the blur region of the glass (lot D-37). Nothing new is compiled.
 iced_exwlshell = { version = "=0.21.4", optional = true, default-features = false }
+# The interface's translations (ADR 0047, lot I-01): Project Fluent's messages, pure Rust,
+# French and English compiled in. `unic-langid` names the languages for the bundles.
+fluent-bundle = "=0.16.0"
+unic-langid = "=0.9.6"
 
 [dev-dependencies]
 # Headless rendering of the gallery, for the snapshot test and the mouse test.

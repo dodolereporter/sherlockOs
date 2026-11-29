@@ -7,12 +7,14 @@
 //! - `render`: draws a pose with wgpu, multisampled, cut round for the bubble;
 //! - `headless`: a wgpu device without a window, for captures and tests;
 //! - `animator`: the moods (`Mood`), played by the rules of the model's repository;
+//! - `gaze`: where Sherlock looks when nothing tells him: the pointer, then glances (lot M-01);
 //! - `widget`: `Sherlock3d`, the iced widget, with a still picture in software rendering.
 //!
 //! The rules for playing the clips come from the model's repository: see `docs/sherlock-3d.md`.
 
 pub mod animator;
 pub mod clip;
+pub mod gaze;
 pub mod headless;
 pub mod locate;
 pub mod model;

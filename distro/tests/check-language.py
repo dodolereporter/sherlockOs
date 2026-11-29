@@ -39,7 +39,8 @@ EXCLUDED = (
 
 # Data, not development text.
 DATA_SUFFIXES = (".jsonl", ".json", ".desktop", ".lock")
-DATA_FOLDERS = ("/fixtures/", "/transcripts/")
+# `locales/<lang>/*.ftl`: the interface's translations (ADR 0047), French among them on purpose.
+DATA_FOLDERS = ("/fixtures/", "/transcripts/", "/locales/")
 BINARY_SUFFIXES = (".png", ".jpg", ".svg", ".ttf", ".otf", ".woff", ".woff2", ".ico", ".glb")
 
 # Files whose string literals may be user interface text: only comments and code are read.
