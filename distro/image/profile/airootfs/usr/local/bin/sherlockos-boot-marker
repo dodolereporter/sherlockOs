@@ -4,7 +4,8 @@
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there; French and AZERTY;
 # the key's account is an administrator; the network is up when the machine has a card; on an
 # installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
-# menu follows it, snapper takes a snapshot and grub-btrfs lists it; scx_lavd starts and stops;
+# menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's theme is
+# there and was used, the boot menu is locked; scx_lavd starts and stops;
 # the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
 # docs/game-scheduler.md).
 serial=/dev/ttyS0
@@ -107,6 +108,46 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0
 	fi
+fi
+
+# The boot menu's theme (lot S-19), on an installed system: on the EFI partition at its scale;
+# when GRUB booted this system (BOOT_IMAGE= on the command line), its « SherlockOS » entry gave
+# the quiet command line of the theme and wrote boot_success=0, then sherlockos-boot-done.service
+# wrote 1 for the next boot.
+if pacman -Q sherlockos-boot-theme >/dev/null 2>&1; then
+	scale=$(sed -n 's/^set sherlockos_scale=//p' /efi/grub/sherlockos/settings.cfg 2>/dev/null)
+	marked=$(cat /run/sherlockos-boot-done 2>/dev/null)
+	now=$(grub-editenv /efi/grub/grubenv list 2>/dev/null | sed -n 's/^boot_success=//p')
+	printf 'sherlockos: boot theme at scale %s, boot_success %s, now %s\n' \
+		"${scale:-none}" "${marked:-unmarked}" "${now:-none}" >"$serial"
+	[ -f "/efi/grub/sherlockos/${scale}x/theme.txt" ] || ok=0
+	[ "$now" = 1 ] || ok=0
+	if grep -q 'BOOT_IMAGE=' /proc/cmdline; then
+		grep -qw splash /proc/cmdline || ok=0
+		[ "$marked" = previous=0 ] || ok=0
+	fi
+fi
+
+# The boot menu's lock (lot S-19): GRUB has a superuser, so that editing an entry or opening the
+# console asks for the password (or is impossible without one); every entry that boots a system
+# does so without it; root is locked and the rescue and emergency targets go through sulogin.
+if [ -f /efi/grub/grub.cfg ]; then
+	# The snapshots' entries grub-btrfs wrote above, let free by a path unit within seconds.
+	for _ in $(seq 15); do
+		open=$(cat /efi/grub/grub.cfg /efi/grub/sherlockos/*.cfg /efi/grub/grub-btrfs.cfg 2>/dev/null |
+			grep -E "^[[:space:]]*(menuentry|submenu) " | grep -v -- '--unrestricted' | grep -cv 'boot-firmware')
+		[ "$open" = 0 ] && break
+		sleep 1
+	done
+	root=$(passwd -S root 2>/dev/null | cut -d' ' -f2)
+	sulogin=$(systemctl cat rescue.service emergency.service 2>/dev/null | grep -c '^ExecStart=.*sulogin')
+	printf 'sherlockos: boot menu lock: superusers %s, %s restricted entries besides the firmware, root %s, sulogin in %s targets\n' \
+		"$(grep -c '^export superusers' /efi/grub/grub.cfg)" "$open" "${root:-unknown}" "$sulogin" >"$serial"
+	grep -q '^set superusers="sherlockos"' /efi/grub/grub.cfg || ok=0
+	grep -q '^export superusers' /efi/grub/grub.cfg || ok=0
+	[ "$open" = 0 ] || ok=0
+	[ "$root" = L ] || ok=0
+	[ "$sulogin" = 2 ] || ok=0
 fi
 
 # The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its

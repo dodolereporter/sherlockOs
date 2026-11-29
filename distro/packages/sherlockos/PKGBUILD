@@ -24,6 +24,7 @@ pkgname=(
   sherlockos-mascot
   sherlockos-game-scheduler
   sherlockos-boot
+  sherlockos-boot-theme
   sherlockos-desktop
 )
 pkgver="${SHERLOCKOS_PKGVER:-0}"
@@ -33,7 +34,9 @@ arch=('x86_64')
 url='https://github.com/dodolereporter/sherlockOs'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
-makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm)
+makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm
+  # The GRUB theme's pictures and fonts (sherlockos-boot-theme).
+  librsvg grub freetype2 fontconfig inter-font ttf-jetbrains-mono)
 # No debug package, no LTO flags given to the C parts: the Rust profile decides.
 options=(!debug !lto)
 # The mascot's model, from the author's repository at the revision and checksum of the justfile
@@ -58,6 +61,8 @@ prepare() {
 build() {
   cd "sherlockos-$pkgver"
   export CARGO_TARGET_DIR=target
+  # First, as it takes seconds where the workspace takes minutes.
+  distro/packages/sherlockos/boot-theme/render.sh target/boot-theme
   local package packages=()
   for package in "${_programs[@]}"; do
     packages+=(-p "$package")
@@ -234,6 +239,37 @@ package_sherlockos-boot() {
     "$pkgdir/usr/bin/sherlockos-grub-config"
   install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
     "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+}
+
+package_sherlockos-boot-theme() {
+  pkgdesc="SherlockOS's look in GRUB: its theme, the other systems, the menu hidden after a good boot"
+  arch=('any')
+  # The logo is the project's, all rights reserved (TRADEMARKS.md).
+  license=('GPL-3.0-or-later' 'LicenseRef-SherlockOS-all-rights-reserved')
+  depends=(bash grub os-prober util-linux sherlockos-boot)
+  cd "sherlockos-$pkgver"
+  local dir=distro/packages/sherlockos/boot-theme
+  install -d "$pkgdir/usr/share/sherlockos"
+  cp -r target/boot-theme "$pkgdir/usr/share/sherlockos/boot-theme"
+  find "$pkgdir/usr/share/sherlockos/boot-theme" -type f -exec chmod 644 {} +
+  install -Dm755 "$dir/sherlockos-boot-theme" "$pkgdir/usr/bin/sherlockos-boot-theme"
+  install -Dm755 "$dir/sherlockos-boot-done" "$pkgdir/usr/lib/sherlockos/sherlockos-boot-done"
+  install -Dm644 "$dir/sherlockos-boot-done.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-boot-done.service"
+  # Part of every boot, as plymouth's own units are: enabled by the package.
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-boot-done.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-boot-done.service"
+  # The snapshots' entries boot without the password, as SherlockOS's own (docs/boot-theme.md).
+  install -Dm755 "$dir/sherlockos-grub-btrfs-unrestricted" \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$dir/sherlockos-grub-btrfs-unrestricted.path" \
+    "$dir/sherlockos-grub-btrfs-unrestricted.service"
+  ln -s ../sherlockos-grub-btrfs-unrestricted.path \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-grub-btrfs-unrestricted.path"
+  install -Dm644 "$dir/sherlockos-boot-theme.hook" \
+    "$pkgdir/usr/share/libalpm/hooks/sherlockos-boot-theme.hook"
+  install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-boot-theme/TRADEMARKS.md"
 }
 
 package_sherlockos-desktop() {

@@ -1,0 +1,110 @@
+#!/bin/bash
+# Puts SherlockOS's GRUB theme on the EFI partition, beside GRUB's menu (lot S-19): the theme at
+# the scale of the screen, GRUB's French messages, its environment block (grubenv), and the
+# entries of the other systems os-prober finds. Run by a pacman hook and after each boot that
+# reached the login screen; does nothing where GRUB is not on the EFI partition (the install key).
+# docs/boot-theme.md.
+#
+#   sherlockos-boot-theme [--root DIR] [--grub-dir DIR] [--scale 1|2] [--gfxmode MODE] [--no-probe]
+#
+# --root: the system the theme and GRUB's messages are read from (/ by default; the disk build
+# gives the folder of the image). --grub-dir: GRUB's folder on the EFI partition, /efi/grub by
+# default. --scale: 2 for a screen of 1600 lines or more, read from the kernel's displays when
+# left out. --gfxmode: GRUB's screen mode, auto (the firmware's, the panel's own) by default; the
+# bench's disk asks for 1920x1080. --no-probe: no other system.
+set -euo pipefail
+
+root=/
+grub_dir=/efi/grub
+scale=""
+gfxmode=auto
+probe=1
+
+fail() {
+    printf 'sherlockos-boot-theme: %s\n' "$*" >&2
+    exit 1
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --root) root="${2:?}"; shift ;;
+        --grub-dir) grub_dir="${2:?}"; shift ;;
+        --scale) scale="${2:?}"; shift ;;
+        --gfxmode) gfxmode="${2:?}"; shift ;;
+        --no-probe) probe=0 ;;
+        *) fail "unknown option: $1" ;;
+    esac
+    shift
+done
+
+if [[ ! -d "$grub_dir" ]]; then
+    printf 'sherlockos-boot-theme: no %s, nothing to do\n' "$grub_dir"
+    exit 0
+fi
+theme="$root/usr/share/sherlockos/boot-theme"
+[[ -f "$theme/1x/theme.txt" ]] || fail "no theme in $theme"
+
+# The highest preferred mode of the connected screens: 2 from 1600 lines.
+if [[ -z "$scale" ]]; then
+    scale=1
+    for status in /sys/class/drm/card*-*/status; do
+        [[ -f "$status" && "$(cat "$status")" == connected ]] || continue
+        mode="$(head -n 1 "${status%/status}/modes" 2>/dev/null || true)"
+        [[ "$mode" =~ ^[0-9]+x([0-9]+) ]] && ((BASH_REMATCH[1] >= 1600)) && scale=2
+    done
+fi
+[[ "$scale" == 1 || "$scale" == 2 ]] || fail "the scale is 1 or 2: $scale"
+[[ "$gfxmode" =~ ^(auto|[0-9]+x[0-9]+)(,(auto|[0-9]+x[0-9]+))*$ ]] || fail "not a GRUB mode: $gfxmode"
+
+# The theme, replaced whole so that no file of an older one stays.
+rm -rf "$grub_dir/sherlockos.new"
+cp -r "$theme" "$grub_dir/sherlockos.new"
+printf '# Written by sherlockos-boot-theme.\nset sherlockos_scale=%s\nset gfxmode=%s\n' "$scale" "$gfxmode" \
+    >"$grub_dir/sherlockos.new/settings.cfg"
+
+# Windows and the other Linux systems, as grub-mkconfig's 30_os-prober would list them. A title
+# keeps only the characters that cannot break GRUB's quotes.
+title() {
+    tr -cd '[:alnum:] ._()/,+-' <<<"$1"
+}
+others="$grub_dir/sherlockos.new/other-systems.cfg"
+printf '# The other systems os-prober found, written by sherlockos-boot-theme.\n' >"$others"
+if [[ "$probe" == 1 ]] && command -v os-prober >/dev/null; then
+    while IFS=: read -r device long _ type; do
+        case "$type" in
+            efi)
+                # /dev/nvme0n1p1@/EFI/Microsoft/Boot/bootmgfw.efi
+                uuid="$(blkid -s UUID -o value "${device%@*}" || true)"
+                [[ -n "$uuid" ]] || continue
+                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os --unrestricted {\n' "$(title "$long")"
+                printf '    insmod chain\n    search --no-floppy --fs-uuid --set=root %s\n' "$uuid"
+                printf '    chainloader %s\n}\n' "${device#*@}"
+                ;;
+            linux)
+                # The newest kernel: root:boot:title:kernel:initrd:parameters.
+                IFS=: read -r _ boot label kernel initrd params < <(linux-boot-prober "$device" | head -n 1) || continue
+                uuid="$(blkid -s UUID -o value "$boot" || true)"
+                [[ -n "$uuid" && -n "$kernel" ]] || continue
+                printf 'set sherlockos_others=1\nmenuentry "%s" --class boot-other-os --unrestricted {\n' "$(title "${label:-$long}")"
+                printf '    search --no-floppy --fs-uuid --set=root %s\n' "$uuid"
+                printf '    linux %s %s\n' "$kernel" "$(tr -cd '[:alnum:] ._/,+=:-' <<<"$params")"
+                [[ -z "$initrd" ]] || printf '    initrd %s\n' "$initrd"
+                printf '}\n'
+                ;;
+        esac
+    done < <(os-prober 2>/dev/null || true) >>"$others"
+fi
+
+rm -rf "$grub_dir/sherlockos.old"
+[[ ! -d "$grub_dir/sherlockos" ]] || mv "$grub_dir/sherlockos" "$grub_dir/sherlockos.old"
+mv "$grub_dir/sherlockos.new" "$grub_dir/sherlockos"
+rm -rf "$grub_dir/sherlockos.old"
+
+# GRUB's own messages in French (the edit screen, the command line).
+if [[ -f "$root/usr/share/locale/fr/LC_MESSAGES/grub.mo" ]]; then
+    install -D -m 644 "$root/usr/share/locale/fr/LC_MESSAGES/grub.mo" "$grub_dir/locale/fr.mo"
+fi
+# The block GRUB writes boot_success into: on the EFI partition, which GRUB can write.
+[[ -f "$grub_dir/grubenv" ]] || grub-editenv "$grub_dir/grubenv" create
+printf 'sherlockos-boot-theme: theme at scale %s in %s/sherlockos, %s other systems\n' \
+    "$scale" "$grub_dir" "$(grep -c '^menuentry' "$others" || true)"
