@@ -193,6 +193,30 @@ mod tests {
 
     /// The proxy of the old X11 tray (lot D-45b): started with XWayland's display when it is
     /// installed, left out when it is not, or when `SHERLOCKOS_XEMBED=0`.
+    /// Lot I-07: the language and the regional formats Control Room wrote reach the programs
+    /// of the session; a line a shell would read as more than a word, or another variable,
+    /// does not.
+    #[test]
+    fn the_session_takes_its_language_and_formats_from_locale_conf() {
+        let s = Session::new("locale");
+        let config = s.dir.join("home/.config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("locale.conf"),
+            "LANG=en_US.UTF-8\nLANGUAGE=en:fr\nLC_TIME=fr_FR.UTF-8\n\
+             LC_NUMERIC=$(touch pwned)\nPATH=/nowhere\n# a comment\n",
+        )
+        .unwrap();
+        s.run(&[]);
+        let env = s.out("env");
+        for line in ["LANG=en_US.UTF-8", "LANGUAGE=en:fr", "LC_TIME=fr_FR.UTF-8"] {
+            assert!(env.lines().any(|l| l == line), "{line} missing:\n{env}");
+        }
+        assert!(!env.lines().any(|l| l.starts_with("LC_NUMERIC=")), "{env}");
+        assert!(!env.lines().any(|l| l == "PATH=/nowhere"), "{env}");
+        assert!(!s.dir.join("pwned").exists() && !s.dir.join("home/pwned").exists());
+    }
+
     #[test]
     fn the_x11_tray_proxy_starts_when_it_is_installed() {
         let s = Session::new("xembed");

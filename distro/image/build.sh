@@ -45,6 +45,23 @@ rm -rf "$work"
 install -d "$work"
 cp -a "$repo/distro/image/profile" "$work/profile"
 
+# The system the installer writes (docs/installer.md): the btrfs partition of the disk that
+# distro/disk/build.sh made, when it was built first (just disk). The key carries it as a file,
+# which squashfs keeps sparse.
+disk_image="$repo/distro/output/disk/sherlockos.img"
+if [[ -f "$disk_image" ]]; then
+    read -r start sectors < <(sfdisk --dump "$disk_image" |
+        sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\),.*name="SherlockOS".*/\1 \2/p') || true
+    [[ -n "${sectors:-}" ]] || fail "no partition named SherlockOS in $disk_image"
+    system="$work/profile/airootfs/usr/share/sherlockos/installer/system.img"
+    install -d "$(dirname "$system")"
+    dd if="$disk_image" of="$system" bs=4M iflag=skip_bytes,count_bytes skip=$((start * 512)) \
+        count=$((sectors * 512)) conv=sparse status=none
+    printf 'image: the installer carries the system of %s (%s bytes)\n' "$disk_image" "$((sectors * 512))"
+else
+    printf 'image: no disk in distro/output/disk (just disk first): the installer has nothing to write\n'
+fi
+
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.
 section="[sherlockos]

@@ -372,7 +372,7 @@ repository, the update service and the desktop's packages are in review.
 | - | Dual-boot install, updates, hardware tests | Planned |
 | - | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
-| S-21 | Graphical installer in six steps: language, disk, account, profile, summary, install | Planned |
+| S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
 
 ## Beyond the first beta
 
