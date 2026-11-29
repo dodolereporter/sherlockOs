@@ -38,34 +38,44 @@ impl App {
             ),
             t::per_second(kb.repeat_rate),
         );
-        let trial = ui::text_field(t::TRY_KEYS_PLACEHOLDER, &self.trial, Some(Message::TryKeys))
-            .width(Length::Fill)
-            .into();
+        let trial = ui::text_field(
+            t::TRY_KEYS_PLACEHOLDER.get(),
+            &self.trial,
+            Some(Message::TryKeys),
+        )
+        .width(Length::Fill)
+        .into();
         let mut shortcuts = vec![self.row(
             Setting::Shortcuts,
             width,
-            t::SHORTCUTS_HELP,
+            t::SHORTCUTS_HELP.get(),
             space().into(),
             false,
         )];
         shortcuts.extend(
             t::SHORTCUT_LIST
                 .iter()
-                .map(|(keys, action)| line(action, keys)),
+                .map(|(keys, action)| line(action.get(), keys.get())),
         );
         vec![
             self.card(
-                Some(t::TYPING_CARD),
+                Some(t::TYPING_CARD.get()),
                 vec![
-                    self.row(Setting::Layout, width, t::LAYOUT_HELP, layout, true),
+                    self.row(Setting::Layout, width, t::LAYOUT_HELP.get(), layout, true),
                     self.row(
                         Setting::RepeatDelay,
                         width,
-                        t::REPEAT_DELAY_HELP,
+                        t::REPEAT_DELAY_HELP.get(),
                         delay,
                         true,
                     ),
-                    self.row(Setting::RepeatRate, width, t::REPEAT_RATE_HELP, rate, true),
+                    self.row(
+                        Setting::RepeatRate,
+                        width,
+                        t::REPEAT_RATE_HELP.get(),
+                        rate,
+                        true,
+                    ),
                     self.try_row(width, trial),
                 ],
             ),

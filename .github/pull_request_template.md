@@ -2,7 +2,7 @@
 
 ## Lot
 
-<!-- The lot ID and its brief or issue. Stacked on another pull request? Say which. -->
+<!-- The lot ID and its issue, if any. Stacked on another pull request? Say which. -->
 
 ## What changes
 

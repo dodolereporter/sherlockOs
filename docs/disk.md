@@ -36,7 +36,7 @@ written.
 | GRUB | `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/@/boot/grub` by the UUID of btrfs |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
-| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); the journal on disk |
+| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); greetd and our login screen; the journal on disk |
 
 The menu is written by `build.sh` from `distro/disk/grub.cfg`, not by `grub-mkconfig`, which
 cannot probe a folder in a container. On an installed system, the installer (S-21) installs GRUB

@@ -37,19 +37,19 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Exists(name) => f.write_str(&texts::already_exists(name)),
-            Self::InvalidName => f.write_str(texts::INVALID_NAME),
-            Self::ControlCharacter => f.write_str(texts::CONTROL_IN_NAME),
-            Self::IntoItself => f.write_str(texts::INTO_ITSELF),
-            Self::OtherDisk => f.write_str(texts::OTHER_DISK),
-            Self::NotInTrash => f.write_str(texts::NOT_IN_TRASH),
-            Self::Stopped => f.write_str(texts::STOPPED),
+            Self::InvalidName => f.write_str(texts::INVALID_NAME.get()),
+            Self::ControlCharacter => f.write_str(texts::CONTROL_IN_NAME.get()),
+            Self::IntoItself => f.write_str(texts::INTO_ITSELF.get()),
+            Self::OtherDisk => f.write_str(texts::OTHER_DISK.get()),
+            Self::NotInTrash => f.write_str(texts::NOT_IN_TRASH.get()),
+            Self::Stopped => f.write_str(texts::STOPPED.get()),
             Self::Io(error) => match error.kind() {
                 io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
-                    f.write_str(texts::NOT_ALLOWED)
+                    f.write_str(texts::NOT_ALLOWED.get())
                 }
-                io::ErrorKind::NotFound => f.write_str(texts::NOT_FOUND),
+                io::ErrorKind::NotFound => f.write_str(texts::NOT_FOUND.get()),
                 io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => {
-                    f.write_str(texts::DISK_FULL)
+                    f.write_str(texts::DISK_FULL.get())
                 }
                 _ => f.write_str(&texts::system_error(&error.to_string())),
             },

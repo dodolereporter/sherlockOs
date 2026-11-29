@@ -22,6 +22,7 @@ pkgname=(
   sherlockos-release
   sherlockos-greeter
   sherlockos-mascot
+  sherlockos-game-scheduler
   sherlockos-desktop
   sherlockos-installer
 )
@@ -213,6 +214,17 @@ package_sherlockd() {
   _install_programs sherlockd
 }
 
+package_sherlockos-game-scheduler() {
+  pkgdesc='The scheduler of game mode: scx_lavd through sched_ext, started and stopped by game mode'
+  arch=('any')
+  depends=(scx-scheds polkit systemd)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/sherlockos-game-scheduler.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-game-scheduler.service"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/50-sherlockos-game-scheduler.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-game-scheduler.rules"
+}
+
 package_sherlockos-desktop() {
   pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
   arch=('any')
@@ -224,7 +236,7 @@ package_sherlockos-desktop() {
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
-    sherlockos-mascot
+    sherlockos-mascot sherlockos-game-scheduler
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent

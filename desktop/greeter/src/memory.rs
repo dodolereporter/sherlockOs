@@ -69,7 +69,8 @@ impl Region {
 }
 
 /// The layouts the screen offers: those of Control Room's keyboard page.
-pub const LAYOUTS: &[(&str, &str, &str)] = &sherlock_ui::control_room::KEYBOARD_LAYOUTS;
+pub const LAYOUTS: &[(&str, &str, sherlock_ui::i18n::Tr)] =
+    &sherlock_ui::control_room::KEYBOARD_LAYOUTS;
 
 /// A user or session name that can go in the file.
 fn writable(name: &str) -> bool {

@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# A stand-in for gh in the tests of publish.sh: the releases of a repository kept in a folder,
+# $FAKE_GH_STATE. Only the calls publish.sh makes are understood. A published release's assets
+# are served under $FAKE_GH_STATE/download/<tag>, a draft's are not, as on GitHub.
+set -euo pipefail
+
+state="${FAKE_GH_STATE:?}"
+mkdir -p "$state/releases" "$state/download"
+printf '%s\n' "$*" >>"$state/calls"
+
+fail() {
+    printf 'fake-gh: %s\n' "$*" >&2
+    exit 1
+}
+
+# The positional arguments, without the options and their values.
+args=()
+draft=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --repo | --target | --title | --notes) shift 2 ;;
+        --draft | --draft=true) draft=true; shift ;;
+        --draft=false) draft=false; shift ;;
+        --*) shift ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+set -- "${args[@]}"
+
+case "$1 ${2:-}" in
+    api\ *)
+        printf '['
+        first=1
+        for release in "$state"/releases/*/; do
+            [[ -d "$release" ]] || continue
+            tag="$(basename "$release")"
+            [[ $first == 1 ]] || printf ','
+            first=0
+            printf '{"tag_name":"%s","draft":%s}' "$tag" "$(cat "$state/draft-$tag")"
+        done
+        printf ']\n'
+        ;;
+    "release view") [[ -d "$state/releases/$3" ]] ;;
+    "release create")
+        [[ ! -d "$state/releases/$3" ]] || fail "release $3 exists"
+        mkdir "$state/releases/$3"
+        printf '%s\n' "${draft:-false}" >"$state/draft-$3"
+        [[ "${draft:-false}" == true ]] || ln -s "../releases/$3" "$state/download/$3"
+        ;;
+    "release upload")
+        [[ -d "$state/releases/$3" ]] || fail "no release $3"
+        cp "${@:4}" "$state/releases/$3/"
+        ;;
+    "release edit")
+        [[ "$draft" == false ]] || fail "only --draft=false is understood"
+        printf 'false\n' >"$state/draft-$3"
+        ln -sfn "../releases/$3" "$state/download/$3"
+        ;;
+    "release delete")
+        rm -rf "$state/releases/$3" "$state/download/$3" "$state/draft-$3"
+        ;;
+    *) fail "not understood: $*" ;;
+esac

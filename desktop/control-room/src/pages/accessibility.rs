@@ -30,14 +30,14 @@ impl App {
             self.row(
                 Setting::ReduceMotion,
                 width,
-                t::REDUCE_MOTION_HELP,
+                t::REDUCE_MOTION_HELP.get(),
                 toggle(a.reduce_motion, |on| Message::Set(Change::ReduceMotion(on))),
                 false,
             ),
             self.row(
                 Setting::ReduceTransparency,
                 width,
-                t::REDUCE_TRANSPARENCY_HELP,
+                t::REDUCE_TRANSPARENCY_HELP.get(),
                 toggle(a.reduce_transparency, |on| {
                     Message::Set(Change::ReduceTransparency(on))
                 }),
@@ -46,7 +46,7 @@ impl App {
             self.row(
                 Setting::IncreaseContrast,
                 width,
-                t::INCREASE_CONTRAST_HELP,
+                t::INCREASE_CONTRAST_HELP.get(),
                 toggle(a.increase_contrast, |on| {
                     Message::Set(Change::IncreaseContrast(on))
                 }),
@@ -55,11 +55,11 @@ impl App {
             self.row(
                 Setting::Effects,
                 width,
-                t::EFFECTS_HELP,
+                t::EFFECTS_HELP.get(),
                 ui::segmented(effects.to_vec()),
                 true,
             ),
         ];
-        vec![self.card(Some(t::DISPLAY_CARD), rows)]
+        vec![self.card(Some(t::DISPLAY_CARD.get()), rows)]
     }
 }

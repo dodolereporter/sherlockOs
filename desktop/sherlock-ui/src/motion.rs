@@ -4,7 +4,7 @@
 //! `Duration` counted from an origin the caller chooses: an animation is computed at any
 //! instant, with no state that advances frame by frame.
 //!
-//! `docs/contexte.md` asks for springs with a slight overshoot and hovers of 110 to 150 ms.
+//! `docs/identity.md` asks for springs with a slight overshoot and hovers of 110 to 150 ms.
 //! The stiffnesses and dampings below are choices of lot D-11: an overshoot of 2 to 3 %,
 //! settled in less than 300 ms. See "Motion" in `docs/sherlock-ui.md`, and "Animations" in
 //! `docs/compositor.md` for their use.
@@ -342,7 +342,7 @@ pub const EDGE_REVEAL: Duration = Duration::from_millis(250);
 
 /// Fade of the whole desktop from one theme to the other (`color::ThemeFade`). A choice of
 /// D-05b: the 0.25 s of the cross-fades between two animations of Sherlock
-/// (`docs/contexte.md`), longer than a hover, since every surface changes at once.
+/// (`docs/identity.md`), longer than a hover, since every surface changes at once.
 pub const THEME_FADE: Duration = Duration::from_millis(250);
 
 /// A drag and drop refused or cancelled (D-29c): what was dragged glides back to where it was
@@ -351,7 +351,7 @@ pub const DRAG_RETURN: Duration = Duration::from_millis(300);
 /// Opacity of the dragged icon when it is back where it was taken.
 pub const DRAG_RETURN_ALPHA: f32 = 0.4;
 
-/// Frame rate the desktop must hold, animations included (`docs/contexte.md`).
+/// Frame rate the desktop must hold, animations included (`docs/overview.md`).
 pub const FRAME_RATE: u32 = 60;
 
 /// Precision below which an animated geometry is settled, in pixels.
