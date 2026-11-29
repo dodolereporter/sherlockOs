@@ -5,8 +5,9 @@
 //! ```text
 //! # The mascot in Sherlock's panel.
 //! panel = on
-//! # The companion on the screen, which can be moved and hidden.
-//! companion = on
+//! # The companion on the screen, which can be moved and hidden: off until it has been tried
+//! # on real machines, shown from Control Room's Sherlock page.
+//! companion = off
 //! # The head in the bar.
 //! bar = on
 //! ```
@@ -41,7 +42,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             panel: true,
-            companion: true,
+            // Off by default until the companion has been tried on real machines (lot A-25).
+            companion: false,
             bar: true,
         }
     }

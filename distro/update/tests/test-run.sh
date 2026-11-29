@@ -15,6 +15,14 @@ cat >"$root/bin/snapper" <<'STUB'
 printf '%s\n' "$*" >>"$FAKE_ROOT/snapper"
 [[ ! -e "$FAKE_ROOT/snapper-broken" ]] || exit 1
 [[ " $* " != *" create "* ]] || grep -c create "$FAKE_ROOT/snapper"
+if [[ " $* " == *" rollback "* ]]; then
+    mkdir -p "$FAKE_ROOT/snapshots/99/snapshot"
+    echo 99
+fi
+STUB
+cat >"$root/bin/sherlockos-grub-config" <<'STUB'
+#!/usr/bin/env bash
+touch "$FAKE_ROOT/grub"
 STUB
 # systemctl: dbus.service active; broken.service failed once sherlockos-hello 1.2 is installed.
 cat >"$root/bin/systemctl" <<'STUB'
@@ -155,6 +163,44 @@ check "the state says it is held" test "$(state result)" == held
 check "the user is told it is held" test "$(told held)" == 1
 status run --now >/dev/null
 check "once for the same release" test "$(told held)" == 1
+
+# The migrations: after the packages; one that fails sends the system back to the snapshot
+# taken before, at its next start.
+export SHERLOCKOS_UPDATE_MIGRATE=/repo/distro/update/sherlockos-migrate \
+    SHERLOCKOS_MIGRATIONS="$root/migrations" SHERLOCKOS_UPDATE_SNAPSHOTS="$root/snapshots"
+install -d "$root/migrations"
+"$SHERLOCKOS_UPDATE_MIGRATE" baseline >/dev/null
+printf '#!/bin/sh\ntouch %s/migrated-1\n' "$root" >"$root/migrations/0001-first"
+printf '#!/bin/sh\necho broken\nexit 3\n' >"$root/migrations/0002-second"
+chmod 755 "$root/migrations/"*
+release repo-2026.01.06-1 sherlockos-hello-1.3 linux-1.1 nvidia-open-1.1
+index repo-2026.01.06-1
+before="$(snapshots)"
+check "a migration that fails: the run fails" test "$(status run --now)" == 1
+check "the packages were installed first" test "$(version sherlockos-hello)" == 1.3-1
+check "the migration before it was applied" test -e "$root/migrated-1"
+check "the system goes back to the snapshot taken before" \
+    grep -q "rollback --print-number .* $((before + 1))\$" "$root/snapper"
+check "no snapshot after" test "$(snapshots)" == "$((before + 1))"
+check "the boot menu is written again" test -e "$root/grub"
+check "the state says it went back" test "$(state result)" == rolled-back
+check "and names the migration" grep -q '^reason=the migration 0002-second failed' /var/lib/sherlockos-update/state
+check "the state is also in the system the next start boots" \
+    cmp -s /var/lib/sherlockos-update/state "$root/snapshots/99/snapshot/var/lib/sherlockos-update/state"
+check "the user is asked to restart" test "$(told rolled-back)" == 1
+settings mode=auto time=00:00
+rm -f /var/lib/sherlockos-update/last-run
+status run --scheduled >/dev/null
+check "the timer does not try that release again" test "$(snapshots)" == "$((before + 1))"
+printf '#!/bin/sh\ntouch %s/migrated-2\n' "$root" >"$root/migrations/0002-second"
+release repo-2026.01.07-1 sherlockos-hello-1.3 linux-1.1 nvidia-open-1.1
+index repo-2026.01.07-1
+check "the next release, nothing to install: the migration left is applied" \
+    test "$(status run --now)" == 0
+check "it ran" test -e "$root/migrated-2"
+check "between a snapshot before and one after" test "$(snapshots)" == "$((before + 3))"
+check "a restart is asked" test "$(state restart)" == yes
+check "nothing is left to migrate" test "$("$SHERLOCKOS_UPDATE_MIGRATE" status)" == applied=0002
 
 settings mode=never time=00:00
 rm -f /var/lib/sherlockos-update/last-run
