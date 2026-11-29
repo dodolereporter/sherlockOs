@@ -18,6 +18,8 @@
 #   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
 #                  access through the host); none by default
 #   BOOT_MARKER    the line waited for, BOOT-OK by default (INSTALL-OK for distro/tests/install.sh)
+#   BOOT_FAIL_MARKER  a line that ends the wait at once, as a failure (INSTALL-FAILED); none by
+#                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
@@ -172,6 +174,8 @@ while [[ -z "$result" ]]; do
         else
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
+    elif [[ -n "${BOOT_FAIL_MARKER:-}" ]] && grep -qa -- "^$BOOT_FAIL_MARKER" "$log"; then
+        result="$BOOT_FAIL_MARKER written"
     elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
         keys_sent=1
         # shellcheck disable=SC2086 # one argument per key.
