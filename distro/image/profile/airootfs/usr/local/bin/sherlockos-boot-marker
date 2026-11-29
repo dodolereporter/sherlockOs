@@ -5,7 +5,8 @@
 # the key's account is an administrator; the network is up when the machine has a card; on an
 # installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
 # menu follows it, snapper takes a snapshot and grub-btrfs lists it, pacman reads our repository
-# and the update service answers; scx_lavd starts and stops;
+# and the update service answers; scx_lavd starts and stops; the everyday programs, Flathub and
+# the printing socket are there;
 # the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
 # docs/game-scheduler.md).
 serial=/dev/ttyS0
@@ -158,6 +159,21 @@ done
 printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
 case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
 case "$off" in disabled*) ;; *) ok=0 ;; esac
+
+# The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
+# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
+missing=""
+for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
+	command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
+done
+flathub=no
+flatpak remotes --system --columns=name 2>/dev/null | grep -qx flathub && flathub=yes
+printing=$(systemctl is-active cups.socket 2>/dev/null)
+printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: %s\n' \
+	"${missing:- none}" "$flathub" "$printing" >"$serial"
+[ -z "$missing" ] || ok=0
+[ "$flathub" = yes ] || ok=0
+[ "$printing" = active ] || ok=0
 
 # The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
 # some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
