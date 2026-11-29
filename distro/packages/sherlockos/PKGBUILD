@@ -55,7 +55,7 @@ noextract=("sherlock-$_mascot.glb")
 # The binaries of the workspace that the packages ship.
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
-  evidence control-room portal sherlockd toolkit-theme greeter install-engine
+  evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
 )
 
 prepare() {
@@ -346,10 +346,16 @@ package_sherlockos-mascot() {
 }
 
 package_sherlockos-installer() {
-  pkgdesc='The installer of SherlockOS: its engine, which writes the system on a disk (install key only)'
-  depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr)
+  pkgdesc='The installer of SherlockOS: its window, and its engine, which writes the system on a disk (install key only)'
+  depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
+    polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa sherlockos-mascot)
   cd "sherlockos-$pkgver"
-  _install_programs sherlockos-install
+  _install_programs sherlockos-install sherlockos-installer
+  # The window opens by itself in the key's session, and stays in the applications.
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
+    "$pkgdir/usr/share/applications/sherlockos-installer.desktop"
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
+    "$pkgdir/etc/xdg/autostart/sherlockos-installer.desktop"
   # The automated installation of the bench (docs/installer.md), in a virtual machine given a
   # plan only; enabled here, so that the system the key installs never has it.
   install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \
