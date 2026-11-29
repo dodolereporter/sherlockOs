@@ -1996,7 +1996,38 @@ impl Dock {
             stack,
             unfold: Unfold::opening(self.now),
         });
-        Task::batch([close, Task::done(Message::NewPopUp { settings, id })])
+        let open = Task::done(Message::NewPopUp { settings, id });
+        // The fan takes the pointer on its items only (Q-81): a click beside them closes it.
+        let open = match stack {
+            Some((crate::stack::Presentation::Fan, _)) => open.chain(self.fan_region(id)),
+            _ => open,
+        };
+        Task::batch([close, open])
+    }
+
+    /// Where the open fan takes the pointer, in its surface (`stack::fan_targets`).
+    pub fn fan_targets(&self) -> Vec<iced::Rectangle> {
+        let count = match self.menu.as_ref().and_then(|m| m.stack) {
+            Some((crate::stack::Presentation::Fan, count)) => count,
+            _ => return Vec::new(),
+        };
+        let items = self.stack.as_ref().map_or(&[][..], |s| &s.items[..]);
+        let names: Vec<&str> = items.iter().take(count).map(|i| i.name.as_str()).collect();
+        crate::stack::fan_targets(&names, &self.fan_label)
+    }
+
+    /// Gives the popup `id` of the fan its input region: its items and its button.
+    fn fan_region(&self, id: Id) -> Task<Message> {
+        let targets = self.fan_targets();
+        let callback = RegionActionCB::new(move |region| {
+            for target in &targets {
+                let (x, y, width, height) = layout::pixels(*target);
+                if let Err(error) = region.add(x, y, width, height) {
+                    tracing::warn!(%error, "cannot set the input region of the fan");
+                }
+            }
+        });
+        Task::done(Message::SetInputRegion { id, callback })
     }
 
     /// The place of the icon of `target`, if it is still in the dock.
