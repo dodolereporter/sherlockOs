@@ -38,6 +38,7 @@ impl Bench {
             start: project,
             start_trash: false,
             favorites: places::favorites(tmp.path(), None),
+            faces: places::faces(tmp.path(), None),
             trash: Some(Trash::at(&tmp.path().join("donnees/Trash"))),
             measure: None,
             maximized: false,
@@ -422,6 +423,7 @@ fn window_renders_headless() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: Some(Trash::at(&tmp.path().join("donnees/Trash"))),
         measure: None,
         maximized: false,
@@ -636,6 +638,7 @@ fn frame_cost() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -723,6 +726,7 @@ fn devices_mount_open_unmount_and_eject_through_their_source() {
         start: tmp.path().to_path_buf(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -815,6 +819,7 @@ fn open_with_lists_installed_applications_and_remembers_a_default() {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -1125,6 +1130,7 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
             MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.to_owned()),
             MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.to_owned()),
             MenuItem::Submenu(Sub::View) => Some(more::VIEW.to_owned()),
+            MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.to_owned()),
             MenuItem::App(_) | MenuItem::Separator => None,
         })
         .collect()
@@ -1465,6 +1471,7 @@ fn a_silent_bus_never_delays_the_first_view() {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -1528,6 +1535,7 @@ fn bench_with_apps(name: &str, names: &[String]) -> Bench {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2340,6 +2348,7 @@ fn views_bench(name: &str, count: usize) -> Bench {
         start: project,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2442,6 +2451,7 @@ fn the_grid_renders_headless() {
         start: dir,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2559,6 +2569,7 @@ fn the_columns_render_headless() {
         start: dir.join("src"),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2656,6 +2667,7 @@ fn the_gallery_renders_headless() {
         start: dir,
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2767,6 +2779,7 @@ fn the_unfolded_list_renders_headless() {
         start: dir.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2822,6 +2835,7 @@ fn the_grid_shows_the_thumbnails_of_what_is_in_sight() {
         start: photos.clone(),
         start_trash: false,
         favorites: places::favorites(tmp.path(), None),
+        faces: places::faces(tmp.path(), None),
         trash: None,
         measure: None,
         maximized: false,
@@ -2871,6 +2885,151 @@ fn the_grid_shows_the_thumbnails_of_what_is_in_sight() {
         let _ = fs::remove_file(out.join(format!("thumbnails-{width}-{renderer}.png")));
         assert!(snapshot.matches_image(&path).expect("writing the capture"));
     }
+}
+
+/// Lot E-15: the search's tokens keep a kind, a date, a size; the search reaches the
+/// subfolders when asked; Escape forgets it all. Captures at two sizes
+/// (`evidence-captures/tokens-*`).
+#[test]
+fn the_search_tokens_narrow_and_reach_the_subfolders() {
+    use crate::app::{Command, Token};
+    use crate::filter::{DateFilter, KindFilter, Scope, SizeFilter};
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let mut bench = views_bench("tokens", 0);
+    let project = bench.path("projet");
+    fs::write(project.join("vacances.jpg"), "x").expect("write");
+    fs::write(project.join("film.mkv"), "x").expect("write");
+    fs::write(project.join("rapport.pdf"), "x").expect("write");
+    fs::create_dir_all(project.join("dossier/archives")).expect("folders");
+    fs::write(project.join("dossier/archives/rapport-2025.pdf"), "x").expect("write");
+    bench.send(Message::Go(Location::Folder(project.join("dossier"))));
+    bench.send(Message::Back);
+    assert!(!bench.app.filter_bar_shown());
+    bench.ctrl("f");
+    assert!(bench.app.filter_bar_shown());
+    // The « Type » token: its menu stays open while kinds are checked.
+    bench.send(Message::TokenMenu(Token::Kind));
+    assert!(bench.app.menu.is_some());
+    bench.send(Message::Run(Command::FilterKind(KindFilter::Image)));
+    bench.send(Message::Run(Command::FilterKind(KindFilter::Video)));
+    assert!(bench.app.menu.is_some(), "a check box keeps the menu");
+    let mut names = bench.names();
+    names.sort_unstable();
+    assert_eq!(names, ["film.mkv", "vacances.jpg"]);
+    assert_eq!(bench.app.token_label(Token::Kind), "Type : Images, Vidéos");
+    bench.press(Named::Escape);
+    // Today, and small: both still there; large: none.
+    bench.send(Message::Run(Command::FilterDate(Some(DateFilter::Today))));
+    bench.send(Message::Run(Command::FilterSize(Some(SizeFilter::Small))));
+    assert_eq!(bench.names().len(), 2);
+    bench.send(Message::Run(Command::FilterSize(Some(SizeFilter::Large))));
+    assert!(bench.names().is_empty());
+    bench.send(Message::ClearFilters);
+    // « rapport », in the folder, then in the subfolders too.
+    bench.send(Message::Search("rapport".into()));
+    assert_eq!(bench.names(), ["rapport.pdf"]);
+    bench.send(Message::SetScope(Scope::Subfolders));
+    let mut names = bench.names();
+    names.sort_unstable();
+    assert_eq!(names, ["rapport-2025.pdf", "rapport.pdf"]);
+    bench.send(Message::Run(Command::FilterKind(KindFilter::Document)));
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let out = std::env::temp_dir().join("evidence-captures");
+    fs::create_dir_all(&out).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (width, height) in [(1366.0, 768.0), (720.0, 460.0)] {
+        bench.send(Message::Resized(iced::Size::new(width, height)));
+        bench.app.settle();
+        let mut ui =
+            simulator::Simulator::with_size(settings.clone(), (width, height), bench.app.view());
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let path = out.join(format!("tokens-{width}.png"));
+        let _ = fs::remove_file(out.join(format!("tokens-{width}-{renderer}.png")));
+        assert!(snapshot.matches_image(&path).expect("writing the capture"));
+    }
+    // Escape forgets the search and its tokens.
+    bench.press(Named::Escape);
+    assert!(!bench.app.filter_bar_shown());
+    assert_eq!(bench.app.filters, crate::filter::Filters::default());
+    assert_eq!(bench.names().len(), 4);
+}
+
+/// Lot E-15b: the « Présentation » menu sorts and groups the list; each group shows under a
+/// header row, which no click selects, and the rows below it are where they are drawn.
+/// Captures at two sizes (`evidence-captures/groups-*`).
+#[test]
+fn the_list_groups_its_items_under_headers() {
+    use crate::app::{Command, GroupBy, MenuItem, Sub};
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let mut bench = views_bench("groups", 2);
+    let project = bench.path("projet");
+    fs::write(project.join("photo.png"), "x").expect("write");
+    fs::write(project.join("film.mkv"), "x").expect("write");
+    bench.send(Message::Go(Location::Folder(project.join("dossier"))));
+    bench.send(Message::Back);
+    bench.send(Message::PresentationMenu);
+    assert_eq!(
+        bench.app.menu_items(false),
+        [
+            MenuItem::Submenu(Sub::SortBy),
+            MenuItem::Submenu(Sub::GroupBy),
+            MenuItem::Submenu(Sub::View)
+        ]
+    );
+    bench.send(Message::Run(Command::GroupBy(GroupBy::Kind)));
+    assert!(bench.app.menu.is_none());
+    assert_eq!(
+        bench.names(),
+        [
+            "dossier",
+            "photo.png",
+            "fichier-00.txt",
+            "fichier-01.txt",
+            "film.mkv"
+        ]
+    );
+    let headers: Vec<&str> = bench.app.groups.iter().map(|(_, h)| *h).collect();
+    assert_eq!(headers, ["Dossiers", "Images", "Documents", "Vidéos"]);
+    // Row 0 is a header, row 1 the folder, row 2 the next header, row 3 the picture.
+    let row = |r: usize| metrics::LIST_TOP_GAP + (r as f32 + 0.5) * metrics::LIST_ROW_HEIGHT;
+    assert_eq!(bench.app.item_at(10.0, row(0)), None);
+    assert_eq!(bench.app.item_at(10.0, row(1)), Some(0));
+    assert_eq!(bench.app.item_at(10.0, row(2)), None);
+    assert_eq!(bench.app.item_at(10.0, row(3)), Some(1));
+    assert_eq!(bench.app.row_of(4), 8, "under four headers");
+    bench.press(Named::ArrowDown);
+    bench.press(Named::ArrowDown);
+    assert_eq!(bench.selected(), ["photo.png"]);
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let out = std::env::temp_dir().join("evidence-captures");
+    fs::create_dir_all(&out).expect("captures folder");
+    let renderer = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".into());
+    for (width, height) in [(1366.0, 768.0), (720.0, 460.0)] {
+        bench.send(Message::Resized(iced::Size::new(width, height)));
+        bench.app.settle();
+        let mut ui =
+            simulator::Simulator::with_size(settings.clone(), (width, height), bench.app.view());
+        let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+        let path = out.join(format!("groups-{width}.png"));
+        let _ = fs::remove_file(out.join(format!("groups-{width}-{renderer}.png")));
+        assert!(snapshot.matches_image(&path).expect("writing the capture"));
+    }
+    // The grid shows the folder without groups; « Aucun » takes them away.
+    bench.ctrl("1");
+    assert!(!bench.app.grouped());
+    bench.ctrl("2");
+    bench.send(Message::Run(Command::GroupBy(GroupBy::None)));
+    assert!(bench.app.groups.is_empty());
 }
 
 /// Lot Q-56: « Se connecter en tant que… », from the server's right-click menu or from its
@@ -3043,4 +3202,210 @@ fn the_sheets_are_a_popup_over_the_window() {
     let (sheet, _) = bench.app.popups.sheet.expect("the sheets' popup");
     bench.send(Message::WindowClosed(sheet));
     assert!(bench.app.login.is_none() && bench.app.popups.sheet.is_none());
+}
+
+/// Lot E-16: the folders are filled, the folders of the user with their pictogram, in the grid,
+/// the list, the sidebar; captures in `target/tmp/folders-*`, grid and list, at
+/// 1366 × 768 and 720 × 460.
+#[test]
+fn the_folders_are_filled_with_their_face() {
+    use crate::app::ViewMode;
+    use sherlock_ui::folder::{BODY, Folder};
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let mut bench = views_bench("faces", 2);
+    let names = [
+        sherlock_ui::texts::evidence::DESKTOP,
+        sherlock_ui::texts::evidence::DOCUMENTS,
+        sherlock_ui::texts::evidence::DOWNLOADS,
+        sherlock_ui::texts::evidence::PICTURES,
+        sherlock_ui::texts::evidence::MUSIC,
+        sherlock_ui::texts::evidence::VIDEOS,
+    ];
+    for name in names {
+        fs::create_dir_all(bench.path(name)).expect("folder");
+    }
+    fs::write(bench.path("note.txt"), "x").expect("write");
+    let faces = &bench.app.config.faces;
+    assert_eq!(places::face(faces, &bench.path("Musique")), Folder::Music);
+    assert_eq!(places::face(faces, &bench.path("projet")), Folder::Plain);
+    bench.send(Message::Go(Location::Folder(
+        bench.tmp.path().to_path_buf(),
+    )));
+    for (key, mode, name) in [
+        ("1", ViewMode::Icons, "grid"),
+        ("2", ViewMode::List, "list"),
+    ] {
+        bench.ctrl(key);
+        assert_eq!(bench.app.view_mode, mode);
+        for size in [(1366.0, 768.0), (720.0, 460.0)] {
+            bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+            bench.app.settle();
+            let (picture, _) = capture_at(&bench.app, &format!("folders-{name}-{}", size.0), size);
+            let body = picture
+                .pixels()
+                .filter(|p| p.0 == [BODY.r, BODY.g, BODY.b])
+                .count();
+            assert!(
+                body > 200,
+                "{name} {size:?}: the folders are filled ({body})"
+            );
+        }
+    }
+}
+
+/// Lot E-16: a file shows the icon of its type in the icon theme, the closest type first, down
+/// to its generic family; a `.desktop` file its application's; a type without one the glyph of
+/// its family. Captures in `target/tmp/types-*`, grid and list, at 1366 × 768 and 720 × 460.
+#[test]
+fn the_files_show_the_icon_of_their_type() {
+    use crate::app::ViewMode;
+    let _theme = crate::testing::in_theme(Theme::Dark);
+    let svg = |rgb: &str| {
+        format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'>\
+             <rect x='2' y='1' width='12' height='14' fill='{rgb}'/></svg>"
+        )
+    };
+    // The data of the bench: a MIME database and a hicolor theme of three icons.
+    let mut bench = views_bench("types", 0);
+    let data = bench.path("xdg/data");
+    fs::create_dir_all(data.join("mime")).expect("mime");
+    fs::write(
+        data.join("mime/globs2"),
+        "50:application/pdf:*.pdf\n50:text/plain:*.txt\n50:text/x-csrc:*.c\n\
+         50:application/x-desktop:*.desktop\n50:audio/mpeg:*.mp3\n",
+    )
+    .expect("globs");
+    fs::write(data.join("mime/subclasses"), "text/x-csrc text/plain\n").expect("subclasses");
+    let hicolor = data.join("icons/hicolor");
+    for folder in ["scalable/mimetypes", "scalable/apps", "scalable/places"] {
+        fs::create_dir_all(hicolor.join(folder)).expect("theme");
+    }
+    fs::write(
+        hicolor.join("index.theme"),
+        "[Icon Theme]\nName=Hicolor\nDirectories=scalable/mimetypes,scalable/apps,scalable/places\n\n\
+         [scalable/mimetypes]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=MimeTypes\n\n\
+         [scalable/apps]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Applications\n\n\
+         [scalable/places]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Places\n",
+    )
+    .expect("index");
+    let pdf_red = "#ff0000";
+    fs::write(
+        hicolor.join("scalable/mimetypes/application-pdf.svg"),
+        svg(pdf_red),
+    )
+    .expect("pdf");
+    fs::write(
+        hicolor.join("scalable/mimetypes/text-x-generic.svg"),
+        svg("#00ff00"),
+    )
+    .expect("txt");
+    fs::write(hicolor.join("scalable/apps/kate.svg"), svg("#ff00ff")).expect("app");
+    // SherlockOS's theme (lot UI-13) comes first: its text icon and its music folder; a folder
+    // of another theme does not replace the drawing.
+    let ours = data.join("icons").join(icon_theme::sherlockos::THEME);
+    for folder in ["scalable/mimetypes", "scalable/places"] {
+        fs::create_dir_all(ours.join(folder)).expect("theme");
+    }
+    fs::write(
+        ours.join("index.theme"),
+        icon_theme::sherlockos::index_theme(),
+    )
+    .expect("index");
+    fs::write(
+        ours.join("scalable/mimetypes/text-x-generic.svg"),
+        svg("#ffff00"),
+    )
+    .expect("txt");
+    fs::write(
+        ours.join("scalable/places/folder-music.svg"),
+        svg("#00ffff"),
+    )
+    .expect("music");
+    fs::write(hicolor.join("scalable/places/folder.svg"), svg("#0000ff")).expect("other");
+
+    for (name, content) in [
+        ("rapport.pdf", ""),
+        ("note.txt", ""),
+        ("main.c", ""),
+        (
+            "editeur.desktop",
+            "[Desktop Entry]\nType=Application\nName=Editeur\nIcon=kate\n",
+        ),
+        ("chanson.mp3", ""),
+    ] {
+        fs::write(bench.path(&format!("projet/{name}")), content).expect("write");
+    }
+    // The catalog read again with the data in place, then the folder.
+    bench.send(Message::DefaultSet(true));
+    bench.send(Message::Go(Location::Folder(
+        bench.tmp.path().to_path_buf(),
+    )));
+    bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+    let entry = |bench: &Bench, name: &str| {
+        bench
+            .app
+            .entries
+            .iter()
+            .find(|e| e.name == name)
+            .cloned()
+            .expect("entry")
+    };
+    for name in ["rapport.pdf", "note.txt", "main.c", "editeur.desktop"] {
+        let e = entry(&bench, name);
+        assert!(
+            bench.app.type_icon(&e).is_some(),
+            "{name}: the icon of the theme"
+        );
+    }
+    let from_ours = |path: &Path| {
+        path.components()
+            .any(|c| c.as_os_str() == icon_theme::sherlockos::THEME)
+    };
+    let note = entry(&bench, "note.txt");
+    let (note_icon, _) = bench.app.type_icons.found(&note).expect("note");
+    assert!(
+        from_ours(note_icon),
+        "SherlockOS's text icon first: {note_icon:?}"
+    );
+    let pdf = entry(&bench, "rapport.pdf");
+    let (pdf_icon, _) = bench.app.type_icons.found(&pdf).expect("pdf");
+    assert!(
+        !from_ours(pdf_icon),
+        "hicolor's when SherlockOS's theme has none"
+    );
+    use sherlock_ui::folder::Folder;
+    let (music, _) = bench
+        .app
+        .folder_icon(Folder::Music)
+        .expect("SherlockOS's music folder");
+    assert!(from_ours(music));
+    assert!(
+        bench.app.folder_icon(Folder::Plain).is_none(),
+        "drawn: not SherlockOS's"
+    );
+    assert!(
+        bench.app.folder_icon(Folder::Documents).is_none(),
+        "drawn: none in the theme"
+    );
+    let song = entry(&bench, "chanson.mp3");
+    assert!(bench.app.type_icon(&song).is_none());
+    assert_eq!(bench.app.type_glyph(&song), sherlock_ui::icon::Icon::Music);
+    for (key, mode, name) in [
+        ("1", ViewMode::Icons, "grid"),
+        ("2", ViewMode::List, "list"),
+    ] {
+        bench.ctrl(key);
+        assert_eq!(bench.app.view_mode, mode);
+        for size in [(1366.0, 768.0), (720.0, 460.0)] {
+            bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+            bench.app.settle();
+            let (picture, _) = capture_at(&bench.app, &format!("types-{name}-{}", size.0), size);
+            let red = picture
+                .pixels()
+                .filter(|p| p.0[0] > 240 && p.0[1] < 20 && p.0[2] < 20)
+                .count();
+            assert!(red > 30, "{name} {size:?}: the PDF's icon drawn ({red})");
+        }
+    }
 }

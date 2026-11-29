@@ -38,6 +38,7 @@ pub mod motion;
 pub mod notifications;
 pub mod osd;
 pub mod panels;
+pub mod presence;
 pub mod projection;
 pub mod screen_off;
 pub mod screen_share;
@@ -60,6 +61,8 @@ pub mod controls;
 pub mod ellipsis;
 #[cfg(feature = "iced")]
 pub mod focus;
+#[cfg(feature = "iced")]
+pub mod folder;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
 #[cfg(feature = "iced")]

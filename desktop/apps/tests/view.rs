@@ -37,19 +37,31 @@ fn terminal() -> Option<Vec<OsString>> {
     Some(vec!["test-terminal".into(), "-e".into()])
 }
 
-/// SherlockOS's icon theme as the session installs it (`assets/icons/sherlockos` as
-/// `icons/SherlockOS`), looked up as the session does: in it first (lot UI-13). Linked once per
+/// SherlockOS's icon theme as the session installs it (`icons/SherlockOS`), made from its
+/// sources as `just icons` makes it (lot UI-13d) for the applications of the fixtures, at the
+/// size of the view, and looked up as the session does: in it first (lot UI-13). Made once per
 /// test process.
 fn icons() -> icon_theme::Lookup {
-    static LINKED: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    let data = LINKED.get_or_init(|| {
+    static MADE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let data = MADE.get_or_init(|| {
         let data = std::env::temp_dir().join(format!("apps-icons-{}", std::process::id()));
-        let theme = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/sherlockos");
         let _ = std::fs::remove_dir_all(&data);
-        let linked = std::fs::create_dir_all(data.join("icons"))
-            .and_then(|()| std::os::unix::fs::symlink(theme, data.join("icons/SherlockOS")));
-        if let Err(error) = linked {
-            panic!("cannot link the icon theme: {error}");
+        let sources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/icons/source");
+        let names = [
+            "evidence",
+            "control-room",
+            "games",
+            "inquiry",
+            "installer",
+            "lab",
+        ];
+        let only = icon_theme::make::Only {
+            names: Some(names.map(String::from).to_vec()),
+            sizes: Some(vec![64]),
+        };
+        if let Err(error) = icon_theme::make::build(&sources, &data.join("icons/SherlockOS"), &only)
+        {
+            panic!("cannot make the icon theme: {error}");
         }
         data
     });

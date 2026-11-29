@@ -12,7 +12,7 @@ use sherlock_ui::evidence as more;
 use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, RENAME};
-use crate::listing::{Entry, Kind};
+use crate::listing::Entry;
 
 impl App {
     /// Above the grid, where the list has its column headers: the slider of the icons' size.
@@ -81,10 +81,6 @@ impl App {
         let selected = self.selection.contains(i);
         let size = self.view_memory.icon_size;
         let (width, height) = self.tile_size();
-        let tint = match entry.kind {
-            Kind::Folder => color::palette().blue_light,
-            _ => color::palette().text_secondary,
-        };
         let name: Element<'a, Message> = match &self.renaming {
             Some((path, value)) if *path == entry.path => {
                 ui::text_field("", value, Some(Message::RenameInput))
@@ -105,7 +101,7 @@ impl App {
                 .height(size)
                 .content_fit(iced::ContentFit::Contain)
                 .into(),
-            None => ui::icon(entry.icon(), size, tint).into(),
+            None => self.entry_picture(entry, size),
         };
         let body = column![container(picture).center_x(Length::Fill), name]
             .spacing(metrics::GAP_TIGHT)
