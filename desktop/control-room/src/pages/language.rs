@@ -1,8 +1,8 @@
 //! The « Langue et région » page (lot I-07, ADR 0047): the language of the applications, the
 //! region of the formats, the keyboard layouts in their order, and the time zone. The
 //! language and the region go to `~/.config/locale.conf`, the layouts to `keyboard.conf`, the
-//! zone to the system (`timedated`). No keyboard shortcut switches the layouts: the bar's menu
-//! does, with a click.
+//! zone to the system (`timedated`), shown by its city, country and offset. No keyboard
+//! shortcut switches the layouts: the bar's menu does, with a click.
 
 use iced::widget::{Column, row, space};
 use iced::{Alignment, Element, Length};
@@ -13,7 +13,8 @@ use sherlock_ui::icon::Icon;
 use sherlock_ui::{color, metrics};
 
 use crate::app::{
-    AddPick, App, Change, LanguagePick, Message, Pick, RegionPick, keyboards, known_layout,
+    AddPick, App, Change, LanguagePick, Message, Pick, RegionPick, ZoneChoice, keyboards,
+    known_layout,
 };
 use crate::search::Setting;
 use crate::settings::File;
@@ -152,41 +153,60 @@ impl App {
         rows
     }
 
-    /// The switch of the automatic zone, then the menu of the zones.
+    /// The menu of the zones, found by a city or a country typed above it (lot I-07). No
+    /// switch for an automatic zone: no service follows the computer's location yet.
     fn zone_rows(&self, width: f32) -> Vec<Element<'_, Message>> {
-        let auto = self.settings.time.automatic_time_zone;
-        let switch = ui::toggle(
-            auto,
-            self.can_change(File::Time)
-                .then_some(|on| Message::Set(Change::AutoTimeZone(on))),
-        );
-        let zone: Element<'_, Message> = if auto || self.zones.len() <= 1 {
-            ui::description(self.zone.clone().unwrap_or_default()).into()
+        let current = self.zone.as_deref().map(|zone| {
+            self.zones
+                .iter()
+                .find(|choice| choice.zone == zone)
+                .cloned()
+                .unwrap_or_else(|| ZoneChoice::new(zone, &[], None))
+        });
+        let zone: Element<'_, Message> = if self.zones.len() <= 1 {
+            ui::description(current.map(|c| c.label).unwrap_or_default()).into()
         } else {
-            self.dropdown(
-                self.zones.clone(),
-                self.zone.clone(),
-                Message::SetTimeZone,
+            let mut found: Vec<ZoneChoice> = self
+                .zones
+                .iter()
+                .filter(|choice| choice.matches(&self.zone_filter))
+                .cloned()
+                .collect();
+            if let Some(current) = &current
+                && !found.contains(current)
+            {
+                found.insert(0, current.clone());
+            }
+            let menu = self.dropdown(
+                found,
+                current,
+                |choice: ZoneChoice| Message::SetTimeZone(choice.zone),
                 cr::CONTROL_WIDTH,
-            )
+            );
+            iced::widget::column![
+                ui::search_field(
+                    t::ZONE_SEARCH.get(),
+                    &self.zone_filter,
+                    Some(Message::ZoneFilter),
+                    ZONE_SEARCH,
+                    cr::CONTROL_WIDTH,
+                ),
+                menu,
+            ]
+            .spacing(metrics::GAP_TIGHT)
+            .into()
         };
         let help = if self.zone_refused {
             t::TIME_ZONE_REFUSED.get()
         } else {
             t::TIME_ZONE_HELP.get()
         };
-        vec![
-            self.row(
-                Setting::AutoTimeZone,
-                width,
-                t::AUTO_TIME_ZONE_HELP.get(),
-                switch.into(),
-                true,
-            ),
-            self.row(Setting::TimeZone, width, help, zone, false),
-        ]
+        vec![self.row(Setting::TimeZone, width, help, zone, false)]
     }
 }
+
+/// The field that finds a time zone.
+const ZONE_SEARCH: &str = "zone-search";
 
 /// What the formats of `locale` look like: an hour and a number written its way.
 fn region_example(locale: Option<&str>) -> String {

@@ -240,6 +240,82 @@ fn set_keyboards(config: &mut keyboard_config::Config, list: &[(String, String)]
     };
 }
 
+/// A time zone of the menu: its name, what it shows (« Paris · France (UTC+1) ») and the words
+/// it is found by (its cities and countries, without accents).
+#[derive(Debug, Clone)]
+pub struct ZoneChoice {
+    pub zone: String,
+    pub label: String,
+    pub words: String,
+}
+
+impl PartialEq for ZoneChoice {
+    fn eq(&self, other: &Self) -> bool {
+        self.zone == other.zone
+    }
+}
+
+impl std::fmt::Display for ZoneChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)
+    }
+}
+
+impl ZoneChoice {
+    /// `zone` shown with the offset it has now; its countries, the main one first.
+    pub fn new(zone: &str, countries: &[String], offset: Option<i32>) -> Self {
+        let label = texts::zone_label(zone, countries.first().map(String::as_str), offset);
+        let mut words = vec![label.clone(), zone.replace('_', " ")];
+        words.extend(countries.iter().map(|c| sherlock_ui::i18n::country_name(c)));
+        Self {
+            zone: zone.to_owned(),
+            label,
+            words: fold(&words.join(" ")),
+        }
+    }
+
+    /// Whether every word of `filter` is found in its words.
+    pub fn matches(&self, filter: &str) -> bool {
+        fold(filter)
+            .split_whitespace()
+            .all(|word| self.words.contains(word))
+    }
+}
+
+/// `text` in lower case, without accents: what a search compares.
+pub(crate) fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ș' | 'ş' => 's',
+            'ț' | 'ţ' => 't',
+            '’' | '\'' | '-' => ' ',
+            c => c,
+        })
+        .collect()
+}
+
+/// The zones of the list at `list`, each with its offset of now read from `zoneinfo`.
+pub(crate) fn zone_choices(list: &std::path::Path, zoneinfo: &std::path::Path) -> Vec<ZoneChoice> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    system_services::time::zones_with_countries(list)
+        .iter()
+        .map(|(zone, countries)| {
+            let offset = system_services::time::offset(zoneinfo, zone, now);
+            ZoneChoice::new(zone, countries, offset)
+        })
+        .collect()
+}
+
 /// A choice of a list that is the system's or one of a table (`LANGUAGES`, `REGIONS`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pick {
@@ -333,7 +409,6 @@ pub enum Change {
     AddKeyboard(usize),
     RemoveKeyboard(usize),
     MoveKeyboard(usize, bool),
-    AutoTimeZone(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,6 +474,8 @@ pub enum Message {
     Displays(DisplayChange),
     /// A time zone chosen by hand, and whether the system took it (lot I-07).
     SetTimeZone(String),
+    /// The words typed to find a time zone: a city, a country.
+    ZoneFilter(String),
     TimeZoneSet(bool),
 }
 
@@ -513,7 +590,8 @@ pub struct App {
     pub(crate) list: Option<(window::Id, sherlock_ui::list_button::List<Message>)>,
     /// The time zones offered, the system's, and whether the last one chosen was refused
     /// (« Langue et région », lot I-07).
-    pub(crate) zones: Vec<String>,
+    pub(crate) zones: Vec<ZoneChoice>,
+    pub(crate) zone_filter: String,
     pub(crate) zone: Option<String>,
     pub(crate) zone_refused: bool,
 }
@@ -583,7 +661,11 @@ impl App {
             displays: Displays::new(crate::pages::displays::has_nvidia()),
             network: Net::default(),
             memory: crate::memory::Memory::at(sherlock_memory::default_path()),
-            zones: system_services::time::zones(std::path::Path::new(system_services::time::ZONES)),
+            zones: zone_choices(
+                std::path::Path::new(system_services::time::ZONES),
+                std::path::Path::new(system_services::time::ZONEINFO),
+            ),
+            zone_filter: String::new(),
             zone: system_services::time::current(std::path::Path::new(
                 system_services::time::LOCALTIME,
             )),
@@ -964,6 +1046,9 @@ impl App {
                     |done| Message::TimeZoneSet(done.is_some()),
                 );
             }
+            Message::ZoneFilter(text) => {
+                self.zone_filter = text.chars().take(64).collect();
+            }
             Message::TimeZoneSet(done) => {
                 self.zone_refused = !done;
                 if !done {
@@ -1244,7 +1329,6 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::RemoveKeyboard(_)
         | Change::MoveKeyboard(..) => File::Keyboard,
         Change::InterfaceLanguage(_) | Change::Region(_) => File::Locale,
-        Change::AutoTimeZone(_) => File::Time,
         Change::ClipboardHistory(_) | Change::ClipboardKeep(_) => File::Clipboard,
         Change::Alert(_) => File::Alerts,
         Change::MainCard(_) => File::Graphics,
@@ -1342,7 +1426,6 @@ fn apply(s: &mut Settings, change: Change) {
                 Pick::Known(i) => cr::REGIONS.get(i).map(|(l, _)| (*l).to_owned()),
             };
         }
-        Change::AutoTimeZone(on) => s.time.automatic_time_zone = on,
         Change::Layout(LayoutChoice::Other) => {}
         Change::RepeatDelay(v) => {
             let step = cr::REPEAT_DELAY_STEP as f32;

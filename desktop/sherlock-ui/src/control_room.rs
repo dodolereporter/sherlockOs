@@ -630,8 +630,6 @@ pub mod texts {
     pub const MOVE_DOWN: Tr = Tr("cr-move-down");
     pub const REMOVE: Tr = Tr("cr-remove");
     pub const TIME_ZONE_CARD: Tr = Tr("cr-time-zone-card");
-    pub const AUTO_TIME_ZONE: Tr = Tr("cr-auto-time-zone");
-    pub const AUTO_TIME_ZONE_HELP: Tr = Tr("cr-auto-time-zone-help");
     pub const TIME_ZONE: Tr = Tr("cr-time-zone");
     pub const TIME_ZONE_HELP: Tr = Tr("cr-time-zone-help");
     pub const TIME_ZONE_REFUSED: Tr = Tr("cr-time-zone-refused");
@@ -639,6 +637,48 @@ pub mod texts {
     pub const REGION_WORDS: Tr = Tr("cr-region-words");
     pub const KEYBOARDS_WORDS: Tr = Tr("cr-keyboards-words");
     pub const TIME_ZONE_WORDS: Tr = Tr("cr-time-zone-words");
+
+    pub const ZONE_SEARCH: Tr = Tr("cr-zone-search");
+
+    /// A time zone as the page shows it: « Paris · France (UTC+1) », the city and the country
+    /// in the interface's language, the offset of now; `UTC` alone.
+    pub fn zone_label(zone: &str, country: Option<&str>, offset: Option<i32>) -> String {
+        let city = crate::i18n::city_name(zone);
+        let offset = offset.map(utc_offset);
+        match (country, offset) {
+            (Some(code), Some(offset)) => crate::t!(
+                "cr-zone-label",
+                city = city,
+                country = crate::i18n::country_name(code),
+                offset = offset
+            ),
+            (Some(code), None) => crate::t!(
+                "cr-zone-label-no-offset",
+                city = city,
+                country = crate::i18n::country_name(code)
+            ),
+            (None, _) => city,
+        }
+    }
+
+    /// An offset from UTC in seconds, as « UTC+1 », « UTC+5:30 », « UTC−3 », « UTC ».
+    pub fn utc_offset(seconds: i32) -> String {
+        if seconds == 0 {
+            return crate::t!("cr-utc");
+        }
+        let sign = if seconds < 0 { "\u{2212}" } else { "+" };
+        let minutes = seconds.unsigned_abs() / 60;
+        let hours = (minutes / 60).to_string();
+        match minutes % 60 {
+            0 => crate::t!("cr-utc-offset", sign = sign, hours = hours),
+            m => crate::t!(
+                "cr-utc-offset-minutes",
+                sign = sign,
+                hours = hours,
+                minutes = format!("{m:02}")
+            ),
+        }
+    }
 
     /// What the region's formats look like: « 18:02 · 1 234,5 ».
     pub fn region_example(time: &str, number: &str) -> String {

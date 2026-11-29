@@ -164,7 +164,6 @@ pub enum Setting {
     InterfaceLanguage,
     Region,
     Keyboards,
-    AutoTimeZone,
     TimeZone,
     OutputDevice,
     OutputVolume,
@@ -189,7 +188,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 66] = [
+    pub const ALL: [Self; 65] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -227,7 +226,6 @@ impl Setting {
         Self::InterfaceLanguage,
         Self::Region,
         Self::Keyboards,
-        Self::AutoTimeZone,
         Self::TimeZone,
         Self::OutputDevice,
         Self::OutputVolume,
@@ -311,7 +309,6 @@ impl Setting {
             ),
             Self::Region => (Language, t::REGION.get(), t::REGION_WORDS.get()),
             Self::Keyboards => (Language, t::KEYBOARDS.get(), t::KEYBOARDS_WORDS.get()),
-            Self::AutoTimeZone => (Language, t::AUTO_TIME_ZONE.get(), t::TIME_ZONE_WORDS.get()),
             Self::TimeZone => (Language, t::TIME_ZONE.get(), t::TIME_ZONE_WORDS.get()),
             Self::OutputDevice => (Sound, t::OUTPUT_DEVICE.get(), t::SOUND_WORDS.get()),
             Self::OutputVolume => (Sound, t::OUTPUT_VOLUME.get(), t::SOUND_WORDS.get()),
@@ -380,7 +377,6 @@ impl Setting {
             Page::Language => match self {
                 Self::InterfaceLanguage | Self::Region => File::Locale,
                 Self::Keyboards => File::Keyboard,
-                Self::AutoTimeZone => File::Time,
                 _ => return None,
             },
             Page::Lock => File::Lock,

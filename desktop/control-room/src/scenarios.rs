@@ -1285,7 +1285,9 @@ fn captures_of_sherlock_s_memory() {
 /// Lot I-07: the « Langue et région » page. The language and the region are written apart, in
 /// `locale.conf`; keyboards are added, moved and removed, in order, never more than
 /// `MAX_KEYBOARDS` nor twice the same, the first being the one the keyboard page shows; the
-/// time zone's switch is kept. Both sizes, both themes: `language-<size>-<theme>`.
+/// time zones show their city, country and offset, and are found by a city or a country.
+/// Both sizes, both themes, `language-<size>-<theme>`, and the page in English,
+/// `language-en-wide-light`.
 #[test]
 fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
     use crate::app::{Pick, keyboards};
@@ -1332,16 +1334,74 @@ fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
     assert_eq!(list(&app)[0], pair("fr", ""), "nothing moves past an end");
     let _ = app.update(Message::Set(Change::RemoveKeyboard(1)));
     assert_eq!(list(&app), [pair("fr", ""), pair("us", "")]);
-    let _ = app.update(Message::Set(Change::AutoTimeZone(false)));
-    assert!(!app.settings.time.automatic_time_zone);
+
+    use crate::app::ZoneChoice;
+    let zones = |app: &mut App| {
+        let code = |c: &str| String::from(c);
+        app.zones = vec![
+            ZoneChoice::new("UTC", &[], Some(0)),
+            ZoneChoice::new("America/St_Johns", &[code("CA")], Some(-12_600)),
+            ZoneChoice::new("Asia/Kolkata", &[code("IN")], Some(19_800)),
+            ZoneChoice::new(
+                "Europe/Berlin",
+                &[code("DE"), code("DK"), code("SE")],
+                Some(3600),
+            ),
+            ZoneChoice::new("Europe/London", &[code("GB"), code("GG")], Some(0)),
+            ZoneChoice::new("Europe/Paris", &[code("FR"), code("MC")], Some(3600)),
+        ];
+        app.zone = Some(String::from("Europe/Paris"));
+    };
+    zones(&mut app);
+    let labels: Vec<&str> = app.zones.iter().map(|z| z.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "UTC",
+            "Saint-Jean de Terre-Neuve · Canada (UTC\u{2212}3:30)",
+            "Calcutta · Inde (UTC+5:30)",
+            "Berlin · Allemagne (UTC+1)",
+            "Londres · Royaume-Uni (UTC)",
+            "Paris · France (UTC+1)",
+        ]
+    );
+    let found = |app: &App, text: &str| -> Vec<String> {
+        app.zones
+            .iter()
+            .filter(|z| z.matches(text))
+            .map(|z| z.zone.clone())
+            .collect()
+    };
+    assert_eq!(
+        found(&app, "danemark"),
+        ["Europe/Berlin"],
+        "by a country it shares"
+    );
+    assert_eq!(found(&app, "LONDRES"), ["Europe/London"]);
+    assert_eq!(
+        found(&app, "london"),
+        ["Europe/London"],
+        "by the zone's own name"
+    );
+    assert_eq!(found(&app, "terre neuve"), ["America/St_Johns"]);
+    assert_eq!(
+        found(&app, "allemagne"),
+        ["Europe/Berlin"],
+        "accents left out"
+    );
+    assert_eq!(found(&app, "").len(), 6);
+    let _ = app.update(Message::ZoneFilter(String::from("inde")));
+    assert_eq!(app.zone_filter, "inde");
 
     let _ = app.flush();
     app.finish_writes();
     let (read, _) = Settings::load(&app.paths);
     assert_eq!(read.locale, app.settings.locale);
     assert_eq!(read.keyboard, app.settings.keyboard);
-    assert_eq!(read.time, app.settings.time);
 
+    // The captures: the page in French, its language « Français ».
+    let _ = app.update(Message::ZoneFilter(String::new()));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(0))));
     for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
         let _theme = in_theme(which);
         app.settle();
@@ -1350,4 +1410,17 @@ fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
             assert!(path.exists(), "{}", path.display());
         }
     }
+    // And in English, its language « English »: the whole page switches.
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    let _ = app.update(Message::Set(Change::InterfaceLanguage(Pick::Known(1))));
+    zones(&mut app);
+    assert_eq!(app.zones[2].label, "Kolkata · India (UTC+5:30)");
+    {
+        let _theme = in_theme(Theme::Light);
+        app.settle();
+        let path = capture(&app, "language-en-wide-light", SIZES[0].0);
+        assert!(path.exists(), "{}", path.display());
+    }
+    set_thread_language(None);
 }
