@@ -3,8 +3,9 @@
 # processor model QEMU may give it (lot Q-86, docs/boot-tests.md). Runs in the build container,
 # from the runner check: an incapable runner shows there before it fails a pull request.
 #
-# For each model, OVMF starts with an empty disk for 30 s: it passes if it reaches its boot
-# manager (a `BdsDxe:` line on the serial port) without an exception. Code 1 if the model the
+# For each model, OVMF starts three times with an empty disk and the memory of the CI's disk boot
+# (BOOT_MEMORY, 2048 MiB by default), 30 s each: it passes if it reaches its boot manager (a
+# `BdsDxe:` line on the serial port) without an exception every time. Code 1 if the model the
 # bench chooses (qemu-cpu.sh) fails, 0 otherwise; code 2 without KVM.
 set -euo pipefail
 
@@ -26,24 +27,29 @@ printf 'ovmf-check: hypervisor flag %s, the bench chooses -cpu %s\n' \
     "$(grep -qw hypervisor /proc/cpuinfo && echo yes || echo no)" "$chosen"
 
 result=0
+memory="${BOOT_MEMORY:-2048}"
 for cpu in "$chosen" host max; do
     [[ -e "$work/done-$cpu" ]] && continue
-    cp "$ovmf_vars" "$work/vars.fd"
-    : >"$work/serial-$cpu.log"
-    timeout 30 qemu-system-x86_64 -nodefaults -machine q35 -accel kvm -cpu "$cpu" -smp 2 -m 512 \
-        -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
-        -drive "if=pflash,format=raw,unit=1,file=$work/vars.fd" \
-        -drive "if=virtio,format=raw,file=$work/disk.img" -snapshot -display none \
-        -serial "file:$work/serial-$cpu.log" >/dev/null 2>&1 || true
     : >"$work/done-$cpu"
-    if grep -aq 'Exception' "$work/serial-$cpu.log"; then
-        verdict="fails: $(grep -a -m1 'Exception' "$work/serial-$cpu.log" | tr -d '\r')"
-    elif grep -aq 'BdsDxe:' "$work/serial-$cpu.log"; then
-        verdict=passes
-    else
-        verdict="fails: no boot manager in 30 s"
-    fi
-    printf 'ovmf-check: -cpu %-5s %s\n' "$cpu" "$verdict"
+    verdict=passes
+    for attempt in 1 2 3; do
+        cp "$ovmf_vars" "$work/vars.fd"
+        log="$work/serial-$cpu-$attempt.log"
+        : >"$log"
+        timeout 30 qemu-system-x86_64 -nodefaults -machine q35 -accel kvm -cpu "$cpu" -smp 2 \
+            -m "$memory" -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
+            -drive "if=pflash,format=raw,unit=1,file=$work/vars.fd" \
+            -drive "if=virtio,format=raw,file=$work/disk.img" -snapshot -display none \
+            -serial "file:$log" >/dev/null 2>&1 || true
+        if grep -aq 'Exception' "$log"; then
+            verdict="fails at start $attempt: $(grep -a -m1 'Exception' "$log" | tr -d '\r')"
+            break
+        elif ! grep -aq 'BdsDxe:' "$log"; then
+            verdict="fails at start $attempt: no boot manager in 30 s"
+            break
+        fi
+    done
+    printf 'ovmf-check: -cpu %-5s %s MiB: %s\n' "$cpu" "$memory" "$verdict"
     [[ "$cpu" == "$chosen" && "$verdict" != passes ]] && result=1
 done
 exit "$result"
