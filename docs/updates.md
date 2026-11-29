@@ -63,6 +63,13 @@ schema.
    update). pacman would refuse the transaction anyway; the check says why before anything is
    downloaded.
 
+**Firmware.** When fwupd is installed (lot S-23a), each check first asks it for new firmware of the
+machine and of its devices (`fwupdmgr refresh`, then `fwupdmgr get-updates --json`, nothing asked
+on a terminal). A device with a new version is listed in `/var/lib/sherlockos-update/firmware`
+(« name: version -> new version »), counted in the state (`firmware`), and the user is told « Nouveau
+firmware disponible » once per list. **The service never installs a firmware**: only the user
+does, with fwupd's own tools, after reading what it changes.
+
 Status: 0 up to date, 10 an update is ready, 20 held back, 75 busy, 1 an error.
 
 ## Installing: `sherlockos-update run`
@@ -185,6 +192,7 @@ by `notify-send` and our notification daemon:
 | Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
 | Failed | « La mise à jour a échoué », the snapshot named | |
 | Held back (kernel) | « Mise à jour en attente » | |
+| New firmware (fwupd) | « Nouveau firmware disponible », the number of devices, « Rien n'est installé sans ton accord » | |
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
 
@@ -231,6 +239,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `restart` | `yes` when the last update needs a restart |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
 | `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
 
 ## Tests
@@ -263,6 +272,8 @@ the snapshot before with its state, the user asked to restart, the release not t
 timer; then, at the next release, the migration left applied between two snapshots.
 `test-migrate.sh`, on any machine: the order, once each, the journal, a failure that stops the next
 ones, a new system marked applied, a file that is not a migration, two of one number.
+`test-run.sh` also asks a stand-in of `fwupdmgr`: no new firmware, then one, counted, named and
+told once, and never installed (no `update` nor `install` asked of it).
 `test-run.sh` also updates Flatpak's applications with `flatpak` stood in for: the system's,
 those of a user as that user, none for a user without; a failure said in the state, the system's
 result kept; nothing on battery, in mode `notify` without the user, or before the time.
