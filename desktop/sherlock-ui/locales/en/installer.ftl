@@ -116,5 +116,5 @@ installer-beside-no-room = There isn't enough room next to Windows for SherlockO
 installer-beside-no-size = Pick how much room Windows keeps.
 installer-beside-sizes = Windows: { $windows } · SherlockOS: { $sherlockos }
 installer-beside-advised = Advised: { $size } for SherlockOS.
-installer-beside-shrink = The Windows partition will shrink to { $size }. Back up your important files first.
+installer-beside-shrink = The Windows partition will shrink to { $size }. Back up your important files first. The next time Windows starts, it checks its disk once: this is normal.
 installer-summary-shrink = The Windows partition will shrink to { $size }.

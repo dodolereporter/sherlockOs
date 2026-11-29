@@ -116,5 +116,5 @@ installer-beside-no-room = Il n'y a pas assez de place à côté de Windows pour
 installer-beside-no-size = Choisis la place laissée à Windows.
 installer-beside-sizes = Windows : { $windows } · SherlockOS : { $sherlockos }
 installer-beside-advised = Conseillé : { $size } pour SherlockOS.
-installer-beside-shrink = La partition Windows sera réduite à { $size }. Sauvegarde tes fichiers importants avant.
+installer-beside-shrink = La partition Windows sera réduite à { $size }. Sauvegarde tes fichiers importants avant. Au prochain démarrage de Windows, il vérifiera son disque une fois : c'est normal.
 installer-summary-shrink = La partition Windows sera réduite à { $size }.
