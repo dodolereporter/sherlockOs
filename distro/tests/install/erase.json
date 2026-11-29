@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "target": { "device": "/dev/vdb", "layout": { "kind": "erase" } },
+  "system": {
+    "language": "fr",
+    "keyboard": "fr",
+    "timezone": "Europe/Paris",
+    "hostname": "sherlockos-bench"
+  },
+  "account": {
+    "user": "bench",
+    "full_name": "Bench",
+    "password_hash": "$6$benchsalt$YynYHHY75SzdSZuoG7Vtb0vtmo37wZjREVsjazdntZD994.a7BSnbpIyTRnFqHn1BTIUELDd7kpQ5ipjWxpVQ."
+  }
+}
