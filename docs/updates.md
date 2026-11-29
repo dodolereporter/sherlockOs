@@ -89,6 +89,13 @@ cannot be read, answers: 30 on a system just installed, a plan on one that follo
    update). pacman would refuse the transaction anyway; the check says why before anything is
    downloaded.
 
+**Firmware.** When fwupd is installed (lot S-23a), each check first asks it for new firmware of the
+machine and of its devices (`fwupdmgr refresh`, then `fwupdmgr get-updates --json`, nothing asked
+on a terminal). A device with a new version is listed in `/var/lib/sherlockos-update/firmware`
+(« name: version -> new version »), counted in the state (`firmware`), and the user is told « Nouveau
+firmware disponible » once per list. **The service never installs a firmware**: only the user
+does, with fwupd's own tools, after reading what it changes.
+
 Before the plan, a system that has read no index since it was installed (its mirrorlist of
 `[sherlockos]` names no server yet, see below) stops there: status 30, `result=no-release`. The
 timer tries again at its next tick, without counting it as the run of the day.
@@ -208,6 +215,7 @@ by `notify-send` and our notification daemon:
 | Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
 | Failed | « La mise à jour a échoué », the snapshot named | |
 | Held back (kernel) | « Mise à jour en attente » | |
+| New firmware (fwupd) | « Nouveau firmware disponible », the number of devices, « Rien n'est installé sans ton accord » | |
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
 
@@ -286,6 +294,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `restart` | `yes` when the last update needs a restart |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
 
 ## Tests
 
@@ -317,6 +326,8 @@ the snapshot before with its state, the user asked to restart, the release not t
 timer; then, at the next release, the migration left applied between two snapshots.
 `test-migrate.sh`, on any machine: the order, once each, the journal, a failure that stops the next
 ones, a new system marked applied, a file that is not a migration, two of one number.
+`test-run.sh` also asks a stand-in of `fwupdmgr`: no new firmware, then one, counted, named and
+told once, and never installed (no `update` nor `install` asked of it).
 `test-check.sh` also checks that a system that read no index yet stops at status 30.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
