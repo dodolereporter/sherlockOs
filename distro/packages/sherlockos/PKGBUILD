@@ -20,6 +20,7 @@ pkgname=(
   sherlockos-wallpapers
   sherlockd
   sherlockos-release
+  sherlockos-desktop
   sherlockos-installer
 )
 pkgver="${SHERLOCKOS_PKGVER:-0}"
@@ -54,11 +55,14 @@ build() {
     packages+=(-p "$package")
   done
   cargo build --frozen --release "${packages[@]}"
-  # Data generated at build time: the cursor themes and the wallpaper variants.
+  # Data generated at build time: the cursor themes, the wallpaper variants and SherlockOS's
+  # icon theme (lot UI-13d: its sizes are not committed).
   cargo run --frozen --release -p cursor-theme --features render -- \
     build assets/cursors target/cursors
   cargo run --frozen --release -p desktop-config --features variants --bin wallpaper-variants -- \
     assets/wallpapers target/wallpapers
+  cargo run --frozen --release -p icon-theme --features render --bin icon-sizes -- \
+    assets/icons/source target/icons/sherlockos
 }
 
 # Installs programs of the release build into /usr/lib/sherlockos.
@@ -159,8 +163,9 @@ package_sherlockos-themes() {
   install -d "$pkgdir/usr/share/icons"
   cp -a --no-preserve=ownership target/cursors/sherlockos target/cursors/sherlockos-light \
     "$pkgdir/usr/share/icons/"
-  # The icon theme, which the session's programs look in first (lot UI-13).
-  cp -r --no-preserve=ownership assets/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
+  # The icon theme, which the session's programs look in first (lot UI-13), made by build()
+  # (lot UI-13d: its sizes are not committed).
+  cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
 }
 
 package_sherlockos-release() {
@@ -205,6 +210,24 @@ package_sherlockd() {
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
+}
+
+package_sherlockos-desktop() {
+  pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
+  arch=('any')
+  # Ours, then Arch's (lot S-14): Mesa with the Vulkan drivers of AMD and Intel cards and
+  # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
+  # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
+  # the polkit agent the session starts; Noto for the applications, and the families of
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications.
+  depends=(
+    sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
+    sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release
+    mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
+    pipewire pipewire-pulse pipewire-alsa wireplumber
+    xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
+    noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+  )
 }
 
 package_sherlockos-installer() {

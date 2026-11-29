@@ -74,16 +74,20 @@ mascot output="":
 cursors output="target/cursors":
     cargo run --release -p cursor-theme --features render -- build assets/cursors {{ quote(output) }}
 
-# Makes SherlockOS's icon theme, assets/icons/sherlockos, from the 1024-pixel pictures of assets/icons/source (lot UI-13)
-icons source="assets/icons/source" output="assets/icons/sherlockos":
+# Makes SherlockOS's icon theme from the pictures of assets/icons/source (lot UI-13), in target/icons/sherlockos: it is not committed, the package makes it too (lot UI-13d)
+icons source="assets/icons/source" output="target/icons/sherlockos":
     cargo run --release -p icon-theme --features render --bin icon-sizes -- {{ quote(source) }} {{ quote(output) }}
+
+# Writes the SHA-256 of the pixels of every source of the icon theme (assets/icons/source/pixels.txt), after a source is added or changed; a test checks it
+icons-manifest source="assets/icons/source":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}
 
 # Builds the session (compositor, bar, dock) and the cursor themes, then prints the sudo commands that install them for the login screen, without running them
-install-session: cursors
+install-session: cursors icons
     cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal -p sherlockd
     desktop/compositor/session/install.sh "$PWD"
 
@@ -208,3 +212,7 @@ image:
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
+
+# The translations' keys missing in each language, and those no code names (ADR 0047).
+i18n-missing:
+    cargo test -q -p sherlock-ui --test i18n -- --ignored --nocapture missing_keys
