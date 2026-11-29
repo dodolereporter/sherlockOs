@@ -1712,7 +1712,9 @@ mod tests {
                 .chunks(4)
                 .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
                 .count();
-            red_seen.push((output.name(), view.scale, red));
+            // A mirror shows the laptop's scene at its own fit (lot Q-82).
+            let drawn_at = h.state.shown_as(&output, view).1.scale;
+            red_seen.push((output.name(), drawn_at, red));
         }
         // The window of 600 × 400 points, on each screen at its scale.
         for (name, scale, red) in &red_seen {

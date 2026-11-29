@@ -960,7 +960,7 @@ impl State {
         &self,
         pos: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let origin = self.space.output_geometry(output)?.loc;
         let s = self.lock.surfaces.iter().find(|s| &s.output == output)?;
         let surface = s.surface.wl_surface();

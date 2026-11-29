@@ -27,7 +27,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages |
+| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
@@ -57,6 +57,7 @@ image, then writes on `ttyS0`:
 - `sherlockos: os-release ID=sherlockos NAME="SherlockOS"` (required for `BOOT-OK`);
 - `sherlockos: kernel <release>`, then `sherlockos: package <name> <version>` for each of our
   packages;
+- the Vulkan drivers and the sans-serif font: lavapipe and RADV must be there, the font must be Noto;
 - the language and the keyboard as `localectl status` gives them;
 - the groups of the `live` account, on the key;
 - the state of NetworkManager and of the devices, when the machine has a network card;

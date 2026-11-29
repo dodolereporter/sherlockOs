@@ -178,6 +178,31 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
 - Sidebar: Favourites (home, Desktop, Documents, Downloads, Projets when `~/Projets` exists,
   Pictures, from xdg-user-dirs), Devices, System (system disk, trash). The favourite that
   contains the current folder is active; Home only for the home folder itself.
+- Folders are filled (lot E-16, `sherlock_ui::folder`), everywhere: grid, list, columns,
+  gallery, preview, sidebar, the completions and the folded crumbs of the path bar, the picture
+  of a drag. The home, the folders of xdg-user-dirs (desktop, documents, downloads, pictures,
+  music, videos, `places::faces`) and the trash carry their pictogram engraved; any
+  other folder is plain. Same square as the glyph they replace, centered, at every scale.
+  When SherlockOS's icon theme (lot UI-13) holds a picture of the folder (`folder`,
+  `user-home`, `user-desktop`, `folder-documents`, `folder-download`, `folder-pictures`,
+  `folder-music`, `folder-videos`, `user-trash`: `Folder::theme_name`), that picture is shown
+  instead; the folders of other themes do not replace the drawing. They are looked up once per
+  catalog read, off the interface thread.
+- Files show the icon of their type (lot E-16b): the type comes from the name
+  (shared-mime-info, as « Ouvrir avec »), the icon as the session finds it
+  (`icon_theme::session_lookup`: SherlockOS's theme first, then the theme chosen in GTK's or
+  Plasma's setting, then `hicolor`), in the `MimeTypes` folders.
+  The names tried, in order (`MimeDb::icon_names`): the type's own icon (`mime/icons`, else
+  `application-pdf` for `application/pdf`), the same for each type it derives from
+  (`text/x-csrc`, then `text/plain`), then its generic icon (`mime/generic-icons`, else
+  `text-x-generic`, `image-x-generic`, `audio-x-generic`, `video-x-generic`). A `.desktop` file
+  shows its application's icon (its `Icon` key, `Applications` folders). Without an icon in the
+  theme, the glyph of the family (picture, music, video, else a page). The thumbnails of the
+  grid and the gallery (E-14) still come first. Everywhere a file shows: grid, list, columns,
+  gallery and its strip, preview tile, front card of a drag. The type of each name and the icon
+  of each type are found off the interface thread, 2000 names a pass (`app/type_icons.rs`), and
+  kept for the window's life: one file read per type, not per file. A picture icon is decoded
+  to 160 px at most, with the bounds of the application icons.
 - Toolbar: back, forward, path bar, git branch, search in the current folder, and at its right
   end the button of the preview (lot E-08). The button, Ctrl+Alt+P (the Finder's Alt+Cmd+P)
   or « Aperçu » in the bar's menu hide the preview and show it again: it slides out to the right
@@ -378,6 +403,14 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
   looked at, 12 levels, 2000 results and 5 s at most, links never followed, hidden items only
   when shown; a new letter stops the walk still running and starts another. Escape, or
   another folder, forgets the search and its tokens.
+- « Présentation » (lot E-15b): a toolbar button, after the views, opens a menu of « Trier
+  par » (the columns, as the background's menu), « Grouper par » and « Vue ». Grouped by kind
+  (the « Type » token's kinds, folders first, then « Autres »), by date (« Aujourd'hui »,
+  « Hier », 7 and 30 days, « Plus ancien ») or by size (folders, then the three sizes), the
+  list shows each group under a header row, sorted inside as chosen; a header takes a row's
+  place, so the rows, the selection's blocks (split by a header), the highlight, the lasso and
+  the hit tests count the headers above. The grid, the columns and the gallery show the folder
+  without groups; folders do not unfold while grouped.
 - Thumbnails (lot E-14, `thumbs`, `app/thumbnails`): the grid's tiles and the gallery's
   strip show a picture of what a file holds instead of its icon. Pictures (PNG, JPEG, WebP,
   GIF) are decoded with the bounds of the preview (lot E-06: size read from the header first,
@@ -445,6 +478,24 @@ event queue of its own in a thread: its own `wl_seat`, `wl_pointer` (the serial 
 that starts a drag), `wl_keyboard` (the serial of the key that copies) and data device. The
 interface sends it commands and gets events back (`app/drag.rs`). Under X11 (the author's Plasma
 session), none of this starts: Evidence keeps its own clipboard.
+
+Sandboxed applications and the sidebar (lot E-19). A Flatpak application (Vesktop, Zen…) cannot
+open a path of the host it gets in `text/uri-list`: Evidence also offers
+`application/vnd.portal.filetransfer`, in a drag and on the clipboard, as GNOME Files and Dolphin
+do. When the other application asks for it, Evidence gives the files to the document portal as
+descriptors (`org.freedesktop.portal.FileTransfer`: `StartTransfer`, read only and stopping once
+read, then `AddFiles`, `src/portal.rs`) and writes the key; the other application gets the files
+in its sandbox with `RetrieveFiles`. Received, the lists of paths come first; when a list names
+no file of this machine (a sandbox's own paths) and the offer has the portal's key, the key is
+read and the portal gives the files, and a document of the portal (`/run/user/<uid>/doc/…`) is
+always copied, never moved. The session starts `xdg-document-portal` (`sherlockos-session`).
+The sidebar's favourites and the trash take drops: their rows are found by id when a drag comes
+in (an iced operation), a drop on a favourite moves (or copies, with Ctrl) into it, on the trash
+puts in the trash, undone by Ctrl+Z. Each step goes to the log at the `info` level (`drag out`,
+`drag started` with the types offered, `drag entered the window`, `drop` with the type chosen,
+`files dropped on the window` with the action and the place, `drag ended`), so that
+`session.log` tells where a drag stopped; « drag not started: no press seen » says the press did
+not reach the thread (a drag right after the window opened).
 
 One connection on Wayland (lot Q-63). Under `iced_exwlshell` (lot E-02a), Evidence opens the
 Wayland connection itself and gives it to the runtime (`ExWlSettings::with_connection`); the
@@ -768,6 +819,15 @@ whole, over the design board's blurred shadow.
 directories and `mimeapps.list` used by the tests are in the temporary folder, never the
 user's; no test calls the real UDisks.
 
+- `scenarios::the_files_show_the_icon_of_their_type` (lot E-16b): a MIME database and a
+  hicolor theme of the bench; a PDF, a text, a C source (through `text/plain` to
+  `text-x-generic`) and a `.desktop` file find their icon, an MP3 without one shows the music
+  glyph; SherlockOS's theme wins where it has the icon (the text, the music folder), the others
+  answer where it has none (the PDF), and a folder it lacks stays drawn, even when another
+  theme has one; captures `target/tmp/types-{grid,list}-{1366,720}-tiny-skia.png`.
+- `scenarios::the_folders_are_filled_with_their_face` (lot E-16): the faces of the folders of
+  xdg-user-dirs, the folders filled in the grid and the list; captures
+  `target/tmp/folders-{grid,list}-{1366,720}-tiny-skia.png`.
 - `ops`: copy (with links), named pipes recreated and never read, names that are not UTF-8,
   modification times kept, a failed copy that leaves nothing, no-replace rename, duplicate and
   name conflicts, folder into itself, move and refused move, rename and invalid names, new
