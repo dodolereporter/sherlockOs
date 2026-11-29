@@ -30,7 +30,7 @@ in wayland-protocols 0.32) covers the workspaces.
 
 Whatever carries this lists every window and closes any of them: an ordinary client must not
 reach it. The security notes of lot D-12 already ask for the shell's protocols to be kept to
-the programs the session starts, and the brief excludes Flatpak applications and XWayland by
+the programs the session starts, and the lot excludes Flatpak applications and XWayland by
 name. Two ways were open: recognize the client by the binary it runs, or by a socket of its
 own.
 

@@ -176,7 +176,7 @@ impl Files {
             })
             .collect();
         if parts.is_empty() {
-            text::HOME.to_owned()
+            text::HOME.get().to_owned()
         } else {
             parts.join(", ")
         }
@@ -197,7 +197,7 @@ fn open(catalog: &Catalog, entry: &Entry) -> Option<Command> {
 
 impl Source for Files {
     fn section(&self) -> &'static str {
-        text::FILES
+        text::FILES.get()
     }
 
     /// Every term inside the name (no scattered letters). Best score first, then the

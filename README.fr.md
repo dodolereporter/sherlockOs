@@ -69,8 +69,8 @@ Toutes tirées des programmes du dépôt, avec des données inventées.
     <td><img src="desktop/launcher/screenshots/launcher-results.png" alt="Le lanceur"><br><sub><b>Lanceur</b> : recherche floue, Super+Espace</sub></td>
   </tr>
   <tr>
-    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Vue Applications, thème sombre"><br><sub><b>Applications</b> : toutes les applications installées, en pages, F4</sub></td>
-    <td><img src="desktop/apps/screenshots/apps-light.png" alt="Vue Applications, thème clair"><br><sub><b>Applications</b>, thème clair</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Vue Applications, thème sombre"><br><sub><b>Applications</b> : toutes les applications installées, par catégorie, F4</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080-light.png" alt="Vue Applications, thème clair"><br><sub><b>Applications</b>, thème clair</sub></td>
   </tr>
   <tr>
     <td><img src="docs/evidence/evidence.png" alt="Evidence, l'explorateur de fichiers"><br><sub><b>Evidence</b>, l'explorateur de fichiers : état git par fichier, aperçu, menu contextuel</sub></td>

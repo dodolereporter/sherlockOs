@@ -1,13 +1,17 @@
-//! State of the applications view, its messages, update and view.
+//! State of the applications view, its messages, update and view: a floating glass panel after
+//! the Apps of macOS Tahoe (lot UI-15), its search, its chips of categories, the recent
+//! applications and a grid or a list that scrolls.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{self, key::Named};
-use iced::mouse::{self, ScrollDelta};
+use iced::mouse;
+use iced::widget::operation::AbsoluteOffset;
 use iced::widget::{
     Space, button, column, container, image, mouse_area, operation, pin, row, stack, text,
+    text_input,
 };
 use iced::window::{self, Id};
 use iced::{
@@ -25,16 +29,22 @@ use sherlock_ui::apps::{self as look, text as texts};
 use sherlock_ui::component::{self as ui, Trailing};
 use sherlock_ui::dock::text as dock_texts;
 use sherlock_ui::icon::Icon;
-use sherlock_ui::motion::Animation;
+use sherlock_ui::launcher as glass;
+use sherlock_ui::motion::{self, Animation};
+use sherlock_ui::surface::{Elevation, shadowed};
 use sherlock_ui::{color, metrics, typography};
 
 use crate::backdrop::{self, Outcome, Picture};
 use crate::catalog::{Catalog, Tile};
+use crate::categories::Category;
 use crate::icons::{self, Rasters};
-use crate::pager::{Pager, page_count};
+use crate::recents;
 
 /// Id of the search field, to give it the keyboard.
 pub const QUERY: &str = "query";
+/// Id of the scroll area of the applications, and of the cell the keyboard selected.
+pub const GRID: &str = "grid";
+pub const SELECTED: &str = "selected";
 
 /// The keys the view acts on, whatever has the focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +55,17 @@ pub enum Key {
     Down,
     Enter,
     Escape,
+    /// Tab, Shift+Tab: the next chip, the previous one.
+    Tab,
+    BackTab,
+}
+
+/// How the applications are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Grid,
+    List,
 }
 
 #[to_layer_message(multi)]
@@ -61,20 +82,27 @@ pub enum Message {
     Resized(Size),
     Query(String),
     Key(Key),
-    /// A tile clicked, by its place among those shown.
+    /// A tile clicked, by its place: the recent ones first, then those of the grid.
     Launch(usize),
-    /// A page dot clicked.
-    Page(usize),
-    /// A click beside the tiles and the field: the view closes, as Launchpad does.
+    /// A chip chosen.
+    Category(Category),
+    /// The grid or the list chosen.
+    Mode(Mode),
+    /// The recent applications, read on the pool.
+    Recents(Vec<String>),
+    /// Where the scroll area goes for the selected cell to show (`reveal`).
+    Reveal(Option<f32>),
+    /// A click on the panel beside its controls: nothing but the keyboard back to the field.
+    Inside,
+    /// A click beside the panel: the view closes, as Spotlight does.
     Dismiss,
     /// The pointer moved: where a menu opens.
     Pointer(Point),
-    /// A right click on a tile, by its place among those shown: its menu.
+    /// A right click on a tile, by its place: its menu.
     Menu(usize),
     MenuPick(Entry),
     /// A click beside the menu: it closes.
     CloseMenu,
-    Scroll(ScrollDelta),
     Frame(Instant),
     /// A request of a client of the resident service (lot P-02).
     Service(Request),
@@ -127,9 +155,9 @@ pub enum Entry {
 impl Entry {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Keep => dock_texts::KEEP,
-            Self::Unpin => dock_texts::UNPIN,
-            Self::Show => texts::SHOW,
+            Self::Keep => dock_texts::KEEP.get(),
+            Self::Unpin => dock_texts::UNPIN.get(),
+            Self::Show => texts::SHOW.get(),
         }
     }
 }
@@ -137,7 +165,7 @@ impl Entry {
 /// The menu of a tile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Menu {
-    /// The tile, by its place among those shown.
+    /// The tile, by its place.
     pub place: usize,
     /// Where it opened.
     pub at: Point,
@@ -149,16 +177,29 @@ pub struct View {
     catalog: Arc<Catalog>,
     spawn: Spawn,
     pub query: String,
-    /// The tiles shown, by their place in the catalog: all of them, or those the query finds.
+    /// The chip chosen, and the chips shown: « Toutes » and the categories that hold an
+    /// application.
+    pub category: Category,
+    pub categories: Vec<Category>,
+    pub mode: Mode,
+    /// The tiles of the grid, by their place in the catalog: those of the category and the
+    /// query.
     pub shown: Vec<usize>,
-    /// The tile chosen by the arrows or the search, among those shown.
+    /// The row « Récentes » above them, by their place in the catalog: only in « Toutes », in
+    /// the grid, without a search, one row at most.
+    pub recent: Vec<usize>,
+    /// The desktop ids of the applications started lately, and their file.
+    recent_ids: Vec<String>,
+    recents_file: Option<PathBuf>,
+    /// The tile chosen by the arrows or the search, by its place: the recent ones first.
     pub selected: Option<usize>,
     /// Size of the surface: the screen.
     pub size: Size,
-    pub pager: Pager,
-    /// How far the view is shown, 0 to 1: the icons' scale and opacity, the veil.
+    /// The side of the dock's icons, which the panel stays above.
+    dock_icon: f32,
+    /// How far the view is shown, 0 to 1: the glass's scale and opacity.
     presence: Animation,
-    /// The tile started, which grows as the view fades out.
+    /// The tile started.
     pub launched: Option<usize>,
     origin: Instant,
     /// Time of the last event, from `origin`: the moment the view draws.
@@ -205,7 +246,8 @@ pub struct View {
     view_time: std::cell::Cell<Duration>,
     /// What the frames being counted show.
     moving: &'static str,
-    /// The blurred wallpaper shown behind, and its key; `None`: the plain veil.
+    /// The blurred wallpaper shown behind a surface drawn in software, and its key; `None`:
+    /// the plain veil.
     backdrop: Option<(u64, image::Handle)>,
     /// What loads it, whether it is loading, and whether to load it again after.
     backdrop_loader: Option<Backdrop>,
@@ -219,18 +261,21 @@ impl View {
     /// The view of `catalog`, opening; `spawn` starts the applications.
     pub fn new(catalog: Catalog, spawn: Spawn) -> Self {
         let (width, height) = metrics::REFERENCE_SCREEN;
-        let size = Size::new(width, height);
-        let shown: Vec<usize> = Vec::new();
-        let pager = Pager::new(page_count(shown.len(), per_page(size)));
         Self {
             catalog: Arc::new(Catalog::default()),
             spawn,
             query: String::new(),
-            shown,
+            category: Category::All,
+            categories: Vec::new(),
+            mode: Mode::Grid,
+            shown: Vec::new(),
+            recent: Vec::new(),
+            recent_ids: Vec::new(),
+            recents_file: None,
             selected: None,
-            size,
-            pager,
-            presence: Animation::new(look::OPEN_SPRING, 0.0, 1.0, Duration::ZERO),
+            size: Size::new(width, height),
+            dock_icon: metrics::DOCK_ICON,
+            presence: opening(0.0, 1.0, Duration::ZERO),
             launched: None,
             origin: Instant::now(),
             now: Duration::ZERO,
@@ -267,9 +312,17 @@ impl View {
     }
 
     fn with_catalog(mut self, catalog: Catalog) -> Self {
-        self.catalog = Arc::new(catalog);
-        self.paginate();
+        self.set_catalog(Arc::new(catalog));
         self
+    }
+
+    fn set_catalog(&mut self, catalog: Arc<Catalog>) {
+        self.catalog = catalog;
+        self.categories = self.catalog.categories();
+        if !self.categories.contains(&self.category) {
+            self.category = Category::All;
+        }
+        self.refilter();
     }
 
     /// A resident view (lot P-02): hidden at first, shown and hidden by the requests of
@@ -278,7 +331,7 @@ impl View {
         self.service = Some(inbox);
         self.reload = Some(reload);
         self.closing = true;
-        self.presence = Animation::new(look::OPEN_SPRING, 0.0, 0.0, Duration::ZERO);
+        self.presence = opening(0.0, 0.0, Duration::ZERO);
         self
     }
 
@@ -302,6 +355,20 @@ impl View {
         self
     }
 
+    /// Keeps the recent applications in `file` (`recents::file`): read at each opening, written
+    /// at each start.
+    pub fn with_recents_file(mut self, file: Option<PathBuf>) -> Self {
+        self.recents_file = file;
+        self
+    }
+
+    /// The recent applications, as if read from their file (the captures).
+    pub fn with_recents(mut self, ids: Vec<String>) -> Self {
+        self.recent_ids = ids;
+        self.refilter();
+        self
+    }
+
     /// The icons drawn at their size on the screen.
     pub fn rasters(&self) -> &Rasters {
         &self.rasters
@@ -314,20 +381,20 @@ impl View {
         task
     }
 
-    /// Loads the blurred wallpaper with `loader` (`session_backdrop`); without one, the plain
-    /// veil.
+    /// Loads the blurred wallpaper with `loader` (`session_backdrop`) for a surface drawn in
+    /// software; without one, the plain veil.
     pub fn with_backdrop_loader(mut self, loader: Backdrop) -> Self {
         self.backdrop_loader = Some(loader);
         self
     }
 
-    /// Shows `picture` behind, as if loaded (the captures).
+    /// Shows `picture` behind, as if loaded.
     pub fn with_backdrop(mut self, picture: Picture) -> Self {
         self.set_backdrop(0, picture);
         self
     }
 
-    /// Whether a blurred wallpaper is shown behind.
+    /// Whether a blurred wallpaper is loaded.
     pub fn has_backdrop(&self) -> bool {
         self.backdrop.is_some()
     }
@@ -337,10 +404,17 @@ impl View {
         self.backdrop = Some((key, handle));
     }
 
+    /// Whether the surface needs a backdrop of its own: drawn in software, it has no alpha
+    /// (ADR 0018); on the GPU, the compositor blurs the desktop behind the glass.
+    fn opaque(&self) -> bool {
+        self.backdrop_loader.is_some() && sherlock_ui::surface::gpu_drawn() != Some(true)
+    }
+
     /// Loads the blurred wallpaper on the pool, if it may have changed: another screen, another
-    /// theme, or an opening (the wallpaper may have changed meanwhile).
+    /// theme, or an opening (the wallpaper may have changed meanwhile). Only for a surface
+    /// drawn in software.
     fn load_backdrop(&mut self) -> Task<Message> {
-        let Some(loader) = self.backdrop_loader.clone() else {
+        let Some(loader) = self.backdrop_loader.clone().filter(|_| self.opaque()) else {
             return Task::none();
         };
         if self.backdrop_loading {
@@ -359,7 +433,6 @@ impl View {
         )
     }
 
-    /// The view already open, for the captures: no opening to wait for.
     /// Pins to the dock in the file at `path` instead of the user's (the tests).
     pub fn with_dock_file(mut self, path: PathBuf) -> Self {
         self.dock_file = Some(path);
@@ -371,8 +444,9 @@ impl View {
         self.dock_file.as_deref()
     }
 
+    /// The view already open, for the captures: no opening to wait for.
     pub fn opened(mut self) -> Self {
-        self.presence = Animation::new(look::OPEN_SPRING, 1.0, 1.0, Duration::ZERO);
+        self.presence = opening(1.0, 1.0, Duration::ZERO);
         self
     }
 
@@ -380,16 +454,51 @@ impl View {
         &self.catalog
     }
 
-    /// The tiles shown, in their order.
+    /// The tile at `place`: the recent ones first, then those of the grid.
+    fn tile_at(&self, place: usize) -> Option<&Tile> {
+        let index = match place.checked_sub(self.recent.len()) {
+            None => self.recent.get(place),
+            Some(at) => self.shown.get(at),
+        };
+        index.and_then(|index| self.catalog.tiles().get(*index))
+    }
+
+    /// The tiles shown, by their places: the recent ones first.
     pub fn tiles(&self) -> impl Iterator<Item = &Tile> {
-        self.shown
+        self.recent
             .iter()
+            .chain(&self.shown)
             .filter_map(|index| self.catalog.tiles().get(*index))
     }
 
-    /// The view laid out for the surface's size.
+    /// How many places there are: the recent ones and those of the grid.
+    fn count(&self) -> usize {
+        self.recent.len() + self.shown.len()
+    }
+
+    /// The panel laid out for the surface's size.
     pub fn layout(&self) -> look::Layout {
-        look::Layout::fit(self.size.width, self.size.height)
+        look::Layout::fit(self.size.width, self.size.height, self.dock_icon)
+    }
+
+    /// Columns of a line: those of the grid, one in the list.
+    fn columns(&self) -> usize {
+        match self.mode {
+            Mode::Grid => self.layout().columns,
+            Mode::List => 1,
+        }
+    }
+
+    /// The lines the places are drawn on, each by its first place and its length: the row of
+    /// the recent ones, then the grid's.
+    fn lines(&self) -> Vec<(usize, usize)> {
+        let columns = self.columns().max(1);
+        let recent = (!self.recent.is_empty()).then_some((0, self.recent.len()));
+        let grid = (0..self.shown.len()).step_by(columns).map(|at| {
+            let len = columns.min(self.shown.len() - at);
+            (self.recent.len() + at, len)
+        });
+        recent.into_iter().chain(grid).collect()
     }
 
     /// How far the view is shown at the last event.
@@ -401,9 +510,7 @@ impl View {
     pub fn animating(&self) -> bool {
         let hidden = self.is_resident() && self.hidden();
         self.warming.is_some()
-            || (!hidden
-                && (!self.presence.is_done(self.now, look::OPEN_PRECISION)
-                    || self.pager.moving(self.now)))
+            || (!hidden && !self.presence.is_done(self.now, look::OPEN_PRECISION))
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -438,6 +545,17 @@ impl View {
         self.now
     }
 
+    /// The glass goes towards `to`, shown (1) or gone (0), on its spring; at once with « Réduire
+    /// les animations ».
+    fn present(&mut self, to: f64) {
+        let now = self.clock();
+        if motion::reduced() {
+            self.presence = opening(to, to, now);
+        } else {
+            self.presence.retarget(now, to);
+        }
+    }
+
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Surface(id) if self.warming.is_some_and(|(w, _)| w == id) => {}
@@ -445,7 +563,8 @@ impl View {
                 self.surface = Some(id);
                 if !self.closing {
                     let now = self.clock();
-                    self.presence = Animation::new(look::OPEN_SPRING, 0.0, 1.0, now);
+                    self.presence = opening(0.0, 1.0, now);
+                    self.present(1.0);
                 }
                 // iced_exwlshell reports no size for a new surface: asked for, with its scale.
                 let scale = window::scale_factor(id).map(Message::Scale);
@@ -453,7 +572,8 @@ impl View {
                 // The wallpaper is blurred once the size is known.
                 self.backdrop_due = true;
                 let dnd = window::run(id, dock::dnd::handles).map(Message::DndReady);
-                return Task::batch([operation::focus(QUERY), size, scale, dnd]);
+                let recents = self.load_recents();
+                return Task::batch([operation::focus(QUERY), size, scale, dnd, recents]);
             }
             Message::Service(Request::Toggle) if self.shown() => return self.close(),
             Message::Service(Request::Toggle) => return self.show(),
@@ -488,9 +608,12 @@ impl View {
                 return self.draw_icons();
             }
             Message::Reloaded(catalog) => {
-                self.catalog = catalog;
-                self.paginate();
+                self.set_catalog(catalog);
                 return self.draw_icons();
+            }
+            Message::Recents(ids) => {
+                self.recent_ids = ids;
+                self.refilter();
             }
             Message::Theme(theme) => {
                 let changed = theme != color::active();
@@ -506,7 +629,7 @@ impl View {
                 let changed = size != self.size || scale != self.scale;
                 if size != self.size {
                     self.size = size;
-                    self.paginate();
+                    self.refilter();
                 }
                 self.scale = scale;
                 let backdrop = if changed {
@@ -523,27 +646,42 @@ impl View {
                     return Task::none();
                 }
                 tracing::debug!(?size, "surface size");
-                let icons = if size == self.size {
-                    Task::none()
-                } else {
+                if size != self.size {
                     self.size = size;
-                    self.paginate();
-                    self.draw_icons()
-                };
-                return Task::batch([icons, self.load_backdrop()]);
+                    self.refilter();
+                }
+                return Task::batch([self.draw_icons(), self.load_backdrop()]);
             }
             Message::Query(query) => {
                 self.menu = None;
                 self.query = query;
-                self.paginate();
-                let typed = !self.query.trim().is_empty() && !self.shown.is_empty();
+                self.refilter();
+                let typed = !self.query.trim().is_empty() && self.count() > 0;
                 self.selected = typed.then_some(0);
+                return scroll_top();
             }
+            Message::Category(category) => return self.choose(category),
+            Message::Mode(mode) => {
+                self.mode = mode;
+                self.refilter();
+                return Task::batch([scroll_top(), operation::focus(QUERY)]);
+            }
+            Message::Reveal(Some(y)) => {
+                let to = AbsoluteOffset {
+                    x: None,
+                    y: Some(y),
+                };
+                return operation::scroll_to(GRID, to);
+            }
+            Message::Reveal(None) => {}
             Message::Key(key) => return self.key(key),
             // With a menu open, a click elsewhere only closes it.
-            Message::Launch(_) | Message::Dismiss | Message::CloseMenu if self.menu.is_some() => {
+            Message::Launch(_) | Message::Dismiss | Message::CloseMenu | Message::Inside
+                if self.menu.is_some() =>
+            {
                 self.menu = None;
             }
+            Message::Inside => return operation::focus(QUERY),
             Message::Launch(_) if self.dragging => {}
             Message::Launch(place) => return self.launch(place),
             Message::Pointer(point) => {
@@ -576,33 +714,19 @@ impl View {
             Message::Menu(_) | Message::MenuPick(_) if self.closing => {}
             Message::Menu(place) => self.open_menu(place),
             Message::MenuPick(entry) => return self.pick(entry),
-            Message::Page(page) => {
-                let now = self.clock();
-                self.pager.go(page, now);
-                self.moving = "page";
-            }
             Message::Dismiss => return self.close(),
-            Message::Scroll(delta) => {
-                self.moving = "page";
-                let now = self.clock();
-                match delta {
-                    ScrollDelta::Lines { x, y } => {
-                        let along = if y.abs() >= x.abs() { y } else { x };
-                        if along != 0.0 {
-                            // Down (or left) shows the next page.
-                            self.pager.notch(along < 0.0, now);
-                        }
-                    }
-                    ScrollDelta::Pixels { x, y } => {
-                        let along = if x.abs() >= y.abs() { x } else { y };
-                        self.pager.swipe(along, self.size.width, now);
-                    }
-                }
-            }
             Message::Frame(at) => return self.frame(at),
             _ => {}
         }
         Task::none()
+    }
+
+    /// Reads the recent applications on the pool.
+    fn load_recents(&self) -> Task<Message> {
+        match self.recents_file.clone() {
+            Some(file) => Task::perform(async move { recents::read(&file) }, Message::Recents),
+            None => Task::none(),
+        }
     }
 
     /// A frame: the time moves on; the surface goes once the view faded out.
@@ -610,7 +734,6 @@ impl View {
         self.now = self.now.max(at.saturating_duration_since(self.origin));
         self.frames.tick(at);
         self.frames.viewed(self.view_time.take());
-        self.pager.tick(self.now, self.size.width);
         if let Some((id, seen)) = self.warming {
             if seen >= 1 {
                 self.warming = None;
@@ -620,7 +743,7 @@ impl View {
             self.warming = Some((id, seen + 1));
         }
         let done = self.presence.is_done(self.now, look::OPEN_PRECISION);
-        if done && !self.pager.moving(self.now) {
+        if done {
             self.frames.report(self.moving);
         }
         if done
@@ -697,25 +820,33 @@ impl View {
         ])
     }
 
-    /// Shows the view again, its search empty, on its first page, as a new view would be.
+    /// Shows the view again, its search empty, on « Toutes », as a new view would be.
     fn show(&mut self) -> Task<Message> {
         let now = self.clock();
         // The frames of this opening only.
         self.frames = startup::Frames::default();
         self.query.clear();
+        self.category = Category::All;
         self.menu = None;
         self.launched = None;
         self.closing = false;
         self.moving = "open";
-        self.paginate();
-        self.presence.retarget(now, 1.0);
-        let mut tasks = vec![hide_other(service::LAUNCHER), self.load_backdrop()];
+        self.dock_icon = dock_icon(self.dock_file.as_deref());
+        self.refilter();
+        self.present(1.0);
+        let mut tasks = vec![
+            hide_other(service::LAUNCHER),
+            self.load_backdrop(),
+            self.load_recents(),
+            scroll_top(),
+        ];
         // Read again once the view is open, so that the reading never delays the opening.
         self.reload_due = !std::mem::replace(&mut self.fresh, false);
         match self.surface {
             Some(id) if self.parked => {
                 // The opening starts from nothing, now.
-                self.presence = Animation::new(look::OPEN_SPRING, 0.0, 1.0, now);
+                self.presence = opening(0.0, 1.0, now);
+                self.present(1.0);
                 tasks.push(self.unpark(id));
             }
             Some(_) => tasks.push(operation::focus(QUERY)),
@@ -740,30 +871,26 @@ impl View {
         {
             return Task::none();
         }
-        let (Some(link), Some(tile)) = (
-            &self.dnd,
-            self.shown
-                .get(place)
-                .and_then(|index| self.catalog.tiles().get(*index)),
-        ) else {
+        let (Some(link), Some(tile)) = (&self.dnd, self.tile_at(place)) else {
             return Task::none();
         };
-        self.press = None;
-        self.menu = None;
+        let id = tile.id().to_owned();
         link.send(dock::dnd::Command::Drag {
-            id: tile.id().to_owned(),
+            id: id.clone(),
             icon: self.catalog.icon(tile),
             side: self.icon_side(),
             scale: self.scale.ceil().max(1.0) as i32,
         });
-        tracing::info!(id = tile.id(), "dragged to the dock");
+        tracing::info!(id, "dragged to the dock");
+        self.press = None;
+        self.menu = None;
         self.dragging = true;
         self.close()
     }
 
     /// Side of an icon on the screen, in its pixels.
     fn icon_side(&self) -> u32 {
-        icons::side(self.layout().icon, self.scale)
+        icons::side(look::ICON, self.scale)
     }
 
     /// Draws on the pool the icons not drawn yet at their size on the screen, one batch at a
@@ -804,12 +931,29 @@ impl View {
         )
     }
 
-    /// The tiles of the query, from the first page.
-    fn paginate(&mut self) {
-        self.shown = self.catalog.filter(&self.query);
+    /// The tiles of the category and the query, and the recent ones above them in « Toutes »,
+    /// in the grid, without a search: one row of them at most. Nothing is selected.
+    fn refilter(&mut self) {
+        self.shown = self.catalog.filter(&self.query, self.category);
+        let row = self.query.trim().is_empty()
+            && self.category == Category::All
+            && self.mode == Mode::Grid;
+        self.recent = if row {
+            let mut recent = self.catalog.places(&self.recent_ids);
+            recent.truncate(self.layout().columns);
+            recent
+        } else {
+            Vec::new()
+        };
         self.selected = None;
-        self.pager
-            .reset(page_count(self.shown.len(), per_page(self.size)));
+    }
+
+    /// Shows the applications of `category`, from the top.
+    fn choose(&mut self, category: Category) -> Task<Message> {
+        self.menu = None;
+        self.category = category;
+        self.refilter();
+        Task::batch([scroll_top(), operation::focus(QUERY)])
     }
 
     fn key(&mut self, key: Key) -> Task<Message> {
@@ -828,56 +972,87 @@ impl View {
             }
             Key::Escape if !self.query.is_empty() => {
                 self.query.clear();
-                self.paginate();
-                Task::none()
+                self.refilter();
+                scroll_top()
             }
             Key::Escape => self.close(),
-            arrow => {
-                self.select(arrow);
-                Task::none()
+            // The next chip, or the previous one, round.
+            Key::Tab | Key::BackTab => {
+                let count = self.categories.len().max(1);
+                let at = self.categories.iter().position(|c| *c == self.category);
+                let next = match (key, at) {
+                    (Key::Tab, Some(at)) => (at + 1) % count,
+                    (_, Some(at)) => (at + count - 1) % count,
+                    _ => 0,
+                };
+                let category = self.categories.get(next).copied().unwrap_or_default();
+                self.choose(category)
             }
+            arrow => self.select(arrow),
         }
     }
 
-    /// Moves the selection with an arrow; the first one selects the first tile of the page.
-    /// Up and Down stay on the page, Left and Right go on to the next one.
-    fn select(&mut self, arrow: Key) {
-        let count = self.shown.len();
-        let layout = self.layout();
-        let (columns, per_page) = (layout.columns, layout.per_page());
+    /// Moves the selection with an arrow and brings it into view; the first arrow selects the
+    /// first tile. Left and Right go along the places, from a line to the next; Up and Down to
+    /// the line above or below, in the same column or the last one of a shorter line.
+    fn select(&mut self, arrow: Key) -> Task<Message> {
+        if self.count() == 0 {
+            return Task::none();
+        }
+        let lines = self.lines();
         let next = match self.selected {
-            None => Some(self.pager.page() * per_page),
-            Some(at) => match arrow {
-                Key::Left => at.checked_sub(1),
-                Key::Right => Some(at + 1),
-                Key::Up => (at % per_page >= columns).then(|| at - columns),
-                Key::Down => Some(at + columns).filter(|n| n / per_page == at / per_page),
-                Key::Enter | Key::Escape => None,
-            },
+            None => Some(0),
+            Some(at) => {
+                let line = lines
+                    .iter()
+                    .rposition(|(first, _)| *first <= at)
+                    .unwrap_or(0);
+                let column = at - lines.get(line).map_or(0, |(first, _)| *first);
+                let on = |line: usize| {
+                    lines
+                        .get(line)
+                        .map(|(first, len)| first + column.min(len.saturating_sub(1)))
+                };
+                match arrow {
+                    Key::Left => at.checked_sub(1),
+                    Key::Right => Some(at + 1),
+                    Key::Up => line.checked_sub(1).and_then(on),
+                    Key::Down => on(line + 1),
+                    _ => None,
+                }
+            }
         };
-        if let Some(next) = next.filter(|n| *n < count) {
-            self.selected = Some(next);
-            let now = self.clock();
-            self.pager.go(next / per_page, now);
+        match next.filter(|n| *n < self.count()) {
+            Some(next) => {
+                self.selected = Some(next);
+                crate::reveal::find(GRID, SELECTED).map(Message::Reveal)
+            }
+            None => Task::none(),
         }
     }
 
-    /// Starts tile `place`; the view fades out once it is started.
+    /// Starts tile `place`; the view fades out once it is started, and the application goes
+    /// first among the recent ones.
     fn launch(&mut self, place: usize) -> Task<Message> {
         // A second Enter, or a click while fading out, starts nothing.
         if self.closing {
             return Task::none();
         }
-        let Some(tile) = self
-            .shown
-            .get(place)
-            .and_then(|index| self.catalog.tiles().get(*index))
-        else {
+        let Some(tile) = self.tile_at(place) else {
             return Task::none();
         };
-        let command = tile.command.clone();
+        let (command, id) = (tile.command.clone(), tile.id().to_owned());
         self.launched = Some(place);
-        self.start(command)
+        let record = match self.recents_file.clone() {
+            Some(file) => Task::future(async move {
+                if let Err(error) = recents::record(&file, &id) {
+                    tracing::warn!(%error, "cannot keep the recent applications");
+                }
+            })
+            .discard(),
+            None => Task::none(),
+        };
+        Task::batch([record, self.start(command)])
     }
 
     /// Starts `command` once the compositor gave the activation token of the click (lot Q-52):
@@ -918,13 +1093,6 @@ impl View {
             at: self.pointer,
             entries: vec![(pin, self.dock_file.is_some()), (Entry::Show, show)],
         });
-    }
-
-    /// The tile at `place` among those shown.
-    fn tile_at(&self, place: usize) -> Option<&Tile> {
-        self.shown
-            .get(place)
-            .and_then(|index| self.catalog.tiles().get(*index))
     }
 
     /// Evidence, when it is installed.
@@ -975,13 +1143,17 @@ impl View {
         self.start(command)
     }
 
-    /// Fades the view out; at the last frame, the surface goes, or the program ends.
+    /// Fades the glass out; at the last frame, the surface goes, or the program ends.
     fn close(&mut self) -> Task<Message> {
-        if !self.closing {
-            self.closing = true;
-            self.moving = "close";
-            let now = self.clock();
-            self.presence.retarget(now, 0.0);
+        if self.closing {
+            return Task::none();
+        }
+        self.closing = true;
+        self.moving = "close";
+        self.present(0.0);
+        // Gone at once (« Réduire les animations »): no frame will come to end it.
+        if self.presence.is_done(self.now, look::OPEN_PRECISION) {
+            return self.frame(Instant::now());
         }
         Task::none()
     }
@@ -997,109 +1169,37 @@ impl View {
         view
     }
 
-    /// The whole screen: the blurred wallpaper (or the veil), the field, the pages, their dots.
+    /// The whole screen: the panel at its place, springing in and out; around it what closes
+    /// the view on a click, which goes no further, as Spotlight does; the menu of a tile.
     pub fn view_screen(&self) -> Element<'_, Message> {
         let shown = self.presence() as f32;
         let opacity = shown.clamp(0.0, 1.0);
-        // The icons arrive from `OPEN_SCALE` and leave towards it; an application started stays
-        // in place, its tile going to the dock.
-        let scale = if self.launched.is_some() {
-            1.0
-        } else {
-            look::OPEN_SCALE - (look::OPEN_SCALE - 1.0) * shown
-        };
-        let field = self.view_field();
+        let scale = look::OPEN_SCALE + (1.0 - look::OPEN_SCALE) * shown;
         let layout = self.layout();
-        let pages = reveal(self.view_pages(&layout, opacity)).scale(scale, (0.5, 0.5));
-        let content = column![
-            Space::new().height(layout.search_top),
-            container(field).center_x(Length::Fill),
-            Space::new().height(layout.grid_top - layout.search_top - look::SEARCH_HEIGHT),
-            container(pages)
-                .width(Length::Fill)
-                .height(layout.rows as f32 * layout.cell.1),
-            Space::new().height(Length::Fill),
-            self.view_dots(),
-            Space::new().height(look::DOTS_BOTTOM - look::DOT),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill);
-        let backdrop: Element<'_, Message> = match &self.backdrop {
-            // An image takes its own opacity: `reveal` fades quads and texts.
-            Some((_, picture)) => image(picture.clone())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .content_fit(ContentFit::Cover)
-                .opacity(opacity)
-                .into(),
-            None => container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(look::veil)
-                .into(),
-        };
-        let mut layers = vec![
-            backdrop,
-            mouse_area(content).on_press(Message::Dismiss).into(),
-        ];
-        if let Some(menu) = &self.menu {
-            layers.push(self.view_menu(menu));
-        }
-        reveal(stack(layers)).opacity(opacity).into()
-    }
-
-    /// The search pill, the magnifier inside it.
-    fn view_field(&self) -> Element<'_, Message> {
-        let height = look::SEARCH_HEIGHT;
-        let inset = metrics::FIELD_PADDING + metrics::ICON_SIZE_SMALL + metrics::SEARCH_ICON_GAP;
-        let vertical = (height - typography::UI_SIZE * typography::LINE_HEIGHT) / 2.0;
-        let field = ui::text_field(texts::PLACEHOLDER, &self.query, Some(Message::Query))
-            .id(QUERY)
-            .width(look::SEARCH_WIDTH)
+        // The colors given when the view is built (the icons' tints) fade with it; `reveal`
+        // fades those of the styles, given when it is drawn.
+        let panel = color::with_opacity(opacity, || self.view_panel(&layout, opacity));
+        let panel = reveal(panel).opacity(opacity).scale(scale, (0.5, 0.5));
+        let panel = mouse_area(panel)
+            .on_press(Message::Inside)
+            .on_right_press(Message::Inside);
+        let placed = container(panel)
             .padding(Padding {
-                top: vertical,
-                bottom: vertical,
-                left: inset,
-                right: metrics::FIELD_PADDING,
-            })
-            .style(look::field);
-        let tint = look::Colors::of(color::palette()).field_icon;
-        let magnifier = container(ui::icon(Icon::Search, metrics::ICON_SIZE_SMALL, tint))
-            .padding(Padding {
-                left: metrics::FIELD_PADDING,
+                top: layout.top,
                 ..Padding::ZERO
             })
-            .height(height)
-            .center_y(height);
-        stack![field, magnifier].into()
-    }
-
-    /// The page shown, and its neighbour while they slide.
-    fn view_pages(&self, layout: &look::Layout, opacity: f32) -> Element<'_, Message> {
-        if self.shown.is_empty() {
-            let nothing = text(texts::NOTHING)
-                .size(typography::UI_SIZE)
-                .style(look::nothing);
-            return container(nothing).center_x(Length::Fill).into();
-        }
-        let width = self.size.width.max(1.0);
-        let at = self.pager.position(self.now, width);
-        let first = (at / width).floor().max(0.0) as usize;
-        let last = (first + 1).min(self.pager.count() - 1);
+            .center_x(Length::Fill);
+        let beside = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+            .on_press(Message::Dismiss)
+            .on_right_press(Message::Dismiss)
+            .on_middle_press(Message::Dismiss);
         let mut layers: Vec<Element<'_, Message>> = Vec::new();
-        for page in first..=last {
-            let offset = page as f32 * width - at;
-            if offset.abs() >= width {
-                continue;
-            }
-            let layer = reveal(self.view_page(page, layout, opacity)).offset(offset, 0.0);
-            // Only the page the pages settle on takes the clicks.
-            let layer = if page == self.pager.page() {
-                layer
-            } else {
-                layer.inert()
-            };
-            layers.push(layer.into());
+        if self.opaque() {
+            layers.push(self.view_backdrop(opacity));
+        }
+        layers.extend([beside.into(), placed.into()]);
+        if let Some(menu) = &self.menu {
+            layers.push(self.view_menu(menu));
         }
         stack(layers)
             .width(Length::Fill)
@@ -1107,38 +1207,221 @@ impl View {
             .into()
     }
 
-    fn view_page(&self, page: usize, layout: &look::Layout, opacity: f32) -> Element<'_, Message> {
-        let (columns, (width, height)) = (layout.columns, layout.cell);
-        let start = page * layout.per_page();
-        let lines = (0..layout.rows).map(|line| {
-            let cells = (0..columns).map(|column| {
-                let place = start + line * columns + column;
-                let cell = match self.shown.get(place) {
-                    Some(index) => self.view_tile(place, *index, layout, opacity),
-                    None => Space::new().into(),
-                };
-                container(cell).center_x(width).center_y(height).into()
-            });
-            row(cells).into()
-        });
-        container(column(lines)).center_x(Length::Fill).into()
+    /// Behind a surface drawn in software: the blurred wallpaper, or the veil.
+    fn view_backdrop(&self, opacity: f32) -> Element<'_, Message> {
+        match &self.backdrop {
+            // An image takes its own opacity: `reveal` fades quads and texts.
+            Some((_, picture)) => image(picture.clone())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(ContentFit::Cover)
+                .opacity(opacity)
+                .into(),
+            None => reveal(
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .style(look::veil),
+            )
+            .opacity(opacity)
+            .into(),
+        }
     }
 
-    /// An application: its icon, or its initial, and its name cut with « … », white over a
-    /// soft shadow.
-    fn view_tile(
-        &self,
-        place: usize,
-        index: usize,
-        layout: &look::Layout,
-        opacity: f32,
-    ) -> Element<'_, Message> {
+    /// The glass: the search row and its toggle, the chips, the applications that scroll. It
+    /// asks the compositor for the blur behind it, and casts the shadow of floating panels.
+    fn view_panel(&self, layout: &look::Layout, opacity: f32) -> Element<'_, Message> {
+        let divider = container(Space::new())
+            .width(Length::Fill)
+            .height(metrics::BORDER_WIDTH)
+            .style(glass::divider);
+        let body = ui_scroll(self.view_body(layout, opacity));
+        let content = column![self.view_search(), divider, self.view_chips(), body];
+        let panel = container(content)
+            .width(layout.width)
+            .height(layout.height)
+            .padding(look::PADDING + metrics::BORDER_WIDTH)
+            .clip(true)
+            .style(glass::panel);
+        shadowed(panel, look::RADIUS, Elevation::Panel).into()
+    }
+
+    /// The launcher's search row, the grid and list toggle at its end.
+    fn view_search(&self) -> Element<'_, Message> {
+        let p = color::palette();
+        let field = text_input(texts::PLACEHOLDER.get(), &self.query)
+            .id(QUERY)
+            .on_input(Message::Query)
+            .size(glass::QUERY_SIZE)
+            .padding(0)
+            .style(glass::query);
+        let mode =
+            |mode, glyph, label| (glyph, label, self.mode == mode, Some(Message::Mode(mode)));
+        let toggle = ui::icon_segmented(vec![
+            mode(Mode::Grid, Icon::Grid, texts::GRID.get()),
+            mode(Mode::List, Icon::Rows, texts::LIST.get()),
+        ]);
+        row![
+            ui::icon(Icon::Search, glass::SEARCH_ICON, p.accent_text),
+            field,
+            toggle,
+        ]
+        .spacing(glass::GAP)
+        .align_y(Alignment::Center)
+        .padding([0.0, glass::SEARCH_PADDING])
+        .height(look::SEARCH_HEIGHT)
+        .into()
+    }
+
+    /// A chip for « Toutes » and each category that holds an application, on as many rows as
+    /// the panel's width asks.
+    fn view_chips(&self) -> Element<'_, Message> {
+        let chips = self.categories.iter().map(|category| {
+            let active = *category == self.category;
+            look::chip(category.label(), active, Message::Category(*category))
+        });
+        container(
+            row(chips)
+                .spacing(look::CHIP_GAP)
+                .wrap()
+                .vertical_spacing(look::CHIP_GAP),
+        )
+        .padding(look::CHIPS_PADDING)
+        .width(Length::Fill)
+        .into()
+    }
+
+    /// The applications: the recent ones and the grid, or the list; « Aucune application ».
+    fn view_body(&self, layout: &look::Layout, opacity: f32) -> Element<'_, Message> {
+        if self.count() == 0 {
+            let nothing = ui::body(texts::NOTHING.get()).color(color::palette().text_secondary);
+            return container(nothing)
+                .center_x(Length::Fill)
+                .padding(look::CHIPS_PADDING)
+                .into();
+        }
+        let mut items: Vec<Element<'_, Message>> = Vec::new();
+        let label = |title: &str| {
+            let (top, side, bottom) = glass::SECTION_PADDING;
+            container(ui::section_label(title))
+                .padding(Padding {
+                    top,
+                    right: side,
+                    bottom,
+                    left: side,
+                })
+                .into()
+        };
+        if !self.recent.is_empty() {
+            items.push(label(texts::RECENT.get()));
+            items.push(self.view_line(0, &self.recent, opacity));
+            items.push(label(texts::APPLICATIONS.get()));
+        }
+        let first = self.recent.len();
+        match self.mode {
+            Mode::Grid => {
+                for (line, tiles) in self.shown.chunks(layout.columns.max(1)).enumerate() {
+                    let place = first + line * layout.columns.max(1);
+                    items.push(self.view_line(place, tiles, opacity));
+                }
+            }
+            Mode::List => {
+                for (at, index) in self.shown.iter().enumerate() {
+                    items.push(self.view_row(first + at, *index, opacity));
+                }
+            }
+        }
+        container(column(items))
+            .padding([0.0, look::GRID_PADDING])
+            .width(Length::Fill)
+            .into()
+    }
+
+    /// A line of the grid: `tiles` from place `first` on.
+    fn view_line(&self, first: usize, tiles: &[usize], opacity: f32) -> Element<'_, Message> {
+        let cells = tiles
+            .iter()
+            .enumerate()
+            .map(|(at, index)| self.view_cell(first + at, *index, opacity));
+        row(cells).into()
+    }
+
+    /// An application of the grid: its icon, its name cut with « … ».
+    fn view_cell(&self, place: usize, index: usize, opacity: f32) -> Element<'_, Message> {
         let Some(tile) = self.catalog.tiles().get(index) else {
             return Space::new().into();
         };
-        let icon: Element<'_, Message> = match self.catalog.icon(tile) {
-            // Smooth edges on the GPU, rasterized once per size step (UI-05).
-            Some(path) => sherlock_ui::raster::icon(&icon_handle(&path), layout.icon)
+        // As wide as the name, at most the cell's: centered under the icon.
+        let name = container(ui::ellipsis(tile.name())).center_x(look::label_width());
+        let body = column![self.view_icon(tile, look::ICON, opacity), name]
+            .spacing(look::LABEL_GAP)
+            .align_x(Alignment::Center);
+        let cell = button(container(body).center_x(Length::Fill))
+            .padding(look::CELL_PADDING)
+            .width(look::CELL_WIDTH)
+            .height(look::cell_height())
+            .style(look::cell(self.chosen(place), look::CELL_RADIUS));
+        self.clickable(place, cell)
+    }
+
+    /// An application of the list: its icon, its name, its generic name or its category.
+    fn view_row(&self, place: usize, index: usize, opacity: f32) -> Element<'_, Message> {
+        let Some(tile) = self.catalog.tiles().get(index) else {
+            return Space::new().into();
+        };
+        let p = color::palette();
+        let line = match &tile.entry.generic_name {
+            Some(generic) => generic.as_str(),
+            None => tile.category.label(),
+        };
+        let words = column![
+            ui::ellipsis(tile.name()).font(typography::UI_MEDIUM),
+            ui::ellipsis(line)
+                .size(typography::SMALL_SIZE)
+                .color(p.text_secondary),
+        ];
+        let content = row![self.view_icon(tile, look::LIST_ICON, opacity), words]
+            .spacing(glass::GAP)
+            .align_y(Alignment::Center);
+        let cell = button(container(content).center_y(Length::Fill))
+            .padding([0.0, look::ROW_PADDING])
+            .width(Length::Fill)
+            .height(look::ROW_HEIGHT)
+            .style(look::cell(self.chosen(place), glass::ROW_RADIUS));
+        self.clickable(place, cell)
+    }
+
+    /// Whether the tile at `place` is lit: chosen by the keyboard, or under its menu.
+    fn chosen(&self, place: usize) -> bool {
+        self.selected == Some(place) || self.menu.as_ref().is_some_and(|m| m.place == place)
+    }
+
+    /// A tile that starts on a click, opens its menu on a right click, is followed for a drag
+    /// to the dock, and is found by `reveal` when selected.
+    fn clickable<'a>(
+        &self,
+        place: usize,
+        cell: iced::widget::Button<'a, Message>,
+    ) -> Element<'a, Message> {
+        let cell = mouse_area(cell.on_press(Message::Launch(place)))
+            .on_right_press(Message::Menu(place))
+            .on_enter(Message::Hover(place, true))
+            .on_exit(Message::Hover(place, false));
+        let cell = container(cell);
+        if self.selected == Some(place) {
+            cell.id(SELECTED).into()
+        } else {
+            cell.into()
+        }
+    }
+
+    /// The icon of `tile` at `side`, from its theme; its initial on a tile when no theme has
+    /// one.
+    fn view_icon(&self, tile: &Tile, side: f32, opacity: f32) -> Element<'_, Message> {
+        match self.catalog.icon(tile) {
+            // Smooth edges on the GPU, rasterized once per size step (UI-05). An image takes
+            // its own opacity: `reveal` fades quads and texts.
+            Some(path) => sherlock_ui::raster::icon(&icon_handle(&path), side)
                 .opacity(opacity)
                 .into(),
             None => {
@@ -1148,48 +1431,17 @@ impl View {
                     .next()
                     .and_then(|c| c.to_uppercase().next())
                     .unwrap_or('?');
-                container(
+                let body = side * look::ICON_BODY;
+                let tile = container(
                     text(initial.to_string())
                         .font(typography::UI_SEMIBOLD)
-                        .size(layout.letter_size()),
+                        .size(look::letter_size(body)),
                 )
-                .center(layout.icon)
-                .style(look::tile(layout.tile_radius()))
-                .into()
+                .center(body)
+                .style(look::tile(look::tile_radius(body)));
+                container(tile).center(side).into()
             }
-        };
-        let name = |style: fn(&iced::Theme) -> text::Style| {
-            container(ui::ellipsis(tile.name()).style(style)).center_x(layout.label_width())
-        };
-        let shadow = reveal(name(look::label_shadow)).offset(0.0, look::LABEL_SHADOW_OFFSET);
-        let body = column![icon, stack![shadow, name(look::label)]]
-            .spacing(look::LABEL_GAP * layout.factor)
-            .align_x(Alignment::Center);
-        let chosen =
-            self.selected == Some(place) || self.menu.as_ref().is_some_and(|m| m.place == place);
-        let cell = button(container(body).center(Length::Fill))
-            .on_press(Message::Launch(place))
-            .width(layout.button.0)
-            .height(layout.button.1)
-            .padding(look::CELL_PADDING)
-            .style(look::cell(chosen));
-        let cell = mouse_area(cell)
-            .on_right_press(Message::Menu(place))
-            .on_enter(Message::Hover(place, true))
-            .on_exit(Message::Hover(place, false));
-        if self.launched != Some(place) {
-            return cell.into();
         }
-        // Started: it goes to the middle of the dock, shrinking to the dock's icon, as the view
-        // fades out.
-        let gone = (1.0 - self.presence() as f32).clamp(0.0, 1.0);
-        let (from_x, from_y) = layout.center(place, self.size.width);
-        let (to_x, to_y) = look::dock_target(self.size.width, self.size.height);
-        let side = 1.0 + (look::LAUNCH_SIDE / layout.icon - 1.0) * gone;
-        reveal(cell)
-            .offset((to_x - from_x) * gone, (to_y - from_y) * gone)
-            .scale(side, (0.5, 0.5))
-            .into()
     }
 
     /// The menu of a tile at the pointer, kept on the screen; a click beside closes it.
@@ -1217,24 +1469,35 @@ impl View {
             .on_right_press(Message::CloseMenu)
             .into()
     }
+}
 
-    /// A dot for each page, when there are several; a click goes to that page.
-    fn view_dots(&self) -> Element<'_, Message> {
-        let count = self.pager.count();
-        if count < 2 {
-            return Space::new().height(look::DOT).into();
-        }
-        let dots = (0..count).map(|page| {
-            let dot = container(Space::new())
-                .width(look::DOT)
-                .height(look::DOT)
-                .style(look::dot(page == self.pager.page()));
-            mouse_area(dot).on_press(Message::Page(page)).into()
-        });
-        container(row(dots).spacing(look::DOT_GAP))
-            .center_x(Length::Fill)
-            .into()
-    }
+/// The scroll area of the applications: the desktop's own, with its overlay scroller and its
+/// rubber band at the ends (lot UI-11).
+fn ui_scroll<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+    sherlock_ui::scroll::scroll(content)
+        .id(GRID)
+        .height(Length::Fill)
+        .into()
+}
+
+/// Scrolls the applications back to their top.
+fn scroll_top() -> Task<Message> {
+    let top = AbsoluteOffset {
+        x: None,
+        y: Some(0.0),
+    };
+    operation::scroll_to(GRID, top)
+}
+
+/// The glass's presence going from `from` to `to`, starting at `start`, on its spring.
+fn opening(from: f64, to: f64, start: Duration) -> Animation {
+    Animation::new(look::OPEN_SPRING, from, to, start)
+}
+
+/// The side of the dock's icons at rest, from its configuration file; the default without one.
+fn dock_icon(path: Option<&std::path::Path>) -> f32 {
+    path.and_then(|path| dock_config::DockConfig::load(path).ok())
+        .map_or(metrics::DOCK_ICON, |(config, _)| config.icon_size)
 }
 
 /// The logical size and scale of the screen a surface landed on.
@@ -1257,16 +1520,16 @@ fn output(event: ShellEvent) -> Message {
     }))
 }
 
-/// Applications on a page of a screen of `size`.
-fn per_page(size: Size) -> usize {
-    look::Layout::fit(size.width, size.height).per_page()
-}
-
-/// The arrows, Enter, Escape, the wheel and the touchpad, and the size of the surface, even
-/// when the search field took them. A held Enter starts nothing more.
+/// The arrows, Tab, Enter, Escape, the pointer, and the size of the surface, even when the
+/// search field took them. A held Enter starts nothing more.
 pub fn on_event(event: Event, _: event::Status, _: Id) -> Option<Message> {
     match event {
-        Event::Keyboard(keyboard::Event::KeyPressed { key, repeat, .. }) => {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            repeat,
+            modifiers,
+            ..
+        }) => {
             let key = match key {
                 keyboard::Key::Named(Named::ArrowLeft) => Key::Left,
                 keyboard::Key::Named(Named::ArrowRight) => Key::Right,
@@ -1274,11 +1537,12 @@ pub fn on_event(event: Event, _: event::Status, _: Id) -> Option<Message> {
                 keyboard::Key::Named(Named::ArrowDown) => Key::Down,
                 keyboard::Key::Named(Named::Enter) if !repeat => Key::Enter,
                 keyboard::Key::Named(Named::Escape) => Key::Escape,
+                keyboard::Key::Named(Named::Tab) if modifiers.shift() => Key::BackTab,
+                keyboard::Key::Named(Named::Tab) => Key::Tab,
                 _ => return None,
             };
             Some(Message::Key(key))
         }
-        Event::Mouse(mouse::Event::WheelScrolled { delta }) => Some(Message::Scroll(delta)),
         Event::Mouse(mouse::Event::CursorMoved { position }) => Some(Message::Pointer(position)),
         Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
             Some(Message::Button(true))

@@ -11,8 +11,8 @@ pill, the machine buttons) and a choice of user and session. On the author's mac
 starts Plasma and, since D-14, the SherlockOS session (`sherlockos.desktop`). SDDM draws its
 screen with QML themes: Sherlock in 3D, our design system and our animations do not fit in one.
 
-`docs/contexte.md` already says it: "the login screen relies on greetd for the
-authentication; we only write the interface". greetd (Debian package `greetd`, 0.10.3 in
+`docs/overview.md` already says it: "the login screen relies on greetd for the
+authentication; only the interface is ours". greetd (Debian package `greetd`, 0.10.3 in
 trixie) is a small daemon: it runs PAM (its `greetd` service) and starts the session, and lets a
 program of our own, the greeter, ask who logs in, over a socket (`greetd-ipc(7)`). The greeter
 is any program greetd starts as an unprivileged user (`_greetd` on Debian). A graphical greeter

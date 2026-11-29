@@ -26,6 +26,8 @@ pub struct Session {
     pub command: Vec<String>,
     /// Its `DesktopNames`.
     pub desktops: Vec<String>,
+    /// Variables added by the screen: the language chosen on it (lot I-05).
+    pub env: Vec<String>,
 }
 
 impl Session {
@@ -40,6 +42,7 @@ impl Session {
         if !self.desktops.is_empty() {
             env.push(format!("XDG_CURRENT_DESKTOP={}", self.desktops.join(":")));
         }
+        env.extend(self.env.iter().cloned());
         Launch {
             command: self.command.clone(),
             env,
@@ -131,6 +134,7 @@ pub fn parse(id: &str, text: &str) -> Option<Session> {
         name: name.unwrap_or_else(|| id.to_owned()),
         command,
         desktops,
+        env: Vec::new(),
     })
 }
 
@@ -193,7 +197,7 @@ mod tests {
     use super::*;
 
     const OURS: &str = "[Desktop Entry]\nType=Application\nName=SherlockOS\n\
-        Exec=/usr/local/libexec/sherlockos/sherlockos-session\nDesktopNames=SherlockOS\n";
+        Exec=/usr/lib/sherlockos/sherlockos-session\nDesktopNames=SherlockOS\n";
     const PLASMA: &str = "[Desktop Entry]\nExec=/usr/lib/plasma-dbus-run-session-if-needed \
         /usr/bin/startplasma-wayland\nName=Plasma (Wayland)\nDesktopNames=KDE\n\
         [Desktop Action Other]\nExec=nothing\n";
@@ -205,7 +209,7 @@ mod tests {
         assert_eq!(
             ours.launch(),
             Launch {
-                command: vec!["/usr/local/libexec/sherlockos/sherlockos-session".into()],
+                command: vec!["/usr/lib/sherlockos/sherlockos-session".into()],
                 env: vec![
                     "XDG_SESSION_TYPE=wayland".into(),
                     "XDG_SESSION_DESKTOP=SherlockOS".into(),

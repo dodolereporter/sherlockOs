@@ -36,12 +36,15 @@ impl App {
         let group =
             |title, kinds: &[Kind]| self.card(Some(title), kinds.iter().map(|k| row(*k)).collect());
         vec![
-            group(t::APPS_FOR_LINKS, &[Kind::Browser, Kind::Mail]),
+            group(t::APPS_FOR_LINKS.get(), &[Kind::Browser, Kind::Mail]),
             group(
-                t::APPS_FOR_WORK,
+                t::APPS_FOR_WORK.get(),
                 &[Kind::Editor, Kind::Terminal, Kind::Files],
             ),
-            group(t::APPS_FOR_MEDIA, &[Kind::Images, Kind::Video, Kind::Music]),
+            group(
+                t::APPS_FOR_MEDIA.get(),
+                &[Kind::Images, Kind::Video, Kind::Music],
+            ),
         ]
     }
 }

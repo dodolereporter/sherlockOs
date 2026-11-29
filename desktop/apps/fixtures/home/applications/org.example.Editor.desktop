@@ -3,3 +3,4 @@ Type=Application
 Name=Editor
 Name[fr]=Éditeur de texte
 Exec=example-editor %F
+Categories=Utility;TextEditor;

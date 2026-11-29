@@ -14,7 +14,7 @@ https://github.com/waycrate/exwlshelleventloop), used through `[patch.crates-io]
   Evidence does, since its own data device carries the files (it had both on one socket, and
   lost the connection when the compositor's offers reached them).
 
-The first change is proposed upstream (waycrate/exwlshelleventloop#459). Files changed:
+The first change is merged upstream (waycrate/exwlshelleventloop#459), not yet in a release; `.github/workflows/third-party-watch.yml` says when one carries it (`docs/third-party.md`). Files changed:
 `src/actions.rs` (with a test), `src/window.rs`, `src/clipboard.rs`, `src/lib.rs`. Everything
 else is the published crate as is. Remove this folder and the `[patch.crates-io]` entry once a
 release carries what Evidence needs.

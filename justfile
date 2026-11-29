@@ -74,16 +74,20 @@ mascot output="":
 cursors output="target/cursors":
     cargo run --release -p cursor-theme --features render -- build assets/cursors {{ quote(output) }}
 
-# Makes SherlockOS's icon theme, assets/icons/sherlockos, from the 1024-pixel pictures of assets/icons/source (lot UI-13)
-icons source="assets/icons/source" output="assets/icons/sherlockos":
+# Makes SherlockOS's icon theme from the pictures of assets/icons/source (lot UI-13), in target/icons/sherlockos: it is not committed, the package makes it too (lot UI-13d)
+icons source="assets/icons/source" output="target/icons/sherlockos":
     cargo run --release -p icon-theme --features render --bin icon-sizes -- {{ quote(source) }} {{ quote(output) }}
+
+# Writes the SHA-256 of the pixels of every source of the icon theme (assets/icons/source/pixels.txt), after a source is added or changed; a test checks it
+icons-manifest source="assets/icons/source":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}
 
 # Builds the session (compositor, bar, dock) and the cursor themes, then prints the sudo commands that install them for the login screen, without running them
-install-session: cursors
+install-session: cursors icons
     cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal -p sherlockd
     desktop/compositor/session/install.sh "$PWD"
 
@@ -151,6 +155,11 @@ check-language *paths:
     python3 distro/tests/check-language.py {{ paths }}
 
 # Builds the image of the build container of the distribution
+# Our patches of a crate vendored in third_party/: diff -ru between the published crate of the
+# vendored version and our folder (lot Q-85, docs/third-party.md).
+third-party-diff crate:
+    python3 -I third_party/watch.py diff {{crate}}
+
 builder:
     distro/builder/builder.sh build
 
@@ -177,7 +186,11 @@ witness variant="ok":
 # Boots a UEFI disk image in QEMU and waits for BOOT-OK (without argument: the witness image, built first)
 test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" distro/tests/boot.sh {{ quote(image) }}
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" distro/tests/boot.sh {{ quote(image) }}
+
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+test-install image plan="distro/tests/install/erase.json":
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" distro/tests/install.sh {{ quote(image) }} {{ quote(plan) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
@@ -217,3 +230,11 @@ test-update:
 check-scripts:
     shellcheck -x distro/packages/publish.sh distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/tests/*.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
+
+# Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
+disk:
+    distro/arch/container.sh --privileged distro/disk/build.sh
+
+# The translations' keys missing in each language, and those no code names (ADR 0047).
+i18n-missing:
+    cargo test -q -p sherlock-ui --test i18n -- --ignored --nocapture missing_keys

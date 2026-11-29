@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
 mod drag;
+pub(crate) use drag::place_id;
 
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::futures::channel::oneshot;
@@ -42,7 +43,14 @@ mod popup;
 pub use hint::HintTarget;
 mod columns;
 mod disclose;
+mod groups;
+pub use groups::GroupBy;
+pub(crate) mod search;
+pub use search::Token;
 mod tabs;
+mod tag;
+mod thumbnails;
+mod type_icons;
 mod view_mode;
 pub use crate::views::ViewMode;
 pub use columns::DirColumn;
@@ -90,6 +98,8 @@ pub struct Config {
     /// Opens on the trash (`trash:///` as argument, lot D-21j), when there is one.
     pub start_trash: bool,
     pub favorites: Vec<Place>,
+    /// The folders with a face of their own: home, desktop, documents… (lot E-16).
+    pub faces: Vec<(PathBuf, sherlock_ui::folder::Folder)>,
     pub trash: Option<Trash>,
     /// `--measure <folder> [--maximized]`: measures smoothness on this folder, then quits.
     pub measure: Option<PathBuf>,
@@ -106,6 +116,9 @@ pub struct Config {
     /// application names.
     pub desktops: Vec<String>,
     pub locales: Vec<String>,
+    /// The freedesktop cache of thumbnails, `$XDG_CACHE_HOME/thumbnails` (lot E-14); none
+    /// keeps them in memory only (tests).
+    pub thumbnails: Option<PathBuf>,
 }
 
 impl Config {
@@ -131,13 +144,17 @@ impl Config {
                 .and_then(|p| std::path::absolute(p).ok())
                 .unwrap_or_else(|| home.clone()),
         };
-        let favorites = places::favorites(&home, places::read_user_dirs(&home).as_deref());
+        let user_dirs = places::read_user_dirs(&home);
+        let favorites = places::favorites(&home, user_dirs.as_deref());
+        let faces = places::faces(&home, user_dirs.as_deref());
         let home_for_xdg = home.clone();
+        let home_for_cache = home.clone();
         Self {
             home,
             start,
             start_trash,
             favorites,
+            faces,
             trash: Trash::user(),
             measure,
             maximized,
@@ -152,6 +169,13 @@ impl Config {
                 .map(str::to_lowercase)
                 .collect(),
             locales: locales(),
+            thumbnails: Some(
+                std::env::var_os("XDG_CACHE_HOME")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .unwrap_or_else(|| home_for_cache.join(".cache"))
+                    .join("thumbnails"),
+            ),
         }
     }
 }
@@ -166,6 +190,12 @@ pub enum Location {
 /// The commands of the menu and of the shortcuts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    /// The search's tokens (lot E-15): a kind kept or not, a date, a size.
+    FilterKind(crate::filter::KindFilter),
+    /// How the list groups its items (lot E-15b).
+    GroupBy(GroupBy),
+    FilterDate(Option<crate::filter::DateFilter>),
+    FilterSize(Option<crate::filter::SizeFilter>),
     Open,
     OpenTerminal,
     Rename,
@@ -208,6 +238,31 @@ pub enum Command {
     /// The path bar as a field (Ctrl+L), and the « Aller au dossier » sheet (Maj+Ctrl+G).
     EditPath,
     GoToFolder,
+    /// The tag of this colour given to the selection, or taken from it when every item has
+    /// it (lot E-18).
+    ToggleTag(usize),
+    /// The tag of this colour kept by the search's « Étiquette » token, or no longer.
+    FilterTag(usize),
+}
+
+/// What the menu's row of tags does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagRow {
+    /// Gives the tag to the selection, or takes it away.
+    Give,
+    /// Keeps the items with the tag in the search.
+    Filter,
+}
+
+impl Command {
+    /// A check box of a menu: the menu stays open after it (the "always" switch, a kind of the
+    /// search's « Type » token).
+    pub fn keeps_menu(self) -> bool {
+        matches!(
+            self,
+            Self::ToggleAlways | Self::FilterKind(_) | Self::FilterTag(_)
+        )
+    }
 }
 
 /// The submenus of the right-click menu.
@@ -216,6 +271,8 @@ pub enum Sub {
     OpenWith,
     SortBy,
     View,
+    /// « Grouper par », in the « Présentation » menu (lot E-15b).
+    GroupBy,
 }
 
 /// An entry of the right-click menu.
@@ -232,6 +289,8 @@ pub enum MenuItem {
     Submenu(Sub),
     /// An application of the « Ouvrir avec » submenu, by its place in `App::open_with`.
     App(usize),
+    /// The tags' colours, one dot each, in a row (lot E-18): to give them, or to search them.
+    Tags(TagRow),
     /// Planned, not available yet.
     Disabled(&'static str),
     Separator,
@@ -343,6 +402,27 @@ pub enum Message {
     /// read.
     Disclose(PathBuf),
     Unfolded(PathBuf, Vec<Entry>),
+    /// The tags written, and how many files refused them (lot E-18).
+    TagsWritten(usize),
+    /// The sidebar's tags: one searched; one renamed, its name typed and kept.
+    ShowTag(usize),
+    RenameTag(usize),
+    RenameTagInput(String),
+    RenameTagSubmit,
+    /// A thumbnail made, or that cannot be, for a file as it was (lot E-14).
+    Thumbnail(
+        PathBuf,
+        Option<std::time::SystemTime>,
+        Option<iced::widget::image::Handle>,
+    ),
+    /// The search's tokens (lot E-15): a token's menu, where it looks, all forgotten; what
+    /// the walk through the subfolders found.
+    TokenMenu(Token),
+    /// The toolbar's « Présentation » button: its menu (lot E-15b).
+    PresentationMenu,
+    SetScope(crate::filter::Scope),
+    ClearFilters,
+    DeepFound(u64, Vec<Entry>),
     /// The gallery's strip scrolled sideways (lot E-13c).
     StripScrolled(f32),
     Key(keyboard::Event),
@@ -389,6 +469,8 @@ pub enum Message {
     Catalog(Arc<mime_apps::Catalog>),
     /// Application icons, decoded off the interface thread.
     Icons(Arc<HashMap<String, AppIcon>>),
+    /// Types and icons of files found (lot E-16).
+    TypeIcons(type_icons::Found),
     /// Open the selection with this application (desktop id).
     OpenWithApp(String),
     /// The chooser's search field.
@@ -444,6 +526,8 @@ pub enum Message {
     DndReady(Option<crate::dnd::Handles>),
     /// Drag and drop and the clipboard of files, from the Wayland side.
     Dnd(crate::dnd::Event),
+    /// Where the sidebar's places are, for the drops on them (lot E-19).
+    PlaceBounds(Vec<(drag::Place, iced::Rectangle)>),
     /// The path field: typed, Enter, a suggestion clicked, closed.
     PathInput(String),
     PathSubmit,
@@ -524,6 +608,20 @@ pub struct App {
     strip_offset: f32,
     /// The folders unfolded in the list (lot E-13d).
     unfolded: disclose::Unfolded,
+    /// The search's tokens, what the walk through the subfolders found, how to stop it, and
+    /// the token whose menu is open (lot E-15).
+    pub(crate) filters: crate::filter::Filters,
+    deep: Option<Vec<Entry>>,
+    deep_stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    deep_generation: u64,
+    token_menu: Option<Token>,
+    /// How the list groups its items, where each group starts, and whether the
+    /// « Présentation » menu is the one open (lot E-15b).
+    pub(crate) group_by: GroupBy,
+    pub(crate) groups: Vec<(usize, &'static str)>,
+    presentation_menu: bool,
+    /// The thumbnails of the grid and of the gallery (lot E-14).
+    pub(crate) thumbnails: thumbnails::Thumbnails,
     /// The large preview is open, and its zoom in or out (lot E-12).
     pub(crate) looking: bool,
     pub(crate) look_fade: Option<Fade>,
@@ -605,6 +703,13 @@ pub struct App {
     pub(crate) chooser: Option<String>,
     /// Application icons, by desktop id.
     pub(crate) icons: Arc<HashMap<String, AppIcon>>,
+    /// The icons of the files by their type, from the icon theme (lot E-16).
+    pub(crate) type_icons: type_icons::Known,
+    /// The names of the tags' colours, and where they are kept (lot E-18).
+    pub(crate) tag_names: crate::tags::Names,
+    pub(crate) tag_names_file: Option<PathBuf>,
+    /// The colour being renamed in the sidebar, and the name typed.
+    pub(crate) renaming_tag: Option<(usize, String)>,
     /// The theme of the appearance file, shown with a fade.
     pub(crate) theme: ThemeFade,
     /// Drag and drop and the clipboard of files with the other applications (lot E-03).
@@ -662,6 +767,15 @@ impl App {
             peek: None,
             strip_offset: 0.0,
             unfolded: disclose::Unfolded::new(),
+            filters: crate::filter::Filters::default(),
+            deep: None,
+            deep_stop: std::sync::Arc::default(),
+            deep_generation: 0,
+            token_menu: None,
+            group_by: GroupBy::None,
+            groups: Vec::new(),
+            presentation_menu: false,
+            thumbnails: thumbnails::Thumbnails::default(),
             looking: false,
             look_fade: None,
             preview_pinned: false,
@@ -712,6 +826,10 @@ impl App {
             always: false,
             chooser: None,
             icons: Arc::default(),
+            type_icons: type_icons::Known::default(),
+            tag_names: crate::tags::Names::default(),
+            tag_names_file: None,
+            renaming_tag: None,
             theme: ThemeFade::default(),
             dnd: drag::Dnd::default(),
             path_edit: None,
@@ -747,11 +865,19 @@ impl App {
             app.view_memory = crate::views::read(file);
         }
         app.recall_view();
+        // The tags' names, and the file of the tags the file systems cannot keep (lot E-18).
+        if let Some(dirs) = &app.config.xdg {
+            let file = dirs.config_home.join("evidence").join("tags");
+            app.tag_names = crate::tags::Names::read(&file);
+            app.tag_names_file = Some(file);
+            crate::tags::use_store(dirs.data_home.join("evidence").join("tags"));
+        }
         let task = app.load(&[]);
         let devices = app.refresh_devices();
         let catalog = app.load_catalog();
+        let dnd = app.dnd_early();
         crate::startup::step("application built", built.elapsed());
-        (app, Task::batch([task, devices, catalog]))
+        (app, Task::batch([task, devices, catalog, dnd]))
     }
 
     /// Keyboard, pointer and window size.
@@ -846,16 +972,19 @@ impl App {
         }
     }
 
-    /// The view of a window of the Wayland daemon: Evidence has only its main window.
+    /// The view of a window of the Wayland daemon: the main window or a popup. Its fields have
+    /// the primary selection (lot E-17).
     pub fn view_window(&self, window: window::Id) -> iced::Element<'_, Message> {
-        self.unfocused_view(window)
+        let view = self
+            .unfocused_view(window)
             .or_else(|| self.popup_view(window))
-            .unwrap_or_else(|| self.view())
+            .unwrap_or_else(|| self.view());
+        sherlock_ui::primary::primary(view).into()
     }
 
     /// Window title: the application name only. The folder is shown in the drawn title bar.
     pub fn title(&self) -> String {
-        texts::APP_NAME.to_owned()
+        texts::APP_NAME.get().to_owned()
     }
 
     /// Name of the current folder, for the title bar and the search.
@@ -1040,9 +1169,11 @@ impl App {
         }
         // The highlight follows the item when it is selected alone, in the list.
         let list = self.view_mode == ViewMode::List;
-        let target = self.selection.single().filter(|_| list).map(|i| {
-            f64::from(metrics::LIST_TOP_GAP) + i as f64 * f64::from(metrics::LIST_ROW_HEIGHT)
-        });
+        let target = self
+            .selection
+            .single()
+            .filter(|_| list)
+            .map(|i| f64::from(self.row_top(i)));
         match (target, &mut self.highlight) {
             (None, _) => self.highlight = None,
             (Some(y), Some(anim)) if (anim.target() - y).abs() > f64::EPSILON => {
@@ -1055,6 +1186,8 @@ impl App {
         }
         if self.menu.is_none() {
             self.device_menu = None;
+            self.token_menu = None;
+            self.presentation_menu = false;
             self.server_menu = None;
             // Closing the menu (or the chooser) forgets the "always" switch.
             if self.chooser.is_none() {
@@ -1073,7 +1206,17 @@ impl App {
         };
         let popups = self.sync_popups();
         let peek = self.peek_task();
-        Task::batch([task, self.preview_task(), reread, popups, peek])
+        let thumbnails = self.thumbnail_tasks();
+        let types = self.type_icon_tasks();
+        Task::batch([
+            task,
+            self.preview_task(),
+            reread,
+            popups,
+            peek,
+            thumbnails,
+            types,
+        ])
     }
 
     /// Requests the preview of the selected item, if it changed.
@@ -1152,6 +1295,28 @@ impl App {
                 return self.disclose(path, open);
             }
             Message::Unfolded(dir, children) => self.unfolded_read(dir, children),
+            Message::TagsWritten(refused) => self.tags_written(refused),
+            Message::ShowTag(color) => {
+                self.renaming_tag = None;
+                return self.show_tag(color);
+            }
+            Message::RenameTag(color) => {
+                let name = self.tag_names.0.get(color).cloned().unwrap_or_default();
+                self.renaming_tag = Some((color, name));
+                return Task::batch([
+                    iced::widget::operation::focus(tag::TAG_NAME),
+                    iced::widget::operation::select_all(tag::TAG_NAME),
+                ]);
+            }
+            Message::RenameTagInput(value) => {
+                if let Some((_, typed)) = &mut self.renaming_tag {
+                    *typed = value;
+                }
+            }
+            Message::RenameTagSubmit => return self.rename_tag(),
+            Message::Thumbnail(path, modified, handle) => {
+                self.thumbnail_made(path, modified, handle);
+            }
             Message::Back => {
                 if let Some(previous) = self.history.pop() {
                     let current = std::mem::replace(&mut self.location, previous);
@@ -1219,10 +1384,32 @@ impl App {
             Message::Search(text) => {
                 self.search = text;
                 self.refilter();
+                if self.filters.scope == crate::filter::Scope::Subfolders {
+                    return self.walk_subfolders();
+                }
             }
+            Message::PresentationMenu => {
+                self.renaming = None;
+                self.presentation_menu = true;
+                self.open_menu(self.pointer);
+            }
+            Message::TokenMenu(token) => {
+                self.renaming = None;
+                self.token_menu = Some(token);
+                self.open_menu(self.pointer);
+            }
+            Message::SetScope(scope) => {
+                self.filters.scope = scope;
+                return self.walk_subfolders();
+            }
+            Message::ClearFilters => {
+                self.clear_filters();
+                self.refilter();
+            }
+            Message::DeepFound(generation, found) => self.deep_found(generation, found),
             Message::Run(command) => {
                 // The "always" switch stays in its open menu, like a check box.
-                if command != Command::ToggleAlways {
+                if !command.keeps_menu() {
                     self.menu = None;
                 }
                 return self.run(command);
@@ -1266,6 +1453,7 @@ impl App {
             }
             Message::DndReady(handles) => return self.dnd_ready(handles),
             Message::Dnd(event) => return self.dnd_event(event),
+            Message::PlaceBounds(places) => self.dnd.places = places,
             Message::Scrolled(offset, height) => {
                 self.scroll = (offset, height);
                 self.drag_lasso();
@@ -1355,12 +1543,15 @@ impl App {
             Message::Catalog(catalog) => {
                 crate::startup::first(&CATALOG, "applications read");
                 self.catalog = Some(catalog.clone());
+                // The types and icons are found again with what was read (lot E-16).
+                self.type_icons.reset();
                 return Task::perform(
                     async move { Arc::new(crate::icons::load_all(&catalog)) },
                     Message::Icons,
                 );
             }
             Message::Icons(icons) => self.icons = icons,
+            Message::TypeIcons(found) => self.type_icons_found(found),
             Message::OpenWithApp(id) => {
                 self.menu = None;
                 self.chooser = None;
@@ -1682,6 +1873,7 @@ impl App {
 
     fn reset_and_load(&mut self, select: &[PathBuf]) -> Task<Message> {
         self.search.clear();
+        self.clear_filters();
         self.search_open = false;
         self.clear_selection();
         self.repo = None;
@@ -1788,18 +1980,34 @@ impl App {
     fn refilter(&mut self) {
         let keep = self.selected_paths();
         let needle = self.search.to_lowercase();
-        self.entries = self
-            .all
+        // The subfolders' items too, once the walk found them (lot E-15).
+        let base = match &self.deep {
+            Some(found) if self.filters.scope == crate::filter::Scope::Subfolders => found,
+            _ => &self.all,
+        };
+        let now = std::time::SystemTime::now();
+        let midnight = crate::filter::midnight(now);
+        self.entries = base
             .iter()
             .filter(|e| needle.is_empty() || e.labels.lower.contains(&needle))
+            .filter(|e| self.filters.keep(e, now, midnight))
             .cloned()
             .collect();
         listing::sort(&mut self.entries, self.sort);
         // The unfolded folders' items under each (lot E-13d); not while searching.
-        if needle.is_empty() && self.view_mode == ViewMode::List && !self.unfolded.is_empty() {
+        let searching = !needle.is_empty() || self.filters.any();
+        let grouping = self.group_by != GroupBy::None && self.view_mode == ViewMode::List;
+        if !searching && !grouping && self.view_mode == ViewMode::List && !self.unfolded.is_empty()
+        {
             let top = std::mem::take(&mut self.entries);
             self.entries = disclose::flatten(top, &self.unfolded);
         }
+        // In groups, each under its header (lot E-15b): the list only.
+        self.groups = if grouping {
+            groups::arrange(&mut self.entries, self.group_by)
+        } else {
+            Vec::new()
+        };
         self.select_paths(&keep);
     }
 
@@ -1877,7 +2085,8 @@ impl App {
                 + metrics::TOOLBAR_HEIGHT
                 + metrics::LIST_HEADER_HEIGHT
                 + 3.0 * metrics::BORDER_WIDTH
-                + tabs,
+                + tabs
+                + self.filter_bar_height(),
         )
     }
 
@@ -1931,14 +2140,20 @@ impl App {
         let (dx, dy) = (end.0 - lasso.start.0, end.1 - lasso.start.1);
         lasso.dragging |= dx.hypot(dy) > sherlock_ui::evidence::LASSO_THRESHOLD;
         if lasso.dragging {
+            let lasso = lasso.clone();
             let (top, row) = (metrics::LIST_TOP_GAP, metrics::LIST_ROW_HEIGHT);
             self.selection = match self.view_mode {
                 // The gallery has no lasso: its strip is a single line.
                 ViewMode::Gallery => lasso.base.clone(),
-                ViewMode::Icons => {
-                    let rect = lasso.rect();
-                    let lasso = lasso.clone();
-                    lasso.selection_with(&self.tiles_in(rect))
+                ViewMode::Icons => lasso.selection_with(&self.tiles_in(lasso.rect())),
+                // In groups, the items of the rows crossed, headers left out (lot E-15b).
+                _ if self.grouped() => {
+                    let (_, y, _, h) = lasso.rect();
+                    let first = ((y - top) / row).floor().max(0.0) as usize;
+                    let last = ((y + h - top) / row).floor().max(0.0) as usize;
+                    let crossed: Vec<usize> =
+                        (first..=last).filter_map(|r| self.item_of_row(r)).collect();
+                    lasso.selection_with(&crossed)
                 }
                 _ => lasso.selection(top, row, count),
             };
@@ -1974,14 +2189,28 @@ impl App {
     /// Menu entries: on the selection or on the background, in a folder or the trash.
     pub fn menu_items(&self, on_selection: bool) -> Vec<MenuItem> {
         use MenuItem::{Action, Separator, Submenu};
+        if let Some(token) = self.token_menu {
+            return self.token_items(token);
+        }
+        if self.presentation_menu {
+            return vec![
+                Submenu(Sub::SortBy),
+                Submenu(Sub::GroupBy),
+                Submenu(Sub::View),
+            ];
+        }
         if let Some(host) = &self.server_menu {
             let mut items = vec![
-                MenuItem::action(texts::OPEN, None, Command::ServerOpen),
-                MenuItem::action(texts::LOGIN_AS, None, Command::ServerLoginAs),
+                MenuItem::action(texts::OPEN.get(), None, Command::ServerOpen),
+                MenuItem::action(texts::LOGIN_AS.get(), None, Command::ServerLoginAs),
             ];
             if self.mounted.contains_key(host) {
                 items.push(Separator);
-                items.push(MenuItem::action(texts::EJECT, None, Command::ServerEject));
+                items.push(MenuItem::action(
+                    texts::EJECT.get(),
+                    None,
+                    Command::ServerEject,
+                ));
             }
             return items;
         }
@@ -1991,28 +2220,36 @@ impl App {
             } else {
                 texts::MOUNT
             };
-            let mut items = vec![MenuItem::action(open, None, Command::DeviceOpen)];
+            let mut items = vec![MenuItem::action(open.get(), None, Command::DeviceOpen)];
             if volume.mount_point.is_some() || volume.ejectable {
                 items.push(Separator);
             }
             if volume.mount_point.is_some() {
                 items.push(MenuItem::action(
-                    texts::UNMOUNT,
+                    texts::UNMOUNT.get(),
                     None,
                     Command::DeviceUnmount,
                 ));
             }
             if volume.ejectable {
-                items.push(MenuItem::action(texts::EJECT, None, Command::DeviceEject));
+                items.push(MenuItem::action(
+                    texts::EJECT.get(),
+                    None,
+                    Command::DeviceEject,
+                ));
             }
             return items;
         }
         let paste = match self.clipboard {
-            Some(_) => MenuItem::action(texts::PASTE, Some(texts::KEY_PASTE), Command::Paste),
-            None => MenuItem::Disabled(texts::PASTE),
+            Some(_) => MenuItem::action(
+                texts::PASTE.get(),
+                Some(texts::KEY_PASTE.get()),
+                Command::Paste,
+            ),
+            None => MenuItem::Disabled(texts::PASTE.get()),
         };
         let empty = Action {
-            label: texts::EMPTY_TRASH,
+            label: texts::EMPTY_TRASH.get(),
             keys: None,
             command: Command::EmptyTrash,
             danger: true,
@@ -2020,37 +2257,51 @@ impl App {
         };
         match (&self.location, on_selection) {
             (Location::Trash, true) => vec![
-                MenuItem::action(texts::RESTORE, None, Command::Restore),
+                MenuItem::action(texts::RESTORE.get(), None, Command::Restore),
                 Separator,
                 empty,
             ],
             (Location::Trash, false) => vec![empty],
             (Location::Folder(_), true) => vec![
-                MenuItem::action(texts::OPEN, Some(texts::KEY_OPEN), Command::Open),
+                MenuItem::action(
+                    texts::OPEN.get(),
+                    Some(texts::KEY_OPEN.get()),
+                    Command::Open,
+                ),
                 Submenu(Sub::OpenWith),
                 Separator,
-                MenuItem::action(texts::COPY, Some(texts::KEY_COPY), Command::Copy),
-                MenuItem::action(texts::CUT, Some(texts::KEY_CUT), Command::Cut),
+                MenuItem::action(
+                    texts::COPY.get(),
+                    Some(texts::KEY_COPY.get()),
+                    Command::Copy,
+                ),
+                MenuItem::action(texts::CUT.get(), Some(texts::KEY_CUT.get()), Command::Cut),
                 paste,
                 Separator,
-                MenuItem::action(texts::RENAME, Some(texts::KEY_RENAME), Command::Rename),
                 MenuItem::action(
-                    texts::DUPLICATE,
-                    Some(texts::KEY_DUPLICATE),
+                    texts::RENAME.get(),
+                    Some(texts::KEY_RENAME.get()),
+                    Command::Rename,
+                ),
+                MenuItem::action(
+                    texts::DUPLICATE.get(),
+                    Some(texts::KEY_DUPLICATE.get()),
                     Command::Duplicate,
                 ),
                 // Not in Evidence yet: shown, greyed.
-                MenuItem::Disabled(more::COMPRESS),
+                MenuItem::Disabled(more::COMPRESS.get()),
                 MenuItem::action(
-                    texts::COPY_PATH,
-                    Some(texts::KEY_COPY_PATH),
+                    texts::COPY_PATH.get(),
+                    Some(texts::KEY_COPY_PATH.get()),
                     Command::CopyPath,
                 ),
-                MenuItem::Disabled(more::PROPERTIES),
+                MenuItem::Disabled(more::PROPERTIES.get()),
+                Separator,
+                MenuItem::Tags(TagRow::Give),
                 Separator,
                 Action {
-                    label: texts::MOVE_TO_TRASH,
-                    keys: Some(texts::KEY_TRASH),
+                    label: texts::MOVE_TO_TRASH.get(),
+                    keys: Some(texts::KEY_TRASH.get()),
                     command: Command::Trash,
                     danger: true,
                     checked: false,
@@ -2058,15 +2309,15 @@ impl App {
             ],
             (Location::Folder(_), false) => vec![
                 MenuItem::action(
-                    texts::NEW_FOLDER,
-                    Some(texts::KEY_NEW_FOLDER),
+                    texts::NEW_FOLDER.get(),
+                    Some(texts::KEY_NEW_FOLDER.get()),
                     Command::NewFolder,
                 ),
                 paste,
                 Separator,
                 Action {
-                    label: texts::SHOW_HIDDEN,
-                    keys: Some(texts::KEY_HIDDEN),
+                    label: texts::SHOW_HIDDEN.get(),
+                    keys: Some(texts::KEY_HIDDEN.get()),
                     command: Command::ToggleHidden,
                     danger: false,
                     checked: self.show_hidden,
@@ -2081,6 +2332,16 @@ impl App {
     pub fn submenu_items(&self, sub: Sub) -> Vec<MenuItem> {
         match sub {
             Sub::OpenWith => self.open_with_items(),
+            Sub::GroupBy => GroupBy::ALL
+                .into_iter()
+                .map(|by| MenuItem::Action {
+                    label: by.label(),
+                    keys: None,
+                    command: Command::GroupBy(by),
+                    danger: false,
+                    checked: self.group_by == by,
+                })
+                .collect(),
             Sub::SortBy => {
                 let in_trash = self.location == Location::Trash;
                 let columns = [
@@ -2094,7 +2355,7 @@ impl App {
                     .into_iter()
                     .filter(|(_, column)| !(in_trash && *column == Column::Git))
                     .map(|(label, column)| MenuItem::Action {
-                        label,
+                        label: label.get(),
                         keys: None,
                         command: Command::SortBy(column),
                         danger: false,
@@ -2127,23 +2388,27 @@ impl App {
     fn open_with_items(&self) -> Vec<MenuItem> {
         let mut items: Vec<MenuItem> = (0..self.open_with.len()).map(MenuItem::App).collect();
         if self.open_with.is_empty() {
-            items.push(MenuItem::action(texts::DEFAULT_APP, None, Command::Open));
+            items.push(MenuItem::action(
+                texts::DEFAULT_APP.get(),
+                None,
+                Command::Open,
+            ));
         }
         items.push(MenuItem::Separator);
         items.push(MenuItem::action(
-            texts::TERMINAL_HERE,
+            texts::TERMINAL_HERE.get(),
             None,
             Command::OpenTerminal,
         ));
         let other = if self.catalog.is_some() {
-            MenuItem::action(texts::OTHER_APP, None, Command::ChooseApp)
+            MenuItem::action(texts::OTHER_APP.get(), None, Command::ChooseApp)
         } else {
-            MenuItem::Disabled(texts::OTHER_APP)
+            MenuItem::Disabled(texts::OTHER_APP.get())
         };
         items.push(other);
         items.push(MenuItem::Separator);
         items.push(MenuItem::Action {
-            label: texts::ALWAYS_SHORT,
+            label: texts::ALWAYS_SHORT.get(),
             keys: None,
             command: Command::ToggleAlways,
             danger: false,
@@ -2255,8 +2520,11 @@ impl App {
     }
 
     fn open_menu(&mut self, at: Point) {
-        let on_selection =
-            !self.selection.is_empty() && self.device_menu.is_none() && self.server_menu.is_none();
+        let on_selection = !self.selection.is_empty()
+            && self.device_menu.is_none()
+            && self.token_menu.is_none()
+            && self.server_menu.is_none()
+            && !self.presentation_menu;
         let height = Self::menu_height(&self.menu_items(on_selection));
         // Inside the window; a submenu opens on the left when the right has no room. A popup
         // is placed by the compositor instead, which flips it at the screen's edges.
@@ -2280,8 +2548,11 @@ impl App {
 
     /// Opens the menu from the keyboard, under the cursor row.
     fn open_menu_at_cursor(&mut self) {
-        let row =
-            self.selection.cursor().map_or(0.0, |i| (i + 1) as f32) * metrics::LIST_ROW_HEIGHT;
+        let row = self
+            .selection
+            .cursor()
+            .map_or(0.0, |i| (self.row_of(i) + 1) as f32)
+            * metrics::LIST_ROW_HEIGHT;
         let top = metrics::TITLE_BAR_HEIGHT
             + metrics::TOOLBAR_HEIGHT
             + metrics::LIST_HEADER_HEIGHT
@@ -2352,7 +2623,7 @@ impl App {
             Key::Named(Named::Escape) => self.menu = None,
             Key::Named(Named::Enter | Named::Space) => match highlighted {
                 Some(MenuItem::Action { command, .. }) => {
-                    if command != Command::ToggleAlways {
+                    if !command.keeps_menu() {
                         self.menu = None;
                     }
                     return self.run(command);
@@ -2483,6 +2754,7 @@ impl App {
             }
             Key::Named(Named::Escape) => {
                 self.search_open = false;
+                self.clear_filters();
                 self.folded_menu(false);
                 self.search.clear();
                 self.notice = None;
@@ -2586,6 +2858,7 @@ impl App {
                 let text = texts::copying(selected.len());
                 return self.spawn_step(text, move || made(ops::duplicate(&selected)?));
             }
+            Command::ToggleTag(color) => return self.toggle_tag(color),
             Command::CopyPath if !selected.is_empty() => {
                 let paths: Vec<String> = selected.iter().map(|p| p.display().to_string()).collect();
                 self.notice = Some(Notice {
@@ -2611,21 +2884,7 @@ impl App {
                 return self.load(&[]);
             }
             Command::Trash if !in_trash && !selected.is_empty() => {
-                let Some(trash) = self.config.trash.clone() else {
-                    return Task::none();
-                };
-                let count = selected.len();
-                return self.spawn_step(texts::MOVE_TO_TRASH.into(), move || {
-                    let ids = selected
-                        .iter()
-                        .map(|path| trash.put(path))
-                        .collect::<ops::Result<Vec<_>>>()?;
-                    Ok((
-                        texts::trashed(count),
-                        Vec::new(),
-                        Some(Undoable::Trashed(ids)),
-                    ))
-                });
+                return self.trash_paths(selected);
             }
             Command::Restore if in_trash => return self.restore(),
             Command::EmptyTrash if in_trash => {
@@ -2668,6 +2927,33 @@ impl App {
                 };
                 return self.device(action, id);
             }
+            Command::GroupBy(by) => {
+                self.group_by = by;
+                self.highlight = None;
+                self.refilter();
+            }
+            Command::FilterTag(color) => {
+                if let Some(name) = self.tag_names.0.get(color).cloned()
+                    && !self.filters.tags.remove(&name)
+                {
+                    self.filters.tags.insert(name);
+                }
+                return self.filters_changed();
+            }
+            Command::FilterKind(kind) => {
+                if !self.filters.kinds.remove(&kind) {
+                    self.filters.kinds.insert(kind);
+                }
+                return self.filters_changed();
+            }
+            Command::FilterDate(date) => {
+                self.filters.date = date;
+                return self.filters_changed();
+            }
+            Command::FilterSize(size) => {
+                self.filters.size = size;
+                return self.filters_changed();
+            }
             Command::ServerOpen | Command::ServerLoginAs | Command::ServerEject => {
                 let Some(host) = self.server_menu.take() else {
                     return Task::none();
@@ -2695,6 +2981,25 @@ impl App {
     }
 
     /// Runs an operation off the interface thread, and keeps its step for Ctrl+Z (lot E-10).
+    /// Puts `paths` in the trash, off the interface thread; undone by Ctrl+Z.
+    pub(super) fn trash_paths(&mut self, paths: Vec<PathBuf>) -> Task<Message> {
+        let Some(trash) = self.config.trash.clone() else {
+            return Task::none();
+        };
+        let count = paths.len();
+        self.spawn_step(texts::MOVE_TO_TRASH.into(), move || {
+            let ids = paths
+                .iter()
+                .map(|path| trash.put(path))
+                .collect::<ops::Result<Vec<_>>>()?;
+            Ok((
+                texts::trashed(count),
+                Vec::new(),
+                Some(Undoable::Trashed(ids)),
+            ))
+        })
+    }
+
     fn spawn_step(
         &mut self,
         text: String,
@@ -2747,7 +3052,7 @@ impl App {
         };
         self.spawn_recorded(String::new(), how, move || {
             let back = step.undo(trash.as_ref())?;
-            Ok((text.to_owned(), back.shown(), Some(back)))
+            Ok((text.get().to_owned(), back.shown(), Some(back)))
         })
     }
 
@@ -3026,12 +3331,15 @@ impl App {
         let (mut path, mut crumbs, rest) = match dir.strip_prefix(home) {
             Ok(rest) => (
                 home.clone(),
-                vec![(texts::HOME.to_owned(), Location::Folder(home.clone()))],
+                vec![(texts::HOME.get().to_owned(), Location::Folder(home.clone()))],
                 rest,
             ),
             Err(_) => (
                 PathBuf::from("/"),
-                vec![(texts::ROOT.to_owned(), Location::Folder(PathBuf::from("/")))],
+                vec![(
+                    texts::ROOT.get().to_owned(),
+                    Location::Folder(PathBuf::from("/")),
+                )],
                 dir.strip_prefix("/").unwrap_or(dir),
             ),
         };
@@ -3136,7 +3444,7 @@ fn spawn_reaped(command: &mut Process) -> bool {
 /// The message of a finished copy or move, and what to select.
 fn done(report: ops::Report) -> ops::Result<(String, Vec<PathBuf>)> {
     let text = match report.skipped {
-        0 => texts::DONE.to_owned(),
+        0 => texts::DONE.get().to_owned(),
         n => texts::done_skipping(n),
     };
     Ok((text, report.paths))
@@ -3164,9 +3472,9 @@ fn locales() -> Vec<String> {
 /// The name of a view, in the « Vue » submenu and on the toolbar's buttons (lot E-13).
 pub fn view_label(mode: ViewMode) -> &'static str {
     match mode {
-        ViewMode::List => more::VIEW_LIST,
-        ViewMode::Icons => more::VIEW_ICONS,
-        ViewMode::Columns => more::VIEW_COLUMNS,
-        ViewMode::Gallery => more::VIEW_GALLERY,
+        ViewMode::List => more::VIEW_LIST.get(),
+        ViewMode::Icons => more::VIEW_ICONS.get(),
+        ViewMode::Columns => more::VIEW_COLUMNS.get(),
+        ViewMode::Gallery => more::VIEW_GALLERY.get(),
     }
 }

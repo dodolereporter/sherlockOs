@@ -1,0 +1,20 @@
+# The installed system, at the date of distro/arch/snapshot (ADR 0042): two kernels, GRUB,
+# btrfs with snapper and grub-btrfs.
+base
+linux
+linux-lts
+mkinitcpio
+networkmanager
+polkit
+sudo
+btrfs-progs
+dosfstools
+grub
+efibootmgr
+snapper
+snap-pac
+grub-btrfs
+inotify-tools
+# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the desktop, which
+# brings our programs and the graphics stack, the sound and the portals (lot S-14).
+sherlockos-desktop

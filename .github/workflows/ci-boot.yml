@@ -21,25 +21,56 @@ concurrency:
 jobs:
   test-boot:
     name: test-boot
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Heavy: on the author's machines for the repository's own code (main, its branches), on
+    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
+    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
+    # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 120
     env:
       # Archive of the build image, outside the repository.
-      BUILDER_ARCHIVE: /tmp/sherlockos-builder.tar.zst
+      BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
+      # is there): on the author's machines the runners share one home, and two jobs installing at
+      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
+      # own for that step only (lot Q-89); GitHub's machines keep theirs.
+      - name: A tools folder of this runner
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
+            mkdir -p "$tools"
+          else
+            tools="$HOME"
+          fi
+          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
+
       - name: Install just
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        env:
+          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
         with:
           tool: just@1.59.0
 
+      # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
+      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
+      # eats into the budget of the job's work, which keeps its former length beyond these
+      # 90 minutes.
+      - name: Prepare the machine
+        timeout-minutes: 90
+        run: .github/scripts/ci-host.sh prepare
+
       # /dev/kvm exists on GitHub machines, but only the kvm group can open it.
       # builder.sh only passes KVM to the container if the user can open it.
+      # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists
+        if: runner.environment == 'github-hosted'
         run: |
           if [[ -e /dev/kvm ]]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -59,6 +90,7 @@ jobs:
         run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
 
       - name: Restore the build image
+        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
         id: cache-builder
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -70,16 +102,16 @@ jobs:
         run: zstd -dc "$BUILDER_ARCHIVE" | docker load
 
       - name: Build the build image
-        if: steps.cache-builder.outputs.cache-hit != 'true'
+        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1'
         run: just builder
 
       # As for the Cargo cache, only main saves; pull requests read it back.
       - name: Prepare the build image for the cache
-        if: steps.cache-builder.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main'
         run: docker save sherlockos-builder:local | zstd -T0 -3 -q -o "$BUILDER_ARCHIVE"
 
       - name: Save the build image
-        if: steps.cache-builder.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.BUILDER_ARCHIVE }}
@@ -105,3 +137,9 @@ jobs:
             distro/tests/output/boot-*/serial.log
           if-no-files-found: warn
           retention-days: 30
+
+      # Even on failure: the job's outputs, Docker and the caches bounded.
+      - name: Clean the machine
+        if: always()
+        run: .github/scripts/ci-host.sh cleanup
+

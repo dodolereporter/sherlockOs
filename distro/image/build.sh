@@ -34,8 +34,9 @@ arch_setup archiso git
 
 # The version and the date of the image are those of the commit, as for the packages.
 git=(git -c safe.directory="$repo" -C "$repo")
-workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
-SHERLOCKOS_VERSION="$workspace.r$("${git[@]}" rev-list --count HEAD).g$("${git[@]}" rev-parse --short=10 HEAD)"
+# shellcheck source=distro/packages/version.sh
+. "$repo/distro/packages/version.sh"
+SHERLOCKOS_VERSION="$(version_build "$repo")" || fail "VERSION is not YEAR.MAJOR.MINOR[-beta.N]"
 SOURCE_DATE_EPOCH="$("${git[@]}" log -1 --format=%ct HEAD)"
 export SHERLOCKOS_VERSION SOURCE_DATE_EPOCH
 printf 'image: version %s\n' "$SHERLOCKOS_VERSION"
@@ -43,6 +44,23 @@ printf 'image: version %s\n' "$SHERLOCKOS_VERSION"
 rm -rf "$work"
 install -d "$work"
 cp -a "$repo/distro/image/profile" "$work/profile"
+
+# The system the installer writes (docs/installer.md): the btrfs partition of the disk that
+# distro/disk/build.sh made, when it was built first (just disk). The key carries it as a file,
+# which squashfs keeps sparse.
+disk_image="$repo/distro/output/disk/sherlockos.img"
+if [[ -f "$disk_image" ]]; then
+    read -r start sectors < <(sfdisk --dump "$disk_image" |
+        sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\),.*name="SherlockOS".*/\1 \2/p') || true
+    [[ -n "${sectors:-}" ]] || fail "no partition named SherlockOS in $disk_image"
+    system="$work/profile/airootfs/usr/share/sherlockos/installer/system.img"
+    install -d "$(dirname "$system")"
+    dd if="$disk_image" of="$system" bs=4M iflag=skip_bytes,count_bytes skip=$((start * 512)) \
+        count=$((sectors * 512)) conv=sparse status=none
+    printf 'image: the installer carries the system of %s (%s bytes)\n' "$disk_image" "$((sectors * 512))"
+else
+    printf 'image: no disk in distro/output/disk (just disk first): the installer has nothing to write\n'
+fi
 
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.
@@ -62,7 +80,8 @@ with_repository() {
         fi
     done <"$file"
 }
-with_repository "$repo/distro/image/profile/pacman.conf" >"$work/profile/pacman.conf"
+with_repository "$repo/distro/image/profile/pacman.conf" |
+    sed "/^\[options\]/a $SHERLOCKOS_XFER" >"$work/profile/pacman.conf"
 grep -q '^\[sherlockos\]$' "$work/profile/pacman.conf" || fail "pacman.conf lost its #SHERLOCKOS-REPOSITORY# line"
 
 # The booted system reads Arch at the same date as the build: `pacman -Syu` brings it to the date

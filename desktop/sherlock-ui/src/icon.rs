@@ -37,6 +37,10 @@ pub enum Icon {
     Folder,
     Image,
     Trash,
+    /// Music: the « Musique » folder.
+    Music,
+    /// Videos: the « Vidéos » folder.
+    Video,
     /// Container: Dockerfile, compose file.
     Cube,
     /// Devices: system disk (from the mock-up), internal disk, USB key, external disk,
@@ -84,17 +88,21 @@ pub enum Icon {
     Gallery,
     /// The chevron turned down: a folder unfolded in Evidence's list (lot E-13d).
     ChevronDown,
+    /// Two sliders: how Evidence presents the folder, its sort and its groups (lot E-15b).
+    Arrange,
     Sidebar,
     /// A person: « Autre… » on the login screen (lot D-24).
     Person,
     Keyboard,
     /// A window with its right-hand pane: shows or hides the preview.
     Inspector,
+    /// A globe: the languages and regions (lot I-07).
+    Globe,
 }
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 53] = [
+    pub const ALL: [Self; 57] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -113,6 +121,8 @@ impl Icon {
         Self::Folder,
         Self::Image,
         Self::Trash,
+        Self::Music,
+        Self::Video,
         Self::Cube,
         Self::SystemDisk,
         Self::Drive,
@@ -144,10 +154,12 @@ impl Icon {
         Self::Columns,
         Self::Gallery,
         Self::ChevronDown,
+        Self::Arrange,
         Self::Sidebar,
         Self::Person,
         Self::Keyboard,
         Self::Inspector,
+        Self::Globe,
     ];
 
     /// Path on the 24 grid. All come from the mock-ups, except the cross and the two sort
@@ -183,6 +195,10 @@ impl Icon {
             }
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4",
             Self::Trash => "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+            Self::Music => {
+                "M9 17V6l10-2v11M9 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"
+            }
+            Self::Video => "M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4",
             Self::Cube => "M12 3l8 4.2v9.6L12 21l-8-4.2V7.2zM4 7.2l8 4.2 8-4.2M12 11.4V21",
             Self::SystemDisk => {
                 "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4"
@@ -249,6 +265,7 @@ impl Icon {
             Self::Columns => "M4 5h16v14H4zM9.5 5v14M14.5 5v14",
             Self::Gallery => "M4 4h16v11H4zM4 18h3M10.5 18h3M17 18h3",
             Self::ChevronDown => "M6 9l6 6 6-6",
+            Self::Arrange => "M4 8h9M17 8h3M15 6v4M4 16h3M11 16h9M9 14v4",
             // A window with its sidebar: shows or hides a folded sidebar.
             Self::Sidebar => "M4 5h16v14H4zM10 5v14",
             Self::Person => "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20a7 7 0 0 1 14 0",
@@ -257,6 +274,9 @@ impl Icon {
                 "M4.5 7h15A1.5 1.5 0 0 1 21 8.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-8A1.5 1.5 0 0 1 4.5 7zM7 10h.01M10 10h.01M14 10h.01M17 10h.01M7 12.5h.01M17 12.5h.01M8.5 15h7"
             }
             Self::Inspector => "M4 5h16v14H4zM14 5v14",
+            Self::Globe => {
+                "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9M12 3C9.4 5.4 8.1 8.4 8.1 12s1.3 6.6 3.9 9"
+            }
         }
     }
 

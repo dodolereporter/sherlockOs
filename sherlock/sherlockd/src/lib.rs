@@ -16,6 +16,7 @@
 //! - [`window`]: the compositor's consent window, which the broker asks (A-11c).
 //! - [`containers_server`], [`docker`]: the MCP server of the containers, on the Docker API (A-14).
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
+//! - [`memory`]: Sherlock's local memory and its MCP server (A-23).
 //! - [`own_server`]: what Sherlock's own MCP servers share.
 //! - [`windows_server`]: the MCP server of the session's windows (A-12).
 //! - [`watch`]: the watchers and their alerts (A-22).
@@ -33,6 +34,7 @@ pub mod folders;
 pub mod games;
 pub mod games_server;
 pub mod mcp;
+pub mod memory;
 pub mod model;
 pub mod own_server;
 pub mod packages_server;
@@ -46,3 +48,38 @@ pub mod test_server;
 pub mod watch;
 pub mod window;
 pub mod windows_server;
+
+/// Every tool of Sherlock's own servers has its sentence in the consent window, in each
+/// language (lot A-21b): none is shown by its bare name.
+#[cfg(test)]
+mod consent_sentences {
+    #[test]
+    fn every_tool_of_our_servers_has_its_sentence() {
+        use sherlock_ui::consent_steps::{Family, describe_in, template};
+        use sherlock_ui::i18n::Language;
+        let tools = [
+            crate::files_server::tools(),
+            crate::games_server::tools(),
+            crate::services_server::tools(),
+            crate::settings_server::tools(),
+            crate::containers_server::tools(),
+            crate::windows_server::tools(),
+            crate::packages_server::tools(),
+            crate::memory::tools(),
+        ];
+        let names: Vec<String> = tools
+            .iter()
+            .flatten()
+            .filter_map(|t| t["name"].as_str().map(str::to_owned))
+            .collect();
+        assert!(names.len() > 60, "{names:?}");
+        for name in names {
+            assert!(template(&name).is_some(), "no sentence for {name}");
+            for language in Language::ALL {
+                let said = describe_in(language, &name, "{}");
+                assert_ne!(said.family, Family::Other, "{name}");
+                assert!(!said.plain().contains("consent-"), "{name} in {language:?}");
+            }
+        }
+    }
+}
