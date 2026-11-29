@@ -11,6 +11,7 @@ use sherlock_ui::animated::{hoverable, reveal};
 use sherlock_ui::component::{self as ui, Trailing};
 use sherlock_ui::ellipsis::ellipsis;
 use sherlock_ui::evidence as more;
+use sherlock_ui::folder;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::scroll::scroll;
 use sherlock_ui::texts::{self, evidence as t};
@@ -35,7 +36,32 @@ mod grid;
 mod path;
 mod search;
 
+/// An icon of the theme, `size` square, centered.
+fn themed<'a>(icon: &crate::icons::AppIcon, size: f32) -> Element<'a, Message> {
+    match icon {
+        crate::icons::AppIcon::Vector(handle) => iced::widget::svg(handle.clone())
+            .width(size)
+            .height(size)
+            .into(),
+        crate::icons::AppIcon::Raster(handle) => iced::widget::image(handle.clone())
+            .width(size)
+            .height(size)
+            .content_fit(iced::ContentFit::Contain)
+            .into(),
+    }
+}
+
 /// Vertical rule between two panels.
+/// The header of a group of the list (lot E-15b): its name, over a rule, a row high.
+fn group_header<'a>(label: &'static str) -> Element<'a, Message> {
+    container(ui::section_label(label))
+        .width(Length::Fill)
+        .height(metrics::LIST_ROW_HEIGHT)
+        .padding([0.0, metrics::LIST_ROW_PADDING])
+        .align_y(Alignment::End)
+        .into()
+}
+
 fn vline<'a>() -> Element<'a, Message> {
     container(space())
         .width(metrics::BORDER_WIDTH)
@@ -265,8 +291,14 @@ impl App {
                 })
                 .collect(),
         );
+        // How the folder is presented: its sort and its groups (lot E-15b).
+        let presentation = ui::toolbar_button(
+            Icon::Arrange,
+            t::PRESENTATION,
+            Some(Message::PresentationMenu),
+        );
         let trail = self.path_bar();
-        let mut line = row![back, forward, views, trail]
+        let mut line = row![back, forward, views, presentation, trail]
             .spacing(metrics::GAP_ICON)
             .align_y(Alignment::Center);
         if let Some(branch) = self.repo.as_ref().and_then(|r| r.branch.as_deref()) {
@@ -336,6 +368,38 @@ impl App {
             .map(|(i, _)| i)
     }
 
+    /// The picture of an item, `size` square: a folder filled, with its face, a file the icon
+    /// of its type in the icon theme, else the glyph of its family (lot E-16).
+    pub(crate) fn entry_picture<'a>(&self, entry: &Entry, size: f32) -> Element<'a, Message> {
+        match entry.kind {
+            Kind::Folder => {
+                self.folder_picture(crate::places::face(&self.config.faces, &entry.path), size)
+            }
+            _ => match self.type_icon(entry) {
+                Some(icon) => themed(icon, size),
+                None => ui::icon(
+                    self.type_glyph(entry),
+                    size,
+                    color::palette().text_secondary,
+                )
+                .into(),
+            },
+        }
+    }
+
+    /// A folder, `size` square: SherlockOS's own picture when its theme has one, else the
+    /// drawing (lot E-16).
+    pub(crate) fn folder_picture<'a>(
+        &self,
+        face: folder::Folder,
+        size: f32,
+    ) -> Element<'a, Message> {
+        match self.folder_icon(face) {
+            Some((_, icon)) => themed(icon, size),
+            None => folder::icon(face, size),
+        }
+    }
+
     fn sidebar(&self) -> Element<'_, Message> {
         let active = self.active_place();
         let mut nav = Column::new().push(ui::nav_section(t::FAVORITES));
@@ -348,10 +412,11 @@ impl App {
                 continue;
             }
             let go = exists.then_some(Message::Go(here));
+            let face = crate::places::face(&self.config.faces, &place.path);
             // Its id: a drop on it goes into it (lot E-19).
             nav = nav.push(
-                container(ui::nav_item(
-                    place.icon,
+                container(ui::nav_item_with(
+                    self.folder_picture(face, metrics::ICON_SIZE),
                     place.label,
                     None,
                     active == Some(i),
@@ -418,8 +483,8 @@ impl App {
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
             nav = nav.push(
-                container(ui::nav_item(
-                    Icon::Trash,
+                container(ui::nav_item_with(
+                    self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
                     t::TRASH,
                     None,
                     active,
@@ -592,7 +657,8 @@ impl App {
     /// listing of 5,000 files lays out only a few dozen widgets.
     fn rows(&self, now: Duration, slide: f32, shown: [bool; 4]) -> Element<'_, Message> {
         let row_height = metrics::LIST_ROW_HEIGHT;
-        let total = self.entries.len();
+        // Rows, the groups' headers counted (lot E-15b).
+        let total = self.row_count();
         let (offset, _) = self.scroll;
         let visible = self.size.height;
         // Only the visible rows (plus a margin) are built, between two spacers that hold the
@@ -607,7 +673,10 @@ impl App {
         let after = (total - last) as f32 * row_height;
         let rows = Column::new()
             .push(space().height(before))
-            .extend((first..last).map(|i| self.row(i, &self.entries[i], shown)))
+            .extend((first..last).map(|r| match self.item_of_row(r) {
+                Some(i) => self.row(i, &self.entries[i], shown),
+                None => group_header(self.header_at(r).unwrap_or_default()),
+            }))
             .push(space().height(after))
             .width(Length::Fill);
         // The selection is drawn under the rows, in the first layer of the stack, which sets
@@ -666,9 +735,17 @@ impl App {
                     .push(block(row_height));
             }
             _ => {
+                // Runs of selected rows: a group's header splits a run (lot E-15b).
+                let mut runs: Vec<(usize, usize)> = Vec::new();
+                for row in self.selection.iter().map(|i| self.row_of(i)) {
+                    match runs.last_mut() {
+                        Some((_, end)) if *end == row => *end = row + 1,
+                        _ => runs.push((row, row + 1)),
+                    }
+                }
                 let mut y = 0.0;
-                for run in self.selection.runs() {
-                    let (start, end) = ((*run.start()).max(first), (*run.end() + 1).min(last));
+                for (start, end) in runs {
+                    let (start, end) = (start.max(first), end.min(last));
                     if start >= end {
                         continue;
                     }
@@ -685,10 +762,6 @@ impl App {
     fn row<'a>(&'a self, i: usize, entry: &'a Entry, shown: [bool; 4]) -> Element<'a, Message> {
         // The selection is drawn under the rows (`selection_layer`).
         let selected = self.selection.contains(i);
-        let tint = match entry.kind {
-            Kind::Folder => color::palette().blue_light,
-            _ => color::palette().text_secondary,
-        };
         let name: Element<'a, Message> = match &self.renaming {
             Some((path, value)) if *path == entry.path => {
                 ui::text_field("", value, Some(Message::RenameInput))
@@ -722,7 +795,7 @@ impl App {
         let name = row![
             indent,
             triangle,
-            ui::icon(entry.icon(), metrics::LIST_ICON, tint),
+            self.entry_picture(entry, metrics::LIST_ICON),
             name
         ]
         .spacing(metrics::GAP_ICON)
@@ -787,13 +860,19 @@ impl App {
                 .into(),
             Some(entry) => {
                 let in_trash = self.location == Location::Trash;
-                let tile = container(ui::icon(
-                    entry.icon(),
-                    metrics::PREVIEW_TILE_ICON,
-                    theme::PREVIEW_TILE_ICON,
-                ))
-                .center(metrics::PREVIEW_TILE)
-                .style(theme::preview_tile);
+                let picture = if entry.kind == Kind::Folder || self.type_icon(entry).is_some() {
+                    self.entry_picture(entry, metrics::PREVIEW_TILE_ICON)
+                } else {
+                    ui::icon(
+                        entry.icon(),
+                        metrics::PREVIEW_TILE_ICON,
+                        theme::PREVIEW_TILE_ICON,
+                    )
+                    .into()
+                };
+                let tile = container(picture)
+                    .center(metrics::PREVIEW_TILE)
+                    .style(theme::preview_tile);
                 let subtitle = match entry.git {
                     Some(status) => t::in_git(&entry.labels.size, git_badge(status).0),
                     None => entry.labels.size.clone(),
@@ -1332,6 +1411,7 @@ impl App {
                     Sub::OpenWith => t::OPEN_WITH,
                     Sub::SortBy => more::SORT_BY,
                     Sub::View => more::VIEW,
+                    Sub::GroupBy => t::GROUP_BY,
                 };
                 let open = submenu_open == Some(sub);
                 let toggle = Message::Submenu((!open).then_some(sub));

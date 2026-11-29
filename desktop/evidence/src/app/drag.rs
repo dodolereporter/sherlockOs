@@ -185,7 +185,15 @@ impl App {
             .iter()
             .take(drag::STACK)
             .map(|e| crate::drag_image::Item {
-                glyph: e.icon(),
+                glyph: self.type_glyph(e),
+                type_icon: match e.kind {
+                    Kind::Folder => self
+                        .folder_icon(crate::places::face(&self.config.faces, &e.path))
+                        .map(|(path, _)| path.clone()),
+                    _ => self.type_icons.found(e).map(|(path, _)| path.clone()),
+                },
+                folder: (e.kind == Kind::Folder)
+                    .then(|| crate::places::face(&self.config.faces, &e.path)),
                 tint: match e.kind {
                     Kind::Folder => color::palette().blue_light,
                     _ => color::palette().text_secondary,
