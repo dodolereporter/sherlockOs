@@ -458,7 +458,7 @@ fn a_right_click_keeps_an_application_in_the_dock() {
         (look::WIDTH, launcher.height()),
         launcher.view_panel(),
     );
-    assert!(ui.find(sherlock_ui::dock::text::KEEP).is_ok());
+    assert!(ui.find(sherlock_ui::dock::text::KEEP.get()).is_ok());
     drop(ui);
     assert!(capture(&launcher, "launcher-menu").expect("screenshot written") > 2_000);
     let _ = launcher.update(Message::Pin);
