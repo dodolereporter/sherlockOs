@@ -231,10 +231,11 @@ the key whose installer carries it: before, a job `disk` built the same disk a s
 `image`. And *prepare* points `ARCH_CARGO_TARGET` at `$RUNNER_TOOL_CACHE/sherlockos-target`: the
 release build of the workspace stays on the runner for its next `packages` job, which compiles
 again only the workspace's crates, not their dependencies (`docs/packages.md`). It is bounded by
-`SHERLOCKOS_CI_TARGET_GB`, 4 GB by default, checked by *cleanup*: over it, the whole folder goes,
-and the next build compiles everything once. On the desktop computer, whose `W11-DOCKER` runners
-keep their files in WSL 2's disk, on a `C:` with little space, lower it or set it to 0 if the
-space runs short.
+`SHERLOCKOS_CI_TARGET_GB`, checked by *cleanup*: over it, the whole folder goes, and the next
+build compiles everything once. The default is 4 GB on a bare machine (the laptop) and 0, no
+target kept, for a runner in a container (`/.dockerenv`): the `W11-DOCKER` runners keep their
+files in the virtual disk of Docker Desktop, on a `C:` of the desktop computer with about 20 GB
+free. Set the variable on a runner to choose otherwise.
 
 Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/bin` by
 `taiki-e/install-action`, without `sudo`; everything else runs in containers.
@@ -253,7 +254,7 @@ Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/
   crates.io;
 - 15 GB free at the start of a job, more is better: `packages` writes several GB (the release
   build in its container, the packages), `image` a disk and an image of a few GB each, before
-  cleanup, and the runner's cargo target stays (up to 4 GB);
+  cleanup, and the runner's cargo target stays (up to 4 GB, none in a container by default);
 - the runners of one machine as the same user, or at least sharing `/tmp`, for the slots.
 
 Settings of a machine, in the `.env` file of each of its runners (then restart the runner), or
@@ -264,7 +265,7 @@ as `--env` of a runner's container:
 | `SHERLOCKOS_CI_HEAVY_SLOTS` | 2 | Heavy jobs at the same time on the machine (laptop: 15 GB of memory, 2) |
 | `SHERLOCKOS_CI_MIN_FREE_GB` | 15 | Free space a heavy job needs to start |
 | `SHERLOCKOS_CI_CACHE_GB` | 3 | Size kept of the pacman and cargo caches, per runner |
-| `SHERLOCKOS_CI_TARGET_GB` | 4 | Size kept of the cargo target of `packages`, per runner; 0 keeps none |
+| `SHERLOCKOS_CI_TARGET_GB` | 4, 0 in a container | Size kept of the cargo target of `packages`, per runner; 0 keeps none |
 | `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks, shared by the runners of the machine |
 
 **Runners in containers.** Each container has its own `/tmp`: the heavy slots count the jobs of

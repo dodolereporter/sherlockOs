@@ -12,7 +12,8 @@
 #   SHERLOCKOS_CI_MIN_FREE_GB   free space a job needs to start, 15 by default
 #   SHERLOCKOS_CI_CACHE_GB      size kept of the pacman and cargo caches of a runner, 3 by default
 #   SHERLOCKOS_CI_TARGET_GB     size kept of the cargo target of the packages' build of a runner,
-#                               4 by default, 0 for none: each build then compiles everything
+#                               4 by default on a bare machine, 0 in a container; 0 for none: each
+#                               build then compiles everything
 #   SHERLOCKOS_CI_SLOTS_DIR     folder of the slots' locks, shared by the runners of the machine,
 #                               /tmp/sherlockos-ci-slots by default
 set -euo pipefail
@@ -20,7 +21,13 @@ set -euo pipefail
 slots="${SHERLOCKOS_CI_HEAVY_SLOTS:-2}"
 min_free="${SHERLOCKOS_CI_MIN_FREE_GB:-15}"
 cache_limit="${SHERLOCKOS_CI_CACHE_GB:-3}"
-target_limit="${SHERLOCKOS_CI_TARGET_GB:-4}"
+# A runner in a container keeps no cargo target unless told to: the W11-DOCKER runners live in the
+# virtual disk of Docker Desktop, on a C: with little free space (lot Q-94).
+if [[ -f /.dockerenv ]]; then
+    target_limit="${SHERLOCKOS_CI_TARGET_GB:-0}"
+else
+    target_limit="${SHERLOCKOS_CI_TARGET_GB:-4}"
+fi
 slots_dir="${SHERLOCKOS_CI_SLOTS_DIR:-/tmp/sherlockos-ci-slots}"
 workspace="${GITHUB_WORKSPACE:-$PWD}"
 holder="${RUNNER_TEMP:-/tmp}/sherlockos-slot.pid"
