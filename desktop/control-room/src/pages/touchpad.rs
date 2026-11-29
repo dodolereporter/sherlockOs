@@ -21,8 +21,8 @@ impl App {
             ui::radio(label, pad.click == which, choose).into()
         };
         let clicks: Element<'_, Message> = column![
-            click(t::TWO_FINGERS, Click::Fingers),
-            click(t::CORNER, Click::Areas),
+            click(t::TWO_FINGERS.get(), Click::Fingers),
+            click(t::CORNER.get(), Click::Areas),
         ]
         .spacing(metrics::GAP_TIGHT)
         .into();
@@ -67,21 +67,21 @@ impl App {
             self.row(
                 Setting::SwipeDown,
                 width,
-                t::SWIPE_DOWN_HELP,
+                t::SWIPE_DOWN_HELP.get(),
                 ui::segmented(swipe.to_vec()),
                 true,
             ),
             self.row(
                 Setting::TapAndDrag,
                 width,
-                t::TAP_AND_DRAG_HELP,
+                t::TAP_AND_DRAG_HELP.get(),
                 tap_and_drag,
                 false,
             ),
             self.row(
                 Setting::DragLock,
                 width,
-                t::DRAG_LOCK_HELP,
+                t::DRAG_LOCK_HELP.get(),
                 drag_lock,
                 false,
             ),
@@ -89,7 +89,7 @@ impl App {
         gestures.extend(
             t::FIXED_GESTURES
                 .iter()
-                .map(|(fingers, action)| super::keyboard::line(fingers, action)),
+                .map(|(fingers, action)| super::keyboard::line(fingers.get(), action.get())),
         );
         let speed = ui::slider(
             self.speed(),
@@ -97,39 +97,45 @@ impl App {
         );
         vec![
             self.card(
-                Some(t::CLICKS),
+                Some(t::CLICKS.get()),
                 vec![
                     self.row(
                         Setting::RightClick,
                         width,
-                        t::RIGHT_CLICK_HELP,
+                        t::RIGHT_CLICK_HELP.get(),
                         clicks,
                         true,
                     ),
-                    self.row(Setting::TapToClick, width, t::TAP_TO_CLICK_HELP, tap, false),
+                    self.row(
+                        Setting::TapToClick,
+                        width,
+                        t::TAP_TO_CLICK_HELP.get(),
+                        tap,
+                        false,
+                    ),
                 ],
             ),
             self.card(
-                Some(t::SCROLL_AND_SPEED),
+                Some(t::SCROLL_AND_SPEED.get()),
                 vec![
                     self.row(
                         Setting::NaturalScroll,
                         width,
-                        t::NATURAL_SCROLL_HELP,
+                        t::NATURAL_SCROLL_HELP.get(),
                         natural,
                         false,
                     ),
-                    self.row(Setting::Speed, width, t::SPEED_HELP, speed, true),
-                    self.row(Setting::Typing, width, t::TYPING_HELP, typing, false),
+                    self.row(Setting::Speed, width, t::SPEED_HELP.get(), speed, true),
+                    self.row(Setting::Typing, width, t::TYPING_HELP.get(), typing, false),
                 ],
             ),
-            self.card(Some(t::GESTURES), gestures),
+            self.card(Some(t::GESTURES.get()), gestures),
             self.card(
-                Some(t::POINTER),
+                Some(t::POINTER.get()),
                 vec![self.row(
                     Setting::ShowClicks,
                     width,
-                    t::SHOW_CLICKS_HELP,
+                    t::SHOW_CLICKS_HELP.get(),
                     show_clicks,
                     false,
                 )],

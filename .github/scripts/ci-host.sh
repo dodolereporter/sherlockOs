@@ -112,10 +112,12 @@ cleanup() {
     # The pacman and cargo caches of this runner: the packages not read for 3 days go first, then
     # all of it if that is not enough.
     if [[ -d "$arch_cache" ]]; then
-        size="$(du -s -B1G "$arch_cache" 2>/dev/null | cut -f1)"
+        # du exits 1 on a file it cannot read (left to root by a container): under pipefail the
+        # assignment would end cleanup, and fail a job whose work had passed (lot Q-92).
+        size="$(du -s -B1G "$arch_cache" 2>/dev/null | cut -f1)" || true
         if [[ "${size:-0}" -gt "$cache_limit" ]]; then
             find "$arch_cache" -type f -atime +3 -delete 2>/dev/null || true
-            size="$(du -s -B1G "$arch_cache" 2>/dev/null | cut -f1)"
+            size="$(du -s -B1G "$arch_cache" 2>/dev/null | cut -f1)" || true
             [[ "${size:-0}" -le "$cache_limit" ]] || rm -rf "$arch_cache" 2>/dev/null || true
         fi
         say "pacman and cargo caches: $(du -sh "$arch_cache" 2>/dev/null | cut -f1 || echo 0) (limit $cache_limit GB)"

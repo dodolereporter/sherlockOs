@@ -6,7 +6,7 @@
 
 ## Contexte
 
-Le projet couvre la distribution, le desktop et l'agent. Ils évoluent ensemble et sont codés par des agents qui doivent voir l'ensemble pour ne pas casser une brique voisine.
+Le projet couvre la distribution, le desktop et l'agent. Ils évoluent ensemble et sont codés par des contributeurs qui doivent voir l'ensemble pour ne pas casser une brique voisine.
 
 ## Décision
 
@@ -15,7 +15,7 @@ Un seul dépôt, découpé en `distro/`, `desktop/`, `sherlock/` et `docs/`. Les
 ## Conséquences
 
 - Une seule CI vérifie tout le projet à chaque demande de fusion.
-- Un agent lit le contexte, le plan et les ADR au même endroit.
+- Un contributeur lit le plan, la documentation et les ADR au même endroit.
 - La CI grossit avec le projet : les jobs lourds (image, QEMU) devront ne se lancer que sur les dossiers concernés.
 
 ## Ce qui ferait changer d'avis

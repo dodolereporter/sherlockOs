@@ -128,7 +128,7 @@ impl Bench {
 
 /// Runs the tasks as iced would, until none is left. Widget operations (focus, scrolling),
 /// the clipboard and the window have no screen here.
-fn drain(app: &mut App, task: Task<Message>) {
+pub(crate) fn drain(app: &mut App, task: Task<Message>) {
     let mut queue = vec![task];
     while let Some(task) = queue.pop() {
         let Some(stream) = iced_runtime::task::into_stream(task) else {
@@ -1133,11 +1133,11 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
         .filter_map(|item| match item {
             MenuItem::Action { label, .. } => Some((*label).to_owned()),
             MenuItem::Disabled(label) => Some(format!("-{label}")),
-            MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.to_owned()),
-            MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.to_owned()),
-            MenuItem::Submenu(Sub::View) => Some(more::VIEW.to_owned()),
-            MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.to_owned()),
-            MenuItem::Tags(_) => Some(t::TAGS.to_owned()),
+            MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.get().to_owned()),
+            MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.get().to_owned()),
+            MenuItem::Submenu(Sub::View) => Some(more::VIEW.get().to_owned()),
+            MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.get().to_owned()),
+            MenuItem::Tags(_) => Some(t::TAGS.get().to_owned()),
             MenuItem::App(_) | MenuItem::Separator => None,
         })
         .collect()
@@ -2016,11 +2016,16 @@ fn a_server_that_wants_a_password_asks_for_it() {
 fn the_preview_hides_and_comes_back_sliding() {
     let mut bench = Bench::new("preview-toggle");
     assert!(bench.app.show_preview);
+    // Read at the instant of the key: on a busy machine the slide may be over by the time the
+    // key is handled.
+    let pressed = bench.app.now();
     bench.key(Key::Character("p".into()), Modifiers::CTRL | Modifiers::ALT);
     assert!(!bench.app.show_preview);
-    let level = bench.app.preview_level();
+    let slide = bench.app.preview_slide.expect("it slides");
+    let level = slide.value(pressed);
     assert!(level > 0.0, "still sliding out: {level}");
-    assert!(bench.app.animating(bench.app.now()));
+    assert_eq!(slide.target(), 0.0);
+    assert!(bench.app.animating(pressed));
     bench.app.settle();
     assert_eq!(bench.app.preview_level(), 0.0);
     bench.send(Message::Run(crate::app::Command::TogglePreview));
@@ -2046,9 +2051,13 @@ fn space_opens_the_large_preview() {
     assert_eq!(bench.selected(), ["a.txt"]);
     bench.app.settle();
     capture(&bench.app, "evidence-quick-look");
+    // Read at the instant of the key: on a busy machine the zoom may be over once it is handled.
+    let pressed = bench.app.now();
     bench.press(Named::Escape);
     assert!(!bench.app.looking);
-    assert!(bench.app.look_level() > 0.0, "it zooms out");
+    let zoom = bench.app.look_fade.expect("it zooms");
+    assert!(zoom.value(pressed) > 0.0, "it zooms out");
+    assert_eq!(zoom.target(), 0.0);
     bench.press(Named::Space);
     bench.press(Named::Space);
     assert!(!bench.app.looking);
@@ -3065,7 +3074,7 @@ fn a_server_offers_to_connect_as_someone() {
             .iter()
             .any(|i| matches!(i, MenuItem::Action { label: l, .. } if *l == label))
     };
-    assert!(has(t::LOGIN_AS) && has(t::EJECT));
+    assert!(has(t::LOGIN_AS.get()) && has(t::EJECT.get()));
     bench.send(Message::Run(Command::ServerLoginAs));
     let login = bench.app.login.clone().expect("sheet open");
     assert_eq!(login.server, "NAS du salon");
@@ -3230,7 +3239,7 @@ fn the_folders_are_filled_with_their_face() {
         sherlock_ui::texts::evidence::VIDEOS,
     ];
     for name in names {
-        fs::create_dir_all(bench.path(name)).expect("folder");
+        fs::create_dir_all(bench.path(name.get())).expect("folder");
     }
     fs::write(bench.path("note.txt"), "x").expect("write");
     let faces = &bench.app.config.faces;
@@ -3297,10 +3306,11 @@ fn the_files_show_the_icon_of_their_type() {
          [scalable/places]\nSize=64\nMinSize=8\nMaxSize=512\nType=Scalable\nContext=Places\n",
     )
     .expect("index");
-    let pdf_red = "#ff0000";
+    // hicolor's PDF in orange, SherlockOS's `unknown` in red: the captures show the latter.
+    let pdf_orange = "#ff8000";
     fs::write(
         hicolor.join("scalable/mimetypes/application-pdf.svg"),
-        svg(pdf_red),
+        svg(pdf_orange),
     )
     .expect("pdf");
     fs::write(
@@ -3309,8 +3319,9 @@ fn the_files_show_the_icon_of_their_type() {
     )
     .expect("txt");
     fs::write(hicolor.join("scalable/apps/kate.svg"), svg("#ff00ff")).expect("app");
-    // SherlockOS's theme (lot UI-13) comes first: its text icon and its music folder; a folder
-    // of another theme does not replace the drawing.
+    // SherlockOS's theme (lot UI-13) alone draws the types (lot E-20): its text icon, its
+    // `unknown` for the others, and its music folder; another theme's folder or type does not
+    // replace the drawing or SherlockOS's icon.
     let ours = data.join("icons").join(icon_theme::sherlockos::THEME);
     for folder in ["scalable/mimetypes", "scalable/places"] {
         fs::create_dir_all(ours.join(folder)).expect("theme");
@@ -3325,6 +3336,7 @@ fn the_files_show_the_icon_of_their_type() {
         svg("#ffff00"),
     )
     .expect("txt");
+    fs::write(ours.join("scalable/mimetypes/unknown.svg"), svg("#ff0000")).expect("unknown");
     fs::write(
         ours.join("scalable/places/folder-music.svg"),
         svg("#00ffff"),
@@ -3379,8 +3391,8 @@ fn the_files_show_the_icon_of_their_type() {
     let pdf = entry(&bench, "rapport.pdf");
     let (pdf_icon, _) = bench.app.type_icons.found(&pdf).expect("pdf");
     assert!(
-        !from_ours(pdf_icon),
-        "hicolor's when SherlockOS's theme has none"
+        pdf_icon.ends_with("SherlockOS/scalable/mimetypes/unknown.svg"),
+        "SherlockOS's unknown, not hicolor's PDF: {pdf_icon:?}"
     );
     use sherlock_ui::folder::Folder;
     let (music, _) = bench
@@ -3396,8 +3408,11 @@ fn the_files_show_the_icon_of_their_type() {
         bench.app.folder_icon(Folder::Documents).is_none(),
         "drawn: none in the theme"
     );
+    // Without `audio-x-generic` in the theme, the song too takes its `unknown`; the glyph of
+    // its family shows only until then.
     let song = entry(&bench, "chanson.mp3");
-    assert!(bench.app.type_icon(&song).is_none());
+    let (song_icon, _) = bench.app.type_icons.found(&song).expect("song");
+    assert!(song_icon.ends_with("SherlockOS/scalable/mimetypes/unknown.svg"));
     assert_eq!(bench.app.type_glyph(&song), sherlock_ui::icon::Icon::Music);
     for (key, mode, name) in [
         ("1", ViewMode::Icons, "grid"),
@@ -3413,7 +3428,10 @@ fn the_files_show_the_icon_of_their_type() {
                 .pixels()
                 .filter(|p| p.0[0] > 240 && p.0[1] < 20 && p.0[2] < 20)
                 .count();
-            assert!(red > 30, "{name} {size:?}: the PDF's icon drawn ({red})");
+            assert!(
+                red > 30,
+                "{name} {size:?}: SherlockOS's unknown drawn ({red})"
+            );
         }
     }
 }
@@ -3540,4 +3558,54 @@ fn the_tags_are_searched_filtered_and_renamed() {
         bench.app.tag_names.0[1],
         sherlock_ui::texts::evidence::TAG_NAMES[1]
     );
+}
+
+/// Lot I-01b: Evidence speaks French and English (ADR 0047), the same window in each: the
+/// list, the grid and the menu of a selection; captures in `target/tmp/i18n-{fr,en}-*`.
+#[test]
+fn evidence_speaks_french_and_english() {
+    use crate::app::ViewMode;
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    for (language, code, status) in [
+        (Language::French, "fr", "5 éléments, 1 sélectionné"),
+        (Language::English, "en", "5 items, 1 selected"),
+    ] {
+        set_thread_language(Some(language));
+        let mut bench = views_bench(&format!("i18n-{code}"), 4);
+        crate::tags::write(
+            &bench.path("projet/fichier-01.txt"),
+            &[sherlock_ui::texts::evidence::TAG_NAMES[0].get().to_owned()],
+        )
+        .expect("tag");
+        bench.send(Message::Go(Location::Folder(bench.path("projet/dossier"))));
+        bench.send(Message::Go(Location::Folder(bench.path("projet"))));
+        bench.click("fichier-01.txt");
+        assert_eq!(sherlock_ui::texts::evidence::status(5, 1), status);
+        let kind = bench
+            .app
+            .entries
+            .iter()
+            .find(|e| e.name == "fichier-01.txt");
+        let kind = kind.map(|e| e.labels.kind.clone()).unwrap_or_default();
+        assert_eq!(kind, if code == "fr" { "Texte" } else { "Text" });
+        for (key, mode, view) in [
+            ("2", ViewMode::List, "list"),
+            ("1", ViewMode::Icons, "grid"),
+        ] {
+            bench.ctrl(key);
+            assert_eq!(bench.app.view_mode, mode);
+            for size in [(1366.0, 768.0), (720.0, 460.0)] {
+                bench.send(Message::Resized(iced::Size::new(size.0, size.1)));
+                bench.app.settle();
+                let _ = capture_at(&bench.app, &format!("i18n-{code}-{view}-{}", size.0), size);
+            }
+        }
+        bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+        bench.ctrl("2");
+        bench.send(Message::Cursor(iced::Point::new(520.0, 260.0)));
+        bench.send(Message::RightClick(Some(2)));
+        bench.app.settle();
+        let _ = capture(&bench.app, &format!("i18n-{code}-menu"));
+        set_thread_language(None);
+    }
 }

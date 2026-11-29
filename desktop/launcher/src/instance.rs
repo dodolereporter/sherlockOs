@@ -154,6 +154,22 @@ mod tests {
         }
     }
 
+    /// The claim once the lock is free. A process that any thread of this program starts
+    /// holds a copy of the released descriptor until its `exec` ends (the kernel lets `spawn`
+    /// return a moment before), and the lock is freed only with the last copy: `PROCESSES`
+    /// keeps this crate's tests apart, and this waits for a stray copy instead of failing on
+    /// it. Gives up after 5 s.
+    fn freed(dir: &Path) -> Claim {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let claimed = claim(dir).expect("claim");
+            if matches!(claimed, Claim::First(_)) || std::time::Instant::now() > deadline {
+                return claimed;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     fn holds(dir: &Path) -> File {
         match claim(dir).expect("claim") {
             Claim::First(file) => file,
@@ -186,7 +202,38 @@ mod tests {
         // A normal close empties the file; the lock is free again.
         release(lock);
         assert_eq!(std::fs::read_to_string(dir.join(FILE)).expect("file"), "");
-        assert!(matches!(claim(&dir), Ok(Claim::First(_))));
+        assert!(matches!(freed(&dir), Claim::First(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A program started from the launcher outlives it and must not keep its lock: the lock
+    /// is close-on-exec, so a new launcher takes it while that program still runs.
+    #[test]
+    fn a_program_started_from_the_launcher_does_not_keep_its_lock() {
+        let _processes = crate::processes();
+        let dir = temp("started");
+        let lock = holds(&dir);
+        let app = crate::source::Command {
+            program: "sleep".into(),
+            args: vec!["30".into()],
+            dir: None,
+        };
+        let pid = crate::launch::spawn(&app).expect("started");
+        // The launcher closes; the program goes on and a new launcher takes the lock. The
+        // program drops its copy of the descriptor as its `exec` ends, which may be just after
+        // `spawn` returned.
+        release(lock);
+        let claimed = freed(&dir);
+        let running = std::fs::read_to_string(format!("/proc/{pid}/stat"))
+            .is_ok_and(|stat| !stat.contains(") Z "));
+        // SAFETY: `kill` takes a process id and a signal and touches no memory of ours; `pid`
+        // is the child just started, not yet reaped by its thread.
+        unsafe { libc::kill(i32::try_from(pid).expect("process id"), libc::SIGKILL) };
+        assert!(running, "the program still runs");
+        assert!(
+            matches!(claimed, Claim::First(_)),
+            "the program holds the lock"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

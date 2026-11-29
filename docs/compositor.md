@@ -15,7 +15,7 @@ touchpad its setting and its gestures (see "Touchpad"). Lot D-33 adds Mission Co
 (`docs/media-keys.md`), and takes screenshots (`docs/screenshots.md`). Lot D-25a locks the
 session (see "Session lock").
 
-Machine prerequisites, on top of those in `CLAUDE.md`: the `Xwayland` server (`xwayland` package
+Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (`xwayland` package
 on Debian). Tried with version 24.1.6 from Debian 13; the CI installs the one from Ubuntu 24.04.
 Without it, the compositor still starts, and only Wayland applications show up.
 
@@ -304,7 +304,7 @@ size and margins, and computes the work area.
 ### Security notes
 
 Not settled by lot D-12, which runs nested only. What its review established, to carry into
-the briefs of D-14, D-25 and the lot of the consent window (ADR 0011):
+lots D-14, D-25 and the lot of the consent window (ADR 0011):
 
 - **The `zwlr_layer_shell_v1` global is only offered on the shell socket** (lot D-46, ADR 0021).
   Until then it was open to every Wayland client, Flatpak ones included, which could cover
@@ -1424,8 +1424,8 @@ that the compositor and the shell share the same springs:
 | `WINDOW_OPEN_FADE` | 200 ms | | Opacity of a window opening (lot D-34) |
 | `WINDOW_CLOSE` | 150 ms | | Scale and opacity of a window closing (lot D-34) |
 
-`docs/contexte.md` only gives « ressorts » (springs), « léger dépassement » (slight overshoot)
-and hovers of 110 to 150 ms: these values are choices of the lot. Each spring covers 90 % of the
+`docs/identity.md` only gives springs, a slight overshoot and hovers of 110 to 150 ms: these
+values are choices of the lot. Each spring covers 90 % of the
 way in less than 150 ms and settles within 1 % in less than 300 ms (tests of `motion`). The fade
 lasts one hover.
 
@@ -3448,6 +3448,29 @@ rectangle (`Item::Squashed`); the line and the dot are shapes.
   (`PrepareForSleep(false)`) bring the screens back; the key or the click that wakes them goes
   nowhere else (the pointer still moves). Locked, the key goes on to the lock screen: the first
   key brings its form, as on macOS.
+- **Back, locked (lot I-05c).** The laptop's log: locked by the inactivity, the screens off 13
+  minutes, then a key; the lock program (Mesa's Vulkan) waited for the frame callback of its last
+  image, answered nothing, and was killed as hung 6 s later; the user saw the picture of the lock
+  without the time until the new program's first image, then everything at once. Now:
+  - every surface gets its frame callbacks **at once** when the screens come back
+    (`screens_on`), not at the next dark tick;
+  - until a frame of the screens back is shown (`lock_frame_shown`), the lock program is neither
+    pinged nor timed (`waking`): lighting a screen may hold the compositor for seconds (1.85 s
+    on the laptop);
+  - a lock program waiting for a frame callback the compositor owes it (committed, not sent:
+    `lock_waits_for_frames`) gets it before it is judged, and the time of its ping starts again;
+  - until the lock program's first image (and the login screen's), the compositor draws **the
+    date and the time** where the program draws them (`waiting_clock`, the program's sizes and
+    `LINE_HEIGHT`, in its language), redrawn at each minute: the screen is never without the
+    time, even while a program is replaced or slow to start (1.8 to 5.3 s on the laptop).
+
+  Tests (`tests/session_lock.rs`): back from the screens off, the frame callback goes at once,
+  the program is not pinged until a frame of the screens back is shown, an owed callback is sent
+  before it is judged, and a program truly hung is still replaced; the time shows from the first
+  frame of the lock until the program's image. Ignored, with the real program
+  (`LOCK_PROGRAM=target/debug/sherlockos-lock`, `LOCK_BACKEND=wgpu` or `tiny-skia`): without any
+  input its images keep coming (`screenshots/lock-noinput-<ms>.png`, the sequence); after the
+  screens off, a key brings an image at once and nothing is killed.
 - **Held on.** While something keeps the session awake (a visible video, a cookie of
   `org.freedesktop.ScreenSaver`, logind blocking `idle`: see "Keeping awake" in "Session lock",
   lot D-43), neither the veil, the inactivity lock nor the screens off for inactivity happen;

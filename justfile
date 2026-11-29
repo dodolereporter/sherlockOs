@@ -188,6 +188,10 @@ test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
     distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" BOOT_CAPTURES="${BOOT_CAPTURES:-0}" BOOT_CAPTURE_ONLY="${BOOT_CAPTURE_ONLY:-0}" distro/tests/boot.sh {{ quote(image) }}
 
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+test-install image plan="distro/tests/install/erase.json":
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" distro/tests/install.sh {{ quote(image) }} {{ quote(plan) }}
+
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
     {{ quote(just_executable()) }} witness silent
@@ -196,7 +200,7 @@ test-bench:
 # Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
 packages:
     distro/arch/container.sh distro/packages/build.sh
-    distro/arch/container.sh distro/packages/build-keyring.sh
+    distro/arch/container.sh distro/packages/build-any.sh
 
 # Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
 sign-packages:
@@ -214,9 +218,19 @@ test-signed-repo:
 test-keyring:
     distro/arch/container.sh distro/packages/tests/test-keyring.sh
 
+# Tests the publication of the repository against a fake GitHub, in the Arch container (docs/publishing.md)
+test-publish:
+    distro/arch/container.sh distro/packages/tests/test-publish.sh
+
+# Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
+test-update:
+    distro/arch/container.sh distro/update/tests/test-check.sh
+    distro/arch/container.sh distro/update/tests/test-run.sh
+    distro/arch/container.sh distro/update/tests/test-package.sh
+
 # Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
 check-scripts:
-    shellcheck -x distro/packages/build-keyring.sh distro/packages/tests/*.sh distro/packages/sherlockos-keyring/PKGBUILD
+    shellcheck -x distro/packages/publish.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)

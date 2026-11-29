@@ -121,9 +121,9 @@ fn read() -> Task<Message> {
 /// What the page says of a problem.
 fn say(problem: &Problem) -> &'static str {
     match problem {
-        Problem::Refused(_) => t::NETWORK_REFUSED,
-        Problem::Failed(text) if text == nm::WRONG_PASSWORD => t::NETWORK_WRONG_PASSWORD,
-        _ => t::NETWORK_FAILED,
+        Problem::Refused(_) => t::NETWORK_REFUSED.get(),
+        Problem::Failed(text) if text == nm::WRONG_PASSWORD => t::NETWORK_WRONG_PASSWORD.get(),
+        _ => t::NETWORK_FAILED.get(),
     }
 }
 
@@ -270,7 +270,7 @@ impl App {
             true => t::WIFI_HARDWARE_OFF,
             false => t::WIFI_HELP,
         };
-        let mut first = vec![self.row(Setting::Wifi, width, help, toggle.into(), false)];
+        let mut first = vec![self.row(Setting::Wifi, width, help.get(), toggle.into(), false)];
         if let Some(problem) = n.problem {
             first.push(ui::description(problem).into());
         }
@@ -291,11 +291,18 @@ impl App {
             };
             let trailing: Option<Element<'_, Message>> = network.active.then(|| {
                 let forget = (!n.busy).then(|| net(Change::Forget(network.ssid.clone())));
-                ui::secondary_button(t::FORGET, forget).into()
+                ui::secondary_button(t::FORGET.get(), forget).into()
             });
             let pick = (!n.busy && !network.active).then(|| net(Change::Pick(network.clone())));
             rows.push(
-                ui::list_item(Icon::Network, &network.ssid, Some(detail), trailing, pick).into(),
+                ui::list_item(
+                    Icon::Network,
+                    &network.ssid,
+                    Some(detail.get()),
+                    trailing,
+                    pick,
+                )
+                .into(),
             );
             if let Some(form) = &n.form
                 && form
@@ -312,13 +319,13 @@ impl App {
         let scan = (!n.busy).then(|| net(Change::Scan));
         let other = (!n.busy && n.form.is_none()).then(|| net(Change::Other));
         let buttons = row![
-            ui::secondary_button(t::SCAN, scan),
-            ui::secondary_button(t::OTHER_NETWORK, other),
+            ui::secondary_button(t::SCAN.get(), scan),
+            ui::secondary_button(t::OTHER_NETWORK.get(), other),
             space::horizontal(),
         ]
         .spacing(metrics::GAP_ICON);
         rows.push(container(buttons).padding([metrics::GAP_ICON, 0.0]).into());
-        cards.push(self.card(Some(t::NETWORKS), rows));
+        cards.push(self.card(Some(t::NETWORKS.get()), rows));
         cards
     }
 
@@ -328,21 +335,21 @@ impl App {
         let visible = form.network.as_ref();
         if visible.is_none() {
             lines = lines.push(ui::text_field(
-                t::NETWORK_NAME,
+                t::NETWORK_NAME.get(),
                 &form.ssid,
                 Some(|s| net(Change::Ssid(s))),
             ));
         }
         let kinds: &[(Kind, &str)] = match visible.map(|n| n.security) {
             None => &[
-                (Kind::Open, t::SECURITY_NONE),
-                (Kind::Password, t::SECURITY_PASSWORD),
-                (Kind::Wep, t::SECURITY_WEP),
-                (Kind::Enterprise, t::SECURITY_ENTERPRISE),
+                (Kind::Open, t::SECURITY_NONE.get()),
+                (Kind::Password, t::SECURITY_PASSWORD.get()),
+                (Kind::Wep, t::SECURITY_WEP.get()),
+                (Kind::Enterprise, t::SECURITY_ENTERPRISE.get()),
             ],
             Some(Security::Other) => &[
-                (Kind::Enterprise, t::SECURITY_ENTERPRISE),
-                (Kind::Wep, t::SECURITY_WEP),
+                (Kind::Enterprise, t::SECURITY_ENTERPRISE.get()),
+                (Kind::Wep, t::SECURITY_WEP.get()),
             ],
             Some(_) => &[],
         };
@@ -359,7 +366,7 @@ impl App {
                 .map(|(m, label)| (label, form.method == m, Some(net(Change::Method(m)))))
                 .collect();
             lines = lines.push(ui::segmented(methods)).push(ui::text_field(
-                t::IDENTITY,
+                t::IDENTITY.get(),
                 &form.identity,
                 Some(|s| net(Change::Identity(s))),
             ));
@@ -369,15 +376,19 @@ impl App {
                 Kind::Wep => t::WEP_KEY,
                 _ => t::PASSWORD,
             };
-            let field = ui::text_field(label, &form.password, Some(|s| net(Change::Password(s))))
-                .secure(true)
-                .on_submit(net(Change::Join));
+            let field = ui::text_field(
+                label.get(),
+                &form.password,
+                Some(|s| net(Change::Password(s))),
+            )
+            .secure(true)
+            .on_submit(net(Change::Join));
             lines = lines.push(field);
         }
         if form.kind == Kind::Enterprise {
             lines = lines
                 .push(ui::text_field(
-                    t::DOMAIN,
+                    t::DOMAIN.get(),
                     &form.domain,
                     Some(|s| net(Change::Domain(s))),
                 ))
@@ -386,8 +397,8 @@ impl App {
         let join = (form.ready() && !self.network.busy).then(|| net(Change::Join));
         let buttons = row![
             space::horizontal(),
-            ui::secondary_button(t::CANCEL, Some(net(Change::Cancel))),
-            ui::primary_button(t::JOIN, join),
+            ui::secondary_button(t::CANCEL.get(), Some(net(Change::Cancel))),
+            ui::primary_button(t::JOIN.get(), join),
         ]
         .spacing(metrics::GAP_ICON)
         .align_y(Alignment::Center);

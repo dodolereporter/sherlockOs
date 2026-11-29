@@ -23,29 +23,29 @@ pub enum Token {
 
 pub fn kind_label(kind: KindFilter) -> &'static str {
     match kind {
-        KindFilter::Image => texts::FILTER_IMAGES,
-        KindFilter::Document => texts::FILTER_DOCUMENTS,
-        KindFilter::Video => texts::FILTER_VIDEOS,
-        KindFilter::Audio => texts::FILTER_AUDIO,
-        KindFilter::Archive => texts::FILTER_ARCHIVES,
-        KindFilter::Folder => texts::FILTER_FOLDERS,
+        KindFilter::Image => texts::FILTER_IMAGES.get(),
+        KindFilter::Document => texts::FILTER_DOCUMENTS.get(),
+        KindFilter::Video => texts::FILTER_VIDEOS.get(),
+        KindFilter::Audio => texts::FILTER_AUDIO.get(),
+        KindFilter::Archive => texts::FILTER_ARCHIVES.get(),
+        KindFilter::Folder => texts::FILTER_FOLDERS.get(),
     }
 }
 
 pub fn date_label(date: DateFilter) -> &'static str {
     match date {
-        DateFilter::Today => texts::FILTER_TODAY,
-        DateFilter::Week => texts::FILTER_WEEK,
-        DateFilter::Month => texts::FILTER_MONTH,
-        DateFilter::Year => texts::FILTER_YEAR,
+        DateFilter::Today => texts::FILTER_TODAY.get(),
+        DateFilter::Week => texts::FILTER_WEEK.get(),
+        DateFilter::Month => texts::FILTER_MONTH.get(),
+        DateFilter::Year => texts::FILTER_YEAR.get(),
     }
 }
 
 pub fn size_label(size: SizeFilter) -> &'static str {
     match size {
-        SizeFilter::Small => texts::FILTER_SMALL,
-        SizeFilter::Medium => texts::FILTER_MEDIUM,
-        SizeFilter::Large => texts::FILTER_LARGE,
+        SizeFilter::Small => texts::FILTER_SMALL.get(),
+        SizeFilter::Medium => texts::FILTER_MEDIUM.get(),
+        SizeFilter::Large => texts::FILTER_LARGE.get(),
     }
 }
 
@@ -109,7 +109,7 @@ impl App {
             Token::Size => texts::FILTER_SIZE,
             Token::Tag => texts::FILTER_TAG,
         };
-        texts::token(name, &chosen)
+        texts::token(name.get(), &chosen)
     }
 
     /// The entries of a token's menu.
@@ -125,14 +125,14 @@ impl App {
             Token::Date => std::iter::once(None)
                 .chain(DateFilter::ALL.map(Some))
                 .map(|d| {
-                    let label = d.map_or(texts::FILTER_ANY, date_label);
+                    let label = d.map_or(texts::FILTER_ANY.get(), date_label);
                     check(label, Command::FilterDate(d), self.filters.date == d)
                 })
                 .collect(),
             Token::Size => std::iter::once(None)
                 .chain(SizeFilter::ALL.map(Some))
                 .map(|s| {
-                    let label = s.map_or(texts::FILTER_ANY, size_label);
+                    let label = s.map_or(texts::FILTER_ANY.get(), size_label);
                     check(label, Command::FilterSize(s), self.filters.size == s)
                 })
                 .collect(),

@@ -86,6 +86,23 @@ for flatpak in "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share" /var
 	*) [ -d "$flatpak" ] && XDG_DATA_DIRS="$XDG_DATA_DIRS:$flatpak" ;;
 	esac
 done
+# The session's language and regional formats (lot I-07), as Control Room writes them in
+# $XDG_CONFIG_HOME/locale.conf: read line by line, never sourced. Only the variables of the
+# locale are taken, each a plain word; any other line is left. The login screen starts the
+# session without the login shell that reads this file (/etc/profile.d/locale.sh).
+locale_conf="${XDG_CONFIG_HOME:-$HOME/.config}/locale.conf"
+if [ -r "$locale_conf" ]; then
+	while IFS='=' read -r name value; do
+		case "$name" in
+		LANG | LANGUAGE | LC_TIME | LC_NUMERIC | LC_MONETARY | LC_MEASUREMENT | LC_PAPER) ;;
+		*) continue ;;
+		esac
+		case "$value" in
+		"" | *[!A-Za-z0-9_.@:-]*) continue ;;
+		esac
+		export "$name=$value"
+	done <"$locale_conf"
+fi
 # The wallpapers that `just wallpapers` writes beside the programs' folder (target/wallpapers
 # when the session runs from the repository with SHERLOCKOS_BIN=target/release) come before the
 # installed ones, in <data folder>/sherlockos/wallpapers.

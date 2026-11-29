@@ -2137,6 +2137,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "installer"
+version = "2027.0.0"
+dependencies = [
+ "install-engine",
+ "serde_json",
 ]
 
 [[package]]
@@ -3695,6 +3705,7 @@ dependencies = [
  "iced_test",
  "resvg",
  "serde_json",
+ "tracing",
  "unic-langid",
  "wgpu",
 ]
