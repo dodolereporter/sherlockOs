@@ -173,6 +173,12 @@ are built once (`sherlock_ui::component::icon` caches the SVG handles).
 - **Names are bytes.** Copy, move and conflict names keep the exact bytes of a name that is not
   UTF-8; only the display is lossy.
 
+## Languages
+
+Evidence speaks French and English (ADR 0047, lot I-01b): the session's language, French
+otherwise, its dates and numbers in the region's formats. Its texts are in
+`desktop/sherlock-ui/locales/{fr,en}/evidence.ftl`; see `docs/i18n.md`.
+
 ## What it does
 
 - Sidebar: Favourites (home, Desktop, Documents, Downloads, Projets when `~/Projets` exists,

@@ -91,6 +91,7 @@ macro_rules! domains {
 pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
     "control-room",
+    "evidence",
     "bar",
     "compositor",
     "dock",

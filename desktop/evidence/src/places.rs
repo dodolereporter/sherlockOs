@@ -27,40 +27,40 @@ pub fn favorites(home: &Path, user_dirs: Option<&str>) -> Vec<Place> {
     };
     vec![
         Place {
-            label: texts::HOME,
+            label: texts::HOME.get(),
             icon: Icon::Home,
             path: home.to_path_buf(),
             optional: false,
         },
         Place {
-            label: texts::DESKTOP,
+            label: texts::DESKTOP.get(),
             icon: Icon::Desktop,
-            path: lookup("XDG_DESKTOP_DIR", texts::DESKTOP),
+            path: lookup("XDG_DESKTOP_DIR", texts::DESKTOP.get()),
             optional: false,
         },
         Place {
-            label: texts::DOCUMENTS,
+            label: texts::DOCUMENTS.get(),
             icon: Icon::Document,
-            path: lookup("XDG_DOCUMENTS_DIR", texts::DOCUMENTS),
+            path: lookup("XDG_DOCUMENTS_DIR", texts::DOCUMENTS.get()),
             optional: false,
         },
         Place {
-            label: texts::DOWNLOADS,
+            label: texts::DOWNLOADS.get(),
             icon: Icon::Download,
-            path: lookup("XDG_DOWNLOAD_DIR", texts::DOWNLOADS),
+            path: lookup("XDG_DOWNLOAD_DIR", texts::DOWNLOADS.get()),
             optional: false,
         },
         // The design board's « Projets »: a plain folder of the home, shown only when it exists.
         Place {
-            label: texts::PROJECTS,
+            label: texts::PROJECTS.get(),
             icon: Icon::Folder,
             path: home.join(texts::PROJECTS),
             optional: true,
         },
         Place {
-            label: texts::PICTURES,
+            label: texts::PICTURES.get(),
             icon: Icon::Image,
-            path: lookup("XDG_PICTURES_DIR", texts::PICTURES),
+            path: lookup("XDG_PICTURES_DIR", texts::PICTURES.get()),
             optional: false,
         },
     ]

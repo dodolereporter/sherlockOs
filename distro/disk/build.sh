@@ -66,7 +66,7 @@ rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
     "$root/etc/systemd/journald.conf.d/volatile-storage.conf"
 # Nor the key's account: the installer creates the user's (S-21).
 rm -rf "$root/etc/sysusers.d/sherlockos-live.conf" "$root/etc/tmpfiles.d/sherlockos-live.conf" \
-    "$root/etc/systemd/system/getty@tty1.service.d" "$root/etc/sudoers.d/49-sherlockos-live" \
+    "$root/etc/sudoers.d/49-sherlockos-live" \
     "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules"
 chmod 750 "$root/etc/sudoers.d"
 chmod 440 "$root/etc/sudoers.d/10-wheel"
@@ -87,7 +87,8 @@ sed -i 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantané
 arch-chroot "$root" passwd -d root
 arch-chroot "$root" locale-gen
 arch-chroot "$root" mkinitcpio -P
-arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service
+arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service \
+    greetd.service
 
 # The file systems, by UUID.
 root_uuid="$(cat /proc/sys/kernel/random/uuid)"

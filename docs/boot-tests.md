@@ -57,6 +57,9 @@ A few choices:
 | `BOOT_CPU` | `host`, or `max` inside a virtual machine | The processor model under KVM (see "Processor model") |
 | `BOOT_NETWORK` | `0` | `1`: a virtio network card behind QEMU's user network (DHCP and DNS from QEMU) |
 | `BOOT_KERNEL`, `BOOT_INITRD`, `BOOT_APPEND` | none | A kernel, its initramfs and its command line that QEMU starts itself, instead of the image's boot loader (the fallback kernel of `docs/disk.md`) |
+| `BOOT_MARKER` | `BOOT-OK` | The line waited for: `INSTALL-OK` for the installation test (`docs/installer.md`) |
+| `BOOT_DRIVE` | none | A second disk after the image, written by the system (the installer's target) and kept |
+| `BOOT_FW_CFG` | none | A file the system reads as `opt/org.sherlockos/install-plan` through QEMU's fw_cfg |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
 
 Example: `BOOT_TIMEOUT=30 just test-boot distro/tests/output/witness.img`.
