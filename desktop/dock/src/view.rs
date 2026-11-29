@@ -186,7 +186,7 @@ impl Dock {
                 Some(_) => index
                     .and_then(|i| self.items.get(i))
                     .map_or("", |i| i.name.as_str()),
-                None => dock::text::DOCK,
+                None => dock::text::DOCK.get(),
             };
             let mut header = row![
                 ui::body(name).font(typography::UI_SEMIBOLD),
@@ -285,7 +285,7 @@ impl Dock {
             rows = rows.push(iced::widget::Row::from_vec(line).spacing(dock::STACK_GAP));
         }
         let footer = ui::menu_item(
-            dock::text::OPEN_IN_EVIDENCE,
+            dock::text::OPEN_IN_EVIDENCE.get(),
             Trailing::None,
             Some(Message::StackFolder),
         );
@@ -399,7 +399,7 @@ impl Dock {
         entries.push(ui::menu_separator());
         entries.push(
             ui::menu_item(
-                dock::text::OPEN_IN_EVIDENCE,
+                dock::text::OPEN_IN_EVIDENCE.get(),
                 Trailing::None,
                 Some(Message::StackFolder),
             )
