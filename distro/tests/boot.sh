@@ -13,10 +13,17 @@
 # Environment variables:
 #   BOOT_TIMEOUT   seconds given to the boot, 90 by default
 #   BOOT_MEMORY    memory of the virtual machine in MiB, 1024 by default
+#   BOOT_CPU       processor model under KVM: `host` on bare metal, `max` inside a virtual
+#                  machine by default (qemu-cpu.sh)
 #   BOOT_KERNEL    a kernel that QEMU starts itself, instead of the boot loader of the image,
 #                  with BOOT_INITRD (its initramfs) and BOOT_APPEND (its command line)
 #   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
 #                  access through the host); none by default
+#   BOOT_MARKER    the line waited for, BOOT-OK by default (INSTALL-OK for distro/tests/install.sh)
+#   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
+#                  target); none by default
+#   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
+#                  fw_cfg (the plan of an automated installation, docs/installer.md)
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 #   BOOT_CAPTURES  seconds between two screenshots taken during the boot, capture-<second>.png in
@@ -28,7 +35,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-marker="BOOT-OK"
+marker="${BOOT_MARKER:-BOOT-OK}"
 timeout="${BOOT_TIMEOUT:-90}"
 memory="${BOOT_MEMORY:-1024}"
 ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.fd
@@ -69,6 +76,18 @@ if [[ -n "${BOOT_KERNEL:-}" ]]; then
     printf 'boot: kernel %s started by QEMU\n' "$BOOT_KERNEL"
 fi
 
+# The installer's target: written, unlike the image, and kept after QEMU stops.
+drive=()
+if [[ -n "${BOOT_DRIVE:-}" ]]; then
+    [[ -f "$BOOT_DRIVE" ]] || usage "BOOT_DRIVE must be a file: $BOOT_DRIVE"
+    drive_format="$(qemu-img info --output=json "$BOOT_DRIVE" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
+    drive=(-drive "if=virtio,format=$drive_format,file=$BOOT_DRIVE")
+fi
+if [[ -n "${BOOT_FW_CFG:-}" ]]; then
+    [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"
+    drive+=(-fw_cfg "name=opt/org.sherlockos/install-plan,file=$BOOT_FW_CFG")
+fi
+
 network=()
 if [[ "${BOOT_NETWORK:-0}" == 1 ]]; then
     network=(-nic "user,model=virtio-net-pci")
@@ -91,21 +110,24 @@ trap cleanup EXIT
 # The UEFI variables must be writable: work on a throwaway copy.
 cp "$ovmf_vars" "$temp/vars.fd"
 
+# shellcheck source=distro/tests/qemu-cpu.sh
+. "$here/qemu-cpu.sh"
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-    acceleration=(-accel kvm -cpu host)
-    printf 'boot: KVM available\n'
+    cpu="$(qemu_cpu)"
+    acceleration=(-accel kvm -cpu "$cpu")
+    printf 'boot: KVM available, processor %s\n' "$cpu"
 else
     acceleration=(-accel tcg -cpu max)
     printf 'boot: no KVM, QEMU emulates the processor (slower)\n'
 fi
 
-# -snapshot: the writes of the booted system do not touch the tested image.
+# snapshot=on: the writes of the booted system do not touch the tested image.
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
     -drive "if=pflash,format=raw,unit=1,file=$temp/vars.fd" \
-    -drive "if=virtio,format=$format,file=$image" -snapshot \
+    -drive "if=virtio,format=$format,file=$image,snapshot=on" "${drive[@]}" \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \

@@ -8,7 +8,8 @@
 
 Until now, the repository mixed two languages. Code identifiers were in English, like the rest of
 the Rust ecosystem, but comments, documentation, commit messages, folder names, `just` recipes,
-command-line options and test names were in French (section "Langue" of `docs/contexte.md`).
+command-line options and test names were in French (the former language rule of the
+repository).
 The result was names like « desktop/compositeur », « just verifier » or
 « compositeur --imbrique » next to English types and functions, and comments that switched
 language from one crate to the next once new lots started writing in English.
@@ -40,14 +41,14 @@ written in English.
 - Lot Q-07 renames what was French (« desktop/compositeur » becomes `desktop/compositor`, the
   `just` recipes, the options, the scripts and folders of `distro/`, the doc pages, the tests) and
   translates every comment and technical doc, without changing behaviour.
-- `CLAUDE.md` states the rule. Commit messages follow `<ID>: <what changes>`, in the present
+- `CONTRIBUTING.md` states the rule. Commit messages follow `<ID>: <what changes>`, in the present
   tense, in English.
 - `distro/tests/check-language.py` (`just check-language`) reports French left in comments,
   file names and identifiers. It never reads Rust string literals, which may be interface text.
-- Every lot brief, from now on, is read with this rule: a brief written in French still produces
-  English code, names and docs, and a French interface.
-- `docs/plan.md` and `docs/contexte.md` are still in French and still cite some old names. Whether
-  to translate them is left to the author.
+- A lot described in French still produces English code, names and docs, and a French
+  interface.
+- `docs/plan.md` is still in French and still cites some old names. Whether to translate it is
+  left to the author.
 
 ## What would make us reconsider
 

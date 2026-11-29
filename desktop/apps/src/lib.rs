@@ -135,6 +135,8 @@ pub fn run(inbox: Option<Inbox>) -> Result<(), iced_exwlshell::Error> {
             with_connection: Some(shell_protocol::connect.into()),
             layer_settings: layer,
             shell_broadcast: broadcast,
+            // The touchpad's lift and hold, for the scroll areas (lot Q-84).
+            gestures: true,
             ..ExWlSettings::default()
         })
         .run()

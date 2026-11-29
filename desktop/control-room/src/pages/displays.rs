@@ -91,7 +91,7 @@ pub enum Change {
 }
 
 /// The labels of `cr::SCALES`.
-const SCALE_LABELS: [&str; 5] = t::SCALE_LABELS;
+const SCALE_LABELS: [sherlock_ui::i18n::Tr; 5] = t::SCALE_LABELS;
 
 /// A resolution in its menu.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -119,7 +119,7 @@ pub struct Turn(u32);
 
 impl std::fmt::Display for Turn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(t::ROTATIONS[(self.0 % 4) as usize])
+        f.write_str(t::ROTATIONS[(self.0 % 4) as usize].get())
     }
 }
 
@@ -400,8 +400,14 @@ impl App {
             ),
             false => ui::description(main.to_string()).into(),
         };
-        let row = self.row(Setting::MainCard, width, t::MAIN_CARD_HELP, menu, false);
-        self.card(Some(t::GRAPHICS_CARD), vec![row])
+        let row = self.row(
+            Setting::MainCard,
+            width,
+            t::MAIN_CARD_HELP.get(),
+            menu,
+            false,
+        );
+        self.card(Some(t::GRAPHICS_CARD.get()), vec![row])
     }
 
     fn screen_cards(&self, width: f32) -> Vec<Element<'_, Message>> {
@@ -424,8 +430,8 @@ impl App {
                     ui::description(t::reverting_in(left.min(cr::CONFIRM_DELAY.as_secs()))),
                 ]
                 .width(Length::Fill),
-                ui::secondary_button(t::REVERT, Some(Message::Displays(Change::Revert))),
-                ui::primary_button(t::KEEP, Some(Message::Displays(Change::Keep))),
+                ui::secondary_button(t::REVERT.get(), Some(Message::Displays(Change::Revert))),
+                ui::primary_button(t::KEEP.get(), Some(Message::Displays(Change::Keep))),
             ]
             .spacing(metrics::GAP_ICON)
             .align_y(Alignment::Center);
@@ -435,7 +441,7 @@ impl App {
         let mut rows = vec![self.row(
             Setting::Arrangement,
             width,
-            t::ARRANGEMENT_HELP,
+            t::ARRANGEMENT_HELP.get(),
             space().into(),
             false,
         )];
@@ -467,7 +473,7 @@ impl App {
             rows.push(self.row(
                 Setting::DisplayOn,
                 width,
-                t::DISPLAY_ON_HELP,
+                t::DISPLAY_ON_HELP.get(),
                 toggle.into(),
                 false,
             ));
@@ -538,32 +544,45 @@ impl App {
             self.row(
                 Setting::Resolution,
                 width,
-                t::RESOLUTION_HELP,
+                t::RESOLUTION_HELP.get(),
                 resolution,
                 false,
             ),
-            self.row(Setting::Refresh, width, t::REFRESH_HELP, refresh, false),
+            self.row(
+                Setting::Refresh,
+                width,
+                t::REFRESH_HELP.get(),
+                refresh,
+                false,
+            ),
             self.row(
                 Setting::Scale,
                 width,
-                t::SCALE_HELP,
+                t::SCALE_HELP.get(),
                 ui::segmented(scales),
                 true,
             ),
-            self.row(Setting::Rotation, width, t::ROTATION_HELP, rotation, false),
+            self.row(
+                Setting::Rotation,
+                width,
+                t::ROTATION_HELP.get(),
+                rotation,
+                false,
+            ),
         ];
         if several {
             let is_main = main_screen(&self.displays.screens) == Some(screen.name.as_str());
             let control: Element<'_, Message> = match is_main {
                 true => ui::description(t::IS_MAIN).into(),
                 false => {
-                    ui::secondary_button(t::MAKE_MAIN, Some(Message::Displays(Change::Main))).into()
+                    ui::secondary_button(t::MAKE_MAIN.get(), Some(Message::Displays(Change::Main)))
+                        .into()
                 }
             };
             rows.push(self.row(
                 Setting::MainDisplay,
                 width,
-                t::MAIN_DISPLAY_HELP,
+                t::MAIN_DISPLAY_HELP.get(),
                 control,
                 false,
             ));

@@ -11,6 +11,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/snapshot` | The date of the Arch Linux Archive every build reads |
 | `distro/arch/container.sh` | Runs a command in the `archlinux` container, the repository on `/repo` |
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
+| `distro/arch/fetch.sh` | pacman's downloader: tries a file again after a connection, TLS or server error, waiting longer each time, never after a 404 (lot Q-88) |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
 | `distro/packages/sign.sh` | Signs the packages and the database, in the container |
@@ -115,7 +116,8 @@ With the key, on `main`, the CI signs every package (`<package>.sig`) and the da
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
 
-No key exists yet. What the author does, once, on a machine of his own:
+The key was created on 2026-11-28 (its fingerprints and expiry: `docs/publishing.md`). What the
+author did, once, on a machine of his own:
 
 1. A primary key that only certifies, kept offline, and a signing subkey for the CI. The name
    carries no address, since the public key will be in the repository:
@@ -148,7 +150,7 @@ No key exists yet. What the author does, once, on a machine of his own:
 
 4. The public key (`gpg --armor --export <primary fingerprint>`) goes into the repository with
    lot S-12b, in a `sherlockos-keyring` package, so that installed systems trust it through
-   `pacman-key --populate sherlockos`.
+   `pacman-key --populate sherlockos` (`docs/publishing.md`).
 
 The subkey expires after two years: a new one is added with `gpg --quick-add-key`, and the
 secrets are replaced. A stolen subkey is revoked from the primary key, which never left the
@@ -172,8 +174,8 @@ namcap cannot see them, so they stay.
 
 ## Not done yet
 
-- **S-12b**: the `sherlockos-keyring` package, and where the repository is published (GitHub
-  Pages, the assets of a release, or a server), hence the `Server` line of an installed system.
+- **S-12b** (`docs/publishing.md`, ADR 0045): the `sherlockos-keyring` package, and the
+  repository published as GitHub releases behind a signed index.
 - **S-17**: the greeter and the mascot in packages, the paths of the code moved to
   `/usr/lib/sherlockos`, the scripts written for Debian (`apt install`, the polkit agent's path)
   moved to Arch.

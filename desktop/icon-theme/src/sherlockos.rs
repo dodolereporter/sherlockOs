@@ -1,16 +1,48 @@
-//! SherlockOS's own icon theme (lot UI-13): `assets/icons/sherlockos/` in the repository,
+//! SherlockOS's own icon theme (lot UI-13): made by `just icons` in `target/icons/sherlockos/`
+//! (lot UI-13d: not committed),
 //! installed as `<data dir>/icons/SherlockOS`. Its PNG files are made by `icon-sizes` (feature
 //! `render`) from one picture per icon, `assets/icons/source/<name>.png` at 1024 pixels on a
 //! transparent ground, with `<name>.svg` beside it when there is one; `index_theme` writes its
 //! index. See "SherlockOS's theme" in `docs/icon-theme.md`.
 
+use std::path::{Path, PathBuf};
+
+use crate::Lookup;
+
 /// The theme's folder under `<data dir>/icons`, and its name for the lookups.
 pub const THEME: &str = "SherlockOS";
 
-/// The themes it inherits, in order, as other programs read its `index.theme`: the usual
-/// installed themes (one not installed is skipped), then `hicolor`. The session's own programs
-/// put the user's chosen theme right after it instead (`session_lookup`).
-pub const INHERITS: [&str; 3] = ["Adwaita", "breeze", "hicolor"];
+/// The themes it inherits, as other programs read its `index.theme`: `hicolor` alone, which the
+/// specification puts last in every chain (lot E-20). Adwaita's or breeze's icons are not
+/// SherlockOS's: an icon it lacks takes the generic icon of its family in the theme itself
+/// (`find_first`), and the session's programs never follow `Inherits` anyway (`lookup`,
+/// `session_lookup`), so that an index installed before still names no other theme for them.
+pub const INHERITS: [&str; 1] = ["hicolor"];
+
+/// The icon of a file of an unknown type, the last one tried (`find_first`).
+pub const UNKNOWN: &str = "unknown";
+
+/// The lookup of what the desktop draws itself (lot E-20): the file types, the places (folders,
+/// drives, the trash), the actions and the states, in SherlockOS's theme alone. An application's
+/// icon is looked up with `session_lookup` instead.
+pub fn lookup(data_dirs: &[PathBuf], home: Option<&Path>) -> Lookup {
+    Lookup::only(data_dirs, home, THEME)
+}
+
+/// The first of `names` the theme has, in order (a type's own icon, then those of the types it
+/// derives from, then its generic family: `text-x-generic`, `package-x-generic`…), else
+/// `unknown`.
+pub fn find_first<'a>(
+    lookup: &Lookup,
+    names: impl IntoIterator<Item = &'a str>,
+    size: u32,
+    scale: u32,
+) -> Option<PathBuf> {
+    names
+        .into_iter()
+        .chain([UNKNOWN])
+        .find_map(|name| lookup.find(name, size, scale))
+}
 
 /// The sizes of its fixed folders, each at scale 1 and 2.
 pub const SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
@@ -34,7 +66,7 @@ pub struct Context {
 }
 
 /// What the theme is to hold, by context. A name without its picture yet falls back to the
-/// themes after it.
+/// generic icon of its family (`find_first`), or for an application to `hicolor`.
 pub const CONTEXTS: [Context; 4] = [
     Context {
         folder: "apps",
@@ -127,6 +159,48 @@ pub const CONTEXTS: [Context; 4] = [
             "text-calendar",
             "application-x-sqlite3",
             "unknown",
+            // The developer's files (lot UI-13e), drawn by the author: their shared-mime-info
+            // names, or SherlockOS's own for the types it lacks (`mime_apps::mime`).
+            "application-pgp-keys",
+            "application-sql",
+            "application-toml",
+            "application-wasm",
+            "application-x-ipynb+json",
+            "application-x-java",
+            "application-x-java-archive",
+            "application-x-pem-file",
+            "application-x-php",
+            "application-x-ruby",
+            "application-x-shellscript",
+            "application-x-typescript",
+            "application-x-yaml",
+            "application-xml",
+            "text-css",
+            "text-csv",
+            "text-javascript",
+            "text-jsx",
+            "text-rust",
+            "text-tsx",
+            "text-x-c++src",
+            "text-x-chdr",
+            "text-x-cmake",
+            "text-x-csharp",
+            "text-x-csrc",
+            "text-x-dotenv",
+            "text-x-gitignore",
+            "text-x-go",
+            "text-x-gradle",
+            "text-x-java",
+            "text-x-kotlin",
+            "text-x-lock",
+            "text-x-log",
+            "text-x-makefile",
+            "text-x-maven+xml",
+            "text-x-patch",
+            "text-x-python",
+            "text-x-scss",
+            "text-x-svelte",
+            "text-x-vue",
         ],
     },
     // The picture of an account without one, at the login screen; filed under `status`, as
@@ -136,6 +210,40 @@ pub const CONTEXTS: [Context; 4] = [
         name: "Status",
         icons: &["avatar-default"],
     },
+];
+
+/// Other names of some icons (lot UI-13e): the aliases shared-mime-info gives their types, and
+/// the types it names otherwise (`text/x-python3` beside `text/x-python`, `.iso` files). The theme holds each
+/// as a link to the icon's own picture, in the same folders: `(alias, icon)`.
+pub const ALIASES: [(&str, &str); 26] = [
+    ("text-x-python3", "text-x-python"),
+    ("application-javascript", "text-javascript"),
+    ("application-x-javascript", "text-javascript"),
+    ("text-x-c", "text-x-csrc"),
+    ("text-x-c++hdr", "text-x-chdr"),
+    ("text-x-java-source", "text-x-java"),
+    ("application-yaml", "application-x-yaml"),
+    ("text-yaml", "application-x-yaml"),
+    ("text-x-yaml", "application-x-yaml"),
+    ("application-java-archive", "application-x-java-archive"),
+    ("application-x-jar", "application-x-java-archive"),
+    ("application-java", "application-x-java"),
+    ("application-x-java-class", "application-x-java"),
+    ("application-java-byte-code", "application-x-java"),
+    ("application-java-vm", "application-x-java"),
+    ("application-x-java-vm", "application-x-java"),
+    ("text-x-sh", "application-x-shellscript"),
+    ("text-x-sql", "application-sql"),
+    ("text-xml", "application-xml"),
+    ("text-x-csv", "text-csv"),
+    ("text-x-comma-separated-values", "text-csv"),
+    ("text-x-diff", "text-x-patch"),
+    ("application-x-x509-ca-cert", "application-x-pem-file"),
+    ("application-x-pem-key", "application-pgp-keys"),
+    ("application-pkcs8", "application-pgp-keys"),
+    // shared-mime-info 2.4 names an `.iso` `application/vnd.efi.iso`, which derives from no
+    // CD image: without it, the image showed `unknown` (lot E-20).
+    ("application-vnd.efi.iso", "application-x-cd-image"),
 ];
 
 /// The context icon `name` belongs to, if the theme expects it.
@@ -280,7 +388,7 @@ mod tests {
         assert_eq!(context_of("nothing"), None);
         let index = index_theme();
         assert!(index.contains("[48x48@2/places]\nSize=48\nScale=2\nContext=Places"));
-        assert!(index.contains("Inherits=Adwaita,breeze,hicolor"));
+        assert!(index.contains("Inherits=hicolor\n"));
         let directories = index
             .lines()
             .find_map(|l| l.strip_prefix("Directories="))

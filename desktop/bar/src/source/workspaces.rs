@@ -30,6 +30,48 @@ pub struct Desktop {
     pub covered: BTreeSet<String>,
     /// The compositor can switch workspaces: not the placeholder.
     pub live: bool,
+    /// The keyboard layouts and the one in use (lot I-02e).
+    pub keyboard: Layouts,
+}
+
+/// The keyboard layouts of the session, as the compositor gives them to xkb, and the one in
+/// use (`keyboard_layouts` of `sherlock_shell_v1` version 7).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Layouts {
+    /// Each xkb layout with its variant, empty for the basic one: `("fr", "bepo")`.
+    pub list: Vec<(String, String)>,
+    /// Index of the one in use in `list`.
+    pub active: usize,
+}
+
+impl Layouts {
+    /// From the comma separated names of the event: `us,fr` and `,bepo`.
+    pub fn parse(layouts: &str, variants: &str, active: u32) -> Self {
+        let mut variants = variants.split(',');
+        let list = layouts
+            .split(',')
+            .map(str::trim)
+            .filter(|layout| !layout.is_empty())
+            .map(|layout| {
+                let variant = variants.next().unwrap_or_default().trim();
+                (layout.to_owned(), variant.to_owned())
+            })
+            .collect();
+        Self {
+            list,
+            active: usize::try_from(active).unwrap_or_default(),
+        }
+    }
+
+    /// More than one layout: the bar shows its menu, as macOS shows its Input menu.
+    pub fn several(&self) -> bool {
+        self.list.len() > 1
+    }
+
+    /// The layout in use and its variant.
+    pub fn current(&self) -> Option<&(String, String)> {
+        self.list.get(self.active)
+    }
 }
 
 /// Address of a `com.canonical.dbusmenu` menu on the session bus.
@@ -95,6 +137,7 @@ impl Desktop {
             app_id: None,
             covered: BTreeSet::new(),
             live: false,
+            keyboard: Layouts::default(),
         }
     }
 

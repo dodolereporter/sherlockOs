@@ -1,6 +1,6 @@
 //! Window handling by the compositor: grabbing the edges, snapping against the screen.
 //!
-//! Sizes are in logical pixels. `docs/contexte.md` does not set them: they are choices of lot
+//! Sizes are in logical pixels. `docs/identity.md` does not set them: they are choices of lot
 //! D-17, to review with the design.
 
 use crate::color::{self, Color};

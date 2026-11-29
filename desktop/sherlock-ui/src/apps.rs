@@ -1,7 +1,7 @@
 //! Applications view (lots D-41, UI-15): every installed application in a floating glass
 //! panel, after the Apps of macOS Tahoe, the « Applications » mode of the launcher. No design
 //! board draws it: the panel takes the launcher's glass, search row and rows
-//! (`crate::launcher`), the values below follow the identity rules of `docs/contexte.md`.
+//! (`crate::launcher`), the values below follow the identity rules of `docs/identity.md`.
 
 use crate::color::{self, Color, Palette};
 use crate::launcher;
@@ -162,32 +162,34 @@ impl Colors {
     }
 }
 
-/// Texts of the view, in French.
+/// Texts of the view (`locales/<lang>/apps.ftl`, ADR 0047).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Placeholder of the search field.
-    pub const PLACEHOLDER: &str = "Rechercher";
+    pub const PLACEHOLDER: Tr = Tr("apps-placeholder");
     /// The row of the applications started lately, and the label of the grid under it.
-    pub const RECENT: &str = "Récentes";
-    pub const APPLICATIONS: &str = "Applications";
+    pub const RECENT: Tr = Tr("apps-recent");
+    pub const APPLICATIONS: Tr = Tr("apps-applications");
     /// The two presentations, the tooltips of their toggle.
-    pub const GRID: &str = "Grille";
-    pub const LIST: &str = "Liste";
+    pub const GRID: Tr = Tr("apps-grid");
+    pub const LIST: Tr = Tr("apps-list");
     /// Nothing matches the search.
-    pub const NOTHING: &str = "Aucune application";
+    pub const NOTHING: Tr = Tr("apps-nothing");
     /// The right-click menu of an application: pinning to the dock (`dock::text::KEEP`,
     /// `UNPIN`), then showing its desktop file in the file manager.
-    pub const SHOW: &str = "Afficher dans Evidence";
+    pub const SHOW: Tr = Tr("apps-show");
     /// The chips of the categories (lot UI-15), in their order.
-    pub const ALL: &str = "Toutes";
-    pub const PRODUCTIVITY: &str = "Productivité";
-    pub const CREATIVITY: &str = "Création";
-    pub const DEVELOPMENT: &str = "Développement";
-    pub const INTERNET: &str = "Internet";
-    pub const GAMES: &str = "Jeux";
-    pub const MULTIMEDIA: &str = "Multimédia";
-    pub const UTILITIES: &str = "Utilitaires";
-    pub const SYSTEM: &str = "Système";
-    pub const OTHER: &str = "Autres";
+    pub const ALL: Tr = Tr("apps-all");
+    pub const PRODUCTIVITY: Tr = Tr("apps-productivity");
+    pub const CREATIVITY: Tr = Tr("apps-creativity");
+    pub const DEVELOPMENT: Tr = Tr("apps-development");
+    pub const INTERNET: Tr = Tr("apps-internet");
+    pub const GAMES: Tr = Tr("apps-games");
+    pub const MULTIMEDIA: Tr = Tr("apps-multimedia");
+    pub const UTILITIES: Tr = Tr("apps-utilities");
+    pub const SYSTEM: Tr = Tr("apps-system");
+    pub const OTHER: Tr = Tr("apps-other");
 }
 
 #[cfg(feature = "iced")]

@@ -211,16 +211,20 @@ mod tests {
         assert_eq!(state.workspace_view(later(&state)), 0.2);
         assert_eq!(state.workspaces().active(), "1");
         // Lifted while moving fast: the throw lands on the next workspace, from where the
-        // fingers left the row, at their speed.
+        // fingers left the row, at their speed. Its start is read at the instant the fingers
+        // lift, not once the test reads the clock again: on a busy machine the throw has
+        // already moved by then.
         let end = Gesture {
             time: 40,
             ..Gesture::default()
         };
+        let lifted = state.now();
         state.process_input_event(InputEvent::<Fake>::GestureSwipeEnd { event: end });
         assert_eq!(state.workspaces().active(), "2");
+        assert!(state.workspaces_sliding(lifted));
+        assert!((state.workspace_view(lifted) - 0.2).abs() < 0.05);
+        // Still on its way up for about 0.2 s after the throw.
         let now = state.now();
-        assert!(state.workspaces_sliding(now));
-        assert!((state.workspace_view(now) - 0.2).abs() < 0.05);
         assert!(state.workspace_view(now + Duration::from_millis(5)) > state.workspace_view(now));
         assert_eq!(state.workspace_view(later(&state)), 1.0);
     }
@@ -228,10 +232,12 @@ mod tests {
     #[test]
     fn a_slow_or_cancelled_swipe_comes_back() {
         let (_event_loop, mut state) = desktop();
-        // A quarter of the way, slowly: back to the first.
+        // A quarter of the way, slowly: back to the first, from where the fingers left the row
+        // (read before the swipe: the way back starts from there, whenever the end is handled).
+        let before = state.now();
         swipe(&mut state, 3, 50, (-2.0, 0.0), false);
         assert_eq!(state.workspaces().active(), "1");
-        assert!(state.workspace_view(state.now()) > 0.0);
+        assert!(state.workspace_view(before) > 0.0);
         assert_eq!(state.workspace_view(later(&state)), 0.0);
         // Past the middle, but cancelled by libinput: back as well.
         swipe(&mut state, 3, 30, (-10.0, 0.0), true);

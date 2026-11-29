@@ -11,6 +11,7 @@ use sherlock_ui::animated::{hoverable, reveal};
 use sherlock_ui::component::{self as ui, Trailing};
 use sherlock_ui::ellipsis::ellipsis;
 use sherlock_ui::evidence as more;
+use sherlock_ui::folder;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::scroll::scroll;
 use sherlock_ui::texts::{self, evidence as t};
@@ -35,7 +36,32 @@ mod grid;
 mod path;
 mod search;
 
+/// An icon of the theme, `size` square, centered.
+fn themed<'a>(icon: &crate::icons::AppIcon, size: f32) -> Element<'a, Message> {
+    match icon {
+        crate::icons::AppIcon::Vector(handle) => iced::widget::svg(handle.clone())
+            .width(size)
+            .height(size)
+            .into(),
+        crate::icons::AppIcon::Raster(handle) => iced::widget::image(handle.clone())
+            .width(size)
+            .height(size)
+            .content_fit(iced::ContentFit::Contain)
+            .into(),
+    }
+}
+
 /// Vertical rule between two panels.
+/// The header of a group of the list (lot E-15b): its name, over a rule, a row high.
+fn group_header<'a>(label: &'static str) -> Element<'a, Message> {
+    container(ui::section_label(label))
+        .width(Length::Fill)
+        .height(metrics::LIST_ROW_HEIGHT)
+        .padding([0.0, metrics::LIST_ROW_PADDING])
+        .align_y(Alignment::End)
+        .into()
+}
+
 fn vline<'a>() -> Element<'a, Message> {
     container(space())
         .width(metrics::BORDER_WIDTH)
@@ -76,9 +102,9 @@ fn veil<'a>(fill: color::Color, alpha: f32) -> Element<'a, Message> {
 /// Label and tone of the git status.
 fn git_badge(status: GitStatus) -> (&'static str, Tone) {
     match status {
-        GitStatus::Modified => (t::GIT_MODIFIED, Tone::Warning),
-        GitStatus::New => (t::GIT_NEW, Tone::Success),
-        GitStatus::Ignored => (t::GIT_IGNORED, Tone::Neutral),
+        GitStatus::Modified => (t::GIT_MODIFIED.get(), Tone::Warning),
+        GitStatus::New => (t::GIT_NEW.get(), Tone::Success),
+        GitStatus::Ignored => (t::GIT_IGNORED.get(), Tone::Neutral),
     }
 }
 
@@ -203,7 +229,7 @@ impl App {
             .width(metrics::APP_BADGE)
             .height(metrics::APP_BADGE);
         let controls = ui::window_controls(
-            [t::MINIMIZE, t::MAXIMIZE, t::CLOSE],
+            [t::MINIMIZE.get(), t::MAXIMIZE.get(), t::CLOSE.get()],
             [
                 Message::Window(WindowAction::Minimize),
                 Message::Window(WindowAction::Maximize),
@@ -239,13 +265,13 @@ impl App {
     fn toolbar(&self) -> Element<'_, Message> {
         let back = ui::toolbar_button(
             Icon::Back,
-            t::BACK,
+            t::BACK.get(),
             self.can_go_back().then_some(Message::Back),
         );
         let back = self.hinted(back, HintTarget::Back);
         let forward = ui::toolbar_button(
             Icon::Chevron,
-            t::FORWARD,
+            t::FORWARD.get(),
             self.can_go_forward().then_some(Message::Forward),
         );
         let forward = self.hinted(forward, HintTarget::Forward);
@@ -265,15 +291,22 @@ impl App {
                 })
                 .collect(),
         );
+        // How the folder is presented: its sort and its groups (lot E-15b).
+        let presentation = ui::toolbar_button(
+            Icon::Arrange,
+            t::PRESENTATION.get(),
+            Some(Message::PresentationMenu),
+        );
         let trail = self.path_bar();
-        let mut line = row![back, forward, views, trail]
+        let mut line = row![back, forward, views, presentation, trail]
             .spacing(metrics::GAP_ICON)
             .align_y(Alignment::Center);
         if let Some(branch) = self.repo.as_ref().and_then(|r| r.branch.as_deref()) {
             line = line.push(ui::branch_chip(t::branch(branch)));
         }
         let search: Element<'_, Message> = if self.search_folded() {
-            let button = ui::toolbar_button(Icon::Search, t::SEARCH, Some(Message::OpenSearch));
+            let button =
+                ui::toolbar_button(Icon::Search, t::SEARCH.get(), Some(Message::OpenSearch));
             self.hinted(button, HintTarget::Search)
         } else {
             ui::search_field(
@@ -288,7 +321,7 @@ impl App {
         // end, the button of the preview, lit while it is shown (lot E-08).
         let mut preview = ui::toolbar_button(
             Icon::Inspector,
-            t::PREVIEW_BUTTON,
+            t::PREVIEW_BUTTON.get(),
             Some(Message::Run(Command::TogglePreview)),
         );
         if self.show_preview {
@@ -336,9 +369,41 @@ impl App {
             .map(|(i, _)| i)
     }
 
+    /// The picture of an item, `size` square: a folder filled, with its face, a file the icon
+    /// of its type in the icon theme, else the glyph of its family (lot E-16).
+    pub(crate) fn entry_picture<'a>(&self, entry: &Entry, size: f32) -> Element<'a, Message> {
+        match entry.kind {
+            Kind::Folder => {
+                self.folder_picture(crate::places::face(&self.config.faces, &entry.path), size)
+            }
+            _ => match self.type_icon(entry) {
+                Some(icon) => themed(icon, size),
+                None => ui::icon(
+                    self.type_glyph(entry),
+                    size,
+                    color::palette().text_secondary,
+                )
+                .into(),
+            },
+        }
+    }
+
+    /// A folder, `size` square: SherlockOS's own picture when its theme has one, else the
+    /// drawing (lot E-16).
+    pub(crate) fn folder_picture<'a>(
+        &self,
+        face: folder::Folder,
+        size: f32,
+    ) -> Element<'a, Message> {
+        match self.folder_icon(face) {
+            Some((_, icon)) => themed(icon, size),
+            None => folder::icon(face, size),
+        }
+    }
+
     fn sidebar(&self) -> Element<'_, Message> {
         let active = self.active_place();
-        let mut nav = Column::new().push(ui::nav_section(t::FAVORITES));
+        let mut nav = Column::new().push(ui::nav_section(t::FAVORITES.get()));
         for (i, place) in self.config.favorites.iter().enumerate() {
             let here = Location::Folder(place.path.clone());
             // Existence is checked off the interface thread when a folder loads; an optional
@@ -348,16 +413,21 @@ impl App {
                 continue;
             }
             let go = exists.then_some(Message::Go(here));
-            nav = nav.push(ui::nav_item(
-                place.icon,
-                place.label,
-                None,
-                active == Some(i),
-                go,
-            ));
+            let face = crate::places::face(&self.config.faces, &place.path);
+            // Its id: a drop on it goes into it (lot E-19).
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(face, metrics::ICON_SIZE),
+                    place.label,
+                    None,
+                    active == Some(i),
+                    go,
+                ))
+                .id(crate::app::place_id(Some(i))),
+            );
         }
         if !self.volumes.is_empty() {
-            nav = nav.push(ui::nav_section(t::DEVICES));
+            nav = nav.push(ui::nav_section(t::DEVICES.get()));
             for volume in &self.volumes {
                 nav = nav.push(self.device_item(volume));
             }
@@ -365,7 +435,7 @@ impl App {
         // The file servers of the network (lot E-07): a click connects, the eject button
         // disconnects.
         if !self.servers.is_empty() {
-            nav = nav.push(ui::nav_section(t::NETWORK));
+            nav = nav.push(ui::nav_section(t::NETWORK.get()));
             for server in &self.servers {
                 let folder = self.mounted.get(&server.host);
                 let active = match (folder, &self.location) {
@@ -387,7 +457,7 @@ impl App {
                     container(item).width(Length::Fill),
                     ui::icon_button(
                         Icon::Person,
-                        t::LOGIN_AS,
+                        t::LOGIN_AS.get(),
                         Some(Message::LoginAs(server.host.clone())),
                     )
                 ]
@@ -395,7 +465,7 @@ impl App {
                 if folder.is_some() {
                     line = line.push(ui::icon_button(
                         Icon::Eject,
-                        t::EJECT,
+                        t::EJECT.get(),
                         Some(Message::EjectServer(server.host.clone())),
                     ));
                 }
@@ -404,25 +474,31 @@ impl App {
             }
         }
         let root = std::path::PathBuf::from("/");
-        nav = nav.push(ui::nav_section(t::SYSTEM)).push(ui::nav_item(
-            Icon::SystemDisk,
-            t::SYSTEM_DISK,
-            None,
-            self.location == Location::Folder(root.clone()),
-            Some(Message::Go(Location::Folder(root))),
-        ));
+        nav = nav
+            .push(ui::nav_section(t::SYSTEM.get()))
+            .push(ui::nav_item(
+                Icon::SystemDisk,
+                t::SYSTEM_DISK,
+                None,
+                self.location == Location::Folder(root.clone()),
+                Some(Message::Go(Location::Folder(root))),
+            ));
         if self.config.trash.is_some() {
             let active = self.location == Location::Trash;
-            nav = nav.push(ui::nav_item(
-                Icon::Trash,
-                t::TRASH,
-                None,
-                active,
-                Some(Message::Go(Location::Trash)),
-            ));
+            nav = nav.push(
+                container(ui::nav_item_with(
+                    self.folder_picture(folder::Folder::Trash, metrics::ICON_SIZE),
+                    t::TRASH,
+                    None,
+                    active,
+                    Some(Message::Go(Location::Trash)),
+                ))
+                .id(crate::app::place_id(None)),
+            );
         }
+        nav = self.tags_section(nav);
         let (top, side, bottom) = metrics::SIDEBAR_PADDING;
-        let sidebar = container(nav)
+        let sidebar = container(scroll(nav).height(Length::Fill))
             .width(metrics::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .padding(Padding {
@@ -447,7 +523,7 @@ impl App {
         let eject = volume.ejectable.then(|| {
             ui::icon_button(
                 Icon::Eject,
-                t::EJECT,
+                t::EJECT.get(),
                 Some(Message::EjectDevice(volume.id.clone())),
             )
         });
@@ -502,13 +578,15 @@ impl App {
             (t::COLUMN_MODIFIED, t::COLUMN_GIT)
         };
         let columns = [
-            container(header(date_label, SortColumn::Modified, true)).width(w_date),
-            container(header(t::COLUMN_SIZE, SortColumn::Size, true)).width(w_size),
-            container(header(t::COLUMN_KIND, SortColumn::Kind, true)).width(w_kind),
-            container(header(last_label, SortColumn::Git, !in_trash)).width(w_last),
+            container(header(date_label.get(), SortColumn::Modified, true)).width(w_date),
+            container(header(t::COLUMN_SIZE.get(), SortColumn::Size, true)).width(w_size),
+            container(header(t::COLUMN_KIND.get(), SortColumn::Kind, true)).width(w_kind),
+            container(header(last_label.get(), SortColumn::Git, !in_trash)).width(w_last),
         ];
         let headers = Row::new()
-            .push(container(header(t::COLUMN_NAME, SortColumn::Name, true)).width(Length::Fill))
+            .push(
+                container(header(t::COLUMN_NAME.get(), SortColumn::Name, true)).width(Length::Fill),
+            )
             .extend(
                 columns
                     .into_iter()
@@ -585,7 +663,8 @@ impl App {
     /// listing of 5,000 files lays out only a few dozen widgets.
     fn rows(&self, now: Duration, slide: f32, shown: [bool; 4]) -> Element<'_, Message> {
         let row_height = metrics::LIST_ROW_HEIGHT;
-        let total = self.entries.len();
+        // Rows, the groups' headers counted (lot E-15b).
+        let total = self.row_count();
         let (offset, _) = self.scroll;
         let visible = self.size.height;
         // Only the visible rows (plus a margin) are built, between two spacers that hold the
@@ -600,7 +679,10 @@ impl App {
         let after = (total - last) as f32 * row_height;
         let rows = Column::new()
             .push(space().height(before))
-            .extend((first..last).map(|i| self.row(i, &self.entries[i], shown)))
+            .extend((first..last).map(|r| match self.item_of_row(r) {
+                Some(i) => self.row(i, &self.entries[i], shown),
+                None => group_header(self.header_at(r).unwrap_or_default()),
+            }))
             .push(space().height(after))
             .width(Length::Fill);
         // The selection is drawn under the rows, in the first layer of the stack, which sets
@@ -659,9 +741,17 @@ impl App {
                     .push(block(row_height));
             }
             _ => {
+                // Runs of selected rows: a group's header splits a run (lot E-15b).
+                let mut runs: Vec<(usize, usize)> = Vec::new();
+                for row in self.selection.iter().map(|i| self.row_of(i)) {
+                    match runs.last_mut() {
+                        Some((_, end)) if *end == row => *end = row + 1,
+                        _ => runs.push((row, row + 1)),
+                    }
+                }
                 let mut y = 0.0;
-                for run in self.selection.runs() {
-                    let (start, end) = ((*run.start()).max(first), (*run.end() + 1).min(last));
+                for (start, end) in runs {
+                    let (start, end) = (start.max(first), end.min(last));
                     if start >= end {
                         continue;
                     }
@@ -678,10 +768,6 @@ impl App {
     fn row<'a>(&'a self, i: usize, entry: &'a Entry, shown: [bool; 4]) -> Element<'a, Message> {
         // The selection is drawn under the rows (`selection_layer`).
         let selected = self.selection.contains(i);
-        let tint = match entry.kind {
-            Kind::Folder => color::palette().blue_light,
-            _ => color::palette().text_secondary,
-        };
         let name: Element<'a, Message> = match &self.renaming {
             Some((path, value)) if *path == entry.path => {
                 ui::text_field("", value, Some(Message::RenameInput))
@@ -715,9 +801,10 @@ impl App {
         let name = row![
             indent,
             triangle,
-            ui::icon(entry.icon(), metrics::LIST_ICON, tint),
+            self.entry_picture(entry, metrics::LIST_ICON),
             name
         ]
+        .push(self.tag_marks(entry))
         .spacing(metrics::GAP_ICON)
         .align_y(Alignment::Center)
         .width(Length::Fill);
@@ -780,13 +867,19 @@ impl App {
                 .into(),
             Some(entry) => {
                 let in_trash = self.location == Location::Trash;
-                let tile = container(ui::icon(
-                    entry.icon(),
-                    metrics::PREVIEW_TILE_ICON,
-                    theme::PREVIEW_TILE_ICON,
-                ))
-                .center(metrics::PREVIEW_TILE)
-                .style(theme::preview_tile);
+                let picture = if entry.kind == Kind::Folder || self.type_icon(entry).is_some() {
+                    self.entry_picture(entry, metrics::PREVIEW_TILE_ICON)
+                } else {
+                    ui::icon(
+                        entry.icon(),
+                        metrics::PREVIEW_TILE_ICON,
+                        theme::PREVIEW_TILE_ICON,
+                    )
+                    .into()
+                };
+                let tile = container(picture)
+                    .center(metrics::PREVIEW_TILE)
+                    .style(theme::preview_tile);
                 let subtitle = match entry.git {
                     Some(status) => t::in_git(&entry.labels.size, git_badge(status).0),
                     None => entry.labels.size.clone(),
@@ -819,7 +912,7 @@ impl App {
                             Real::Pdf => t::REAL_PDF,
                             Real::Zip => t::REAL_ZIP,
                         };
-                        let warning = ui::body(t::disguised(&visible(&extension), real))
+                        let warning = ui::body(t::disguised(&visible(&extension), real.get()))
                             .font(typography::UI_SEMIBOLD)
                             .color(color::palette().salmon_text);
                         column![header, warning]
@@ -841,11 +934,12 @@ impl App {
                     body
                 };
                 let action = if in_trash {
-                    ui::primary_block(t::RESTORE, Some(Message::Run(Command::Restore)))
+                    ui::primary_block(t::RESTORE.get(), Some(Message::Run(Command::Restore)))
                 } else {
-                    ui::primary_block(t::OPEN, Some(Message::Run(Command::Open)))
+                    ui::primary_block(t::OPEN.get(), Some(Message::Run(Command::Open)))
                 };
-                let copy = ui::secondary_block(t::COPY_PATH, Some(Message::Run(Command::CopyPath)));
+                let copy =
+                    ui::secondary_block(t::COPY_PATH.get(), Some(Message::Run(Command::CopyPath)));
                 let actions = column![action, copy].spacing(metrics::BUTTON_STACK_GAP);
                 column![header, body, actions]
                     .spacing(metrics::PREVIEW_GAP)
@@ -882,7 +976,7 @@ impl App {
             let value = value?;
             Some(
                 column![
-                    ui::section_label(label),
+                    ui::section_label(label.get()),
                     ui::body(value).color(color::palette().text_secondary)
                 ]
                 .into(),
@@ -920,7 +1014,7 @@ impl App {
                     iced::widget::progress_bar(0.0..=1.0, fraction)
                         .length(metrics::SEARCH_WIDTH)
                         .girth(metrics::BORDER_WIDTH * 4.0),
-                    ui::secondary_button(t::STOP, Some(Message::StopTransfer)),
+                    ui::secondary_button(t::STOP.get(), Some(Message::StopTransfer)),
                 ]
                 .spacing(metrics::GAP_ICON)
                 .align_y(Alignment::Center)
@@ -985,7 +1079,8 @@ impl App {
             } else {
                 typography::UI
             };
-            let close = ui::icon_button(Icon::Close, t::CLOSE_TAB, Some(Message::CloseTab(i)));
+            let close =
+                ui::icon_button(Icon::Close, t::CLOSE_TAB.get(), Some(Message::CloseTab(i)));
             let line = row![
                 sherlock_ui::ellipsis::ellipsis(name)
                     .font(font)
@@ -1036,14 +1131,14 @@ impl App {
                 .font(typography::UI_SEMIBOLD)
                 .size(typography::CARD_TITLE_SIZE),
             ui::description(t::NETWORK_CREDENTIALS),
-            field(t::LOGIN_USER, &login.user, Field::User),
-            field(t::LOGIN_DOMAIN, &login.domain, Field::Domain),
-            field(t::LOGIN_PASSWORD, &login.password, Field::Password).secure(true),
+            field(t::LOGIN_USER.get(), &login.user, Field::User),
+            field(t::LOGIN_DOMAIN.get(), &login.domain, Field::Domain),
+            field(t::LOGIN_PASSWORD.get(), &login.password, Field::Password).secure(true),
             remember,
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::LoginCancel)),
-                ui::primary_button(t::LOGIN_CONNECT, Some(Message::LoginSubmit)),
+                ui::secondary_button(t::CANCEL.get(), Some(Message::LoginCancel)),
+                ui::primary_button(t::LOGIN_CONNECT.get(), Some(Message::LoginSubmit)),
             ]
             .spacing(metrics::BUTTON_STACK_GAP),
         ]
@@ -1119,14 +1214,17 @@ impl App {
         use crate::transfer_job::Taken;
         let first = names.first().map(String::as_str).unwrap_or_default();
         let actions = row![
-            ui::secondary_button(t::CANCEL, Some(Message::TakenChoice(None))),
+            ui::secondary_button(t::CANCEL.get(), Some(Message::TakenChoice(None))),
             space::horizontal(),
-            ui::secondary_button(t::SKIP, Some(Message::TakenChoice(Some(Taken::Skip)))),
+            ui::secondary_button(t::SKIP.get(), Some(Message::TakenChoice(Some(Taken::Skip)))),
             ui::secondary_button(
-                t::KEEP_BOTH,
+                t::KEEP_BOTH.get(),
                 Some(Message::TakenChoice(Some(Taken::KeepBoth)))
             ),
-            ui::primary_button(t::REPLACE, Some(Message::TakenChoice(Some(Taken::Replace)))),
+            ui::primary_button(
+                t::REPLACE.get(),
+                Some(Message::TakenChoice(Some(Taken::Replace)))
+            ),
         ]
         .spacing(metrics::BUTTON_STACK_GAP);
         let card = column![
@@ -1191,8 +1289,8 @@ impl App {
     fn dialog(&self) -> Element<'_, Message> {
         let actions = row![
             space::horizontal(),
-            ui::secondary_button(t::CANCEL, Some(Message::CancelEmpty)),
-            ui::danger_button(t::CONFIRM_EMPTY, Some(Message::ConfirmEmpty)),
+            ui::secondary_button(t::CANCEL.get(), Some(Message::CancelEmpty)),
+            ui::danger_button(t::CONFIRM_EMPTY.get(), Some(Message::ConfirmEmpty)),
         ]
         .spacing(metrics::BUTTON_STACK_GAP);
         let card = column![
@@ -1264,7 +1362,7 @@ impl App {
                 .font(typography::UI_SEMIBOLD)
                 .size(typography::CARD_TITLE_SIZE),
             ui::search_field(
-                t::CHOOSER_SEARCH,
+                t::CHOOSER_SEARCH.get(),
                 search,
                 Some(Message::ChooserSearch),
                 crate::app::CHOOSER_SEARCH,
@@ -1274,12 +1372,48 @@ impl App {
             always,
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::CloseChooser))
+                ui::secondary_button(t::CANCEL.get(), Some(Message::CloseChooser))
             ],
         ]
         .spacing(metrics::PREVIEW_GAP);
         let panel = ui::floating_panel(card, metrics::DIALOG_WIDTH + 2.0 * metrics::PANEL_PADDING);
         opaque(container(panel).center(Length::Fill).style(theme::scrim))
+    }
+
+    /// The tags' row of the menu (lot E-18): a dot per colour, ringed when every selected item
+    /// has its tag; a press gives the tag, or takes it away.
+    fn tags_row<'a>(&self, row: crate::app::TagRow) -> Element<'a, Message> {
+        use crate::app::TagRow;
+        let p = color::palette();
+        let dots = sherlock_ui::evidence::TAG_COLORS
+            .iter()
+            .enumerate()
+            .map(|(i, dot)| {
+                let on = match row {
+                    TagRow::Give => self.selection_tagged(i),
+                    TagRow::Filter => self.filters.tags.contains(&self.tag_names.0[i]),
+                };
+                let command = match row {
+                    TagRow::Give => Command::ToggleTag(i),
+                    TagRow::Filter => Command::FilterTag(i),
+                };
+                let ring = if on { p.text_primary } else { p.menu_glass };
+                let dot = ui::tag_dots(&[*dot], more::TAG_DOT_MENU, ring);
+                iced::widget::button(dot)
+                    .padding(0)
+                    .style(iced::widget::button::text)
+                    .on_press(Message::Run(command))
+                    .into()
+            });
+        container(
+            Row::with_children(dots)
+                .spacing(more::TAG_MENU_GAP)
+                .align_y(Alignment::Center),
+        )
+        .height(metrics::MENU_ITEM_HEIGHT)
+        .padding([0.0, metrics::MENU_ITEM_PADDING])
+        .align_y(Alignment::Center)
+        .into()
     }
 
     /// An entry of the menu or submenu. `lit`: highlighted from the keyboard. Hovering an
@@ -1301,6 +1435,7 @@ impl App {
         match item {
             MenuItem::Separator => ui::menu_separator(),
             MenuItem::Disabled(label) => ui::menu_item(label, Trailing::None, None).into(),
+            MenuItem::Tags(row) => self.tags_row(row),
             MenuItem::App(index) => {
                 let Some(app) = self.open_with.get(index) else {
                     return space().into();
@@ -1325,10 +1460,11 @@ impl App {
                     Sub::OpenWith => t::OPEN_WITH,
                     Sub::SortBy => more::SORT_BY,
                     Sub::View => more::VIEW,
+                    Sub::GroupBy => t::GROUP_BY,
                 };
                 let open = submenu_open == Some(sub);
                 let toggle = Message::Submenu((!open).then_some(sub));
-                let mut control = ui::menu_item(label, Trailing::Submenu, Some(toggle));
+                let mut control = ui::menu_item(label.get(), Trailing::Submenu, Some(toggle));
                 if open {
                     control = ui::open(control);
                 }

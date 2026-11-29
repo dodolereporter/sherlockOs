@@ -1,4 +1,4 @@
-//! Radii, spacings and sizes, in logical pixels. Values from `docs/contexte.md` and from the
+//! Radii, spacings and sizes, in logical pixels. Values from `docs/identity.md` and from the
 //! Menus and « Réglages » design boards.
 
 /// Reference screen of the design boards.

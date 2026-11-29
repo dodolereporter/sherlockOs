@@ -1,7 +1,8 @@
-//! Interface texts, in French with the informal "tu", and their formatting: dates, sizes,
-//! item counts. Programs write no interface text in their code: they take it from here. The
-//! `evidence` module holds the texts of Evidence, the file manager; the launcher and Sherlock
-//! will reuse them to talk about files.
+//! Interface texts and their formatting: dates, sizes, item counts. The shared formats are
+//! translated (`locales/<lang>/common.ftl`, ADR 0047); the modules below are moved to the
+//! translations program by program, and stay in French until then. Programs write no
+//! interface text in their code: they take it from here. The `evidence` module holds the texts
+//! of Evidence, the file manager; the launcher and Sherlock will reuse them to talk about files.
 
 /// A local date and time, already converted by the program (time zone included).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,347 +32,380 @@ impl LocalTime {
     }
 }
 
-/// Abbreviated months, as on the mock-ups: "22 nov.".
-const MONTHS: [&str; 12] = [
-    "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
-    "déc.",
-];
+/// Abbreviated month, in the interface's language: « nov. », "Nov".
+fn month(when: LocalTime) -> String {
+    crate::t!("common-month-short", month = when.month.clamp(1, 12))
+}
 
-/// Short date of a listing: "aujourd'hui, 21:40", "hier, 18:02", "22 nov.", "3 mars 2025"
-/// for another year.
+/// Short date of a listing: « aujourd'hui, 21:40 », « hier, 18:02 », « 22 nov. », « 3 mars 2025 »
+/// for another year; the clock as the region writes it (`i18n::Region`, lot I-01).
 pub fn short_date(when: LocalTime, now: LocalTime) -> String {
-    let clock = format!("{:02}:{:02}", when.hour, when.minute);
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
     match now.days() - when.days() {
-        0 => format!("aujourd'hui, {clock}"),
-        1 => format!("hier, {clock}"),
-        _ if when.year == now.year => format!("{} {month}", when.day),
-        _ => format!("{} {month} {}", when.day, when.year),
+        0 => crate::t!("common-today-at", time = time),
+        1 => crate::t!("common-yesterday-at", time = time),
+        _ if when.year == now.year => {
+            crate::t!("common-date-this-year", day = when.day, month = month(when))
+        }
+        _ => crate::t!(
+            "common-date-other-year",
+            day = when.day,
+            month = month(when),
+            year = when.year
+        ),
     }
 }
 
-/// Full date: "22 nov. 2026, 18:02".
+/// Full date: « 22 nov. 2026, 18:02 ».
 pub fn full_date(when: LocalTime) -> String {
-    let month = MONTHS[usize::from(when.month.clamp(1, 12) - 1)];
-    format!(
-        "{} {month} {}, {:02}:{:02}",
-        when.day, when.year, when.hour, when.minute
+    let time = crate::i18n::Region::current().clock(when.hour, when.minute);
+    crate::t!(
+        "common-date-full",
+        day = when.day,
+        month = month(when),
+        year = when.year,
+        time = time
     )
 }
 
-/// Size of a file: "816 octets", "48 Ko", "1,5 Mo". A kilo is a thousand, as disk
-/// datasheets write it.
+/// Size of a file: « 816 octets », « 48 Ko », « 1,5 Mo ». A kilo is a thousand, as disk
+/// datasheets write it; the decimal separator is the region's.
 pub fn size(bytes: u64) -> String {
     const KILO: u64 = 1000;
     const MEGA: u64 = KILO * KILO;
     const GIGA: u64 = MEGA * KILO;
-    let decimal = |unit: u64, name: &str| {
+    let region = crate::i18n::Region::current();
+    let decimal = |unit: u64| {
         let tenths = (bytes * 10 + unit / 2) / unit;
-        match tenths % 10 {
-            0 => format!("{} {name}", tenths / 10),
-            rest => format!("{},{rest} {name}", tenths / 10),
-        }
+        let digits = usize::from(!tenths.is_multiple_of(10));
+        region.number(tenths as f64 / 10.0, digits)
     };
     match bytes {
-        0 | 1 => format!("{bytes} octet"),
-        b if b < KILO => format!("{b} octets"),
-        b if b < MEGA => format!("{} Ko", (b + KILO / 2) / KILO),
-        b if b < GIGA => decimal(MEGA, "Mo"),
-        _ => decimal(GIGA, "Go"),
+        b if b < KILO => crate::t!("common-size-bytes", count = b),
+        b if b < MEGA => crate::t!(
+            "common-size-kilo",
+            size = region.number(((b + KILO / 2) / KILO) as f64, 0)
+        ),
+        b if b < GIGA => crate::t!("common-size-mega", size = decimal(MEGA)),
+        _ => crate::t!("common-size-giga", size = decimal(GIGA)),
     }
 }
 
 /// Content of a folder: « vide », « 1 élément », « 6 éléments ».
 pub fn items(count: usize) -> String {
-    match count {
-        0 => String::from("vide"),
-        1 => String::from("1 élément"),
-        n => format!("{n} éléments"),
-    }
+    crate::t!("common-items", count = count)
 }
 
 /// Texts of Evidence, the file manager.
 pub mod evidence {
+    use crate::i18n::Tr;
+
     /// Name of the application, in its title bar.
-    pub const APP_NAME: &str = "Evidence";
+    pub const APP_NAME: Tr = Tr("evidence-app-name");
+
+    /// The tags (lot E-18): their section, and the colours' names until the user changes them.
+    pub const TAGS: Tr = Tr("evidence-tags");
+    pub const TAG_NAMES: [Tr; 7] = [
+        Tr("evidence-tag-rouge"),
+        Tr("evidence-tag-orange"),
+        Tr("evidence-tag-jaune"),
+        Tr("evidence-tag-vert"),
+        Tr("evidence-tag-bleu"),
+        Tr("evidence-tag-violet"),
+        Tr("evidence-tag-gris"),
+    ];
+
+    /// Files that kept their tags as they were.
+    pub fn tags_refused(n: usize) -> String {
+        crate::t!("evidence-tags-refused", count = n)
+    }
 
     // Sidebar places.
-    pub const FAVORITES: &str = "Favoris";
-    pub const SYSTEM: &str = "Système";
-    pub const HOME: &str = "Accueil";
-    pub const DESKTOP: &str = "Bureau";
-    pub const DOCUMENTS: &str = "Documents";
-    pub const DOWNLOADS: &str = "Téléchargements";
-    pub const PICTURES: &str = "Images";
-    pub const PROJECTS: &str = "Projets";
-    pub const TRASH: &str = "Corbeille";
+    pub const FAVORITES: Tr = Tr("evidence-favorites");
+    pub const SYSTEM: Tr = Tr("evidence-system");
+    pub const HOME: Tr = Tr("evidence-home");
+    pub const DESKTOP: Tr = Tr("evidence-desktop");
+    pub const DOCUMENTS: Tr = Tr("evidence-documents");
+    pub const DOWNLOADS: Tr = Tr("evidence-downloads");
+    pub const PICTURES: Tr = Tr("evidence-pictures");
+    pub const MUSIC: Tr = Tr("evidence-music");
+    pub const VIDEOS: Tr = Tr("evidence-videos");
+    pub const PROJECTS: Tr = Tr("evidence-projects");
+    pub const TRASH: Tr = Tr("evidence-trash");
     /// Devices: disks, keys, cards.
-    pub const DEVICES: &str = "Appareils";
+    pub const DEVICES: Tr = Tr("evidence-devices");
     /// The file servers of the local network (lot E-07).
-    pub const NETWORK: &str = "Réseau";
-    pub const NETWORK_NO_GIO: &str =
-        "Pour te connecter à un serveur, il faut gvfs (la commande gio), qui n'est pas installé.";
-    pub const NETWORK_CREDENTIALS: &str = "Ce serveur demande un nom et un mot de passe.";
-    pub const NETWORK_TIMEOUT: &str = "Le serveur ne répond pas.";
-    pub const NETWORK_NO_FOLDER: &str = "Le serveur est monté, mais sans dossier à ouvrir.";
+    pub const NETWORK: Tr = Tr("evidence-network");
+    pub const NETWORK_NO_GIO: Tr = Tr("evidence-network-no-gio");
+    pub const NETWORK_CREDENTIALS: Tr = Tr("evidence-network-credentials");
+    pub const NETWORK_TIMEOUT: Tr = Tr("evidence-network-timeout");
+    pub const NETWORK_NO_FOLDER: Tr = Tr("evidence-network-no-folder");
     pub fn network_failed(why: &str) -> String {
-        format!("La connexion n'a pas marché : {why}")
+        crate::t!("evidence-network-failed", why = why)
     }
     pub fn connecting(server: &str) -> String {
-        format!("Connexion à {server}…")
+        crate::t!("evidence-connecting", server = server)
     }
-    pub const DISCONNECTED: &str = "Le serveur est déconnecté.";
+    pub const DISCONNECTED: Tr = Tr("evidence-disconnected");
     /// The sheet that asks a server's name and password (lot E-07b).
     pub fn login_title(server: &str) -> String {
-        format!("Se connecter à {server}")
+        crate::t!("evidence-login-title", server = server)
     }
-    pub const LOGIN_USER: &str = "Nom d'utilisateur";
-    pub const LOGIN_DOMAIN: &str = "Domaine (facultatif)";
-    pub const LOGIN_PASSWORD: &str = "Mot de passe";
-    pub const LOGIN_REMEMBER: &str = "Retenir dans le trousseau";
-    pub const LOGIN_CONNECT: &str = "Se connecter";
+    pub const LOGIN_USER: Tr = Tr("evidence-login-user");
+    pub const LOGIN_DOMAIN: Tr = Tr("evidence-login-domain");
+    pub const LOGIN_PASSWORD: Tr = Tr("evidence-login-password");
+    pub const LOGIN_REMEMBER: Tr = Tr("evidence-login-remember");
+    pub const LOGIN_CONNECT: Tr = Tr("evidence-login-connect");
     /// The search's tokens (lot E-15): their names, their choices, where it looks.
-    pub const FILTER_KIND: &str = "Type";
-    pub const FILTER_DATE: &str = "Date";
-    pub const FILTER_SIZE: &str = "Taille";
-    pub const FILTER_ANY: &str = "Tous";
-    pub const FILTER_IMAGES: &str = "Images";
-    pub const FILTER_DOCUMENTS: &str = "Documents";
-    pub const FILTER_VIDEOS: &str = "Vidéos";
-    pub const FILTER_AUDIO: &str = "Audio";
-    pub const FILTER_ARCHIVES: &str = "Archives";
-    pub const FILTER_FOLDERS: &str = "Dossiers";
-    pub const FILTER_TODAY: &str = "Aujourd'hui";
-    pub const FILTER_WEEK: &str = "7 derniers jours";
-    pub const FILTER_MONTH: &str = "30 derniers jours";
-    pub const FILTER_YEAR: &str = "12 derniers mois";
-    pub const FILTER_SMALL: &str = "Moins de 1 Mo";
-    pub const FILTER_MEDIUM: &str = "De 1 à 100 Mo";
-    pub const FILTER_LARGE: &str = "Plus de 100 Mo";
-    pub const SCOPE_FOLDER: &str = "Ce dossier";
-    pub const SCOPE_SUBFOLDERS: &str = "Sous-dossiers aussi";
-    pub const FILTER_CLEAR: &str = "Effacer";
+    pub const FILTER_KIND: Tr = Tr("evidence-filter-kind");
+    pub const FILTER_TAG: Tr = Tr("evidence-filter-tag");
+    pub const FILTER_DATE: Tr = Tr("evidence-filter-date");
+    pub const FILTER_SIZE: Tr = Tr("evidence-filter-size");
+    pub const FILTER_ANY: Tr = Tr("evidence-filter-any");
+    pub const FILTER_IMAGES: Tr = Tr("evidence-filter-images");
+    pub const FILTER_DOCUMENTS: Tr = Tr("evidence-filter-documents");
+    pub const FILTER_VIDEOS: Tr = Tr("evidence-filter-videos");
+    pub const FILTER_AUDIO: Tr = Tr("evidence-filter-audio");
+    pub const FILTER_ARCHIVES: Tr = Tr("evidence-filter-archives");
+    pub const FILTER_FOLDERS: Tr = Tr("evidence-filter-folders");
+    pub const FILTER_TODAY: Tr = Tr("evidence-filter-today");
+    pub const FILTER_WEEK: Tr = Tr("evidence-filter-week");
+    pub const FILTER_MONTH: Tr = Tr("evidence-filter-month");
+    pub const FILTER_YEAR: Tr = Tr("evidence-filter-year");
+    pub const FILTER_SMALL: Tr = Tr("evidence-filter-small");
+    pub const FILTER_MEDIUM: Tr = Tr("evidence-filter-medium");
+    pub const FILTER_LARGE: Tr = Tr("evidence-filter-large");
+    pub const SCOPE_FOLDER: Tr = Tr("evidence-scope-folder");
+    pub const SCOPE_SUBFOLDERS: Tr = Tr("evidence-scope-subfolders");
+    pub const FILTER_CLEAR: Tr = Tr("evidence-filter-clear");
+    /// The « Présentation » menu (lot E-15b): the list's groups.
+    pub const PRESENTATION: Tr = Tr("evidence-presentation");
+    pub const GROUP_BY: Tr = Tr("evidence-group-by");
+    pub const GROUP_NONE: Tr = Tr("evidence-group-none");
+    pub const GROUP_OTHER: Tr = Tr("evidence-group-other");
+    pub const GROUP_YESTERDAY: Tr = Tr("evidence-group-yesterday");
+    pub const GROUP_OLDER: Tr = Tr("evidence-group-older");
     /// A token and what it keeps: « Type : Images, Vidéos ».
     pub fn token(name: &str, chosen: &str) -> String {
-        format!("{name} : {chosen}")
+        crate::t!("evidence-token", name = name, chosen = chosen)
     }
     /// On a server of the « Réseau » section: choose the name and the password, even when
     /// the guest gets in (lot Q-56).
-    pub const LOGIN_AS: &str = "Se connecter en tant que…";
-    pub const SYSTEM_DISK: &str = "Disque système";
-    pub const MOUNT: &str = "Monter";
-    pub const UNMOUNT: &str = "Démonter";
-    pub const EJECT: &str = "Éjecter";
-    pub const LOCKED: &str = "Verrouillé";
-    pub const EJECTED: &str = "Tu peux le retirer.";
-    pub const UNMOUNTED: &str = "Démonté.";
+    pub const LOGIN_AS: Tr = Tr("evidence-login-as");
+    pub const SYSTEM_DISK: Tr = Tr("evidence-system-disk");
+    pub const MOUNT: Tr = Tr("evidence-mount");
+    pub const UNMOUNT: Tr = Tr("evidence-unmount");
+    pub const EJECT: Tr = Tr("evidence-eject");
+    pub const LOCKED: Tr = Tr("evidence-locked");
+    pub const EJECTED: Tr = Tr("evidence-ejected");
+    pub const UNMOUNTED: Tr = Tr("evidence-unmounted");
     pub fn free_space(size: &str) -> String {
-        format!("{size} libres")
+        crate::t!("evidence-free-space", size = size)
     }
-    /// Name of a volume without a label: "SanDisk Cruzer de 16 Go".
+    /// Name of a volume without a label: « SanDisk Cruzer de 16 Go ».
     pub fn model_of(model: &str, size: &str) -> String {
-        format!("{model} de {size}")
+        crate::t!("evidence-model-of", model = model, size = size)
     }
-    /// Name of a volume without label nor model: "Volume de 64 Go".
+    /// Name of a volume without label nor model: « Volume de 64 Go ».
     pub fn volume_of(size: &str) -> String {
-        format!("Volume de {size}")
+        crate::t!("evidence-volume-of", size = size)
     }
-    pub const DEVICE_BUSY: &str = "Ce support est occupé : ferme ce qui l'utilise, puis réessaie.";
-    pub const DEVICE_NOT_ALLOWED: &str = "Tu n'as pas eu l'autorisation.";
-    pub const DEVICE_LOCKED: &str =
-        "Ce volume est chiffré. Le déverrouiller ici n'est pas encore possible.";
-    pub const DEVICE_UNAVAILABLE: &str = "Les appareils ne répondent pas pour l'instant.";
-    pub const DEVICE_FAILED: &str = "Ça n'a pas marché avec ce support.";
+    pub const DEVICE_BUSY: Tr = Tr("evidence-device-busy");
+    pub const DEVICE_NOT_ALLOWED: Tr = Tr("evidence-device-not-allowed");
+    pub const DEVICE_LOCKED: Tr = Tr("evidence-device-locked");
+    pub const DEVICE_UNAVAILABLE: Tr = Tr("evidence-device-unavailable");
+    pub const DEVICE_FAILED: Tr = Tr("evidence-device-failed");
     /// Name of the root folder in the breadcrumb.
-    pub const ROOT: &str = "Disque";
+    pub const ROOT: Tr = Tr("evidence-root");
     /// Folded breadcrumb segments.
-    pub const FOLDED: &str = "…";
+    pub const FOLDED: Tr = Tr("evidence-folded");
 
     // Toolbar.
-    pub const BACK: &str = "Précédent";
-    pub const FORWARD: &str = "Suivant";
+    pub const BACK: Tr = Tr("evidence-back");
+    pub const FORWARD: Tr = Tr("evidence-forward");
     /// The close button of a tab (lot D-27b).
-    pub const CLOSE_TAB: &str = "Fermer l'onglet";
+    pub const CLOSE_TAB: Tr = Tr("evidence-close-tab");
     /// The path bar in text mode, and the « Aller au dossier » sheet (lot E-04).
-    pub const PATH_PLACEHOLDER: &str = "Chemin, par exemple ~/Documents";
-    pub const GO_TO_FOLDER: &str = "Aller au dossier";
-    pub const GO_TO_FOLDER_MENU: &str = "Aller au dossier…";
-    pub const EDIT_PATH: &str = "Saisir un chemin";
-    pub const GO: &str = "Aller";
-    pub const RECENT_FOLDERS: &str = "Récents";
-    pub const SEARCH: &str = "Rechercher";
+    pub const PATH_PLACEHOLDER: Tr = Tr("evidence-path-placeholder");
+    pub const GO_TO_FOLDER: Tr = Tr("evidence-go-to-folder");
+    pub const GO_TO_FOLDER_MENU: Tr = Tr("evidence-go-to-folder-menu");
+    pub const EDIT_PATH: Tr = Tr("evidence-edit-path");
+    pub const GO: Tr = Tr("evidence-go");
+    pub const RECENT_FOLDERS: Tr = Tr("evidence-recent-folders");
+    pub const SEARCH: Tr = Tr("evidence-search");
     /// A file whose name hides what it is (lot E-06): « malgré son nom en .pdf, ce fichier est
     /// un programme ».
     pub fn disguised(extension: &str, real: &str) -> String {
-        format!("Attention : malgré son nom en .{extension}, ce fichier est {real}.")
+        crate::t!("evidence-disguised", extension = extension, real = real)
     }
-    pub const REAL_PROGRAM: &str = "un programme";
-    pub const REAL_PNG: &str = "une image PNG";
-    pub const REAL_JPEG: &str = "une image JPEG";
-    pub const REAL_GIF: &str = "une image GIF";
-    pub const REAL_PDF: &str = "un document PDF";
-    pub const REAL_ZIP: &str = "une archive ZIP";
+    pub const REAL_PROGRAM: Tr = Tr("evidence-real-program");
+    pub const REAL_PNG: Tr = Tr("evidence-real-png");
+    pub const REAL_JPEG: Tr = Tr("evidence-real-jpeg");
+    pub const REAL_GIF: Tr = Tr("evidence-real-gif");
+    pub const REAL_PDF: Tr = Tr("evidence-real-pdf");
+    pub const REAL_ZIP: Tr = Tr("evidence-real-zip");
     /// Opening a program or a launcher that no application opens (lot E-06).
-    pub const IS_PROGRAM: &str = "Ce fichier est un programme. Evidence ne le lance pas : ouvre-le depuis un terminal si tu lui fais confiance.";
+    pub const IS_PROGRAM: Tr = Tr("evidence-is-program");
     /// A rename to a name with a control character (a line feed, an escape).
-    pub const CONTROL_IN_NAME: &str = "Un nom ne peut pas contenir de caractère de contrôle.";
-    pub const PATH_NOT_FOUND: &str = "Rien ne se trouve à cet endroit.";
-    pub const PATH_DENIED: &str = "Tu n'as pas accès à cet endroit.";
+    pub const CONTROL_IN_NAME: Tr = Tr("evidence-control-in-name");
+    pub const PATH_NOT_FOUND: Tr = Tr("evidence-path-not-found");
+    pub const PATH_DENIED: Tr = Tr("evidence-path-denied");
     pub fn search_placeholder(folder: &str) -> String {
-        format!("Rechercher dans {folder}")
+        crate::t!("evidence-search-placeholder", folder = folder)
     }
     pub fn branch(name: &str) -> String {
-        format!("branche {name}")
+        crate::t!("evidence-branch", name = name)
     }
 
     // Window buttons.
-    pub const MINIMIZE: &str = "Réduire";
-    pub const MAXIMIZE: &str = "Agrandir";
-    pub const CLOSE: &str = "Fermer";
+    pub const MINIMIZE: Tr = Tr("evidence-minimize");
+    pub const MAXIMIZE: Tr = Tr("evidence-maximize");
+    pub const CLOSE: Tr = Tr("evidence-close");
 
     // Listing headers.
-    pub const COLUMN_NAME: &str = "Nom";
-    pub const COLUMN_MODIFIED: &str = "Modifié";
-    pub const COLUMN_SIZE: &str = "Taille";
-    pub const COLUMN_KIND: &str = "Type";
-    pub const COLUMN_GIT: &str = "Git";
-    pub const COLUMN_DELETED: &str = "Supprimé";
-    pub const COLUMN_ORIGIN: &str = "Venait de";
+    pub const COLUMN_NAME: Tr = Tr("evidence-column-name");
+    pub const COLUMN_MODIFIED: Tr = Tr("evidence-column-modified");
+    pub const COLUMN_SIZE: Tr = Tr("evidence-column-size");
+    pub const COLUMN_KIND: Tr = Tr("evidence-column-kind");
+    pub const COLUMN_GIT: Tr = Tr("evidence-column-git");
+    pub const COLUMN_DELETED: Tr = Tr("evidence-column-deleted");
+    pub const COLUMN_ORIGIN: Tr = Tr("evidence-column-origin");
 
     // Git status of a file.
-    pub const GIT_MODIFIED: &str = "modifié";
-    pub const GIT_NEW: &str = "nouveau";
-    pub const GIT_IGNORED: &str = "ignoré";
+    pub const GIT_MODIFIED: Tr = Tr("evidence-git-modified");
+    pub const GIT_NEW: Tr = Tr("evidence-git-new");
+    pub const GIT_IGNORED: Tr = Tr("evidence-git-ignored");
 
     // File kinds.
-    pub const KIND_FOLDER: &str = "Dossier";
-    pub const KIND_LINK: &str = "Lien";
+    pub const KIND_FOLDER: Tr = Tr("evidence-kind-folder");
+    pub const KIND_LINK: Tr = Tr("evidence-kind-link");
     /// Named pipe, socket or device: never opened by the file manager.
-    pub const KIND_SPECIAL: &str = "Fichier spécial";
-    pub const KIND_FILE: &str = "Fichier";
+    pub const KIND_SPECIAL: Tr = Tr("evidence-kind-special");
+    pub const KIND_FILE: Tr = Tr("evidence-kind-file");
     /// Kind of a file from its exact name, checked before the extension.
-    pub const KINDS_BY_NAME: [(&str, &str); 7] = [
-        ("Dockerfile", "Dockerfile"),
-        ("Cargo.lock", "Verrou Cargo"),
-        ("justfile", "Recettes just"),
-        ("Makefile", "Recettes make"),
-        ("LICENSE", "Licence"),
-        (".gitignore", "Exclusions git"),
-        (".editorconfig", "Réglages d'éditeur"),
+    pub const KINDS_BY_NAME: [(&str, Tr); 7] = [
+        ("Dockerfile", Tr("evidence-kind-dockerfile")),
+        ("Cargo.lock", Tr("evidence-kind-verrou-cargo")),
+        ("justfile", Tr("evidence-kind-recettes-just")),
+        ("Makefile", Tr("evidence-kind-recettes-make")),
+        ("LICENSE", Tr("evidence-kind-licence")),
+        (".gitignore", Tr("evidence-kind-exclusions-git")),
+        (".editorconfig", Tr("evidence-kind-reglages-dediteur")),
     ];
     /// Kind of a file from its lowercase extension.
-    pub const KINDS_BY_EXTENSION: [(&str, &str); 38] = [
-        ("txt", "Texte"),
-        ("md", "Markdown"),
-        ("toml", "TOML"),
-        ("json", "JSON"),
-        ("yml", "YAML"),
-        ("yaml", "YAML"),
-        ("xml", "XML"),
-        ("csv", "Tableau CSV"),
-        ("log", "Journal"),
-        ("conf", "Configuration"),
-        ("ini", "Configuration"),
-        ("rs", "Rust"),
-        ("py", "Python"),
-        ("sh", "Script shell"),
-        ("js", "JavaScript"),
-        ("ts", "TypeScript"),
-        ("tsx", "TypeScript"),
-        ("jsx", "JavaScript"),
-        ("html", "HTML"),
-        ("css", "CSS"),
-        ("java", "Java"),
-        ("c", "C"),
-        ("h", "En-tête C"),
-        ("cpp", "C++"),
-        ("go", "Go"),
-        ("sql", "SQL"),
-        ("png", "Image PNG"),
-        ("jpg", "Image JPEG"),
-        ("jpeg", "Image JPEG"),
-        ("gif", "Image GIF"),
-        ("webp", "Image WebP"),
-        ("svg", "Image SVG"),
-        ("pdf", "PDF"),
-        ("zip", "Archive"),
-        ("gz", "Archive"),
-        ("mp4", "Vidéo"),
-        ("mp3", "Son"),
-        ("ttf", "Police"),
+    pub const KINDS_BY_EXTENSION: [(&str, Tr); 38] = [
+        ("txt", Tr("evidence-kind-texte")),
+        ("md", Tr("evidence-kind-markdown")),
+        ("toml", Tr("evidence-kind-toml")),
+        ("json", Tr("evidence-kind-json")),
+        ("yml", Tr("evidence-kind-yaml")),
+        ("yaml", Tr("evidence-kind-yaml")),
+        ("xml", Tr("evidence-kind-xml")),
+        ("csv", Tr("evidence-kind-tableau-csv")),
+        ("log", Tr("evidence-kind-journal")),
+        ("conf", Tr("evidence-kind-configuration")),
+        ("ini", Tr("evidence-kind-configuration")),
+        ("rs", Tr("evidence-kind-rust")),
+        ("py", Tr("evidence-kind-python")),
+        ("sh", Tr("evidence-kind-script-shell")),
+        ("js", Tr("evidence-kind-javascript")),
+        ("ts", Tr("evidence-kind-typescript")),
+        ("tsx", Tr("evidence-kind-typescript")),
+        ("jsx", Tr("evidence-kind-javascript")),
+        ("html", Tr("evidence-kind-html")),
+        ("css", Tr("evidence-kind-css")),
+        ("java", Tr("evidence-kind-java")),
+        ("c", Tr("evidence-kind-c")),
+        ("h", Tr("evidence-kind-en-tete-c")),
+        ("cpp", Tr("evidence-kind-cpp")),
+        ("go", Tr("evidence-kind-go")),
+        ("sql", Tr("evidence-kind-sql")),
+        ("png", Tr("evidence-kind-image-png")),
+        ("jpg", Tr("evidence-kind-image-jpeg")),
+        ("jpeg", Tr("evidence-kind-image-jpeg")),
+        ("gif", Tr("evidence-kind-image-gif")),
+        ("webp", Tr("evidence-kind-image-webp")),
+        ("svg", Tr("evidence-kind-image-svg")),
+        ("pdf", Tr("evidence-kind-pdf")),
+        ("zip", Tr("evidence-kind-archive")),
+        ("gz", Tr("evidence-kind-archive")),
+        ("mp4", Tr("evidence-kind-video")),
+        ("mp3", Tr("evidence-kind-son")),
+        ("ttf", Tr("evidence-kind-police")),
     ];
     /// Kind of a file with an unknown extension: « Fichier XYZ ».
     pub fn kind_from_extension(extension: &str) -> String {
-        format!("{KIND_FILE} {}", extension.to_uppercase())
+        crate::t!(
+            "evidence-kind-from-extension",
+            extension = extension.to_uppercase()
+        )
     }
 
     // Right-click menu and shortcuts.
-    pub const OPEN: &str = "Ouvrir";
-    pub const OPEN_WITH: &str = "Ouvrir avec";
-    pub const DEFAULT_APP: &str = "Application par défaut";
-    pub const TERMINAL_HERE: &str = "Terminal, dans ce dossier";
-    pub const OTHER_APP: &str = "Autre application…";
+    pub const OPEN: Tr = Tr("evidence-open");
+    pub const OPEN_WITH: Tr = Tr("evidence-open-with");
+    pub const DEFAULT_APP: Tr = Tr("evidence-default-app");
+    pub const TERMINAL_HERE: Tr = Tr("evidence-terminal-here");
+    pub const OTHER_APP: Tr = Tr("evidence-other-app");
     /// In the « Ouvrir avec » submenu: the switch that makes the chosen application the default.
-    pub const ALWAYS_SHORT: &str = "Toujours ouvrir ce type ainsi";
+    pub const ALWAYS_SHORT: Tr = Tr("evidence-always-short");
     /// The same switch in the chooser of every application.
-    pub const ALWAYS: &str = "Toujours ouvrir ce type de fichier avec cette application";
-    pub const CHOOSER_TITLE: &str = "Ouvrir avec une autre application";
-    pub const CHOOSER_SEARCH: &str = "Rechercher une application";
-    pub const CHOOSER_EMPTY: &str = "Aucune application ne correspond.";
-    pub const DEFAULT_NOT_SAVED: &str = "Ce choix n'a pas pu être enregistré.";
-    pub const RENAME: &str = "Renommer";
-    pub const DUPLICATE: &str = "Dupliquer";
-    pub const COPY_PATH: &str = "Copier le chemin";
-    pub const COPY: &str = "Copier";
-    pub const CUT: &str = "Couper";
-    pub const PASTE: &str = "Coller";
-    pub const NEW_FOLDER: &str = "Nouveau dossier";
-    pub const SHOW_HIDDEN: &str = "Fichiers cachés";
-    pub const MOVE_TO_TRASH: &str = "Mettre à la corbeille";
-    pub const RESTORE: &str = "Restaurer";
-    pub const EMPTY_TRASH: &str = "Vider la corbeille";
-    pub const KEY_OPEN: &str = "Entrée";
-    pub const KEY_RENAME: &str = "F2";
-    pub const KEY_DUPLICATE: &str = "Ctrl+D";
-    pub const KEY_COPY_PATH: &str = "Ctrl+Maj+C";
-    pub const KEY_COPY: &str = "Ctrl+C";
-    pub const KEY_CUT: &str = "Ctrl+X";
-    pub const KEY_PASTE: &str = "Ctrl+V";
-    pub const KEY_NEW_FOLDER: &str = "Ctrl+Maj+N";
-    pub const KEY_HIDDEN: &str = "Ctrl+H";
-    pub const KEY_TRASH: &str = "Suppr";
+    pub const ALWAYS: Tr = Tr("evidence-always");
+    pub const CHOOSER_TITLE: Tr = Tr("evidence-chooser-title");
+    pub const CHOOSER_SEARCH: Tr = Tr("evidence-chooser-search");
+    pub const CHOOSER_EMPTY: Tr = Tr("evidence-chooser-empty");
+    pub const DEFAULT_NOT_SAVED: Tr = Tr("evidence-default-not-saved");
+    pub const RENAME: Tr = Tr("evidence-rename");
+    pub const DUPLICATE: Tr = Tr("evidence-duplicate");
+    pub const COPY_PATH: Tr = Tr("evidence-copy-path");
+    pub const COPY: Tr = Tr("evidence-copy");
+    pub const CUT: Tr = Tr("evidence-cut");
+    pub const PASTE: Tr = Tr("evidence-paste");
+    pub const NEW_FOLDER: Tr = Tr("evidence-new-folder");
+    pub const SHOW_HIDDEN: Tr = Tr("evidence-show-hidden");
+    pub const MOVE_TO_TRASH: Tr = Tr("evidence-move-to-trash");
+    pub const RESTORE: Tr = Tr("evidence-restore");
+    pub const EMPTY_TRASH: Tr = Tr("evidence-empty-trash");
+    pub const KEY_OPEN: Tr = Tr("evidence-key-open");
+    pub const KEY_RENAME: Tr = Tr("evidence-key-rename");
+    pub const KEY_DUPLICATE: Tr = Tr("evidence-key-duplicate");
+    pub const KEY_COPY_PATH: Tr = Tr("evidence-key-copy-path");
+    pub const KEY_COPY: Tr = Tr("evidence-key-copy");
+    pub const KEY_CUT: Tr = Tr("evidence-key-cut");
+    pub const KEY_PASTE: Tr = Tr("evidence-key-paste");
+    pub const KEY_NEW_FOLDER: Tr = Tr("evidence-key-new-folder");
+    pub const KEY_HIDDEN: Tr = Tr("evidence-key-hidden");
+    pub const KEY_TRASH: Tr = Tr("evidence-key-trash");
 
     // Menus in the bar (lot D-36c).
-    pub const MENU_FILE: &str = "Fichier";
-    pub const MENU_EDIT: &str = "Édition";
-    pub const MENU_VIEW: &str = "Présentation";
-    pub const MENU_GO: &str = "Aller";
-    pub const MENU_WINDOW: &str = "Fenêtre";
-    pub const PARENT_FOLDER: &str = "Dossier parent";
-    pub const SHOW_PREVIEW: &str = "Aperçu";
+    pub const MENU_FILE: Tr = Tr("evidence-menu-file");
+    pub const MENU_EDIT: Tr = Tr("evidence-menu-edit");
+    pub const MENU_VIEW: Tr = Tr("evidence-menu-view");
+    pub const MENU_GO: Tr = Tr("evidence-menu-go");
+    pub const MENU_WINDOW: Tr = Tr("evidence-menu-window");
+    pub const PARENT_FOLDER: Tr = Tr("evidence-parent-folder");
+    pub const SHOW_PREVIEW: Tr = Tr("evidence-show-preview");
     /// The toolbar button that shows or hides the preview (lot E-08).
-    pub const PREVIEW_BUTTON: &str = "Afficher ou masquer l'aperçu (Ctrl+Alt+P)";
-    pub const REFRESH: &str = "Actualiser";
-    pub const SELECT_ALL: &str = "Tout sélectionner";
-    pub const CLOSE_WINDOW: &str = "Fermer la fenêtre";
+    pub const PREVIEW_BUTTON: Tr = Tr("evidence-preview-button");
+    pub const REFRESH: Tr = Tr("evidence-refresh");
+    pub const SELECT_ALL: Tr = Tr("evidence-select-all");
+    pub const CLOSE_WINDOW: Tr = Tr("evidence-close-window");
 
     // Names given by the application.
-    /// Name of a new folder, then "Nouveau dossier 2"…
+    /// Name of a new folder, then « Nouveau dossier 2 »…
     pub fn new_folder_name(n: usize) -> String {
         match n {
-            0 | 1 => String::from(NEW_FOLDER),
-            n => format!("{NEW_FOLDER} {n}"),
+            0 | 1 => NEW_FOLDER.get().to_owned(),
+            n => crate::t!("evidence-new-folder-numbered", n = n),
         }
     }
     /// What a copy adds to its name: « (copie) », « (copie 2) »… Kept apart so that names
     /// that are not UTF-8 can be built from their raw bytes.
     pub fn copy_suffix(n: usize) -> String {
-        match n {
-            0 | 1 => String::from(" (copie)"),
-            n => format!(" (copie {n})"),
-        }
+        // A space, then the words: Fluent keeps no space at the start of a message.
+        format!(" {}", crate::t!("evidence-copy-suffix", n = n))
     }
-    /// Name of a copy when the name is taken: "notes (copie).txt", "notes (copie 2).txt".
+    /// Name of a copy when the name is taken: « notes (copie).txt », « notes (copie 2).txt ».
     pub fn copy_name(stem: &str, n: usize, extension: Option<&str>) -> String {
         let suffix = copy_suffix(n);
         match extension {
@@ -382,116 +416,92 @@ pub mod evidence {
 
     // Status bar.
     pub fn status(count: usize, selected: usize) -> String {
-        let items = super::items(count);
         let items = if count == 0 {
-            String::from("Aucun élément")
+            crate::t!("evidence-status-empty")
         } else {
-            items
+            super::items(count)
         };
         match selected {
             0 => items,
-            1 => format!("{items}, 1 sélectionné"),
-            n => format!("{items}, {n} sélectionnés"),
+            n => crate::t!("evidence-status-selected", items = items, count = n),
         }
     }
-    pub const HINT: &str = "Clic droit pour le menu, Espace pour l'aperçu";
+    pub const HINT: Tr = Tr("evidence-hint");
     pub fn copying(count: usize) -> String {
-        format!("Copie de {} en cours…", super::items(count))
+        crate::t!("evidence-copying", items = super::items(count))
     }
     pub fn moving(count: usize) -> String {
-        format!("Déplacement de {} en cours…", super::items(count))
+        crate::t!("evidence-moving", items = super::items(count))
     }
     pub fn trashed(count: usize) -> String {
-        match count {
-            1 => String::from("C'est dans la corbeille."),
-            n => format!("{n} éléments sont dans la corbeille."),
-        }
+        crate::t!("evidence-trashed", count = count)
     }
     pub fn restored(count: usize) -> String {
-        match count {
-            1 => String::from("C'est revenu à sa place."),
-            n => format!("{n} éléments sont revenus à leur place."),
-        }
+        crate::t!("evidence-restored", count = count)
     }
     /// A copy that left special files (sockets, devices) aside.
     pub fn done_skipping(skipped: usize) -> String {
-        match skipped {
-            1 => String::from(
-                "C'est fait. Un fichier spécial (socket ou périphérique) est resté de côté.",
-            ),
-            n => format!(
-                "C'est fait. {n} fichiers spéciaux (sockets ou périphériques) sont restés de côté."
-            ),
-        }
+        crate::t!("evidence-done-skipping", count = skipped)
     }
-    pub const DONE: &str = "C'est fait.";
+    pub const DONE: Tr = Tr("evidence-done");
     /// Undo and redo (lot E-10).
-    pub const UNDO: &str = "Annuler";
-    pub const REDO: &str = "Rétablir";
-    pub const UNDONE: &str = "C'est annulé.";
-    pub const REDONE: &str = "C'est rétabli.";
-    pub const NOTHING_TO_UNDO: &str = "Il n'y a rien à annuler.";
+    pub const UNDO: Tr = Tr("evidence-undo");
+    pub const REDO: Tr = Tr("evidence-redo");
+    pub const UNDONE: Tr = Tr("evidence-undone");
+    pub const REDONE: Tr = Tr("evidence-redone");
+    pub const NOTHING_TO_UNDO: Tr = Tr("evidence-nothing-to-undo");
     /// Copies and moves: stopped, and the question on taken names (lot E-11).
-    pub const STOPPED: &str = "Arrêté. Ce qui était en cours d'écriture a été retiré.";
-    pub const STOP: &str = "Arrêter";
+    pub const STOPPED: Tr = Tr("evidence-stopped");
+    pub const STOP: Tr = Tr("evidence-stop");
     pub fn taken_question(count: usize, first: &str) -> String {
         match count {
-            1 => format!("« {first} » existe déjà ici."),
-            n => format!(
-                "« {first} » et {} autres éléments existent déjà ici.",
-                n - 1
-            ),
+            1 => already_exists(first),
+            n => crate::t!("evidence-taken-many", first = first, others = n - 1),
         }
     }
-    pub const TAKEN_DETAIL: &str =
-        "Ton choix vaut pour tous. Un élément remplacé va à la corbeille.";
-    pub const REPLACE: &str = "Remplacer";
-    pub const KEEP_BOTH: &str = "Garder les deux";
-    pub const SKIP: &str = "Ignorer";
-    pub const PATH_COPIED: &str = "Chemin copié.";
-    pub const TRASH_EMPTIED: &str = "La corbeille est vide.";
+    pub const TAKEN_DETAIL: Tr = Tr("evidence-taken-detail");
+    pub const REPLACE: Tr = Tr("evidence-replace");
+    pub const KEEP_BOTH: Tr = Tr("evidence-keep-both");
+    pub const SKIP: Tr = Tr("evidence-skip");
+    pub const PATH_COPIED: Tr = Tr("evidence-path-copied");
+    pub const TRASH_EMPTIED: Tr = Tr("evidence-trash-emptied");
 
     // Confirmation before emptying the trash.
-    pub const EMPTY_TRASH_QUESTION: &str = "Vider la corbeille ?";
+    pub const EMPTY_TRASH_QUESTION: Tr = Tr("evidence-empty-trash-question");
     pub fn empty_trash_detail(count: usize) -> String {
-        let what = match count {
-            1 => String::from("L'élément de la corbeille sera supprimé"),
-            n => format!("Les {n} éléments de la corbeille seront supprimés"),
-        };
-        format!("{what} pour de bon. Tu ne pourras pas revenir en arrière.")
+        crate::t!("evidence-empty-trash-detail", count = count)
     }
-    pub const CANCEL: &str = "Annuler";
-    pub const CONFIRM_EMPTY: &str = "Vider";
+    pub const CANCEL: Tr = Tr("evidence-cancel");
+    pub const CONFIRM_EMPTY: Tr = Tr("evidence-confirm-empty");
 
     // Empty content.
-    pub const EMPTY_FOLDER: &str = "Ce dossier est vide.";
-    pub const EMPTY_TRASH_VIEW: &str = "La corbeille est vide.";
-    pub const NO_MATCH: &str = "Rien ne correspond à ta recherche.";
+    pub const EMPTY_FOLDER: Tr = Tr("evidence-empty-folder");
+    pub const EMPTY_TRASH_VIEW: Tr = Tr("evidence-empty-trash-view");
+    pub const NO_MATCH: Tr = Tr("evidence-no-match");
 
     // Preview.
     pub fn in_git(size: &str, state: &str) -> String {
-        format!("{size}, {state} dans git")
+        crate::t!("evidence-in-git", size = size, state = state)
     }
-    pub const NO_PREVIEW: &str = "Pas d'aperçu pour ce fichier.";
-    pub const NOTHING_SELECTED: &str = "Choisis un fichier pour le voir ici.";
-    pub const LOCATION: &str = "Emplacement";
+    pub const NO_PREVIEW: Tr = Tr("evidence-no-preview");
+    pub const NOTHING_SELECTED: Tr = Tr("evidence-nothing-selected");
+    pub const LOCATION: Tr = Tr("evidence-location");
 
     // Errors, said simply.
     pub fn already_exists(name: &str) -> String {
-        format!("« {name} » existe déjà ici.")
+        crate::t!("evidence-already-exists", name = name)
     }
-    pub const INVALID_NAME: &str = "Ce nom n'est pas possible : évite « / » et les noms vides.";
-    pub const INTO_ITSELF: &str = "Tu ne peux pas mettre un dossier dans lui-même.";
-    pub const NOT_ALLOWED: &str = "Tu n'as pas le droit de faire ça ici.";
-    pub const NOT_FOUND: &str = "Ce fichier n'existe plus.";
-    pub const DISK_FULL: &str = "Le disque est plein.";
-    pub const OTHER_DISK: &str =
-        "Ce fichier est sur un autre disque : la corbeille ne le prend pas encore.";
-    pub const NOT_IN_TRASH: &str = "Cet élément n'est plus dans la corbeille.";
-    pub const CANNOT_OPEN: &str = "Aucune application n'a pu l'ouvrir.";
-    pub const UNREADABLE: &str = "Tu ne peux pas lire ce dossier.";
+    pub const INVALID_NAME: Tr = Tr("evidence-invalid-name");
+    pub const INTO_ITSELF: Tr = Tr("evidence-into-itself");
+    pub const NOT_ALLOWED: Tr = Tr("evidence-not-allowed");
+    pub const NOT_FOUND: Tr = Tr("evidence-not-found");
+    pub const DISK_FULL: Tr = Tr("evidence-disk-full");
+    pub const OTHER_DISK: Tr = Tr("evidence-other-disk");
+    pub const NOT_IN_TRASH: Tr = Tr("evidence-not-in-trash");
+    pub const CANNOT_OPEN: Tr = Tr("evidence-cannot-open");
+    pub const UNREADABLE: Tr = Tr("evidence-unreadable");
     pub fn system_error(detail: &str) -> String {
-        format!("Le système a refusé : {detail}")
+        crate::t!("evidence-system-error", detail = detail)
     }
 }
 

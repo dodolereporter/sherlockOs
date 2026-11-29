@@ -1,11 +1,12 @@
-//! The Sherlock page (lot A-22): which of Sherlock's watchers alert, and from which
-//! thresholds (`alerts.conf`, read by `sherlockd --watch` at each round).
+//! The Sherlock page (lot A-22): where Sherlock shows itself (`sherlock.conf`, lot A-24c: its
+//! panel, its companion, its head in the bar, each on or off), which of its watchers alert,
+//! and from which thresholds (`alerts.conf`, read by `sherlockd --watch` at each round).
 
 use iced::Element;
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
 
-use crate::app::{Alert, App, Change as SettingChange, Message, Percent, percents};
+use crate::app::{Alert, App, Change as SettingChange, Message, Percent, Presence, percents};
 use crate::memory::Change;
 use crate::search::Setting;
 use crate::settings::File;
@@ -32,7 +33,7 @@ impl App {
             self.row(
                 Setting::AlertDisk,
                 width,
-                t::ALERT_DISK_HELP,
+                t::ALERT_DISK_HELP.get(),
                 switch(config.disk, |on| {
                     Message::Set(SettingChange::Alert(Alert::Disk(on)))
                 }),
@@ -41,7 +42,7 @@ impl App {
             self.row(
                 Setting::AlertDiskPercent,
                 width,
-                t::ALERT_DISK_PERCENT_HELP,
+                t::ALERT_DISK_PERCENT_HELP.get(),
                 menu(
                     &cr::ALERT_DISK_PERCENTS,
                     config.disk_percent,
@@ -53,7 +54,7 @@ impl App {
             self.row(
                 Setting::AlertUnits,
                 width,
-                t::ALERT_UNITS_HELP,
+                t::ALERT_UNITS_HELP.get(),
                 switch(config.units, |on| {
                     Message::Set(SettingChange::Alert(Alert::Units(on)))
                 }),
@@ -62,7 +63,7 @@ impl App {
             self.row(
                 Setting::AlertBattery,
                 width,
-                t::ALERT_BATTERY_HELP,
+                t::ALERT_BATTERY_HELP.get(),
                 switch(config.battery, |on| {
                     Message::Set(SettingChange::Alert(Alert::Battery(on)))
                 }),
@@ -71,7 +72,7 @@ impl App {
             self.row(
                 Setting::AlertBatteryPercent,
                 width,
-                t::ALERT_BATTERY_PERCENT_HELP,
+                t::ALERT_BATTERY_PERCENT_HELP.get(),
                 menu(
                     &cr::ALERT_BATTERY_PERCENTS,
                     config.battery_percent,
@@ -83,14 +84,56 @@ impl App {
             self.row(
                 Setting::AlertUpdates,
                 width,
-                t::ALERT_UPDATES_HELP,
+                t::ALERT_UPDATES_HELP.get(),
                 switch(config.updates, |on| {
                     Message::Set(SettingChange::Alert(Alert::Updates(on)))
                 }),
                 false,
             ),
         ];
-        vec![self.card(Some(t::ALERTS), rows), self.memory_card()]
+        vec![
+            self.presences_card(width),
+            self.card(Some(t::ALERTS.get()), rows),
+            self.memory_card(),
+        ]
+    }
+
+    /// « Présences » (lot A-24c): Sherlock in its panel, the companion, the head in the bar.
+    fn presences_card(&self, width: f32) -> Element<'_, Message> {
+        let config = self.settings.sherlock;
+        let switch = |on: bool, change: fn(bool) -> Message| -> Element<'_, Message> {
+            ui::toggle(on, self.enabled(File::Sherlock, change)).into()
+        };
+        let rows = vec![
+            self.row(
+                Setting::PresencePanel,
+                width,
+                t::PRESENCE_PANEL_HELP.get(),
+                switch(config.panel, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Panel(on)))
+                }),
+                false,
+            ),
+            self.row(
+                Setting::PresenceCompanion,
+                width,
+                t::PRESENCE_COMPANION_HELP.get(),
+                switch(config.companion, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Companion(on)))
+                }),
+                false,
+            ),
+            self.row(
+                Setting::PresenceBar,
+                width,
+                t::PRESENCE_BAR_HELP.get(),
+                switch(config.bar, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Bar(on)))
+                }),
+                false,
+            ),
+        ];
+        self.card(Some(t::PRESENCES.get()), rows)
     }
 
     /// « Mémoire » (lot A-23b): each fact, changed in place or forgotten, then « Tout oublier »,
@@ -112,7 +155,7 @@ impl App {
                     let line: Element<'_, Message> = match &memory.editing {
                         Some((editing, value)) if *editing == index => {
                             let field = ui::text_field(
-                                t::MEMORY,
+                                t::MEMORY.get(),
                                 value,
                                 Some(|s| memory_change(Change::Text(s))),
                             )
@@ -121,11 +164,11 @@ impl App {
                             row![
                                 field,
                                 ui::secondary_button(
-                                    t::CANCEL,
+                                    t::CANCEL.get(),
                                     Some(memory_change(Change::Cancel))
                                 ),
                                 ui::primary_button(
-                                    t::MEMORY_SAVE,
+                                    t::MEMORY_SAVE.get(),
                                     Some(memory_change(Change::Save))
                                 ),
                             ]
@@ -136,11 +179,11 @@ impl App {
                         _ => row![
                             ui::body(fact.as_str()).width(Length::Fill),
                             ui::secondary_button(
-                                t::MEMORY_EDIT,
+                                t::MEMORY_EDIT.get(),
                                 Some(memory_change(Change::Edit(index)))
                             ),
                             ui::secondary_button(
-                                t::MEMORY_FORGET,
+                                t::MEMORY_FORGET.get(),
                                 Some(memory_change(Change::Forget(index)))
                             ),
                         ]
@@ -156,7 +199,8 @@ impl App {
                 } else {
                     t::MEMORY_FORGET_ALL
                 };
-                let forget_all = ui::danger_button(label, Some(memory_change(Change::ForgetAll)));
+                let forget_all =
+                    ui::danger_button(label.get(), Some(memory_change(Change::ForgetAll)));
                 rows.push(row![space::horizontal(), forget_all].into());
             }
         }
@@ -168,7 +212,7 @@ impl App {
                     .into(),
             );
         }
-        self.card(Some(t::MEMORY), rows)
+        self.card(Some(t::MEMORY.get()), rows)
     }
 }
 

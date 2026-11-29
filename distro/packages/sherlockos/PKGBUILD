@@ -27,6 +27,7 @@ pkgname=(
   sherlockos-boot-theme
   sherlockos-plymouth
   sherlockos-desktop
+  sherlockos-installer
 )
 pkgver="${SHERLOCKOS_PKGVER:-0}"
 pkgrel=1
@@ -51,8 +52,8 @@ noextract=("sherlock-$_mascot.glb")
 
 # The binaries of the workspace that the packages ship.
 _programs=(
-  compositor bar dock launcher apps clipboard-panel notifications lock autostart
-  evidence control-room portal sherlockd toolkit-theme greeter
+  compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
+  evidence control-room portal sherlockd toolkit-theme greeter install-engine
 )
 
 prepare() {
@@ -71,11 +72,14 @@ build() {
     packages+=(-p "$package")
   done
   cargo build --frozen --release "${packages[@]}"
-  # Data generated at build time: the cursor themes and the wallpaper variants.
+  # Data generated at build time: the cursor themes, the wallpaper variants and SherlockOS's
+  # icon theme (lot UI-13d: its sizes are not committed).
   cargo run --frozen --release -p cursor-theme --features render -- \
     build assets/cursors target/cursors
   cargo run --frozen --release -p desktop-config --features variants --bin wallpaper-variants -- \
     assets/wallpapers target/wallpapers
+  cargo run --frozen --release -p icon-theme --features render --bin icon-sizes -- \
+    assets/icons/source target/icons/sherlockos
 }
 
 # Installs programs of the release build into /usr/lib/sherlockos.
@@ -112,8 +116,8 @@ package_sherlockos-shell() {
   )
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
-  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard notifications \
-    sherlockos-lock sherlockos-autostart
+  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
+    notifications sherlockos-lock sherlockos-autostart
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
   install -Dm644 desktop/compositor/session/sherlockos.desktop \
@@ -170,8 +174,9 @@ package_sherlockos-themes() {
   install -d "$pkgdir/usr/share/icons"
   cp -a --no-preserve=ownership target/cursors/sherlockos target/cursors/sherlockos-light \
     "$pkgdir/usr/share/icons/"
-  # The icon theme, which the session's programs look in first (lot UI-13).
-  cp -r --no-preserve=ownership assets/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
+  # The icon theme, which the session's programs look in first (lot UI-13), made by build()
+  # (lot UI-13d: its sizes are not committed).
+  cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
 }
 
 package_sherlockos-release() {
@@ -336,4 +341,20 @@ package_sherlockos-mascot() {
   install -Dm644 "$srcdir/sherlock-$_mascot.glb" "$pkgdir/usr/share/sherlockos/mascot/sherlock.glb"
   install -Dm644 "$srcdir/sherlockos-$pkgver/TRADEMARKS.md" \
     "$pkgdir/usr/share/licenses/sherlockos-mascot/TRADEMARKS.md"
+}
+
+package_sherlockos-installer() {
+  pkgdesc='The installer of SherlockOS: its engine, which writes the system on a disk (install key only)'
+  depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlockos-install
+  # The automated installation of the bench (docs/installer.md), in a virtual machine given a
+  # plan only; enabled here, so that the system the key installs never has it.
+  install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-install-auto"
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-install-auto.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-install-auto.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-install-auto.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-install-auto.service"
 }

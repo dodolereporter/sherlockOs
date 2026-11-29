@@ -3,6 +3,9 @@
 //! ways, while the compositor creates the objects that carry them (`wl_data_offer`).
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::fd::{AsFd as _, OwnedFd};
@@ -318,6 +321,16 @@ mod tests {
 
     impl Bench {
         fn start(name: &str) -> Self {
+            Self::start_with(name, |_| {})
+        }
+
+        /// `start`, with `prepare` filling the folder before Evidence lists it.
+        fn start_with(name: &str, prepare: impl Fn(&std::path::Path)) -> Self {
+            Self::start_on(name, prepare, None)
+        }
+
+        /// `start_with`, Evidence on the session bus at `bus` (a document portal of the tests).
+        fn start_on(name: &str, prepare: impl Fn(&std::path::Path), bus: Option<&str>) -> Self {
             let tmp = std::env::temp_dir()
                 .join(format!("evidence-wayland-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&tmp);
@@ -326,6 +339,7 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::create_dir_all(&runtime).unwrap();
             std::fs::write(folder.join("rapport.pdf"), PDF).unwrap();
+            prepare(&folder);
             let event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap();
             let mut state = State::new(&event_loop).unwrap();
             state.add_output((1440, 900).into(), 1.0);
@@ -340,7 +354,8 @@ mod tests {
                 .env("XDG_RUNTIME_DIR", &runtime)
                 .env("WAYLAND_DISPLAY", &socket)
                 .env("PATH", "/usr/bin:/bin")
-                .env("RUST_LOG", "info,evidence=debug")
+                .env("RUST_LOG", "info,evidence=debug,sherlock_ui::scroll=trace")
+                .envs(bus.map(|b| ("DBUS_SESSION_BUS_ADDRESS", b.to_owned())))
                 .stdout(out.try_clone().unwrap())
                 .stderr(out)
                 .spawn()
@@ -839,6 +854,255 @@ mod tests {
         bench.key(KEY_SHIFT, KeyState::Released);
         bench.pump(Duration::from_millis(200));
         assert_eq!(read_primary(&mut bench), "clavier");
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// The steps of the scroll areas traced so far (lot Q-84): layouts, frames, springs,
+    /// glides and bounces, with their values.
+    fn scroll_notes(bench: &Bench) -> Vec<(String, f32)> {
+        let text = std::fs::read_to_string(&bench.log).unwrap_or_default();
+        text.lines()
+            .filter_map(|line| {
+                let (_, rest) = line.split_once("sherlock_ui::scroll: ")?;
+                let (what, value) = rest.split_once(" value=")?;
+                Some((what.to_owned(), value.trim().parse().ok()?))
+            })
+            .collect()
+    }
+
+    /// Runs the compositor for `span`, its screen asking for frames as a real one does: the
+    /// scroll areas draw, and their frames can be counted.
+    fn frames(bench: &mut Bench, span: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < span {
+            bench.turn();
+            let outputs: Vec<_> = bench.state.space.outputs().cloned().collect();
+            for output in &outputs {
+                bench.state.send_frames(output);
+            }
+        }
+    }
+
+    /// Runs the compositor until the listing is still: no layout for half a second (the
+    /// icons and the folder's watch come in on their own), ten seconds at most.
+    fn settle(bench: &mut Bench) {
+        let layouts = |b: &Bench| {
+            scroll_notes(b)
+                .iter()
+                .filter(|(w, _)| w == "layout")
+                .count()
+        };
+        let start = Instant::now();
+        loop {
+            let before = layouts(bench);
+            frames(bench, Duration::from_millis(500));
+            if layouts(bench) == before || start.elapsed() > Duration::from_secs(10) {
+                break;
+            }
+        }
+    }
+
+    /// The fingers on the touchpad scroll by `dy`, 8 ms after the last event by the
+    /// compositor's clock: or lift, with `None`.
+    fn finger(bench: &mut Bench, dy: Option<f64>) {
+        use smithay::backend::input::{Axis, AxisSource};
+        use smithay::input::pointer::AxisFrame;
+        bench.time += 8;
+        let frame = AxisFrame::new(bench.time).source(AxisSource::Finger);
+        let frame = match dy {
+            Some(dy) => frame.value(Axis::Vertical, dy),
+            None => frame.stop(Axis::Vertical),
+        };
+        let pointer = bench.state.seat.get_pointer().unwrap();
+        pointer.axis(&mut bench.state, frame);
+        pointer.frame(&mut bench.state);
+    }
+
+    /// Lot Q-84, the touchpad at the end of a long listing, through the compositor as on the
+    /// laptop, its moves counted rather than timed: pushed past the end by a slow finger, the
+    /// listing stretches without a relayout and without springing back until the fingers
+    /// lift, then springs back once; a quick lift glides on, and a glide that meets the end
+    /// bounces off it.
+    #[test]
+    fn the_touchpad_holds_the_stretch_then_glides_and_bounces() {
+        let mut bench = Bench::start("touchpad");
+        for i in 0..150 {
+            std::fs::write(bench.folder.join(format!("note-{i:03}.txt")), "x").unwrap();
+        }
+        // The folder is watched: the listing takes the new files in.
+        frames(&mut bench, Duration::from_millis(1500));
+        let at = bench.first_row();
+        bench.time += 1;
+        bench.state.pointer_motion(at.into(), bench.time);
+        bench.key(KEY_END, KeyState::Pressed);
+        bench.key(KEY_END, KeyState::Released);
+        settle(&mut bench);
+
+        // A slow finger past the end: a move every tenth of a second.
+        let start = scroll_notes(&bench).len();
+        for _ in 0..8 {
+            finger(&mut bench, Some(6.0));
+            frames(&mut bench, Duration::from_millis(100));
+        }
+        let held = scroll_notes(&bench)[start..].to_vec();
+        let count =
+            |notes: &[(String, f32)], what: &str| notes.iter().filter(|(w, _)| w == what).count();
+        assert_eq!(
+            count(&held, "spring"),
+            0,
+            "no spring while the fingers stay: {held:?}"
+        );
+        assert_eq!(
+            count(&held, "layout"),
+            0,
+            "no relayout while stretched: {held:?}"
+        );
+        let stretch: Vec<f32> = held
+            .iter()
+            .filter(|(w, _)| w == "draw")
+            .map(|n| n.1)
+            .collect();
+        assert!(
+            stretch.len() >= 8 && stretch.len() <= 8 * 4,
+            "a frame or so per move: {stretch:?}"
+        );
+        assert!(
+            stretch.windows(2).all(|w| w[1] >= w[0] - 0.01),
+            "only grows: {stretch:?}"
+        );
+        assert!(*stretch.last().unwrap() > 5.0, "stretched: {stretch:?}");
+
+        // The lift: one spring back, to the end.
+        finger(&mut bench, None);
+        frames(&mut bench, Duration::from_millis(800));
+        let lifted = scroll_notes(&bench)[start + held.len()..].to_vec();
+        assert_eq!(count(&lifted, "spring"), 1, "{lifted:?}");
+        let back: Vec<f32> = lifted
+            .iter()
+            .filter(|(w, _)| w == "draw")
+            .map(|n| n.1)
+            .collect();
+        assert!(
+            back.windows(2).all(|w| w[1] <= w[0] + 0.01),
+            "back smoothly: {back:?}"
+        );
+        assert!(
+            back.last().is_some_and(|s| s.abs() < 0.5),
+            "at its end: {back:?}"
+        );
+
+        // Up a little, then a quick flick down: it glides into the end and bounces off it.
+        for _ in 0..10 {
+            finger(&mut bench, Some(-20.0));
+            frames(&mut bench, Duration::from_millis(8));
+        }
+        // The fingers rest before they lift: no glide.
+        bench.time += 100;
+        frames(&mut bench, Duration::from_millis(100));
+        finger(&mut bench, None);
+        frames(&mut bench, Duration::from_millis(300));
+        let start = scroll_notes(&bench).len();
+        for _ in 0..6 {
+            finger(&mut bench, Some(30.0));
+            frames(&mut bench, Duration::from_millis(8));
+        }
+        finger(&mut bench, None);
+        frames(&mut bench, Duration::from_millis(1500));
+        let flick = scroll_notes(&bench)[start..].to_vec();
+        assert_eq!(count(&flick, "glide"), 1, "{flick:?}");
+        assert_eq!(count(&flick, "bounce"), 1, "{flick:?}");
+        let peak = flick
+            .iter()
+            .filter(|(w, _)| w == "draw")
+            .map(|n| n.1.abs())
+            .fold(0.0, f32::max);
+        assert!(peak > 1.0 && peak < 60.0, "a small bounce: {peak} px");
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19, as on the laptop: a file dragged onto a folder of the same window moves into
+    /// it, the drag going through the compositor as any other.
+    #[test]
+    fn a_file_is_dragged_onto_a_folder_of_the_same_window() {
+        // The folder comes first in the listing, the file second.
+        let mut bench = Bench::start_with("drag-inside", |folder| {
+            std::fs::create_dir(folder.join("dossier")).unwrap();
+        });
+        let moved = bench.folder.join("dossier/rapport.pdf");
+        let folder_row = bench.first_row();
+        let file_row = (
+            folder_row.0,
+            folder_row.1 + f64::from(sherlock_ui::metrics::LIST_ROW_HEIGHT),
+        );
+        bench.press(file_row);
+        bench.pump(Duration::from_millis(300));
+        bench.move_to(file_row, folder_row);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the folder", |_| moved.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Where the sidebar's first favourite (the home folder) is, in the screen.
+    fn home_place(bench: &Bench) -> (f64, f64) {
+        use sherlock_ui::metrics as m;
+        let window = bench.evidence_window().unwrap();
+        let (top, _, _) = m::SIDEBAR_PADDING;
+        let (section_top, _, section_bottom) = m::NAV_SECTION_PADDING;
+        let label = sherlock_ui::typography::SECTION_LABEL_SIZE * 1.3;
+        let y = m::TITLE_BAR_HEIGHT
+            + m::TOOLBAR_HEIGHT
+            + 2.0 * m::BORDER_WIDTH
+            + top
+            + section_top
+            + label
+            + section_bottom
+            + m::NAV_ITEM_HEIGHT / 2.0;
+        (
+            f64::from(window.loc.x) + 60.0,
+            f64::from(window.loc.y) + f64::from(y),
+        )
+    }
+
+    /// Lot E-19: a file dragged onto a place of the sidebar moves into it.
+    #[test]
+    fn a_file_is_dragged_onto_a_place_of_the_sidebar() {
+        let mut bench = Bench::start("drag-sidebar");
+        let row = bench.first_row();
+        let home = bench.folder.parent().unwrap().join("rapport.pdf");
+        bench.press(row);
+        bench.pump(Duration::from_millis(300));
+        let place = home_place(&bench);
+        bench.move_to(row, place);
+        bench.pump(Duration::from_millis(500));
+        bench.release();
+        bench.wait("the file moved into the home folder", |_| home.exists());
+        assert!(!bench.folder.join("rapport.pdf").exists());
+        assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
+    }
+
+    /// Lot E-19: copied in Evidence, a file is given to a sandboxed application through the
+    /// document portal: the other application reads only the portal's key, and gets the file.
+    #[test]
+    fn a_sandboxed_application_gets_the_file_through_the_portal() {
+        let bus = super::support::portal::Bus::start();
+        let mut bench = Bench::start_on("portal", |_| {}, Some(&bus.address));
+        bench.pump(Duration::from_secs(2));
+        let row = bench.first_row();
+        bench.press(row);
+        bench.release();
+        bench.pump(Duration::from_millis(300));
+        bench.key(KEY_CTRL, KeyState::Pressed);
+        bench.pump(Duration::from_millis(60));
+        bench.key(KEY_C, KeyState::Pressed);
+        bench.key(KEY_C, KeyState::Released);
+        bench.key(KEY_CTRL, KeyState::Released);
+        bench.pump(Duration::from_millis(300));
+        let key = read_selection(&mut bench, "application/vnd.portal.filetransfer");
+        assert!(!key.is_empty(), "a key:\n{}", bench.log_tail());
+        let files = evidence::portal::retrieve_on(&bus.connect(), &key);
+        assert_eq!(files, Some(vec![bench.folder.join("rapport.pdf")]));
         assert!(bench.alive(), "Evidence stopped:\n{}", bench.log_tail());
     }
 }

@@ -21,6 +21,7 @@ pub mod network;
 pub mod ops;
 pub mod pathbar;
 pub mod places;
+pub mod portal;
 pub mod prefs;
 pub mod preview;
 pub mod probe;
@@ -28,6 +29,7 @@ pub mod selection;
 pub mod shell;
 pub mod smb;
 pub mod startup;
+pub mod tags;
 pub mod thumbs;
 pub mod transfer;
 pub mod transfer_job;
@@ -38,6 +40,8 @@ mod view;
 pub mod views;
 pub mod watch;
 
+#[cfg(test)]
+mod icon_bench;
 #[cfg(test)]
 mod scenarios;
 #[cfg(test)]

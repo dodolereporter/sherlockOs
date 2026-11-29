@@ -43,7 +43,7 @@ tests beside them do not slow those services down. A test that keeps a global of
 (the color theme of the captures) is safe there, each process having its own; under `cargo test`
 those tests still take a lock, as before.
 
-The image build and the boot in QEMU, required by rule 3 of `CLAUDE.md`, run in a second workflow,
+The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
 `.github/workflows/ci-boot.yml`, job `test-boot`, described in `docs/boot-tests.md`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `verify` and `test-boot` both are.
@@ -53,6 +53,9 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 (a release build of the workspace in an Arch Linux container), so it only runs on a pull request
 that changes `distro/` or the workflow, on `main`, every Monday and by hand; when it runs, it must
 be green too.
+Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
+the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+publishes the signed repository as a GitHub release (`docs/publishing.md`).
 
 ## How it sets up
 
@@ -98,6 +101,144 @@ be green too.
   `CARGO_INCREMENTAL=0`.
 - **Maximum duration.** 30 minutes per job (15 for the single job before Q-24). Beyond that, the
   run is stopped and counts as a failure.
+
+## The author's machines
+
+Since lot Q-80, the heavy jobs run on the author's own runners when the code is the
+repository's: `packages`, `image` and `disk` of `ci-distro.yml`, and `test-boot` of
+`ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
+they install their libraries with `sudo apt-get`.
+
+| Event | Machine of a heavy job |
+| --- | --- |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`, `install`) too |
+| Pull request from a branch of this repository | The same |
+| Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
+| Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
+
+A fork's pull request can change the workflows themselves, so the routing alone does not protect
+the machines: the repository requires approval before running the workflows of outside
+contributors (Settings, Actions, General, « Require approval for all external contributors »).
+Read a fork's changes to `.github/` before approving its run.
+
+The runners, as the workflow `Runner check` (`.github/workflows/runner-check.yml`, by hand) saw
+them on 2026-11-28:
+
+| | `laptop`: `LP-DEB-01` to `04` | `docker`: `W11-DOCKER-1` to `4` |
+| --- | --- | --- |
+| Where | The laptop, Debian 13, as the user's services | Containers on the desktop computer (Docker Desktop, WSL 2), Ubuntu 24.04 |
+| Processors, memory | 16, 15 GB, shared by the 4 | 24, 23 GB (WSL 2's machine), shared by the 4 |
+| Disk | 181 GB free | 952 GB free (WSL 2's disk) |
+| Docker | 29.10, one daemon for the 4 runners | 29.9, a daemon inside each runner (images not shared) |
+| Privileged containers, mount, loop devices | Yes | Yes |
+| `/dev/kvm` on the runner and in a container | Yes | Yes (WSL 2's nested virtualisation) |
+| The workspace seen by Docker at its own path | Yes | Yes |
+| `sudo` | No | Yes, not used |
+| `/tmp` | Shared by the 4 | One per container |
+
+Both kinds build (`packages`) and start virtual machines (lot Q-90). From lot Q-86 to Q-90,
+only the laptops started them: the red `test-boot` of the self-hosted runs had come from the
+`W11-DOCKER` runners (no `BOOT-OK` after 90 s, or OVMF stopping on a general protection
+fault). `Runner check` then proved them: its step « OVMF under KVM » starts OVMF three times
+with 2048 MiB and each processor model, 90 s each at most (`docs/boot-tests.md`), and passed
+on all eight. If a boot fails on one of them again, its log names the runner. Run
+`Runner check` again after changing a machine.
+
+**Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
+a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
+work (30 minutes for `test-boot`, 60 for `image` and `disk`, 90 for `packages`), so that a job
+queued behind others on the four laptop runners no longer times out before it starts.
+
+**Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
+(`~/.install-action`, its downloads and its `bin`). The runners of one machine share that home,
+and two jobs installing `just` at once broke each other's (« (deleted) », tar and mv errors). On
+the author's machines, the step « A tools folder of this runner » gives install-action a home of
+its own, `$RUNNER_TOOL_CACHE/sherlockos-tools/$RUNNER_NAME`; GitHub's machines keep theirs.
+
+**Files left as root** (lot Q-93): the Arch container (`distro/arch/container.sh`) runs as root;
+its scripts give their files back at their end, but a container stopped from outside (a job
+cancelled, a timeout) never got there, and its root-owned files in `distro/output` broke the next
+job's checkout on the same runner. `container.sh` now removes its container and gives
+`distro/output` and `distro/tests/output` back to the runner's user from the host side, whatever
+ended it; and each heavy job removes such leftovers through a container before its checkout,
+inside the workspace only.
+
+**Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
+
+- *prepare*, after the checkout: refuses to start, with a clear error, under 15 GB free on the
+  workspace's or Docker's file system; points `ARCH_CACHE` at the runner's tool cache; skips the
+  restore of the bench's build image when Docker already has it; then takes a **heavy slot** of
+  the machine, 2 by default, waiting for one if needed. The slot is a lock file shared by the
+  runners of the machine (`/tmp/sherlockos-ci-slots`), held until the job ends: GitHub's
+  concurrency groups cancel a job that waits beyond the first one, so they cannot count to two;
+- *cleanup*, at the end, even on failure or cancellation: gives the slot back; removes
+  `distro/output` and `distro/tests/output` (through a container if root left files there) and
+  the build image's archive; removes stopped containers, untagged images and the build cache over
+  2 GB; trims the pacman and cargo caches of the runner to 3 GB (packages not read for 3 days
+  first, then all of it). The two base images stay: the bench's build image and the pinned
+  `archlinux` image, replaced when their definition changes (the old one is then pruned);
+- *KVM*: the step that opens `/dev/kvm` with `sudo` runs on GitHub's machines only.
+
+Nothing is installed on the machine by the jobs, apart from `just` in `~/.cargo/bin` by
+`taiki-e/install-action`, without `sudo`; everything else runs in containers.
+
+**What the machine must have** (Debian 13 for the laptop):
+
+- the GitHub Actions runner, as a service, its user without `sudo`;
+- Docker (29 on the laptop), the runner's user in the `docker` group, privileged containers
+  allowed (`mkarchiso` and the disk's build mount file systems and use loop devices), and
+  `docker buildx` (`docker builder prune`);
+- `/dev/kvm` that the runner's user can open (its `kvm` group): without it QEMU emulates, and
+  the boots time out;
+- `bash`, `git` 2.18 or later, `coreutils`, `util-linux` (`flock`, `df`), `procps` (`pkill`),
+  `findutils`, `tar`, `zstd`, `curl`;
+- network access to github.com, Docker Hub, `archive.archlinux.org`, `snapshot.debian.org` and
+  crates.io;
+- 15 GB free at the start of a job, more is better: `packages` writes several GB (the release
+  build in its container, the packages), `image` and `disk` an image of a few GB each, before
+  cleanup;
+- the runners of one machine as the same user, or at least sharing `/tmp`, for the slots.
+
+Settings of a machine, in the `.env` file of each of its runners (then restart the runner), or
+as `--env` of a runner's container:
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `SHERLOCKOS_CI_HEAVY_SLOTS` | 2 | Heavy jobs at the same time on the machine (laptop: 15 GB of memory, 2) |
+| `SHERLOCKOS_CI_MIN_FREE_GB` | 15 | Free space a heavy job needs to start |
+| `SHERLOCKOS_CI_CACHE_GB` | 3 | Size kept of the pacman and cargo caches, per runner |
+| `SHERLOCKOS_CI_SLOTS_DIR` | `/tmp/sherlockos-ci-slots` | Folder of the slots' locks, shared by the runners of the machine |
+
+**Runners in containers.** Each container has its own `/tmp`: the heavy slots count the jobs of
+all the runners only when the folder of their locks is a volume they share, named in
+`SHERLOCKOS_CI_SLOTS_DIR` (a runner in a container without it gets a warning, and its slots count
+its own jobs only). Without that volume, the limit is the number of runner containers, one job
+each, and the `--cpus` and `--memory` of each container are what protects the computer. With a
+Docker daemon inside each runner, as `W11-DOCKER-*` have, the images and the build cache live in
+that container: give it a volume of its own so that they survive a restart, bounded by the
+cleanup of each job. Recommended, on the desktop computer, which also compiles (24 processors,
+23 GB for WSL 2):
+
+```sh
+docker volume create sherlockos-ci-slots
+for i in 1 2 3 4; do
+  docker run --detach --name "W11-DOCKER-$i" --restart unless-stopped \
+    --privileged --device /dev/kvm \
+    --cpus 6 --memory 8g --memory-swap 8g \
+    --volume sherlockos-ci-slots:/var/lib/sherlockos-ci-slots \
+    --volume "W11-DOCKER-$i-docker:/var/lib/docker" \
+    --env SHERLOCKOS_CI_SLOTS_DIR=/var/lib/sherlockos-ci-slots \
+    --env SHERLOCKOS_CI_HEAVY_SLOTS=2 \
+    <the runner image, with its registration settings>
+done
+```
+
+`--privileged` for the daemon inside, which itself runs `mkarchiso` and the disk's build in
+privileged containers; `--device /dev/kvm` for QEMU; 6 processors and 8 GB each, at most 2 heavy
+jobs at once: 12 processors and 16 GB at most for the CI, the rest for the computer. A runner
+that uses the computer's Docker through its socket instead (`--volume
+/var/run/docker.sock:/var/run/docker.sock`) needs its work folder mounted at the same path in the
+container and on the computer, or the containers of the jobs see an empty `/repo`.
 
 ## Running it locally
 
@@ -157,5 +298,5 @@ rule or a ruleset ("Require status checks to pass").
 As of 24 November 2026, this setting is not available on this repository: it is private, and
 GitHub reserves branch protection of private repositories to the Pro plan. The API answers
 "Upgrade to GitHub Pro or make this repository public to enable this feature". Meanwhile, rule 1
-of `CLAUDE.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
+of `CONTRIBUTING.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
 `CI Rust / verify` and `CI boot / test-boot` are all green.
