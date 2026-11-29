@@ -146,7 +146,9 @@ jobs:
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
+    # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
@@ -249,7 +251,9 @@ jobs:
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
+    # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
