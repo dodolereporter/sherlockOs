@@ -1,5 +1,5 @@
 # Texts of the compositor (lot I-04): screenshots, the warning before the lock, Super + P,
-# Sherlock's consent window, on-screen display, light mode. Plain, warm and direct English,
+# on-screen display, light mode. Plain, warm and direct English,
 # sentence case.
 
 ## Warning before the lock, and what logind shows
@@ -16,24 +16,6 @@ compositor-projection-extend = Extend
 compositor-projection-second = Second screen only
 compositor-projection-dnd-on = Do not disturb while projecting: on (Space)
 compositor-projection-dnd-off = Do not disturb while projecting: off (Space)
-
-## Sherlock's consent window
-compositor-consent-title = Sherlock asks for your permission
-compositor-consent-action = This action changes your system.
-compositor-consent-destructive = This action can't be undone.
-compositor-consent-hold = Hold “Allow” to confirm.
-compositor-consent-allow = Allow
-compositor-consent-deny = Deny
-compositor-consent-plan-title = Sherlock suggests a plan
-compositor-consent-plan-hint = “Allow” accepts the whole plan.
-compositor-consent-plan-hold = Hold “Hold” on each step that can't be undone.
-compositor-consent-hold-step = Hold
-compositor-consent-confirmed = Confirmed
-compositor-consent-step = { $number }. { $tool } · { $level }
-compositor-consent-level-read = read
-compositor-consent-level-changes = changes
-compositor-consent-level-erases = can't be undone
-compositor-consent-tool = Tool: { $name }
 
 ## On-screen display
 compositor-microphone-on = Microphone on

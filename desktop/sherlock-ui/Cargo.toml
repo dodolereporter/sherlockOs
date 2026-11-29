@@ -17,6 +17,9 @@ iced = ["dep:iced", "dep:iced_renderer", "dep:wgpu", "dep:resvg"]
 layer-shell = ["iced", "dep:iced_exwlshell"]
 
 [dependencies]
+# The arguments of a tool call, read to set them in the consent window's sentences (lot
+# A-21b). The version the compositor, the greeter and the launcher already pin.
+serde_json = "=1.0.154"
 # Shell toolkit (ADR 0014). Two renderers (ADR 0018): wgpu on the AMD chip, chosen by
 # `gpu::Choice` before iced starts, and `tiny-skia` in software when there is no AMD chip or
 # when wgpu finds no adapter. `wgpu-bare` takes iced's wgpu renderer without wgpu's backends:

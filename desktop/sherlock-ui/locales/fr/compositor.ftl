@@ -1,5 +1,5 @@
 # Texts of the compositor (lot I-04): screenshots, the warning before the lock, Super + P,
-# Sherlock's consent window, on-screen display, light mode. French is the reference language:
+# on-screen display, light mode. French is the reference language:
 # the user is addressed as « tu ».
 
 ## Warning before the lock, and what logind shows
@@ -16,24 +16,6 @@ compositor-projection-extend = Étendre
 compositor-projection-second = Second écran seul
 compositor-projection-dnd-on = Ne pas déranger pendant la projection : oui (Espace)
 compositor-projection-dnd-off = Ne pas déranger pendant la projection : non (Espace)
-
-## Sherlock's consent window
-compositor-consent-title = Sherlock demande ton accord
-compositor-consent-action = Cette action modifie ton système.
-compositor-consent-destructive = Cette action ne peut pas être annulée.
-compositor-consent-hold = Maintiens « Autoriser » pour confirmer.
-compositor-consent-allow = Autoriser
-compositor-consent-deny = Refuser
-compositor-consent-plan-title = Sherlock te propose un plan
-compositor-consent-plan-hint = « Autoriser » accepte le plan entier.
-compositor-consent-plan-hold = Maintiens « Maintenir » sur chaque étape irréversible.
-compositor-consent-hold-step = Maintenir
-compositor-consent-confirmed = Confirmée
-compositor-consent-step = { $number }. { $tool } · { $level }
-compositor-consent-level-read = lecture
-compositor-consent-level-changes = modifie
-compositor-consent-level-erases = irréversible
-compositor-consent-tool = Outil : { $name }
 
 ## On-screen display
 compositor-microphone-on = Micro activé
