@@ -16,3 +16,7 @@
 .env
 .env.*
 __pycache__/
+
+# SherlockOS's icon theme is made by `just icons` (target/icons) and by the package, never
+# committed (lot UI-13d).
+/assets/icons/sherlockos/

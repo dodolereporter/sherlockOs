@@ -21,6 +21,11 @@ for theme in $themes; do
 	fi
 done
 
+if [ ! -f "$repo/target/icons/sherlockos/index.theme" ]; then
+	echo "missing $repo/target/icons/sherlockos: just icons" >&2
+	exit 1
+fi
+
 if [ ! -d "$repo/target/wallpapers/first-clue" ]; then
 	echo "missing $repo/target/wallpapers: just wallpapers" >&2
 	exit 1
@@ -74,7 +79,7 @@ sudo cp -R $(for t in $themes; do printf '%s/target/cursors/%s ' "$q" "$t"; done
 # SherlockOS's icon theme, which the bar, the dock, the launcher and Evidence look in first
 # (lot UI-13):
 sudo rm -rf $icons/SherlockOS
-sudo cp -R $q/assets/icons/sherlockos $icons/SherlockOS
+sudo cp -R $q/target/icons/sherlockos $icons/SherlockOS
 
 # To remove it:
 #   sudo rm -r $dest $data $sessions/sherlockos.desktop /usr/local/bin/evidence $applications/evidence.desktop $applications/control-room.desktop /etc/pam.d/sherlockos-lock /etc/sysctl.d/60-sherlockos-ptrace.conf
