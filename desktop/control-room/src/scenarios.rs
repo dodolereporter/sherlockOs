@@ -1208,3 +1208,42 @@ fn the_sidebar_and_the_lists_ask_for_the_blur() {
         );
     }
 }
+
+/// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both
+/// themes and both widths: `control-room-sherlock-memory-<size>-<theme>`,
+/// `control-room-sherlock-memory-edit-<size>`.
+#[test]
+fn captures_of_sherlock_s_memory() {
+    use crate::memory::Change as Memory;
+    let facts = [
+        "Préfère le thème sombre et les animations réduites",
+        "Projet principal : front-next, dans ~/Projets",
+        "Garde les captures d'écran dans Images/Captures",
+    ];
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        let (_tmp, mut app) = bench("capture-memory", Vec::new());
+        let _ = app.update(Message::Go(Page::Sherlock));
+        let _ = app.update(Message::Memory(Memory::Read(
+            facts.map(String::from).to_vec(),
+        )));
+        let _ = app.update(Message::Set(Change::Mode(Mode::Auto)));
+        app.settle();
+        for &(size, size_name) in &SIZES[..] {
+            let path = capture(
+                &app,
+                &format!("sherlock-memory-{size_name}-{theme_name}"),
+                size,
+            );
+            assert!(path.exists(), "{}", path.display());
+        }
+        if which == Theme::Dark {
+            let _ = app.update(Message::Memory(Memory::Edit(1)));
+            let _ = app.update(Message::Memory(Memory::Text("- en liste".into())));
+            let _ = app.update(Message::Memory(Memory::Save));
+            app.settle();
+            let path = capture(&app, "sherlock-memory-edit-wide", SIZES[0].0);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+}
