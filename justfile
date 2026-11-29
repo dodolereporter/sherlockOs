@@ -155,6 +155,11 @@ check-language *paths:
     python3 distro/tests/check-language.py {{ paths }}
 
 # Builds the image of the build container of the distribution
+# Our patches of a crate vendored in third_party/: diff -ru between the published crate of the
+# vendored version and our folder (lot Q-85, docs/third-party.md).
+third-party-diff crate:
+    python3 -I third_party/watch.py diff {{crate}}
+
 builder:
     distro/builder/builder.sh build
 
