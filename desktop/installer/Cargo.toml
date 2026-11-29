@@ -7,12 +7,44 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "sherlockos-installer"
+path = "src/main.rs"
+
 [dependencies]
+# Toolkit of the shell (ADR 0014), with the features of the login screen, whose Sherlock in his
+# bubble it shows.
+iced = { version = "=0.14.0", default-features = false, features = [
+    "advanced",
+    "tiny-skia",
+    "wgpu-bare",
+    "svg",
+    "web-colors",
+    "crisp",
+    "thread-pool",
+    "wayland",
+    "image-without-codecs",
+] }
 # The plan, the steps and the disks of the engine (workspace crate).
 install-engine = { path = "../install-engine" }
+# Sherlock in his bubble, as on the lock and login screens (workspace crates).
+lock = { path = "../lock" }
+sherlock-3d = { path = "../sherlock-3d" }
+sherlock-ui = { path = "../sherlock-ui" }
+# Sherlock's stills, rendered once from his model on a device without a window: the version
+# and features sherlock-3d pins.
+wgpu = { version = "=27.0.1", default-features = false, features = ["std", "wgsl", "vulkan"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+# The plan given to the engine, its events read back: the version the workspace pins.
+serde_json = "=1.0.154"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
 
 [dev-dependencies]
-serde_json = "=1.0.154"
+iced_test = "=0.14.0"
 
 [lints]
 workspace = true
