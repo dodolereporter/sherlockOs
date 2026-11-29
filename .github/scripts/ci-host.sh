@@ -11,6 +11,8 @@
 #   SHERLOCKOS_CI_HEAVY_SLOTS   heavy jobs at the same time on this machine, 2 by default
 #   SHERLOCKOS_CI_MIN_FREE_GB   free space a job needs to start, 15 by default
 #   SHERLOCKOS_CI_CACHE_GB      size kept of the pacman and cargo caches of a runner, 3 by default
+#   SHERLOCKOS_CI_TARGET_GB     size kept of the cargo target of the packages' build of a runner,
+#                               4 by default, 0 for none: each build then compiles everything
 #   SHERLOCKOS_CI_SLOTS_DIR     folder of the slots' locks, shared by the runners of the machine,
 #                               /tmp/sherlockos-ci-slots by default
 set -euo pipefail
@@ -18,10 +20,13 @@ set -euo pipefail
 slots="${SHERLOCKOS_CI_HEAVY_SLOTS:-2}"
 min_free="${SHERLOCKOS_CI_MIN_FREE_GB:-15}"
 cache_limit="${SHERLOCKOS_CI_CACHE_GB:-3}"
+target_limit="${SHERLOCKOS_CI_TARGET_GB:-4}"
 slots_dir="${SHERLOCKOS_CI_SLOTS_DIR:-/tmp/sherlockos-ci-slots}"
 workspace="${GITHUB_WORKSPACE:-$PWD}"
 holder="${RUNNER_TEMP:-/tmp}/sherlockos-slot.pid"
 arch_cache="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-arch"
+# The release build of the workspace, kept for the next packages job of this runner (lot Q-94).
+cargo_target="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-target"
 # The base images stay between jobs: an update of either leaves the old one dangling, pruned below.
 builder_image=sherlockos-builder:local
 
@@ -35,6 +40,7 @@ fail() {
 for value in "$slots" "$min_free" "$cache_limit"; do
     [[ "$value" =~ ^[0-9]+$ && "$value" -ge 1 ]] || fail "the settings of the machine must be whole numbers, 1 at least"
 done
+[[ "$target_limit" =~ ^[0-9]+$ ]] || fail "SHERLOCKOS_CI_TARGET_GB must be a whole number, 0 for no cargo target kept"
 
 # Free space, in GB, of the file system holding $1.
 free_gb() {
@@ -56,6 +62,9 @@ prepare() {
     # the bench stays in Docker: no need to restore its archive.
     {
         printf 'ARCH_CACHE=%s\n' "$arch_cache"
+        if [[ "$target_limit" -ge 1 ]]; then
+            printf 'ARCH_CARGO_TARGET=%s\n' "$cargo_target"
+        fi
         if docker image inspect "$builder_image" >/dev/null 2>&1; then
             printf 'SHERLOCKOS_BUILDER_PRESENT=1\n'
         fi
@@ -121,6 +130,17 @@ cleanup() {
             [[ "${size:-0}" -le "$cache_limit" ]] || rm -rf "$arch_cache" 2>/dev/null || true
         fi
         say "pacman and cargo caches: $(du -sh "$arch_cache" 2>/dev/null | cut -f1 || echo 0) (limit $cache_limit GB)"
+    fi
+    # The cargo target: whole, or not at all. Over its limit (dependencies updated, a new Rust),
+    # it goes, and the next build compiles everything once.
+    if [[ -d "$cargo_target" ]]; then
+        size="$(du -s -B1G "$cargo_target" 2>/dev/null | cut -f1)" || true
+        if [[ "$target_limit" -eq 0 || "${size:-0}" -gt "$target_limit" ]]; then
+            rm -rf "$cargo_target" 2>/dev/null || true
+            say "cargo target: ${size:-0} GB, over its limit of $target_limit GB: removed"
+        else
+            say "cargo target: $(du -sh "$cargo_target" 2>/dev/null | cut -f1 || echo 0) (limit $target_limit GB)"
+        fi
     fi
     say "$(free_gb "$workspace") GB free after the job"
 }
