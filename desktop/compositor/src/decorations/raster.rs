@@ -469,7 +469,7 @@ pub fn layout<F: ScaleFont<G>, G: Font>(font: &F, text: &str, room: f32) -> Vec<
 }
 
 /// Lays the premultiplied `rgba` over the pixel `(x, y)` with `coverage`.
-fn blend(pixmap: &mut Pixmap, (x, y): (i32, i32), rgba: [f32; 4], coverage: f32) {
+pub(crate) fn blend(pixmap: &mut Pixmap, (x, y): (i32, i32), rgba: [f32; 4], coverage: f32) {
     let (w, h) = (pixmap.width() as i32, pixmap.height() as i32);
     if !(0..w).contains(&x) || !(0..h).contains(&y) {
         return;
