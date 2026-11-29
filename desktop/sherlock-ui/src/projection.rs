@@ -30,13 +30,15 @@ pub const SLIDE: Duration = Duration::from_millis(140);
 pub const APPEAR_SCALE: f32 = 0.94;
 
 pub mod text {
-    pub const TITLE: &str = "Projeter";
-    pub const LAPTOP: &str = "Écran du portable seul";
-    pub const DUPLICATE: &str = "Dupliquer";
-    pub const EXTEND: &str = "Étendre";
-    pub const SECOND: &str = "Second écran seul";
-    pub const DO_NOT_DISTURB_ON: &str = "Ne pas déranger pendant la projection : oui (Espace)";
-    pub const DO_NOT_DISTURB_OFF: &str = "Ne pas déranger pendant la projection : non (Espace)";
+    use crate::i18n::Tr;
+
+    pub const TITLE: Tr = Tr("compositor-projection-title");
+    pub const LAPTOP: Tr = Tr("compositor-projection-laptop");
+    pub const DUPLICATE: Tr = Tr("compositor-projection-duplicate");
+    pub const EXTEND: Tr = Tr("compositor-projection-extend");
+    pub const SECOND: Tr = Tr("compositor-projection-second");
+    pub const DO_NOT_DISTURB_ON: Tr = Tr("compositor-projection-dnd-on");
+    pub const DO_NOT_DISTURB_OFF: Tr = Tr("compositor-projection-dnd-off");
 }
 
 /// The colors of the panel in a palette.
