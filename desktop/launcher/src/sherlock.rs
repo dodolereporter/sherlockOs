@@ -243,8 +243,9 @@ impl Conversation {
             "failed" => {
                 let said = match field("reason") {
                     "offline" => text::OFFLINE.get().to_owned(),
-                    // sherlockd's own words: what to install, or how to log in.
-                    "not-installed" | "not-logged-in" => field("message").to_owned(),
+                    // What to install, or how to log in, in the session's language (I-09).
+                    "not-installed" => text::NOT_INSTALLED.get().to_owned(),
+                    "not-logged-in" => text::NOT_LOGGED_IN.get().to_owned(),
                     _ => text::FAILED_ANSWER.get().to_owned(),
                 };
                 self.end(said, now);
@@ -715,6 +716,16 @@ mod tests {
         );
         assert_eq!(c.exchanges[0].failure.as_deref(), Some(text::OFFLINE.get()));
         assert_eq!(c.mood(Duration::from_secs(1)), Mood::Sorry);
+        // Claude Code missing, in the session's language, whatever sherlockd wrote (I-09).
+        sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::English));
+        let mut c = running("Hello");
+        c.apply(
+            &json!({"event": "failed", "reason": "not-installed", "message": "pas installé"}),
+            Duration::ZERO,
+        );
+        let said = c.exchanges[0].failure.clone().unwrap_or_default();
+        assert!(said.starts_with("Claude Code isn't installed."), "{said}");
+        sherlock_ui::i18n::set_thread_language(None);
         let mut c = running("Bonjour");
         c.closed(Duration::ZERO);
         assert_eq!(
