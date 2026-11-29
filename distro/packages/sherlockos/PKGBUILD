@@ -243,12 +243,17 @@ package_sherlockos-game-scheduler() {
 package_sherlockos-boot() {
   pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
   arch=('any')
-  depends=(bash grub btrfs-progs util-linux)
+  depends=(bash grub btrfs-progs util-linux efibootmgr)
   cd "sherlockos-$pkgver"
   install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
     "$pkgdir/usr/bin/sherlockos-grub-config"
   install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
     "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+  # GRUB written again on the EFI partition when grub changes (lot S-25).
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-install \
+    "$pkgdir/usr/bin/sherlockos-grub-install"
+  install -Dm644 distro/packages/sherlockos/boot/sherlockos-grub.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-grub.hook"
 }
 
 package_sherlockos-desktop() {
@@ -269,7 +274,14 @@ package_sherlockos-desktop() {
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
     noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+    # The everyday programs, existing ones packaged by Arch until ours exist (docs/plan.md, lot
+    # S-26): a browser, a terminal, Flatpak (Arch's package brings the Flathub remote) to install
+    # the rest, a text editor, a PDF and an image viewer, a player, and printing.
+    firefox kitty flatpak gnome-text-editor papers loupe mpv cups
   )
+  # Printing listens from the first boot: the socket starts CUPS when an application prints.
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
 }
 
 package_sherlockos-greeter() {

@@ -69,3 +69,10 @@ The boot marker (`docs/image.md`) checks what a virtual machine can show: `amd-u
 enabled, `power-profiles-daemon` running; `sherlockos-hw-asus` not installed, and what
 `sherlockos-hardware-packages` proposes for the machine (nothing in QEMU). That a chip actually
 works is only seen on the machine.
+
+## Systems installed before
+
+The packages reach them as dependencies of `sherlockos-desktop`. What the installation writes
+reaches them by the migration `0001-hardware` (`docs/updates.md`): the `microcode` hook added to
+`/etc/mkinitcpio.conf.d/sherlockos.conf`, then the initramfs of both kernels built again;
+`bluetooth.service` and `power-profiles-daemon.service` enabled, unless the user masked them.
