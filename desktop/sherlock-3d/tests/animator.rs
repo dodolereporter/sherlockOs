@@ -5,7 +5,7 @@ mod support;
 use std::sync::Arc;
 
 use sherlock_3d::animator::{
-    FADE, GAZE_DOWN, GAZE_LIMIT, GAZE_UP, HEAD_GAZE_LIMIT, PEEK_OPENING, PEEK_TILT,
+    FADE, GAZE_DOWN, GAZE_LIMIT, GAZE_UP, HEAD_PITCH_LIMIT, PEEK_OPENING, PEEK_TILT,
 };
 use sherlock_3d::{Animator, Camera, Model, Mood, Pose};
 
@@ -294,10 +294,10 @@ fn the_head_bends_toward_the_field_even_with_closed_eyes() {
     play(&mut animator, 1.0);
     let down = animator.facing().unwrap();
     assert!(
-        down.y < -HEAD_GAZE_LIMIT.sin() * 0.8,
+        down.y < -HEAD_PITCH_LIMIT.sin() * 0.8,
         "the head bends down: {down}"
     );
-    assert!(down.angle_between(ahead) <= HEAD_GAZE_LIMIT + 0.02);
+    assert!(down.angle_between(ahead) <= HEAD_PITCH_LIMIT + 0.02);
     // Back ahead once nothing is typed.
     animator.look_at(None);
     play(&mut animator, 1.0);
@@ -438,4 +438,52 @@ fn the_eyes_stay_in_their_sockets_and_look_the_same_way() {
             }
         }
     }
+}
+
+#[test]
+fn the_head_follows_a_far_pointer_within_its_bounds_and_comes_back_to_rest() {
+    use sherlock_3d::animator::HEAD_YAW_LIMIT;
+    let Some(mut animator) = animator() else {
+        return;
+    };
+    play(&mut animator, 1.0);
+    let ahead = animator.facing().unwrap();
+    // A pointer far to each side, above and below: the face turns toward it, never past its
+    // limits (25 degrees to the side, 15 up or down).
+    for (target, side) in [
+        (glam::Vec3::new(-40.0, 0.0, 4.0), true),
+        (glam::Vec3::new(40.0, 0.0, 4.0), true),
+        (glam::Vec3::new(0.0, 40.0, 4.0), false),
+        (glam::Vec3::new(0.0, -40.0, 4.0), false),
+    ] {
+        animator.look_at(Some(target));
+        play(&mut animator, 2.0);
+        let facing = animator.facing().unwrap();
+        let limit = if side {
+            HEAD_YAW_LIMIT
+        } else {
+            HEAD_PITCH_LIMIT
+        };
+        let angle = facing.angle_between(ahead);
+        assert!(angle > limit * 0.8, "{target}: it turns ({angle})");
+        assert!(
+            angle <= limit + 0.03,
+            "{target}: within its limit ({angle})"
+        );
+        let toward = if side {
+            facing.x * target.x
+        } else {
+            facing.y * target.y
+        };
+        assert!(toward > 0.0, "{target}: toward the pointer, {facing}");
+    }
+    // Nothing to look at: back ahead, smoothly.
+    animator.look_at(None);
+    play(&mut animator, 2.0);
+    assert!(animator.facing().unwrap().angle_between(ahead) < 0.02);
+    // « Réduire les animations »: the eyes only, the head stays.
+    animator.set_head_follows(false);
+    animator.look_at(Some(glam::Vec3::new(40.0, 0.0, 4.0)));
+    play(&mut animator, 2.0);
+    assert!(animator.facing().unwrap().angle_between(ahead) < 0.02);
 }

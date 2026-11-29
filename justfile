@@ -203,3 +203,7 @@ image:
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
+
+# The translations' keys missing in each language, and those no code names (ADR 0047).
+i18n-missing:
+    cargo test -q -p sherlock-ui --test i18n -- --ignored --nocapture missing_keys
