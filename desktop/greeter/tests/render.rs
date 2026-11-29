@@ -388,7 +388,7 @@ mod tests {
         s.greeter.set_elapsed(Duration::ZERO);
         let size = (1920.0, 1080.0);
         let mut ui = Simulator::with_size(lock::settings(), size, s.greeter.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite("ab");
         let typed = ui
             .into_messages()

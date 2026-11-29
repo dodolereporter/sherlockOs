@@ -190,7 +190,7 @@ mod tests {
             let folder = self
                 .dir
                 .join("pictures")
-                .join(sherlock_ui::screenshot::FOLDER);
+                .join(sherlock_ui::screenshot::FOLDER.get());
             let mut shots: Vec<PathBuf> = std::fs::read_dir(folder)
                 .map(|d| d.flatten().map(|e| e.path()).collect())
                 .unwrap_or_default();
@@ -248,8 +248,8 @@ mod tests {
             assert!(known.iter().any(near), "({x}, {y}): {p:?}");
         }
         let (app, summary, body) = h.sent.lock().unwrap()[0].clone();
-        assert_eq!(app, sherlock_ui::screenshot::APP);
-        assert_eq!(summary, sherlock_ui::screenshot::SAVED);
+        assert_eq!(app, sherlock_ui::screenshot::APP.get());
+        assert_eq!(summary, sherlock_ui::screenshot::SAVED.get());
         let name = shots[0].file_name().unwrap().to_string_lossy().into_owned();
         assert!(body.starts_with(&name), "{body}");
         h.run_until("the clipboard", |h| h.clipboard().is_some());
