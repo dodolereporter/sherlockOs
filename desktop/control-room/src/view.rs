@@ -292,6 +292,7 @@ impl App {
                 Page::Network => self.network_page(inner),
                 Page::Appearance => self.appearance(inner),
                 Page::Keyboard => self.keyboard(inner),
+                Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
                 Page::Accessibility => self.accessibility(inner),
                 Page::Lock => self.lock(inner),

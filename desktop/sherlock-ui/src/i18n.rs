@@ -92,6 +92,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "common",
     "control-room",
     "evidence",
+    "places",
     "bar",
     "compositor",
     "dock",
@@ -215,6 +216,29 @@ pub fn translate_in(language: Language, key: &str, args: &[(&str, FluentValue<'_
         .or_else(|| format(Language::FALLBACK, key, args))
         .unwrap_or_else(|| key.to_owned())
 }
+
+/// The name of a country by its ISO 3166 code, in the interface's language (lot I-07): the
+/// code itself when the files lack it.
+pub fn country_name(code: &str) -> String {
+    let key = format!("{PLACE_COUNTRY}{code}");
+    let name = translate(&key, &[]);
+    if name == key { code.to_owned() } else { name }
+}
+
+/// The city of a time zone, such as `Europe/London`, in the interface's language: the zone's
+/// own name of the place, its `_` as spaces, when the files have none.
+pub fn city_name(zone: &str) -> String {
+    let key = format!("{PLACE_CITY}{}", zone.replace('/', "-"));
+    let name = translate(&key, &[]);
+    if name != key {
+        return name;
+    }
+    zone.rsplit('/').next().unwrap_or(zone).replace('_', " ")
+}
+
+/// The keys of the places, which the code builds from a code or a zone rather than names.
+pub const PLACE_COUNTRY: &str = "country-";
+pub const PLACE_CITY: &str = "city-";
 
 /// A message by its key, with its variables: `t!("common-items", count = n)`.
 #[macro_export]
@@ -411,7 +435,12 @@ pub mod check {
     /// The keys of the files that no code names.
     pub fn unused(used: &BTreeSet<String>) -> Vec<String> {
         let all: BTreeSet<String> = Language::ALL.into_iter().flat_map(super::keys).collect();
-        all.difference(used).cloned().collect()
+        all.difference(used)
+            .filter(|key| {
+                !key.starts_with(super::PLACE_COUNTRY) && !key.starts_with(super::PLACE_CITY)
+            })
+            .cloned()
+            .collect()
     }
 
     /// The errors of each file, as Fluent reads it.
@@ -500,6 +529,10 @@ impl Region {
             ("fr", "CH") => Self {
                 decimal: '.',
                 thousands: '\u{2019}',
+                ..Self::FRENCH
+            },
+            ("de" | "es" | "it" | "pt", _) => Self {
+                thousands: '.',
                 ..Self::FRENCH
             },
             ("en", _) => english,

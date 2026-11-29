@@ -130,6 +130,29 @@ pub const KEYBOARD_LAYOUTS: [(&str, &str, Tr); 15] = [
     ("nl", "", Tr("cr-layout-nl")),
 ];
 
+/// The languages of the interface (ADR 0047, lot I-07): the locale written as `LANG`, the
+/// language's own name.
+pub const LANGUAGES: [(&str, Tr); 2] = [
+    ("fr_FR.UTF-8", Tr("cr-language-fr")),
+    ("en_US.UTF-8", Tr("cr-language-en")),
+];
+
+/// The regions of the formats: the locale written as `LC_TIME` and the other formats, its name.
+pub const REGIONS: [(&str, Tr); 10] = [
+    ("fr_FR.UTF-8", Tr("cr-region-france")),
+    ("fr_BE.UTF-8", Tr("cr-region-belgium")),
+    ("fr_CH.UTF-8", Tr("cr-region-switzerland")),
+    ("fr_CA.UTF-8", Tr("cr-region-canada")),
+    ("en_US.UTF-8", Tr("cr-region-united-states")),
+    ("en_GB.UTF-8", Tr("cr-region-united-kingdom")),
+    ("de_DE.UTF-8", Tr("cr-region-germany")),
+    ("es_ES.UTF-8", Tr("cr-region-spain")),
+    ("it_IT.UTF-8", Tr("cr-region-italy")),
+    ("pt_PT.UTF-8", Tr("cr-region-portugal")),
+];
+/// Most keyboard layouts kept: the bar's menu lists them all.
+pub const MAX_KEYBOARDS: usize = 4;
+
 /// The interface texts of Control Room, in French.
 pub mod texts {
     use crate::i18n::Tr;
@@ -598,6 +621,79 @@ pub mod texts {
     pub const MUSIC_HELP: Tr = Tr("cr-music-help");
     pub const NO_APP: Tr = Tr("cr-no-app");
     pub const APPS_LOADING: Tr = Tr("cr-apps-loading");
+
+    // « Langue et région » (lot I-07).
+    pub const LANGUAGE_PAGE: Tr = Tr("cr-language-page");
+    pub const LANGUAGE_PAGE_ABOUT: Tr = Tr("cr-language-page-about");
+    pub const LANGUAGE_CARD: Tr = Tr("cr-language-card");
+    pub const INTERFACE_LANGUAGE: Tr = Tr("cr-interface-language");
+    pub const INTERFACE_LANGUAGE_HELP: Tr = Tr("cr-interface-language-help");
+    pub const SYSTEM_DEFAULT: Tr = Tr("cr-system-default");
+    pub const FORMATS_CARD: Tr = Tr("cr-formats-card");
+    pub const REGION: Tr = Tr("cr-region");
+    pub const REGION_HELP: Tr = Tr("cr-region-help");
+    pub const KEYBOARDS_CARD: Tr = Tr("cr-keyboards-card");
+    pub const KEYBOARDS: Tr = Tr("cr-keyboards");
+    pub const KEYBOARDS_HELP: Tr = Tr("cr-keyboards-help");
+    pub const ADD_KEYBOARD: Tr = Tr("cr-add-keyboard");
+    pub const MOVE_UP: Tr = Tr("cr-move-up");
+    pub const MOVE_DOWN: Tr = Tr("cr-move-down");
+    pub const REMOVE: Tr = Tr("cr-remove");
+    pub const TIME_ZONE_CARD: Tr = Tr("cr-time-zone-card");
+    pub const TIME_ZONE: Tr = Tr("cr-time-zone");
+    pub const TIME_ZONE_HELP: Tr = Tr("cr-time-zone-help");
+    pub const TIME_ZONE_REFUSED: Tr = Tr("cr-time-zone-refused");
+    pub const LANGUAGE_WORDS: Tr = Tr("cr-language-words");
+    pub const REGION_WORDS: Tr = Tr("cr-region-words");
+    pub const KEYBOARDS_WORDS: Tr = Tr("cr-keyboards-words");
+    pub const TIME_ZONE_WORDS: Tr = Tr("cr-time-zone-words");
+
+    pub const ZONE_SEARCH: Tr = Tr("cr-zone-search");
+
+    /// A time zone as the page shows it: « Paris · France (UTC+1) », the city and the country
+    /// in the interface's language, the offset of now; `UTC` alone.
+    pub fn zone_label(zone: &str, country: Option<&str>, offset: Option<i32>) -> String {
+        let city = crate::i18n::city_name(zone);
+        let offset = offset.map(utc_offset);
+        match (country, offset) {
+            (Some(code), Some(offset)) => crate::t!(
+                "cr-zone-label",
+                city = city,
+                country = crate::i18n::country_name(code),
+                offset = offset
+            ),
+            (Some(code), None) => crate::t!(
+                "cr-zone-label-no-offset",
+                city = city,
+                country = crate::i18n::country_name(code)
+            ),
+            (None, _) => city,
+        }
+    }
+
+    /// An offset from UTC in seconds, as « UTC+1 », « UTC+5:30 », « UTC−3 », « UTC ».
+    pub fn utc_offset(seconds: i32) -> String {
+        if seconds == 0 {
+            return crate::t!("cr-utc");
+        }
+        let sign = if seconds < 0 { "\u{2212}" } else { "+" };
+        let minutes = seconds.unsigned_abs() / 60;
+        let hours = (minutes / 60).to_string();
+        match minutes % 60 {
+            0 => crate::t!("cr-utc-offset", sign = sign, hours = hours),
+            m => crate::t!(
+                "cr-utc-offset-minutes",
+                sign = sign,
+                hours = hours,
+                minutes = format!("{m:02}")
+            ),
+        }
+    }
+
+    /// What the region's formats look like: « 18:02 · 1 234,5 ».
+    pub fn region_example(time: &str, number: &str) -> String {
+        crate::t!("cr-region-example", time = time, number = number)
+    }
 
     // The search: names of the dock settings out of their card, and the other words each
     // setting is found by.
