@@ -186,7 +186,7 @@ witness variant="ok":
 # Boots a UEFI disk image in QEMU and waits for BOOT-OK (without argument: the witness image, built first)
 test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" distro/tests/boot.sh {{ quote(image) }}
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" BOOT_CAPTURES="${BOOT_CAPTURES:-0}" BOOT_CAPTURE_ONLY="${BOOT_CAPTURE_ONLY:-0}" distro/tests/boot.sh {{ quote(image) }}
 
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on

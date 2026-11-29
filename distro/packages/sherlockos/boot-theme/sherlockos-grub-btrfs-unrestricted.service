@@ -1,0 +1,8 @@
+# Lets the snapshots' entries of grub-btrfs boot without the administrator's password (lot S-19).
+[Unit]
+Description=Let the snapshots of GRUB boot without the password
+RequiresMountsFor=/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted
