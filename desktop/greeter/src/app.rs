@@ -953,7 +953,7 @@ impl Greeter {
             )
             .into(),
             _ => {
-                let input = text_input(screen::PASSWORD, self.password.as_str())
+                let input = text_input(screen::PASSWORD.get(), self.password.as_str())
                     .id(password_field())
                     .secure(!self.reveal)
                     .on_input(|typed| Message::Typed(Secret::new(typed)))
@@ -1022,7 +1022,7 @@ impl Greeter {
     /// The line under the pill: why the login failed, or what PAM said.
     fn hint(&self, colors: &Colors) -> Element<'_, Message> {
         let (words, tint) = match (self.phase, &self.note) {
-            (Phase::Refused(_, Refusal::Wrong), _) => (screen::WRONG, colors.error),
+            (Phase::Refused(_, Refusal::Wrong), _) => (screen::WRONG.get(), colors.error),
             (Phase::Refused(..), Some(note)) => (note.as_str(), colors.error),
             (_, Some(note)) => (note.as_str(), colors.secondary),
             _ => ("", colors.secondary),
@@ -1129,11 +1129,11 @@ impl Greeter {
         let buttons = Machine::ALL.map(|machine| {
             let armed = self.armed.get() == Some(machine);
             let (icon, label) = match machine {
-                Machine::Sleep => (Icon::Sleep, screen::SLEEP),
-                Machine::Reboot => (Icon::Restart, screen::REBOOT),
-                Machine::PowerOff => (Icon::Power, screen::POWER_OFF),
+                Machine::Sleep => (Icon::Sleep, screen::SLEEP.get()),
+                Machine::Reboot => (Icon::Restart, screen::REBOOT.get()),
+                Machine::PowerOff => (Icon::Power, screen::POWER_OFF.get()),
             };
-            let label = if armed { screen::CONFIRM } else { label };
+            let label = if armed { screen::CONFIRM.get() } else { label };
             let (fill, hover, edge) = (
                 fade(if armed { colors.armed } else { colors.button }, presence),
                 fade(colors.button_hover, presence),
