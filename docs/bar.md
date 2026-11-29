@@ -40,13 +40,14 @@ it thinks (breathing over 1.4 s, still under « Réduire les animations »), amb
 waits for the agreement or a watcher alerts, green for a success, salmon for a failure. Its
 tooltip says it in words. It follows Sherlock's single state (`sherlock-state`, see
 `docs/sherlockd.md`) and `bar = on` of `sherlock.conf`, both on a thread of their own
-(`head.rs`); off, nothing shows.
+(`head.rs`); off, nothing shows. A click on it opens Sherlock's panel (lot A-24c): `sherlock`
+to the launcher's service, on a thread of its own (`head::open_panel`).
 
 ![The head, Sherlock waiting for an agreement](../desktop/bar/screenshots/head-waiting.png)
 ![The head on a 1366 screen, Sherlock thinking](../desktop/bar/screenshots/head-1366-thinking.png)
 
 Test: `render::sherlock_s_head_shows_its_state_in_the_bar` (rest, thinking, waiting, failure,
-at two widths, and hidden), `head::tests`, `presence::tests` (the dot breathes only while
+at two widths, and hidden), `head::tests` (and its click, `sherlock` to a fake launcher), `presence::tests` (the dot breathes only while
 Sherlock thinks, never with reduced motion).
 
 ## What it shows
@@ -1078,6 +1079,24 @@ scale. Only on the GPU: in software the surface around the panel is black, and a
 from black looks worse than one shown at once, so there it opens and closes at once. Pages and
 tiles move in both.
 
+### Keyboard layouts (I-02e)
+
+As macOS's Input menu: when the session has several keyboard layouts (`layout = fr,us` in
+`keyboard.conf`), the one in use shows before the indicators, in capitals (« FR »), and a click
+opens the list of the layouts under it, each by its name in the interface's language
+(« Français », « Anglais (États-Unis) », its xkb variant after a dash; an unknown layout keeps
+its xkb name), the one in use checked. Picking one asks the compositor for it; the check and
+the button follow its answer. No shortcut: the menu only. With a single layout, nothing shows.
+
+The compositor tells the layouts through `sherlock_shell_v1` version 7 (`keyboard_layouts`,
+lot I-02d), which the bar binds now (`source::shell::KEYBOARD_VERSION`): `Desktop::keyboard`,
+settled at `done` with the rest. The menu is shown by the popups of the global menu, as the menu
+of an icon of the notification area, under an address no application has
+(`app::layouts::address`): its pick goes to `set_keyboard_layout`, never to D-Bus.
+
+![The layout menu in French](../desktop/bar/screenshots/layouts-fr.png)
+![The layout menu in English](../desktop/bar/screenshots/layouts-en.png)
+
 ### Languages (I-02b)
 
 The panels speak the session's language (ADR 0047): `sherlock_ui::panels::text` holds `Tr` keys,
@@ -1274,6 +1293,11 @@ Clicks and keys for a test (XTest) go to `:5` only, after checking the display n
   battery « … · 3 h 12 min left ».
   The bar shows « Tue 24 Nov » and « 82% », its menu « Signed in », « About This Computer »,
   « Shut Down »; a shortcut reads « Ctrl+Shift+Return » (I-02c).
+- **Keyboard layouts** (`tests/layouts.rs`, `app/layouts.rs`, I-02e): one layout shows no
+  button and opens no menu; `fr,us` shows « FR », its menu lists « Français » checked and
+  « Anglais (États-Unis) » (« French », « English (US) » in English); a pick closes it, the
+  compositor's answer shows « US »; a second click closes the menu it opened. The parsing of the
+  event's lists and the entries' ids.
 - **Quick settings** (`tests/quick.rs`): fake NetworkManager, BlueZ, logind and
   power-profiles-daemon on a private bus started by the test, never the system bus: the Wi-Fi
   read (devices, networks merged by name, security), switched, a saved network joined, a new

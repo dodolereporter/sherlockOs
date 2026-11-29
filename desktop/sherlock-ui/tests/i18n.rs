@@ -49,7 +49,7 @@ const TRANSLATED: [(&str, &str); 9] = [
 /// The parts of a file moved to the translations, when the rest holds other strings (a glyph's
 /// path, an SVG document): from the line that starts with `from` to the one that starts with
 /// `until`, or the end of the file when `until` is empty.
-const TRANSLATED_PARTS: [(&str, &str, &str); 3] = [
+const TRANSLATED_PARTS: [(&str, &str, &str); 6] = [
     // The launcher and the Apps view (lot I-03).
     ("src/launcher.rs", "pub mod text {", "/// Line glyphs"),
     (
@@ -58,6 +58,18 @@ const TRANSLATED_PARTS: [(&str, &str, &str); 3] = [
         "    /// The line of a step",
     ),
     ("src/apps.rs", "pub mod text {", "#[cfg(feature"),
+    // The notifications, the clipboard panel, the screen sharing (lot I-10).
+    ("src/notifications.rs", "pub mod text {", "#[cfg(feature"),
+    (
+        "src/clipboard.rs",
+        "/// When an item was copied",
+        "#[cfg(test)]",
+    ),
+    (
+        "src/screen_share.rs",
+        "pub mod text {",
+        "/// The name shown for",
+    ),
 ];
 
 /// The string literals of a Rust text, comments left out.

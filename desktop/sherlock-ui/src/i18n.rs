@@ -94,10 +94,14 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "compositor",
     "dock",
     "lock",
+    "greeter",
     "consent",
     "panel",
     "launcher",
     "apps",
+    "notifications",
+    "clipboard",
+    "screen-share",
     "sherlock",
 ];
 

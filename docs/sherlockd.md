@@ -835,7 +835,8 @@ companion on the screen, the head in the bar): `rest`, `listening`, `thinking`,
   once it is given or refused, then success with the answer or failure.
 - The launcher writes `listening` while its panel waits for a request, and `rest` when the
   panel goes, unless a request runs.
-- The watchers (A-22) will write `alert` when they show one.
+- The watchers (A-22) write `alert` when they show one (`Notifier::publishing`, lot A-24c),
+  right after the notification.
 
 Success and failure go back to rest by themselves after 4 s, an alert after a minute, counted
 from the file's change: a presence started later sees the same. `sherlock_state::follow`

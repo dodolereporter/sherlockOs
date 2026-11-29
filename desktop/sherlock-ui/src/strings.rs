@@ -63,6 +63,22 @@ pub mod top_bar {
         combinations.collect::<Vec<_>>().join(", ")
     }
 
+    /// The name of a keyboard layout in the bar's keyboard menu (lot I-02e): « Français »,
+    /// « Anglais (États-Unis) », its xkb variant after it; a layout without a name here keeps
+    /// its xkb name.
+    pub fn keyboard_layout(layout: &str, variant: &str) -> String {
+        let name = crate::t!("bar-layout", layout = layout);
+        if variant.is_empty() {
+            return name;
+        }
+        crate::t!("bar-layout-variant", name = name, variant = variant)
+    }
+
+    /// The layout in use, in the bar: its xkb name in capitals, « FR », « US ».
+    pub fn keyboard_code(layout: &str) -> String {
+        layout.to_uppercase()
+    }
+
     /// The names of the keys that change with the language.
     const SHIFT: Tr = Tr("bar-key-shift");
     const RETURN: Tr = Tr("bar-key-return");

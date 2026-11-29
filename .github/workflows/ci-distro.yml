@@ -1,7 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
 # development build otherwise; then the install key with archiso, booted in the QEMU bench.
-# What it does and how to run it locally: docs/packages.md and docs/image.md.
+# What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
 # Heavy (a release build of the workspace): only when the distribution, VERSION or this workflow
@@ -42,6 +42,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The scripts of the publication: shellcheck, then their tests in the Arch container.
+  scripts:
+    name: scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: just check-scripts
+        run: just check-scripts
+
+      - name: just test-keyring
+        run: just test-keyring
+
   packages:
     name: packages
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
@@ -84,6 +106,16 @@ jobs:
             exit 0
           fi
           just sign-packages
+
+      # With the project's key trusted as a new machine trusts it: the database and every package.
+      - name: Check that pacman accepts the signed repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          if [[ -f distro/output/repo/DEVELOPMENT ]]; then
+            echo "development build: nothing signed to check"
+            exit 0
+          fi
+          just test-signed-repo
 
       - name: Name of the artifact
         id: name

@@ -248,6 +248,9 @@ grows to its height (560 at most, less on a short screen), the query is the firs
 - **Header**: Sherlock in his small round bubble, in 3D on the GPU (`sherlock_3d::Sherlock3d`,
   the model read on the pool at the first opening), the still picture in software; he thinks
   while a request runs, is happy after an answer and sorry after a failure, 2.5 s, then rests.
+  With `panel = off` in `sherlock.conf` (Control Room's Sherlock page, lot A-24c), read off
+  the interface thread each time the panel opens, the title shows alone and the model is never
+  read (`app::panel_mascot`; an unreadable file keeps him).
 - **The conversation**, scrolled to its end: each request in a soft accent bubble on the right,
   Sherlock's texts as they come, « Le plan de Sherlock » with each step (its number, the tool,
   its arguments ending with « … », the state as the board says it: « Attend ton accord »,
@@ -378,6 +381,8 @@ them (`sherlockos-session`). The service:
   `<request>` written in its field and not sent: the action « Sherlock peut s'en occuper » of
   an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
   control characters; anything else is refused (`unknown`).
+- on `sherlock` (lot A-24c), opens Sherlock's panel the same way, its field as it was left: a
+  click on Sherlock's head in the bar.
 
 The compositor's shortcut, **Super + Space** (Alt + Space in nested mode, where the host keeps
 Super), still starts `launcher`. Right after choosing its renderer (ADR 0018: a few files of
