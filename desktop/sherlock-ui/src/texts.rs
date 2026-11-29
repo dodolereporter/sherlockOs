@@ -153,6 +153,7 @@ pub mod evidence {
     pub const LOGIN_CONNECT: &str = "Se connecter";
     /// The search's tokens (lot E-15): their names, their choices, where it looks.
     pub const FILTER_KIND: &str = "Type";
+    pub const FILTER_TAG: &str = "Étiquette";
     pub const FILTER_DATE: &str = "Date";
     pub const FILTER_SIZE: &str = "Taille";
     pub const FILTER_ANY: &str = "Tous";
