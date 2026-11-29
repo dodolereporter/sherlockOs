@@ -203,7 +203,7 @@ impl App {
         let (text, error) = match result {
             Ok(()) => {
                 self.mounted.remove(host);
-                (texts::DISCONNECTED.to_owned(), false)
+                (texts::DISCONNECTED.get().to_owned(), false)
             }
             Err(error) => (error.to_string(), true),
         };

@@ -984,7 +984,7 @@ impl App {
 
     /// Window title: the application name only. The folder is shown in the drawn title bar.
     pub fn title(&self) -> String {
-        texts::APP_NAME.to_owned()
+        texts::APP_NAME.get().to_owned()
     }
 
     /// Name of the current folder, for the title bar and the search.
@@ -2201,12 +2201,16 @@ impl App {
         }
         if let Some(host) = &self.server_menu {
             let mut items = vec![
-                MenuItem::action(texts::OPEN, None, Command::ServerOpen),
-                MenuItem::action(texts::LOGIN_AS, None, Command::ServerLoginAs),
+                MenuItem::action(texts::OPEN.get(), None, Command::ServerOpen),
+                MenuItem::action(texts::LOGIN_AS.get(), None, Command::ServerLoginAs),
             ];
             if self.mounted.contains_key(host) {
                 items.push(Separator);
-                items.push(MenuItem::action(texts::EJECT, None, Command::ServerEject));
+                items.push(MenuItem::action(
+                    texts::EJECT.get(),
+                    None,
+                    Command::ServerEject,
+                ));
             }
             return items;
         }
@@ -2216,28 +2220,36 @@ impl App {
             } else {
                 texts::MOUNT
             };
-            let mut items = vec![MenuItem::action(open, None, Command::DeviceOpen)];
+            let mut items = vec![MenuItem::action(open.get(), None, Command::DeviceOpen)];
             if volume.mount_point.is_some() || volume.ejectable {
                 items.push(Separator);
             }
             if volume.mount_point.is_some() {
                 items.push(MenuItem::action(
-                    texts::UNMOUNT,
+                    texts::UNMOUNT.get(),
                     None,
                     Command::DeviceUnmount,
                 ));
             }
             if volume.ejectable {
-                items.push(MenuItem::action(texts::EJECT, None, Command::DeviceEject));
+                items.push(MenuItem::action(
+                    texts::EJECT.get(),
+                    None,
+                    Command::DeviceEject,
+                ));
             }
             return items;
         }
         let paste = match self.clipboard {
-            Some(_) => MenuItem::action(texts::PASTE, Some(texts::KEY_PASTE), Command::Paste),
-            None => MenuItem::Disabled(texts::PASTE),
+            Some(_) => MenuItem::action(
+                texts::PASTE.get(),
+                Some(texts::KEY_PASTE.get()),
+                Command::Paste,
+            ),
+            None => MenuItem::Disabled(texts::PASTE.get()),
         };
         let empty = Action {
-            label: texts::EMPTY_TRASH,
+            label: texts::EMPTY_TRASH.get(),
             keys: None,
             command: Command::EmptyTrash,
             danger: true,
@@ -2245,39 +2257,51 @@ impl App {
         };
         match (&self.location, on_selection) {
             (Location::Trash, true) => vec![
-                MenuItem::action(texts::RESTORE, None, Command::Restore),
+                MenuItem::action(texts::RESTORE.get(), None, Command::Restore),
                 Separator,
                 empty,
             ],
             (Location::Trash, false) => vec![empty],
             (Location::Folder(_), true) => vec![
-                MenuItem::action(texts::OPEN, Some(texts::KEY_OPEN), Command::Open),
+                MenuItem::action(
+                    texts::OPEN.get(),
+                    Some(texts::KEY_OPEN.get()),
+                    Command::Open,
+                ),
                 Submenu(Sub::OpenWith),
                 Separator,
-                MenuItem::action(texts::COPY, Some(texts::KEY_COPY), Command::Copy),
-                MenuItem::action(texts::CUT, Some(texts::KEY_CUT), Command::Cut),
+                MenuItem::action(
+                    texts::COPY.get(),
+                    Some(texts::KEY_COPY.get()),
+                    Command::Copy,
+                ),
+                MenuItem::action(texts::CUT.get(), Some(texts::KEY_CUT.get()), Command::Cut),
                 paste,
                 Separator,
-                MenuItem::action(texts::RENAME, Some(texts::KEY_RENAME), Command::Rename),
                 MenuItem::action(
-                    texts::DUPLICATE,
-                    Some(texts::KEY_DUPLICATE),
+                    texts::RENAME.get(),
+                    Some(texts::KEY_RENAME.get()),
+                    Command::Rename,
+                ),
+                MenuItem::action(
+                    texts::DUPLICATE.get(),
+                    Some(texts::KEY_DUPLICATE.get()),
                     Command::Duplicate,
                 ),
                 // Not in Evidence yet: shown, greyed.
-                MenuItem::Disabled(more::COMPRESS),
+                MenuItem::Disabled(more::COMPRESS.get()),
                 MenuItem::action(
-                    texts::COPY_PATH,
-                    Some(texts::KEY_COPY_PATH),
+                    texts::COPY_PATH.get(),
+                    Some(texts::KEY_COPY_PATH.get()),
                     Command::CopyPath,
                 ),
-                MenuItem::Disabled(more::PROPERTIES),
+                MenuItem::Disabled(more::PROPERTIES.get()),
                 Separator,
                 MenuItem::Tags(TagRow::Give),
                 Separator,
                 Action {
-                    label: texts::MOVE_TO_TRASH,
-                    keys: Some(texts::KEY_TRASH),
+                    label: texts::MOVE_TO_TRASH.get(),
+                    keys: Some(texts::KEY_TRASH.get()),
                     command: Command::Trash,
                     danger: true,
                     checked: false,
@@ -2285,15 +2309,15 @@ impl App {
             ],
             (Location::Folder(_), false) => vec![
                 MenuItem::action(
-                    texts::NEW_FOLDER,
-                    Some(texts::KEY_NEW_FOLDER),
+                    texts::NEW_FOLDER.get(),
+                    Some(texts::KEY_NEW_FOLDER.get()),
                     Command::NewFolder,
                 ),
                 paste,
                 Separator,
                 Action {
-                    label: texts::SHOW_HIDDEN,
-                    keys: Some(texts::KEY_HIDDEN),
+                    label: texts::SHOW_HIDDEN.get(),
+                    keys: Some(texts::KEY_HIDDEN.get()),
                     command: Command::ToggleHidden,
                     danger: false,
                     checked: self.show_hidden,
@@ -2331,7 +2355,7 @@ impl App {
                     .into_iter()
                     .filter(|(_, column)| !(in_trash && *column == Column::Git))
                     .map(|(label, column)| MenuItem::Action {
-                        label,
+                        label: label.get(),
                         keys: None,
                         command: Command::SortBy(column),
                         danger: false,
@@ -2364,23 +2388,27 @@ impl App {
     fn open_with_items(&self) -> Vec<MenuItem> {
         let mut items: Vec<MenuItem> = (0..self.open_with.len()).map(MenuItem::App).collect();
         if self.open_with.is_empty() {
-            items.push(MenuItem::action(texts::DEFAULT_APP, None, Command::Open));
+            items.push(MenuItem::action(
+                texts::DEFAULT_APP.get(),
+                None,
+                Command::Open,
+            ));
         }
         items.push(MenuItem::Separator);
         items.push(MenuItem::action(
-            texts::TERMINAL_HERE,
+            texts::TERMINAL_HERE.get(),
             None,
             Command::OpenTerminal,
         ));
         let other = if self.catalog.is_some() {
-            MenuItem::action(texts::OTHER_APP, None, Command::ChooseApp)
+            MenuItem::action(texts::OTHER_APP.get(), None, Command::ChooseApp)
         } else {
-            MenuItem::Disabled(texts::OTHER_APP)
+            MenuItem::Disabled(texts::OTHER_APP.get())
         };
         items.push(other);
         items.push(MenuItem::Separator);
         items.push(MenuItem::Action {
-            label: texts::ALWAYS_SHORT,
+            label: texts::ALWAYS_SHORT.get(),
             keys: None,
             command: Command::ToggleAlways,
             danger: false,
@@ -3024,7 +3052,7 @@ impl App {
         };
         self.spawn_recorded(String::new(), how, move || {
             let back = step.undo(trash.as_ref())?;
-            Ok((text.to_owned(), back.shown(), Some(back)))
+            Ok((text.get().to_owned(), back.shown(), Some(back)))
         })
     }
 
@@ -3303,12 +3331,15 @@ impl App {
         let (mut path, mut crumbs, rest) = match dir.strip_prefix(home) {
             Ok(rest) => (
                 home.clone(),
-                vec![(texts::HOME.to_owned(), Location::Folder(home.clone()))],
+                vec![(texts::HOME.get().to_owned(), Location::Folder(home.clone()))],
                 rest,
             ),
             Err(_) => (
                 PathBuf::from("/"),
-                vec![(texts::ROOT.to_owned(), Location::Folder(PathBuf::from("/")))],
+                vec![(
+                    texts::ROOT.get().to_owned(),
+                    Location::Folder(PathBuf::from("/")),
+                )],
                 dir.strip_prefix("/").unwrap_or(dir),
             ),
         };
@@ -3413,7 +3444,7 @@ fn spawn_reaped(command: &mut Process) -> bool {
 /// The message of a finished copy or move, and what to select.
 fn done(report: ops::Report) -> ops::Result<(String, Vec<PathBuf>)> {
     let text = match report.skipped {
-        0 => texts::DONE.to_owned(),
+        0 => texts::DONE.get().to_owned(),
         n => texts::done_skipping(n),
     };
     Ok((text, report.paths))
@@ -3441,9 +3472,9 @@ fn locales() -> Vec<String> {
 /// The name of a view, in the « Vue » submenu and on the toolbar's buttons (lot E-13).
 pub fn view_label(mode: ViewMode) -> &'static str {
     match mode {
-        ViewMode::List => more::VIEW_LIST,
-        ViewMode::Icons => more::VIEW_ICONS,
-        ViewMode::Columns => more::VIEW_COLUMNS,
-        ViewMode::Gallery => more::VIEW_GALLERY,
+        ViewMode::List => more::VIEW_LIST.get(),
+        ViewMode::Icons => more::VIEW_ICONS.get(),
+        ViewMode::Columns => more::VIEW_COLUMNS.get(),
+        ViewMode::Gallery => more::VIEW_GALLERY.get(),
     }
 }
