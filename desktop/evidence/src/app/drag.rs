@@ -28,12 +28,67 @@ pub(crate) struct Dnd {
     out: Option<Vec<PathBuf>>,
     /// Files dragged over the window.
     pub(crate) over: Option<Over>,
+    /// The sidebar's places and where they are, asked when a drag starts or comes in (lot
+    /// E-19): a drop on one goes into it, or to the trash.
+    pub(crate) places: Vec<(Place, iced::Rectangle)>,
+}
+
+/// A place of the sidebar that takes a drop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    Folder(PathBuf),
+    Trash,
+}
+
+/// The id of a place's row in the sidebar: a favourite by its index, the trash.
+pub fn place_id(favorite: Option<usize>) -> iced::advanced::widget::Id {
+    match favorite {
+        Some(i) => iced::advanced::widget::Id::from(format!("place-{i}")),
+        None => iced::advanced::widget::Id::new("place-trash"),
+    }
+}
+
+/// Finds the places' rows in the window.
+struct FindPlaces {
+    favorites: Vec<PathBuf>,
+    found: Vec<(Place, iced::Rectangle)>,
+}
+
+impl iced::advanced::widget::Operation<Vec<(Place, iced::Rectangle)>> for FindPlaces {
+    fn traverse(
+        &mut self,
+        operate: &mut dyn FnMut(
+            &mut dyn iced::advanced::widget::Operation<Vec<(Place, iced::Rectangle)>>,
+        ),
+    ) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&iced::advanced::widget::Id>, bounds: iced::Rectangle) {
+        let Some(id) = id else {
+            return;
+        };
+        if *id == place_id(None) {
+            self.found.push((Place::Trash, bounds));
+        }
+        for (i, path) in self.favorites.iter().enumerate() {
+            if *id == place_id(Some(i)) {
+                self.found.push((Place::Folder(path.clone()), bounds));
+            }
+        }
+    }
+
+    fn finish(&self) -> iced::advanced::widget::operation::Outcome<Vec<(Place, iced::Rectangle)>> {
+        iced::advanced::widget::operation::Outcome::Some(self.found.clone())
+    }
 }
 
 /// Files dragged over the window.
 pub(crate) struct Over {
     /// The folder row under the pointer, if a drop there is allowed, and since when.
     pub(crate) target: Option<usize>,
+    /// The sidebar's place under the pointer.
+    pub(crate) place: Option<Place>,
     pub(crate) since: Instant,
     /// A drop lands somewhere: in that folder, or in the folder shown.
     pub(crate) allowed: bool,
@@ -52,8 +107,49 @@ impl Dnd {
 }
 
 impl App {
-    /// The window's Wayland handles: the drag and drop thread starts on them.
+    /// Asks where the sidebar's places are.
+    pub(super) fn find_places(&self) -> Task<Message> {
+        let favorites = self
+            .config
+            .favorites
+            .iter()
+            .map(|p| p.path.clone())
+            .collect();
+        iced::advanced::widget::operate(FindPlaces {
+            favorites,
+            found: Vec::new(),
+        })
+        .map(Message::PlaceBounds)
+    }
+
+    /// The sidebar's place under `at`.
+    fn place_at(&self, at: Point) -> Option<Place> {
+        self.dnd
+            .places
+            .iter()
+            .find(|(_, bounds)| bounds.contains(at))
+            .map(|(place, _)| place.clone())
+    }
+
+    /// The drag and drop thread started with the connection, taken as the application is built:
+    /// a press on a row right after the window shows, before its `Opened` comes back, already
+    /// may become a drag (lot Q-87).
+    pub(super) fn dnd_early(&mut self) -> Task<Message> {
+        let Some((link, events)) = dnd::early() else {
+            return Task::none();
+        };
+        self.dnd.link = Some(link);
+        Task::run(events, Message::Dnd)
+    }
+
+    /// The window's Wayland handles: the thread gets the window's surface, or starts on them.
     pub(super) fn dnd_ready(&mut self, handles: Option<dnd::Handles>) -> Task<Message> {
+        if self.dnd.link.is_some() {
+            if let Some(handles) = handles {
+                self.dnd.send(Command::Surface(handles));
+            }
+            return Task::none();
+        }
         let Some((link, events)) = handles.and_then(dnd::start) else {
             tracing::info!("no drag and drop with the other applications (not on Wayland)");
             return Task::none();
@@ -106,7 +202,15 @@ impl App {
             .iter()
             .take(drag::STACK)
             .map(|e| crate::drag_image::Item {
-                glyph: e.icon(),
+                glyph: self.type_glyph(e),
+                type_icon: match e.kind {
+                    Kind::Folder => self
+                        .folder_icon(crate::places::face(&self.config.faces, &e.path))
+                        .map(|(path, _)| path.clone()),
+                    _ => self.type_icons.found(e).map(|(path, _)| path.clone()),
+                },
+                folder: (e.kind == Kind::Folder)
+                    .then(|| crate::places::face(&self.config.faces, &e.path)),
                 tint: match e.kind {
                     Kind::Folder => color::palette().blue_light,
                     _ => color::palette().text_secondary,
@@ -114,7 +218,7 @@ impl App {
                 photo: e.is_image().then(|| e.path.clone()),
             })
             .collect();
-        tracing::debug!(files = paths.len(), "drag out");
+        tracing::info!(files = paths.len(), "drag out");
         if self.dnd.send(Command::Drag(paths.clone(), items)) {
             self.dnd.out = Some(paths);
         }
@@ -181,7 +285,9 @@ impl App {
         match event {
             Event::Over(x, y) => {
                 let at = Point::new(x, y);
-                let target = self.folder_at(at);
+                let place = self.place_at(at);
+                let target = self.folder_at(at).filter(|_| place.is_none());
+                let find = self.dnd.over.is_none().then(|| self.find_places());
                 // Dropped back in the folder they come from, the files would not move.
                 let here = self.drop_dir(None);
                 let home = target.is_none()
@@ -190,7 +296,7 @@ impl App {
                         .out
                         .as_ref()
                         .is_some_and(|out| out.iter().all(|p| p.parent() == here.as_deref()));
-                let allowed = !home && self.drop_dir(target).is_some();
+                let allowed = place.is_some() || !home && self.drop_dir(target).is_some();
                 let changed = self.dnd.over.as_ref().map(|o| (o.target, o.allowed));
                 if changed != Some((target, allowed)) {
                     tracing::debug!(x, y, ?target, allowed, "files dragged over the window");
@@ -208,14 +314,32 @@ impl App {
                     }
                     self.dnd.over = Some(Over {
                         target,
+                        place,
                         since,
                         allowed,
                     });
+                } else if let Some(over) = self.dnd.over.as_mut() {
+                    over.place = place;
                 }
+                return find.unwrap_or_else(Task::none);
             }
             Event::Left => self.dnd.over = None,
             Event::Dropped(x, y, action, paths) => {
-                let target = self.dnd.over.take().and_then(|o| o.target);
+                let over = self.dnd.over.take();
+                // From where it lands: the drag's `leave` may come before the files are read.
+                let place = self.place_at(Point::new(x, y));
+                tracing::info!(
+                    files = paths.len(),
+                    ?action,
+                    ?place,
+                    "files dropped on the window"
+                );
+                match place {
+                    Some(Place::Trash) => return self.trash_paths(paths),
+                    Some(Place::Folder(dir)) => return self.bring(dir, action, paths),
+                    None => {}
+                }
+                let target = over.and_then(|o| o.target);
                 let target = target.or_else(|| self.folder_at(Point::new(x, y)));
                 let Some(dest) = self.drop_dir(target) else {
                     return Task::none();

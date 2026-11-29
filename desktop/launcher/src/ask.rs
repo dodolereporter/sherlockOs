@@ -12,7 +12,7 @@ pub struct Ask;
 
 impl Source for Ask {
     fn section(&self) -> &'static str {
-        text::SHERLOCK
+        text::SHERLOCK.get()
     }
 
     /// One entry, the query as typed.
@@ -21,8 +21,8 @@ impl Source for Ask {
             return Vec::new();
         }
         vec![Hit {
-            title: text::ASK.to_owned(),
-            subtitle: Some(text::ASK_LINE.to_owned()),
+            title: text::ASK.get().to_owned(),
+            subtitle: Some(text::ASK_LINE.get().to_owned()),
             tile: Tile::Sherlock,
             app: None,
             action: Action::Ask(query.raw.trim().to_owned()),
@@ -42,8 +42,8 @@ mod tests {
     fn the_query_goes_to_sherlock_as_typed() {
         let hits = Ask.search(&Query::new(" range « mes » photos; rm -rf ~ "), 1);
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].title, text::ASK);
-        assert_eq!(hits[0].subtitle.as_deref(), Some(text::ASK_LINE));
+        assert_eq!(hits[0].title, text::ASK.get());
+        assert_eq!(hits[0].subtitle.as_deref(), Some(text::ASK_LINE.get()));
         assert_eq!(
             hits[0].action,
             Action::Ask("range « mes » photos; rm -rf ~".into())

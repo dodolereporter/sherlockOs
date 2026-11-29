@@ -1,7 +1,7 @@
 //! The gallery (lot E-13c), as in the Finder: the item selected large, with its name and what
 //! it is, over a strip of every item, which scrolls sideways and follows the arrows.
 
-use iced::widget::{Row, column, container, image, mouse_area, space};
+use iced::widget::{Row, column, container, image, mouse_area, row, space};
 use iced::{Alignment, Element, Length};
 
 use sherlock_ui::animated::hoverable;
@@ -11,7 +11,6 @@ use sherlock_ui::evidence as more;
 use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, STRIP};
-use crate::listing::Kind;
 use crate::preview::Preview;
 
 impl App {
@@ -19,10 +18,6 @@ impl App {
     pub(super) fn gallery_view(&self) -> Element<'_, Message> {
         let stage: Element<'_, Message> = match self.single() {
             Some(entry) => {
-                let tint = match entry.kind {
-                    Kind::Folder => color::palette().blue_light,
-                    _ => color::palette().text_secondary,
-                };
                 let picture: Element<'_, Message> = match &self.preview {
                     Preview::Image(handle) => image(handle.clone())
                         .width(Length::Fill)
@@ -32,13 +27,16 @@ impl App {
                     Preview::Text(lines) => container(ui::code_block(lines))
                         .max_width(more::GALLERY_TEXT_WIDTH)
                         .into(),
-                    Preview::Info => ui::icon(entry.icon(), more::GALLERY_ICON, tint).into(),
+                    Preview::Info => self.entry_picture(entry, more::GALLERY_ICON),
                 };
-                let caption = column![
-                    ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_SEMIBOLD),
-                    ui::description(entry.labels.kind.clone()),
+                let name = row![
+                    ellipsis(crate::pathbar::visible(&entry.name)).font(typography::UI_SEMIBOLD)
                 ]
-                .align_x(Alignment::Center);
+                .push(self.tag_marks(entry))
+                .spacing(metrics::GAP_ICON)
+                .align_y(Alignment::Center);
+                let caption = column![name, ui::description(entry.labels.kind.clone()),]
+                    .align_x(Alignment::Center);
                 column![
                     container(picture).center(Length::Fill),
                     container(caption).center_x(Length::Fill),
@@ -54,17 +52,13 @@ impl App {
         let step = more::GALLERY_TILE + more::GRID_GAP;
         let tiles = (first..last).map(|i| {
             let entry = &self.entries[i];
-            let tint = match entry.kind {
-                Kind::Folder => color::palette().blue_light,
-                _ => color::palette().text_secondary,
-            };
             let picture: Element<'_, Message> = match self.thumbnails.get(entry) {
                 Some(handle) => image(handle.clone())
                     .width(more::GALLERY_STRIP_PICTURE)
                     .height(more::GALLERY_STRIP_PICTURE)
                     .content_fit(iced::ContentFit::Contain)
                     .into(),
-                None => ui::icon(entry.icon(), more::GALLERY_STRIP_ICON, tint).into(),
+                None => self.entry_picture(entry, more::GALLERY_STRIP_ICON),
             };
             let tile = container(picture)
                 .center(more::GALLERY_TILE)
