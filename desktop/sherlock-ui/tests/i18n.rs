@@ -51,7 +51,7 @@ const TRANSLATED: [(&str, &str); 10] = [
 /// The parts of a file moved to the translations, when the rest holds other strings (a glyph's
 /// path, an SVG document): from the line that starts with `from` to the one that starts with
 /// `until`, or the end of the file when `until` is empty.
-const TRANSLATED_PARTS: [(&str, &str, &str); 6] = [
+const TRANSLATED_PARTS: [(&str, &str, &str); 8] = [
     // The launcher and the Apps view (lot I-03).
     ("src/launcher.rs", "pub mod text {", "/// Line glyphs"),
     (
@@ -71,6 +71,17 @@ const TRANSLATED_PARTS: [(&str, &str, &str); 6] = [
         "src/screen_share.rs",
         "pub mod text {",
         "/// The name shown for",
+    ),
+    // The wallpapers' names and Sherlock's presence (lot I-08).
+    (
+        "src/wallpapers.rs",
+        "/// Group of wallpapers",
+        "/// Theme a wallpaper is made for",
+    ),
+    (
+        "src/presence.rs",
+        "/// What the head says",
+        "/// The companion's bubble",
     ),
 ];
 
@@ -142,6 +153,11 @@ fn the_translated_code_holds_no_interface_text() {
             "{file}, from {from:?}: interface text in Rust: {found:?}"
         );
     }
+    // A wallpaper's name follows the language.
+    i18n::set_thread_language(Some(Language::English));
+    let first = sherlock_ui::wallpapers::by_id("first-clue").map(|w| w.name.get());
+    assert_eq!(first, Some("The first clue"));
+    i18n::set_thread_language(None);
     assert!(is_text("vide") && !is_text("common-items") && !is_text("{hour:02}:{minute:02}"));
     assert!(!is_text("XDG_PICTURES_DIR") && is_text("Bureau"));
 }

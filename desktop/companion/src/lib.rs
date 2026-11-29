@@ -270,7 +270,8 @@ impl Companion {
             });
         let mut layers = stack![held];
         if self.hovered && self.pressed.is_none() {
-            let hide = ui::icon_button(Icon::Close, text::HIDE_COMPANION, Some(Message::Hide));
+            let hide =
+                ui::icon_button(Icon::Close, text::HIDE_COMPANION.get(), Some(Message::Hide));
             layers = layers.push(container(hide).align_right(COMPANION));
         }
         container(layers)
