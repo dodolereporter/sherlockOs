@@ -34,7 +34,8 @@ pub enum Step {
     Identity,
     /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them.
     Mount,
-    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB.
+    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB, the
+    /// migrations marked applied.
     Configure,
     /// The user's account, an administrator; root locked.
     Account,
@@ -366,6 +367,32 @@ pub fn efi_systems(output: &str) -> Vec<(PathBuf, String, String)> {
         .collect()
 }
 
+/// The installer's mark, beside Windows, that the EFI partition's fallback path is Windows': the
+/// hook that writes GRUB again (`sherlockos-grub-install`, lot S-25) then never touches it.
+pub const NOT_FALLBACK_MARK: &str = "/etc/sherlockos/grub-not-fallback";
+
+/// Where Windows keeps its boot manager on an EFI partition, as Windows writes it.
+pub const WINDOWS_BOOT_MANAGER: &str = "/EFI/Microsoft/Boot/bootmgfw.efi";
+
+/// The systems to put in GRUB's menu beside Windows: those `os-prober` found, and Windows' boot
+/// manager on the shared EFI partition when `os-prober` did not list it (it skips a partition
+/// mounted under the installed system, as the shared one is then).
+pub fn systems_beside(
+    os_prober: &str,
+    efi: &Path,
+    windows_on_efi: bool,
+) -> Vec<(PathBuf, String, String)> {
+    let mut found = efi_systems(os_prober);
+    if windows_on_efi && !found.iter().any(|(partition, _, _)| partition == efi) {
+        found.push((
+            efi.to_path_buf(),
+            WINDOWS_BOOT_MANAGER.to_owned(),
+            "Windows Boot Manager".to_owned(),
+        ));
+    }
+    found
+}
+
 /// The other systems' entries, beside Windows: read last by the menu of
 /// `distro/packages/sherlockos/boot/grub.cfg.in`, never rewritten by `sherlockos-grub-config`.
 pub const OTHER_SYSTEMS_MENU: &str = "/efi/grub/other-systems.cfg";
@@ -657,6 +684,24 @@ mod tests {
         let steps: Vec<_> = operations(&plan).iter().map(|op| op.step).collect();
         assert_eq!(steps[0], Step::Check);
         assert!(steps.contains(&Step::Shrink));
+    }
+
+    #[test]
+    fn windows_on_the_shared_efi_partition_is_listed_once() {
+        let efi = Path::new("/dev/vdb1");
+        let found = systems_beside("", efi, true);
+        assert_eq!(
+            found,
+            [(
+                PathBuf::from("/dev/vdb1"),
+                WINDOWS_BOOT_MANAGER.to_owned(),
+                "Windows Boot Manager".to_owned()
+            )]
+        );
+        let prober =
+            "/dev/vdb1@/EFI/Microsoft/Boot/bootmgfw.efi:Windows Boot Manager:Windows:efi\n";
+        assert_eq!(systems_beside(prober, efi, true).len(), 1);
+        assert!(systems_beside("", efi, false).is_empty());
     }
 
     #[test]
