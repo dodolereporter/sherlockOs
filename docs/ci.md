@@ -359,3 +359,4 @@ GitHub reserves branch protection of private repositories to the Pro plan. The A
 "Upgrade to GitHub Pro or make this repository public to enable this feature". Meanwhile, rule 1
 of `CONTRIBUTING.md` holds by discipline: never merge a pull request unless `CI Rust / checks`,
 `CI Rust / verify` and `CI boot / test-boot` are all green.
+
