@@ -62,6 +62,9 @@ jobs:
       # Archive of the build image, outside the repository.
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
     steps:
+      - name: A failure on purpose (test of the gate, never merged)
+        run: exit 1
+
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
       # and the checkout below would fail on them (« Permission denied », then « not a git
       # repository »). They are removed through a container, inside the workspace only (lot Q-93).
