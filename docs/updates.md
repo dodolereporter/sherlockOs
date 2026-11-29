@@ -221,6 +221,10 @@ and plural, « Redémarrer » restarts, « Installer » starts the run asked, th
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
 « en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
 an index with a malformed date ignored, the folders of older indexes removed.
+`test-check-migrations.sh`, in a throwaway git repository: the check of the workflow Migrations
+(ADR 0052, `docs/installer.md`), a change the installation writes refused alone, let through with a
+migration or a reason, the migrations added well numbered and executable.
+
 `test-pacnew.sh`, on any machine with diff3, with pacman and bsdtar stood in for: a `.pacnew` the
 same as its file removed, a file of ours not changed here replaced, changed on other lines merged,
 the same line changed left, another package's file left, the file of before kept; `test-run.sh`
