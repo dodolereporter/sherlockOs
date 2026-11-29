@@ -92,7 +92,7 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   (`EyesClosed`) while something is typed, opens one eye (`Peek`) when the eye shows the
   password, opens them when it is empty again. While keys come, and 1.5 s after the last one
   (`TYPING_GAZE`), he looks down at the field whatever his eyes do: his head bends toward it
-  (`sherlock_3d::animator::HEAD_GAZE_LIMIT`) and his open eyes turn to it. He thinks (`Think`) while
+  (`sherlock_3d::animator::HEAD_PITCH_LIMIT`) and his open eyes turn to it. He thinks (`Think`) while
   PAM checks, is sorry (`Sorry`) for 2.5 s after a refusal, happy (`Success`) when it is
   accepted, and sleeps (`Sleep`) once « Veille » is confirmed. The model is read on a thread at
   start (`sherlock_3d::locate`); hidden, he costs nothing.

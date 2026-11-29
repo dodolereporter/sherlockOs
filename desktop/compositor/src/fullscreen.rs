@@ -200,7 +200,7 @@ impl State {
     /// The surface of the top layer under `pos`: among those in front of the windows
     /// (`front`), or those behind a fullscreen window.
     pub(crate) fn top_hit(&self, pos: Point<f64, Logical>, front: bool) -> Option<Hit> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let origin = self.space.output_geometry(output)?.loc;
         let covered = self.fullscreen_on(output).is_some();
         let (map, now) = (layer_map_for_output(output), self.now());
@@ -231,7 +231,7 @@ impl State {
 
     /// The edge of a covered screen the pointer at `pos` is against, with surfaces along it.
     fn touched_edge(&self, pos: Point<f64, Logical>) -> Option<(Output, Edge)> {
-        let output = self.space.output_under(pos).next()?;
+        let output = &self.input_output_under(pos)?;
         let geometry = self.space.output_geometry(output)?;
         self.fullscreen_on(output)?;
         let map = layer_map_for_output(output);

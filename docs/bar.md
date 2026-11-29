@@ -30,6 +30,26 @@ desktop and its three discs: 7.9 to 8.6 at rest, 6.5 to 7.1 under the hover veil
 under the open veil. The contrast test of `sherlock-ui` checks it in every state. The cream dot
 is at 8.8 or more.
 
+
+## Sherlock's head (lot A-24)
+
+Among the indicators, before the status button, Sherlock's tile at the size of the status
+icons (`sherlock_ui::presence::HEAD`, 18 px), with a dot at its lower right corner, ringed with
+the bar's glass, that says what Sherlock does: none at rest, blue while it listens, green while
+it thinks (breathing over 1.4 s, still under « Réduire les animations »), amber while a step
+waits for the agreement or a watcher alerts, green for a success, salmon for a failure. Its
+tooltip says it in words. It follows Sherlock's single state (`sherlock-state`, see
+`docs/sherlockd.md`) and `bar = on` of `sherlock.conf`, both on a thread of their own
+(`head.rs`); off, nothing shows. A click on it opens Sherlock's panel (lot A-24c): `sherlock`
+to the launcher's service, on a thread of its own (`head::open_panel`).
+
+![The head, Sherlock waiting for an agreement](../desktop/bar/screenshots/head-waiting.png)
+![The head on a 1366 screen, Sherlock thinking](../desktop/bar/screenshots/head-1366-thinking.png)
+
+Test: `render::sherlock_s_head_shows_its_state_in_the_bar` (rest, thinking, waiting, failure,
+at two widths, and hidden), `head::tests` (and its click, `sherlock` to a fake launcher), `presence::tests` (the dot breathes only while
+Sherlock thinks, never with reduced motion).
+
 ## What it shows
 
 | Place | Content | Source |
@@ -763,6 +783,16 @@ exception: PipeWire has no D-Bus interface, and `pactl` talks to the user's own 
 The calls run in iced tasks, never on the interface thread; `pactl` and the sysfs reads on a
 thread of their own each, never on iced's pool.
 
+**Do not disturb, clicked quickly** (Q-83). A click switches the tile and the moon at once and
+writes the file on a thread of its own; each write is numbered (`focus::Writes`). The threads
+may finish in any order: a result, or a read of the file, that a newer click overtook is left
+aside, and no read goes while a write is on its way, so the tile, its colors and the switch of
+its page never go back to an older state and come again (their animations never replay). The
+file keeps the last click: a write older than the last one written leaves it alone. The read
+once a minute (set from Control Room, or its end reached) goes through the quick settings too,
+so the moon of the bar and the tile always agree. Wi-Fi and Bluetooth show only what
+NetworkManager and BlueZ confirm, without a state of their own in between: nothing to go back.
+
 **Time limits.** Every D-Bus connection of the bar has a `method_timeout`: 5 s on the session
 bus and for the reads on the system bus, 60 s for the actions on the system bus, long enough
 for polkit to ask for a password. `pactl` is killed after 3 s (`system::audio::TIMEOUT`). A
@@ -1049,6 +1079,28 @@ scale. Only on the GPU: in software the surface around the panel is black, and a
 from black looks worse than one shown at once, so there it opens and closes at once. Pages and
 tiles move in both.
 
+### Languages (I-02b)
+
+The panels speak the session's language (ADR 0047): `sherlock_ui::panels::text` holds `Tr` keys,
+the months, the days and the choices as arrays of keys, and its formatted texts (`more`, `until`,
+`battery`, `devices`, `month_title`…) go through `t!`; the messages live in
+`desktop/sherlock-ui/locales/{fr,en}/panel.ftl`. French stays the default.
+
+The top of the bar follows (I-02c, `bar.ftl`): the short date (« mar. 24 nov. », « Tue 24 Nov »,
+the day before the month in both), the entries of the Sherlock menu, the names of the keys in
+the shortcuts of the global menu (« Maj », « Shift »), the notification area's texts, and the
+percentage (`common-percent`: « 82 % » with a narrow no-break space, « 82% »). The time follows
+the regional formats (`Region::clock`: « 21:46 », or « 9:46 PM » for `en_US`). `main` calls
+`sherlock_ui::i18n::init()` before anything is drawn.
+
+| French | English |
+| --- | --- |
+| ![The calendar in French](../desktop/bar/screenshots/calendar.png) | ![The calendar in English](../desktop/bar/screenshots/calendar-en.png) |
+| ![The quick settings in French](../desktop/bar/screenshots/control-centre.png) | ![The quick settings in English](../desktop/bar/screenshots/control-centre-en.png) |
+| ![The Wi-Fi networks in French](../desktop/bar/screenshots/wifi-networks.png) | ![The Wi-Fi networks in English](../desktop/bar/screenshots/wifi-networks-en.png) |
+| ![The bar in French](../desktop/bar/screenshots/bar.png) | ![The bar in English](../desktop/bar/screenshots/bar-en.png) |
+| ![The Sherlock menu in French](../desktop/bar/screenshots/sherlock-menu.png) | ![The Sherlock menu in English](../desktop/bar/screenshots/sherlock-menu-en.png) |
+
 ## Running and checking by hand
 
 On the author's machine (Plasma X11), in a nested KWin Wayland:
@@ -1217,6 +1269,12 @@ Clicks and keys for a test (XTest) go to `:5` only, after checking the display n
   across years, the grid of November and December 2026 and of February 2027 and 2028.
 - **Panels** (`panel.rs`): both panels land at 54, their right edge at 1428, with and without
   their shadow, and 12 from the edge under an attached bar; the time of a notification.
+- **Languages** (`tests/render.rs`, I-02b): in English (`set_thread_language`), the calendar
+  shows « November 2026 », « Mo » and « Clear All », the quick settings « Focus » (« Do Not
+  Disturb » does not fit its tile) and « Balanced », the network page « Other Network… », the
+  battery « … · 3 h 12 min left ».
+  The bar shows « Tue 24 Nov » and « 82% », its menu « Signed in », « About This Computer »,
+  « Shut Down »; a shortcut reads « Ctrl+Shift+Return » (I-02c).
 - **Quick settings** (`tests/quick.rs`): fake NetworkManager, BlueZ, logind and
   power-profiles-daemon on a private bus started by the test, never the system bus: the Wi-Fi
   read (devices, networks merged by name, security), switched, a saved network joined, a new

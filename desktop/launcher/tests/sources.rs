@@ -180,32 +180,35 @@ mod tests {
         assert_eq!(
             sections(&launcher),
             [
-                texts::APPLICATIONS,
-                texts::SYSTEM,
-                texts::FILES,
-                texts::SHERLOCK
+                texts::APPLICATIONS.get(),
+                texts::SYSTEM.get(),
+                texts::FILES.get(),
+                texts::SHERLOCK.get()
             ]
         );
         assert_eq!(
             titles(&launcher).last().map(String::as_str),
-            Some(texts::ASK)
+            Some(texts::ASK.get())
         );
         let _ = launcher.update(Message::Query("2 + 2".into()));
-        assert_eq!(sections(&launcher), [texts::CALCULATOR, texts::SHERLOCK]);
+        assert_eq!(
+            sections(&launcher),
+            [texts::CALCULATOR.get(), texts::SHERLOCK.get()]
+        );
         assert_eq!(titles(&launcher)[0], "4");
         // Nothing matches: Sherlock alone, who takes the query; Enter opens his panel (A-19),
         // which says when his service is not there, and Escape comes back.
         let _ = launcher.update(Message::Query("zzzz".into()));
         let hits: Vec<_> = launcher.hits().cloned().collect();
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].subtitle.as_deref(), Some(texts::ASK_LINE));
+        assert_eq!(hits[0].subtitle.as_deref(), Some(texts::ASK_LINE.get()));
         assert_eq!(hits[0].action, Action::Ask("zzzz".into()));
         enter(&mut launcher);
         assert!(launcher.sherlock && !launcher.closing);
         let said = launcher.conversation.exchanges[0].failure.as_deref();
         assert_eq!(
             said,
-            Some(sherlock_ui::launcher::sherlock::text::NO_SHERLOCKD)
+            Some(sherlock_ui::launcher::sherlock::text::NO_SHERLOCKD.get())
         );
         let _ = launcher.update(Message::Key(app::Key::Escape));
         assert!(
@@ -236,7 +239,7 @@ mod tests {
             );
         }
         assert_eq!(launcher.hits().count(), look::MAX_RESULTS);
-        assert_eq!(sections(&launcher).last(), Some(&texts::SHERLOCK));
+        assert_eq!(sections(&launcher).last(), Some(&texts::SHERLOCK.get()));
         assert!(launcher.height() <= look::panel_height(look::MAX_SECTIONS, look::MAX_RESULTS));
     }
 
@@ -298,7 +301,7 @@ mod tests {
                 launcher.view_panel(),
             );
             assert!(
-                ui.find(texts::CONFIRM).is_ok(),
+                ui.find(texts::CONFIRM.get()).is_ok(),
                 "{query}: the line asks to confirm"
             );
             drop(ui);
@@ -375,22 +378,36 @@ mod tests {
         for query in ["logo", "déco", "quit", "eteind pc", "shut", "dre"] {
             let _ = launcher.update(Message::Query(query.into()));
             assert_eq!(session_rows(&launcher), 0, "{query}");
-            assert!(!sections(&launcher).contains(&texts::SYSTEM), "{query}");
+            assert!(
+                !sections(&launcher).contains(&texts::SYSTEM.get()),
+                "{query}"
+            );
         }
         // By its name: before the files.
         let _ = launcher.update(Message::Query("Éteindre".into()));
         assert_eq!(
             sections(&launcher),
-            [texts::SYSTEM, texts::FILES, texts::SHERLOCK]
+            [
+                texts::SYSTEM.get(),
+                texts::FILES.get(),
+                texts::SHERLOCK.get()
+            ]
         );
         // By a whole keyword only: after the files.
         let _ = launcher.update(Message::Query("deconnexion".into()));
         assert_eq!(
             sections(&launcher),
-            [texts::FILES, texts::SYSTEM, texts::SHERLOCK]
+            [
+                texts::FILES.get(),
+                texts::SYSTEM.get(),
+                texts::SHERLOCK.get()
+            ]
         );
         let _ = launcher.update(Message::Query("logout".into()));
-        assert_eq!(sections(&launcher), [texts::SYSTEM, texts::SHERLOCK]);
+        assert_eq!(
+            sections(&launcher),
+            [texts::SYSTEM.get(), texts::SHERLOCK.get()]
+        );
     }
 
     #[test]
@@ -466,7 +483,7 @@ mod tests {
             (look::WIDTH, launcher.height()),
             launcher.view_panel(),
         );
-        assert!(ui.find("3,5").is_ok() && ui.find(texts::COPIED).is_ok());
+        assert!(ui.find("3,5").is_ok() && ui.find(texts::COPIED.get()).is_ok());
     }
 
     #[test]
@@ -503,7 +520,7 @@ mod tests {
         );
         assert_eq!(
             names("lien"),
-            [("lien".to_owned(), Some(texts::HOME.to_owned()))]
+            [("lien".to_owned(), Some(texts::HOME.get().to_owned()))]
         );
         assert!(names("kcod").is_empty(), "scattered letters do not count");
         // A file opens with the application of its type, the path given as it is.
