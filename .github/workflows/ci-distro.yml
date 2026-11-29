@@ -120,10 +120,10 @@ jobs:
     name: packages
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.distro != 'false' }}
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 180
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
@@ -233,12 +233,12 @@ jobs:
   image:
     name: image
     needs: packages
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
     # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
     # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 165
     env:
       # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
@@ -406,11 +406,11 @@ jobs:
   install:
     name: install
     needs: image
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
