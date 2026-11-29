@@ -10,6 +10,13 @@ fn desktop() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The keys the code names: the desktop's programs, and sherlockd (lot I-09).
+fn used_keys() -> std::collections::BTreeSet<String> {
+    let mut used = check::used_keys(&desktop());
+    used.extend(check::used_keys(&desktop().join("../sherlock")));
+    used
+}
+
 #[test]
 fn every_key_is_in_every_language() {
     assert_eq!(
@@ -17,7 +24,7 @@ fn every_key_is_in_every_language() {
         Vec::<String>::new(),
         "files Fluent cannot read"
     );
-    let used = check::used_keys(&desktop());
+    let used = used_keys();
     assert!(used.contains("common-items"), "the code's keys are found");
     for (language, keys) in check::missing(&used) {
         assert!(keys.is_empty(), "{}: missing {keys:?}", language.code());
@@ -187,7 +194,7 @@ fn the_shared_formats_follow_the_language_and_the_region() {
 #[test]
 #[ignore = "a report, run by `just i18n-missing`"]
 fn missing_keys() {
-    let used = check::used_keys(&desktop());
+    let used = used_keys();
     for error in check::errors() {
         println!("unreadable: {error}");
     }

@@ -102,6 +102,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "notifications",
     "clipboard",
     "screen-share",
+    "sherlock",
     "wallpapers",
     "presence",
 ];

@@ -1,6 +1,7 @@
 # Shows what each kind of the author's runners has, for the routing of the heavy jobs (lot Q-80,
 # docs/ci.md): Docker, privileged containers, KVM, the workspace seen by Docker, processors,
-# memory, disk, tools. By hand, and on a pull request that changes this file. Changes nothing.
+# memory, disk, tools, and whether OVMF starts under KVM as the boot bench starts it. By hand, and
+# on a pull request that changes this file. Changes nothing.
 name: Runner check
 
 on:
@@ -62,6 +63,12 @@ jobs:
           else
             echo "kvm: NO /dev/kvm"
           fi
+
+      # The firmware of the boot bench under KVM, with each processor model (lot Q-86): a runner
+      # where OVMF faults shows here, not in a pull request's disk boot. In the build container,
+      # built on the first run of the runner, kept by its Docker afterwards.
+      - name: OVMF under KVM, as the boot bench starts it
+        run: distro/builder/builder.sh run distro/tests/ovmf-check.sh
 
       - name: Docker
         run: |
