@@ -786,7 +786,12 @@ impl Runner<'_> {
                 .chroot(&steps::grub_install(steps::GrubInstall::Removable))
                 .map(drop);
         }
-        // Beside Windows, its fallback path stays its own; the boot managers os-prober finds
+        // Beside Windows, its fallback path stays its own, also when GRUB is written again.
+        self.write(
+            steps::NOT_FALLBACK_MARK,
+            "# EFI/BOOT/BOOTX64.EFI is Windows' (installed beside it): never written by SherlockOS.\n",
+        )?;
+        // The boot managers os-prober finds
         // go into the file the menu reads last, which sherlockos-grub-config never rewrites.
         let (_, found) = self.ask("os-prober", &[])?;
         let efi = PathBuf::from(&state.efi);

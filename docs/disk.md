@@ -60,8 +60,9 @@ pacman hook, `90-sherlockos-grub.hook`, which runs `sherlockos-grub-install` aft
 transaction that installs or upgrades `grub` or `sherlockos-boot`:
 
 1. it finds what the installer wrote: the firmware's entry (`EFI/SherlockOS/grubx64.efi`), the
-   fallback path (`EFI/BOOT/BOOTX64.EFI`); nothing on a system without them (an image being
-   built);
+   fallback path (`EFI/BOOT/BOOTX64.EFI`), but never the fallback path of a system installed
+   beside Windows, which is Windows' (the installer's mark `/etc/sherlockos/grub-not-fallback`);
+   nothing on a system without them (an image being built);
 2. it copies them into `/var/lib/sherlockos/grub-backup`;
 3. it runs `grub-install` with the installer's options (`--target=x86_64-efi
    --efi-directory=/efi --boot-directory=/efi --bootloader-id=SherlockOS`, then `--removable`):

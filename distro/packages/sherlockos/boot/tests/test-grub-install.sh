@@ -16,7 +16,8 @@ not() {
     ! "$@" >/dev/null 2>&1
 }
 export SHERLOCKOS_GRUB_ESP="$root/efi" SHERLOCKOS_GRUB_LIB="$root/lib" \
-    SHERLOCKOS_GRUB_BACKUP="$root/backup" SHERLOCKOS_GRUB_EFIVARS="$root/efivars" FAKE_ROOT="$root"
+    SHERLOCKOS_GRUB_BACKUP="$root/backup" SHERLOCKOS_GRUB_EFIVARS="$root/efivars" FAKE_ROOT="$root" \
+    SHERLOCKOS_GRUB_NOT_FALLBACK="$root/not-fallback"
 install -d "$root/bin" "$root/lib"
 echo "normal 2.14" >"$root/lib/normal.mod"
 # grub-install: its options logged; writes the binary and copies the package's modules, as the real
@@ -84,6 +85,16 @@ layout
 rm -r "$root/efi/EFI/SherlockOS"
 "$script" >/dev/null
 check "the fallback path alone: no firmware's entry made" not grep -q bootloader-id "$root/calls"
+
+# Beside Windows: EFI/BOOT/BOOTX64.EFI is Windows' fallback, marked by the installer.
+layout
+echo windows >"$root/efi/EFI/BOOT/BOOTX64.EFI"
+touch "$root/not-fallback"
+"$script" >/dev/null
+check "beside Windows: its fallback path is never written" not grep -q -- --removable "$root/calls"
+check "and stays Windows'" test "$(cat "$root/efi/EFI/BOOT/BOOTX64.EFI")" == windows
+check "the entry « SherlockOS » is written again" grep -q -- "--bootloader-id=SherlockOS" "$root/calls"
+rm "$root/not-fallback"
 
 
 layout

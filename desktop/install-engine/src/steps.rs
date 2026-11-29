@@ -367,6 +367,10 @@ pub fn efi_systems(output: &str) -> Vec<(PathBuf, String, String)> {
         .collect()
 }
 
+/// The installer's mark, beside Windows, that the EFI partition's fallback path is Windows': the
+/// hook that writes GRUB again (`sherlockos-grub-install`, lot S-25) then never touches it.
+pub const NOT_FALLBACK_MARK: &str = "/etc/sherlockos/grub-not-fallback";
+
 /// Where Windows keeps its boot manager on an EFI partition, as Windows writes it.
 pub const WINDOWS_BOOT_MANAGER: &str = "/EFI/Microsoft/Boot/bootmgfw.efi";
 
