@@ -830,6 +830,13 @@ fn screen_items(
     // The login screen shows the curtain, the picture of the lock, from its first frame: never
     // the wallpaper of the desktop (lot D-24e).
     if state.is_greeter() {
+        // Until the login screen's first image, the time is there (lot I-05c).
+        let shown = smithay::desktop::layer_map_for_output(output)
+            .layers()
+            .any(|l| crate::layer::has_content(l.wl_surface()));
+        if !shown {
+            crate::waiting_clock::push(&mut items, view);
+        }
         curtain::push(&mut items, state, view, 1.0, 1.0);
         return (items, animating);
     }

@@ -185,11 +185,13 @@ mod tests {
         }
         board(&lock, 4, "board-lock");
         // The first frame is the desktop as it was; the bottom of the frozen frame stays while
-        // the curtain is half down; the last one is the picture of the lock alone.
+        // the curtain is half down; the last one is the picture of the lock, with the time the
+        // compositor shows until the lock program's first image (lot I-05c) in its top part.
         assert!(same_rows(&lock[0], &desktop) > 0.95);
         let half = same_rows(&lock[3], &desktop);
         assert!(half > 0.05 && half < 0.6, "{half}");
-        assert!(same_rows(&lock[7], &picture) > 0.95);
+        let last = same_rows(&lock[7], &picture);
+        assert!(last > 0.7 && last < 1.0, "{last}");
         state.refresh();
         std::thread::sleep(CURTAIN);
         state.refresh();
