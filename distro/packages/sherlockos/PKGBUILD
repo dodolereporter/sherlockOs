@@ -233,7 +233,8 @@ package_sherlockos-desktop() {
 package_sherlockos-installer() {
   pkgdesc='The installer of SherlockOS: its window, and its engine, which writes the system on a disk (install key only)'
   depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
-    ntfs-3g os-prober cryptsetup polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa)
+    ntfs-3g ntfsprogs os-prober cryptsetup e2fsprogs polkit openssl networkmanager wayland
+    libxkbcommon vulkan-icd-loader mesa)
   cd "sherlockos-$pkgver"
   _install_programs sherlockos-install sherlockos-installer
   # The window opens by itself in the key's session, and stays in the applications.
