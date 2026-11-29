@@ -108,8 +108,8 @@ they install their libraries with `sudo apt-get`.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]` |
-| Pull request from a branch of this repository | `[self-hosted, Linux, X64]` |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `disk`): `[self-hosted, Linux, X64, laptop]` |
+| Pull request from a branch of this repository | The same |
 | Pull request from a fork | `ubuntu-24.04`, always: no outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
@@ -133,8 +133,12 @@ them on 2026-11-28:
 | `sudo` | No | Yes, not used |
 | `/tmp` | Shared by the 4 | One per container |
 
-Both kinds can run every heavy job, KVM included: the jobs ask only for `self-hosted, Linux, X64`,
-and any of the eight takes them. Run `Runner check` again after changing a machine.
+Both kinds build (`packages`). Only the laptops start virtual machines (lot Q-86): on the
+`W11-DOCKER` runners, every red `test-boot` of the self-hosted runs came from them (no `BOOT-OK`
+after 90 s, or OVMF stopping on a general protection fault), never from the laptops. They come
+back to the jobs that boot once `Runner check` proves them reliable: its step « OVMF under KVM »
+starts OVMF three times with 2048 MiB and each processor model (`docs/boot-tests.md`). Run
+`Runner check` again after changing a machine.
 
 **Each heavy job, on these machines** (`.github/scripts/ci-host.sh`):
 
