@@ -12,6 +12,7 @@ url='https://github.com/dodolereporter/sherlockOs'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
 depends=(bash coreutils curl gnupg jq libnotify pacman procps-ng snapper systemd util-linux)
+optdepends=('flatpak: its applications updated with the system')
 backup=('etc/sherlockos/update.conf')
 source=(
   sherlockos-update

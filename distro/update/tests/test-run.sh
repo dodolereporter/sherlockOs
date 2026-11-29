@@ -148,4 +148,53 @@ settings mode=never time=00:00
 rm -f /var/lib/sherlockos-update/last-run
 check "mode never: a scheduled run does nothing" test "$(status run --scheduled)" == 0
 check "and says so" grep -q 'mode never' "$root/out"
+
+# Flatpak: the applications of the system and of each user, after the system, in its window. The
+# stand-in is in /usr/local/bin and logs in /tmp: a user's runuser may reset PATH and the rest.
+cat >/usr/local/bin/flatpak <<'STUB'
+#!/usr/bin/env bash
+printf '%s %s\n' "$(id -un)" "$*" >>/tmp/flatpak-calls
+[[ ! -e /tmp/flatpak-broken ]]
+STUB
+chmod 755 /usr/local/bin/flatpak
+install -m 666 /dev/null /tmp/flatpak-calls
+useradd -m flatuser
+runuser -u flatuser -- mkdir -p /home/flatuser/.local/share/flatpak
+useradd -m noflatpak
+not() {
+    ! "$@" >/dev/null 2>&1
+}
+flatpak_run() {
+    : >/tmp/flatpak-calls
+    rm -f /var/lib/sherlockos-update/last-run
+    status run "$@" >/dev/null
+}
+settings mode=auto time=00:00
+flatpak_run --scheduled
+check "the system's applications are updated" \
+    grep -qx 'root update --system --noninteractive --assumeyes' /tmp/flatpak-calls
+check "and those of a user, as that user" \
+    grep -qx 'flatuser update --user --noninteractive --assumeyes' /tmp/flatpak-calls
+check "not for a user without applications of their own" not grep -q '^noflatpak ' /tmp/flatpak-calls
+check "the state says it" test "$(state flatpak)" == updated
+check "beside the system's result" test "$(state result)" == held
+touch /tmp/flatpak-broken
+check "Flatpak fails: the run of the system does not" test "$(flatpak_run --scheduled; state result)" == held
+check "the state says Flatpak failed" test "$(state flatpak)" == failed
+rm /tmp/flatpak-broken
+power 0 10
+flatpak_run --scheduled
+check "on battery: no Flatpak update" test ! -s /tmp/flatpak-calls
+check "and the journal says why" grep -q 'flatpak: waiting: on battery' "$root/out"
+power 1 80
+settings mode=notify time=00:00
+flatpak_run --scheduled
+check "mode notify: nothing without the user" test ! -s /tmp/flatpak-calls
+flatpak_run --now
+check "asked by the user: updated" grep -q 'update --system' /tmp/flatpak-calls
+date +%s >/var/lib/sherlockos-update/last-run
+: >/tmp/flatpak-calls
+settings mode=auto time=00:00
+status run --scheduled >/dev/null
+check "not yet the time of the system: nor of Flatpak" test ! -s /tmp/flatpak-calls
 checks_end

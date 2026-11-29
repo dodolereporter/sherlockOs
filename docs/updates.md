@@ -96,6 +96,14 @@ notification or Control Room, whatever the mode and the time.
    compositor changed, or the running kernel's modules are gone (`restart=yes`).
 8. **The snapshot after**, `--type post`, paired with the one before.
 
+**Flatpak.** When the run has checked (and installed, if there was something) in mode `auto`, or
+was asked by the user, the Flatpak applications are updated after the system, if `flatpak` is
+installed: those of the system (`flatpak update --system --noninteractive`), then those of each
+user who has some (`~/.local/share/flatpak`), as that user. Not while the run waits (battery, game,
+presentation), not in mode `notify` without the user, nor more than once per run of the day. What
+Flatpak says goes to the journal of the service; `flatpak=updated` or `flatpak=failed` goes to the
+state beside the system's result, which a failure of Flatpak never changes.
+
 An attempt counts even when it fails: the next one is at the next scheduled time, not a snapshot
 every quarter of an hour. Everything is written to the journal of the service.
 
@@ -175,6 +183,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `restart` | `yes` when the last update needs a restart |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
 
 ## Tests
 
@@ -198,6 +207,9 @@ and plural, « Redémarrer » restarts, « Installer » starts the run asked, th
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
 « en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
 an index with a malformed date ignored, the folders of older indexes removed.
+`test-run.sh` also updates Flatpak's applications with `flatpak` stood in for: the system's,
+those of a user as that user, none for a user without; a failure said in the state, the system's
+result kept; nothing on battery, in mode `notify` without the user, or before the time.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
 
