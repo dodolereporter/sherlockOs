@@ -132,6 +132,8 @@ mod tests {
         token: Option<String>,
         /// Popups the compositor closed (`popup_done`), by protocol id.
         popups_done: Vec<u32>,
+        /// The keyboard layouts, their variants and the active one (version 7).
+        keyboard: Option<(String, String, u32)>,
     }
 
     fn values(bytes: &[u8]) -> Vec<u32> {
@@ -188,6 +190,11 @@ mod tests {
                     client.removed_outputs.push(name);
                 }
                 Event::Done => client.done += 1,
+                Event::KeyboardLayouts {
+                    layouts,
+                    variants,
+                    active,
+                } => client.keyboard = Some((layouts, variants, active)),
                 _ => {}
             }
         }
@@ -1087,6 +1094,39 @@ mod tests {
         assert!(h.shell.client.toplevels.is_empty() && h.shell.client.outputs.is_empty());
     }
 
+    /// Lot I-02d: the shell hears the keyboard layouts and the one in use, and picks another;
+    /// an index outside the list changes nothing.
+    #[test]
+    fn the_shell_hears_the_keyboard_layouts_and_picks_one() {
+        use desktop_config::keyboard::Config;
+        let layouts = |h: &Harness| h.shell.client.keyboard.clone().unwrap();
+        let mut h = Harness::start();
+        h.state.set_keyboard(Config {
+            layout: Some(String::from("us,fr")),
+            ..Config::default()
+        });
+        let manager = h.bind_manager();
+        assert_eq!(layouts(&h), (String::from("us,fr"), String::new(), 0));
+
+        manager.set_keyboard_layout(1);
+        h.next_done("the second layout in use");
+        assert_eq!(layouts(&h).2, 1);
+        assert_eq!(h.state.keyboard_layouts().active, 1);
+
+        manager.set_keyboard_layout(2);
+        for _ in 0..5 {
+            h.turn();
+        }
+        assert_eq!(layouts(&h).2, 1);
+
+        h.state.set_keyboard(Config {
+            layout: Some(String::from("fr")),
+            ..Config::default()
+        });
+        h.next_done("a single layout");
+        assert_eq!(layouts(&h), (String::from("fr"), String::new(), 0));
+    }
+
     #[test]
     fn a_workspace_activation_waits_for_the_commit_of_its_own_client() {
         let mut h = Harness::start();
@@ -1971,7 +2011,10 @@ mod tests {
         let mut h = Harness::start();
         let name = h.shell.client.globals.iter().find(|g| g.1 == MANAGER);
         let (id, _, version) = name.unwrap().clone();
-        assert_eq!(version, 6, "version 4: App Expose, 5: attention, 6: kill");
+        assert_eq!(
+            version, 7,
+            "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts"
+        );
         let _manager: SherlockShellManagerV1 =
             h.shell.registry.bind(id, 2, &h.shell.queue.handle(), ());
         let done = h.shell.client.done;
