@@ -27,7 +27,7 @@ jobs:
     # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
     # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+    timeout-minutes: 120
     env:
       # Archive of the build image, outside the repository.
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
@@ -43,7 +43,11 @@ jobs:
           tool: just@1.59.0
 
       # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
+      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
+      # eats into the budget of the job's work, which keeps its former length beyond these
+      # 90 minutes.
       - name: Prepare the machine
+        timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
       # /dev/kvm exists on GitHub machines, but only the kvm group can open it.

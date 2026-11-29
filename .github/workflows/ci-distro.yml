@@ -70,7 +70,7 @@ jobs:
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 90
+    timeout-minutes: 180
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
     steps:
@@ -87,7 +87,11 @@ jobs:
           tool: just@1.59.0
 
       # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
+      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
+      # eats into the budget of the job's work, which keeps its former length beyond these
+      # 90 minutes.
       - name: Prepare the machine
+        timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
       - name: just packages
@@ -149,7 +153,7 @@ jobs:
     # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
     # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
@@ -167,7 +171,11 @@ jobs:
           tool: just@1.59.0
 
       # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
+      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
+      # eats into the budget of the job's work, which keeps its former length beyond these
+      # 90 minutes.
       - name: Prepare the machine
+        timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
       - name: Download the repository
@@ -254,7 +262,7 @@ jobs:
     # Starts a virtual machine: on the laptops only, where OVMF has always booted; the W11-DOCKER
     # runners come back once runner-check proves them (lot Q-86, docs/ci.md).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64", "laptop"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
       BOOT_TIMEOUT: "240"
@@ -271,7 +279,11 @@ jobs:
           tool: just@1.59.0
 
       # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
+      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
+      # eats into the budget of the job's work, which keeps its former length beyond these
+      # 90 minutes.
       - name: Prepare the machine
+        timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
       - name: Download the repository
