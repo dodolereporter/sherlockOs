@@ -100,10 +100,14 @@ impl App {
 
     /// The field, shaking when the path led nowhere.
     fn path_field<'a>(&'a self, edit: &'a PathEdit) -> Element<'a, Message> {
-        let field = ui::text_field(t::PATH_PLACEHOLDER, &edit.text, Some(Message::PathInput))
-            .id(PATH)
-            .on_submit(Message::PathSubmit)
-            .width(Length::Fill);
+        let field = ui::text_field(
+            t::PATH_PLACEHOLDER.get(),
+            &edit.text,
+            Some(Message::PathInput),
+        )
+        .id(PATH)
+        .on_submit(Message::PathSubmit)
+        .width(Length::Fill);
         reveal(field)
             .offset(edit.shake_offset(self.now()), 0.0)
             .into()
@@ -132,7 +136,7 @@ impl App {
             })
             .collect();
         let chevron = metrics::ICON_SIZE_TINY + 2.0 * metrics::BREADCRUMB_GAP;
-        let fold_width = label_width(t::FOLDED, false) + 2.0 * padding + chevron;
+        let fold_width = label_width(t::FOLDED.get(), false) + 2.0 * padding + chevron;
         let (_, span) = self.path_bar_span();
         let widths: Vec<f32> = labels.iter().map(|(_, w)| *w).collect();
         let folded = pathbar::fold(
@@ -326,7 +330,7 @@ impl App {
             ui::menu_item_with(Some(icon), label.as_str(), Trailing::None, go).into()
         });
         let list = column![
-            ui::section_label(t::RECENT_FOLDERS),
+            ui::section_label(t::RECENT_FOLDERS.get()),
             Column::with_children(rows)
         ];
         Some(list.spacing(metrics::GAP_TIGHT).into())
@@ -361,8 +365,8 @@ impl App {
         card = card.push(
             row![
                 space::horizontal(),
-                ui::secondary_button(t::CANCEL, Some(Message::PathCancel)),
-                ui::primary_button(t::GO, Some(Message::PathSubmit)),
+                ui::secondary_button(t::CANCEL.get(), Some(Message::PathCancel)),
+                ui::primary_button(t::GO.get(), Some(Message::PathSubmit)),
             ]
             .spacing(metrics::BUTTON_STACK_GAP),
         );

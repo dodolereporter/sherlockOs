@@ -34,7 +34,7 @@ fn every_key_is_in_every_language() {
 /// The parts of the code moved to the translations, by file: from the start of the file to
 /// the line that starts with `until` (the rest is not translated yet).
 const TRANSLATED: [(&str, &str); 10] = [
-    ("src/texts.rs", "/// Texts of Evidence"),
+    ("src/texts.rs", "#[cfg(test)]"),
     // Control Room's (lot I-06).
     ("src/control_room.rs", "#[cfg(test)]"),
     // The compositor's and the lock screen's (lot I-04).
