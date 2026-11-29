@@ -102,6 +102,23 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
   by `_greetd`: `last-user=` and one `session.<user>=` line per user (32 at most). Read with a
   bound, written whole then renamed; a name with a line break or `=` is never written.
 
+## Language and keyboard (lot I-05)
+
+At the bottom left of the screen, a pill shows the language and the layout in use
+(« Français · FR »). **A click** on it opens a menu with two sections: the language (Français,
+English, each named in its own language) and the keyboard layout (the 15 layouts of the control
+room, `control_room::KEYBOARD_LAYOUTS`, their names translated). **There is no key to switch
+them**, on purpose: a shortcut changes the layout without the user noticing, and the password is
+refused. Escape or a second click closes the menu.
+
+- **The language** changes the whole screen at once (`i18n::set_language`), and the session
+  started then gets it in `LANGUAGE`.
+- **The layout** is written to the greeter's `keyboard.conf` (`desktop_config::keyboard`, read
+  leniently, replaced whole by an atomic rename), which the compositor reads and applies: the
+  password field takes it at the next key.
+- **Kept per user** in the memory (`region.<user> = en:us:intl`): selecting a user takes their
+  choice back, and logging in saves it. A user without one keeps the current choice.
+
 ## Installing it
 
 `just install-greeter` builds the compositor and the screen in release, then prints the
@@ -220,6 +237,12 @@ a user being chosen and chosen, typing, the error, and « Autre… » with the o
 the dark and the light theme, at 1920 × 1080 and 1366 × 768. The boards of the entrance and of
 the exit, 6 frames each (`board-entrance.png`, `board-exit.png`):
 `cargo test -p greeter --test render -- --ignored boards`.
+
+`tests/region.rs` (its own binary: it changes the language of the process): the menu opens on a
+click and shows both sections, English then the UK layout written to `keyboard.conf` and shown in
+English, another user taking their own choice back, the choice kept for the user who logs in
+and `LANGUAGE=fr` given to their session. With `-- --ignored`, the captures of the open menu in
+French and English at 1366 × 768 and 1920 × 1080 (`screenshots/region-<size>-<language>.png`).
 
 ```sh
 cargo test -p greeter

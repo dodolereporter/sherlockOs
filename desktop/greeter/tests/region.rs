@@ -160,9 +160,10 @@ mod tests {
         let mut s = screen("choice", (1366.0, 768.0));
         // `invite` chose nothing: French, and the menu closed.
         assert_eq!(s.greeter.region().language, Language::French);
-        assert!(shows(&s, "Se connecter"));
+        assert!(!shows(&s, "Clavier"), "the menu is closed");
         // The pill opens the menu; English, then the UK layout.
         let _ = s.greeter.update(Message::Region);
+        assert!(shows(&s, "Langue") && shows(&s, "Clavier"));
         assert!(shows(&s, "English") && shows(&s, "Anglais (Royaume-Uni)"));
         let _ = s.greeter.update(Message::Language(Language::English));
         assert_eq!(i18n::language(), Language::English);
@@ -173,7 +174,12 @@ mod tests {
             written_layout(&s.keyboard),
             (Some("gb".into()), String::new())
         );
-        assert!(shows(&s, "Log in"), "the screen speaks English");
+        let _ = s.greeter.update(Message::Region);
+        assert!(
+            shows(&s, "Keyboard") && shows(&s, "English (UK)"),
+            "the screen speaks English"
+        );
+        let _ = s.greeter.update(Message::Region);
         // `alex` takes their own choice when selected.
         let _ = s.greeter.update(Message::Select(0));
         assert_eq!(s.greeter.region().language, Language::English);
