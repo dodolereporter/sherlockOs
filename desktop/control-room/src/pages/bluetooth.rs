@@ -90,7 +90,7 @@ impl App {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
         let line = if busy {
-            words::CONNECTING.to_owned()
+            words::CONNECTING.get().to_owned()
         } else {
             words::device_line(device.connected, device.battery)
         };
@@ -145,7 +145,7 @@ impl App {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
         let line = if busy {
-            words::PAIRING.to_owned()
+            words::PAIRING.get().to_owned()
         } else {
             String::new()
         };

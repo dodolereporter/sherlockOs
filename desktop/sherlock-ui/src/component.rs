@@ -669,18 +669,33 @@ pub fn nav_item<'a, Message: Clone + 'a>(
     } else {
         color::palette().text_secondary
     };
+    nav_item_with(
+        icon(glyph, metrics::ICON_SIZE, tint),
+        label,
+        count,
+        active,
+        on_press,
+    )
+}
+
+/// A `nav_item` with a picture of its own in place of the glyph, `metrics::ICON_SIZE` square:
+/// a filled folder (lot E-16).
+pub fn nav_item_with<'a, Message: Clone + 'a>(
+    picture: impl Into<Element<'a, Message>>,
+    label: impl text::IntoFragment<'a>,
+    count: Option<String>,
+    active: bool,
+    on_press: Option<Message>,
+) -> Control<'a, Message> {
     let font = if active {
         typography::UI_SEMIBOLD
     } else {
         typography::UI
     };
-    let mut line = row![
-        icon(glyph, metrics::ICON_SIZE, tint),
-        body(label).font(font)
-    ]
-    .spacing(metrics::GAP_ICON)
-    .align_y(Alignment::Center)
-    .height(Length::Fill);
+    let mut line = row![picture.into(), body(label).font(font)]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center)
+        .height(Length::Fill);
     if let Some(count) = count {
         line = line
             .push(space::horizontal())
@@ -1292,6 +1307,31 @@ pub fn list_item<'a, Message: Clone + 'a>(
         .height(metrics::LIST_ITEM_HEIGHT)
         .padding([0.0, metrics::LIST_ROW_PADDING]);
     control
+}
+
+/// The tags of an item (lot E-18): one dot per colour, overlapping a little, each with a ring
+/// of `ring` that parts it from the one under it.
+pub fn tag_dots<'a, Message: 'a>(colors: &[Color], size: f32, ring: Color) -> Element<'a, Message> {
+    let dots = colors.iter().map(|color| {
+        let color = *color;
+        container(space())
+            .width(size)
+            .height(size)
+            .style(move |_| container::Style {
+                background: Some(iced::Background::Color(color.into())),
+                border: iced::Border {
+                    color: ring.into(),
+                    width: crate::evidence::TAG_RING,
+                    radius: (size / 2.0).into(),
+                },
+                ..container::Style::default()
+            })
+            .into()
+    });
+    iced::widget::Row::with_children(dots)
+        .spacing(-crate::evidence::TAG_OVERLAP)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 #[cfg(test)]

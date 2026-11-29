@@ -133,11 +133,17 @@ mod tests {
         let (daemon, notified) = fake_daemon(&bus);
         let socket = dir.join("launcher.sock");
         let asked = fake_launcher(&socket);
-        let notifier = Notifier::new(bus.connect(), socket).unwrap();
+        let state = dir.join("sherlock/state");
+        let notifier = Notifier::new(bus.connect(), socket)
+            .unwrap()
+            .publishing(Some(state.clone()));
+        assert_eq!(sherlock_state::read(&state), sherlock_state::State::Rest);
 
         let alert = watch::unit_alert("system", "cups.service");
         let id = notifier.show(&alert).unwrap();
         assert_eq!(id, 7);
+        // Shown: Sherlock's presences say it too (lot A-24c).
+        assert_eq!(sherlock_state::read(&state), sherlock_state::State::Alert);
         let (app, _, _, title, body, actions, _, _) =
             notified.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(

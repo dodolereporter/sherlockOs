@@ -54,8 +54,8 @@ impl Reason {
     pub fn why(self) -> &'static str {
         use sherlock_ui::screen_off::{KEEP_AWAKE_FULLSCREEN, KEEP_AWAKE_PRESENTATION};
         match self {
-            Self::Fullscreen => KEEP_AWAKE_FULLSCREEN,
-            Self::Presentation => KEEP_AWAKE_PRESENTATION,
+            Self::Fullscreen => KEEP_AWAKE_FULLSCREEN.get(),
+            Self::Presentation => KEEP_AWAKE_PRESENTATION.get(),
         }
     }
 }
@@ -210,7 +210,7 @@ fn inhibit(bus: &zbus::blocking::Connection, reason: Reason) -> zbus::Result<Own
         "Inhibit",
         &(
             "idle",
-            sherlock_ui::screen_off::KEEP_AWAKE_WHO,
+            sherlock_ui::screen_off::KEEP_AWAKE_WHO.get(),
             reason.why(),
             "block",
         ),

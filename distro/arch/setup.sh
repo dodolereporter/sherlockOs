@@ -3,10 +3,9 @@
 # Archive at the date of distro/arch/snapshot, brings the container to that date, installs the
 # packages given to arch_setup, and creates the unprivileged `builder` user with the host's uid.
 
-# How pacman downloads, here and in the pacman.conf of the images' builds: curl, trying again
-# after a timeout or a server error, never after a 404 (the signatures pacman looks for and Arch
-# does not publish).
-export SHERLOCKOS_XFER='XferCommand = /usr/bin/curl --fail --silent --show-error --location --retry 8 --retry-delay 15 --connect-timeout 30 --speed-limit 1024 --speed-time 60 --continue-at - --output %o %u'
+# How pacman downloads, here and in the pacman.conf of the images' builds: through fetch.sh, which
+# tries a file again after a connection or server error, never after a 404 (lot Q-88).
+export SHERLOCKOS_XFER='XferCommand = /repo/distro/arch/fetch.sh %o %u'
 
 # arch_setup PACKAGE...
 arch_setup() {

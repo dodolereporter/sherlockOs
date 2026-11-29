@@ -776,17 +776,28 @@ of 64 characters, sizes, refresh, scale and places checked) and a wrong line is 
 ### Projecting: Super + P (lot D-39)
 
 A projection chooser, as on Windows and macOS (`src/projection.rs`, drawn by the compositor in
-front of the desktop, on every screen): **Super + P** opens a small panel in the middle with four
-choices, « Écran du portable seul », « Dupliquer », « Étendre », « Second écran seul », the one
-after the current configuration under the highlight. Super + P again, or the arrows, move it
-(the highlight slides, `projection::SLIDE`; the panel fades and grows in, `APPEAR`); Enter or a
-click on a choice applies it; Escape or a click outside closes. With a single screen, Super + P
-does nothing.
+front of the desktop, redesigned in lot D-39c, `src/projection_draw.rs`): **Super + P** opens a
+panel of glass (blurred, squircle, shadow) in the middle of the **main screen** (the laptop's when
+it is lit, else the other) with four large cards, « Écran du portable seulement », « Dupliquer »,
+« Étendre », « Écran externe seulement » (`Laptop screen only`… in English): a vector pictogram
+(`sherlock_ui::projection::pictogram`, symmetric so that it is centred) and the label under it.
+The card of the projection in use bears a check; the highlight opens on it. Super + P again, or
+the arrows, move the highlight (it slides, `SLIDE`); the card under the pointer is lit; Enter or a
+click on a card applies it and closes; Escape or a click outside closes without a change; and
+without a change of the choice for 3 s (`IDLE_CLOSE`) the panel closes **without applying
+anything**. It comes in on a spring from a little smaller and goes in `CLOSE`. When a choice
+changes the screens, they come back from black (`TRANSITION`). With a single screen, Super + P
+does nothing. Under « Réduire les animations », nothing moves.
+
+**A screen plugged in** shows from black (`ARRIVAL`) and a bubble at the top of the main screen
+says how it is projected on, « Écran Acer HA240Y branché — Étendre » (its EDID make and model),
+with **« Changer »**, which opens the chooser; it goes after 6 s (`BUBBLE_STAYS`). **Unplugged**,
+the windows it had come back to the laptop's screen on their spring.
 
 - **The screens.** The laptop's is the internal one (`eDP`, `LVDS`, `DSI`), else the first; the
   second is the first other one. A choice is a whole configuration of the screens, checked and
   applied as one (`apply_screens`, "Changing the screens" above): the laptop's at the origin;
-  « Étendre » puts the second to its right; « Second écran seul » and « Écran du portable seul »
+  « Étendre » puts the second to its right; « Écran externe seulement » and « Écran du portable seulement »
   switch the other off. **« Dupliquer »** puts both over the same place: when the sizes differ,
   the second is scaled (in quarters, from 0.5) so that its size in points covers the whole of the
   laptop's screen, and centred on it (a 1920 × 1080 projector beside a 1920 × 1200 screen: 0.75,
@@ -812,12 +823,19 @@ screen and opening (its scale, the panel's rectangle in its frame), `Super + P a
 closed (`Enter`, `a click on a choice`, `closed by Escape`, `closed by a click outside`), and
 `a screen plugged in: projected on as last time` when a choice is taken again without a key.
 
-Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the next choice, again and
-the arrows move it, the four names drawn, Enter applies « Dupliquer » with the projector scaled
-and centred, Escape changes nothing; each choice gives its screens; unplugged while the laptop's
-is off, the laptop's lights again; one screen, no panel; the choice saved and taken again when
-the projector is plugged in again; Do not disturb on during the projection, off after; the
-notifications' screen while presenting, the pointer on the projector (lot D-39b).
+Tests (`tests/projection.rs`, two virtual screens): Super + P opens on the current choice, again
+and the arrows move it, drawn as one picture in front of everything on the main screen only,
+Enter applies « Dupliquer » with the projector scaled and centred, Escape changes nothing; a click
+outside changes nothing; 3 s without a change close it without applying; a click on a card
+applies it and the screens come back from black; plugged in again, the bubble shows and
+« Changer » opens the chooser; each choice gives its screens; unplugged while the laptop's is
+off, the laptop's lights again; one screen, no panel; the choice saved and taken again when the
+projector is plugged in again; Do not disturb on during the projection, off after; the
+notifications' screen while presenting, the pointer on the projector (lot D-39b). In
+`src/projection_draw.rs`, each pictogram is measured centred in its card at scales 1 and 2.
+Captures (`tests/mission_control.rs`, ignored, Mesa's software renderer):
+`screenshots/projection-<size>-<language>-<theme>.png`, the bubble in
+`projection-plugged-…`, and the old panel in `projection-before-…`.
 
 ## XWayland
 
@@ -949,12 +967,30 @@ the window itself and answers (`consent.rs`):
   level that is not one of the two closes the connection. Four requests wait per connection,
   sixteen in all: more are refused at once.
 - **Drawn in front of everything**, the overlay layer, the screenshot tool and the clicks
-  included: a scrim over each screen and a panel in its middle, its title, the tool, its
-  arguments (4 lines of 56 characters at most, « … » after; a control character, a line
-  separator, a zero-width or bidirectional mark shown as « ? », never dropped nor applied, so
-  that the name shown is the one used), what
-  the action does, « Refuser » and « Autoriser ». Its texts are ours; nothing a client draws is
-  shown in it. Hidden while the session is locked; shown again on unlocking, armed again only
+  included: a scrim over each screen, and in its middle a panel of glass (lot A-21b; the blur
+  behind it, its shadow, the continuous corners; nearly opaque, so that nothing behind reads
+  through), drawn into one picture again only when what it shows changes (`consent_draw.rs`):
+  - Sherlock's head, « Sherlock voudrait… », and a summary (« 4 étapes, dont une
+    irréversible »);
+  - each step on a line of its own: the icon of its family (folder, move, trash, network,
+    package, game, setting…) and **a sentence of ours** for its tool
+    (`sherlock_ui::consent_steps`, translated), the call's values set in it **as pills**,
+    never as words: a value is escaped (a line break shows « ↵ », a control character, a
+    line separator, a zero-width or bidirectional mark « ? »), cut in its middle past 40
+    characters, and only ever shown inside its pill, so that the model's text cannot pass for
+    the window's own words. A tool of another server is said « Utiliser l'outil … », its name
+    a value. The arguments as they came stay one click away, under « Détails » (the code font,
+    8 lines of 58 characters at most);
+  - a read is marked « Lecture seule »; a destructive step has a soft red line, « Irréversible »
+    and, in a plan, its own « Maintenir » button whose ring fills while it is held 1.5 s, then
+    a check and « Accord donné »;
+  - a long plan scrolls inside the panel (the wheel; a thin bar says where), whose height
+    stays within 82 % of the screen;
+  - the hint, then « Refuser » and « Autoriser », bottom right; for a single destructive tool,
+    « Autoriser » is red and has the ring.
+
+  It comes in on a spring, from a little smaller and transparent; at once with « Réduire les
+  animations ». Hidden while the session is locked; shown again on unlocking, armed again only
   after 0.6 s, so that a key or a click meant for the lock screen grants nothing.
 - **Its input is reserved**: while it is shown, no client has the keyboard (not even an
   exclusive layer), nor the pointer; popups are dismissed; every key goes to it, but the console
@@ -964,7 +1000,8 @@ the window itself and answers (`consent.rs`):
   A click counts only when its press began on the button, once armed: a press under way
   when the window appeared (a drag), or begun on « Refuser », released on « Autoriser », grants
   nothing. An action is granted by a click on « Autoriser » or by Enter; a destructive tool only by
-  « Autoriser » held 1.5 s (`consent::HOLD`), a bar filling along its edge, Enter doing nothing.
+  « Autoriser » held 1.5 s (`consent::HOLD`), its ring filling, Enter doing nothing. A click on
+  « Détails » or the wheel grants nothing.
   When the asking process goes away (its socket closes), its requests are withdrawn and the
   window goes; `sherlockd` refuses on its side when nobody answers within 60 s.
 - **Tests** (`tests/mission_control.rs`, which shares its harness): the window is the first item
@@ -979,15 +1016,18 @@ the window itself and answers (`consent.rs`):
   decisions and the outcome (see `docs/sherlockd.md`, "From end to end").
 - **A plan** (lot A-21, the amendment of ADR 0031): `{"id", "plan": [{"tool", "level",
   "arguments"}]}`, `level` one of `read`, `action`, `destructive`, 1 to 12 steps (more closes
-  the connection). The window shows every step, numbered, with its tool, what it does
-  (« lecture », « modifie », « irréversible ») and its arguments on two lines at most; each
-  destructive step has its own « Maintenir » button, held for 1.5 s to confirm it
-  (« Confirmée »). « Autoriser » (or Enter) accepts the plan, Escape or « Refuser » refuses it:
-  `{"id", "decision", "held": [bool]}`, `held` naming the destructive steps confirmed; one not
-  confirmed is asked again when its call comes. A long plan on a small screen starts at the
-  screen's top. Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own`;
-  captures `screenshots/consent-plan-1366x768.png` and `consent-plan-1920x1080.png`
-  (`captures_of_a_plan_in_the_consent_window`, `--ignored`).
+  the connection). The window shows every step as above; each destructive step has its own
+  « Maintenir » button, held for 1.5 s to confirm it. « Autoriser » (or Enter) accepts the
+  plan, Escape or « Refuser » refuses it: `{"id", "decision", "held": [bool]}`, `held` naming
+  the destructive steps confirmed; one not confirmed is asked again when its call comes.
+  Tests: `a_plan_is_shown_whole_and_each_destructive_step_is_held_on_its_own` (the sentences
+  and the summary); `sherlock_ui::consent_steps` (each template in French and English, a hostile
+  value escaped and cut, a value that tries to open a pill of its own); `sherlockd`'s
+  `consent_sentences` (every tool of its servers has a sentence). Captures
+  (`captures_of_a_plan_in_the_consent_window`, `--ignored`):
+  `screenshots/consent-plan-<1366x768|1920x1080>-<fr|en>-<dark|light>.png`, a plan of twelve
+  steps scrolled (`consent-plan-long-1366x768-fr-dark.png`), and the window before lot A-21b
+  (`consent-plan-before-*.png`).
 
 ## The windows, for Sherlock (lot A-12, ADR 0032, proposed)
 

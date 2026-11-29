@@ -45,7 +45,7 @@ noextract=("sherlock-$_mascot.glb")
 
 # The binaries of the workspace that the packages ship.
 _programs=(
-  compositor bar dock launcher apps clipboard-panel notifications lock autostart
+  compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter
 )
 
@@ -106,8 +106,8 @@ package_sherlockos-shell() {
   )
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
-  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard notifications \
-    sherlockos-lock sherlockos-autostart
+  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
+    notifications sherlockos-lock sherlockos-autostart
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
   install -Dm644 desktop/compositor/session/sherlockos.desktop \

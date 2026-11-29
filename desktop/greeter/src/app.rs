@@ -7,6 +7,7 @@
 //! `sherlock_ui::greeter`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,7 @@ use sherlock_ui::component;
 use sherlock_ui::ellipsis::ellipsis;
 use sherlock_ui::focus::Focusable;
 use sherlock_ui::greeter as ui;
+use sherlock_ui::i18n;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::lock::screen::{self as screen, Colors};
 use sherlock_ui::motion::Animation;
@@ -34,7 +36,7 @@ use sherlock_ui::{strings, typography};
 use system_services::secret::Secret;
 
 use crate::login::{Outcome, Report};
-use crate::memory::Memory;
+use crate::memory::{LAYOUTS, Memory, Region};
 use crate::sessions::{SHERLOCKOS, Session};
 use crate::users::{Account, User};
 
@@ -95,6 +97,11 @@ pub enum Message {
     Status(Status),
     /// Long after a restart or a power off ran: the screen may come back.
     GiveUp,
+    /// The pill of the language and the keyboard: its menu opens or closes (lot I-05).
+    Region,
+    /// A language, a layout (its index in `memory::LAYOUTS`) chosen in that menu.
+    Language(i18n::Language),
+    Layout(usize),
 }
 
 /// A key the screen treats apart: the arrows choose the user, Tab moves the focus between the
@@ -158,6 +165,13 @@ pub struct Greeter {
     login: Arc<dyn Login>,
     remember: Arc<dyn Remember>,
     runner: Arc<dyn Runner>,
+    /// The language and the layout chosen on the screen, and whether their menu is open (lot
+    /// I-05).
+    region: Region,
+    region_menu: bool,
+    /// Where the screen writes the layout, which the compositor of the login screen follows
+    /// (the `keyboard.conf` of greetd's user); none in the tests unless they give one.
+    keyboard_file: Option<PathBuf>,
 }
 
 impl Greeter {
@@ -214,9 +228,79 @@ impl Greeter {
             login,
             remember,
             runner,
+            region: Region {
+                language: i18n::language(),
+                layout: 0,
+            },
+            region_menu: false,
+            keyboard_file: None,
         };
         greeter.session = greeter.remembered_session();
+        greeter.take_remembered_region();
         greeter
+    }
+
+    /// The layout is written to `path` from now on, read first to show the one in use.
+    pub fn set_keyboard_file(&mut self, path: Option<PathBuf>) {
+        if let Some(path) = &path
+            && let Ok(config) = desktop_config::keyboard::Config::read(path)
+        {
+            let (layout, variant) = (config.layout.unwrap_or_default(), config.variant);
+            if let Some(index) = LAYOUTS
+                .iter()
+                .position(|(l, v, _)| *l == layout && *v == variant)
+            {
+                self.region.layout = index;
+            }
+        }
+        self.keyboard_file = path;
+        self.take_remembered_region();
+    }
+
+    /// The language and the layout chosen, as the menu shows them.
+    pub fn region(&self) -> &Region {
+        &self.region
+    }
+
+    /// The selected user's language and layout, if they chose some: taken at once.
+    fn take_remembered_region(&mut self) {
+        let user = self.users.get(self.selected).map(|u| u.name.clone());
+        if let Some(region) = user.and_then(|u| self.memory.region(&u).cloned()) {
+            self.choose_language(region.language);
+            self.choose_layout(region.layout);
+        }
+    }
+
+    /// The screen speaks `language` from now on.
+    fn choose_language(&mut self, language: i18n::Language) {
+        self.region.language = language;
+        i18n::set_language(language);
+    }
+
+    /// The layout of index `index` serves the fields at once: written to the compositor's
+    /// `keyboard.conf`, which it follows.
+    fn choose_layout(&mut self, index: usize) {
+        let Some((layout, variant, _)) = LAYOUTS.get(index) else {
+            return;
+        };
+        self.region.layout = index;
+        let Some(path) = &self.keyboard_file else {
+            return;
+        };
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let (mut config, _) = desktop_config::keyboard::Config::parse_lenient(&text);
+        config.layout = Some((*layout).to_owned());
+        config.variant = (*variant).to_owned();
+        let written = config.write_into(&text);
+        let partial = path.with_extension("new");
+        let saved = path
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&partial, written))
+            .and_then(|()| std::fs::rename(&partial, path));
+        if let Err(err) = saved {
+            tracing::warn!(path = %path.display(), "keyboard layout not written: {err}");
+        }
     }
 
     /// The session the selected user chose last time, else SherlockOS, else the first.
@@ -434,6 +518,7 @@ impl Greeter {
         self.selected = index;
         self.switched = Some(self.elapsed());
         self.session = self.remembered_session().or(self.session);
+        self.take_remembered_region();
         self.password = Secret::default();
         (self.reveal, self.typed, self.note) = (false, false, None);
         self.phase = Phase::Typing;
@@ -458,6 +543,20 @@ impl Greeter {
                     return Task::batch([background, self.focus()]);
                 }
                 return background;
+            }
+            Message::Region => {
+                self.region_menu = !self.region_menu;
+                return self.focus();
+            }
+            Message::Language(language) => {
+                self.choose_language(language);
+                self.region_menu = false;
+                return self.focus();
+            }
+            Message::Layout(index) => {
+                self.choose_layout(index);
+                self.region_menu = false;
+                return self.focus();
             }
             Message::Pressed(id) => {
                 let here = self.update(Message::Here(id));
@@ -505,6 +604,10 @@ impl Greeter {
                         });
                     }
                     // Escape empties the field and keeps the keyboard in it.
+                    Some(Step::Escape) if self.region_menu => {
+                        self.region_menu = false;
+                        return self.focus();
+                    }
                     Some(Step::Escape)
                         if matches!(self.phase, Phase::Typing | Phase::Refused(..)) =>
                     {
@@ -628,10 +731,14 @@ impl Greeter {
             self.note = Some(ui::NO_USER.into());
             return self.focus();
         }
-        let Some(session) = self.session().cloned() else {
+        let Some(mut session) = self.session().cloned() else {
             self.note = Some(ui::NO_SESSION.into());
             return Task::none();
         };
+        // The session speaks the language chosen here (lot I-05).
+        session
+            .env
+            .push(format!("LANGUAGE={}", self.region.language.code()));
         self.entered = true;
         self.note = None;
         self.phase = Phase::Checking(self.elapsed());
@@ -672,6 +779,7 @@ impl Greeter {
                 if let Some(session) = self.session() {
                     let id = session.id.clone();
                     self.memory.logged_in(&user, &id);
+                    self.memory.set_region(&user, self.region.clone());
                     self.remember.save(&self.memory);
                 }
                 self.phase = Phase::Leaving(now);
@@ -797,12 +905,113 @@ impl Greeter {
         let mut layers = stack![
             view::backdrop(self.background.as_ref(), opacity),
             page,
-            view::in_corner(line)
+            view::in_corner(line),
+            self.region_corner(&colors),
         ];
         if let Some(departure) = self.departure {
             layers = layers.push(view::black(departure.black(self.elapsed())));
         }
         layers.width(Length::Fill).height(Length::Fill).into()
+    }
+
+    /// The pill of the language and the keyboard, bottom left, and its menu above it when open
+    /// (lot I-05): a click opens it; no key switches the layout behind the user's back.
+    fn region_corner(&self, colors: &Colors) -> Element<'_, Message> {
+        let presence = self.presence(5);
+        let tint = color_of(fade(colors.secondary, presence));
+        let (layout, variant, _) = LAYOUTS[self.region.layout.min(LAYOUTS.len() - 1)];
+        let code = if variant.is_empty() {
+            layout.to_uppercase()
+        } else {
+            format!("{} ({variant})", layout.to_uppercase())
+        };
+        let label = format!("{} · {code}", ui::language_name(self.region.language));
+        let (fill, edge, hover) = (
+            fade(colors.field, presence),
+            fade(colors.field_border, presence),
+            fade(colors.button_hover, presence),
+        );
+        let open = self.region_menu;
+        let pill = button(
+            row![
+                component::icon(Icon::Keyboard, screen::STATUS_ICON, tint),
+                text(label).size(screen::STATUS_TEXT_SIZE).color(tint),
+            ]
+            .spacing(screen::STATUS_GAP)
+            .align_y(Alignment::Center),
+        )
+        .on_press(Message::Region)
+        .padding(Padding::from([0.0, ui::CHIP_PADDING]))
+        .height(ui::REGION_HEIGHT)
+        .style(move |_, status| button::Style {
+            background: match (open, status) {
+                (true, _) | (_, button::Status::Hovered | button::Status::Pressed) => {
+                    Some(Background::Color(hover))
+                }
+                _ => Some(Background::Color(fill)),
+            },
+            border: Border::default()
+                .rounded(ui::REGION_HEIGHT / 2.0)
+                .width(1.0)
+                .color(edge),
+            ..button::Style::default()
+        });
+        let mut corner = column![].spacing(ui::CHIPS_GAP);
+        if open {
+            corner = corner.push(self.region_menu());
+        }
+        corner = corner.push(pill);
+        container(corner)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Start)
+            .align_y(Alignment::End)
+            .padding(ui::REGION_MARGIN)
+            .into()
+    }
+
+    /// The menu: the languages, each in its own words, then the layouts.
+    fn region_menu(&self) -> Element<'_, Message> {
+        use component::Trailing;
+        let check = |on: bool| {
+            if on {
+                Trailing::Checked
+            } else {
+                Trailing::None
+            }
+        };
+        let colors = Colors::of(color::palette());
+        let section = |title: &'static str| -> Element<'_, Message> {
+            container(
+                text(title)
+                    .size(screen::STATUS_TEXT_SIZE)
+                    .color(color_of(fade(colors.secondary, 1.0))),
+            )
+            .padding(Padding::from([0.0, ui::CHIP_PADDING]))
+            .center_y(ui::REGION_TITLE)
+            .into()
+        };
+        let mut entries: Vec<Element<'_, Message>> = vec![section(ui::REGION_LANGUAGE.get())];
+        for language in i18n::Language::ALL {
+            let chosen = language == self.region.language;
+            let entry = component::menu_item(
+                ui::language_name(language),
+                check(chosen),
+                Some(Message::Language(language)),
+            );
+            entries.push(entry.into());
+        }
+        entries.push(component::menu_separator());
+        entries.push(section(ui::REGION_KEYBOARD.get()));
+        for (index, name) in ui::LAYOUT_NAMES.iter().enumerate() {
+            let entry = component::menu_item(
+                name.get(),
+                check(index == self.region.layout),
+                Some(Message::Layout(index)),
+            );
+            entries.push(entry.into());
+        }
+        component::menu(entries, ui::REGION_MENU_WIDTH).into()
     }
 
     /// Sherlock in his bubble, the same avatar as on the lock screen (`lock::view::bubble`). He
@@ -853,7 +1062,7 @@ impl Greeter {
             .users
             .iter()
             .map(|user| user.shown().to_owned())
-            .chain([ui::OTHER.to_owned()]);
+            .chain([ui::OTHER.get().to_owned()]);
         let chips = labels.enumerate().map(|(index, label)| {
             let selected = index == self.selected;
             let tint = fade(
@@ -906,7 +1115,7 @@ impl Greeter {
         let presence = self.presence(2);
         if self.other() {
             let editable = matches!(self.phase, Phase::Typing | Phase::Refused(..));
-            let input = text_input(ui::USER_NAME, &self.other_name)
+            let input = text_input(ui::USER_NAME.get(), &self.other_name)
                 .id(name_field())
                 .on_input_maybe(editable.then_some(Message::OtherName))
                 .on_submit(Message::Submit)
@@ -953,7 +1162,7 @@ impl Greeter {
             )
             .into(),
             _ => {
-                let input = text_input(screen::PASSWORD, self.password.as_str())
+                let input = text_input(screen::PASSWORD.get(), self.password.as_str())
                     .id(password_field())
                     .secure(!self.reveal)
                     .on_input(|typed| Message::Typed(Secret::new(typed)))
@@ -1022,7 +1231,7 @@ impl Greeter {
     /// The line under the pill: why the login failed, or what PAM said.
     fn hint(&self, colors: &Colors) -> Element<'_, Message> {
         let (words, tint) = match (self.phase, &self.note) {
-            (Phase::Refused(_, Refusal::Wrong), _) => (screen::WRONG, colors.error),
+            (Phase::Refused(_, Refusal::Wrong), _) => (screen::WRONG.get(), colors.error),
             (Phase::Refused(..), Some(note)) => (note.as_str(), colors.error),
             (_, Some(note)) => (note.as_str(), colors.secondary),
             _ => ("", colors.secondary),
@@ -1066,8 +1275,8 @@ impl Greeter {
             })
         };
         let segments = row![
-            segment(ui::DESKTOP, ours.map(Message::Session), 0.0),
-            segment(ui::GAME, None, 1.0),
+            segment(ui::DESKTOP.get(), ours.map(Message::Session), 0.0),
+            segment(ui::GAME.get(), None, 1.0),
         ];
         let thumb_fill = fade(
             colors.button_hover,
@@ -1104,9 +1313,9 @@ impl Greeter {
         if !others.is_empty() {
             let current = self.session().filter(|s| s.id != SHERLOCKOS);
             let label = match (self.show_others, current) {
-                (true, _) => ui::HIDE_SESSIONS.to_owned(),
+                (true, _) => ui::HIDE_SESSIONS.get().to_owned(),
                 (false, Some(session)) => ui::session_line(&session.name),
-                (false, None) => ui::OTHER_SESSIONS.to_owned(),
+                (false, None) => ui::OTHER_SESSIONS.get().to_owned(),
             };
             part = part.push(link(label, Message::Others, colors, presence));
             if self.show_others {
@@ -1129,11 +1338,11 @@ impl Greeter {
         let buttons = Machine::ALL.map(|machine| {
             let armed = self.armed.get() == Some(machine);
             let (icon, label) = match machine {
-                Machine::Sleep => (Icon::Sleep, screen::SLEEP),
-                Machine::Reboot => (Icon::Restart, screen::REBOOT),
-                Machine::PowerOff => (Icon::Power, screen::POWER_OFF),
+                Machine::Sleep => (Icon::Sleep, screen::SLEEP.get()),
+                Machine::Reboot => (Icon::Restart, screen::REBOOT.get()),
+                Machine::PowerOff => (Icon::Power, screen::POWER_OFF.get()),
             };
-            let label = if armed { screen::CONFIRM } else { label };
+            let label = if armed { screen::CONFIRM.get() } else { label };
             let (fill, hover, edge) = (
                 fade(if armed { colors.armed } else { colors.button }, presence),
                 fade(colors.button_hover, presence),

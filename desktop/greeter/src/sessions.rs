@@ -26,6 +26,8 @@ pub struct Session {
     pub command: Vec<String>,
     /// Its `DesktopNames`.
     pub desktops: Vec<String>,
+    /// Variables added by the screen: the language chosen on it (lot I-05).
+    pub env: Vec<String>,
 }
 
 impl Session {
@@ -40,6 +42,7 @@ impl Session {
         if !self.desktops.is_empty() {
             env.push(format!("XDG_CURRENT_DESKTOP={}", self.desktops.join(":")));
         }
+        env.extend(self.env.iter().cloned());
         Launch {
             command: self.command.clone(),
             env,
@@ -131,6 +134,7 @@ pub fn parse(id: &str, text: &str) -> Option<Session> {
         name: name.unwrap_or_else(|| id.to_owned()),
         command,
         desktops,
+        env: Vec::new(),
     })
 }
 

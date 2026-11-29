@@ -85,6 +85,7 @@ mod tests {
             name: name.into(),
             command: vec![format!("/usr/bin/{id}")],
             desktops: Vec::new(),
+            env: Vec::new(),
         }
     }
 
@@ -312,7 +313,7 @@ mod tests {
         let _ = greeter.update(Message::Surface(id));
         let mut ui = Simulator::with_size(lock::settings(), (1920.0, 1080.0), greeter.view(id));
         assert!(ui.find("Alex").is_ok());
-        assert!(ui.find(sherlock_ui::greeter::OTHER).is_err());
+        assert!(ui.find(sherlock_ui::greeter::OTHER.get()).is_err());
     }
 
     /// `step` gives the keyboard to the field again.
@@ -387,7 +388,7 @@ mod tests {
         s.greeter.set_elapsed(Duration::ZERO);
         let size = (1920.0, 1080.0);
         let mut ui = Simulator::with_size(lock::settings(), size, s.greeter.view(s.primary));
-        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD);
+        let _ = ui.click(sherlock_ui::lock::screen::PASSWORD.get());
         let _ = ui.typewrite("ab");
         let typed = ui
             .into_messages()
@@ -438,7 +439,7 @@ mod tests {
             s.greeter.phase(),
             Phase::Refused(_, Refusal::Unavailable)
         ));
-        assert_eq!(s.greeter.note(), Some(sherlock_ui::greeter::FAILED));
+        assert_eq!(s.greeter.note(), Some(sherlock_ui::greeter::FAILED.get()));
     }
 
     #[test]
@@ -448,7 +449,7 @@ mod tests {
         let _ = s.greeter.update(Message::Typed(Secret::new(FAKE.into())));
         let _ = s.greeter.update(Message::Submit);
         assert_eq!(s.greeter.phase(), Phase::Typing);
-        assert_eq!(s.greeter.note(), Some(sherlock_ui::greeter::NO_USER));
+        assert_eq!(s.greeter.note(), Some(sherlock_ui::greeter::NO_USER.get()));
         let _ = s.greeter.update(Message::OtherName("  marie ".into()));
         let _ = s.greeter.update(Message::Submit);
         assert!(matches!(s.greeter.phase(), Phase::Checking(_)));

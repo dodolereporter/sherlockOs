@@ -6,7 +6,11 @@
 //! ```text
 //! last-user=alex
 //! session.alex=sherlockos
+//! region.alex=en:us:intl
 //! ```
+//!
+//! `region.<user>`: the language and the keyboard layout (xkb layout and variant) each user chose
+//! on the screen (lot I-05), only among those the screen offers.
 //!
 //! Read with a bound, written whole to a new file then renamed, so that a cut never leaves half a
 //! file. A name with a line break, `=` or nothing in it is never written. Without the folder, the
@@ -30,7 +34,42 @@ pub struct Memory {
     pub last_user: Option<String>,
     /// The session of each user, the most recent last.
     sessions: Vec<(String, String)>,
+    /// The language and the layout of each user, the most recent last (lot I-05).
+    regions: Vec<(String, Region)>,
 }
+
+/// A language and a keyboard layout of the screen's lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Region {
+    pub language: sherlock_ui::i18n::Language,
+    /// The index of the layout in `sherlock_ui::control_room::KEYBOARD_LAYOUTS`.
+    pub layout: usize,
+}
+
+impl Region {
+    /// As the file keeps it: `en:us:intl`.
+    pub fn text(&self) -> String {
+        let (layout, variant, _) = LAYOUTS[self.layout.min(LAYOUTS.len() - 1)];
+        format!("{}:{layout}:{variant}", self.language.code())
+    }
+
+    /// Read from the file: a language and a layout of the lists, nothing else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.splitn(3, ':');
+        let code = parts.next()?;
+        let language = sherlock_ui::i18n::Language::ALL
+            .into_iter()
+            .find(|l| l.code() == code)?;
+        let (layout, variant) = (parts.next()?, parts.next().unwrap_or(""));
+        let layout = LAYOUTS
+            .iter()
+            .position(|(l, v, _)| *l == layout && *v == variant)?;
+        Some(Self { language, layout })
+    }
+}
+
+/// The layouts the screen offers: those of Control Room's keyboard page.
+pub const LAYOUTS: &[(&str, &str, &str)] = &sherlock_ui::control_room::KEYBOARD_LAYOUTS;
 
 /// A user or session name that can go in the file.
 fn writable(name: &str) -> bool {
@@ -52,6 +91,10 @@ impl Memory {
                 memory.last_user = Some(value.to_owned());
             } else if let Some(user) = key.strip_prefix("session.").filter(|u| writable(u)) {
                 memory.set_session(user, value);
+            } else if let Some(user) = key.strip_prefix("region.").filter(|u| writable(u))
+                && let Some(region) = Region::parse(value)
+            {
+                memory.set_region(user, region);
             }
         }
         memory
@@ -65,7 +108,27 @@ impl Memory {
         for (user, session) in &self.sessions {
             text.push_str(&format!("session.{user}={session}\n"));
         }
+        for (user, region) in &self.regions {
+            text.push_str(&format!("region.{user}={}\n", region.text()));
+        }
         text
+    }
+
+    /// The language and the layout `user` chose last time.
+    pub fn region(&self, user: &str) -> Option<&Region> {
+        self.regions.iter().find(|(u, _)| u == user).map(|(_, r)| r)
+    }
+
+    /// `user` chose `region` (kept once they log in).
+    pub fn set_region(&mut self, user: &str, region: Region) {
+        if !writable(user) {
+            return;
+        }
+        self.regions.retain(|(u, _)| u != user);
+        self.regions.push((user.to_owned(), region));
+        if self.regions.len() > MAX_USERS {
+            self.regions.remove(0);
+        }
     }
 
     /// The session `user` chose last time.
@@ -172,5 +235,41 @@ mod tests {
         assert_eq!(load(&path), memory);
         assert!(!path.with_extension("new").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn each_user_keeps_a_language_and_a_layout_of_the_lists() {
+        use sherlock_ui::i18n::Language;
+        let mut memory = Memory::default();
+        let us_intl = LAYOUTS
+            .iter()
+            .position(|(l, v, _)| (*l, *v) == ("us", "intl"))
+            .unwrap();
+        memory.set_region(
+            "alex",
+            Region {
+                language: Language::English,
+                layout: us_intl,
+            },
+        );
+        assert!(memory.text().contains("region.alex=en:us:intl\n"));
+        let read = Memory::parse(&memory.text());
+        assert_eq!(read, memory);
+        assert_eq!(read.region("alex").unwrap().language, Language::English);
+        // Only what the lists offer: anything else is left aside.
+        for odd in [
+            "region.bob=de:us:",
+            "region.bob=en:us:evil",
+            "region.bob=en:../x:",
+        ] {
+            assert_eq!(Memory::parse(odd).region("bob"), None, "{odd}");
+        }
+        assert_eq!(
+            Memory::parse("region.bob=fr:fr:").region("bob"),
+            Some(&Region {
+                language: Language::French,
+                layout: 0
+            })
+        );
     }
 }

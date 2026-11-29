@@ -161,13 +161,15 @@ mod styles {
     }
 }
 
-/// Texts of the notification area, in French.
+/// Texts of the notification area, translated (`locales/<lang>/bar.ftl`, lot I-02c).
 pub mod text {
+    use crate::i18n::Tr;
+
     /// Label of the chevron, for the screen readers to come.
-    pub const CHEVRON: &str = "Icônes de la zone de notification";
+    pub const CHEVRON: Tr = Tr("bar-tray-chevron");
     /// The popup without an icon: every icon kept in the bar, or none yet. It takes one back
     /// (Q-49).
-    pub const EMPTY: &str = "Glisse une icône ici\npour la ranger";
+    pub const EMPTY: Tr = Tr("bar-tray-empty");
 }
 
 #[cfg(test)]

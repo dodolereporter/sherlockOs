@@ -17,6 +17,8 @@ pub enum Token {
     Kind,
     Date,
     Size,
+    /// The colour tags (lot E-18).
+    Tag,
 }
 
 pub fn kind_label(kind: KindFilter) -> &'static str {
@@ -92,12 +94,20 @@ impl App {
             Token::Size if self.filters.size.is_some() => {
                 self.filters.size.map(size_label).unwrap_or_default().into()
             }
+            Token::Tag if !self.filters.tags.is_empty() => self
+                .filters
+                .tags
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", "),
             _ => texts::FILTER_ANY.into(),
         };
         let name = match token {
             Token::Kind => texts::FILTER_KIND,
             Token::Date => texts::FILTER_DATE,
             Token::Size => texts::FILTER_SIZE,
+            Token::Tag => texts::FILTER_TAG,
         };
         texts::token(name, &chosen)
     }
@@ -126,6 +136,7 @@ impl App {
                     check(label, Command::FilterSize(s), self.filters.size == s)
                 })
                 .collect(),
+            Token::Tag => vec![MenuItem::Tags(super::TagRow::Filter)],
         }
     }
 
@@ -153,8 +164,9 @@ impl App {
         self.deep_generation += 1;
         let (generation, dir, hidden) = (self.deep_generation, dir.clone(), self.show_hidden);
         let needle = self.search.to_lowercase();
+        let tags = self.filters.tags.clone();
         Task::perform(
-            async move { crate::filter::walk(&dir, &needle, hidden, &stop) },
+            async move { crate::filter::walk(&dir, &needle, &tags, hidden, &stop) },
             move |found| Message::DeepFound(generation, found),
         )
     }
