@@ -12,6 +12,13 @@ command = "/usr/local/libexec/sherlockos/compositor --greeter -- /usr/local/libe
 user = "_greetd"
 ```
 
+On SherlockOS itself (Arch, ADR 0040), the `sherlockos-greeter` package does it (lot S-17):
+the programs in `/usr/lib/sherlockos/`, greetd's configuration in `/etc/greetd/sherlockos.toml`
+(VT 1, Arch's `greeter` user), read through a drop-in of `greetd.service` that passes
+`--config`, so that Arch's own `config.toml` is left alone; the memory folder by `tmpfiles.d`;
+the model of Sherlock in the `sherlockos-mascot` package. What `just install-greeter` prints below
+is the install on the author's Debian.
+
 The compositor's side is "Login screen" in `docs/compositor.md`: one program fullscreen, no
 shortcut of the desktop, the volume and brightness keys kept, and it stops with the greeter.
 

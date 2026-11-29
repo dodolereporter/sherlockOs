@@ -74,16 +74,20 @@ mascot output="":
 cursors output="target/cursors":
     cargo run --release -p cursor-theme --features render -- build assets/cursors {{ quote(output) }}
 
-# Makes SherlockOS's icon theme, assets/icons/sherlockos, from the 1024-pixel pictures of assets/icons/source (lot UI-13)
-icons source="assets/icons/source" output="assets/icons/sherlockos":
+# Makes SherlockOS's icon theme from the pictures of assets/icons/source (lot UI-13), in target/icons/sherlockos: it is not committed, the package makes it too (lot UI-13d)
+icons source="assets/icons/source" output="target/icons/sherlockos":
     cargo run --release -p icon-theme --features render --bin icon-sizes -- {{ quote(source) }} {{ quote(output) }}
+
+# Writes the SHA-256 of the pixels of every source of the icon theme (assets/icons/source/pixels.txt), after a source is added or changed; a test checks it
+icons-manifest source="assets/icons/source":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}
 
 # Builds the session (compositor, bar, dock) and the cursor themes, then prints the sudo commands that install them for the login screen, without running them
-install-session: cursors
+install-session: cursors icons
     cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal -p sherlockd
     desktop/compositor/session/install.sh "$PWD"
 
@@ -151,6 +155,11 @@ check-language *paths:
     python3 distro/tests/check-language.py {{ paths }}
 
 # Builds the image of the build container of the distribution
+# Our patches of a crate vendored in third_party/: diff -ru between the published crate of the
+# vendored version and our folder (lot Q-85, docs/third-party.md).
+third-party-diff crate:
+    python3 -I third_party/watch.py diff {{crate}}
+
 builder:
     distro/builder/builder.sh build
 
