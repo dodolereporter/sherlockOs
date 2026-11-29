@@ -13,6 +13,7 @@ that repository is built, versioned and signed (lot S-12).
 | `distro/arch/setup.sh` | In the container: pacman pointed at the archive, system at the date, `builder` user |
 | `distro/arch/fetch.sh` | pacman's downloader: tries a file again after a connection, TLS or server error, waiting longer each time, never after a 404 (lot Q-88) |
 | `distro/packages/sherlockos/PKGBUILD` | The recipe: one build of the workspace, split into our packages |
+| `distro/packages/<name>/PKGBUILD` | The recipes of the other programs we build, from their authors' sources (`supergfxctl`); `build.sh` builds each one after ours |
 | `distro/packages/build.sh` | Builds the packages and the repository, in the container |
 | `distro/packages/sign.sh` | Signs the packages and the database, in the container |
 | `distro/output/repo/` | The result, ignored by git |
@@ -40,6 +41,9 @@ them all.
 | `sherlockos-boot-theme` | GRUB's theme at scales 1 and 2, the other systems found by os-prober, the menu hidden after a boot that reached the login screen (`docs/boot-theme.md`); installed systems only |
 | `sherlockos-plymouth` | plymouth's theme (two-step): the firmware's logo kept, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown, the LUKS password; `plymouth quit --retain-splash` (`docs/splash.md`) |
 | `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono. The images install this one |
+| `sherlockos-hardware` | Microcode, firmware, sound, Bluetooth, power profiles, firmware updates, and `sherlockos-hardware-packages` (`docs/hardware.md`) |
+| `sherlockos-hw-asus` | `asusctl` (Arch) and `supergfxctl` (ours), for ASUS machines (`docs/hardware.md`) |
+| `supergfxctl` | Built from asus-linux.org's sources at a pinned version and checksum (`distro/packages/supergfxctl`): not in Arch's repositories |
 
 The session's programs go to `/usr/lib/sherlockos`, their data to `/usr/share/sherlockos`:
 `sherlockos-session` finds both from its own folder, as it finds `/usr/local/libexec/sherlockos`

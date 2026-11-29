@@ -1,0 +1,33 @@
+# supergfxctl, the graphics mode switch of hybrid laptops (asus-linux.org), at a pinned version:
+# not in Arch's repositories. Built by distro/packages/build.sh beside our own packages, installed
+# through sherlockos-hw-asus, on ASUS machines (lot S-23a, docs/hardware.md).
+
+pkgname=supergfxctl
+pkgver=5.2.7
+pkgrel=1
+pkgdesc='Graphics mode switch for hybrid laptops (integrated, hybrid, dedicated GPU)'
+arch=('x86_64')
+url='https://gitlab.com/asus-linux/supergfxctl'
+license=('MPL-2.0')
+depends=(glibc libgcc systemd-libs)
+makedepends=(rust)
+options=(!debug !lto)
+source=("$pkgname-$pkgver.tar.gz::https://gitlab.com/asus-linux/supergfxctl/-/archive/$pkgver/supergfxctl-$pkgver.tar.gz")
+sha256sums=('bdd82f19094e11ede209830f62a2b408585b3994de800720ca23fb0a3dcd84a2')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  make DESTDIR="$pkgdir" install
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

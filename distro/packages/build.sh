@@ -86,6 +86,27 @@ pacman -S --noconfirm --needed --asdeps "${needed[@]}"
 rm -rf "$output"
 install -d "$output"
 cp "$work"/*.pkg.tar.zst "$output/"
+
+# The other programs we package, from their authors' sources at a pinned version (one folder each
+# in distro/packages, beside sherlockos). Not the recipes another script builds: nvidia-open
+# (the kernel set, distro/kernels), sherlockos-keyring (build-keyring.sh, once a key exists).
+for other in "$repo"/distro/packages/*/PKGBUILD; do
+    folder="$(dirname "$other")"
+    name="$(basename "$folder")"
+    case "$name" in sherlockos | nvidia-open | sherlockos-keyring) continue ;; esac
+    rm -rf "${work:?}-$name"
+    install -d -o builder -g builder "$work-$name"
+    # The whole folder: a recipe may come with its .install or other local files.
+    cp -a "$folder/." "$work-$name/"
+    chown -R builder:builder "$work-$name"
+    mapfile -t needed < <(cd "$work-$name" && as_builder makepkg --printsrcinfo |
+        sed -n 's/^\tmakedepends = //p')
+    if [[ ${#needed[@]} -gt 0 ]]; then
+        pacman -S --noconfirm --needed --asdeps "${needed[@]}"
+    fi
+    (cd "$work-$name" && as_builder makepkg --force --noconfirm --nodeps)
+    cp "$work-$name"/*.pkg.tar.zst "$output/"
+done
 (cd "$output" && repo-add --quiet sherlockos.db.tar.zst ./*.pkg.tar.zst)
 # pacman reads sherlockos.db: plain files rather than repo-add's links, which some uploads lose.
 for link in sherlockos.db sherlockos.files; do
