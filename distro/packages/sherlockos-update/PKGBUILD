@@ -33,7 +33,7 @@ source=(
   update.schema.json
   "${_migrations[@]}"
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 for _file in "${_migrations[@]}"; do
   sha256sums+=(SKIP)
 done
