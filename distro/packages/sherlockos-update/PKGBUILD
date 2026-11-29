@@ -12,6 +12,7 @@ url='https://github.com/dodolereporter/sherlockOs'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
 depends=(bash coreutils curl diffutils gnupg jq libarchive libnotify pacman procps-ng snapper systemd util-linux)
+optdepends=('fwupd: new firmware said, never installed without the user')
 backup=('etc/sherlockos/update.conf')
 # The migrations (docs/updates.md), put beside this recipe as they are numbered: NNNN-name.
 _migrations=()

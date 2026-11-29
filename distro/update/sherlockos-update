@@ -222,6 +222,7 @@ kernel_guard() {
 
 check() {
     local count reasons
+    check_firmware
     follow_index
     make_plan
     count="$(wc -l <"$state/plan")"
@@ -428,6 +429,36 @@ migrate_alone() {
     snapshot --type post --pre-number "$pre" --description "Après la mise à jour" >/dev/null ||
         log "warning: the snapshot after the migrations failed"
     record result=installed installed=0 restart=yes "snapshot=$pre" available=0
+}
+
+# The firmware of the machine and of its devices, through fwupd when it is installed: a new version
+# is said to the user, once per list, and never installed here (only with the user's own consent,
+# in fwupd's tools). The list goes to $state/firmware, its count to the state. Never fails.
+check_firmware() {
+    local code=0 count
+    command -v fwupdmgr >/dev/null || return 0
+    # Nothing is ever asked: a question would wait on an input that is not there.
+    timeout 300 fwupdmgr refresh </dev/null >/dev/null 2>&1 || code=$?
+    # 2: the metadata was fresh already.
+    [[ "$code" == 0 || "$code" == 2 ]] || log "warning: fwupd could not refresh its metadata ($code)"
+    code=0
+    timeout 300 fwupdmgr get-updates --json --no-unreported-check </dev/null 2>/dev/null >"$state/firmware.json" ||
+        code=$?
+    [[ "$code" == 0 || "$code" == 2 ]] || { log "warning: fwupd could not list the updates ($code)"; return 0; }
+    jq -r '.Devices[]? | select((.Releases // []) | length > 0) | "\(.Name): \(.Version // "?") -> \(.Releases[0].Version)"' \
+        "$state/firmware.json" 2>/dev/null >"$state/firmware" || : >"$state/firmware"
+    count="$(wc -l <"$state/firmware")"
+    {
+        grep -v '^firmware=' "$state/state" 2>/dev/null || true
+        printf 'firmware=%s\n' "$count"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
+    [[ "$count" -gt 0 ]] || return 0
+    log "firmware: $count update(s) available, not installed: $(tr '\n' ';' <"$state/firmware")"
+    if [[ "$(cat "$state/firmware.told" 2>/dev/null)" != "$(sha256sum <"$state/firmware")" ]]; then
+        sha256sum <"$state/firmware" >"$state/firmware.told"
+        notify_users firmware "$count"
+    fi
 }
 
 # Installs the plan made by check: the snapshot before, the databases of the plan put in place,
