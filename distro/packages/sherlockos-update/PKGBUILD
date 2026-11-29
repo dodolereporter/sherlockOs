@@ -11,11 +11,12 @@ arch=('any')
 url='https://github.com/dodolereporter/sherlockOs'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
-depends=(bash coreutils curl gnupg jq libnotify pacman procps-ng snapper systemd util-linux)
+depends=(bash coreutils curl diffutils gnupg jq libarchive libnotify pacman procps-ng snapper systemd util-linux)
 backup=('etc/sherlockos/update.conf')
 source=(
   sherlockos-update
   sherlockos-update-notify
+  sherlockos-pacnew
   sherlockos-update.service
   sherlockos-update-now.service
   sherlockos-update.timer
@@ -23,10 +24,11 @@ source=(
   update.conf
   update.schema.json
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 package() {
-  install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify
+  install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify \
+    sherlockos-pacnew
   install -D -m 644 -t "$pkgdir/usr/lib/systemd/system" \
     sherlockos-update.service sherlockos-update-now.service sherlockos-update.timer
   # The timer is part of the system, not a choice of the machine: the mode of the settings is.

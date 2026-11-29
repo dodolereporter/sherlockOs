@@ -42,6 +42,12 @@ cat >"$root/bin/systemd-run" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ROOT/notified"
 STUB
+# sherlockos-pacnew: the files of $root/review left for the user.
+cat >"$root/bin/fake-pacnew" <<'STUB'
+#!/usr/bin/env bash
+sed 's/^/review /' "$FAKE_ROOT/review" 2>/dev/null || true
+STUB
+export SHERLOCKOS_UPDATE_PACNEW="$root/bin/fake-pacnew"
 cp /usr/bin/sleep "$root/bin/gamescope"
 chmod +x "$root/bin/"*
 export PATH="$root/bin:$PATH" FAKE_ROOT="$root"
@@ -102,6 +108,7 @@ check "pacman's databases are those of the plan" \
 check "the state says it" test "$(state result)" == installed
 check "no restart needed" test "$(state restart)" == no
 check "the user is told, in the session" test "$(told installed)" == 1
+check "no .pacnew to compare" test "$(state pacnew)" == 0
 check "a second scheduled run the same day does nothing" test "$(status run --scheduled)" == 0
 check "and says so" grep -q 'not yet' "$root/out"
 
@@ -114,7 +121,11 @@ check "downloads" test -f "$root/cache/sherlockos-hello-1.2-1-any.pkg.tar.zst"
 check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
 check "the state says it is ready" test "$(state result)" == ready
 check "the user is told it is ready" test "$(told ready)" == 1
+echo /etc/nanorc >"$root/review"
 check "asked by the user, it installs" test "$(status run --now)" == 0
+check "a .pacnew to compare: the state counts it" test "$(state pacnew)" == 1
+check "and lists it" grep -qx /etc/nanorc /var/lib/sherlockos-update/pacnew
+check "the user is told" test "$(told pacnew)" == 1
 check "1.2 is installed" test "$(version sherlockos-hello)" == 1.2-1
 check "a unit failed after: the state says it" test "$(state result)" == problems
 check "and names it" grep -q 'broken.service failed' /var/lib/sherlockos-update/state
@@ -132,6 +143,7 @@ check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
 check "the user is asked to restart" test "$(told restart)" == 1
+check "the same .pacnew is not told again" test "$(told pacnew)" == 1
 
 release repo-2026.01.05-1 sherlockos-hello-1.2 linux-1.2 nvidia-open-1.1
 index repo-2026.01.05-1

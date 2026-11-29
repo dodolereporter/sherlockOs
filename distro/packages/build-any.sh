@@ -49,7 +49,7 @@ build() {
     printf 'packages-any: %s added to the repository\n' "$(basename "$work/$name"-*.pkg.tar.zst)"
 }
 
-build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify} \
+build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify,sherlockos-pacnew} \
     "$repo"/distro/update/*.{service,timer,rules} "$repo"/distro/update/update.{conf,schema.json}
 if [[ -f "$packages/sherlockos-keyring/sherlockos.key" ]]; then
     build sherlockos-keyring "$packages/sherlockos-keyring/"{sherlockos-keyring.install,sherlockos.key,sherlockos-trusted,sherlockos-revoked}

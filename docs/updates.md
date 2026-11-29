@@ -10,6 +10,7 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | Path | Installed as | Content |
 | --- | --- | --- |
 | `distro/update/sherlockos-update` | `/usr/lib/sherlockos/sherlockos-update` | The script |
+| `distro/update/sherlockos-pacnew` | `/usr/lib/sherlockos/sherlockos-pacnew` | The `.pacnew` left by an update |
 | `distro/update/sherlockos-update-notify` | `/usr/lib/sherlockos/sherlockos-update-notify` | The notifications, run as the user |
 | `distro/update/sherlockos-update.service`, `.timer` | `/usr/lib/systemd/system/` | The scheduled run, every quarter of an hour, enabled by the package |
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
@@ -89,15 +90,35 @@ notification or Control Room, whatever the mode and the time.
    keyrings first if they change (`archlinux-keyring`, `sherlockos-keyring`), then
    `pacman -Su --noconfirm`: the whole upgrade checked by the plan and the guard, never part of
    it. A question whose default answer is no (a conflict) stops pacman: nothing is forced.
-7. **Checks after.** `pacman -Dk`; every unit of `dbus`, `systemd-logind`, `NetworkManager` and
+7. **The `.pacnew`** (below).
+8. **Checks after.** `pacman -Dk`; every unit of `dbus`, `systemd-logind`, `NetworkManager` and
    `greetd` active before is still active; no unit failed that had not before. A problem is
    written in the state (`result=problems`, `reason`), with the snapshot to go back to.
    A restart is needed when the kernel, the NVIDIA modules, `systemd`, `glibc`, Mesa or the
    compositor changed, or the running kernel's modules are gone (`restart=yes`).
-8. **The snapshot after**, `--type post`, paired with the one before.
+9. **The snapshot after**, `--type post`, paired with the one before.
 
 An attempt counts even when it fails: the next one is at the next scheduled time, not a snapshot
 every quarter of an hour. Everything is written to the journal of the service.
+
+## Configuration files: the `.pacnew`
+
+When an update brings a new version of a file of `/etc` that was changed on the machine, pacman
+never overwrites it: it writes the new one beside it, `<file>.pacnew`. After `pacman -Su`,
+`sherlockos-pacnew merge` looks at each `.pacnew` of `/etc`:
+
+| The file | What happens |
+| --- | --- |
+| The same as its `.pacnew` | The `.pacnew` is removed |
+| Of our packages (group `sherlockos`), as the version before the update installed it | Replaced by the new one |
+| Of our packages, changed here on other lines than the new version changes | Both merged (`diff3 -m`, with the version before as the base, read from the package in pacman's cache) |
+| Of our packages, the same lines changed here and in the new version, or the version before not in the cache | Left as it is, with its `.pacnew` |
+| Of another package | Left as it is, with its `.pacnew` |
+
+A file replaced or merged is first copied into `/var/lib/sherlockos-update/pacnew-backup/`. The
+files left are listed in `/var/lib/sherlockos-update/pacnew`, counted in the state (`pacnew`), and
+the user is told « Fichiers de configuration à comparer » once per list: nothing is overwritten
+without the user.
 
 ## The service
 
@@ -129,6 +150,7 @@ by `notify-send` and our notification daemon:
 | Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
 | Failed | « La mise à jour a échoué », the snapshot named | |
 | Held back (kernel) | « Mise à jour en attente » | |
+| `.pacnew` left to compare | « Fichiers de configuration à comparer », their number | |
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
 
@@ -175,6 +197,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `restart` | `yes` when the last update needs a restart |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `pacnew` | The configuration files left with a `.pacnew` by the last update, listed in `pacnew` beside the state |
 
 ## Tests
 
@@ -198,6 +221,10 @@ and plural, « Redémarrer » restarts, « Installer » starts the run asked, th
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
 « en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
 an index with a malformed date ignored, the folders of older indexes removed.
+`test-pacnew.sh`, on any machine with diff3, with pacman and bsdtar stood in for: a `.pacnew` the
+same as its file removed, a file of ours not changed here replaced, changed on other lines merged,
+the same line changed left, another package's file left, the file of before kept; `test-run.sh`
+checks that the update counts and lists what is left, and tells the user once.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
 
