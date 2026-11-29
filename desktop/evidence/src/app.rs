@@ -875,8 +875,9 @@ impl App {
         let task = app.load(&[]);
         let devices = app.refresh_devices();
         let catalog = app.load_catalog();
+        let dnd = app.dnd_early();
         crate::startup::step("application built", built.elapsed());
-        (app, Task::batch([task, devices, catalog]))
+        (app, Task::batch([task, devices, catalog, dnd]))
     }
 
     /// Keyboard, pointer and window size.

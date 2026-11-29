@@ -207,13 +207,16 @@ fn surface_of(conn: &Connection, handles: Handles) -> Option<WlSurface> {
     WlSurface::from_id(conn, id).ok()
 }
 
-/// Starts the thread on the window's connection. The events come through the receiver.
+/// The thread started with the connection (`share`), for the interface as it is built (lot
+/// Q-87): a press that comes before the window's `Opened` has come back is a press that may drag.
+/// The window's surface follows with `Command::Surface`.
+pub fn early() -> Option<(Link, stream::UnboundedReceiver<Event>)> {
+    EARLY.lock().ok().and_then(|mut e| e.take())
+}
+
+/// Starts the thread on the window's connection, when none started with it (`early`). The
+/// events come through the receiver.
 pub fn start(handles: Handles) -> Option<(Link, stream::UnboundedReceiver<Event>)> {
-    // Started with the connection: it gets the window's surface now.
-    if let Some((link, stream)) = EARLY.lock().ok().and_then(|mut e| e.take()) {
-        link.send(Command::Surface(handles));
-        return Some((link, stream));
-    }
     let conn = match SHARED.get() {
         // The runtime's own connection, the same state of the protocol: this thread reads
         // into an event queue of its own.
@@ -340,6 +343,10 @@ struct Worker {
     manager: Option<WlDataDeviceManager>,
     /// Serial of the last press of the pointer on the window, and of the last key.
     pressed: Option<u32>,
+    /// The surface under the pointer, and the one the button was pressed on: a drag starts from
+    /// it when the window's surface has not come yet (lot Q-87).
+    pointed: Option<WlSurface>,
+    pressed_on: Option<WlSurface>,
     keyed: Option<u32>,
     /// Serial of the last key or button: what the primary selection is set with.
     input: Option<u32>,
@@ -400,6 +407,8 @@ fn run(
         shm: None,
         manager: None,
         pressed: None,
+        pointed: None,
+        pressed_on: None,
         keyed: None,
         input: None,
         primary_manager: None,
@@ -517,9 +526,13 @@ impl Worker {
             Command::Drag(paths, items) => {
                 // Drawn here, off the interface thread: a photo's thumbnail is decoded.
                 let icon = crate::drag_image::build(&items, paths.len());
-                match surface {
-                    Some(surface) => self.drag(paths, icon, surface, qh),
-                    None => self.send(Event::DragEnded(false)),
+                // The window's surface, or, before it came, the one the button was pressed on.
+                match surface.cloned().or_else(|| self.pressed_on.clone()) {
+                    Some(surface) => self.drag(paths, icon, &surface, qh),
+                    None => {
+                        tracing::info!("drag not started: no surface");
+                        self.send(Event::DragEnded(false));
+                    }
                 }
             }
             Command::Clip(mode, paths) => {
@@ -887,18 +900,22 @@ impl Dispatch<WlPointer, ()> for Worker {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Only a button still held may start a drag: the press's serial, until its release.
-        if let wl_pointer::Event::Button {
-            serial,
-            state: WEnum::Value(state),
-            ..
-        } = event
-        {
-            worker.input = Some(serial);
-            worker.pressed = match state {
-                wl_pointer::ButtonState::Pressed => Some(serial),
-                _ => None,
-            };
+        match event {
+            wl_pointer::Event::Enter { surface, .. } => worker.pointed = Some(surface),
+            wl_pointer::Event::Leave { .. } => worker.pointed = None,
+            // Only a button still held may start a drag: the press's serial, until its release.
+            wl_pointer::Event::Button {
+                serial,
+                state: WEnum::Value(state),
+                ..
+            } => {
+                worker.input = Some(serial);
+                (worker.pressed, worker.pressed_on) = match state {
+                    wl_pointer::ButtonState::Pressed => (Some(serial), worker.pointed.clone()),
+                    _ => (None, None),
+                };
+            }
+            _ => {}
         }
     }
 }
