@@ -119,9 +119,10 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	systemctl is-active --quiet sherlockos-update.timer || ok=0
 	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
 	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
-	# has no keyring of its own (it would be shared by every machine).
+	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
+	# the system speaks French, where gpg says « totale » for full.
 	if [ -d /etc/pacman.d/gnupg ]; then
-		trust=$(pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
+		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
 		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
 		[ "$trust" = full ] || [ "$trust" = ultimate ] || ok=0
 	fi
