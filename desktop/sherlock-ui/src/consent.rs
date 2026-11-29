@@ -34,32 +34,39 @@ pub const ARMING: Duration = Duration::from_millis(600);
 pub const HOLD: Duration = Duration::from_millis(1500);
 
 pub mod text {
-    pub const TITLE: &str = "Sherlock demande ton accord";
-    pub const ACTION: &str = "Cette action modifie ton système.";
-    pub const DESTRUCTIVE: &str = "Cette action ne peut pas être annulée.";
-    pub const HOLD: &str = "Maintiens « Autoriser » pour confirmer.";
-    pub const ALLOW: &str = "Autoriser";
-    pub const DENY: &str = "Refuser";
+    use crate::i18n::Tr;
 
-    pub const PLAN_TITLE: &str = "Sherlock te propose un plan";
-    pub const PLAN_HINT: &str = "« Autoriser » accepte le plan entier.";
-    pub const PLAN_HOLD: &str = "Maintiens « Maintenir » sur chaque étape irréversible.";
-    pub const HOLD_STEP: &str = "Maintenir";
-    pub const CONFIRMED: &str = "Confirmée";
+    pub const TITLE: Tr = Tr("compositor-consent-title");
+    pub const ACTION: Tr = Tr("compositor-consent-action");
+    pub const DESTRUCTIVE: Tr = Tr("compositor-consent-destructive");
+    pub const HOLD: Tr = Tr("compositor-consent-hold");
+    pub const ALLOW: Tr = Tr("compositor-consent-allow");
+    pub const DENY: Tr = Tr("compositor-consent-deny");
+
+    pub const PLAN_TITLE: Tr = Tr("compositor-consent-plan-title");
+    pub const PLAN_HINT: Tr = Tr("compositor-consent-plan-hint");
+    pub const PLAN_HOLD: Tr = Tr("compositor-consent-plan-hold");
+    pub const HOLD_STEP: Tr = Tr("compositor-consent-hold-step");
+    pub const CONFIRMED: Tr = Tr("compositor-consent-confirmed");
 
     /// The line of step `number` of a plan: its tool, and what it does.
     pub fn step(number: usize, tool: &str, level: &str) -> String {
-        format!("{number}. {tool} · {level}")
+        crate::t!(
+            "compositor-consent-step",
+            number = number,
+            tool = tool,
+            level = level
+        )
     }
 
     /// The level of a step, in words.
-    pub const READ: &str = "lecture";
-    pub const CHANGES: &str = "modifie";
-    pub const ERASES: &str = "irréversible";
+    pub const READ: Tr = Tr("compositor-consent-level-read");
+    pub const CHANGES: Tr = Tr("compositor-consent-level-changes");
+    pub const ERASES: Tr = Tr("compositor-consent-level-erases");
 
     /// The line that names the tool.
     pub fn tool(name: &str) -> String {
-        format!("Outil : {name}")
+        crate::t!("compositor-consent-tool", name = name)
     }
 }
 

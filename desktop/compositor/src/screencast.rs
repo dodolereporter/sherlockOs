@@ -712,9 +712,9 @@ mod tests {
 
     #[test]
     fn only_the_portal_program_may_capture() {
-        let portal = Path::new("/usr/local/libexec/sherlockos/sherlock-portal");
+        let portal = Path::new("/usr/lib/sherlockos/sherlock-portal");
         assert!(program_is_portal(Some(portal)));
-        let updated = Path::new("/usr/local/libexec/sherlockos/sherlock-portal (deleted)");
+        let updated = Path::new("/usr/lib/sherlockos/sherlock-portal (deleted)");
         assert!(program_is_portal(Some(updated)));
         for other in ["/usr/bin/bar", "/tmp/sherlock-portal-x", "/"] {
             assert!(!program_is_portal(Some(Path::new(other))), "{other}");
