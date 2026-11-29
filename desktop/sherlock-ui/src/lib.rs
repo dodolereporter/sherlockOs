@@ -17,7 +17,9 @@ pub mod click;
 pub mod clipboard;
 pub mod color;
 pub mod consent;
+pub mod consent_steps;
 pub mod control_room;
+pub mod corner;
 pub mod cursor;
 pub mod decorations;
 pub mod dock;
@@ -25,6 +27,7 @@ pub mod drag;
 pub mod evidence;
 pub mod gpu;
 pub mod greeter;
+pub mod i18n;
 pub mod icon;
 pub mod launcher;
 pub mod light;
@@ -36,6 +39,8 @@ pub mod motion;
 pub mod notifications;
 pub mod osd;
 pub mod panels;
+pub mod pictograms;
+pub mod presence;
 pub mod projection;
 pub mod screen_off;
 pub mod screen_share;
@@ -58,12 +63,16 @@ pub mod controls;
 pub mod ellipsis;
 #[cfg(feature = "iced")]
 pub mod focus;
+#[cfg(feature = "iced")]
+pub mod folder;
 #[cfg(feature = "layer-shell")]
 pub mod glass;
 #[cfg(feature = "iced")]
 pub mod list_button;
 #[cfg(feature = "iced")]
 pub mod pointer;
+#[cfg(feature = "iced")]
+pub mod primary;
 #[cfg(feature = "iced")]
 pub mod raster;
 #[cfg(feature = "iced")]

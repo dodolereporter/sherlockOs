@@ -157,6 +157,12 @@ pub struct Dock {
     pub sherlock: bool,
     pub(crate) sources: Sources,
     glyphs: HashMap<String, Glyph>,
+    /// The icons of the kinds of the stack's items in the icon theme, by name, for its fan (lot
+    /// Q-73); `None`: the theme has none, the glyph of the kind is drawn.
+    pub(crate) fan_icons: HashMap<&'static str, Option<iced::widget::svg::Handle>>,
+    /// The button over the fan: « Ouvrir dans Evidence », or « 30 de plus dans Evidence » when
+    /// the folder holds more than it shows (lot Q-73).
+    pub(crate) fan_label: String,
     pub geometry: Geometry,
     /// The trash at the end of the dock, full or empty, once its watcher said (lot D-21j).
     pub trash: Option<bool>,
@@ -224,7 +230,9 @@ pub struct Dock {
     /// Writes the pinned list on a thread of its own.
     saver: crate::save::Saver,
     /// The thread of the drags from the Applications view, kept alive with its link.
-    dnd: Option<crate::dnd::Link>,
+    pub(crate) dnd: Option<crate::dnd::Link>,
+    /// Files dragged over the dock (lot D-21n).
+    pub file_drop: Option<crate::drop::FileDrop>,
     /// The item of the stack's content under the pointer, the press on one of them, and whether
     /// one is dragged out (lot D-21k2).
     stack_drag: crate::stack::DragOut,
@@ -241,6 +249,8 @@ impl Dock {
             sherlock: sources.config.sherlock,
             sources,
             glyphs: HashMap::new(),
+            fan_icons: HashMap::new(),
+            fan_label: String::new(),
             geometry,
             trash: None,
             stack: None,
@@ -280,6 +290,7 @@ impl Dock {
             placed: Vec::new(),
             saver: crate::save::Saver::default(),
             dnd: None,
+            file_drop: None,
             stack_drag: crate::stack::DragOut::default(),
         };
         dock.rebuild(false);
@@ -598,7 +609,7 @@ impl Dock {
     }
 
     /// The time of the clock, never before the last event's.
-    fn clock(&mut self) -> Duration {
+    pub(crate) fn clock(&mut self) -> Duration {
         self.now = self.now.max(self.origin.elapsed());
         self.now
     }
@@ -797,6 +808,7 @@ impl Dock {
                 let moved = self.stack.as_ref().map(|s| (&s.folder, &s.name, &s.pile))
                     != stack.as_ref().map(|s| (&s.folder, &s.name, &s.pile));
                 self.stack = stack;
+                self.find_fan_icons();
                 if !moved {
                     return Task::none();
                 }
@@ -876,6 +888,8 @@ impl Dock {
                 if theme == self.sources.config.icon_theme {
                     self.sources.lookup = *lookup;
                     self.glyphs.clear();
+                    self.fan_icons.clear();
+                    self.find_fan_icons();
                     return self.refresh(self.geometry);
                 }
             }
@@ -1817,13 +1831,34 @@ impl Dock {
         self.show_menu(target, entries, icon, None)
     }
 
+    /// Looks up, once each, the icons of the kinds of the stack's items in the icon theme: a
+    /// few `stat`s for the handful of kinds a folder holds.
+    fn find_fan_icons(&mut self) {
+        let Some(stack) = &self.stack else {
+            return;
+        };
+        let shown = stack.items.len().min(dock::FAN_MAX);
+        self.fan_label = match stack.total.max(stack.items.len()).saturating_sub(shown) {
+            0 => dock::text::OPEN_IN_EVIDENCE.get().to_owned(),
+            more => dock::text::more_in_evidence(more),
+        };
+        let side = dock::FAN_ICON as u32;
+        for item in &stack.items {
+            if !self.fan_icons.contains_key(item.theme_icon) {
+                let found = self.sources.lookup.find_place(item.theme_icon, side);
+                let handle = found.map(iced::widget::svg::Handle::from_path);
+                self.fan_icons.insert(item.theme_icon, handle);
+            }
+        }
+    }
+
     /// Opens the grid of the stack of icon `index` over it, as a menu (lot D-21k).
     fn open_grid(&mut self, index: usize) -> Task<Message> {
         let count = self.stack.as_ref().map_or(0, |s| s.items.len());
         // A fresh content: nothing under the pointer until it says so.
         self.stack_drag = crate::stack::DragOut::default();
         let bottom = self.geometry.position == Edge::Bottom;
-        let shown = crate::stack::presentation(self.sources.config.stack.view, count, bottom);
+        let shown = crate::stack::presentation(self.sources.config.stack.view, bottom);
         let count = match shown {
             crate::stack::Presentation::Fan => count.min(dock::FAN_MAX),
             _ => count,
@@ -1964,7 +1999,38 @@ impl Dock {
             stack,
             unfold: Unfold::opening(self.now),
         });
-        Task::batch([close, Task::done(Message::NewPopUp { settings, id })])
+        let open = Task::done(Message::NewPopUp { settings, id });
+        // The fan takes the pointer on its items only (Q-81): a click beside them closes it.
+        let open = match stack {
+            Some((crate::stack::Presentation::Fan, _)) => open.chain(self.fan_region(id)),
+            _ => open,
+        };
+        Task::batch([close, open])
+    }
+
+    /// Where the open fan takes the pointer, in its surface (`stack::fan_targets`).
+    pub fn fan_targets(&self) -> Vec<iced::Rectangle> {
+        let count = match self.menu.as_ref().and_then(|m| m.stack) {
+            Some((crate::stack::Presentation::Fan, count)) => count,
+            _ => return Vec::new(),
+        };
+        let items = self.stack.as_ref().map_or(&[][..], |s| &s.items[..]);
+        let names: Vec<&str> = items.iter().take(count).map(|i| i.name.as_str()).collect();
+        crate::stack::fan_targets(&names, &self.fan_label)
+    }
+
+    /// Gives the popup `id` of the fan its input region: its items and its button.
+    fn fan_region(&self, id: Id) -> Task<Message> {
+        let targets = self.fan_targets();
+        let callback = RegionActionCB::new(move |region| {
+            for target in &targets {
+                let (x, y, width, height) = layout::pixels(*target);
+                if let Err(error) = region.add(x, y, width, height) {
+                    tracing::warn!(%error, "cannot set the input region of the fan");
+                }
+            }
+        });
+        Task::done(Message::SetInputRegion { id, callback })
     }
 
     /// The place of the icon of `target`, if it is still in the dock.
@@ -2274,6 +2340,10 @@ impl Dock {
             Event::Over(x, y) => self.hole_at(Point::new(x, y)),
             Event::Left => self.close_hole(),
             Event::Dropped(id) => self.drop_app(&id),
+            Event::FilesOver(x, y) => self.files_over(Point::new(x, y)),
+            Event::FilesKnown(paths) => self.files_known(paths),
+            Event::FilesLeft => self.files_left(),
+            Event::FilesDropped(paths) => self.files_dropped(paths),
             // A file dragged out of the stack: its content closes once it is dropped.
             Event::DragEnded(_) if self.stack_drag.ended() => self.close_menu(),
             Event::DragEnded(_) => Task::none(),

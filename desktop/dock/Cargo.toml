@@ -34,6 +34,9 @@ sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # Client side of our compositor's private protocol (ADR 0021), for the windows of an application
 # that starts (workspace crate).
 shell-protocol = { path = "../shell-protocol", features = ["client"] }
+# Files dropped on the dock (lot D-21n): the trash, the lists of files and the document portal,
+# as Evidence writes and reads them (workspace crate).
+evidence = { path = "../evidence" }
 thiserror = "=2.0.21"
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
@@ -52,6 +55,8 @@ wayland-backend = { version = "=0.3.17", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+# SherlockOS's icon theme, made from its sources for the captures of the fan (lot UI-13d).
+icon-theme = { path = "../icon-theme", features = ["render"] }
 iced_test = "=0.14.0"
 # A fake compositor for the window list test: the server side that smithay already pulls.
 wayland-server = "=0.31.14"

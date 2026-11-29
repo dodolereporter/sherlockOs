@@ -9,7 +9,7 @@ publish.workspace = true
 
 [features]
 # The generator of SherlockOS's theme (`icon-sizes`) alone reduces pictures. The lookups do not.
-render = ["dep:image"]
+render = ["dep:image", "dep:sherlock-ui", "dep:sha2"]
 
 # Standard library only: `index.theme` and the settings files are small key files.
 [dependencies]
@@ -18,9 +18,18 @@ mime-apps = { path = "../mime-apps" }
 # Reduces the 1024-pixel sources of SherlockOS's theme to each size (Lanczos, unsharp mask).
 # The version the bar and the compositor already use: nothing new is built.
 image = { version = "=0.25.10", optional = true, default-features = false, features = ["png"] }
+# The grounds of the board of the theme: the desktop's colors, tokens only, without iced.
+sherlock-ui = { path = "../sherlock-ui", optional = true, default-features = false }
+# The manifest of the sources' pixels (lot UI-13d): the version sherlockd already uses.
+sha2 = { version = "=0.10.9", optional = true }
 
 [[bin]]
 name = "icon-sizes"
+required-features = ["render"]
+
+# Makes the theme from its sources, as `just icons` does.
+[[test]]
+name = "sherlockos"
 required-features = ["render"]
 
 [lints]

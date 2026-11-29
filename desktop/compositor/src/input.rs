@@ -404,10 +404,10 @@ impl State {
             let loc = self.below_top_bar(&gesture.window, loc, pointer);
             self.move_window(&gesture.window, loc, true);
             // The screen under the pointer: its edges snap, its work area receives the window.
-            gesture.zone = self.space.output_under(pointer).next().and_then(|output| {
-                let area = self.space.output_geometry(output)?;
+            gesture.zone = self.input_output_under(pointer).and_then(|output| {
+                let area = self.space.output_geometry(&output)?;
                 let zone = Zone::under(area, pointer, ui::SNAP_EDGE, ui::SNAP_CORNER)?;
-                Some((zone, output.clone()))
+                Some((zone, output))
             });
             return;
         };
@@ -641,10 +641,7 @@ impl State {
             return None;
         }
         let output = self
-            .space
-            .output_under(at)
-            .next()
-            .cloned()
+            .input_output_under(at)
             .or_else(|| self.window_output(window))?;
         let screen = self.space.output_geometry(&output)?;
         let x = at.x.clamp(
@@ -1141,6 +1138,18 @@ impl State {
             }
             InputEvent::PointerAxis { event } => {
                 self.note_input();
+                // Sherlock's consent window: its steps scroll, no client gets the wheel (lot
+                // A-21b).
+                if self.consent_shown() {
+                    let amount = event
+                        .amount(Axis::Vertical)
+                        .or(event.amount_v120(Axis::Vertical).map(|v| v * 15.0 / 120.0));
+                    if let Some(amount) = amount {
+                        let notches = amount / 15.0;
+                        self.consent_scroll(notches * f64::from(sherlock_ui::consent::SCROLL_STEP));
+                    }
+                    return;
+                }
                 // The gesture key held during a scroll is not alone (D-33 review).
                 self.overview.cancel_tap();
                 let Some(pointer) = self.seat.get_pointer() else {
@@ -1211,6 +1220,10 @@ impl State {
         } else if self.consent_shown() {
             // Sherlock's consent window: no client has the pointer (lot A-11b).
             self.consent_motion(location);
+            None
+        } else if self.projection_open() {
+            // The projection chooser: its cards light under the pointer (lot D-39c).
+            self.projection_motion(location);
             None
         } else if self.picking_area() {
             // The area of a screenshot: no client has the pointer (lot D-35c).
@@ -1331,6 +1344,11 @@ impl State {
             if button == BTN_LEFT && state == ButtonState::Pressed {
                 self.projection_click(location);
             }
+            return;
+        }
+        // The bubble of a screen plugged in: « Changer » opens the chooser (lot D-39c).
+        if button == BTN_LEFT && state == ButtonState::Pressed && self.plugged_click(location) {
+            pointer.frame(self);
             return;
         }
         if self.picking_area() {

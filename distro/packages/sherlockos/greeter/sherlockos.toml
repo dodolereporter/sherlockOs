@@ -1,0 +1,9 @@
+# greetd's configuration on SherlockOS (lot S-17, ADR 0026): our compositor in its greeter mode,
+# with the login screen inside, as Arch's greetd user. Read through the drop-in of
+# greetd.service, which passes --config: Arch's own /etc/greetd/config.toml is left alone.
+[terminal]
+vt = 1
+
+[default_session]
+command = "/usr/lib/sherlockos/compositor --greeter -- /usr/lib/sherlockos/sherlockos-greeter"
+user = "greeter"

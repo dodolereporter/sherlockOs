@@ -113,13 +113,14 @@ pub enum Presentation {
     List,
 }
 
-/// The presentation of `count` items for `view`: « Automatique » is the fan for a few items,
-/// else the grid. The fan rises over a dock at the bottom of the screen only, as on macOS.
-pub fn presentation(view: dock_config::stack::View, count: usize, bottom: bool) -> Presentation {
+/// The presentation for `view`: « Automatique » is the fan, whatever the count (lot Q-73). The
+/// fan rises over a dock at the bottom of the screen only, as on macOS; on a side, the grid.
+pub fn presentation(view: dock_config::stack::View, bottom: bool) -> Presentation {
     use dock_config::stack::View;
-    let fits = count <= sherlock_ui::dock::FAN_MAX;
     match view {
-        View::Fan | View::Automatic if bottom && (fits || view == View::Fan) => Presentation::Fan,
+        // « Automatique » is the fan whatever the count, as macOS: its `FAN_MAX` newest, the
+        // others one click away in Evidence (lot Q-73).
+        View::Fan | View::Automatic if bottom => Presentation::Fan,
         View::List => Presentation::List,
         _ => Presentation::Grid,
     }
@@ -133,6 +134,9 @@ pub struct Stack {
     pub folder: PathBuf,
     pub name: String,
     pub items: Vec<Shown>,
+    /// How many items the folder holds (of the first `MAX_LOOKED_AT` it lists, hidden ones
+    /// left out): « N de plus dans Evidence » over a fan that shows fewer (lot Q-73).
+    pub total: usize,
     /// Its three first items as the cards of its icon (lot D-21k2): a PNG's own bytes, else
     /// the glyph of its kind.
     pub pile: Vec<PileCard>,
@@ -183,6 +187,44 @@ pub struct Shown {
     pub folder: bool,
     /// Its picture in the grid, as Evidence draws it in its lists.
     pub icon: Icon,
+    /// The icon of its kind in the icon theme (lot Q-73): the fan draws it.
+    pub theme_icon: &'static str,
+}
+
+/// Where the fan of a stack takes the pointer, in its surface (Q-81): each item, its name in
+/// its pill and its icon, and the button over them, `footer`. `names` go from the item nearest
+/// the dock's icon up, as the fan shows them. The rest of the surface lets clicks through, so a
+/// click beside the items reaches what is below and closes the fan, as on macOS.
+pub fn fan_targets(names: &[&str], footer: &str) -> Vec<iced::Rectangle> {
+    use sherlock_ui::{dock, ellipsis, metrics, typography};
+    let rows = names.len();
+    let width = 2.0 * dock::FAN_HALF;
+    // The right edge of the icon of the row `from_bottom`, as `Dock::view_fan` lays it out.
+    let right = |from_bottom: usize| {
+        width - (dock::FAN_HALF - dock::FAN_ICON / 2.0 - dock::fan_offset(from_bottom, rows))
+    };
+    let mut targets = Vec::with_capacity(rows + 1);
+    let label = ellipsis::width(footer, typography::UI, typography::UI_SIZE);
+    let button = label + 2.0 * metrics::BUTTON_PADDING;
+    let end = right(rows.saturating_sub(1)).min(width);
+    targets.push(iced::Rectangle::new(
+        iced::Point::new(end - button, 0.0),
+        iced::Size::new(button, metrics::BUTTON_HEIGHT),
+    ));
+    for (from_bottom, name) in names.iter().enumerate() {
+        let text = ellipsis::width(name, typography::UI, dock::LABEL_SIZE);
+        let pill = (text + 2.0 * dock::LABEL_PADDING.1).min(dock::FAN_LABEL_MAX);
+        let span = pill + dock::FAN_LABEL_GAP + dock::FAN_ICON;
+        let from_top = rows - 1 - from_bottom;
+        let top = dock::STACK_FOOTER
+            + from_top as f32 * dock::FAN_ROW
+            + (dock::FAN_ROW - dock::FAN_ICON) / 2.0;
+        targets.push(iced::Rectangle::new(
+            iced::Point::new(right(from_bottom) - span, top),
+            iced::Size::new(span, dock::FAN_ICON),
+        ));
+    }
+    targets
 }
 
 /// The downloads stack, each time its folder changes; `None` without a downloads folder. The
@@ -201,12 +243,13 @@ pub fn watch(home: PathBuf, config_home: PathBuf, sort: Sort) -> impl Stream<Ite
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let read = || {
-                let items = newest(&folder, sort);
+                let (items, total) = newest_counted(&folder, sort);
                 Some(Stack {
                     folder: folder.clone(),
                     name: name.clone(),
                     pile: pile(&items),
                     items,
+                    total,
                 })
             };
             if let Err(error) = crate::trash::follow(&folder, read, &sender) {
@@ -245,9 +288,14 @@ pub fn downloads(home: &Path, config_home: &Path) -> Option<PathBuf> {
 /// name and the kind in alphabetical order), hidden ones left out, `MAX_SHOWN` at most among
 /// the first `MAX_LOOKED_AT` entries.
 pub fn newest(folder: &Path, sort: Sort) -> Vec<Shown> {
+    newest_counted(folder, sort).0
+}
+
+/// `newest`, and how many items the folder holds, hidden ones left out.
+pub fn newest_counted(folder: &Path, sort: Sort) -> (Vec<Shown>, usize) {
     use std::os::unix::fs::MetadataExt;
     let Ok(dir) = std::fs::read_dir(folder) else {
-        return Vec::new();
+        return (Vec::new(), 0);
     };
     let mut found: Vec<(SystemTime, Shown)> = dir
         .flatten()
@@ -269,6 +317,7 @@ pub fn newest(folder: &Path, sort: Sort) -> Vec<Shown> {
                 _ => modified,
             };
             let icon = icon_of(&name, meta.is_dir());
+            let theme_icon = theme_icon_of(&name, meta.is_dir());
             Some((
                 when,
                 Shown {
@@ -276,6 +325,7 @@ pub fn newest(folder: &Path, sort: Sort) -> Vec<Shown> {
                     name,
                     folder: meta.is_dir(),
                     icon,
+                    theme_icon,
                 },
             ))
         })
@@ -297,11 +347,49 @@ pub fn newest(folder: &Path, sort: Sort) -> Vec<Shown> {
         }),
         _ => found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name))),
     }
-    found
+    let total = found.len();
+    let shown = found
         .into_iter()
         .take(MAX_SHOWN)
         .map(|(_, shown)| shown)
-        .collect()
+        .collect();
+    (shown, total)
+}
+
+/// The freedesktop name of the icon of an item's kind, from its extension (lot Q-73): the names
+/// SherlockOS's theme draws, which the other themes know too.
+pub fn theme_icon_of(name: &str, folder: bool) -> &'static str {
+    let extension = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase());
+    match extension.as_deref() {
+        _ if folder => "folder",
+        _ if name.eq_ignore_ascii_case("Dockerfile") => "text-x-dockerfile",
+        Some("pdf") => "application-pdf",
+        Some("svg") => "image-svg+xml",
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "heic") => {
+            "image-x-generic"
+        }
+        Some("md" | "markdown") => "text-markdown",
+        Some("json") => "application-json",
+        Some("html" | "htm") => "text-html",
+        Some("txt" | "log" | "csv" | "conf" | "ini" | "toml" | "yaml" | "yml") => "text-x-generic",
+        Some("sh" | "py" | "rs" | "js" | "ts" | "rb" | "pl" | "lua") => "text-x-script",
+        Some("odt" | "doc" | "docx" | "rtf") => "x-office-document",
+        Some("ods" | "xls" | "xlsx") => "x-office-spreadsheet",
+        Some("odp" | "ppt" | "pptx") => "x-office-presentation",
+        Some("mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a") => "audio-x-generic",
+        Some("mp4" | "mkv" | "webm" | "mov" | "avi") => "video-x-generic",
+        Some("zip" | "tar" | "gz" | "xz" | "zst" | "bz2" | "7z" | "rar") => "package-x-generic",
+        Some("deb") => "application-vnd.debian.binary-package",
+        Some("iso" | "img") => "application-x-cd-image",
+        Some("ttf" | "otf" | "woff" | "woff2") => "font-x-generic",
+        Some("appimage") => "application-x-appimage",
+        Some("ics") => "text-calendar",
+        Some("sqlite" | "sqlite3" | "db") => "application-x-sqlite3",
+        Some("exe" | "bin" | "run") => "application-x-executable",
+        _ => "unknown",
+    }
 }
 
 /// The picture of an item, as in Evidence's lists (`listing::Entry::icon`).

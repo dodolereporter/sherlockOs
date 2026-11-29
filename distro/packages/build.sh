@@ -14,6 +14,8 @@ work=/home/builder/sherlockos
 
 # shellcheck source=distro/arch/setup.sh
 . "$repo/distro/arch/setup.sh"
+# shellcheck source=distro/packages/version.sh
+. "$repo/distro/packages/version.sh"
 
 fail() {
     printf 'packages: %s\n' "$*" >&2
@@ -35,12 +37,24 @@ git=(git -c safe.directory="$repo" -C "$repo")
 if [[ "$("${git[@]}" rev-parse --is-shallow-repository)" == true ]]; then
     fail "the clone is shallow: the version counts the commits (fetch-depth: 0 in the CI)"
 fi
-# The version grows with every commit of the branch, so that pacman -Syu takes the new build:
-# <workspace version>.r<number of commits>.g<commit>.
+# The version (ADR 0046): VERSION, checked by its tests and against the workspace's; the packages
+# of a commit tagged v<VERSION> carry it alone, the others <version>.r<commits>.g<commit>, which
+# grows with every commit, so that pacman -Syu takes the new build.
+"$repo/distro/tests/versions.sh" >/dev/null || fail "the tests of the version numbers fail: distro/tests/versions.sh"
+SHERLOCKOS_VERSION="$(<"$repo/VERSION")"
+version_check "$SHERLOCKOS_VERSION" || fail "VERSION is not YEAR.MAJOR.MINOR[-beta.N]: $SHERLOCKOS_VERSION"
 workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
-count="$("${git[@]}" rev-list --count HEAD)"
+[[ "$workspace" == "$SHERLOCKOS_VERSION" ]] ||
+    fail "the workspace's version ($workspace) is not the one of VERSION ($SHERLOCKOS_VERSION)"
 commit="$("${git[@]}" rev-parse --short=10 HEAD)"
-export SHERLOCKOS_PKGVER="$workspace.r$count.g$commit"
+SHERLOCKOS_PKGVER="$(version_build "$repo")"
+export SHERLOCKOS_VERSION SHERLOCKOS_PKGVER
+# The mascot's model: the revision and the checksum the justfile pins (`just mascot`).
+SHERLOCKOS_MASCOT_REVISION="$(sed -n 's/^mascot_revision := "\(.*\)"$/\1/p' "$repo/justfile")"
+SHERLOCKOS_MASCOT_SHA256="$(sed -n 's/^mascot_sha256 := "\(.*\)"$/\1/p' "$repo/justfile")"
+[[ "$SHERLOCKOS_MASCOT_REVISION" =~ ^[0-9a-f]{40}$ && "$SHERLOCKOS_MASCOT_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "the justfile has no mascot_revision or mascot_sha256"
+export SHERLOCKOS_MASCOT_REVISION SHERLOCKOS_MASCOT_SHA256
 printf 'packages: version %s\n' "$SHERLOCKOS_PKGVER"
 if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
     printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
@@ -57,7 +71,10 @@ chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
 # makepkg does not run as root: the build dependencies of the recipe are installed here, from
 # its .SRCINFO, then the builder builds without makepkg checking them again.
 as_builder() {
-    runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" "$@"
+    runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" \
+        SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
+        SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
+        SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"
 }
 mapfile -t needed < <(cd "$work" && as_builder makepkg --printsrcinfo |
     sed -n 's/^\tmakedepends = //p')

@@ -1,5 +1,5 @@
-//! Measures the view's animations (lot P-02): opens the view, turns pages forward and back, then
-//! closes it, by itself, and logs the frames of each animation (`startup::Frames`) and how many
+//! Measures the view's animations (lot P-02): opens the view, goes to the next chips of the
+//! categories and back (the pages before lot UI-15), then closes it, by itself, and logs the frames of each animation (`startup::Frames`) and how many
 //! SVG icons iced rasterized meanwhile. Run it in a Wayland session that nobody uses, a headless
 //! compositor for instance: `cargo run --release -p apps --example pages`.
 
@@ -7,10 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use apps::app::{Message, View};
+use apps::app::{Key, Message, View};
 use iced::futures::Stream;
 use iced::futures::channel::mpsc;
-use iced::mouse::ScrollDelta;
 use iced::window::Id;
 use iced::{Element, Subscription, Task};
 use iced_exwlshell::settings::ExWlSettings;
@@ -125,8 +124,8 @@ impl State {
         let message = match message {
             Bench::View(message) => message,
             Bench::Step(Step::Open | Step::Close) => Message::Service(Request::Toggle),
-            Bench::Step(Step::Next) => Message::Scroll(ScrollDelta::Lines { x: 0.0, y: -1.0 }),
-            Bench::Step(Step::Back) => Message::Scroll(ScrollDelta::Lines { x: 0.0, y: 1.0 }),
+            Bench::Step(Step::Next) => Message::Key(Key::Tab),
+            Bench::Step(Step::Back) => Message::Key(Key::BackTab),
             Bench::Step(Step::Report) => {
                 let count = RASTERIZED.swap(0, Ordering::Relaxed);
                 let cpu = cpu_ms();

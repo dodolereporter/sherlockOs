@@ -58,6 +58,12 @@ impl Dock {
         }
         let held = self.held();
         let mut on_top = None;
+        // Files dragged over an icon (lot D-21n): ringed when it takes them, dimmed when not.
+        let dropping = self
+            .file_drop
+            .as_ref()
+            .and_then(|d| d.target.as_ref())
+            .map(|(i, action)| (*i, action.is_some()));
         for (index, (item, icon)) in self.items.iter().zip(&layout.icons).enumerate() {
             let track = &self.tracks[index];
             let (scale, opacity) = match held {
@@ -65,6 +71,10 @@ impl Dock {
                     (1.0, if out { dock::DRAG_OUT_OPACITY } else { 1.0 })
                 }
                 _ => (track.drawn_scale(now), track.opacity.value(now)),
+            };
+            let opacity = match dropping {
+                Some((i, false)) if i == index => opacity * dock::DROP_REFUSED_OPACITY,
+                _ => opacity,
             };
             let lift = self.lift(index, now);
             let layer = drawn(&item.glyph, *icon, edge, scale, lift, opacity);
@@ -74,7 +84,7 @@ impl Dock {
                 continue;
             }
             layers.push(layer);
-            if self.focus == Some(index) {
+            if self.focus == Some(index) || dropping == Some((index, true)) {
                 let pad = metrics::FOCUS_RING_GAP + metrics::FOCUS_RING_WIDTH;
                 let ring = container(space())
                     .width(icon.width + 2.0 * pad)
@@ -186,7 +196,7 @@ impl Dock {
                 Some(_) => index
                     .and_then(|i| self.items.get(i))
                     .map_or("", |i| i.name.as_str()),
-                None => dock::text::DOCK,
+                None => dock::text::DOCK.get(),
             };
             let mut header = row![
                 ui::body(name).font(typography::UI_SEMIBOLD),
@@ -285,7 +295,7 @@ impl Dock {
             rows = rows.push(iced::widget::Row::from_vec(line).spacing(dock::STACK_GAP));
         }
         let footer = ui::menu_item(
-            dock::text::OPEN_IN_EVIDENCE,
+            dock::text::OPEN_IN_EVIDENCE.get(),
             Trailing::None,
             Some(Message::StackFolder),
         );
@@ -313,7 +323,8 @@ impl Dock {
         let shown = &items[..count.min(items.len())];
         let rows = shown.len();
         let mut column = iced::widget::Column::new().width(Length::Fill);
-        let footer = ui::secondary_button(dock::text::OPEN_IN_EVIDENCE, Some(Message::StackFolder));
+        // « 30 de plus dans Evidence » when the folder holds more than the fan shows (Q-73).
+        let footer = ui::secondary_button(&self.fan_label, Some(Message::StackFolder));
         // Over the column, its right side on the top item's.
         let top =
             dock::FAN_HALF - dock::FAN_ICON / 2.0 - dock::fan_offset(rows.saturating_sub(1), rows);
@@ -324,13 +335,19 @@ impl Dock {
         column = column.push(footer);
         // Top to bottom: the last of the items first, the first one nearest the icon.
         for (index, item) in shown.iter().enumerate().rev() {
-            let picture = container(ui::icon(
-                item.icon,
-                dock::STACK_ICON,
-                color::palette().text_secondary,
-            ))
-            .center(dock::FAN_ICON)
-            .style(dock::fan_tile);
+            // The icon of its kind in the icon theme (Q-73); without one, its glyph on a tile.
+            let themed = self.fan_icons.get(item.theme_icon).cloned().flatten();
+            let picture: Element<'_, Message> = match themed {
+                Some(handle) => sherlock_ui::raster::icon(&handle, dock::FAN_ICON).into(),
+                None => container(ui::icon(
+                    item.icon,
+                    dock::STACK_ICON,
+                    color::palette().text_secondary,
+                ))
+                .center(dock::FAN_ICON)
+                .style(dock::fan_tile)
+                .into(),
+            };
             let name = container(
                 sherlock_ui::ellipsis::ellipsis(item.name.as_str()).size(dock::LABEL_SIZE),
             )
@@ -392,7 +409,7 @@ impl Dock {
         entries.push(ui::menu_separator());
         entries.push(
             ui::menu_item(
-                dock::text::OPEN_IN_EVIDENCE,
+                dock::text::OPEN_IN_EVIDENCE.get(),
                 Trailing::None,
                 Some(Message::StackFolder),
             )

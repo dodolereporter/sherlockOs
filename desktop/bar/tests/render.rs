@@ -19,7 +19,6 @@ use bar::system::Problem;
 use bar::system::audio::Output;
 use bar::system::backlight::Backlight;
 use bar::system::bluetooth::Bluetooth;
-use bar::system::keyboard::{KeyboardLight, Through};
 use bar::system::network::{Network as WifiNetwork, Outcome, Security, Wifi};
 use bar::system::power::{Power, Profile};
 use iced_test::simulator::Simulator;
@@ -242,6 +241,45 @@ fn the_bar_shows_time_date_and_workspaces() {
     assert!(matches!(messages[..], [Message::SelectWorkspace(1)]));
 }
 
+/// The bar and its Sherlock menu in English when the session is (I-02c): the date, the
+/// percentage, the menu's entries, a shortcut's keys. `bar-en`, `sherlock-menu-en`.
+#[test]
+fn the_bar_and_its_menu_speak_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        let mut ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
+        for text in ["21:46", "Tue 24 Nov", "82%", "3 · Jeu"] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the bar");
+        }
+        assert_written(capture(ui, "bar-en"));
+        state.cursor = Some(1);
+        let size = menu_size(&state);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_menu());
+        for text in [
+            "Signed in",
+            "About This Computer",
+            "Settings",
+            "Lock",
+            "Shut Down",
+        ] {
+            assert!(ui.find(text).is_ok(), "{text} missing from the menu");
+        }
+        assert_written(capture(ui, "sherlock-menu-en"));
+    });
+    let keys = vec![vec![
+        String::from("Control"),
+        String::from("Shift"),
+        String::from("Return"),
+    ]];
+    assert_eq!(
+        sherlock_ui::strings::top_bar::shortcut(&keys),
+        "Ctrl+Shift+Return"
+    );
+    set_thread_language(None);
+}
+
 #[test]
 fn a_click_in_the_menu_picks_its_entry() {
     let state = sample();
@@ -429,18 +467,17 @@ fn the_panels_render_in_both_themes() {
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
             assert_written(capture(ui, &format!("control-centre{suffix}")));
 
-            // A machine with a keyboard backlight: its slider under the brightness (D-35d).
-            let light = KeyboardLight {
-                brightness: 1,
-                max: 3,
-                through: Through::UPower,
-            };
+            // The sound's page (Q-72): the output's slider over its devices, the microphone's
+            // with its mute button over its own, the ones in use checked.
             let _ = state
                 .quick
-                .update(quick::Message::Keyboard(Load::Ready(light)));
+                .update(quick::Message::Audio(Load::Ready(sound_devices())));
+            let _ = state.quick.update(quick::Message::ShowSound(true));
+            state.quick.tick(state.quick.now + Duration::from_secs(5));
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
-            assert_written(capture(ui, &format!("control-centre-keyboard{suffix}")));
-            state.quick.keyboard = Load::Loading;
+            assert_written(capture(ui, &format!("control-centre-sound{suffix}")));
+            let _ = state.quick.update(quick::Message::ShowSound(false));
+            state.quick.tick(state.quick.now + Duration::from_secs(5));
 
             let _ = state.quick.update(quick::Message::ShowNetworks(true));
             // The page slid in.
@@ -491,6 +528,46 @@ fn the_panels_render_in_both_themes() {
             assert_written(capture(ui, &format!("control-centre-long-name{suffix}")));
         });
     }
+}
+
+/// The panels in English when the session is (I-02b): `calendar-en` (the month's name and
+/// the days), `control-centre-en`, `wifi-networks-en`; the battery's line and the profiles.
+#[test]
+fn the_panels_speak_english_when_the_session_does() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    set_thread_language(Some(Language::English));
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        state.panel_margins = panel::margins(false);
+        state.month = Some(Month {
+            year: 2026,
+            month: 11,
+        });
+        state.history = board_history();
+        let size = panel_size(&state, Panel::Calendar);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Calendar));
+        assert!(ui.find("November 2026").is_ok());
+        assert!(ui.find("Mo").is_ok());
+        assert!(ui.find("Clear All").is_ok());
+        assert_written(capture(ui, "calendar-en"));
+
+        board_quick(&mut state);
+        let size = panel_size(&state, Panel::Control);
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert!(ui.find("Focus").is_ok());
+        assert!(ui.find("Balanced").is_ok());
+        assert_written(capture(ui, "control-centre-en"));
+
+        let _ = state.quick.update(quick::Message::ShowNetworks(true));
+        state.quick.tick(state.quick.now + Duration::from_secs(5));
+        let mut ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert!(ui.find("Other Network…").is_ok());
+        assert_written(capture(ui, "wifi-networks-en"));
+    });
+    let left =
+        sherlock_ui::panels::text::battery(82, sherlock_ui::panels::text::Charging::No(Some(192)));
+    assert!(left.ends_with(" · 3 h 12 min left"), "{left}");
+    set_thread_language(None);
 }
 
 /// Do not disturb for a time (D-23e): the moon among the indicators (`bar-do-not-disturb`), the
@@ -587,15 +664,6 @@ fn the_panels_fit_short_screens() {
         });
         state.history = board_history();
         board_quick(&mut state);
-        let light = KeyboardLight {
-            brightness: 1,
-            max: 3,
-            through: Through::UPower,
-        };
-        let _ = state
-            .quick
-            .update(quick::Message::Keyboard(Load::Ready(light)));
-        panel::reserve_keyboard(true);
         panel::reserve_screen(Some(screen));
         for (which, name) in [
             (Panel::Calendar, "calendar"),
@@ -607,8 +675,16 @@ fn the_panels_fit_short_screens() {
             let ui = Simulator::with_size(bar::settings(), size, state.view_panel(which));
             assert_written(capture(ui, &format!("{name}-{tag}")));
         }
+        // The sound's page (Q-72) on the short screen too: it scrolls in the same panel.
+        let _ = state
+            .quick
+            .update(quick::Message::Audio(Load::Ready(sound_devices())));
+        let _ = state.quick.update(quick::Message::ShowSound(true));
+        state.quick.tick(state.quick.now + Duration::from_secs(5));
+        let size = panel_size(&state, Panel::Control);
+        let ui = Simulator::with_size(bar::settings(), size, state.view_panel(Panel::Control));
+        assert_written(capture(ui, &format!("control-centre-sound-{tag}")));
         panel::reserve_screen(None);
-        panel::reserve_keyboard(false);
     }
 }
 
@@ -870,7 +946,6 @@ fn the_quick_settings_answer_their_clicks() {
         "Maison",
         "Bluetooth",
         "Désactivé",
-        "Haut-parleurs intégrés",
         "Équilibré",
         "Camille",
         "82\u{202F}% · 3 h 12 restantes",
@@ -880,8 +955,14 @@ fn the_quick_settings_answer_their_clicks() {
             "{text} missing from the quick settings"
         );
     }
-    // Nothing that does nothing (D-20f).
-    for gone in ["Mode jeu", "Carte graphique", "Bientôt"] {
+    // Nothing that does nothing (D-20f); the output's name lives on the sound's page now
+    // (Q-72).
+    for gone in [
+        "Mode jeu",
+        "Carte graphique",
+        "Bientôt",
+        "Haut-parleurs intégrés",
+    ] {
         assert!(ui.find(gone).is_err(), "{gone} still shown");
     }
     ui.click("Bluetooth").expect("tile found");
@@ -1104,4 +1185,59 @@ fn the_panels_close_with_their_last_image() {
             assert!(std::fs::metadata(&out).unwrap().len() > 10_000);
         }
     });
+}
+
+/// Lot A-24: Sherlock's head among the indicators, its dot saying what Sherlock does; hidden
+/// when `sherlock.conf` says so. `bar-head-<state>` at the reference width, and the right end
+/// of a 1366 screen's bar, `bar-head-1366-<state>`.
+#[test]
+fn sherlock_s_head_shows_its_state_in_the_bar() {
+    use sherlock_state::State;
+    in_theme(Theme::Dark, || {
+        let mut state = sample();
+        let _ = state.update(Message::Head(State::Rest, false));
+        assert!(!state.head.shown);
+        for (sherlock, name) in [
+            (State::Rest, "rest"),
+            (State::Thinking, "thinking"),
+            (State::WaitingConsent, "waiting"),
+            (State::Failure, "failure"),
+        ] {
+            let _ = state.update(Message::Head(sherlock, true));
+            let ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
+            assert_written(capture(ui, &format!("bar-head-{name}")));
+            let small = (
+                1366.0 - 2.0 * metrics::TOP_BAR_MARGIN_SIDE,
+                metrics::TOP_BAR_HEIGHT,
+            );
+            let ui = Simulator::with_size(bar::settings(), small, state.view_bar());
+            assert_written(capture(ui, &format!("bar-head-1366-{name}")));
+        }
+    });
+}
+
+/// The outputs and inputs of a laptop with a headset and a screen in HDMI (Q-72).
+fn sound_devices() -> bar::quick::sound::Devices {
+    use bar::system::audio::{Endpoint, Sound};
+    let endpoint = |name: &str, description: &str| Endpoint {
+        name: name.to_owned(),
+        description: description.to_owned(),
+    };
+    bar::quick::sound::Devices {
+        outputs: vec![
+            endpoint("speakers", "Haut-parleurs intégrés"),
+            endpoint("hdmi", "Écran LG (HDMI)"),
+            endpoint("headset", "Casque WH-1000XM4"),
+        ],
+        inputs: vec![
+            endpoint("mic", "Microphone intégré"),
+            endpoint("headset-mic", "Micro du casque"),
+        ],
+        output: String::from("headset"),
+        input: String::from("mic"),
+        microphone: Some(Sound {
+            volume: 60,
+            muted: false,
+        }),
+    }
 }
