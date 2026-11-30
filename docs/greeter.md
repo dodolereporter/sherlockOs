@@ -388,6 +388,17 @@ and this console's unit stopped.
 administrator's password in place of the pill, Escape back to the way back to the session, the
 password accepted and the screen leaving (capture `admin-power-off.png`).
 
+**In the QEMU bench** (`sherlockos-boot-marker`, installed disk only, before the check of the
+login screen): `pkcheck` asked about the login screen's process (an active local session) allows
+it to start and stop `sherlockos-greetd@8.service`, not `getty@tty8.service` nor
+`sherlockos-greetd@13.service`, and refuses it `power-off-multiple-sessions` without an
+administrator; then the unit is started and a greeter session of logind appears on console 8,
+with this program in `--switch` mode as greetd's user; the unit is stopped and console 1 shown
+again (`chvt 1`). The serial lines `switch user rules: …` and `login screen of console 8 …` say
+what was seen, and any difference keeps `BOOT-OK` from coming out. Ctrl + Alt + Fn on a real
+keyboard, the screens given back between two compositors and the power buttons refused stay for
+the machine (ADR 0056).
+
 `desktop/system-services/tests/admin.rs` (lot D-24q) runs `system_services::admin` against a
 fake polkit, a fake logind (which asks the registered agent, as polkit does, with two
 administrators) and a fake helper on a socket: `challenge` read; the agent registered for this
