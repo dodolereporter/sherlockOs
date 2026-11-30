@@ -429,10 +429,19 @@ package_sherlockos-hardware() {
     linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
     linux-firmware-broadcom linux-firmware-cirrus
     sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
+    libnotify polkit
   )
   cd "sherlockos-$pkgver"
-  install -Dm755 distro/packages/sherlockos/hardware/sherlockos-hardware-packages \
-    "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  local folder=distro/packages/sherlockos/hardware
+  install -Dm755 "$folder/sherlockos-hardware-packages" "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  # What a system installed without them is offered in the session, then installed after the
+  # user agreed, with an administrator's password (lot S-23b).
+  install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-offer" \
+    "$folder/sherlockos-hardware-install"
+  install -Dm644 "$folder/sherlockos-hardware-offer.desktop" \
+    "$pkgdir/etc/xdg/autostart/sherlockos-hardware-offer.desktop"
+  install -Dm644 "$folder/org.sherlockos.hardware.policy" \
+    "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.hardware.policy"
 }
 
 package_sherlockos-hw-asus() {

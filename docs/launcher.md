@@ -515,6 +515,45 @@ demand took 74 to 80 MiB while it was open, and nothing once closed.
 The same figures come into the session's log: `start` lines (each step, `took_ms`, `at_ms`) and,
 after each opening or closing, a `frames` line (frame count, median, 95th percentile, longest).
 
+### The panel « Demande à Sherlock » (lot P-03)
+
+The author found the panel slow. Measured on the development PC (WSL, 24 threads), release
+build, without a screen: `tests/sherlock_frames.rs`, ignored by default since it times the
+machine (`cargo test --release -p launcher --test sherlock_frames -- --ignored --nocapture`;
+`ICED_TEST_BACKEND=wgpu` for the GPU renderer, here lavapipe, Mesa's Vulkan on the processor;
+the mascot's model from `just mascot`). Exchanges as long as real ones: three texts, a plan of
+four steps and their calls, an answer of a few paragraphs.
+
+| A frame of the panel, median of 31 | 1 exchange | 5 | 20 |
+| --- | --- | --- | --- |
+| View built and laid out again, its tree kept (each message) | 0.01 ms | 0.03 ms | 0.13 ms |
+| An event of sherlockd: update, then the same | 0.61 ms | 0.58 ms | 0.77 ms |
+| Drawn, without the mascot, wgpu on lavapipe | 2.5 ms | 2.9 ms | 2.8 ms |
+
+| Sherlock in his bubble, 5 exchanges, wgpu on lavapipe | Before | After |
+| --- | --- | --- |
+| Time to his next frame, at rest | 33 ms (30 a second) | 100 ms (10 a second) |
+| Time to his next frame, a request running | 33 ms | 33 ms |
+| A frame of the panel with him | 19 ms | 17 ms |
+
+What redraws: the view is rebuilt on each message (an event of sherlockd, a key, a frame of an
+animation) and costs well under a millisecond, whatever the length of the conversation. Each
+frame of the mascot draws the whole panel again, without a rebuild: 30 a second while the panel
+showed, even with nothing happening, each costing six times a frame without him. At rest he now
+asks for 10 frames a second (`sherlock_ui::launcher::sherlock::IDLE_PACE`, through
+`Sherlock3d::pace`), 30 again as soon as he acts (thinking, waiting for a consent, answering,
+an alert). The caret of the field adds its two frames a second.
+
+What made the panel feel slow is the wait for the first word: until now, nothing showed before
+Claude Code had written its whole text. Timed with Claude Code 2.1.332 and a short question
+(five sentences, its smallest model): its start 325 ms, the first words at 1.18 s, the whole
+text at 2.14 s; a longer answer or a larger model widens the gap. The panel now shows the
+`delta` events of sherlockd (lot A-28c) as they come, then the text in their place, without
+fading the same words in twice (`Exchange::writing`, `answer_at`). Each request logs where its
+time went: `sherlock request` with `first_event_ms` (sherlockd and Claude Code started),
+`first_words_ms`, `ended_ms` and the count of events, so that the author's own log tells it on
+the laptop.
+
 ## Running it
 
 ```sh

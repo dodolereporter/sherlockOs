@@ -15,6 +15,15 @@ serde_json = "=1.0.154"
 thiserror = "=2.0.21"
 # O_NOFOLLOW and O_CLOEXEC: the version the desktop already pins.
 libc = "=0.2.191"
+# The service: the peer of its socket, and the kill of a request's process group, without
+# unsafe. The version and features sherlockd pins.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "net", "process"] }
+tracing = "=0.1.44"
+# The binary's logs on standard error, level set by RUST_LOG: the version sherlockd pins.
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
 
 [lints]
 workspace = true
