@@ -227,9 +227,6 @@ install -m 666 /dev/null /tmp/flatpak-calls
 useradd -m flatuser
 runuser -u flatuser -- mkdir -p /home/flatuser/.local/share/flatpak
 useradd -m noflatpak
-not() {
-    ! "$@" >/dev/null 2>&1
-}
 flatpak_run() {
     : >/tmp/flatpak-calls
     rm -f /var/lib/sherlockos-update/last-run
