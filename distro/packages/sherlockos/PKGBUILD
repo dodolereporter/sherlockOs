@@ -60,6 +60,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
+  sherlock-app sherlock-conversations
 )
 
 prepare() {
@@ -125,7 +126,7 @@ package_sherlockos-shell() {
     'sherlockos-control-room: the settings'
     'sherlockos-portal: screen sharing'
     'sherlockos-wallpapers: the wallpapers of the collection'
-    'sherlockd: Sherlock, from the launcher'
+    'sherlockd: Sherlock, from the launcher and his application'
     'xdg-desktop-portal-gtk: the file chooser and the other portals'
     'gnome-keyring: the secrets of the applications'
     'polkit-kde-agent: the password asked by administration actions'
@@ -133,7 +134,7 @@ package_sherlockos-shell() {
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
   _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
-    notifications sherlockos-lock sherlockos-autostart
+    notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
   install -Dm644 desktop/compositor/session/sherlockos.desktop \
@@ -187,7 +188,7 @@ package_sherlockos-portal() {
 
 package_sherlockos-themes() {
   pkgdesc='Icon and cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
-  depends=(libgcc glibc)
+  depends=(libgcc glibc gsettings-desktop-schemas)
   cd "sherlockos-$pkgver"
   _install_programs toolkit-theme
   # The cursor themes, their aliases kept as links.
@@ -197,6 +198,10 @@ package_sherlockos-themes() {
   # The icon theme, which the session's programs look in first (lot UI-13), made by build()
   # (lot UI-13d: its sizes are not committed).
   cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
+  # The window buttons of the programs that draw their own title bar (lot Q-143), compiled by
+  # glib2's pacman hook.
+  install -Dm644 desktop/toolkit-theme/session/90_sherlockos.gschema.override \
+    "$pkgdir/usr/share/glib-2.0/schemas/90_sherlockos.gschema.override"
 }
 
 package_sherlockos-release() {
@@ -421,14 +426,16 @@ package_sherlockos-hardware() {
   arch=('any')
   # The microcode of both makers, loaded early from the initramfs (its microcode hook). Arch's
   # firmware packages split by maker: those of the graphics, Wi-Fi, Bluetooth, network and sound
-  # chips of laptops and desktops (about 300 MiB), not the whole linux-firmware (about 830 MiB,
-  # mostly server network cards and phone chips). Those of nouveau are left out: NVIDIA cards
-  # take their GSP firmware from nvidia-utils (ADR 0042). docs/hardware.md.
+  # chips of laptops and desktops (about 330 MiB), not the whole linux-firmware (about 830 MiB,
+  # mostly server network cards and phone chips); -ti and -other for the speaker amplifiers of
+  # recent laptops (TI TAS2781, Awinic) and USB Wi-Fi keys (AIC8800). Those of nouveau and
+  # Marvell's are proposed to the machines that need them (sherlockos-hardware-packages): NVIDIA
+  # cards from Turing on take their GSP firmware from nvidia-utils (ADR 0042). docs/hardware.md.
   depends=(
     amd-ucode intel-ucode
     linux-firmware-amd linux-firmware-amdgpu linux-firmware-radeon linux-firmware-intel
     linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
-    linux-firmware-broadcom linux-firmware-cirrus
+    linux-firmware-broadcom linux-firmware-cirrus linux-firmware-ti linux-firmware-other
     sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
     libnotify polkit
   )

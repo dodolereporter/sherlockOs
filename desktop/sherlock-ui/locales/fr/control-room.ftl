@@ -503,3 +503,49 @@ cr-disk = Disque du système
 cr-free-room = { $size } libres.
 cr-version-words = version build noyau linux mise à jour notes nouveautés nom de code sherlockos
 cr-machine-words = ordinateur matériel modèle processeur cpu mémoire ram carte graphique gpu disque stockage
+
+# « Mises à jour » (lot D-26k).
+cr-updates = Mises à jour
+cr-updates-about = SherlockOS, ses pilotes et tes applications, à jour, avec un retour possible.
+cr-updates-loading = Lecture…
+cr-update-status = État des mises à jour
+cr-update-never-checked = Pas encore vérifié
+cr-update-never-checked-help = La première vérification se fait quelques minutes après le démarrage.
+cr-update-no-release = Pas encore de version suivie
+cr-update-no-release-help = La prochaine vérification la trouvera, dès que le réseau répond.
+cr-update-up-to-date = Ton système est à jour
+cr-update-up-to-date-help = Rien à installer pour l’instant.
+cr-update-available = { $count ->
+    [one] Une mise à jour disponible
+   *[other] { $count } mises à jour disponibles
+}
+cr-update-auto-help = Elles s’installent toutes seules à { $time }, ou maintenant si tu veux.
+cr-update-manual-help = Elles s’installent quand tu le décides.
+cr-update-ready-help = Téléchargées, prêtes à installer quand tu le décides.
+cr-update-waiting-battery = Elles attendent le secteur : la batterie est trop basse.
+cr-update-waiting-game = Elles attendent la fin de ton jeu.
+cr-update-waiting-screen = Elles attendent la fin de ta vidéo ou de ta présentation.
+cr-update-held = Une mise à jour attend son pilote
+cr-update-held-help = Un nouveau noyau n’arrive jamais sans son pilote NVIDIA : elle s’installera avec lui.
+cr-update-restart = Redémarrage nécessaire
+cr-update-restart-help = La mise à jour est installée : redémarre pour la finir.
+cr-update-problems = Installée, avec un problème
+cr-update-problems-help = Un service ne tourne plus comme avant : le point de retour te ramène au système d’avant.
+cr-update-rolled-back = Mise à jour annulée
+cr-update-rolled-back-help = Elle n’a pas pu finir : redémarre pour revenir au système d’avant.
+cr-update-error = La dernière mise à jour a échoué
+cr-update-error-help = Elle sera retentée à la prochaine heure prévue, ou maintenant si tu veux.
+cr-update-checking = Recherche de mises à jour…
+cr-update-installing = Installation en cours…
+cr-update-installing-help = Tu peux continuer à travailler : tu seras prévenu à la fin.
+cr-update-last-check = Dernière vérification : { $when }
+cr-update-start-refused = Refusé : la demande n’a pas pu être lancée.
+cr-check-now = Rechercher des mises à jour
+cr-install-now = Installer maintenant
+cr-restart-now = Redémarrer
+cr-back-card = Revenir en arrière
+cr-snapshot = Point de retour
+cr-snapshot-help = Pris avant la dernière mise à jour. Au démarrage, choisis-le dans « Instantanés » pour revenir au système d’avant.
+cr-snapshot-number = n° { $number }
+cr-updates-words = mise à jour mises à jour système paquets installer rechercher vérifier vérification redémarrer version
+cr-snapshot-words = instantané retour arrière restaurer snapper sauvegarde démarrage annuler

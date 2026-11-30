@@ -9,12 +9,17 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::Id;
+use crate::projects::{Fields, Project};
 use crate::store::{MAX_EVENT, Source, Summary};
 
 /// How long an answer may take.
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// Bytes of an answer at most: a list of 2,000 conversations fits.
 const MAX_ANSWER: u64 = 8 * 1024 * 1024;
+/// When nobody answers, how many times a client tries again once it started the service, and
+/// how long it waits between two tries.
+const TRIES: u32 = 10;
+const RETRY: Duration = Duration::from_millis(300);
 
 /// Why the service did not do it.
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +41,36 @@ impl Client {
     pub fn new(path: &Path) -> Self {
         Self {
             path: path.to_owned(),
+        }
+    }
+
+    /// The service of the session: its socket in the session's runtime folder.
+    pub fn of_session() -> Option<Self> {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())?;
+        Some(Self::new(&crate::service::socket(&runtime)))
+    }
+
+    /// Runs `call`; when nobody listens, starts the service (the session should have, ADR
+    /// 0058) and tries again a few times. Blocking: off any interface thread.
+    pub fn with_service<T>(
+        &self,
+        call: impl Fn(&Self) -> Result<T, ClientError>,
+    ) -> Result<T, ClientError> {
+        let mut tries = 0;
+        loop {
+            match call(self) {
+                Err(ClientError::Io(error)) if tries < TRIES => {
+                    if tries == 0 {
+                        tracing::info!(%error, "the conversations' service does not answer: started");
+                        start_service();
+                    }
+                    tries += 1;
+                    std::thread::sleep(RETRY);
+                }
+                other => return other,
+            }
         }
     }
 
@@ -68,8 +103,14 @@ impl Client {
     }
 
     pub fn ask(&self, id: &Id, text: &str) -> Result<(), ClientError> {
-        self.call(&json!({ "op": "ask", "id": id.as_str(), "text": text }))
-            .map(drop)
+        self.ask_with(id, text, &[])
+    }
+
+    /// The same, with the files the user attached (lot A-28f): absolute paths.
+    pub fn ask_with(&self, id: &Id, text: &str, attached: &[String]) -> Result<(), ClientError> {
+        let request = json!({ "op": "ask", "id": id.as_str(), "text": text,
+                              "attachments": attached });
+        self.call(&request).map(drop)
     }
 
     pub fn stop(&self, id: &Id) -> Result<(), ClientError> {
@@ -110,6 +151,40 @@ impl Client {
         self.call(&json!({ "op": "delete-all" })).map(drop)
     }
 
+    /// The projects, by name (lot A-28g).
+    pub fn projects(&self) -> Result<Vec<Project>, ClientError> {
+        let answer = self.call(&json!({ "op": "project-list" }))?;
+        serde_json::from_value(answer["projects"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    /// Makes project `fields`, or changes project `id` to them.
+    pub fn save_project(&self, id: Option<&Id>, fields: &Fields) -> Result<Project, ClientError> {
+        let mut request = json!({ "op": "project-create", "name": fields.name,
+                                  "folder": fields.folder, "instructions": fields.instructions });
+        if let Some(id) = id {
+            request["op"] = json!("project-update");
+            request["id"] = json!(id.as_str());
+        }
+        let answer = self.call(&request)?;
+        serde_json::from_value(answer["project"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    /// Removes project `id`, its conversations with it when `conversations`, else they leave it.
+    pub fn delete_project(&self, id: &Id, conversations: bool) -> Result<(), ClientError> {
+        let request = json!({ "op": "project-delete", "id": id.as_str(),
+                              "conversations": conversations });
+        self.call(&request).map(drop)
+    }
+
+    /// Moves conversation `id` into `project`, or out of any.
+    pub fn move_to(&self, id: &Id, project: Option<&Id>) -> Result<(), ClientError> {
+        let project = project.map(Id::as_str);
+        self.call(&json!({ "op": "move", "id": id.as_str(), "project": project }))
+            .map(drop)
+    }
+
     /// The events of conversation `id`: the stored ones, `{"event": "live"}`, then the live
     /// ones as they come, until the caller drops the iterator or the service goes.
     pub fn follow(&self, id: &Id) -> Result<impl Iterator<Item = Value> + use<>, ClientError> {
@@ -140,6 +215,25 @@ impl Client {
         })
         .take_while(|event| event["ok"] != false);
         Ok((handle, events))
+    }
+}
+
+/// Starts `sherlock-conversations --serve`, beside the session's programs or in the `PATH`;
+/// reaped on a thread of its own: it runs for the whole session.
+fn start_service() {
+    let program = std::env::var_os("SHERLOCKOS_BIN")
+        .map(|dir| PathBuf::from(dir).join("sherlock-conversations"))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("sherlock-conversations"));
+    let spawned = std::process::Command::new(program)
+        .arg("--serve")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    match spawned {
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(error) => tracing::warn!(%error, "the service cannot start"),
     }
 }
 

@@ -3,6 +3,9 @@
 //! each, the answer or why there is none. The words streamed (`delta`) show while a text is
 //! written, and give way to the text once it ends.
 
+use std::collections::HashMap;
+
+use iced::widget::markdown;
 use serde_json::Value;
 
 /// A step of the plan, as a call of a tool.
@@ -15,6 +18,8 @@ pub struct Step {
     pub state: String,
     /// Run at the read level, with no consent asked.
     pub read: bool,
+    /// The step of the plan it takes (lot A-28e), as sherlockd says it.
+    pub plan: Option<usize>,
 }
 
 /// A step Sherlock announced before acting.
@@ -51,15 +56,21 @@ pub enum Part {
 }
 
 /// The conversation open in the window.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct Thread {
     pub parts: Vec<Part>,
-    /// The words of the text being written.
+    /// Sherlock's texts parsed as Markdown once, by their place in `parts` (lot A-28d2): the
+    /// view never parses.
+    pub rendered: HashMap<usize, markdown::Content>,
+    /// The words of the text being written, and the same parsed as they come.
     pub writing: String,
+    pub writing_rendered: markdown::Content,
     /// A request runs: « Arrêter » shows, the field waits.
     pub running: bool,
     /// The stored events are read: what comes now is live.
     pub live: bool,
+    /// The files attached to the last request (lot A-28f): they stay with the conversation.
+    pub attached: Vec<String>,
 }
 
 impl Thread {
@@ -68,14 +79,25 @@ impl Thread {
         let field = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
         match event["event"].as_str().unwrap_or_default() {
             "request" => {
+                self.attached = event["attachments"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
                 self.parts.push(Part::Request(field("text")));
                 self.writing.clear();
                 self.running = true;
             }
-            "delta" => self.writing.push_str(&field("text")),
+            "delta" => {
+                let words = field("text");
+                self.writing_rendered.push_str(&words);
+                self.writing.push_str(&words);
+            }
             "text" => {
-                self.writing.clear();
-                self.parts.push(Part::Said(field("text")));
+                self.clear_writing();
+                self.said(field("text"));
             }
             "plan" => {
                 let steps = event["steps"].as_array().cloned().unwrap_or_default();
@@ -95,6 +117,7 @@ impl Thread {
                 summary: field("summary"),
                 state: field("state"),
                 read: false,
+                plan: event["plan"].as_u64().and_then(|i| usize::try_from(i).ok()),
             })),
             "state" => {
                 let id = field("id");
@@ -115,7 +138,7 @@ impl Thread {
                 self.end();
                 let answer = field("text");
                 self.drop_repeated(&answer);
-                self.parts.push(Part::Said(answer));
+                self.said(answer);
             }
             "failed" => {
                 self.end();
@@ -146,7 +169,19 @@ impl Thread {
 
     fn end(&mut self) {
         self.running = false;
+        self.clear_writing();
+    }
+
+    fn clear_writing(&mut self) {
         self.writing.clear();
+        self.writing_rendered = markdown::Content::default();
+    }
+
+    /// A text of Sherlock's, parsed once.
+    fn said(&mut self, text: String) {
+        self.rendered
+            .insert(self.parts.len(), markdown::Content::parse(&text));
+        self.parts.push(Part::Said(text));
     }
 
     /// Claude Code gives the last texts of a request, then the same words as its answer (lot
@@ -167,6 +202,7 @@ impl Thread {
             }
         }
         self.parts.truncate(from);
+        self.rendered.retain(|place, _| *place < from);
     }
 }
 
@@ -197,6 +233,8 @@ mod tests {
         assert!(t.writing.is_empty());
         t.apply(&json!({"event": "answer", "text": "Paris, bien sûr."}));
         assert!(!t.running);
+        assert_eq!(t.rendered.len(), 1, "each text parsed once");
+        assert!(t.rendered.contains_key(&1));
         assert_eq!(
             t.parts,
             [

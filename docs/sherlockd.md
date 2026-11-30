@@ -365,6 +365,30 @@ being read, outside the allowed folders too (the author's answer in ADR 0058).
   level `lecture`, `"origin": "user"`, the path and the size, `granted` when read, `denied`
   when refused.
 
+### A conversation's project (lot A-28g, ADR 0058)
+
+The input of `--ask` may give the project of the conversation (`"project": {"name", "folder",
+"instructions", "memory"}`, from the conversations' service, `docs/sherlock-conversations.md`;
+`null` outside a project). `project::Project` reads it.
+
+- **The instructions** the user wrote for the project in Sherlock's application go into the
+  system instructions, after Sherlock's own, under « Consignes que l'utilisateur a écrites pour
+  ce projet », with the project's name and folder. 8 KiB at most; with a hidden character other
+  than a line break or a tab, they are left out. A file of the folder (a `README`, a
+  `CLAUDE.md`) is never read as instructions: it stays data.
+- **The folder** is handed to the proxy (`--project-folder`), which adds it to the files
+  server's allowed folders for this request only (`--files-server --project <folder>`), with the
+  same refusals as any folder of the settings: a place of secrets, `~` and `/` are refused, and
+  said by `dossiers_autorises`. Reading there is free and journaled; changing asks as anywhere.
+- **The memory** is the project's own file, taken only when it is
+  `$XDG_DATA_HOME/sherlock/projects/<id>/memoire.md` (`Project::checked`): the input cannot
+  have the memory server write anywhere else. Its facts go at the head of the request with the
+  general ones, as data (`memory::both_as_data`), and the proxy hands it to the memory server
+  (`--project-memory`, then `--memory-server --project <file>`): `lire_memoire` gives both, and
+  `retenir` takes a required `portee`, `projet` or `general`, which the consent window shows
+  with the sentence (« Retenir pour ce projet : … »). A project removed meanwhile is not made
+  again by its memory.
+
 ### Languages (lot I-09)
 
 sherlockd calls `sherlock_ui::i18n::init()` at start, and the prompt that tells the model who

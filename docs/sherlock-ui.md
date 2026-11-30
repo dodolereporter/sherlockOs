@@ -367,8 +367,8 @@ an application to install its icons:
 versions to their PNGs and the board above, with librsvg like the logo. The other PNGs are the
 author's.
 
-The theme has no `index.theme`: the system's hicolor one (package `hicolor-icon-theme` on
-Debian, to be packaged on our base) describes its folders. Ours would hide it: a lookup reads
+The theme has no `index.theme`: the system's hicolor one (Arch's package `hicolor-icon-theme`)
+describes its folders. Ours would hide it: a lookup reads
 the index of the first data folder that has one, and the other applications' icons in hicolor
 would no longer be found.
 

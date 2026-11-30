@@ -19,6 +19,9 @@ libc = "=0.2.191"
 # unsafe. The version and features sherlockd pins.
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "net", "process"] }
 tracing = "=0.1.44"
+# The SHA-256 of a file attached to a request, kept with it (ADR 0058): the version sherlockd
+# pins.
+sha2 = "=0.10.9"
 # The binary's logs on standard error, level set by RUST_LOG: the version sherlockd pins.
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",

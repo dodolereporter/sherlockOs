@@ -387,6 +387,17 @@ done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
 
+# The window buttons (Q-143): the programs that draw their own title bar, Firefox first, read
+# GNOME's button layout, whose default showed a close button only.
+if pacman -Q sherlockos-themes >/dev/null 2>&1; then
+	buttons=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null)
+	printf 'sherlockos: window buttons: %s\n' "${buttons:-unknown}" >"$serial"
+	case "$buttons" in
+	*minimize,maximize,close*) ;;
+	*) ok=0 ;;
+	esac
+fi
+
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
 # greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
 # window up, the account's password emptied: no login stands between the key and the installer.

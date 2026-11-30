@@ -236,4 +236,64 @@ mod tests {
         assert_eq!(attached[1]["decision"], "denied");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Lot A-28g: a project's conversation gives Claude Code the project's instructions in the
+    /// system instructions, its folder and memory to the proxy, and the project's facts as
+    /// data before the request; a memory outside Sherlock's projects is never handed.
+    #[test]
+    fn a_project_s_instructions_folder_and_memory_are_handed() {
+        let dir = folder("project");
+        fake_claude_with(&dir, "tests/transcripts/partial.jsonl", 1);
+        let (args, prompt) = (dir.join("args"), dir.join("prompt"));
+        let script = std::fs::read_to_string(dir.join("bin/claude")).unwrap();
+        let script = script.replacen(
+            "cat > /dev/null",
+            &format!(
+                "printf '%s' \"$*\" > '{}'\ncat > '{}'",
+                args.display(),
+                prompt.display()
+            ),
+            1,
+        );
+        std::fs::write(dir.join("bin/claude"), script).unwrap();
+        let memory = dir.join(".local/share/sherlock/projects/0123456789abcdef0123456789abcdef");
+        std::fs::create_dir_all(&memory).unwrap();
+        let memory = memory.join("memoire.md");
+        std::fs::write(&memory, "# Mémoire\n- Le site se construit avec pnpm.\n").unwrap();
+        let code = dir.join("Code/site");
+        std::fs::create_dir_all(&code).unwrap();
+        let path = format!("{}:/usr/bin:/bin", dir.join("bin").display());
+        let input = |memory: &Path| {
+            serde_json::json!({
+                "request": "Construis le site.",
+                "project": {
+                    "name": "Site",
+                    "folder": code.display().to_string(),
+                    "instructions": "Cite les fichiers que tu lis.",
+                    "memory": memory.display().to_string(),
+                },
+            })
+            .to_string()
+        };
+        let events = ask(&dir, &path, &input(&memory));
+        assert_eq!(events.last().unwrap()["event"], "answer", "{events:#?}");
+        let said = std::fs::read_to_string(&args).unwrap();
+        assert!(
+            said.contains("Consignes que l'utilisateur a écrites pour ce projet"),
+            "{said}"
+        );
+        assert!(said.contains("Cite les fichiers que tu lis."));
+        assert!(said.contains(&format!("\"--project-folder\",\"{}\"", code.display())));
+        assert!(said.contains(&format!("\"--project-memory\",\"{}\"", memory.display())));
+        let asked = std::fs::read_to_string(&prompt).unwrap();
+        assert!(asked.contains("Mémoire du projet"), "{asked}");
+        assert!(asked.contains("pnpm") && asked.ends_with("Construis le site."));
+        // A memory that is not one of Sherlock's projects is never handed to the server.
+        let forged = dir.join(".bashrc");
+        ask(&dir, &path, &input(&forged));
+        let said = std::fs::read_to_string(&args).unwrap();
+        assert!(!said.contains("--project-memory"), "{said}");
+        assert!(said.contains("--project-folder"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
