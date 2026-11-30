@@ -16,6 +16,9 @@ lock-sleep = Sleep
 lock-reboot = Restart
 lock-power-off = Shut down
 lock-confirm = Click again to confirm
+lock-switch-user = Switch user
+lock-switch-no-room = Five other sessions are already open. Close one first.
+lock-switch-failed = Couldn't switch user. Try again.
 lock-rescue = Rescue lock screen
 lock-weekday = { $weekday ->
     [1] Monday

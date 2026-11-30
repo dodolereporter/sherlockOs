@@ -260,6 +260,10 @@ pub mod screen {
     pub const REBOOT: Tr = Tr("lock-reboot");
     pub const POWER_OFF: Tr = Tr("lock-power-off");
     pub const CONFIRM: Tr = Tr("lock-confirm");
+    /// « Changer d'utilisateur » (ADR 0056, lot D-24n), and why it could not.
+    pub const SWITCH_USER: Tr = Tr("lock-switch-user");
+    pub const SWITCH_NO_ROOM: Tr = Tr("lock-switch-no-room");
+    pub const SWITCH_FAILED: Tr = Tr("lock-switch-failed");
     /// The line of the rescue mode (lot D-25c).
     pub const RESCUE: Tr = Tr("lock-rescue");
 

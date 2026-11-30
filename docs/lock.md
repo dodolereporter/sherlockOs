@@ -105,6 +105,16 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   apart, each in 220 ms (`screen::exit`), the bubble shrinking; the picture stays. Then the
   program ends the lock (`unlock_and_destroy`) and leaves, and the compositor raises its
   curtain off the desktop.
+- **« Changer d'utilisateur »** (lot D-24n, ADR 0056): the first round button of the bottom
+  row, with the person icon (`Icon::Person`), one click. It runs `sherlockos-switch-user`, found
+  beside this program (`src/switch.rs`), on a thread of its own: the program shows a login screen
+  on a free console from 8 to 12 (`docs/greeter.md`), and this session stays open and locked.
+  Once it is done, the form leaves and the field empties, as for « Veille »: coming back, this
+  screen asks the password again. With a session open on every console (exit code 3), « Cinq
+  autres sessions sont déjà ouvertes. Fermes-en une d'abord. » shows under the pill; refused or
+  missing, « Impossible de changer d'utilisateur. Réessaie. »; either line goes with the next
+  key. One switch at a time, none while the machine is leaving, and none in the rescue mode,
+  which has no button.
 - **Machine buttons:** a first click arms the button (amber, « Reclique pour confirmer »), a
   second click at least 400 ms later runs `systemctl suspend`, `reboot` or `poweroff`; the button
   disarms after 4 seconds or when the password is typed. logind decides whether it is allowed.
@@ -209,6 +219,12 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   then the elements one by one, 8 frames) and of the unlock (6 frames), composed as the
   compositor shows them: `cargo test -p lock --test render -- --ignored boards`. Sherlock
   looking down at the field is in the captures of `sherlock-3d` (`seq-frappe-*.png`).
+- `src/switch.rs`: the exit code of the program (0, 3, 1, or the program missing) gives how the
+  switch ended. `tests/render.rs` (lot D-24n): the button, found by its id and clicked in the
+  simulator, asks for the switch, once at a time; « no room » and the refusal show under the
+  pill until a key; a switch done sends the form away and empties the field; none while the
+  machine leaves, no button in the rescue mode; the button in English. Captures
+  `switch-no-room.png` and `switch-user-en.png`.
 - `src/form.rs` and `tests/render.rs` also check that Sherlock looks at the field while keys
   come in it, and ahead again 1.5 s after the last one.
 

@@ -16,6 +16,9 @@ lock-sleep = Veille
 lock-reboot = Redémarrer
 lock-power-off = Éteindre
 lock-confirm = Reclique pour confirmer
+lock-switch-user = Changer d'utilisateur
+lock-switch-no-room = Cinq autres sessions sont déjà ouvertes. Fermes-en une d'abord.
+lock-switch-failed = Impossible de changer d'utilisateur. Réessaie.
 lock-rescue = Écran de verrouillage de secours
 lock-weekday = { $weekday ->
     [1] lundi

@@ -34,6 +34,7 @@ use crate::form::{self, Form, Input, Outcome};
 use crate::machine::{Armed, Departure, Machine, Runner};
 use crate::pam::{AuthError, Authenticator};
 use crate::status::Status;
+use crate::switch::{Switched, Switcher};
 use crate::view::{self, Avatar, color_of, fade, rise, spinner};
 
 /// The elements of the screen, from the time (0) to the machine buttons.
@@ -98,6 +99,11 @@ pub(crate) fn edited(password: &Secret, shown: &Secret, new: &str) -> Secret {
     Secret::new(text)
 }
 
+/// The id of the button « Changer d'utilisateur ».
+pub fn switch_user_button() -> iced::widget::Id {
+    iced::widget::Id::new("switch-user")
+}
+
 /// The id of the password field.
 pub fn field() -> iced::widget::Id {
     iced::widget::Id::new("password")
@@ -122,6 +128,10 @@ pub enum Message {
     /// The eye: shows or hides the password.
     ShowPassword,
     Machine(Machine),
+    /// « Changer d'utilisateur » (ADR 0056).
+    SwitchUser,
+    /// How the switch ended.
+    Switched(Switched),
     Clock(Clock),
     /// Every second while the form shows: it may leave.
     /// with the time since boot, suspension included (`CLOCK_BOOTTIME`): a jump in it is a
@@ -247,6 +257,12 @@ pub struct Lock {
     /// A check of PAM holds its thread (lot D-25m).
     checking: Arc<AtomicBool>,
     runner: Arc<dyn Runner>,
+    /// What runs « Changer d'utilisateur »; `None`: no button (the rescue mode).
+    switcher: Option<Arc<dyn Switcher>>,
+    /// A switch runs.
+    switching: bool,
+    /// Why the last switch did not happen, under the pill until something is typed.
+    switch_notice: Option<Switched>,
 }
 
 impl Lock {
@@ -291,6 +307,9 @@ impl Lock {
             authenticator,
             checking: Arc::default(),
             runner,
+            switcher: None,
+            switching: false,
+            switch_notice: None,
         }
         .with_form()
     }
@@ -316,8 +335,20 @@ impl Lock {
         self
     }
 
+    /// The button « Changer d'utilisateur », run by `switcher` (ADR 0056).
+    pub fn with_switcher(mut self, switcher: Arc<dyn Switcher>) -> Self {
+        self.switcher = Some(switcher);
+        self
+    }
+
+    /// A switch of user runs.
+    pub fn switching(&self) -> bool {
+        self.switching
+    }
+
     pub fn rescue(mut self) -> Self {
         self.rescue = true;
+        self.switcher = None;
         self.entered = true;
         self.form = Form::default();
         self.form.show(Duration::ZERO);
@@ -377,6 +408,7 @@ impl Lock {
         self.password = Secret::default();
         (self.reveal, self.typed) = (false, false);
         self.armed.disarm();
+        self.switch_notice = None;
         if matches!(self.phase, Phase::Refused(..)) {
             self.phase = Phase::Typing;
         }
@@ -570,6 +602,7 @@ impl Lock {
                     self.password = edited(&self.password, &self.shown(), typed.as_str());
                     self.phase = Phase::Typing;
                     self.armed.disarm();
+                    self.switch_notice = None;
                 }
             }
             Message::ShowPassword => {
@@ -612,6 +645,21 @@ impl Lock {
                 }
                 if self.form.shown() {
                     return self.focus_field();
+                }
+            }
+            Message::SwitchUser => return self.switch_user(),
+            Message::Switched(switched) => {
+                self.switching = false;
+                tracing::info!(?switched, "switch user");
+                if switched == Switched::Done {
+                    // Another console shows: nothing typed waits here meanwhile.
+                    self.form.hide(self.elapsed());
+                    self.clear();
+                } else {
+                    self.switch_notice = Some(switched);
+                    if self.form.shown() {
+                        return self.focus_field();
+                    }
                 }
             }
             Message::Clock(clock) => {
@@ -683,6 +731,30 @@ impl Lock {
             _ => {}
         }
         Task::none()
+    }
+
+    /// « Changer d'utilisateur »: `sherlockos-switch-user` on a thread of its own; once at a
+    /// time, never while the machine is leaving.
+    fn switch_user(&mut self) -> Task<Message> {
+        let Some(switcher) = self.switcher.clone() else {
+            return Task::none();
+        };
+        if self.switching || self.departure.is_some() {
+            return Task::none();
+        }
+        tracing::info!("switch user asked");
+        self.switching = true;
+        self.switch_notice = None;
+        self.armed.disarm();
+        let switch = crate::in_background(
+            "switch-user",
+            move || Some(switcher.switch()),
+            |switched| switched.map(Message::Switched),
+        );
+        if self.form.shown() {
+            return Task::batch([switch, self.focus_field()]);
+        }
+        switch
     }
 
     /// Runs the restart or power off once the screen is black, and wakes up when it should have
@@ -1081,7 +1153,11 @@ impl Lock {
             Phase::Refused(_, Refusal::TooMany) => ui::TOO_MANY.get(),
             Phase::Refused(_, Refusal::Unavailable) => ui::UNAVAILABLE.get(),
             Phase::Refused(_, Refusal::Busy) => ui::BUSY.get(),
-            _ => "",
+            _ => match self.switch_notice {
+                Some(Switched::NoRoom) => ui::SWITCH_NO_ROOM.get(),
+                Some(Switched::Failed) => ui::SWITCH_FAILED.get(),
+                _ => "",
+            },
         };
         text(words)
             .size(ui::HINT_SIZE)
@@ -1091,8 +1167,17 @@ impl Lock {
     }
 
     fn machines(&self, colors: &Colors) -> Element<'_, Message> {
-        let presence = self.presence(4);
-        let buttons = Machine::ALL.map(|machine| {
+        let mut buttons = Vec::with_capacity(4);
+        if self.switcher.is_some() {
+            buttons.push(self.round_button(
+                Icon::Person,
+                ui::SWITCH_USER.get(),
+                false,
+                Message::SwitchUser,
+                colors,
+            ));
+        }
+        for machine in Machine::ALL {
             let armed = self.armed.get() == Some(machine);
             let (icon, label) = match machine {
                 Machine::Sleep => (Icon::Sleep, ui::SLEEP.get()),
@@ -1100,48 +1185,60 @@ impl Lock {
                 Machine::PowerOff => (Icon::Power, ui::POWER_OFF.get()),
             };
             let label = if armed { ui::CONFIRM.get() } else { label };
-            let (fill, hover, edge) = (
-                fade(if armed { colors.armed } else { colors.button }, presence),
-                fade(colors.button_hover, presence),
-                fade(colors.field_border, presence),
-            );
-            let round = button(
-                container(component::icon(
-                    icon,
-                    ui::MACHINE_ICON,
-                    color_of(fade(colors.text, presence)),
-                ))
-                .center(ui::MACHINE_BUTTON),
-            )
-            .on_press(Message::Machine(machine))
-            .padding(0)
-            .style(move |_, status| button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered | button::Status::Pressed => hover,
-                    _ => fill,
-                })),
-                border: Border::default()
-                    .rounded(ui::MACHINE_BUTTON / 2.0)
-                    .width(1.0)
-                    .color(edge),
-                ..button::Style::default()
-            });
-            let round = Focusable::new(
-                round,
-                Some(Message::Machine(machine)),
-                ui::MACHINE_BUTTON / 2.0,
-            );
-            column![
-                round,
-                text(label)
-                    .size(ui::MACHINE_LABEL_SIZE)
-                    .color(fade(colors.secondary, presence)),
-            ]
-            .spacing(6)
-            .align_x(Alignment::Center)
-            .into()
-        });
+            buttons.push(self.round_button(icon, label, armed, Message::Machine(machine), colors));
+        }
         row(buttons).spacing(ui::MACHINE_GAP).into()
+    }
+
+    /// A round button of the bottom row, its label under it; amber while `armed`.
+    fn round_button(
+        &self,
+        icon: Icon,
+        label: &'static str,
+        armed: bool,
+        message: Message,
+        colors: &Colors,
+    ) -> Element<'_, Message> {
+        let presence = self.presence(4);
+        let (fill, hover, edge) = (
+            fade(if armed { colors.armed } else { colors.button }, presence),
+            fade(colors.button_hover, presence),
+            fade(colors.field_border, presence),
+        );
+        let round = button(
+            container(component::icon(
+                icon,
+                ui::MACHINE_ICON,
+                color_of(fade(colors.text, presence)),
+            ))
+            .center(ui::MACHINE_BUTTON),
+        )
+        .on_press(message.clone())
+        .padding(0)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(match status {
+                button::Status::Hovered | button::Status::Pressed => hover,
+                _ => fill,
+            })),
+            border: Border::default()
+                .rounded(ui::MACHINE_BUTTON / 2.0)
+                .width(1.0)
+                .color(edge),
+            ..button::Style::default()
+        });
+        let mut round = Focusable::new(round, Some(message.clone()), ui::MACHINE_BUTTON / 2.0);
+        if matches!(message, Message::SwitchUser) {
+            round = round.id(switch_user_button());
+        }
+        column![
+            round,
+            text(label)
+                .size(ui::MACHINE_LABEL_SIZE)
+                .color(fade(colors.secondary, presence)),
+        ]
+        .spacing(6)
+        .align_x(Alignment::Center)
+        .into()
     }
 }
 
