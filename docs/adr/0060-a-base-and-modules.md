@@ -1,4 +1,4 @@
-# ADR 0059: A base and modules, chosen at the installation and changed in Control Room
+# ADR 0060: A base and modules, chosen at the installation and changed in Control Room
 
 - Status: proposed
 - Date: 2026-11-30
@@ -106,14 +106,14 @@ They keep what they have. `sherlockos-desktop` stays in the repository, as a met
 transition, as long as a preview may update: it depends on `sherlockos-base`,
 `sherlockos-module-office`, `sherlockos-module-development` and `sherlockos-game-scheduler`. At
 the update that brings the modules, `pacman -Su` installs them as its dependencies; then a
-migration of the base, `0005-modules`, marks `sherlockos-base` and those packages as explicitly
+migration of the base, `0007-modules`, marks `sherlockos-base` and those packages as explicitly
 installed (`pacman -D --asexplicit`) and removes `sherlockos-desktop` alone (`pacman -R`, without
 `-s`: nothing else goes). The system is then the one a new installation with Office and
 Development would give, plus the game scheduler.
 
 - **Office**: the system had its programs; LibreOffice comes with the module.
 - **Development**: Docker was coming to every system with #682, as the plan promised it « d'origine »
-  (ADR 0009). Keeping it in the transition lets #682 be merged as it is.
+  (ADR 0009). Keeping it in the transition keeps what #682 gives those systems.
 - **Gaming is not added by the update.** Its 32-bit packages need `[multilib]`, which the old
   system's `pacman.conf` does not have when its old script runs `pacman -Su`: the update would fail
   at every try. The game scheduler, which beta 1 had, stays. Sherlock and Control Room offer the
@@ -156,16 +156,18 @@ Development would give, plus the game scheduler.
   outside its packages is done by an idempotent unit of its own package, run at each boot and by
   `module add` (as `sherlockos-docker-group.service` of #682). A module migration only brings
   systems that already had the module. The CI checks it (below).
-- **#682 and #683 stay migrations of the base**, under their numbers `0003` and `0004`:
-  - `0003-containers` makes `@docker` and `@containerd`: they are part of the base's disk layout,
+- **#682 and #683 stay migrations of the base**, numbered after the boot's `0003` (initramfs,
+  #711) and `0004` (serial console) when they are taken into their modules: `0005-containers` and
+  `0006-multilib`.
+  - `0005-containers` makes `@docker` and `@containerd`: they are part of the base's disk layout,
     on every system, empty without the module. A module added from Control Room then never
     touches `fstab`, and Docker's data survives a removal and the snapshots of `@`.
-  - `0004-multilib` turns `[multilib]` on in `pacman.conf`, which no package can change (it
+  - `0006-multilib` turns `[multilib]` on in `pacman.conf`, which no package can change (it
     belongs to `pacman`, as a `backup` file): on every system, so that the Gaming module can be
     resolved when it is added, at the installation and afterwards. A repository on costs a database
     read at each check; no 32-bit package is installed without the module.
-  - The conversion takes `0005-modules`. If the packages' lot is merged before #682 or #683, the
-    numbers move at the merge, as the rule of `docs/updates.md` says.
+  - The conversion takes `0007-modules`, after them. A number taken meanwhile by another lot moves
+    these at the merge, as the rule of `docs/updates.md` says.
 
 ### Flatpak or packages
 
@@ -260,7 +262,7 @@ zone of the updates' page, and comes after it.
 - Adding a module also updates the system when an update is waiting: the plan says so.
 - The work, in order, each its own pull request:
   1. the packages: `sherlockos-base`, the four meta-packages, `sherlockos-desktop` of transition,
-     the modules' descriptions, the migration `0005-modules`, the disk's list;
+     the modules' descriptions, the migration `0007-modules`, the disk's list;
   2. `sherlockos-migrate`'s module header, `sherlockos-update module`, its unit and polkit rule
      (the zone of the updates);
   3. #682 and #683 in their place: Docker under Development (`sherlockos-containers` moves from
