@@ -83,7 +83,20 @@ Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
 
 [core]
 Include = /etc/pacman.d/sherlockos-mirrors/arch
+
+[extra]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+
+[multilib]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
 ```
+
+`[multilib]` (lot S-16) holds Arch's 32-bit libraries, which Steam and Proton need: none is
+installed by default, they come with the packages that need them. It is read at the same date as
+`[core]` and `[extra]`, through the same mirrorlist. A system installed before turns it on with the
+migration `0004-multilib`, which uncomments the two lines the installation left commented, and
+leaves a `pacman.conf` whose user changed them; its database then comes with the next check of the
+service (or `pacman -Sy`).
 
 Until the first index is read, `/etc/pacman.d/sherlockos-mirrors` points at the folder `0`, made
 by the build: `sherlockos` without a server (no release is known when the disk is built: it is

@@ -5,7 +5,8 @@
 # French and AZERTY; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
 # module built for it when the system has one, and a machine without an NVIDIA card is not offered
-# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
+# the modules; pacman reads Arch's [multilib], for the 32-bit libraries; on an installed system
+# (root on btrfs), the root is the @ subvolume and the default
 # one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
@@ -152,6 +153,12 @@ if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-ope
 	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
+
+# Arch's [multilib] (lot S-16), for the 32-bit libraries of Steam and Proton, on the key and on an
+# installed system, at the date of the other repositories; none of its packages is installed.
+repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+printf 'sherlockos: repositories %s\n' "$repositories" >"$serial"
+case " $repositories " in *" multilib "*) ;; *) ok=0 ;; esac
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')

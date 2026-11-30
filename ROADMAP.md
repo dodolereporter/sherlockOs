@@ -331,7 +331,7 @@ repository, the update service and the desktop's packages are in review.
 | S-13 | NetworkManager (ADR 0043), the account, wheel administrators, French and AZERTY by default | Done |
 | S-14 | `sherlockos-desktop`: the graphics stack, PipeWire, the portals and the fonts | In review (#517) |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
-| S-16 | Multilib: Arch's `[multilib]` repository | Planned |
+| S-16 | Multilib: Arch's `[multilib]` repository, on the key and on installed systems (migration `0004-multilib`), no 32-bit package installed until Steam (J-12) | In review |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | In review (#519, #520) |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | In review (#509, #510, #511, #521) |

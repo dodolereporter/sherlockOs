@@ -1,0 +1,28 @@
+#!/bin/sh
+# Lot S-16, on systems installed before it: Arch's [multilib] repository (the 32-bit libraries
+# Steam and Proton need) turned on in /etc/pacman.conf, as a new installation has it (docs/disk.md):
+# the two lines distro/disk/build.sh left commented, read through the mirrorlist of the update
+# service, at the date of the index. No package of it is installed; its database comes with the
+# next check of the update service, or `pacman -Sy`. Runs again as well: a [multilib] already
+# there is left, and so is a pacman.conf changed by its user (those lines removed or changed).
+#
+# SHERLOCKOS_ROOT, for the tests only: the folder that stands for /.
+set -eu
+
+conf="${SHERLOCKOS_ROOT:-}/etc/pacman.conf"
+include='Include = /etc/pacman.d/sherlockos-mirrors/arch'
+
+[ -f "$conf" ] || exit 0
+if grep -q '^\[multilib\]' "$conf"; then
+	exit 0
+fi
+if ! awk -v include="#$include" 'previous == "#[multilib]" && $0 == include { found = 1 } { previous = $0 }
+	END { exit !found }' "$conf"; then
+	echo "no [multilib] left commented as the installation wrote it in $conf: left as it is"
+	exit 0
+fi
+sed '/^#\[multilib\]$/{N;s|^#\[multilib\]\n#\(Include = /etc/pacman.d/sherlockos-mirrors/arch\)$|[multilib]\n\1|}' \
+	"$conf" >"$conf.new"
+chmod 644 "$conf.new"
+mv -f "$conf.new" "$conf"
+echo "[multilib] turned on in $conf"

@@ -65,7 +65,8 @@ install -d "$work" "$root"
     printf '[options]\nHoldPkg = pacman glibc\nArchitecture = auto\n%s\n' "$SHERLOCKOS_XFER"
     printf 'SigLevel = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n'
     printf '[sherlockos]\nSigLevel = Optional TrustAll\nServer = file://%s\n\n' "$packages"
-    printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n'
+    printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n\n'
+    printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n'
 } >"$conf"
 
 # Before the kernels are installed: their initramfs must not be built for this machine.
@@ -100,6 +101,11 @@ sed -i -e '/^\[core\]$/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInc
     -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
     "$root/etc/pacman.conf"
 grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the disk's pacman.conf has no [core] to put [sherlockos] before"
+# Arch's 32-bit libraries, for Steam and Proton (lot S-16): [multilib], which Arch's pacman.conf
+# leaves commented, through the same mirrorlist as [core] and [extra].
+sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#Include/Include/}' "$root/etc/pacman.conf"
+grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch' <(sed -n '/^\[multilib\]$/{n;p}' "$root/etc/pacman.conf") ||
+    fail "the disk's pacman.conf has no [multilib] to turn on"
 mirrors="$root/etc/pacman.d/sherlockos-mirrors"
 install -d "$mirrors.d/0"
 printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \

@@ -39,7 +39,10 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
 | Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
-| pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
+| pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only; Arch's `[multilib]` on (lot S-16), by a pacman hook of the profile while the image is built (`40-sherlockos-multilib.hook` and its sed script), as on an installed system (`docs/updates.md`) |
+
+The boot marker also checks that `pacman-conf --repo-list` lists `multilib`, on the key and on an
+installed system.
 
 The locales are generated while the image is built, by a pacman hook of the profile that removes
 itself at the end of the build (`40-locale-gen.hook`, `zzzz99-remove-custom-hooks-from-airootfs.hook`,
