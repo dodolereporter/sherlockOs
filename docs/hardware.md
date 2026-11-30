@@ -34,6 +34,38 @@ installs it. `distro/packages/sherlockos/hardware/tests/test-hardware-packages.s
 test-update`) tries it against fake `/sys` folders: QEMU, an AMD machine, the reference laptop,
 an NVIDIA desktop, an NVIDIA sound chip alone.
 
+## Devices without a driver, and the hardware report (lot S-35)
+
+`sherlockos-hardware unbound` lists the devices of a kind that needs a driver and has none: the
+PCI devices of storage (`01`), network (`02`), display (`03`), multimedia (`04`), USB controllers
+(`0c03`), wireless (`0d`) and SD readers (`0805`) without a driver bound in `/sys`; the USB devices
+with an interface of audio, network, storage, video or Bluetooth left without one. A host bridge
+or a sensor without a driver is usual and not listed, nor the USB devices of their maker's own
+class (`ff`), which programs often drive themselves (fingerprint readers through libfprint).
+
+`sherlockos-hardware-notify`, started with the session (`/etc/xdg/autostart`, never on the key),
+says « Certains appareils n'ont pas de pilote », naming each by its kind and its PCI or USB ID (« ta
+carte Wi-Fi (14e4:43a0) »), once for the same list (`~/.local/state/sherlockos/hardware-unbound`).
+« Enregistrer le rapport » writes `sherlockos-hardware report` into `~/Documents/rapport-materiel.txt`,
+to join to an issue.
+
+`sherlockos-hardware report` prints, in one go: the system's version, the kernel, UEFI or BIOS;
+the machine, its board and its firmware as DMI names them; the processor and the memory; `lspci
+-nnk` (each PCI device with its IDs and driver); `lsusb` and `lsusb -t`; the devices without a
+driver; the firmware files the kernel asked for and did not find this boot (`journalctl -k -b`,
+« Direct firmware load for … failed »; some are optional, a driver trying several versions); the
+packages `sherlockos-hardware-packages` names, installed or not; the disks (`lsblk`: name,
+transport, model, size); the network cards and their drivers. Nothing personal: no name of the
+computer or the user, no serial number (DMI's are root's anyway), no MAC or IP address.
+`sherlockos-hardware` depends on `pciutils` and `usbutils`.
+
+`distro/packages/sherlockos/hardware/tests/test-hardware-report.sh` (`just test-update`) tries both
+on a fake `/sys` and kernel log: a MacBook's Broadcom Wi-Fi, an SD reader and Bluetooth without a
+driver are listed, not a host bridge, an SMBus, a keyboard or a fingerprint reader; the report has
+each section and neither the serial number, the MAC address nor the computer's name; the
+notification names the devices, stays silent for the same list and on the key, and saves the
+report when asked.
+
 ## The author's laptops
 
 ### ASUS ROG Zephyrus G14 (2024, GA403)
