@@ -3,14 +3,16 @@
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
 # French and AZERTY; the key's account is an administrator; the network is up when the machine
-# has a card; the firmware and the hardware services are there; on an installed system (root on
-# btrfs), the root is the @ subvolume and the default one, the boot menu follows it, snapper
-# takes a snapshot and grub-btrfs lists it, the boot menu's theme is there and was used, the
-# boot menu is locked, the splash is plymouth's theme and in the initramfs, before the disk's
-# password, pacman reads our repository and the update service answers; scx_lavd starts and
-# stops; the everyday programs, Flathub and the printing socket are there; the login screen is up
-# (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/game-scheduler.md, docs/hardware.md,
-# docs/boot-theme.md, docs/splash.md, docs/updates.md).
+# has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
+# module built for it when the system has one, and a machine without an NVIDIA card is not offered
+# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
+# one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
+# initramfs, before the disk's password, pacman reads our repository and the update service
+# answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
+# there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
+# docs/kernels.md, docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md,
+# docs/updates.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -110,6 +112,45 @@ if [ "$wired" = 1 ]; then
 	printf 'sherlockos: network %s\n' "$network" >"$serial"
 	nmcli -t -f DEVICE,TYPE,STATE device 2>&1 | sed 's/^/sherlockos: device /' >"$serial"
 	case "$network" in connected*) ;; *) ok=0 ;; esac
+fi
+
+# The NVIDIA module of the running kernel (ADR 0042, docs/kernels.md), when the system has it: the
+# key, for both kernels; an installed system, only on a machine with an NVIDIA card. Its version
+# magic is this kernel's, and the kernel accepts it: without a card (QEMU), its start then stops
+# at "No NVIDIA GPU found"; a module built for another kernel is refused before that ("Invalid
+# module format", "Unknown symbol", "disagrees about version").
+kernel=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null)
+case "$kernel" in
+linux) module=nvidia-open ;;
+linux-lts) module=nvidia-open-lts ;;
+*) module="" ;;
+esac
+if [ -n "$module" ] && pacman -Q "$module" >/dev/null 2>&1; then
+	vermagic=$(modinfo -F vermagic nvidia 2>&1)
+	printf 'sherlockos: %s, nvidia module for %s\n' "$module" "$vermagic" >"$serial"
+	case "$vermagic" in "$(uname -r) "*) ;; *) ok=0 ;; esac
+	modprobe nvidia >/dev/null 2>&1 || true
+	log=$(dmesg | grep -E 'nvidia|NVRM')
+	printf '%s\n' "$log" | sed 's/^/sherlockos: /' >"$serial"
+	if printf '%s\n' "$log" | grep -qE 'Invalid module format|Unknown symbol|disagrees about version'; then
+		ok=0
+	elif printf '%s\n' "$log" | grep -qE 'nvidia: loading out-of-tree module|NVRM:'; then
+		printf 'sherlockos: nvidia module accepted by the kernel\n' >"$serial"
+	else
+		ok=0
+	fi
+else
+	printf 'sherlockos: no NVIDIA module for the kernel of %s\n' "${kernel:-no package}" >"$serial"
+fi
+# The modules are proposed only to a machine with an NVIDIA graphics card (lot S-23a).
+nvidia_card=0
+for device in /sys/bus/pci/devices/*; do
+	[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
+	case "$(cat "$device/class" 2>/dev/null)" in 0x03*) nvidia_card=1 ;; esac
+done
+if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-open'; then
+	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
+	ok=0
 fi
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then

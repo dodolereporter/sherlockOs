@@ -14,6 +14,7 @@
 
 mod appmenu;
 mod clipboard;
+mod gtk_shell;
 mod toplevels;
 mod workspaces;
 
@@ -76,8 +77,16 @@ impl Shell {
         toplevels::create_global(dh);
         workspaces::create_global(dh);
         appmenu::create_global(dh);
+        gtk_shell::create_global(dh);
         clipboard::create_global(dh);
         Self::default()
+    }
+
+    /// A bar that shows the menus of GTK applications is bound (lot D-36e).
+    fn shows_gtk_menus(&self) -> bool {
+        self.managers
+            .iter()
+            .any(toplevels::Manager::shows_gtk_menus)
     }
 }
 
@@ -622,6 +631,7 @@ impl State {
                     title: State::title(window).unwrap_or_default(),
                     app_id: app_id(window),
                     menu: State::app_menu(window),
+                    gtk_menu: State::gtk_menu(window),
                     states,
                     output,
                     geometry,

@@ -36,6 +36,19 @@ test-ci:
     cargo nextest run --workspace --all-features --profile ci
     cargo test --workspace --all-features --doc
 
+# Compares the captures the tests just wrote with desktop/visual-check/references, within a tolerance: the CI's visual tests, after test-ci (lot Q-05, docs/ci.md)
+check-screenshots:
+    cargo run -q -p visual-check -- check
+
+# Runs the tests that write the captures, a process each as the CI does (needs cargo-nextest), then compares them with their references
+test-visual:
+    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence
+    cargo run -q -p visual-check -- check
+
+# The current captures become the references: every one, or those named (a new one is added); --captures <folder> takes them from the CI's artifact
+accept-screenshots *args:
+    cargo run -q -p visual-check -- accept {{args}}
+
 # Builds the whole workspace
 build:
     cargo build --workspace
@@ -250,6 +263,7 @@ test-release:
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
+    distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
@@ -267,6 +281,8 @@ check-scripts:
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
+    shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
@@ -275,6 +291,10 @@ check-scripts:
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
+
+# Builds the kernel set (Arch's kernels and NVIDIA libraries at the versions of distro/kernels/set, our NVIDIA modules for both kernels) in the Arch container: distro/output/kernels (docs/kernels.md)
+kernels:
+    distro/arch/container.sh distro/kernels/build.sh
 
 # The translations' keys missing in each language, and those no code names (ADR 0047).
 i18n-missing:

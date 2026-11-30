@@ -927,7 +927,9 @@ in a Wayland session: what the user copied, as the compositor keeps it for the S
   search takes every word, without case nor accents, in the preview and the application's
   name; 10 items by default, 20 at most, newest first.
 - **Secrets**: the compositor never keeps what a password manager copies (the
-  `x-kde-passwordManagerHint` and nspasteboard types, the known managers by app_id or class).
+  `x-kde-passwordManagerHint` and nspasteboard types, from Wayland and X11 applications alike,
+  the known managers by app_id or class), and never sends an item of a known manager, even one
+  read back from disk (lot D-42e, `docs/compositor.md`).
   Nothing marks a password copied from a terminal or a text file: only its `name=value` form is
   masked here. A « sensitive » mark on an item would need the protocol and the compositor.
 - The history turned off in Control Room is said to the model; nothing is put back, pinned or

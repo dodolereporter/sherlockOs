@@ -1,8 +1,10 @@
-# CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
-# container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
-# development build otherwise; then the install key with archiso, booted in the QEMU bench; then,
-# on main, the signed repository published as a release of sherlock-kernel/packages (ADR 0045).
-# What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
+# CI distro: builds our packages and the kernel set (Arch's kernels, our NVIDIA modules for both,
+# ADR 0042) in the Arch Linux container (ADR 0040), and the [sherlockos] pacman repository of both,
+# signed on main when the key is in the secrets, unsigned and marked as a development build
+# otherwise; then the disk of an installed system and the install key, booted in the QEMU bench
+# with each kernel; then, on main, the signed repository published as a release of
+# sherlock-kernel/packages (ADR 0045), only once all of that passed. What it does and how to run it
+# locally: docs/packages.md, docs/kernels.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
 # Heavy (a release build of the workspace, images, installations): on main when what the packages
@@ -130,8 +132,6 @@ jobs:
     # is off (lot Q-95, docs/ci.md).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 180
-    outputs:
-      artifact: ${{ steps.name.outputs.artifact }}
     steps:
       # The whole history: the version of the packages counts the commits.
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
@@ -185,8 +185,88 @@ jobs:
       - name: just packages
         run: just packages
 
+      # For the job `repository` alone, which adds the kernel set and signs (docs/packages.md).
+      - name: Upload the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sherlockos-packages
+          path: distro/output/repo/
+          if-no-files-found: error
+          retention-days: 1
+
+      # Even on failure: the job's outputs, Docker and the caches bounded.
+      - name: Clean the machine
+        if: always()
+        run: .github/scripts/ci-host.sh cleanup
+
+  # The kernel set (ADR 0042, docs/kernels.md): Arch's kernels and NVIDIA's libraries at the
+  # versions of distro/kernels/set, their signatures checked, and our NVIDIA modules built for both
+  # kernels; beside `packages`, on GitHub's machines (no cargo target to keep).
+  kernels:
+    name: kernels
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.distro != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: just kernels
+        run: just kernels
+
+      - name: Upload the kernel set
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sherlockos-kernels
+          path: distro/output/kernels/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The repository the jobs below build from, boot and publish: our packages and the kernel set,
+  # signed on main. Light: on GitHub's machines.
+  repository:
+    name: repository
+    needs: [packages, kernels]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-packages
+          path: distro/output/repo
+
+      - name: Download the kernel set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-kernels
+          path: distro/output/kernels
+
+      - name: Add the kernel set to the repository
+        run: distro/arch/container.sh distro/kernels/merge.sh
+
       # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
-      # The key goes to this step alone, never to the one that runs the recipe.
+      # The key goes to this step alone, never to a job that runs a recipe.
       - name: Sign the repository
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
@@ -226,18 +306,13 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
-      # Even on failure: the job's outputs, Docker and the caches bounded.
-      - name: Clean the machine
-        if: always()
-        run: .github/scripts/ci-host.sh cleanup
-
   # The disk of an installed system (GRUB, btrfs, snapper), booted with each of its two kernels;
   # then the install key, from the repository of the job above, which carries that disk's system
-  # for its installer, booted in the bench of lot Q-04. One job since lot Q-94: the disk was built
+  # for its installer, booted in the bench of lot Q-04 with each kernel and its NVIDIA module. One job since lot Q-94: the disk was built
   # twice, once for its boots and once for the key (docs/ci.md).
   image:
     name: image
-    needs: packages
+    needs: repository
     # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
     # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
     # is off (lot Q-95, docs/ci.md).
@@ -301,7 +376,7 @@ jobs:
       - name: Download the repository
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.packages.outputs.artifact }}
+          name: ${{ needs.repository.outputs.artifact }}
           path: distro/output/repo
 
       - name: just disk
@@ -400,6 +475,17 @@ jobs:
           BOOT_NETWORK: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
 
+      # The key's fallback kernel, its second boot entry (linux-lts and nvidia-open-lts), started
+      # by QEMU with the command line of its entry: the module of each kernel is tried (ADR 0042).
+      - name: just test-boot the image, fallback kernel
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+          BOOT_OUTPUT: distro/tests/output/boot-sherlockos-lts
+          BOOT_KERNEL: distro/output/image/fallback/vmlinuz-linux-lts
+          BOOT_INITRD: distro/output/image/fallback/initramfs-linux-lts.img
+        run: BOOT_APPEND="$(cat distro/output/image/fallback/cmdline)" just test-boot "$(ls distro/output/image/*.iso)"
+
       - name: Upload the serial logs and the screenshots of the disk
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -419,8 +505,8 @@ jobs:
         with:
           name: image-boot
           path: |
-            distro/tests/output/boot-sherlockos/screenshot.png
-            distro/tests/output/boot-sherlockos/serial.log
+            distro/tests/output/boot-sherlockos*/screenshot.png
+            distro/tests/output/boot-sherlockos*/serial.log
           if-no-files-found: warn
           retention-days: 3
 
@@ -541,7 +627,7 @@ jobs:
   # updated to itself.
   upgrade:
     name: upgrade
-    needs: [packages, image]
+    needs: [repository, image]
     # Heavy: on the author's machines for the repository's own code (main, its branches), on
     # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
     # variable CI_SELF_HOSTED is off (docs/ci.md).
@@ -579,7 +665,7 @@ jobs:
       - name: Download the repository
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.packages.outputs.artifact }}
+          name: ${{ needs.repository.outputs.artifact }}
           path: distro/output/repo
 
       - name: Download the image
@@ -655,17 +741,17 @@ jobs:
         run: .github/scripts/ci-host.sh cleanup
 
   # The signed repository as a release of sherlock-kernel/packages, never of this repository, whose
-  # releases are the OS's versions: only on main, only when the key signed it and the install key,
-  # the installer and the installed system booted with it, and a system updated to it matches a new
-  # installation. Light: on GitHub's machines. The token, the secret PACKAGES_TOKEN, may write the
+  # releases are the OS's versions: only on main, only when the key signed it and the install key
+  # (with each kernel and its NVIDIA module), the installer and the installed system booted with it,
+  # and a system updated to it matches a new installation. Light: on GitHub's machines. The token, the secret PACKAGES_TOKEN, may write the
   # contents of sherlock-kernel/packages alone, and is given to this job alone (docs/publishing.md).
   publish:
     name: publish
-    needs: [scripts, packages, image, install, upgrade]
+    needs: [scripts, repository, image, install, upgrade]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.packages.outputs.artifact == 'sherlockos-repo'
+      needs.repository.outputs.artifact == 'sherlockos-repo'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

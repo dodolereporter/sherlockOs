@@ -16,7 +16,8 @@ Two jobs run side by side, each on its machine:
 
 - `checks` runs `just checks`: `fmt-check`, `check-language`, `lint`, then `check-tokens`,
   stopping at the first one that fails. The two checks that compile nothing come first, so they fail in seconds.
-- `verify` runs `just test-ci`: the tests through `cargo-nextest`, then the doc tests.
+- `verify` runs `just test-ci`: the tests through `cargo-nextest`, then the doc tests; then
+  `just check-screenshots`, the visual tests (below).
 
 | Recipe | Command | Fails if |
 | --- | --- | --- |
@@ -50,9 +51,11 @@ official actions, `actions/cache` and `actions/upload-artifact`, pinned by diges
 A pull request is green only if `checks`, `verify` and `test-boot` all are.
 
 Our packages and the `[sherlockos]` pacman repository are built by a third workflow,
-`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`; then its job
-`image` builds and boots the disk of an installed system and the install key (`docs/disk.md`,
-`docs/image.md`), and `install` installs from that key (`docs/installer.md`). It is heavy, so it
+`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`, beside its job
+`kernels`, which builds the kernel set (`docs/kernels.md`); its job `repository` puts both
+together and signs them on `main`; then its job `image` builds and boots the disk of an installed
+system and the install key (`docs/disk.md`, `docs/image.md`), and `install` installs from that
+key (`docs/installer.md`). It is heavy, so it
 only runs on a pull request that changes what the packages and the images are made of, on the
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
@@ -61,6 +64,41 @@ publishes the signed repository as a release of `sherlock-kernel/packages`, with
 `PACKAGES_TOKEN`, and fails without it (`docs/publishing.md`). The workflow Release
 (`.github/workflows/release.yml`, by hand) cuts a beta, a release candidate or a version from a
 commit of `main` that CI distro passed, with that run's ISO (`docs/releases.md`).
+
+## The watch over Arch
+
+Since lot Q-06, the workflow `Arch watch` (`.github/workflows/arch-watch.yml`) runs every Monday
+at 06:41 UTC, after `Arch snapshot` (`docs/updates.md`, « Moving Arch's date »), and by hand.
+`.github/watch/arch-watch.py check` takes our packages, those named by the images' package lists
+(`distro/image/profile/packages.x86_64`, `distro/disk/packages.x86_64`) and by the `depends` of
+our PKGBUILDs, with all they depend on, from the databases of `core`, `extra` and `multilib` at
+the date of `distro/arch/snapshot` in the Arch Linux Archive. It compares them with Arch's
+current databases (`geo.mirror.pkgbuild.com`) and with the security tracker's public list
+(`https://security.archlinux.org/all.json`), versions compared as pacman does, and writes one
+report:
+
+| Section | What | To act on |
+| --- | --- | --- |
+| The date | How old `distro/arch/snapshot` is | Over 14 days: the weekly pull request was not merged |
+| Advisories fixed in Arch, not at our date | A group whose fixed version is newer than ours | Yes: merge the pull request of `Arch snapshot`, or start it by hand |
+| Advisories open in Arch | A group still « Vulnerable », without a fix, that touches a version of ours | No: nothing to take yet; some groups of the tracker are years old |
+| Named by us, not found | A package of our lists gone from Arch since our date, or never in it | Yes: rename or remove it |
+| Newer in Arch | Each package of ours whose version moved since our date | No: the next date takes them |
+
+The workflow keeps **one** issue, « Arch : versions et avis de sécurité »: it opens it when
+something is to act on, and updates the open one every week whatever the report says; closing it
+is the author's, and the next report to act on opens it again. It never opens a pull request and
+never pushes: its token may read the repository and write issues, nothing more
+(`issues: write`). The addresses can be changed by `ARCHIVE_URL`, `MIRROR_URL` and `TRACKER_URL`,
+`file://` included. The client names itself `sherlockos-arch-watch`, never a person.
+
+Its self-test (`python3 -I .github/watch/arch-watch.py --self-test`, offline: pacman's version
+order, the PKGBUILDs' arrays, the dependencies, the advisories, the whole check against a fake
+archive, mirror and tracker) runs before each watch, and on the pull requests that change the
+script or the workflow, in the same workflow: the heavy jobs do not read `.github/watch/`.
+The packages that `sherlockos-hardware-packages` installs on a machine as its hardware asks (the
+NVIDIA driver) are not in the closure, nor the version of `supergfxctl` that we build from its
+upstream.
 
 ## What a pull request runs
 
@@ -154,7 +192,8 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
 and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
-they install their libraries with `sudo apt-get`.
+they install their libraries with `sudo apt-get`; so do `kernels` and `repository` of
+`ci-distro.yml`, which keep nothing on a runner (no cargo target) and start no virtual machine.
 
 | Event | Machine of a heavy job |
 | --- | --- |
@@ -301,6 +340,60 @@ that uses the computer's Docker through its socket instead (`--volume
 /var/run/docker.sock:/var/run/docker.sock`) needs its work folder mounted at the same path in the
 container and on the computer, or the containers of the jobs see an empty `/repo`.
 
+## Visual tests
+
+Since lot Q-05, a rendering regression of the desktop fails `verify`. The headless rendering
+tests already write their captures, `<name>-tiny-skia.png` in the cargo target's `tmp` folder
+(iced's simulator, the software renderer tiny-skia, the fonts of `sherlock-ui` built in). After
+`just test-ci`, `just check-screenshots` runs `visual-check check`
+(`desktop/visual-check`): each picture `desktop/visual-check/references/<name>.png` is compared
+with the capture of the same name, pixel by pixel. A pixel differs when one of its channels moves
+by more than 24 out of 255, the shade of an anti-aliased edge; a capture fails when more than
+0.05 % of its pixels differ, when its size changed, or when no test wrote it.
+`references/tolerances.txt` gives a reference a larger share, at most 1 %, with the reason: only
+Evidence's three, whose listing shows the time of the run (0.3 %).
+
+The first references, 23 pictures (2.9 MB), cover what is used every day and holds still:
+
+| Program | References |
+| --- | --- |
+| Bar (`desktop/bar/tests/render.rs`) | `bar`, `bar-light`, `bar-attached`, `sherlock-menu`, `sherlock-menu-light`, `control-centre`, `control-centre-light`, `calendar` |
+| Dock (`desktop/dock/tests/render.rs`) | `dock-rest`, `dock-rest-light`, `dock-hover`, `dock-open`, `dock-menu` |
+| Launcher (`desktop/launcher/tests/screens.rs`) | `launcher-screen-1366x768`, `launcher-screen-1920x1080` |
+| Control Room (`desktop/control-room/src/scenarios.rs`) | `control-room-sound-wide-dark`, `control-room-bluetooth-wide-dark`, `control-room-keyboard-narrow-dark`, `control-room-touchpad-wide-dark`, `control-room-sherlock-wide-light` |
+| Evidence (`desktop/evidence/src/scenarios.rs`) | `evidence`, `evidence-light`, `evidence-menu-selection-dark` |
+
+**Stability, measured** before choosing them: the five crates' capture tests run twice, a process
+per test as nextest does, wrote 161 captures; 153 were the same bytes. `control-room-search`
+is left out: its results fade in with the time of the run (up to 953 pixels moved by 54 from one
+run to the next). Evidence's seven differed by 459 to 1 086
+pixels (up to 0.05 %), the minute of the run in its dates. Run as `cargo test` does, several tests
+of a binary in threads, 5 captures of the bar changed by 89 to 99 % of their pixels: the theme
+of a capture is global to the process, and another test changed it meanwhile. The references are
+therefore checked after nextest only (`just test-ci`, `just test-visual`), never after
+`just test`. A theme's accent changed in `sherlock-ui` makes `bar` and `bar-light` fail (2.9 % and
+3.3 % of their pixels). The CI's machine renders the same pixels as the development machine:
+the bar, the dock, the launcher and Evidence matched their references at its first run.
+
+**When it fails**, the job's log names each reference, the share of its pixels that differ and
+by how much. The artifact `screenshots-diff` of the run holds, for each failing one, the capture
+(`<name>-tiny-skia.png`) and the picture of the difference (`<name>-diff.png`: the reference
+dimmed to grey, each differing pixel in red). Locally, `just test-visual` runs the capture tests
+then the check (cargo-nextest needed), and leaves the same files in `target/visual-check/`.
+
+**Accepting a change.** When the new rendering is the wanted one, in the same pull request:
+
+```sh
+just test-visual                     # writes the captures, shows what differs
+just accept-screenshots              # every reference takes its current capture
+just accept-screenshots bar dock-menu        # only those, or a new one added by its name
+just accept-screenshots --captures <folder>  # from the CI's artifact, unzipped
+```
+
+Then look at the new references before committing them. A reference whose test is gone is
+removed with its file. The pictures in each program's `screenshots/` folder stay the docs'
+illustrations: they are not compared.
+
 ## Running it locally
 
 Before opening a pull request:
@@ -329,6 +422,7 @@ just lint            # clippy only
 just checks          # the above and check-tokens: the CI's `checks` job
 just test            # tests only, through cargo test
 just test-ci         # tests as the CI runs them (needs cargo-nextest)
+just test-visual     # the tests that write the captures, then the visual tests (needs cargo-nextest)
 ```
 
 `just check-language` runs `distro/tests/check-language.py`, which reports French left in

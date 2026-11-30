@@ -74,13 +74,24 @@ impl Layouts {
     }
 }
 
-/// Address of a `com.canonical.dbusmenu` menu on the session bus.
+/// Address of an application's menu on the session bus: `com.canonical.dbusmenu`, or a GTK menu
+/// bar (`org.gtk.Menus`, lot D-36e) when `gtk` gives where its actions are.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AppMenu {
     /// Bus name of the application.
     pub service: String,
     /// Object path of the menu.
     pub path: String,
+    /// A GTK menu bar: the object paths of its actions.
+    pub gtk: Option<GtkActions>,
+}
+
+/// Where a GTK application exports the actions its menus run, with `org.gtk.Actions`: those of
+/// prefix `app.` and those of prefix `win.`. Either may be empty.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GtkActions {
+    pub application: String,
+    pub window: String,
 }
 
 /// Workspaces shown together, on the screens of `outputs`.

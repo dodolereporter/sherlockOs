@@ -1,7 +1,10 @@
 //! Sherlock's memory on the Sherlock page (lot A-23b, decision 3 of J4): the facts of
 //! `sherlock-memory`'s file, each shown, changed in place or forgotten, and « Tout oublier »,
 //! confirmed. The file is read and written by `sherlock_memory`'s own functions, off the
-//! interface thread; a sentence it refuses is not written and the reason shows.
+//! interface thread; a sentence it refuses is not written and the reason shows. Each change is
+//! made on the file as it is when it is written (lot A-23c), by the fact's text, not on the list
+//! read when the page opened: a fact Sherlock kept meanwhile, with the user's consent, or one
+//! written by hand, stays.
 
 use std::path::PathBuf;
 
@@ -38,6 +41,36 @@ pub enum Change {
     Written(Result<Vec<String>, String>),
 }
 
+/// A change of the memory, by the facts' texts: made on the file as it is when written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit {
+    /// The fact `from` becomes `to`, in its place; gone meanwhile, `to` is added at the end.
+    Change {
+        from: String,
+        to: String,
+    },
+    Forget(String),
+    ForgetAll,
+}
+
+impl Edit {
+    pub fn apply(self, facts: &mut Vec<String>) {
+        match self {
+            Self::Change { from, to } => {
+                match facts.iter().position(|f| *f == from) {
+                    Some(at) => facts[at] = to.clone(),
+                    None => facts.push(to.clone()),
+                }
+                // Once: the new text may already be another fact.
+                let mut seen = false;
+                facts.retain(|f| *f != to || !std::mem::replace(&mut seen, true));
+            }
+            Self::Forget(fact) => facts.retain(|f| *f != fact),
+            Self::ForgetAll => facts.clear(),
+        }
+    }
+}
+
 fn memory(change: Change) -> Message {
     Message::Memory(change)
 }
@@ -61,13 +94,15 @@ impl Memory {
         })
     }
 
-    /// `facts` written instead of the file's, off the interface thread.
-    fn write(&self, facts: Vec<String>) -> Task<Message> {
+    /// `edit` made on the file as it is now, off the interface thread.
+    fn write(&self, edit: Edit) -> Task<Message> {
         let Some(path) = self.path.clone() else {
             return Task::none();
         };
         Task::perform(
             async move {
+                let mut facts = sherlock_memory::facts(&path);
+                edit.apply(&mut facts);
                 sherlock_memory::replace(&path, &facts)
                     .map(|()| facts)
                     .map_err(|e| e.to_string())
@@ -102,14 +137,13 @@ impl Memory {
                 };
                 // The same rules as Sherlock's: one line, bounded, nothing hidden.
                 match sherlock_memory::sentence(&text) {
-                    Ok(sentence) => {
-                        let mut facts = facts.clone();
-                        if let Some(fact) = facts.get_mut(index) {
-                            *fact = sentence;
-                        }
+                    Ok(to) => {
+                        let Some(from) = facts.get(index).cloned() else {
+                            return Task::none();
+                        };
                         self.editing = None;
                         self.problem = None;
-                        return self.write(facts);
+                        return self.write(Edit::Change { from, to });
                     }
                     Err(invalid) => self.problem = Some(refused(invalid)),
                 }
@@ -118,12 +152,11 @@ impl Memory {
                 let Some(facts) = &self.facts else {
                     return Task::none();
                 };
-                let mut facts = facts.clone();
-                if index < facts.len() {
-                    facts.remove(index);
-                }
+                let Some(fact) = facts.get(index).cloned() else {
+                    return Task::none();
+                };
                 self.editing = None;
-                return self.write(facts);
+                return self.write(Edit::Forget(fact));
             }
             Change::ForgetAll => {
                 if !self.confirm {
@@ -132,7 +165,7 @@ impl Memory {
                 }
                 self.confirm = false;
                 self.editing = None;
-                return self.write(Vec::new());
+                return self.write(Edit::ForgetAll);
             }
             Change::Written(Ok(facts)) => {
                 self.facts = Some(facts);
@@ -195,6 +228,40 @@ mod tests {
         ];
         let _ = memory.update(Change::Written(Ok(written.clone())));
         assert_eq!(memory.facts, Some(written));
+    }
+
+    /// Lot A-23c: a fact Sherlock kept while the page was open stays when another is changed
+    /// or forgotten; the changes go by the facts' texts, on the file as it is then.
+    #[test]
+    fn a_change_is_made_on_the_file_as_it_is_now() {
+        let dir = std::env::temp_dir().join(format!("control-room-memory-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("sherlock/memoire.md");
+        let kept = |facts: &[&str]| facts.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+        sherlock_memory::replace(&path, &kept(&["Un", "Deux"])).expect("memory");
+        // The page read « Un », « Deux »; Sherlock keeps « Trois » meanwhile.
+        assert!(sherlock_memory::remember(&path, "Trois").expect("kept"));
+        let write = |edit: Edit| {
+            let mut facts = sherlock_memory::facts(&path);
+            edit.apply(&mut facts);
+            sherlock_memory::replace(&path, &facts).expect("written");
+            sherlock_memory::facts(&path)
+        };
+        let forget = Edit::Forget("Un".into());
+        assert_eq!(write(forget), kept(&["Deux", "Trois"]));
+        let change = Edit::Change {
+            from: "Deux".into(),
+            to: "Deux, changé".into(),
+        };
+        assert_eq!(write(change), kept(&["Deux, changé", "Trois"]));
+        // Gone meanwhile: the new text is added; already there: kept once.
+        let gone = Edit::Change {
+            from: "Quatre".into(),
+            to: "Trois".into(),
+        };
+        assert_eq!(write(gone), kept(&["Deux, changé", "Trois"]));
+        assert_eq!(write(Edit::ForgetAll), Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

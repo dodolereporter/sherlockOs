@@ -156,7 +156,25 @@ jobs:
       - name: just mascot
         run: just mascot
 
+      # The captures of the visual tests are those of this run, never a cache's (lot Q-05).
+      - name: Remove earlier captures
+        run: rm -rf target/tmp target/visual-check
+
       - name: just test-ci
         env:
           SHERLOCK_3D_REQUIRE: "1"
         run: just test-ci
+
+      # The captures the tests wrote against desktop/visual-check/references (lot Q-05,
+      # docs/ci.md). Those that differ, with their differences, go to the artifact.
+      - name: just check-screenshots
+        run: just check-screenshots
+
+      - name: Upload the captures that differ
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-diff
+          path: target/visual-check/
+          if-no-files-found: ignore
+          retention-days: 14

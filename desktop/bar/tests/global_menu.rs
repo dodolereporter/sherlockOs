@@ -138,6 +138,7 @@ mod tests {
         AppMenu {
             service: String::from(":1.42"),
             path: String::from("/MenuBar/2"),
+            gtk: None,
         }
     }
 
@@ -322,6 +323,7 @@ mod tests {
         let other = AppMenu {
             service: String::from(":1.43"),
             path: String::from("/MenuBar/1"),
+            gtk: None,
         };
         let mut desktop = Desktop::placeholder(None, Some("Konsole"));
         desktop.menu = Some(other.clone());

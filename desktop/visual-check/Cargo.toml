@@ -1,0 +1,16 @@
+[package]
+name = "visual-check"
+description = "Compares the desktop's headless captures with their references, so that a rendering regression fails the CI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Reads the captures and the references, writes the pictures of the differences: the version
+# the bar, the dock and the compositor already pin, PNG only. Nothing new is built.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
+
+[lints]
+workspace = true

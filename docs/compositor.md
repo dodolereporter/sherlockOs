@@ -437,7 +437,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   `fullscreen` and `snapped` when such a window, not minimized and on the active workspace, is
   on it: what the bar of lot D-18b reacts to (maximized and fullscreen only), and the dock
   (all three, lot D-18d).
-- **Versions.** The global is offered at version 7. Version 2 (lot D-18d) adds `snapped` to
+- **Versions.** The global is offered at version 8. Version 2 (lot D-18d) adds `snapped` to
   the states of a screen; a client that binds version 1 never receives it: a screen with only a
   snapped window is an empty state for it, as before. Version 3 (lot D-36) adds the global menu
   (see "Global menu"): a manager bound at version 2 or less receives no `app_menu`. Version 4
@@ -445,7 +445,8 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   the `attention` state of a window. Version 6 (lot D-21i) adds `kill` on a window, the dock's « Forcer à quitter »: SIGKILL to the process of its
   client, as the connection gives it (SO_PEERCRED), never to the compositor nor to process 1;
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
-  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Only the clients of the shell socket see the global. A toplevel has the version of its
+  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Version 8 (lot D-36e)
+  adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -584,6 +585,30 @@ main window, then registers `/MenuBar/2`, the menu it keeps; with KDE's theme it
 address of its surface with KDE's protocol. A Flatpak application reaches the bus through
 `xdg-dbus-proxy`, whose process is not the application's: under Wayland, its menu finds no
 window unless it uses KDE's protocol.
+
+**GTK applications** (lot D-36e, `shell/gtk_shell.rs`) say where their menu bar is through
+GTK's own `gtk_shell1`, offered to every client at version 1 (`desktop/shell-protocol/protocol/
+gtk-shell.xml`, copied from GTK). GTK 3 and 4 call `set_dbus_properties` on each window of a
+`GtkApplication`: its unique bus name, the path of its menu bar (`org.gtk.Menus`), and those of
+the application's and the window's actions (`org.gtk.Actions`). The compositor keeps them with
+the surface and gives them to the bar in `gtk_menu` (version 8), apart from `app_menu`: the
+bar reads GMenuModel, not dbusmenu (`docs/bar.md`, "GTK menu bars").
+
+- **Hiding the menu bar of the window.** At the bind, `capabilities` says `global_menu_bar`
+  only while a manager of version 8 is bound, the bar that shows GTK menus: GTK then hides the
+  menu bar of its windows. Without a bar, or with an older one, the capabilities are empty and
+  the application keeps its menu bar where it was. GTK reads them once: an application started
+  before the bar keeps its menu bar in its window.
+- **Version 1 only.** Later versions add `titlebar_gesture` (GTK would leave a double click on
+  its header bar to the compositor), `request_focus` and `release`, which the compositor does
+  not carry out. `set_modal`, `unset_modal` and `present` do nothing.
+- **Bounds.** A name or a path longer than 255 bytes is dropped; an address without a bus name
+  or a menu bar path is none. As with KDE's protocol, a client can name any bus name: the bar
+  only ever reads it and runs an entry the user clicks, as for the other menus.
+- XWayland's GTK 3 applications set the same addresses as X11 properties
+  (`_GTK_MENUBAR_OBJECT_PATH` and the others), not read yet.
+
+Test: `tests/shell.rs`, `a_gtk_window_gives_its_menu_bar_hidden_only_with_a_bar_to_show_it`.
 
 ### Follow-ups for D-18c and later
 
@@ -962,8 +987,9 @@ reads and sets both. Exchanges with X11 go through `X11Wm`:
   from a Wayland client, an X11 application or the compositor, passes through
   `State::selection_set` (`handlers.rs`) with its types and its origin (`SelectionOrigin`: the
   Wayland client, X11, or the compositor). `is_secret` recognizes a secret copied by a password
-  manager (`x-kde-passwordManagerHint`). From X11, smithay passes on only the types with a `/`:
-  that hint does not cross from an X11 application.
+  manager (`x-kde-passwordManagerHint`, the nspasteboard types). From X11, smithay passes on only
+  the types with a `/`: those marks do not cross from an X11 application, so the history asks the
+  X11 owner for its targets itself (lot D-42e, below).
 ## Sherlock's consent window (lot A-11b, ADR 0031, proposed)
 
 Before a tool of Sherlock that is not a read runs, `sherlockd` asks the compositor, which draws
@@ -1194,10 +1220,30 @@ the Super + V panel of the shell (ADR 0030 for pasting).
   files, picture), a preview of 4 lines and 300 characters at most, its thumbnail, the app_id or
   X11 class of the window that had the keyboard, and its time.
 - **Never kept:** anything while the session is locked (checked when the copy is seen and when
-  its read ends), a secret: a selection that offers `x-kde-passwordManagerHint` (KeePassXC, KDE)
-  or the nspasteboard types `org.nspasteboard.ConcealedType` and `TransientType`, or a copy from
-  a password manager known by its app_id or class (KeePassXC, Bitwarden, 1Password, Enpass,
-  Secrets, Proton Pass, LastPass): from X11, smithay drops the hint, whose name has no `/`.
+  its read ends), and a secret (lot D-42e): a copy that carries one of the marks below, or a copy
+  from a password manager known by its app_id or X11 class (KeePassXC, Bitwarden, 1Password,
+  Enpass, Secrets, Proton Pass, LastPass), which covers those that mark nothing. Only marks that
+  a standard defines are read; what the text looks like is never guessed at.
+
+  | Mark, offered as a type | Defined by | Set by |
+  | --- | --- | --- |
+  | `x-kde-passwordManagerHint` (value `secret`) | KDE's Klipper, which keeps no copy where its value is `secret`; `wl-paste --watch` reports such a copy as `CLIPBOARD_STATE=sensitive` | KeePassXC, KWalletManager, plasma-pass |
+  | `org.nspasteboard.TransientType` | [nspasteboard.org](http://nspasteboard.org/): « should not be recorded or displayed in a pasteboard history » | |
+  | `org.nspasteboard.ConcealedType` | nspasteboard.org: a password, « avoid recording it » | |
+  | `org.nspasteboard.AutoGeneratedType` | nspasteboard.org: generated by a program, « should not be recorded as part of the pasteboard history » | |
+
+  The offer of the type is enough, its value is not read (as `wl-paste`). From a Wayland client,
+  the types come with the selection. From an X11 application, smithay passes on only the types
+  whose name has a `/`, and every mark above has none: the history then reads the copy itself
+  (`x11_paste::read_for_history`), asking the owner first for all its targets by name, and reads
+  nothing when one is a mark. The proprietary macOS names nspasteboard.org also lists, and the
+  Windows clipboard formats (`ExcludeClipboardContentFromMonitorProcessing`), are not read: no
+  Linux application is known to set them.
+- **Never shown:** the history refuses an item of a password manager (`History::push`,
+  `History::restore`), so neither the Super + V panel nor Sherlock (both through
+  `sherlock_clipboard_history_v1`) is ever sent one. An item kept on disk before its application
+  was known as a password manager is dropped when the history is read back, and the file written
+  again without it.
 - **Put back** (`State::put_back`): the item becomes the compositor's own selection, in every
   type it was read as (a text as `text/plain;charset=utf-8` and `text/plain`, files as
   `text/uri-list`, `x-special/gnome-copied-files` and their paths as text), offered to X11 too,

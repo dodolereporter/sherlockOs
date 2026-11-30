@@ -12,6 +12,7 @@ pub mod arrangement;
 pub mod bluetooth;
 pub mod clipboard;
 pub mod displays;
+pub mod energy;
 pub mod follow;
 pub mod instance;
 pub(crate) mod lists;
@@ -24,6 +25,7 @@ pub mod settings;
 pub mod shell;
 pub mod sound;
 pub mod thumbnails;
+pub mod updates;
 mod view;
 
 #[cfg(test)]

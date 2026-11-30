@@ -918,6 +918,26 @@ mod tests {
             (top(&h.state).as_deref() == Some("kept from X11")).then_some(())
         });
 
+        // Nor a secret copied in X11, whose mark smithay does not pass on (lot D-42e).
+        let secret = Arc::new(b"hunter2 from X11".to_vec());
+        let hint = Arc::new(b"secret".to_vec());
+        let offers = vec![("UTF8_STRING", secret), (compositor::SECRET_HINT, hint)];
+        let owner = x11_own(display, "CLIPBOARD", offers);
+        h.join("the X11 targets asked", owner.asked);
+        h.idle(Duration::from_millis(500));
+        let after = Arc::new(b"kept after the secret".to_vec());
+        let owner = x11_own(display, "CLIPBOARD", vec![("UTF8_STRING", after)]);
+        h.join("the X11 targets asked", owner.asked);
+        h.wait("the next X11 copy in the history", |h| {
+            (top(&h.state).as_deref() == Some("kept after the secret")).then_some(())
+        });
+        let entries = h.state.clipboard_history().entries();
+        assert!(
+            entries
+                .iter()
+                .all(|e| !e.content.preview.contains("hunter2"))
+        );
+
         let primary = Arc::new(b"selected in X11".to_vec());
         h.focus(&x11);
         let owner = x11_own(display, "PRIMARY", vec![("UTF8_STRING", primary.clone())]);

@@ -74,14 +74,15 @@ last one it took, then replaces the mirrorlist; pacman then reads one release fr
 
 ## In the CI
 
-Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `packages`, `image` (which
-also builds and boots the disk) and `install`:
+Job `publish` of `.github/workflows/ci-distro.yml`, after `scripts`, `repository` (our packages
+and the kernel set, `docs/kernels.md`), `image` (which also builds and boots the disk), `install`
+and `upgrade`:
 
 - only on `main`, on a push or by hand (not the Monday rebuild, which would publish the same
   versions again);
-- only when `packages` signed the repository (the `sherlockos-repo` artifact, never
-  `sherlockos-repo-development`), and the install key, the installation and the disk of an
-  installed system built from it booted to `BOOT-OK`;
+- only when `repository` signed the repository (the `sherlockos-repo` artifact, never
+  `sherlockos-repo-development`), and the install key (with each kernel and its NVIDIA module),
+  the installation and the disk of an installed system built from it booted to `BOOT-OK`;
 - with the secret `PACKAGES_TOKEN` for this job alone (below); the CI's own `GITHUB_TOKEN` only
   reads, and the signing subkey is given to the step that signs. Without `PACKAGES_TOKEN` the job
   fails at its first step, `::error::PACKAGES_TOKEN missing: …`, and publishes nothing, anywhere.

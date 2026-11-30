@@ -4,7 +4,9 @@
 # (distro/arch/container.sh --privileged, as root). Called by `just image` and by the CI.
 # How to use it: docs/image.md.
 #
-# Writes distro/output/image/sherlockos-<version>-x86_64.iso, an ISO that is also a disk image.
+# Writes distro/output/image/sherlockos-<version>-x86_64.iso, an ISO that is also a disk image, and
+# for the boot test of the fallback kernel: fallback/vmlinuz-linux-lts, initramfs-linux-lts.img and
+# cmdline.
 set -euo pipefail
 
 repo=/repo
@@ -31,6 +33,10 @@ give_back() {
 trap give_back EXIT
 
 arch_setup archiso git
+
+# The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, in our
+# repository: Arch's kernel never gets in first (ADR 0042). The CI's repository has it already.
+"$repo/distro/kernels/merge.sh"
 
 # The version and the date of the image are those of the commit, as for the packages.
 git=(git -c safe.directory="$repo" -C "$repo")
@@ -108,6 +114,23 @@ mkarchiso -v -w "$work/build" -o "$output" "$work/profile"
 pkglist="$(find "$work/build" -name 'pkglist.x86_64.txt' -print -quit)"
 [[ -n "$pkglist" ]] || fail "mkarchiso wrote no package list"
 grep -E '^(sherlockos-|sherlockd )' "$pkglist" || fail "none of our packages is in the image"
+# And the NVIDIA modules of both kernels, which the boot marker tries with each (docs/kernels.md).
+for module in nvidia-open nvidia-open-lts; do
+    grep -E "^$module " "$pkglist" || fail "$module is not in the image"
+done
+
+# For the boot test of the fallback kernel, the second boot entry, started by QEMU without
+# systemd-boot, as for the disk: its kernel, its initramfs, and the command line of its entry as
+# mkarchiso wrote it (with the key's folder and the UUID its initramfs searches for).
+lts="$(find "$work/build" -name vmlinuz-linux-lts -print -quit)"
+[[ -n "$lts" && -f "${lts%/*}/initramfs-linux-lts.img" ]] || fail "mkarchiso left no linux-lts to start"
+entry="$(find "$work/build" -path '*/loader/entries/02-sherlockos-fallback.conf' -print -quit)"
+[[ -n "$entry" ]] || fail "mkarchiso wrote no entry for the fallback kernel"
+install -d "$output/fallback"
+cp "$lts" "${lts%/*}/initramfs-linux-lts.img" "$output/fallback/"
+sed -n 's/^options *//p' "$entry" >"$output/fallback/cmdline"
+grep -q 'archisosearchuuid=[0-9]' "$output/fallback/cmdline" ||
+    fail "the fallback kernel's command line has no UUID: $(cat "$output/fallback/cmdline")"
 
 rm -rf "$work"
 printf 'image: written in distro/output/image:\n'
