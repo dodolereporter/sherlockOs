@@ -242,9 +242,17 @@ fingerprint="$(gpg --batch --with-colons --show-keys "$public_key" | awk -F: '$1
 # The notes: how to check the ISO, then the pull requests merged since the version before.
 previous="$(git -C "$repo" describe --tags --abbrev=0 --match 'v20*' "$commit" 2>/dev/null || true)"
 notes="$work/notes.md"
+# The presentation of this release, when the commit has one (docs/releases/<version>.md: what is
+# new, how to install, what is known not to work), first; @TAG@ and @REPO@ become the tag and the
+# repository, for links and pictures at this release.
+intro="docs/releases/${tag#v}.md"
 # French text for the readers of the release, with its apostrophes, and Markdown's backquotes.
 # shellcheck disable=SC1112,SC2016
 {
+    if git -C "$repo" cat-file -e "$commit:$intro" 2>/dev/null; then
+        git -C "$repo" show "$commit:$intro" | sed -e "s|@TAG@|$tag|g" -e "s|@REPO@|$github|g"
+        printf '\n'
+    fi
     # check-language: allow-next-line
     printf '### Comment vérifier l’ISO\n\n'
     # check-language: allow-next-line
@@ -278,8 +286,13 @@ notes="$work/notes.md"
         printf '### Changements\n'
         changes="$(release_changes "$repo" "$commit")"
     fi
+    # The pull requests, folded: the presentation above says what matters.
+    count="$(grep -c '^- ' <<<"$changes" || true)"
+    # check-language: allow-next-line
+    printf '\n<details>\n<summary>Les %s pull requests fusionnées</summary>\n' "$count"
     # check-language: allow-next-line
     printf '%s\n' "${changes:-$'\n'Aucun changement.}"
+    printf '\n</details>\n'
 } >"$notes"
 ! grep -qiE "$release_unlisted" "$notes" || fail "the notes speak of how the code is written"
 [[ "$(wc -c <"$notes")" -lt 125000 ]] || fail "the notes are longer than GitHub takes (125000 characters)"

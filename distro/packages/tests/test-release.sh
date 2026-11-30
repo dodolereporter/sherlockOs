@@ -46,6 +46,14 @@ commit "A-11c: sherlockd asks the consent window, for the agent loop and Claude 
 commit "Q-50: notes Generated with a tool (#9)"
 commit "E-04, E-05: Evidence opens folders (#4)"
 commit "S-21b: the key installs SherlockOS on an erased disk (#5)"
+# The presentation of the first beta, with a picture at its tag.
+install -D /dev/stdin "$root/git/docs/releases/2027.0.0-beta.1.md" <<'MD'
+## What is new in @TAG@
+
+![The boot menu](https://raw.githubusercontent.com/@REPO@/@TAG@/docs/boot-theme/menu-1920x1080.png)
+MD
+git -C "$root/git" add docs/releases
+commit "S-27: the presentation of the first beta (#10)"
 
 # CI distro green on the commit, its ISO kept.
 mkdir -p "$FAKE_GH_STATE/artifact"
@@ -116,6 +124,11 @@ check "their titles without the lot" notes v2027.0.0-beta.1 "- Evidence opens fo
 check "the installer apart" notes v2027.0.0-beta.1 "#### Installateur"
 check "the functions of Sherlock stay, Claude Code included" notes v2027.0.0-beta.1 "for the agent loop and Claude Code alike"
 check "nothing about how the code is written" not notes v2027.0.0-beta.1 "Generated with"
+check "its presentation first" notes v2027.0.0-beta.1 "## What is new in v2027.0.0-beta.1"
+check "with pictures at its tag" notes v2027.0.0-beta.1 \
+    "https://raw.githubusercontent.com/example/sherlockos/v2027.0.0-beta.1/docs/boot-theme/menu-1920x1080.png"
+check "before how to check the ISO" test "$(grep -n -m 1 -e '^## What is new' -e '^### Comment' "$FAKE_GH_STATE/notes-v2027.0.0-beta.1" | head -n 1 | cut -d: -f2-)" == "## What is new in v2027.0.0-beta.1"
+check "the pull requests folded" notes v2027.0.0-beta.1 "<summary>Les "
 
 commit "D-11: rounded corners (#6)"
 check "the next beta" "$release" beta
@@ -123,6 +136,7 @@ check "is v2027.0.0-beta.2" released v2027.0.0-beta.2
 # check-language: allow-next-line
 check "its notes start from the beta before" notes v2027.0.0-beta.2 "### Changements depuis v2027.0.0-beta.1"
 check "and hold only what came after it" not notes v2027.0.0-beta.2 "Evidence opens folders"
+check "and no presentation of its own" not notes v2027.0.0-beta.2 "## What is new"
 
 # Over GitHub's limit (here 1000 bytes): compressed if that is enough, in parts if not.
 commit "Q-02: the CI (#7)"
