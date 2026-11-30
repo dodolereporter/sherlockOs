@@ -17,6 +17,7 @@
 #   SHERLOCKOS_UPDATE_NOTIFIER  the notifier, /usr/lib/sherlockos/sherlockos-update-notify
 #   SHERLOCKOS_UPDATE_MIGRATE   the migrations, /usr/lib/sherlockos/sherlockos-migrate
 #   SHERLOCKOS_UPDATE_SNAPSHOTS snapper's snapshots, /.snapshots by default
+#   SHERLOCKOS_UPDATE_PACNEW    the .pacnew handler, /usr/lib/sherlockos/sherlockos-pacnew
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -33,6 +34,7 @@ power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
 # The migrations of what no package owns (sherlockos-migrate), run after the packages.
 migrate="${SHERLOCKOS_UPDATE_MIGRATE:-/usr/lib/sherlockos/sherlockos-migrate}"
 snapshots="${SHERLOCKOS_UPDATE_SNAPSHOTS:-/.snapshots}"
+pacnew="${SHERLOCKOS_UPDATE_PACNEW:-/usr/lib/sherlockos/sherlockos-pacnew}"
 # Programs during which nothing is installed: games (Steam's launcher, gamescope).
 busy_programs=(gamescope gamescope-wl reaper)
 # Units that must still be active after the update when they were before.
@@ -254,6 +256,41 @@ due() {
 }
 mark_run() {
     date +%s >"$state/last-run"
+    flatpak_due=yes
+}
+
+# The Flatpak applications, of the system and of each user, in the same window as the system: after
+# it, when the run installs (mode auto, or asked by the user) and nothing waits (battery, game,
+# presentation). Their output goes to the journal; a failure is said in the state, never fails the
+# update of the system.
+flatpak_due=no
+update_flatpaks() {
+    local when="$1" reason code user home result=updated
+    [[ "$flatpak_due" == yes ]] && command -v flatpak >/dev/null || return 0
+    [[ "$when" == --now || "${setting[mode]}" == auto ]] || return 0
+    reason="$(wait_reason)"
+    if [[ -n "$reason" ]]; then
+        log "flatpak: waiting: $reason"
+        return 0
+    fi
+    code=0
+    timeout 1h flatpak update --system --noninteractive --assumeyes 2>&1 | sed 's/^/flatpak (system): /' ||
+        code=$?
+    [[ "$code" == 0 ]] || { log "warning: flatpak (system) failed: $code"; result=failed; }
+    # Each user with applications of their own, as that user.
+    while IFS=: read -r user _ uid _ _ home _; do
+        [[ "$uid" -ge 1000 && "$uid" -lt 60000 && -d "$home/.local/share/flatpak" ]] || continue
+        code=0
+        timeout 1h runuser -u "$user" -- env HOME="$home" flatpak update --user --noninteractive --assumeyes 2>&1 |
+            sed "s/^/flatpak ($user): /" || code=$?
+        [[ "$code" == 0 ]] || { log "warning: flatpak ($user) failed: $code"; result=failed; }
+    done < <(getent passwd)
+    # Beside the result of the system, which it does not replace.
+    {
+        grep -v '^flatpak=' "$state/state" 2>/dev/null || true
+        printf 'flatpak=%s\n' "$result"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
 }
 
 # Why the update must wait, or nothing: on battery under the least charge, or during a game or a
@@ -330,6 +367,28 @@ notify_once() {
 install_failed() {
     notify_users error 0 "${pre:-}"
     fail "$@"
+}
+
+# The .pacnew the update left: ours merged or replaced when that is safe (sherlockos-pacnew), the
+# others listed in $state/pacnew for the user, who is told once per list. Nothing is overwritten
+# without the user. Never fails the update.
+handle_pacnew() {
+    local count
+    [[ -x "$pacnew" ]] || return 0
+    "$pacnew" merge "$state/plan" | tee "$state/pacnew.out" | grep -v '^review ' || true
+    sed -n 's/^review //p' "$state/pacnew.out" >"$state/pacnew"
+    count="$(wc -l <"$state/pacnew")"
+    {
+        grep -v '^pacnew=' "$state/state" 2>/dev/null || true
+        printf 'pacnew=%s\n' "$count"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
+    [[ "$count" -gt 0 ]] || return 0
+    log "$count configuration file(s) to compare with their .pacnew: $(tr '\n' ' ' <"$state/pacnew")"
+    if [[ "$(cat "$state/pacnew.told" 2>/dev/null)" != "$(sha256sum <"$state/pacnew")" ]]; then
+        sha256sum <"$state/pacnew" >"$state/pacnew.told"
+        notify_users pacnew "$count"
+    fi
 }
 
 snapshot() {
@@ -476,6 +535,7 @@ install_plan() {
     SNAP_PAC_SKIP=y "${inhibit[@]}" pacman -Su --noconfirm ||
         install_failed "pacman failed: the system can go back to snapshot $pre"
     apply_migrations "$pre"
+    handle_pacnew
 
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
@@ -562,6 +622,7 @@ case "$1" in
     run)
         [[ "${2:-}" =~ ^--(scheduled|now)$ ]] || { log "usage: sherlockos-update run --scheduled | --now"; exit 2; }
         run "$2"
+        update_flatpaks "$2"
         ;;
     *)
         log "unknown command: $1"
