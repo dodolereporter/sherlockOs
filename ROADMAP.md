@@ -195,7 +195,7 @@ on the desktop, is still to be checked on the reference laptop.
 | Q-52 to Q-52d | An application brings its window forward (`xdg-activation-v1`, `_NET_ACTIVE_WINDOW`), else asks for attention; launches carry the click's token | Done |
 | Q-57, Q-58, Q-63, Q-65 | Popups: the room around a menu kept clear, menus closing on a click elsewhere, one Wayland connection per application, a popup going away keeps the bar | Done |
 | UI-14a, UI-14b | Continuous corners, in the compositor and in every component | Done |
-| Q-35 | Check and fix: invisible but clickable X11 windows, Super+click through the top layer | Planned |
+| Q-35 | Check and fix: invisible but clickable X11 windows (a still pointer follows the windows), Super+click through the top layer (bar and dock only) | In review |
 | - | Text input method and accent input beyond dead keys | Open question |
 | - | GlobalShortcuts portal (push-to-talk) and key forwarding to XWayland applications | Planned (with J-16) |
 
