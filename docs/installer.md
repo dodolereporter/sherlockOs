@@ -235,8 +235,9 @@ serial port). The bench types it on the keyboard through QMP, as an AZERTY keybo
 `BOOT_KEYS_EVERY`).
 
 The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
-and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
-`sherlock`: on the bench's disk only.
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name
+« Camille Martin », password `sherlock`: on the bench's disk only. `just test-journey` then logs in
+with it on that disk (`docs/user-journey.md`).
 
 ## Not done yet
 
