@@ -90,7 +90,8 @@ driver; the firmware files the kernel asked for and did not find this boot (`jou
 packages `sherlockos-hardware-packages` names, installed or not; the disks (`lsblk`: name,
 transport, model, size); the network cards and their drivers. Nothing personal: no name of the
 computer or the user, no serial number (DMI's are root's anyway), no MAC or IP address.
-`sherlockos-hardware` depends on `pciutils` and `usbutils`.
+`sherlockos-hardware` depends on `pciutils` and `usbutils`. Both come with the update of `sherlockos-hardware` to
+systems installed before: no migration, nothing written outside the package.
 
 `distro/packages/sherlockos/hardware/tests/test-hardware-report.sh` (`just test-update`) tries both
 on a fake `/sys` and kernel log: a MacBook's Broadcom Wi-Fi, an SD reader and Bluetooth without a
