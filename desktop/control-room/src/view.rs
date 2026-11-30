@@ -300,6 +300,7 @@ impl App {
                 Page::Clipboard => self.clipboard(inner),
                 Page::Sherlock => self.sherlock(inner),
                 Page::DefaultApps => self.default_apps(inner),
+                Page::Energy => self.energy_page(inner),
             };
             Column::new()
                 .push(heading)
@@ -343,7 +344,7 @@ impl App {
         &self,
         setting: Setting,
         width: f32,
-        help: &'a str,
+        help: impl Into<std::borrow::Cow<'a, str>>,
         control: Element<'a, Message>,
         wide: bool,
     ) -> Element<'a, Message> {
@@ -357,10 +358,11 @@ impl App {
         };
         // A setting whose file cannot be changed says so, under its disabled control.
         let failed = matches!(setting, Setting::App(kind) if self.apps_failed.contains(&kind));
-        let help = match setting.file().is_none_or(|file| self.can_change(file)) && !failed {
-            true => help,
-            false => t::LOCKED_FILE.get(),
-        };
+        let help: std::borrow::Cow<'a, str> =
+            match setting.file().is_none_or(|file| self.can_change(file)) && !failed {
+                true => help.into(),
+                false => t::LOCKED_FILE.get().into(),
+            };
         let label = column![
             ui::body(name).font(typography::UI_MEDIUM),
             ui::body(help)
