@@ -2146,8 +2146,17 @@ dependencies = [
 name = "installer"
 version = "2027.0.0"
 dependencies = [
+ "iced",
+ "iced_test",
  "install-engine",
+ "lock",
+ "serde",
  "serde_json",
+ "sherlock-3d",
+ "sherlock-ui",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
 ]
 
 [[package]]
