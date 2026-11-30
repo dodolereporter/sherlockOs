@@ -12,7 +12,7 @@ pkgver=20261128
 pkgrel=1
 pkgdesc='The key that signs the packages of SherlockOS'
 arch=('any')
-url='https://github.com/dodolereporter/sherlockOs'
+url='https://github.com/sherlock-kernel/SherlockOS'
 license=('GPL-3.0-or-later')
 install=sherlockos-keyring.install
 # Armored, but not named .asc: makepkg would take it for the signature of a file.

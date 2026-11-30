@@ -3,7 +3,7 @@
 # change of the time in Control Room needs no change here.
 [Unit]
 Description=Automatic updates of SherlockOS, every quarter of an hour
-Documentation=https://github.com/dodolereporter/sherlockOs/blob/main/docs/updates.md
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/updates.md
 
 [Timer]
 OnBootSec=5min

@@ -25,7 +25,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent
 # A generic client name: crates.io asks automated clients to name themselves, never a person.
-USER_AGENT = "sherlockos-third-party-watch (+https://github.com/dodolereporter/sherlockOs)"
+USER_AGENT = "sherlockos-third-party-watch (+https://github.com/sherlock-kernel/SherlockOS)"
 API = "https://crates.io/api/v1/crates"
 MAX_CRATE = 64 * 1024 * 1024
 

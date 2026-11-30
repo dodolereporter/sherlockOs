@@ -1,7 +1,7 @@
 # CI distro: builds our packages and the [sherlockos] pacman repository in the Arch Linux
 # container (ADR 0040), signed on main when the key is in the secrets, unsigned and marked as a
 # development build otherwise; then the install key with archiso, booted in the QEMU bench; then,
-# on main, the signed repository published as a GitHub release (ADR 0045).
+# on main, the signed repository published as a release of sherlock-kernel/packages (ADR 0045).
 # What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
@@ -648,10 +648,11 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
-  # The signed repository as a GitHub release, only on main, only when the key signed it and the
-  # install key, the installer and the installed system booted with it, and a system updated to it
-  # matches a new installation. Light: on GitHub's machines. The token may write releases in this
-  # job alone (docs/publishing.md).
+  # The signed repository as a release of sherlock-kernel/packages, never of this repository, whose
+  # releases are the OS's versions: only on main, only when the key signed it and the install key,
+  # the installer and the installed system booted with it, and a system updated to it matches a new
+  # installation. Light: on GitHub's machines. The token, the secret PACKAGES_TOKEN, may write the
+  # contents of sherlock-kernel/packages alone, and is given to this job alone (docs/publishing.md).
   publish:
     name: publish
     needs: [scripts, packages, image, install, upgrade]
@@ -661,9 +662,19 @@ jobs:
       needs.packages.outputs.artifact == 'sherlockos-repo'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: write
+    env:
+      PACKAGES_REPOSITORY: sherlock-kernel/packages
     steps:
+      # Without its token the job stops, and nothing is published anywhere else.
+      - name: The token of sherlock-kernel/packages
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          if [[ -z "$PACKAGES_TOKEN" ]]; then
+            echo "::error::PACKAGES_TOKEN missing: add a fine-grained token with Contents read and write on $PACKAGES_REPOSITORY alone as the secret PACKAGES_TOKEN (docs/publishing.md); nothing is published."
+            exit 1
+          fi
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -677,7 +688,7 @@ jobs:
 
       - name: Publish the release and point the index at it
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
           PUBLISH_COMMIT: ${{ github.sha }}
           PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
           PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
