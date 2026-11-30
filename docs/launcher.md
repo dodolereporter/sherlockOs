@@ -82,9 +82,13 @@ the name), and nothing else changes there. The launcher leaves out `NoDisplay` e
 **Resident, on the GPU** (lot P-02): the surface covers the screen, anchored to its four edges,
 transparent, layer `Overlay`, exclusive zone -1, the keyboard `Exclusive`. The panel sits at the
 same place as below, centred, 150 below the top. A click anywhere beside the panel, on the
-desktop, a window, the bar or the dock, closes the launcher with its closing animation, and goes
-no further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
-panel's own room (its padding, its labels) is not « beside ». A surface drawn in software has no
+desktop, a window or the bar, closes the launcher with its closing animation, and goes no
+further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
+panel's own room (its padding, its labels) is not « beside ». The dock is the exception (lot
+D-51): the compositor keeps it in front of the launcher's surface, so it magnifies under the
+pointer, and a press on it hides the launcher (`hide` to the service) while its click acts as
+usual, as a click on the Dock does under Spotlight. A click on Sherlock in the dock still
+opens or closes the launcher. A surface drawn in software has no
 alpha (ADR 0018): there the launcher keeps the surface below, the panel alone, and a click
 beside it does nothing. Which one a service uses is known before the first opening, from the
 surface that readies the renderer (see Resident service).

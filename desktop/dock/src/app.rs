@@ -1477,6 +1477,15 @@ impl Dock {
                         && layout.icon_at(p).is_none();
                     if own { None } else { layout.icon_for(p) }
                 });
+                // A press on the dock hides the launcher, as a click on the Dock closes
+                // Spotlight (lot D-51): the compositor keeps the dock in front of the
+                // launcher's surface. A click on Sherlock opens or closes it by itself.
+                let sherlock = target
+                    .and_then(|i| self.items.get(i))
+                    .is_some_and(|i| i.kind == Kind::Sherlock);
+                if !(sherlock && button == mouse::Button::Left) {
+                    self.sources.control.hide_launcher();
+                }
                 match (button, target, self.pointer) {
                     (mouse::Button::Left, Some(index), Some(point)) => {
                         let target = self.items[index].target();

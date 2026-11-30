@@ -4,11 +4,13 @@
 //! process group, no death signal, and a thread reaps it when it exits.
 
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use iced_exwlshell::reexport::{ActivationTokenSink, XdgActivationTokenV1State};
 
@@ -133,6 +135,53 @@ pub fn open_launcher() -> Result<u32, LaunchError> {
     spawn::<&str>(&program, &[], None, None)
 }
 
+/// The socket of the launcher's resident service in `$XDG_RUNTIME_DIR` (`docs/launcher.md`,
+/// Resident service): one line per request, which it answers with `ok`.
+pub const LAUNCHER_SOCKET: &str = "launcher.sock";
+
+/// How long the dock waits for the launcher's service, as the launcher's own clients do.
+const SERVICE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Hides the launcher if its service shows it (lot D-51): `hide`, which leaves a hidden
+/// launcher hidden. On a thread: a press never waits for the service. Without a service (none
+/// started, a launcher run on its own, another session), nothing happens.
+pub fn hide_launcher() {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+    else {
+        return;
+    };
+    let path = dir.join(LAUNCHER_SOCKET);
+    let spawned = std::thread::Builder::new()
+        .name(String::from("hide-launcher"))
+        .spawn(move || {
+            if let Err(error) = ask_service(&path, "hide") {
+                tracing::debug!(%error, "the launcher was not asked to hide");
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "cannot ask the launcher to hide");
+    }
+}
+
+/// Sends `line` to the service listening at `path`; `Ok` once it answered `ok`.
+pub fn ask_service(path: &Path, line: &str) -> io::Result<()> {
+    let mut stream = UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(SERVICE_TIMEOUT))?;
+    stream.set_write_timeout(Some(SERVICE_TIMEOUT))?;
+    stream.write_all(format!("{line}\n").as_bytes())?;
+    let mut reply = String::new();
+    stream.take(64).read_to_string(&mut reply)?;
+    match reply.trim() {
+        "ok" => Ok(()),
+        other => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("the service answered {other:?}"),
+        )),
+    }
+}
+
 /// Starts `program` with `args`, in `dir`, and returns at once.
 pub(crate) fn spawn<S: AsRef<std::ffi::OsStr>>(
     program: &Path,
@@ -213,6 +262,26 @@ pub fn give_token(process: &mut Command, token: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_launcher_is_asked_to_hide_through_its_service() {
+        let dir = std::env::temp_dir().join(format!("dock-hide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let path = dir.join(LAUNCHER_SOCKET);
+        assert!(ask_service(&path, "hide").is_err(), "nobody listening");
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
+        let service = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a client");
+            let mut line = [0; 5];
+            stream.read_exact(&mut line).expect("its line");
+            stream.write_all(b"ok\n").expect("answered");
+            line
+        });
+        assert!(ask_service(&path, "hide").is_ok(), "answered ok");
+        assert_eq!(&service.join().expect("the service"), b"hide\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn app(exec: &str) -> DesktopEntry {
         let text = format!(
