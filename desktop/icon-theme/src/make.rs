@@ -535,6 +535,25 @@ pub fn draw_board(theme: &Path, output: &Path, sizes: &[u32]) -> Result<()> {
     Ok(())
 }
 
+/// Lot E-20b: the picture icons of sherlock-ui (`sherlock_ui::icon::Icon::pictures`), from
+/// their sources `<folder>/<name>.png`, each reduced as the theme's sizes are, but as drawn (no
+/// family's room: they fill the 24 grid), to `<out>/<side>/<name>.png` for each side of
+/// `PICTURE_SIDES`. The reductions are committed: sherlock-ui builds them in.
+pub fn interface_icons(folder: &Path, out: &Path) -> Result<Vec<String>> {
+    use sherlock_ui::icon::{Icon, PICTURE_SIDES};
+    let mut made = Vec::new();
+    for name in Icon::ALL.iter().filter_map(|i| i.picture_name()) {
+        let picture = source_picture(&folder.join(format!("{name}.png")))?;
+        for side in PICTURE_SIDES {
+            let dir = out.join(side.to_string());
+            fs::create_dir_all(&dir)?;
+            save_png(&reduced(&picture, side), &dir.join(format!("{name}.png")))?;
+        }
+        made.push(name.to_owned());
+    }
+    Ok(made)
+}
+
 /// Writes `picture` as a PNG compressed as much as the encoder can: the theme is committed.
 fn save_png(picture: &RgbaImage, path: &Path) -> Result<()> {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};

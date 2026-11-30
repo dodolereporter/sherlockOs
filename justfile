@@ -95,6 +95,10 @@ icons source="assets/icons/source" output="target/icons/sherlockos":
 icons-manifest source="assets/icons/source":
     cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
+# Reduces the picture icons of sherlock-ui (desktop/sherlock-ui/icons/interface/<name>.png) to the sides it builds in, after a source is added or changed (lot E-20b); a test checks them
+icons-interface folder="desktop/sherlock-ui/icons/interface":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- interface {{ quote(folder) }}
+
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}

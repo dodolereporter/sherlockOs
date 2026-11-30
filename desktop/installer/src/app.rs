@@ -18,6 +18,7 @@ use install_engine::steps::WindowsState;
 use lock::app::Mascot;
 use lock::background::{Picture, Pictures};
 use sherlock_3d::{Cut, Mood, Sherlock3d};
+use sherlock_ui::focus::Focusable;
 use sherlock_ui::i18n::{self, Tr};
 use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
@@ -25,6 +26,7 @@ use sherlock_ui::motion::Animation;
 use sherlock_ui::{color, component, t, texts, typography};
 use std::path::PathBuf;
 
+use crate::keys::{self, Press};
 use crate::model::{self, Choices, DiskMode, Link, Page, Problem};
 use crate::network::{Net, NetPage};
 use crate::system::{self, Event};
@@ -60,6 +62,8 @@ pub enum Message {
     Encrypt(bool),
     /// The slider of Windows' size, from its least to its most, 0 to 100.
     WindowsShare(u8),
+    /// A key no control took (`keys::press`).
+    Key(Press),
     Next,
     Back,
     Install,
@@ -265,6 +269,9 @@ impl Installer {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
+        let keys = iced::keyboard::listen()
+            .filter_map(keys::press)
+            .map(Message::Key);
         let frames = match self.animating() {
             true => window::frames().map(Message::Frame),
             false => Subscription::none(),
@@ -276,7 +283,24 @@ impl Installer {
             }
             _ => Subscription::none(),
         };
-        Subscription::batch([frames, network])
+        Subscription::batch([keys, frames, network])
+    }
+
+    /// A key no control took: Tab moves the focus; Enter answers the page as its main button
+    /// does, but never « Installer », which only a click or the button's own focus presses;
+    /// Escape goes back wherever « Retour » is.
+    fn key(&mut self, press: Press) -> Task<Message> {
+        match press {
+            Press::Focus(direction) => keys::advance(direction),
+            Press::Enter => match self.page {
+                Page::Summary | Page::Installing => Task::none(),
+                Page::Done => self.update(Message::Restart),
+                _ if self.can_go_forward() => self.update(Message::Next),
+                _ => Task::none(),
+            },
+            Press::Escape if self.page.back(self.net.link).is_some() => self.update(Message::Back),
+            Press::Escape => Task::none(),
+        }
     }
 
     fn go(&mut self, page: Page) {
@@ -389,6 +413,7 @@ impl Installer {
                     }
                 }
             }
+            Message::Key(press) => return self.key(press),
             Message::Install => return self.install(),
             Message::Hashed(hashed) => return self.hashed(hashed),
             Message::Engine(event) => self.follow(event),
@@ -615,17 +640,24 @@ impl Installer {
     fn question(&self) -> Element<'_, Message> {
         let offset = self.slide.value(self.now) as f32 * ui::PAGE_SLIDE * self.direction;
         // On a small screen the question scrolls above its buttons, which stay in place.
+        // Room for the focus ring inside the scroller, which clips: taken from the question's
+        // padding, the page stays in place.
+        let ring = ring_room();
         let page = container(self.page_view()).padding(
-            Padding::default()
-                .left(offset.max(0.0))
-                .right((-offset).max(0.0)),
+            Padding::new(ring)
+                .left(ring + offset.max(0.0))
+                .right(ring + (-offset).max(0.0)),
         );
         // The scroller of the desktop (UI-11): it floats over the page only while it moves, and
         // hides nothing at rest.
-        let page = sherlock_ui::scroll::scroll(page).height(Length::Fill);
-        column![page, self.buttons()]
-            .spacing(ui::CONTENT_GAP)
-            .padding(ui::QUESTION_PADDING)
+        let page = sherlock_ui::scroll::scroll(page)
+            .id(keys::PAGE)
+            .height(Length::Fill);
+        let [vertical, horizontal] = ui::QUESTION_PADDING;
+        let buttons = container(self.buttons()).padding([0.0, ring]);
+        column![page, buttons]
+            .spacing(ui::CONTENT_GAP - ring)
+            .padding([vertical - ring, horizontal - ring])
             .into()
     }
 
@@ -731,7 +763,10 @@ impl Installer {
         )
         .width(Length::Fixed(ui::FIELD_WIDTH));
         column![
-            container(sherlock_ui::scroll::scroll(list)).max_height(ui::LIST_MAX_HEIGHT),
+            container(
+                sherlock_ui::scroll::scroll(container(list).padding(ring_room())).id(keys::LIST)
+            )
+            .max_height(ui::LIST_MAX_HEIGHT),
             field
         ]
         .spacing(ui::ROW_GAP)
@@ -1144,13 +1179,19 @@ fn choice<'a>(
     let content = content
         .push(container(texts).width(Length::Fill))
         .push(mark);
-    button(container(content).center_y(Length::Fill))
+    let card = button(container(content).center_y(Length::Fill))
         .padding(ui::CHOICE_PADDING)
         .width(Length::Fill)
         .height(Length::Fixed(ui::CHOICE_HEIGHT))
-        .on_press(message)
-        .style(move |_, status| choice_style(chosen, status))
-        .into()
+        .on_press(message.clone())
+        .style(move |_, status| choice_style(chosen, status));
+    // Tab reaches it, Enter or Space chooses it, its ring shows where the focus is.
+    Focusable::new(card, Some(message), ui::CHOICE_RADIUS).into()
+}
+
+/// What the focus ring takes around a control.
+fn ring_room() -> f32 {
+    sherlock_ui::metrics::FOCUS_RING_GAP + sherlock_ui::metrics::FOCUS_RING_WIDTH
 }
 
 /// The style of a large choice: green once chosen, veiled on hover.

@@ -234,6 +234,13 @@ size and margins, and computes the work area.
   above them, the snap preview between the top surfaces and the windows. The pointer follows
   the same order. Anchored surfaces are drawn as they are: no rounded corners, border or
   shadow, which are the client's business (the bar draws its own glass).
+- **The dock over the launcher (lot D-51).** The launcher's surface covers the screen on the
+  overlay layer, to take a click beside its panel. The dock stays in front of it for the
+  pointer all the same (`State::hit`, by their namespaces `launcher` and `dock`), as the Dock
+  stays reachable under Spotlight: it magnifies under the pointer and takes the clicks, and
+  the dock then asks the launcher to hide (`docs/dock.md`, Launching). The launcher keeps the
+  keyboard until it hides; the window the dock brought forward gets it then. Test:
+  `tests/headless.rs`, `the_dock_stays_reachable_over_the_launcher`.
 - **Fullscreen covers the bar and the dock (lot D-21e).** As on macOS, a fullscreen window
   (Wayland `set_fullscreen` or X11 `_NET_WM_STATE_FULLSCREEN`: F11 in Chrome, or a video put
   fullscreen, which makes the whole browser window fullscreen) covers the top layer of its
@@ -414,7 +421,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
 
 | Object | Requests | Events |
 | --- | --- | --- |
-| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path), `set_keyboard_layout` (index, version 7) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `keyboard_layouts` (layouts, variants, active, version 7), `done` |
+| `sherlock_shell_manager_v1` | `destroy`, `show_windows` (window ids, version 4: App Expose), `show_previews` (window ids, screen name, icon rectangle, keyboard) and `hide_previews` (version 9), `register_app_menu` (window id, process, bus name, path), `unregister_app_menu` (bus name, path), `set_keyboard_layout` (index, version 7) | `toplevel` (a new window), `output` (name, state of a screen), `output_removed`, `keyboard_layouts` (layouts, variants, active, version 7), `done` |
 | `sherlock_shell_toplevel_v1` | `activate`, `minimize`, `close`, `kill` (version 6), `move_to_workspace` (workspace id), `set_rectangle` (screen name, x, y, width, height), `destroy` | `id`, `title`, `app_id`, `state`, `output`, `workspace` (id), `geometry`, `app_menu` (bus name, path), `closed` |
 
 - **Bind.** The whole state is sent right away, in the bind: every window that shows content,
@@ -437,7 +444,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   `fullscreen` and `snapped` when such a window, not minimized and on the active workspace, is
   on it: what the bar of lot D-18b reacts to (maximized and fullscreen only), and the dock
   (all three, lot D-18d).
-- **Versions.** The global is offered at version 8. Version 2 (lot D-18d) adds `snapped` to
+- **Versions.** The global is offered at version 9. Version 2 (lot D-18d) adds `snapped` to
   the states of a screen; a client that binds version 1 never receives it: a screen with only a
   snapped window is an empty state for it, as before. Version 3 (lot D-36) adds the global menu
   (see "Global menu"): a manager bound at version 2 or less receives no `app_menu`. Version 4
@@ -446,7 +453,8 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   client, as the connection gives it (SO_PEERCRED), never to the compositor nor to process 1;
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
   Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Version 8 (lot D-36e)
-  adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Only the clients of the shell socket see the global. A toplevel has the version of its
+  adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Version 9 (lot D-50)
+  adds `show_previews` and `hide_previews` (see "Window previews"). Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -2698,6 +2706,7 @@ reduce, fast ones keep, on a machine with enough memory and threads).
 | A console, `compositor` | Its standard error: `2> /tmp/compositor.log` as above |
 | `sherlockos-session` (SDDM or a console) | `~/.local/state/sherlockos/session.log`; the previous session, or the first 5 MiB of a long one, in `session.log.old` |
 | SDDM, before the script runs | `~/.local/share/sddm/wayland-session.log`, and `journalctl -b -u sddm` |
+| greetd, the login screen (`--greeter`) | The journal: `journalctl -b -t sherlockos-greeter`, the compositor and the greeter (lot D-24i) |
 
 The level follows `RUST_LOG`; the start-up lines name the card (`real session card=/dev/dri/…`),
 each screen with its mode and scale (`screen plugged in`), the input devices and the cursor
@@ -3320,6 +3329,68 @@ decorated windows, the pointer on one, into `screenshots/mission-control-dark.pn
   (proposition 2.3) are not there.
 - **Blur** of the wallpaper: the dim stands for it until the compositor blurs (lot D-11b).
 
+## Window previews
+
+Lot D-50: the previews of an application's windows above its dock icon, as the taskbar of
+Windows shows them, for an application with two windows or more (the dock decides when, see
+"Window previews" in `docs/dock.md`). No board draws them: the measures are choices of the lot
+(`sherlock_ui::window_previews`), to review with the design.
+
+| Dark | Light |
+| --- | --- |
+| ![The previews of three windows, the pointer on the second](../desktop/compositor/screenshots/dock-previews-dark.png) | ![The same, light](../desktop/compositor/screenshots/dock-previews-light.png) |
+
+**Who draws them.** The compositor (`dock_previews.rs`), not the dock: it already has every
+window's picture, as Mission Control does, and only it can draw a window that is minimized or on
+another workspace. The dock sends `show_previews` (version 9 of `sherlock_shell_v1`) with the ids
+of the windows, the name of its screen and the rectangle of the icon as it draws it; nothing
+else crosses the protocol, no image goes to the dock. Within ADR 0021: a request of the private
+protocol, offered on the shell socket only.
+
+- **The strip.** A panel of menu glass with its blur and shadow (radius 20), 12 above the icon
+  (`GAP`, the dock menu's), centered on it and kept 8 from the screen's edges; on a dock along
+  the left or right edge, beside the icon. One card per window in the order given, 216 wide
+  (narrower down to 96 when they do not fit the screen, and only as many as fit): the title on
+  top, cut with « … » by the title bars' text, the application id when the window has none;
+  below it the miniature, the window's own surface scaled by the renderer into a room of
+  200 × 128, its proportions kept. The strip grows from 0.96 and fades in over 150 ms from the
+  icon's side, as the dock menu does, and fades out the same way.
+- **Under the pointer** a card takes the hover background and shows a « × » at the right of its
+  title, red under the pointer: a click asks the window to close, as its title bar's button; the
+  strip stays and the card leaves once the window is gone. The card's window is **put forward**
+  (`peek`): drawn in front of the other windows, at its own place, behind which the scrim of the
+  theme dims the rest (150 ms), even minimized or on another workspace, without being restored,
+  activated, nor its workspace shown.
+- **A click on a card** activates the window as `activate` does: back from its icon when
+  minimized, its workspace shown at once, without the slide (as App Expose), with the keyboard.
+  The strip closes.
+- **Closing.** When the pointer has been off the icon, the strip and the way between them for
+  300 ms (`LEAVE_DELAY`, the dock's hide delay); on Escape; on a press anywhere else, which goes
+  through to what is under it; on `hide_previews`; when Mission Control opens. A strip already
+  shown is replaced by the next `show_previews`.
+- **Keyboard.** Opened with `keyboard` set (the dock's own navigation), the first card is
+  selected (accent border) and put forward; the arrows move the selection round the cards,
+  Enter or Space choose it, Escape closes; these keys reach no client meanwhile. Opened by the
+  pointer, only Escape is taken.
+- **Input.** Over the strip, no client has the pointer: the dock receives a leave, and must not
+  close the strip on it (the compositor does).
+- **Cost.** Nothing is read, drawn or timed while no strip is shown. The miniatures are the
+  clients' textures sampled at the card's size: no copy, no capture. A window that is minimized
+  or on another workspace still gets one frame callback a second (see "Frame callbacks of hidden
+  windows"): its miniature refreshes at that pace; a shown one as it draws.
+- « Réduire les animations » (and « Effets visuels » off): the strip and the dim appear and go at
+  once.
+
+Tests: `src/dock_previews.rs` (the strip above its icon, a card per window, proportions kept,
+kept on a small screen with narrower cards, beside a dock on the left);
+`tests/shell.rs`: `the_previews_show_every_window_and_a_click_brings_one_back` (three windows,
+one minimized and one on the second workspace: three cards; the minimized one put forward but
+not restored; a click restores it with the keyboard; the other one's workspace becomes active
+without a slide), `the_previews_close_on_leaving_escape_a_click_elsewhere_and_their_cross_closes_a_window`,
+`the_previews_opened_from_the_keyboard_take_the_arrows_and_enter`.
+`captures_of_the_previews_above_a_dock_icon` (`tests/mission_control.rs`, ignored, needs Mesa's
+EGL) draws the screenshots above.
+
 ## Session lock (lot D-25a)
 
 The compositor implements `ext-session-lock-v1` (smithay's `session_lock`, with checks of our
@@ -3636,6 +3707,24 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
   the black is reached by a fade, and left by one.
 - `--` ends the options, so that greetd's command line reads the same whatever the greeter's
   own options.
+- **It writes to the journal** (lot D-24i). greetd gives its greeter the console it runs on as
+  standard error, behind the picture: nothing of the login screen was kept anywhere. In
+  `--greeter` mode, when the standard error is a terminal, the null device or nothing (or
+  already a journal stream, `JOURNAL_STREAM`), the compositor connects it to journald's stream
+  socket as `sherlockos-greeter`, as `systemd-cat` would (`system_services::journal`), each line
+  with the priority of its level and without the time, which the journal adds; what Mesa or a
+  panic write to the standard error goes there too. A file or a pipe given by hand is kept. It
+  gives `JOURNAL_STREAM` to the greeter, which takes a stream of its own under the same
+  identifier (its own process id), so `journalctl -b -t sherlockos-greeter` reads both, `-b -1`
+  the boot before. journald keeps and rotates it: no file of ours, nothing to rotate. Besides
+  the start (version, card, renderer, screens, `compositor starting`), each screen says its
+  `first frame queued` and `first frame shown` (at its vertical blank), with the time since the
+  start, and for its first 20 s (`trace.rs`), every second: each screen's frames (`frames in the
+  last second`: queued, shown, without damage, failed, its phase), then what the clients and
+  the input did (`the login screen in the last second`: the session active or not, the commits
+  applied, those applied only once their GPU work was done, through explicit synchronization,
+  the frame callbacks sent, the keys, movements and clicks), and the first key, movement of the
+  pointer and click once each. Never which key.
 
 Tests (`tests/greeter.rs`, headless, a test client as the greeter, on a screen of
 1366 × 768): its window is configured fullscreen at the screen's size, at the origin, and stays
