@@ -21,3 +21,4 @@ sherlock-app-newer = Cette conversation vient d'une version plus récente : elle
 sherlock-app-minimize = Réduire
 sherlock-app-maximize = Agrandir
 sherlock-app-close = Fermer
+sherlock-app-copy = Copier

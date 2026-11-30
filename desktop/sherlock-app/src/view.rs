@@ -187,7 +187,7 @@ fn thread(thread: &Thread) -> Element<'_, Message> {
             .wrapping(text::Wrapping::WordOrGlyph)
     };
     let mut parts = Column::new().spacing(look::PART_GAP).width(Length::Fill);
-    for part in &thread.parts {
+    for (place, part) in thread.parts.iter().enumerate() {
         let shown: Element<'_, Message> = match part {
             Part::Request(asked) => {
                 let bubble = container(words(asked))
@@ -195,7 +195,10 @@ fn thread(thread: &Thread) -> Element<'_, Message> {
                     .style(look::request);
                 container(bubble).align_right(Length::Fill).into()
             }
-            Part::Said(said) => words(said).into(),
+            Part::Said(said) => match thread.rendered.get(&place) {
+                Some(rendered) => crate::markdown::view(rendered.items()),
+                None => words(said).into(),
+            },
             Part::Plan(planned) => {
                 let mut plan =
                     column![ui::section_label(steps::PLAN.get())].spacing(look::STEP_GAP);
@@ -222,7 +225,7 @@ fn thread(thread: &Thread) -> Element<'_, Message> {
         parts = parts.push(shown);
     }
     if !thread.writing.is_empty() {
-        parts = parts.push(words(&thread.writing));
+        parts = parts.push(crate::markdown::view(thread.writing_rendered.items()));
     } else if thread.running {
         parts = parts.push(words(t::THINKING.get()).color(p.text_tertiary));
     }

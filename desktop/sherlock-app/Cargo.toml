@@ -10,7 +10,7 @@ publish.workspace = true
 [dependencies]
 # Shell toolkit (ADR 0014): `thread-pool` runs the calls to the conversations' service off the
 # interface thread. The version Control Room pins.
-iced = { version = "=0.14.0", default-features = false, features = ["thread-pool"] }
+iced = { version = "=0.14.0", default-features = false, features = ["markdown", "thread-pool"] }
 # Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Control Room's. Same version.
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
 sherlock-ui = { path = "../sherlock-ui" }

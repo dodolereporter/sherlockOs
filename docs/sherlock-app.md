@@ -4,7 +4,7 @@
 a window of their own, kept by the conversations' service of the session
 (`docs/sherlock-conversations.md`). It comes in several lots: A-28d1a lays the conversation as
 the window will show it, and the application's sizes, styles and texts; A-28d1b its state on
-the service, and one application at a time; A-28d1c its window; Markdown, the search, the plan,
+the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; the search, the plan,
 attached files, projects and the hand-over from the launcher follow.
 
 ## The window (lot A-28d1c)
@@ -37,6 +37,24 @@ Sherlock's current icon stands in meanwhile.
 
 The consent window stays the compositor's: the application only shows what the broker decided,
 it never answers a consent.
+
+## Sherlock's words as Markdown (lot A-28d2)
+
+iced's own Markdown (its `markdown` feature, on `pulldown-cmark` 0.12, a new dependency pinned
+in the lock): titles, emphasis, lists, tables, links, inline code and code blocks. Each ended
+text is parsed once, when it comes (`Thread::rendered`, by its place in the conversation): the
+view never parses. The words being written are parsed as they come
+(`markdown::Content::push_str`), then give way to the text.
+
+- **Fonts and colours** are the interface's: Inter, JetBrains Mono for code, inline code on
+  the inset colour, links in light blue (`markdown::settings`).
+- **A code block** is on the window's code area (`theme::code_block`), in the code font,
+  scrolled sideways when a line is long, with « Copier » above it: `wl-copy` gets the code on
+  its standard input and keeps offering it once the window is closed, as the launcher's copy.
+  No syntax colours: iced's highlighter would pull syntect.
+- **A link** shows in blue and opens only on a click, with `xdg-open`, without a shell, and only
+  for `https://`, `http://` and `mailto:`: a `file://` link or anything else Sherlock wrote
+  stays closed (`outside::openable`).
 
 ## A conversation, from its events
 
@@ -98,4 +116,6 @@ following the broker, a lost request said, only the texts the answer repeats dro
 fake `sherlockd`: a conversation followed whole; the field sent once, waiting while a request
 runs, the service's word said. `tests/window.rs`, drawn without a screen: the welcome; a request
 running with its plan, its steps and its words, « Arrêter », then « Arrêté. ». Captures:
-`target/tmp/sherlock-app-empty` and `sherlock-app-running`.
+`target/tmp/sherlock-app-empty` and `sherlock-app-running`. With A-28d2: `outside` (only the web and mail open); the Markdown
+of an answer and of words being written, parsed once, the code block's « Copier »; capture
+`sherlock-app-markdown`.

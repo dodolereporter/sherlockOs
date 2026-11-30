@@ -20,3 +20,4 @@ sherlock-app-newer = This conversation comes from a newer version: it can only b
 sherlock-app-minimize = Minimize
 sherlock-app-maximize = Maximize
 sherlock-app-close = Close
+sherlock-app-copy = Copy

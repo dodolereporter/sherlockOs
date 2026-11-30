@@ -31,6 +31,11 @@ pub const ROW_HEIGHT: f32 = 34.0;
 pub const SIDEBAR_PADDING: f32 = 10.0;
 /// The empty conversation: Sherlock's welcome, its title size.
 pub const WELCOME_SIZE: f32 = 26.0;
+/// Markdown (lot A-28d2): the gap between its blocks, the padding of a code block and of
+/// inline code.
+pub const MARKDOWN_SPACING: f32 = 10.0;
+pub const CODE_PADDING: f32 = 12.0;
+pub const INLINE_CODE_PADDING: f32 = 2.0;
 /// The service is started again this many times, this long apart, before the window says it
 /// does not answer.
 pub const SERVICE_TRIES: u32 = 10;
@@ -60,6 +65,8 @@ pub mod text {
     pub const MINIMIZE: Tr = Tr("sherlock-app-minimize");
     pub const MAXIMIZE: Tr = Tr("sherlock-app-maximize");
     pub const CLOSE: Tr = Tr("sherlock-app-close");
+    /// The button of a code block (lot A-28d2).
+    pub const COPY: Tr = Tr("sherlock-app-copy");
 }
 
 #[cfg(feature = "iced")]

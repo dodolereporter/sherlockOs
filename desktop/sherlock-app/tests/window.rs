@@ -1,5 +1,5 @@
-//! Sherlock's application drawn without a screen (`iced_test`): the welcome, a request running
-//! with its plan, its steps, its words and « Arrêter ». Captures in `target/tmp/sherlock-app-*`.
+//! Sherlock's application drawn without a screen (`iced_test`). Captures in
+//! `target/tmp/sherlock-app-*`.
 
 // In a test module: the helpers may unwrap like the tests (clippy.toml).
 #[cfg(test)]
@@ -24,6 +24,18 @@ mod tests {
             path.with_file_name(format!("{name}-tiny-skia.png"))
                 .exists()
         );
+    }
+
+    /// Whether Sherlock said `what`, ended or being written: his words are rich text, which
+    /// the simulator's selector does not read; the captures show them.
+    fn said(app: &App, what: &str) -> bool {
+        use sherlock_app::thread::Part;
+        app.thread.writing.contains(what)
+            || app
+                .thread
+                .parts
+                .iter()
+                .any(|p| matches!(p, Part::Said(s) if s.contains(what)))
     }
 
     fn found(app: &App, what: &str) -> bool {
@@ -69,13 +81,45 @@ mod tests {
             "Arrêter",
             "Attend ton accord",
             "Libre · fait",
-            "Il me faut ton accord pour ",
             "1. Vérifier les paquets · lister_paquets",
         ] {
             assert!(found(&app, shown), "{shown}");
         }
+        assert!(said(&app, "Il me faut ton accord pour "));
         capture(&app, "sherlock-app-running");
         let _ = app.update(Message::Event(json!({"event": "stopped"})));
         assert!(found(&app, "Arrêté.") && found(&app, "Envoyer"));
+    }
+
+    /// Lot A-28d2: Sherlock's words as Markdown: a title, emphasis, a list, a table, inline
+    /// code, a code block with its « Copier », a link; while written too.
+    #[test]
+    fn sherlock_s_words_are_formatted() {
+        let (mut app, _) = App::new(None, None);
+        let id = Id::new().unwrap();
+        let _ = app.update(Message::Open(id));
+        let answer = "## Ce qui tourne\n\nLe conteneur **front-next** tourne, la base *aussi*.\n\n\
+            - `front-next` : en marche\n- `db` : en marche\n\n\
+            | Conteneur | État |\n| --- | --- |\n| front-next | en marche |\n| db | arrêté |\n\n\
+            ```sh\ndocker compose up -d db\n```\n\n\
+            Voir [la doc](https://docs.docker.com).";
+        for event in [
+            json!({"event": "request", "text": "Où en sont mes conteneurs ?"}),
+            json!({"event": "answer", "text": answer}),
+            json!({"event": "request", "text": "Et la base ?"}),
+            json!({"event": "delta", "text": "Je la **relance"}),
+        ] {
+            let _ = app.update(Message::Event(event));
+        }
+        assert!(found(&app, "Copier"), "the code block's button");
+        assert_eq!(app.thread.rendered.len(), 1);
+        let items = app.thread.rendered.values().next().unwrap().items().len();
+        assert_eq!(items, 6, "title, paragraph, list, table, code, paragraph");
+        assert!(
+            !app.thread.writing_rendered.items().is_empty(),
+            "written as it comes"
+        );
+        capture(&app, "sherlock-app-markdown");
+        assert!(!sherlock_app::outside::openable("file:///etc/passwd"));
     }
 }

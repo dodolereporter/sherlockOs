@@ -37,6 +37,9 @@ pub enum Message {
     Asked(Result<(), String>, String),
     Stop,
     Stopped(Result<(), String>),
+    /// A link of Sherlock's words clicked, and a code block's « Copier » (lot A-28d2).
+    Link(String),
+    Copy(String),
     Window(WindowAction),
     WindowClosed(window::Id),
     Instance(Asked),
@@ -189,6 +192,8 @@ impl App {
                 }
             }
             Message::Stopped(_) => {}
+            Message::Link(url) => crate::outside::open_link(&url),
+            Message::Copy(text) => crate::outside::copy(&text),
             Message::Instance(Asked::Open(id)) => return self.update(Message::Open(id)),
             Message::Instance(Asked::New) => return self.update(Message::New),
             Message::Instance(Asked::Show) => {}
