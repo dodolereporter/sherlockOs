@@ -601,6 +601,7 @@ fn captures_of_the_pages_in_both_themes() {
         for (page, page_name) in [
             (Page::Sound, "sound"),
             (Page::Appearance, "appearance"),
+            (Page::Dock, "dock"),
             (Page::Keyboard, "keyboard"),
             (Page::Touchpad, "touchpad"),
             (Page::Lock, "lock"),
@@ -1454,4 +1455,54 @@ fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
         assert!(path.exists(), "{}", path.display());
     }
     set_thread_language(None);
+}
+
+/// Lot D-26l: the « Dock » page writes Sherlock and the downloads stack in `dock.conf`, with the
+/// keys of the stack's own menu, read back by `dock-config` as the dock reads them; the stack's
+/// options wait while it is out of the dock; the dock's settings left « Apparence ».
+#[test]
+fn the_dock_page_writes_sherlock_and_the_stack_where_the_dock_reads_them() {
+    use dock_config::stack::{Display, Sort, View};
+    let (_tmp, mut app) = bench("dock", Vec::new());
+    for change in [
+        Change::DockSherlock(false),
+        Change::StackView(View::Grid),
+        Change::StackDisplay(Display::Folder),
+        Change::StackSort(Sort::Name),
+    ] {
+        let _ = app.update(Message::Set(change));
+    }
+    app.finish_writes();
+    let text = fs::read_to_string(&app.paths.dock).expect("dock.conf");
+    let read = dock_config::DockConfig::parse(&text).0;
+    assert!(!read.sherlock);
+    assert_eq!(
+        (read.stack.view, read.stack.display, read.stack.sort),
+        (View::Grid, Display::Folder, Sort::Name)
+    );
+    assert!(text.contains("ShowSherlock=false"), "{text}");
+    // Out of the dock, its options are disabled.
+    let _ = app.update(Message::Set(Change::StackShown(false)));
+    app.finish_writes();
+    let _ = app.update(Message::Go(Page::Dock));
+    app.settle();
+    let messages: Vec<Message> = {
+        let mut ui = simulator(&app, SIZES[0].0);
+        let _ = ui.click(sherlock_ui::dock::text::DISPLAY_STACK.get());
+        ui.into_messages().collect()
+    };
+    assert!(messages.is_empty(), "{messages:?}");
+    assert!(
+        !dock_config::DockConfig::parse(&fs::read_to_string(&app.paths.dock).expect("dock"))
+            .0
+            .stack
+            .shown
+    );
+    for setting in [Setting::DockSize, Setting::Position, Setting::StackSort] {
+        assert_eq!(setting.page(), Page::Dock);
+        assert_eq!(setting.file(), Some(File::Dock));
+    }
+    assert_eq!(Setting::Wallpaper.file(), Some(File::Wallpaper));
+    let _theme = in_theme(Theme::Dark);
+    capture(&app, "dock-stack-out-wide-dark", SIZES[0].0);
 }
