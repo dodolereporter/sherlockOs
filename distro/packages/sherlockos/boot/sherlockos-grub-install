@@ -12,6 +12,8 @@
 #   SHERLOCKOS_GRUB_LIB      GRUB's modules of the package, /usr/lib/grub/x86_64-efi by default
 #   SHERLOCKOS_GRUB_EFIVARS  the firmware's variables, /sys/firmware/efi/efivars by default
 #   SHERLOCKOS_GRUB_BACKUP   where the copy goes, /var/lib/sherlockos/grub-backup by default
+#   SHERLOCKOS_GRUB_NOT_FALLBACK  the installer's mark of a fallback path that belongs to another
+#                            system, /etc/sherlockos/grub-not-fallback by default
 set -euo pipefail
 export LC_ALL=C
 
@@ -19,6 +21,7 @@ esp="${SHERLOCKOS_GRUB_ESP:-/efi}"
 lib="${SHERLOCKOS_GRUB_LIB:-/usr/lib/grub/x86_64-efi}"
 efivars="${SHERLOCKOS_GRUB_EFIVARS:-/sys/firmware/efi/efivars}"
 backup="${SHERLOCKOS_GRUB_BACKUP:-/var/lib/sherlockos/grub-backup}"
+not_fallback="${SHERLOCKOS_GRUB_NOT_FALLBACK:-/etc/sherlockos/grub-not-fallback}"
 id=SherlockOS
 
 say() {
@@ -32,7 +35,9 @@ if [[ ! -d "$esp/EFI" ]]; then
 fi
 entries=()
 [[ -f "$esp/EFI/$id/grubx64.efi" ]] && entries+=(entry)
-[[ -f "$esp/EFI/BOOT/BOOTX64.EFI" ]] && entries+=(removable)
+# Beside Windows, the fallback path is Windows' own: the installer marks it, and it is never
+# written (ADR 0049).
+[[ -f "$esp/EFI/BOOT/BOOTX64.EFI" && ! -e "$not_fallback" ]] && entries+=(removable)
 if [[ ${#entries[@]} -eq 0 ]]; then
     say "no GRUB of SherlockOS on $esp: nothing to do"
     exit 0

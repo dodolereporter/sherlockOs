@@ -188,9 +188,24 @@ test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
     distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" BOOT_CAPTURES="${BOOT_CAPTURES:-0}" BOOT_CAPTURE_ONLY="${BOOT_CAPTURE_ONLY:-0}" distro/tests/boot.sh {{ quote(image) }}
 
+# The installation test in the build container, its settings from the environment (docs/installer.md).
+# Called by the recipes below rather than through just itself: the CI's just may be replaced on
+# the machine while a job runs, and the path of the running one then no longer exists.
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" distro/tests/install.sh'
+
 # Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" distro/tests/install.sh {{ quote(image) }} {{ quote(plan) }}
+    {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
+
+# Installs beside a fake Windows (ADR 0049): its disk made in the Arch container, then SherlockOS and Windows each started from GRUB (docs/installer.md)
+test-install-beside image:
+    distro/arch/container.sh distro/tests/install/windows-disk.sh
+    export INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside; {{ install_test }} {{ quote(image) }} distro/tests/install/beside.json
+
+# Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
+test-upgrade image previous="":
+    distro/arch/container.sh distro/tests/upgrade/prepare.sh
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
@@ -237,6 +252,7 @@ test-update:
     distro/update/tests/test-advance.sh
     distro/update/tests/test-check-migrations.sh
     distro/update/tests/test-migrate.sh
+    distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
@@ -244,8 +260,9 @@ check-scripts:
     shellcheck -x distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
-    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
+    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
+    shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:

@@ -20,14 +20,26 @@
 #   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
 #                  access through the host); none by default
 #   BOOT_MARKER    the line waited for, BOOT-OK by default (INSTALL-OK for distro/tests/install.sh)
+#   BOOT_FAIL_MARKER  a line that ends the wait at once, as a failure (INSTALL-FAILED); none by
+#                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
+#   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
+#                  made from OVMF's when missing; a throwaway copy by default
+#   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
+#                  "end ret" to start the last entry of GRUB's menu)
+#   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
+#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
+#   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
+#                  to a throwaway layer
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 #   BOOT_CAPTURES  seconds between two screenshots taken during the boot, capture-<second>.png in
-#                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none
+#                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none. Once the
+#                  boot passed, the bench then presses the power button and takes the shutdown's,
+#                  shutdown-<second>.png, for 30 s at most
 #   BOOT_CAPTURE_ONLY  1: only the screenshots; the bench passes once BOOT_TIMEOUT is over,
 #                  without waiting for BOOT-OK (a variant of a disk shown at another size)
 set -euo pipefail
@@ -62,7 +74,7 @@ output="${BOOT_OUTPUT:-$here/output/boot-${name%.*}}"
 mkdir -p "$output"
 log="$output/serial.log"
 screenshot="$output/screenshot.png"
-rm -f "$log" "$screenshot" "$output"/capture-*.png
+rm -f "$log" "$screenshot" "$output"/capture-*.png "$output"/shutdown-*.png
 : >"$log"
 
 # A kernel started by QEMU (through the firmware), for a kernel that the menu of the image does not
@@ -85,6 +97,12 @@ if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"
     drive+=(-fw_cfg "name=opt/org.sherlockos/install-plan,file=$BOOT_FW_CFG")
 fi
+if [[ -n "${BOOT_FW_CFG_SCRIPT:-}" ]]; then
+    [[ -f "$BOOT_FW_CFG_SCRIPT" ]] || usage "BOOT_FW_CFG_SCRIPT must be a file: $BOOT_FW_CFG_SCRIPT"
+    drive+=(-fw_cfg "name=opt/org.sherlockos/test-script,file=$BOOT_FW_CFG_SCRIPT")
+fi
+layer=on
+[[ "${BOOT_PERSIST:-0}" != 1 ]] || layer=off
 
 network=()
 if [[ "${BOOT_NETWORK:-0}" == 1 ]]; then
@@ -105,8 +123,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The UEFI variables must be writable: work on a throwaway copy.
-cp "$ovmf_vars" "$temp/vars.fd"
+# The UEFI variables must be writable: a throwaway copy, or the file kept between boots.
+vars="$temp/vars.fd"
+if [[ -n "${BOOT_VARS:-}" ]]; then
+    vars="$BOOT_VARS"
+    [[ -f "$vars" ]] || cp "$ovmf_vars" "$vars"
+else
+    cp "$ovmf_vars" "$vars"
+fi
 
 # shellcheck source=distro/tests/qemu-cpu.sh
 . "$here/qemu-cpu.sh"
@@ -119,13 +143,13 @@ else
     printf 'boot: no KVM, QEMU emulates the processor (slower)\n'
 fi
 
-# snapshot=on: the writes of the booted system do not touch the tested image.
+# snapshot=on: the writes of the booted system do not touch the tested image (unless BOOT_PERSIST).
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
-    -drive "if=pflash,format=raw,unit=1,file=$temp/vars.fd" \
-    -drive "if=virtio,format=$format,file=$image,snapshot=on" "${drive[@]}" \
+    -drive "if=pflash,format=raw,unit=1,file=$vars" \
+    -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
@@ -147,6 +171,7 @@ marker_seen() {
 }
 
 result=""
+keys_sent=0
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
@@ -167,6 +192,13 @@ while [[ -z "$result" ]]; do
         else
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
+    elif [[ -n "${BOOT_FAIL_MARKER:-}" ]] && grep -qa -- "^$BOOT_FAIL_MARKER" "$log"; then
+        result="$BOOT_FAIL_MARKER written"
+    elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
+        keys_sent=1
+        # shellcheck disable=SC2086 # one argument per key.
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
+        printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
     elif ((SECONDS - start >= timeout)); then
         if [[ "$capture_only" == 1 ]]; then
             result=captured
@@ -185,6 +217,18 @@ if [[ -n "$qemu_pid" ]]; then
     else
         printf 'boot: the screenshot failed\n' >&2
     fi
+fi
+
+# The shutdown's screen, through the power button that logind answers.
+if [[ "$result" == passed && -n "$qemu_pid" ]] && ((captures > 0)) &&
+    python3 -I "$here/qmp.py" "$temp/qmp.sock" system_powerdown; then
+    stop=$SECONDS
+    while kill -0 "$qemu_pid" 2>/dev/null && ((SECONDS - stop < 30)); do
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump \
+            "$output/shutdown-$(printf '%03d' $((SECONDS - stop))).png" >/dev/null 2>&1 || true
+        sleep 0.5
+    done
+    printf 'boot: power button pressed, shutdown screenshots in %s\n' "$output"
 fi
 
 if [[ "$result" == captured ]]; then

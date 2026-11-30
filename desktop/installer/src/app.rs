@@ -982,6 +982,7 @@ fn keyboard_key(id: &str) -> &'static str {
 fn step_key(step: Step) -> &'static str {
     match step {
         Step::Check => "installer-step-check",
+        Step::Shrink => "installer-step-shrink",
         Step::Partition => "installer-step-partition",
         Step::FormatEfi => "installer-step-format-efi",
         Step::WriteSystem => "installer-step-write-system",

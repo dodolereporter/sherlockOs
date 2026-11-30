@@ -73,6 +73,7 @@ installer-sherlock-summary = Dernière vérification. Ensuite, je m'occupe de to
 installer-installing-title = Installation de SherlockOS
 installer-installing-text = SherlockOS s'installe. Ne débranche pas l'ordinateur.
 installer-step-check = Vérification du disque
+installer-step-shrink = Réduction de Windows pour faire de la place
 installer-step-partition = Création des partitions
 installer-step-format-efi = Préparation du démarrage
 installer-step-write-system = Copie du système

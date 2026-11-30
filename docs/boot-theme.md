@@ -14,7 +14,7 @@ partition, and so is the theme.
 | « SherlockOS » | `boot-sherlockos.png` | `linux`, quietly, behind the splash |
 | « Démarrage de secours (noyau LTS) » | `boot-secours.png` | `linux-lts`, every message shown. Its icon is close to SherlockOS's: its title tells them apart, since GRUB gives every entry the same colours |
 | « Instantanés » | `boot-snapshot.png` | The submenu of grub-btrfs, once snapper took snapshots |
-| The other systems | `boot-other-os.png` | Each system os-prober found, under its own name: Windows through its boot manager, a Linux system with its newest kernel |
+| The other systems | `boot-other-os.png` | Each system the installer found beside SherlockOS (ADR 0049), under its own name: Windows through its boot manager. They are in `/efi/grub/other-systems.cfg`, which only the installer writes |
 | « Réglages du firmware » | `boot-firmware.png` | The UEFI settings, when the firmware can open them (`fwsetup`) |
 
 The menu waits 3 s. As on a Mac, it does not show when SherlockOS is the only system and the last
@@ -22,7 +22,7 @@ boot reached the login screen: GRUB then waits one second without drawing anythi
 maker's logo the firmware showed stays until the splash takes it over (`docs/splash.md`), and
 Escape, F4 or Shift held shows the menu, GRUB's plain one. GRUB writes `boot_success=0` in its environment block
 (`/efi/grub/grubenv`) at each boot; `sherlockos-boot-done.service` writes `1` once the login screen
-is started, then runs `sherlockos-boot-theme` again, which looks for the other systems.
+is started, then runs `sherlockos-boot-theme` again.
 
 The « SherlockOS » entry adds to the kernel's command line `quiet splash loglevel=3
 rd.udev.log_level=3 systemd.show_status=auto vt.global_cursor_default=0
@@ -54,12 +54,12 @@ never a black screen.
 | --- | --- |
 | `distro/packages/sherlockos/boot-theme/render.sh` | Renders the theme at the build (`rsvg-convert`, `grub-mkfont`), before the workspace |
 | `distro/packages/sherlockos/boot-theme/theme.cfg` | Sourced at the top of `grub.cfg`: scale, fonts, `gfxterm`, French, the splash's command line |
-| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems, the firmware, the hidden menu, `boot_success` |
-| `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg` and `other-systems.cfg`, GRUB's French messages, `grubenv` |
+| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the hidden menu, `boot_success` |
+| `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg`, GRUB's French messages, `grubenv` |
 | `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png`, at 28 px (`1x/`) and 56 px (`2x/`) |
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 
-A pacman hook runs `sherlockos-boot-theme` when the package, `grub` or `os-prober` change. It does
+A pacman hook runs `sherlockos-boot-theme` when the package or `grub` change. It does
 nothing where `/efi/grub` does not exist (the install key, which boots with systemd-boot).
 
 ## The wordmark
@@ -126,5 +126,5 @@ for screenshots only (`BOOT_CAPTURE_ONLY=1`, `boot-disk-<size>/`). The boot mark
 theme is on the EFI partition, that the command line holds `splash` (the theme's `theme.cfg` ran),
 that GRUB wrote `boot_success=0` and that `sherlockos-boot-done.service` then wrote `1`.
 
-Not tried in the bench: a machine with another system (os-prober), the hidden menu (the bench
+Tried in the bench: SherlockOS installed beside a stand-in Windows, the menu shown and Windows started from it (`just test-install-beside`, `docs/installer.md`). Not tried: the hidden menu (the bench
 boots once), Escape and Shift, `fwsetup`.

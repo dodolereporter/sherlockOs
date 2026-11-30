@@ -71,7 +71,8 @@ sherlockos-install run -                # the plan on the standard input (the wi
 | Field | Values |
 | --- | --- |
 | `target.device` | A whole disk under `/dev` |
-| `target.layout.kind` | `erase`: a new GPT table, EFI (512 MiB) then SherlockOS on the rest |
+| `target.layout.kind` | `erase`: a new GPT table, EFI (512 MiB) then SherlockOS on the rest; `beside`: in the largest free space, after `shrink` (ADR 0049) |
+| `target.layout.shrink` | With `beside`: `{ "partition", "bytes" }`, Windows' NTFS partition of the same disk and its new size (16 GiB at least), or `null` |
 | `system.language` | `fr` or `en` (`fr_FR.UTF-8`, `en_US.UTF-8`) |
 | `system.keyboard` | `fr`, `us`, `gb`, `de`, `be`, `ch-fr`, `es`, `it` (`KEYBOARDS` in `plan.rs`) |
 | `system.timezone` | A name of the tz database, checked in the installed system |
@@ -103,6 +104,25 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted | |
+
+### Beside Windows (ADR 0049, proposed)
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `check` | Also: the firmware's variables writable; the disk's EFI partition (lsblk's partitions put back under their disk by PKNAME, as it lists them flat without NAME; its type read from the table with `sfdisk --json`, and file systems with `blkid --probe`, when udev has not probed the disk yet), shared if it has 64 MiB free; BitLocker refused; `ntfsfix --no-action` refuses a hibernated volume (fast startup) or one to be checked, saying what to do in Windows; `ntfsresize --no-action` at the size asked; room for the image and 4 GiB | |
+| `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info --force` (the shrink marks the volume for Windows' check at its next start) | yes |
+| `partition` | In the largest free space: SherlockOS's own EFI partition first when Windows' is too full, then SherlockOS | |
+| `bootloader` | The firmware's entry only: the fallback path stays Windows', marked in `/etc/sherlockos/grub-not-fallback` so that `sherlockos-grub-install` never writes it; each system `os-prober` finds on an EFI partition, and Windows' boot manager on the shared one in any case, gets an entry in `/efi/grub/other-systems.cfg`, which the menu reads last and `sherlockos-grub-config` never rewrites | |
+
+The other steps are those of an erased disk.
+
+Windows is refused, before anything is written, when it is hibernated, uses fast startup, is
+marked for a check of its disk, or is encrypted by BitLocker: it must be shut down fully, fast
+startup turned off (`ntfsfix --no-action`, then the dry run of `ntfsresize`, never forced). The
+only `--force` is the read after SherlockOS's own shrink.
+
+**For the user:** at the first start of Windows after the installation, Windows checks its disk
+(chkdsk) once. This is normal: the shrink marks the volume for that check.
 
 ## What an installation writes, and how it changes later
 
@@ -154,8 +174,11 @@ machine):
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
 | `finish` | `/var/log/sherlockos-install.log` | never |
 
-The layouts beside Windows and LUKS (S-21e, S-21g) add their items here: `/etc/crypttab`, the
-`encrypt` hook, GRUB's password, the entries of the other systems.
+| `bootloader`, beside Windows | `/efi/grub/other-systems.cfg`: an entry for each system `os-prober` found | never (a system added later: run `os-prober` again) |
+| `bootloader`, beside Windows | `/etc/sherlockos/grub-not-fallback`: the fallback path is Windows' | never |
+
+The layout with LUKS (S-21g) adds its items here: `/etc/crypttab`, the `encrypt` hook, GRUB's
+password.
 
 ## The system image
 
@@ -177,7 +200,14 @@ port. The installed disk then boots alone, and its boot marker writes `BOOT-OK`
 (`docs/image.md`). The bench passes the plan through `BOOT_DRIVE`, `BOOT_FW_CFG` and
 `BOOT_MARKER` (`docs/boot-tests.md`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs it. The serial logs
+`just test-install-beside <iso>` makes a fake Windows disk in the Arch container
+(`distro/tests/install/windows-disk.sh`: Windows' four partitions, an empty NTFS volume, a boot
+manager that writes WINDOWS-OK), installs with `beside.json` (NTFS shrunk to 16 GiB), then boots
+twice with the firmware's variables kept: SherlockOS from its firmware entry to `BOOT-OK`, then
+Windows' entry of GRUB's menu, which shows since there is another system (the keys End, Up and
+Enter, pressed through QMP: « Réglages du firmware » comes last) to WINDOWS-OK.
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs both. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 
