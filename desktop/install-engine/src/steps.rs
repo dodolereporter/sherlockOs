@@ -484,7 +484,7 @@ pub const AUTODETECT_INITRAMFS_DROP_IN: &str =
 /// The drop-in of mkinitcpio that gives the initramfs of `linux` this machine's drivers only
 /// (lot S-31, docs/splash.md). The image is built in a container, so its `HOOKS` have no
 /// `autodetect`, which would keep the container's. `keyboard` goes before it, unfiltered: a
-/// keyboard plugged later still types the disk's password. The migration `0005-initramfs` writes
+/// keyboard plugged later still types the disk's password. The migration `0003-initramfs` writes
 /// the same text on systems installed before.
 pub const AUTODETECT_INITRAMFS: &str = "\
 # Written by the installer (lot S-31, docs/splash.md): the initramfs holds this machine's own
@@ -740,7 +740,7 @@ mod tests {
         assert!(name.as_bytes() > "sherlockos.conf".as_bytes());
         assert!(LTS_PRESET_TEXT.contains("default_options=\"-S autodetect\""));
         // Systems installed before get the same files from their migration.
-        let migration = include_str!("../../../distro/update/migrations/0005-initramfs");
+        let migration = include_str!("../../../distro/update/migrations/0003-initramfs");
         assert!(migration.contains(AUTODETECT_INITRAMFS));
         assert!(migration.contains(LTS_PRESET_TEXT));
         assert!(migration.contains(AUTODETECT_INITRAMFS_DROP_IN));

@@ -118,7 +118,7 @@ detects the machine again. The build of `linux-lts`'s still warns about firmware
 server cards: those warnings are harmless. No `consolefont`: no font is set in
 `/etc/vconsole.conf`, and the hook only warned; whoever sets `FONT=` adds it back.
 
-The migration `0005-initramfs` does the same on systems installed before. The boot marker prints
+The migration `0003-initramfs` does the same on systems installed before. The boot marker prints
 both sizes and checks the order and the preset.
 
 ## NVIDIA
