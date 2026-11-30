@@ -50,7 +50,7 @@ if [[ -f "$conf" ]]; then
 fi
 for key in "${!wanted[@]}"; do
     # The last line of the key is the one sherlockos-update keeps: it is replaced.
-    last="$(grep -n -E "^[[:space:]]*$key[[:space:]]*=" <<<"$text" | tail -n 1 | cut -d: -f1)" || true
+    last="$(grep -n -E "^[[:space:]]*${key}[[:space:]]*=" <<<"$text" | tail -n 1 | cut -d: -f1)" || true
     if [[ -n "$text" && -n "$last" ]]; then
         text="$(awk -v at="$last" -v line="$key=${wanted[$key]}" 'NR == at { print line; next } { print }' <<<"$text")"
     elif [[ -n "$text" ]]; then
