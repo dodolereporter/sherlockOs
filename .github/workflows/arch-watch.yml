@@ -1,0 +1,78 @@
+# The weekly watch over Arch's packages (lot Q-06, docs/ci.md): our packages at the date of
+# distro/arch/snapshot against Arch's current repositories and its security tracker. Keeps ONE
+# issue up to date, never one per package, and changes nothing else: moving the date is the pull
+# request of arch-snapshot.yml, which runs before it on Mondays.
+name: Arch watch
+
+on:
+  schedule:
+    # Mondays at 06:41 UTC, after Arch snapshot (03:23).
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+  # The script's own checks, when a pull request changes it; no issue is touched then.
+  pull_request:
+    paths:
+      - .github/watch/**
+      - .github/workflows/arch-watch.yml
+
+permissions:
+  contents: read
+
+jobs:
+  self-test:
+    name: self-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the script
+        run: python3 -I .github/watch/arch-watch.py --self-test
+
+  watch:
+    name: watch
+    needs: self-test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Reads the repository, writes its one issue: nothing else.
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with Arch and its security tracker
+        run: |
+          python3 -I .github/watch/arch-watch.py check \
+            --report "$RUNNER_TEMP/report.md" --act "$RUNNER_TEMP/act"
+
+      # Opened when something is to act on (an advisory our date lacks the fix of, a package
+      # gone, the date late); an open one is kept up to date every week, until closed by hand.
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The title the author chose, in French, as the issue is read by the project.
+          # check-language: allow-next-line
+          TITLE: "Arch : versions et avis de sécurité"
+        run: |
+          {
+            echo "Our packages at the date of \`distro/arch/snapshot\` against Arch today and https://security.archlinux.org (workflow \`arch-watch\`, $(date -u +%F)). Procedure: \`docs/ci.md\`, « The watch over Arch »."
+            echo
+            cat "$RUNNER_TEMP/report.md"
+          } > "$RUNNER_TEMP/body.md"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" \
+            --json number,title --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md"
+          elif [ "$(cat "$RUNNER_TEMP/act")" = yes ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          else
+            echo "Nothing to act on, and no issue open."
+          fi

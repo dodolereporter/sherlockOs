@@ -10,7 +10,7 @@ repo=/repo
 . "$repo/distro/arch/setup.sh"
 # shellcheck source=distro/packages/tests/fake-repo.sh
 . "$repo/distro/packages/tests/fake-repo.sh"
-arch_setup gnupg >/dev/null
+arch_setup gnupg libxml2 >/dev/null
 
 not() {
     ! "$@" >/dev/null 2>&1
@@ -21,7 +21,7 @@ trap 'rm -rf "$root"' EXIT
 install -d "$root/build"
 cp "$repo/distro/packages/sherlockos-update/PKGBUILD" "$repo"/distro/update/sherlockos-update* \
     "$repo"/distro/update/sherlockos-pacnew \
-    "$repo"/distro/update/sherlockos-migrate "$repo"/distro/update/*.{timer,rules} \
+    "$repo"/distro/update/sherlockos-migrate "$repo"/distro/update/*.{timer,rules,policy} \
     "$repo"/distro/update/update.{conf,schema.json} "$root/build/"
 # A migration of the test, to see it shipped.
 printf '#!/bin/sh\nexit 0\n' >"$root/build/0001-test"
@@ -30,13 +30,18 @@ chown -R builder:builder "$root/build"
 check "the package installs, with its dependencies" \
     pacman -U --noconfirm "$root"/build/sherlockos-update-1.0-1-any.pkg.tar.zst
 for file in /usr/lib/sherlockos/sherlockos-update /usr/lib/sherlockos/sherlockos-update-notify \
-    /usr/lib/sherlockos/sherlockos-pacnew /usr/lib/sherlockos/sherlockos-migrate /usr/lib/sherlockos/migrations/0001-test; do
+    /usr/lib/sherlockos/sherlockos-pacnew /usr/lib/sherlockos/sherlockos-migrate /usr/lib/sherlockos/migrations/0001-test \
+    /usr/lib/sherlockos/sherlockos-update-settings; do
     check "$file is a program" test -x "$file"
 done
 for file in /etc/sherlockos/update.conf /usr/share/sherlockos/update.schema.json \
-    /usr/share/polkit-1/rules.d/50-sherlockos-update.rules; do
+    /usr/share/polkit-1/rules.d/50-sherlockos-update.rules /usr/share/polkit-1/actions/org.sherlockos.update.policy; do
     check "$file is installed" test -f "$file"
 done
+check "pkexec runs the settings, and nothing else, for the action" grep -q \
+    '<annotate key="org.freedesktop.policykit.exec.path">/usr/lib/sherlockos/sherlockos-update-settings</annotate>' \
+    /usr/share/polkit-1/actions/org.sherlockos.update.policy
+check "the policy is well-formed XML" xmllint --noout /usr/share/polkit-1/actions/org.sherlockos.update.policy
 check "the settings are kept on upgrade" grep -q 'etc/sherlockos/update.conf' <(pacman -Qii sherlockos-update)
 check "the timer is enabled by the package" \
     test "$(readlink /usr/lib/systemd/system/timers.target.wants/sherlockos-update.timer)" == ../sherlockos-update.timer
