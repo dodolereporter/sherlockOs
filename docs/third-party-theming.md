@@ -90,6 +90,13 @@ stops). It sets the theme of the appearance file at start, then at every change:
 
 `toolkit-theme apply [dark|light]` does the same once.
 
+The window buttons come from a default, not from the session: `sherlockos-themes` installs
+`/usr/share/glib-2.0/schemas/90_sherlockos.gschema.override` (lot Q-143), which sets
+`org.gnome.desktop.wm.preferences button-layout` to `:minimize,maximize,close`, the buttons of our
+own windows. Firefox and the GTK applications that draw their own title bar read that key, through
+the portal or `gsettings`; GNOME's default, `appmenu:close`, left them with a close button only. A
+layout the user set keeps winning, and the boot marker checks the key on every system built.
+
 ### Switching between dark and light
 
 | Applications | Switch |
