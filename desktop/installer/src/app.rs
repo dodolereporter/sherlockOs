@@ -1261,6 +1261,7 @@ fn step_key(step: Step) -> &'static str {
         Step::Configure => "installer-step-configure",
         Step::Account => "installer-step-account",
         Step::Keyring => "installer-step-keyring",
+        Step::Drivers => "installer-step-drivers",
         Step::Initramfs => "installer-step-initramfs",
         Step::Bootloader => "installer-step-bootloader",
         Step::Finish => "installer-step-finish",

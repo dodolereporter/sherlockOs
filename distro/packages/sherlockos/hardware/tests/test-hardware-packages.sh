@@ -2,8 +2,9 @@
 # Tests sherlockos-hardware-packages against fake /sys folders, on any machine with sh: nothing
 # proposed to a machine of no known maker without an NVIDIA card (the QEMU bench, an AMD or Intel
 # machine alone), the ASUS tools to an ASUS machine, the NVIDIA modules of the kernel set to a
-# machine with an NVIDIA graphics card only, never for another NVIDIA device (its sound chip).
-# `just test-update`, and the `scripts` job of the CI.
+# machine with an NVIDIA graphics card only, never for another NVIDIA device (its sound chip);
+# `--all` names each of them (the key carries them for the installer, lot S-23b), `--missing` only
+# those not installed. `just test-update`, and the `scripts` job of the CI.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,11 +26,12 @@ machine() {
     done
 }
 
-# expect NAME PACKAGES...: what the script proposes to that machine, in that order.
+# expect NAME PACKAGES...: what the script proposes to that machine, in that order; OPTION, when
+# set, is given to it.
 expect() {
     local name="$1" got
     shift
-    got="$(SHERLOCKOS_SYS="$root/$name" sh "$script" | tr '\n' ' ')"
+    got="$(SHERLOCKOS_SYS="$root/$name" sh "$script" ${OPTION:+"$OPTION"} | tr '\n' ' ')"
     if [[ "$got" != "${*:+$* }" ]]; then
         printf 'test-hardware-packages: %s: proposed "%s", expected "%s"\n' "$name" "$got" "$*" >&2
         exit 1
@@ -53,4 +55,19 @@ machine sound-only "Dell Inc." 0x8086:0x030000 0x10de:0x040300
 expect sound-only
 # No /sys to read: nothing.
 expect nowhere
+# Every package a machine above was given is one the key carries.
+all=" $(sh "$script" --all | tr '\n' ' ')"
+for package in sherlockos-hw-asus nvidia-open nvidia-open-lts; do
+    [[ "$all" == *" $package "* ]] || { printf 'test-hardware-packages: --all lacks %s\n' "$package" >&2; exit 1; }
+done
+# --missing, with pacman stood in for: the ASUS tools installed already, the modules not.
+install -d "$root/bin"
+cat >"$root/bin/pacman" <<'PACMAN'
+#!/bin/sh
+case "$1 $2" in "-Q sherlockos-hw-asus" | "-Si "*) exit 0 ;; esac
+exit 1
+PACMAN
+chmod +x "$root/bin/pacman"
+PATH="$root/bin:$PATH" OPTION=--missing expect reference nvidia-open nvidia-open-lts
+PATH="$root/bin:$PATH" OPTION=--missing expect qemu
 printf 'test-hardware-packages: passed\n'

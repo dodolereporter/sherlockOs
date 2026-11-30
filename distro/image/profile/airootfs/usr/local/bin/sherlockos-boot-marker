@@ -4,9 +4,10 @@
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
 # French and AZERTY; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
-# module built for it when the system has one, and a machine without an NVIDIA card is not offered
-# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
-# one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# module built for it when the system has one, a machine without an NVIDIA card is neither
+# offered the modules nor given them by the installer, whose key carries the drivers; on an
+# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot menu
+# follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
 # answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
@@ -150,6 +151,22 @@ for device in /sys/bus/pci/devices/*; do
 done
 if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-open'; then
 	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
+	ok=0
+fi
+# The installer adds them from the key, with a maker's tools (lot S-23b): the key carries the
+# files of each package it may add; an installed machine without an NVIDIA card has none of them.
+drivers=/usr/share/sherlockos/installer/drivers
+if [ -f /usr/share/sherlockos/installer/system.img ]; then
+	for package in $(sherlockos-hardware-packages --all); do
+		list="$drivers/$package.list"
+		printf 'sherlockos: the key carries %s: %s\n' "$package" "$(tr '\n' ' ' <"$list" 2>&1)" >"$serial"
+		[ -s "$list" ] || { ok=0; continue; }
+		while read -r file; do
+			[ -f "$drivers/$file" ] || ok=0
+		done <"$list"
+	done
+elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
+	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
 

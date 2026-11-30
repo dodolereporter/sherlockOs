@@ -104,6 +104,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id, every migration marked applied (`docs/updates.md`) | |
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
+| `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted | |
@@ -190,6 +191,7 @@ machine):
 | `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
 | `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
+| `drivers` | The packages the machine needs, and their files in `/var/cache/pacman/pkg` | package (systems installed before are offered them by `sherlockos-hardware-offer`) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
 | `finish` | `/var/log/sherlockos-install.log` | never |

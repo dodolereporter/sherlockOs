@@ -82,6 +82,7 @@ installer-step-mount = Mounting the disk
 installer-step-configure = Language, keyboard and time zone
 installer-step-account = Creating your account
 installer-step-keyring = Update keys
+installer-step-drivers = Your machine's drivers
 installer-step-initramfs = Preparing the kernel
 installer-step-bootloader = Installing the startup menu
 installer-step-finish = Finishing
