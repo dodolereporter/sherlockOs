@@ -117,8 +117,10 @@ package_sherlockos-compositor() {
 
 package_sherlockos-shell() {
   pkgdesc='Session of SherlockOS: bar, dock, launcher, notifications, lock screen'
+  # xdg-user-dirs: the session creates the user's folders (Desktop, Documents, Downloads...) in
+  # the language of the session, which Evidence's sidebar, the dock and captures use (Q-105).
   depends=(sherlockos-compositor sherlockos-themes libgcc glibc sh pam dbus wayland libxkbcommon
-    vulkan-icd-loader mesa)
+    vulkan-icd-loader mesa xdg-user-dirs)
   optdepends=(
     'sherlockos-evidence: the file manager'
     'sherlockos-control-room: the settings'
@@ -165,6 +167,9 @@ package_sherlockos-control-room() {
   depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa hwdata)
   cd "sherlockos-$pkgver"
   _install_programs control-room
+  # In the PATH, as Evidence: its desktop entry runs `control-room` (Q-105).
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/control-room "$pkgdir/usr/bin/control-room"
   install -Dm644 desktop/control-room/control-room.desktop \
     "$pkgdir/usr/share/applications/control-room.desktop"
 }

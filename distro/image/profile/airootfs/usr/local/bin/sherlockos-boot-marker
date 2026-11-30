@@ -292,6 +292,19 @@ if [ -f /efi/grub/grub.cfg ]; then
 	[ "$sulogin" = 2 ] || ok=0
 fi
 
+# Our PAM services (lot Q-106): every stack they include is there. The lock screen's included
+# Debian's common-auth, which Arch does not have: PAM refused every password, the right one too,
+# and the author was shut out of their locked session.
+pam_missing=""
+for service in /etc/pam.d/sherlockos-lock /etc/pam.d/greetd; do
+	[ -f "$service" ] || continue
+	for stack in $(awk '$1 !~ /^#/ && ($2 == "include" || $2 == "substack") { print $3 }' "$service"); do
+		[ -f "/etc/pam.d/$stack" ] || pam_missing="$pam_missing ${service##*/}:$stack"
+	done
+done
+printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
+[ -z "$pam_missing" ] || ok=0
+
 # The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
 # unit starts, and gives it back when it stops.
 scheduler() {
@@ -377,11 +390,42 @@ else
 fi
 [ "$containers" = 1 ] || ok=0
 
-# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
-# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+# Every application of the menu starts (Q-105): the program its desktop entry runs is found in
+# the PATH the session has, or by its full path. Control Room's entry ran a program that was not
+# in the PATH, and nothing saw it before the author clicked on it.
+unrunnable=""
+for entry in /usr/share/applications/*.desktop; do
+	[ -f "$entry" ] || continue
+	program=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+	# shellcheck disable=SC2086 # split into words on purpose, as a desktop entry is
+	set -- $program
+	while [ "$#" -gt 0 ] && { [ "$1" = env ] || case "$1" in *=*) true ;; *) false ;; esac; }; do
+		shift
+	done
+	[ "$#" -gt 0 ] || continue
+	case "$1" in
+	/*) [ -x "$1" ] || unrunnable="$unrunnable ${entry##*/}" ;;
+	*) PATH=/usr/local/bin:/usr/bin command -v "$1" >/dev/null 2>&1 ||
+		unrunnable="$unrunnable ${entry##*/}" ;;
+	esac
+done
+printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
+[ -z "$unrunnable" ] || ok=0
+
+# What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
+# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
+# window up, the account's password emptied: no login stands between the key and the installer.
+# They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
+	what="the key's session with the installer"
+else
+	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
+	what="login screen"
+fi
 greeter=0
-for _ in $(seq 60); do
-	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+for _ in $(seq 90); do
+	if shown_by; then
 		greeter=1
 		break
 	fi
@@ -389,9 +433,14 @@ for _ in $(seq 60); do
 done
 if [ "$greeter" = 1 ]; then
 	sleep 15
-	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+	shown_by || greeter=0
 fi
-printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
+	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
+	[ "$password" = NP ] || ok=0
+fi
 if [ "$greeter" = 0 ]; then
 	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
 	ok=0

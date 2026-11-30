@@ -133,7 +133,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-24g | The desktop revealed: the wallpaper zooms back under the blurred curtain, the windows reappear one by one | Done |
 | Q-61, Q-62 | The keyboard and the form on the screen that shows it, the form follows the pointer's screen | Done |
 | D-49 | Reopen the last session's applications | In review |
-| - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`) | Planned |
+| - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`, ADR 0056, proposed) | Planned |
 
 ### Bar and notifications
 
@@ -145,7 +145,7 @@ on the desktop, is still to be checked on the reference laptop.
 | Q-27, Q-48, Q-49, Q-59b | Bar icons sized alike, tray clicks and chevron fixed, no first call lost by the tray watcher | Done |
 | D-20e, D-20f, D-20g, Q-72 | Control centre: Wi-Fi passwords asked again and hidden networks, Control Room opened on the right page, sound outputs, inputs and microphone | Done |
 | D-23c to D-23f | Notification bubbles: texts and actions inside, close and swipe, piles by application, notification centre, Do not disturb, the macOS « × » badge | Done |
-| D-32 | Battery, brightness and power profiles: in the bar (done), in Control Room (planned) | Partly done |
+| D-32 | Battery, brightness and power profiles: in the bar, and Control Room's « Énergie » page | Done |
 
 ### Dock
 
@@ -375,6 +375,7 @@ repository, the update service and the desktop's packages are in review.
 | - | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
+| - | One install key per release, from the network, in one file: the installer alone in kiosk mode (ADR 0055, proposed); the Wi-Fi page first | Planned |
 
 ## Beyond the first beta
 

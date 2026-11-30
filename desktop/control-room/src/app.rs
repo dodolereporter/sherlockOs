@@ -407,6 +407,8 @@ pub enum Change {
     RepeatRate(u8),
     LockAfter(Delay),
     LockWarning(Warning),
+    /// After how long the screens go off (« Énergie », lot D-32).
+    ScreenOff(Delay),
     ClipboardHistory(bool),
     ClipboardKeep(bool),
     /// Sherlock's alerts (lot A-22): a watcher on or off, a threshold.
@@ -484,6 +486,9 @@ pub enum Message {
     AppWritten(Kind, bool),
     /// The Bluetooth page: BlueZ read, an action asked or ended (lot D-26o).
     Bluetooth(crate::bluetooth::Msg),
+    /// The « Énergie » page: the battery, the backlight and the profiles read, a change asked
+    /// or done (lot D-32).
+    Energy(crate::energy::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -572,6 +577,8 @@ pub struct App {
     pub(crate) sound: Sound,
     /// The Bluetooth page's view of BlueZ (lot D-26o).
     pub(crate) bluetooth: crate::bluetooth::State,
+    /// The battery, the backlight and the energy profiles (lot D-32).
+    pub(crate) energy: crate::energy::Energy,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -662,6 +669,7 @@ impl App {
             installed: None,
             sound: Sound::Loading,
             bluetooth: crate::bluetooth::State::default(),
+            energy: crate::energy::Energy::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -702,7 +710,15 @@ impl App {
             true => app.open_network(),
             false => Task::none(),
         };
-        (app, Task::batch([load, audio, catalog, bluetooth, network]))
+        let energy = match app.page == Page::Energy {
+            true => app.energy.update(crate::energy::Msg::Tick),
+            false => Task::none(),
+        };
+        let energy = energy.map(Message::Energy);
+        (
+            app,
+            Task::batch([load, audio, catalog, bluetooth, network, energy]),
+        )
     }
 
     fn pactl(&self) -> Pactl {
@@ -805,11 +821,18 @@ impl App {
                 .map(|()| Message::Network(NetworkChange::Tick)),
             false => Subscription::none(),
         };
+        // The battery and the brightness, read again while their page is open (lot D-32).
+        let energy = match self.page == Page::Energy {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Energy(crate::energy::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
-            frames, tab, keys, appearance, screens, files, sound, bluetooth, network, asked, closed,
+            frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
+            asked, closed,
         ])
     }
 
@@ -848,6 +871,9 @@ impl App {
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
+            Message::Energy(message) => {
+                return self.energy.update(message).map(Message::Energy);
+            }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
                 let hits = search::search(&query);
@@ -1151,6 +1177,12 @@ impl App {
                 self.sidebar.show(now, false);
                 return self.memory.read();
             }
+            // The battery, the backlight and the profiles, read as the page opens (lot D-32).
+            if page == Page::Energy {
+                self.sidebar.show(now, false);
+                let tick = crate::energy::Msg::Tick;
+                return self.energy.update(tick).map(Message::Energy);
+            }
         }
         self.sidebar.show(now, false);
         Task::none()
@@ -1343,6 +1375,7 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::StackSort(_) => File::Dock,
         Change::ShowClicks(_) => File::Pointer,
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
+        Change::ScreenOff(_) => File::Power,
         Change::Layout(_)
         | Change::RepeatDelay(_)
         | Change::RepeatRate(_)
@@ -1461,6 +1494,7 @@ fn apply(s: &mut Settings, change: Change) {
         Change::RepeatRate(v) => s.keyboard.repeat_rate = from_share(v, RATES).round() as u32,
         Change::LockAfter(Delay(minutes)) => s.lock.idle_minutes = minutes,
         Change::LockWarning(Warning(seconds)) => s.lock.warn_seconds = seconds,
+        Change::ScreenOff(Delay(minutes)) => s.power.screen_off_minutes = minutes,
         Change::ClipboardHistory(on) => s.clipboard.history = on,
         Change::Alert(Alert::Disk(on)) => s.alerts.disk = on,
         Change::Alert(Alert::DiskPercent(Percent(p))) => s.alerts.disk_percent = p,
