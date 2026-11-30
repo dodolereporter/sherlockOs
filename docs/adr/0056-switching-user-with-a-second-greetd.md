@@ -1,6 +1,6 @@
 # ADR 0056: Switching user from the lock screen, through a second greetd on a free console
 
-- Status: proposed
+- Status: accepted (by the author, 2026-11-30)
 - Date: 2026-11-30
 - Lot: D-24 (the study « Switching user without closing the session » of `docs/greeter.md`;
   answers of the author, 2026-11-30: five more sessions at most, logind's default for powering off,
