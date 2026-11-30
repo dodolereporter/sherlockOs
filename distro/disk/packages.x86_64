@@ -21,3 +21,7 @@ sherlockos-boot-theme
 # brings our programs and the graphics stack, the sound and the portals (lot S-14).
 sherlockos-desktop
 sherlockos-hardware
+# The updates (docs/updates.md): the service, its timer, and the key that signs our repository and
+# its index.
+sherlockos-update
+sherlockos-keyring

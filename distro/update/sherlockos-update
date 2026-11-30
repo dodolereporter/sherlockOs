@@ -7,7 +7,8 @@
 #   sherlockos-update run --now        asked by the user: installs now, whatever the mode and time
 #
 # Exit status of check: 0 up to date, 10 an update is ready, 20 held back (a kernel without its
-# NVIDIA module), 75 busy (another update or pacman runs), 1 an error. run: 0 unless an error.
+# NVIDIA module), 30 no release followed yet (no index read since the install), 75 busy (another
+# update or pacman runs), 1 an error. run: 0 unless an error.
 #
 # Environment variables, for the tests only:
 #   SHERLOCKOS_UPDATE_CONF      the settings, /etc/sherlockos/update.conf by default
@@ -224,6 +225,13 @@ check() {
     local count reasons
     check_firmware
     follow_index
+    # A system just installed names no release until it has read a first index: there is nothing
+    # to plan against, and pacman would refuse a repository without a server.
+    if ! grep -q '^Server' "$mirrors/sherlockos" 2>/dev/null; then
+        log "no release of [sherlockos] followed yet: nothing to plan"
+        record result=no-release available=0
+        return 30
+    fi
     make_plan
     count="$(wc -l <"$state/plan")"
     if [[ "$count" -eq 0 ]]; then
@@ -578,6 +586,8 @@ run() {
     case "$status" in
         0) mark_run; migrate_alone; return 0 ;;
         20) mark_run; notify_once held; return 0 ;;
+        # Tried again at the next tick of the timer: the network may come later.
+        30) return 0 ;;
         10) ;;
         *) return "$status" ;;
     esac
