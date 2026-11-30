@@ -145,7 +145,7 @@ on the desktop, is still to be checked on the reference laptop.
 | Q-27, Q-48, Q-49, Q-59b | Bar icons sized alike, tray clicks and chevron fixed, no first call lost by the tray watcher | Done |
 | D-20e, D-20f, D-20g, Q-72 | Control centre: Wi-Fi passwords asked again and hidden networks, Control Room opened on the right page, sound outputs, inputs and microphone | Done |
 | D-23c to D-23f | Notification bubbles: texts and actions inside, close and swipe, piles by application, notification centre, Do not disturb, the macOS « × » badge | Done |
-| D-32 | Battery, brightness and power profiles: in the bar (done), in Control Room (planned) | Partly done |
+| D-32 | Battery, brightness and power profiles: in the bar, and Control Room's « Énergie » page | Done |
 
 ### Dock
 

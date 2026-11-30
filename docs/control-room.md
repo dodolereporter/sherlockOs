@@ -90,6 +90,7 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Langue et région » | Language of the interface, region of the formats (an example under it), the keyboards in their order (added, moved, removed, `MAX_KEYBOARDS` at most), the time zone, found by a city or a country | `$XDG_CONFIG_HOME/locale.conf`, `$XDG_CONFIG_HOME/sherlockos/keyboard.conf`; the zone through `timedated` | The session (at the next login), the compositor, the system |
 | « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | Every application |
 | « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | Compositor (D-25a, D-25o) |
+| « Énergie » | When the screens go off without input: 1 to 60 minutes, or never (D-32); the brightness, the energy profile and the battery are not files (below) | `$XDG_CONFIG_HOME/sherlockos/power.conf` (`screen-off-minutes`) | Compositor (D-38) |
 | « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
 | « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | the launcher as its panel opens, the companion, the bar within 250 ms |
 | « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), security updates, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
@@ -154,7 +155,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -241,6 +242,40 @@ there, not chosen here (the bar reads `bar.conf` only when it starts).
 | Wide, dark | ![Dock](control-room/dock-wide-dark.png) |
 | Narrow, light | ![Dock, narrow](control-room/dock-narrow-light.png) |
 | The stack out of the dock | ![Stack out](control-room/dock-stack-out-wide-dark.png) |
+
+### Energy (D-32)
+
+« Énergie » shows the machine's battery, its screen and its energy profile; a desktop without a
+battery or a backlight shows neither. Everything is read in a task, off the interface thread,
+as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src/energy.rs`):
+
+- « Batterie »: the charge and what the battery does (charging, on battery, charged, plugged in
+  without charging), and its « Capacité maximale », the share of its design capacity it still
+  holds, with its charge cycles when the kernel counts them. Read from
+  `/sys/class/power_supply` (`system_services::battery`): the first battery of the machine, not
+  a mouse's (scope `Device`); `energy_full` over `energy_full_design`, or the same in charge, as
+  `sherlockd --watch` reads it for its alert of a worn battery (A-22).
+- « Écran »: the brightness, read from `/sys/class/backlight` and set through logind's
+  `SetBrightness`, as the bar and the brightness keys do (`system_services::backlight`): one
+  call at a time, the last value asked meanwhile next, so that a slider dragged never queues
+  calls; a read never moves the slider while a value is on its way. « Éteindre l'écran
+  après »: `power.conf`, which the compositor follows live (D-38). The lock's own delay stays on
+  « Verrouillage ».
+- « Consommation »: « Économie », « Équilibré », « Performance », through power-profiles-daemon
+  on the system bus (`system_services::power`, moved out of the bar, which shares it); a
+  profile the machine lacks cannot be chosen, a refusal says so under the control, and without
+  the daemon the page says it does not answer.
+
+Nothing runs as root and nothing writes into sysfs: logind and the daemon ask polkit where their
+policies want it (both let the active session do it).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Energy](control-room/energy-wide-dark.png) |
+| Wide, light | ![Energy, light](control-room/energy-wide-light.png) |
+| Narrow, dark | ![Energy, narrow](control-room/energy-narrow-dark.png) |
+| In English | ![Energy, English](control-room/energy-en-wide-light.png) |
+| A desktop: no battery, no backlight, no daemon | ![Energy, desktop](control-room/energy-desktop-wide-dark.png) |
 
 ### Language and region (I-07)
 
@@ -353,6 +388,10 @@ configuration:
 - the lock delay written and read back;
 - the dock page: Sherlock and the stack's choices written in `dock.conf` with the keys of the
   stack's menu and read back by `dock-config`; its choices disabled while it is out of the dock;
+
+- the energy page on a folder laid out as sysfs: the battery, its health and cycles, the
+  backlight; the brightness sent one step at a time; only the profiles the machine has offered;
+  the screens' delay written in `power.conf` and read back by `desktop-config`;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

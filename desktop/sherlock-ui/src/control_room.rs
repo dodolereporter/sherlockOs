@@ -580,6 +580,41 @@ pub mod texts {
     pub const STACK_DISPLAY_HELP: Tr = Tr("cr-stack-display-help");
     pub const STACK_SORT_HELP: Tr = Tr("cr-stack-sort-help");
     pub const STACK_WORDS: Tr = Tr("cr-stack-words");
+    // « Énergie » (lot D-32).
+    pub const ENERGY: Tr = Tr("cr-energy");
+    pub const ENERGY_ABOUT: Tr = Tr("cr-energy-about");
+    pub const ENERGY_LOADING: Tr = Tr("cr-energy-loading");
+    pub const BATTERY_CARD: Tr = Tr("cr-battery-card");
+    pub const BATTERY_LEVEL: Tr = Tr("cr-battery-level");
+    pub const BATTERY_CHARGING: Tr = Tr("cr-battery-charging");
+    pub const BATTERY_DISCHARGING: Tr = Tr("cr-battery-discharging");
+    pub const BATTERY_FULL: Tr = Tr("cr-battery-full");
+    pub const BATTERY_IDLE: Tr = Tr("cr-battery-idle");
+    pub const BATTERY_HEALTH: Tr = Tr("cr-battery-health");
+    pub const BATTERY_HEALTH_HELP: Tr = Tr("cr-battery-health-help");
+    pub const SCREEN_CARD: Tr = Tr("cr-screen-card");
+    pub const BRIGHTNESS: Tr = Tr("cr-brightness");
+    pub const BRIGHTNESS_HELP: Tr = Tr("cr-brightness-help");
+    pub const BRIGHTNESS_REFUSED: Tr = Tr("cr-brightness-refused");
+    pub const SCREEN_OFF: Tr = Tr("cr-screen-off");
+    pub const SCREEN_OFF_HELP: Tr = Tr("cr-screen-off-help");
+    pub const PROFILE_CARD: Tr = Tr("cr-profile-card");
+    pub const POWER_PROFILE: Tr = Tr("cr-power-profile");
+    pub const POWER_PROFILE_HELP: Tr = Tr("cr-power-profile-help");
+    pub const PROFILE_SAVER: Tr = Tr("cr-profile-saver");
+    pub const PROFILE_BALANCED: Tr = Tr("cr-profile-balanced");
+    pub const PROFILE_PERFORMANCE: Tr = Tr("cr-profile-performance");
+    pub const PROFILE_ABSENT: Tr = Tr("cr-profile-absent");
+    pub const PROFILE_REFUSED: Tr = Tr("cr-profile-refused");
+    pub const BATTERY_WORDS: Tr = Tr("cr-battery-words");
+    pub const BRIGHTNESS_WORDS: Tr = Tr("cr-brightness-words");
+    pub const SCREEN_OFF_WORDS: Tr = Tr("cr-screen-off-words");
+    pub const PROFILE_WORDS: Tr = Tr("cr-profile-words");
+
+    /// The health of the battery, with its charge cycles.
+    pub fn battery_cycles(count: u32) -> String {
+        crate::t!("cr-battery-cycles", count = count)
+    }
 
     /// « 15 s ».
     pub fn seconds(n: u32) -> String {
