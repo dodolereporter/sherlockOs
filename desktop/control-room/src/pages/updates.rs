@@ -1,16 +1,32 @@
 //! The « Mises à jour » page (lot D-26k): what `sherlockos-update` found or did and when it last
-//! checked, with « Rechercher des mises à jour », « Installer maintenant » and « Redémarrer »; the
+//! checked, with « Rechercher des mises à jour », « Installer maintenant » and « Redémarrer »; its
+//! mode, its time and the least battery it installs on, and when it never installs; the
 //! snapshot to go back to (`updates.rs`).
 
 use iced::widget::{Row, column, container, row, space};
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, Element, Length, Padding};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
 use sherlock_ui::{color, metrics, typography};
 
-use crate::app::{App, Message};
+use crate::app::{App, Hour, Message, Percent, percents};
 use crate::search::Setting;
-use crate::updates::{Action, Mode, Msg, Outcome, Settings, Status, Wait};
+use crate::updates::{
+    Action, Mode, Msg, Outcome, Pair, Refusal, Settings, Status, Step, Wait, same_kind,
+};
+
+/// The hours the menu offers: every half hour, and `current` if it falls between two.
+fn hours(current: u32) -> Vec<Hour> {
+    let mut hours: Vec<Hour> = (0..24 * 60)
+        .step_by(cr::HOUR_STEP as usize)
+        .map(Hour)
+        .collect();
+    if !hours.contains(&Hour(current)) {
+        hours.push(Hour(current));
+        hours.sort();
+    }
+    hours
+}
 
 /// What the head of the page says, and the buttons it offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +36,21 @@ pub(crate) struct Head {
     pub check: bool,
     pub install: bool,
     pub restart: bool,
+    /// The share of the run done, while one runs.
+    pub progress: Option<u8>,
+}
+
+/// What a step of a run is called.
+fn step_name(step: Step) -> &'static str {
+    match step {
+        Step::Check => t::STEP_CHECK.get(),
+        Step::Download => t::STEP_DOWNLOAD.get(),
+        Step::Snapshot => t::STEP_SNAPSHOT.get(),
+        Step::Install => t::STEP_INSTALL.get(),
+        Step::Migrations => t::STEP_MIGRATIONS.get(),
+        Step::Checks => t::STEP_CHECKS.get(),
+        Step::Applications => t::STEP_APPLICATIONS.get(),
+    }
 }
 
 /// The head for the state read, the settings, and the action under way.
@@ -34,7 +65,23 @@ pub(crate) fn head(
         check: true,
         install: false,
         restart: false,
+        progress: None,
     };
+    // A run under way, asked here or by the timer: its step, how far it is.
+    if let Some(step) = status.and_then(|s| s.step) {
+        let title = match step {
+            Step::Check => t::UPDATE_CHECKING,
+            _ => t::UPDATE_INSTALLING,
+        };
+        let (number, total) = (step.number(), Step::ALL.len());
+        let help = t::update_step(number, total, step_name(step));
+        let share = u8::try_from(number * 100 / (total + 1)).unwrap_or(100);
+        return Head {
+            check: false,
+            progress: Some(share),
+            ..new(title.get().to_owned(), &help)
+        };
+    }
     match under_way {
         Some(Action::Check) => {
             let head = new(t::UPDATE_CHECKING.get().to_owned(), "");
@@ -131,6 +178,7 @@ impl App {
         let status = status.as_ref();
         let under_way = view.started.map(|s| s.action);
         let mut cards = vec![self.updates_head(width, head(settings, status, under_way))];
+        cards.push(self.update_settings(width, settings));
         if let Some(number) = status.and_then(|s| s.snapshot) {
             let value = ui::body(t::snapshot_number(number));
             let help = t::SNAPSHOT_HELP.get();
@@ -152,7 +200,7 @@ impl App {
             lines.push(t::last_check(&when));
         }
         let lines: Vec<String> = lines.into_iter().filter(|l| !l.is_empty()).collect();
-        let text = column![
+        let mut text = column![
             ui::body(head.title)
                 .size(typography::CARD_TITLE_SIZE)
                 .font(typography::UI_SEMIBOLD),
@@ -162,6 +210,13 @@ impl App {
         ]
         .spacing(metrics::GAP_TIGHT)
         .width(Length::Fill);
+        if let Some(share) = head.progress {
+            let bar = ui::progress_bar(f32::from(share) / 100.0);
+            text = text.push(container(bar).padding(Padding {
+                top: metrics::GAP_ICON,
+                ..Padding::ZERO
+            }));
+        }
         let idle = view.started.is_none();
         let mut buttons: Row<'_, Message> = Row::new().spacing(metrics::GAP_INLINE);
         if head.check {
@@ -183,7 +238,9 @@ impl App {
             let restart = Message::Updates(Msg::Restart);
             buttons = buttons.push(ui::primary_button(t::RESTART_NOW.get(), Some(restart)));
         }
+        // A run under way offers nothing: its bar goes the whole width.
         let line: Element<'_, Message> = match width < cr::STACK_WIDTH {
+            _ if head.progress.is_some() => text.into(),
             true => column![text, buttons].spacing(metrics::GAP_ICON).into(),
             false => row![text, buttons]
                 .spacing(metrics::GAP_ROW)
@@ -196,6 +253,83 @@ impl App {
             .id(crate::scroll::row(Setting::UpdateStatus))
             .width(Length::Fill);
         self.card(None, vec![head.into()])
+    }
+
+    /// The mode, the time, the battery, and what never waits for them.
+    fn update_settings(&self, width: f32, settings: &Settings) -> Element<'_, Message> {
+        let view = &self.updates;
+        let set = |pair: Pair| {
+            view.writing
+                .is_none()
+                .then_some(Message::Updates(Msg::Set(pair)))
+        };
+        // A refusal is said under the row of its change, until the next one.
+        let help = |pair: Pair, usual: String| match view.refused {
+            Some((refused, Refusal::Refused)) if same_kind(refused, pair) => {
+                t::UPDATE_REFUSED.get().to_owned()
+            }
+            Some((refused, Refusal::Failed)) if same_kind(refused, pair) => {
+                t::UPDATE_FAILED.get().to_owned()
+            }
+            _ => usual,
+        };
+        let modes = [
+            (t::UPDATE_MODE_AUTO, Mode::Auto),
+            (t::UPDATE_MODE_NOTIFY, Mode::Notify),
+            (t::UPDATE_MODE_NEVER, Mode::Never),
+        ]
+        .map(|(label, mode)| (label, settings.mode == mode, set(Pair::Mode(mode))));
+        let mode_help = match settings.mode {
+            Mode::Auto => t::UPDATE_MODE_AUTO_HELP,
+            Mode::Notify => t::UPDATE_MODE_NOTIFY_HELP,
+            Mode::Never => t::UPDATE_MODE_NEVER_HELP,
+        };
+        let mode_help = help(Pair::Mode(settings.mode), mode_help.get().to_owned());
+        let menus = view.writing.is_none() && settings.mode != Mode::Never;
+        let time: Element<'_, Message> = match menus {
+            true => self.dropdown(
+                hours(settings.time),
+                Some(Hour(settings.time)),
+                |hour| Message::Updates(Msg::Set(Pair::Time(hour.0))),
+                cr::UPDATE_MENU_WIDTH,
+            ),
+            false => ui::description(Hour(settings.time).to_string()).into(),
+        };
+        let battery: Element<'_, Message> = match menus {
+            true => self.dropdown(
+                percents(&cr::UPDATE_BATTERY_PERCENTS, settings.min_battery),
+                Some(Percent(settings.min_battery)),
+                |p| Message::Updates(Msg::Set(Pair::MinBattery(p.0))),
+                cr::UPDATE_MENU_WIDTH,
+            ),
+            false => ui::description(Percent(settings.min_battery).to_string()).into(),
+        };
+        let mode = ui::segmented(modes.to_vec());
+        let rows = vec![
+            self.row(Setting::UpdateMode, width, mode_help, mode, true),
+            self.row(
+                Setting::UpdateTime,
+                width,
+                help(Pair::Time(0), t::UPDATE_TIME_HELP.get().to_owned()),
+                time,
+                false,
+            ),
+            self.row(
+                Setting::UpdateBattery,
+                width,
+                help(Pair::MinBattery(0), t::UPDATE_BATTERY_HELP.get().to_owned()),
+                battery,
+                false,
+            ),
+            self.row(
+                Setting::UpdateQuiet,
+                width,
+                t::update_quiet_help(settings.min_battery),
+                space().into(),
+                false,
+            ),
+        ];
+        self.card(Some(t::UPDATE_SETTINGS_CARD.get()), rows)
     }
 }
 
@@ -224,6 +358,12 @@ mod tests {
         assert!(restart.restart && !restart.install);
         let held = head_of("result=held\navailable=4\n");
         assert!(!held.install, "installing would be held again");
+        let mut running = parse_state("result=available\navailable=3\n");
+        running.step = Some(Step::Snapshot);
+        let snapshot = head(&settings, Some(&running), None);
+        assert_eq!(snapshot.title, t::UPDATE_INSTALLING.get());
+        assert_eq!(snapshot.help, t::update_step(3, 7, t::STEP_SNAPSHOT.get()));
+        assert!(!snapshot.check && !snapshot.install && snapshot.progress == Some(37));
         let checking = head(&settings, None, Some(Action::Check));
         assert_eq!(checking.title, t::UPDATE_CHECKING.get());
         assert!(!checking.check);

@@ -261,7 +261,9 @@ and « Installer maintenant » of Control Room's « Mises à jour » (lot D-26k)
 failures): « Rechercher des mises à jour » of that page, which writes the state and downloads
 nothing into pacman's cache. polkit lets the user of the active local session start these two,
 and nothing else of the updates (`systemctl start --no-block <unit>`, as Control Room does, or
-`org.freedesktop.systemd1.Manager.StartUnit` on D-Bus).
+`org.freedesktop.systemd1.Manager.StartUnit` on D-Bus). Neither asks for a password, by the author's choice:
+what they install is only what the signed index names. Changing the settings does
+(`sherlockos-update-settings`, above).
 
 The journal: `journalctl -u sherlockos-update -u sherlockos-update-now`; pacman's own log is
 `/var/log/pacman.log`.
@@ -369,6 +371,15 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `pacnew` | The configuration files left with a `.pacnew` by the last update, listed in `pacnew` beside the state |
 | `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
 
+## Progress
+
+While it runs, `sherlockos-update` writes `/var/lib/sherlockos-update/progress`, replaced as a
+whole at each step: `pid=` (its process) and `step=`, one of `check`, `download`, `snapshot`,
+`install`, `migrations`, `checks`, `applications`, in that order. The file is removed when the
+process ends; a check refused because another run holds the lock leaves that run's. Control Room
+shows it while `/proc/<pid>` exists: a run killed, or a machine stopped, leaves a file that
+shows nothing.
+
 ## Tests
 
 `just test-update` runs `distro/update/tests/test-check.sh`, then `test-run.sh`, in the Arch
@@ -415,11 +426,11 @@ result kept; nothing on battery, in mode `notify` without the user, or before th
 `test-check.sh` also checks that a system that read no index yet stops at status 30.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
-`test-run.sh` also checks that a restart asked names the boot it is asked from; `test-package.sh`
+`test-run.sh` also checks that a restart asked names the boot it is asked from, that the progress
+says the snapshot and the checks by the run's own process, and is gone after; `test-package.sh`
 that systemd accepts `sherlockos-update-check.service`.
 
 ## Not done yet
 
-- On Control Room's « Mises à jour » (lot D-26k): the mode, the time and the battery (written by
-  `sherlockos-update-settings`, lot D-26f), the progress of a run, what each update brings, and
-  the history.
+- On Control Room's « Mises à jour » (lot D-26k): what each update brings (our packages, Arch's,
+  the security advisories, the drivers, the firmware, Flatpak's applications) and the history.

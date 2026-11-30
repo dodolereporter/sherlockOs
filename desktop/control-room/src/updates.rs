@@ -19,6 +19,10 @@ use sherlock_ui::texts::LocalTime;
 pub struct Paths {
     pub conf: PathBuf,
     pub state: PathBuf,
+    /// The step a run is at, while it runs (`sherlockos-update`'s `step`).
+    pub progress: PathBuf,
+    /// Where a process's folder is: a progress whose process is gone is over.
+    pub proc: PathBuf,
     /// The identifier of this boot: a restart asked from another boot is done.
     pub boot_id: PathBuf,
     pub pkexec: OsString,
@@ -31,6 +35,8 @@ impl Default for Paths {
         Self {
             conf: PathBuf::from("/etc/sherlockos/update.conf"),
             state: PathBuf::from("/var/lib/sherlockos-update/state"),
+            progress: PathBuf::from("/var/lib/sherlockos-update/progress"),
+            proc: PathBuf::from("/proc"),
             boot_id: PathBuf::from("/proc/sys/kernel/random/boot_id"),
             pkexec: OsString::from("pkexec"),
             helper: OsString::from("/usr/lib/sherlockos/sherlockos-update-settings"),
@@ -168,7 +174,7 @@ pub fn done(started: Started, status: Option<&Status>) -> bool {
     let Some(status) = status else {
         return false;
     };
-    if status.checked == started.before {
+    if status.checked == started.before || status.step.is_some() {
         return false;
     }
     match started.action {
@@ -323,6 +329,66 @@ pub struct Status {
     pub reason: Option<String>,
     /// The boot the restart was asked from.
     pub boot: Option<String>,
+    /// The step of the run under way, if one runs (`progress` beside the state).
+    pub step: Option<Step>,
+}
+
+/// The steps of a run, in their order (`step` of `sherlockos-update`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Check,
+    Download,
+    Snapshot,
+    Install,
+    Migrations,
+    Checks,
+    Applications,
+}
+
+impl Step {
+    pub const ALL: [Self; 7] = [
+        Self::Check,
+        Self::Download,
+        Self::Snapshot,
+        Self::Install,
+        Self::Migrations,
+        Self::Checks,
+        Self::Applications,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Download => "download",
+            Self::Snapshot => "snapshot",
+            Self::Install => "install",
+            Self::Migrations => "migrations",
+            Self::Checks => "checks",
+            Self::Applications => "applications",
+        }
+    }
+
+    /// Its place, from 1.
+    pub fn number(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|s| *s == self)
+            .map_or(1, |at| at + 1)
+    }
+}
+
+/// The step of `progress`, when the process that wrote it still runs.
+pub fn parse_progress(text: &str, proc: &std::path::Path) -> Option<Step> {
+    let mut pid = None;
+    let mut step = None;
+    for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
+        match key {
+            "pid" => pid = value.parse::<u32>().ok().filter(|p| *p > 0),
+            "step" => step = Step::ALL.into_iter().find(|s| s.key() == value),
+            _ => {}
+        }
+    }
+    proc.join(pid?.to_string()).is_dir().then_some(step?)
 }
 
 /// What an update waits for (`reason` of `waiting`).
@@ -428,6 +494,10 @@ pub fn read(paths: &Paths) -> (Settings, Option<Status>) {
         .map(|t| parse_settings(&t))
         .unwrap_or_default();
     let mut status = text(&paths.state).map(|t| parse_state(&t));
+    let step = text(&paths.progress).and_then(|t| parse_progress(&t, &paths.proc));
+    if step.is_some() {
+        status.get_or_insert_with(Status::default).step = step;
+    }
     if let Some(status) = &mut status
         && let Some(asked) = &status.boot
         && text(&paths.boot_id).is_some_and(|now| now.trim() != asked)
@@ -578,6 +648,7 @@ mod tests {
             conf: dir.join("update.conf"),
             state: dir.join("state"),
             boot_id: dir.join("boot_id"),
+            progress: dir.join("progress"),
             ..Paths::default()
         };
         std::fs::write(&paths.state, "result=installed\nrestart=yes\nboot=1234\n").expect("state");
@@ -632,5 +703,27 @@ mod tests {
         let _ = view.update(Msg::Restarted(restart(&view.paths)));
         assert!(view.start_refused);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_progress_counts_while_its_process_runs() {
+        let proc = std::path::Path::new("/proc");
+        let ours = format!("pid={}\nstep=install\n", std::process::id());
+        assert_eq!(parse_progress(&ours, proc), Some(Step::Install));
+        assert_eq!(Step::Install.number(), 4);
+        // A process gone (killed, the machine stopped): nothing runs.
+        assert_eq!(parse_progress("pid=999999999\nstep=install\n", proc), None);
+        let unknown = format!("pid={}\nstep=dance\n", std::process::id());
+        assert_eq!(parse_progress(&unknown, proc), None);
+        let check = Started {
+            action: Action::Check,
+            before: None,
+        };
+        let running = Status {
+            checked: Some(1),
+            step: Some(Step::Check),
+            ..Status::default()
+        };
+        assert!(!done(check, Some(&running)), "the run is not over");
     }
 }

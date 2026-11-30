@@ -120,6 +120,13 @@ record() {
     mv -f "$file.new" "$file"
 }
 
+# The step a run is at, for Control Room's progress: this process and the step, in
+# $state/progress, replaced as a whole and removed when the process ends (docs/updates.md).
+step() {
+    printf 'pid=%s\nstep=%s\n' "$$" "$1" >"$state/progress.new"
+    mv -f "$state/progress.new" "$state/progress"
+}
+
 # One update at a time, and never while pacman runs.
 take_lock() {
     mkdir -p "$(dirname "$lock")"
@@ -232,6 +239,7 @@ kernel_guard() {
 
 check() {
     local count reasons
+    step check
     check_firmware
     follow_index
     # A system just installed names no release until it has read a first index: there is nothing
@@ -290,6 +298,7 @@ update_flatpaks() {
         log "flatpak: waiting: $reason"
         return 0
     fi
+    step applications
     code=0
     timeout 1h flatpak update --system --noninteractive --assumeyes 2>&1 | sed 's/^/flatpak (system): /' ||
         code=$?
@@ -423,6 +432,7 @@ migrated=no
 apply_migrations() {
     local pre="$1" failed
     migrations_pending || return 0
+    step migrations
     if "$migrate" run | tee "$state/migrate.out"; then
         migrated=yes
         return 0
@@ -521,6 +531,7 @@ install_plan() {
     if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
         install_failed "no snapshot can be taken (snapper, configuration root): nothing installed"
     fi
+    step snapshot
     # The description shows in the boot menu: interface text, in French.
     # check-language: allow-next-line
     pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
@@ -536,6 +547,7 @@ install_plan() {
         cp -f "$sync" "/var/lib/pacman/sync/.$(basename "$sync").new"
         mv -f "/var/lib/pacman/sync/.$(basename "$sync").new" "/var/lib/pacman/sync/$(basename "$sync")"
     done
+    step install
     mapfile -t keyrings < <(awk '$1 ~ /-keyring$/ { print $1 }' "$state/plan")
     # snap-pac's own snapshots are skipped: the two of the update are enough.
     if [[ ${#keyrings[@]} -gt 0 ]]; then
@@ -554,6 +566,7 @@ install_plan() {
     apply_migrations "$pre"
     handle_pacnew
 
+    step checks
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
         systemctl is-active --quiet "$unit" 2>/dev/null || problems="${problems:+$problems; }$unit stopped"
@@ -607,6 +620,7 @@ run() {
         mark_run
         return 0
     fi
+    step download
     pacman -Swu --dbpath "$state/db" --noconfirm >/dev/null || fail "the packages cannot be downloaded"
     if [[ "$when" == --scheduled && "${setting[mode]}" == notify ]]; then
         log "downloaded, waiting for the user"
@@ -631,6 +645,8 @@ run() {
 [[ "$(id -u)" == 0 ]] || { log "sherlockos-update runs as root"; exit 2; }
 read_settings
 mkdir -p "$state"
+# The progress is this process's only: a check refused as busy leaves the other run's.
+trap 'grep -qx "pid=$$" "$state/progress" 2>/dev/null && rm -f "$state/progress"' EXIT
 case "$1" in
     check)
         take_lock

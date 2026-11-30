@@ -233,11 +233,15 @@ pub enum Setting {
     Graphics,
     Disk,
     UpdateStatus,
+    UpdateMode,
+    UpdateTime,
+    UpdateBattery,
+    UpdateQuiet,
     Snapshot,
 }
 
 impl Setting {
-    pub const ALL: [Self; 89] = [
+    pub const ALL: [Self; 93] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -326,6 +330,10 @@ impl Setting {
         Self::Graphics,
         Self::Disk,
         Self::UpdateStatus,
+        Self::UpdateMode,
+        Self::UpdateTime,
+        Self::UpdateBattery,
+        Self::UpdateQuiet,
         Self::Snapshot,
     ];
 
@@ -446,6 +454,26 @@ impl Setting {
             Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
             Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
             Self::UpdateStatus => (Updates, t::UPDATE_STATUS.get(), t::UPDATES_WORDS.get()),
+            Self::UpdateMode => (
+                Updates,
+                t::UPDATE_MODE.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateTime => (
+                Updates,
+                t::UPDATE_TIME.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateBattery => (
+                Updates,
+                t::UPDATE_BATTERY.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateQuiet => (
+                Updates,
+                t::UPDATE_QUIET.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
             Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
         }
     }

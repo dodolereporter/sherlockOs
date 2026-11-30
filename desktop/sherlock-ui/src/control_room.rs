@@ -80,6 +80,10 @@ pub const LOCK_WARNINGS: [u32; 5] = [0, 5, 10, 15, 30];
 /// battery, in percent.
 pub const ALERT_DISK_PERCENTS: [u8; 5] = [5, 10, 15, 20, 25];
 pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
+/// The least battery the updates install on, offered (lot D-26k, `update.conf`).
+pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
+/// Width of the menus of the time and the battery of the updates.
+pub const UPDATE_MENU_WIDTH: f32 = 160.0;
 /// Width of the menus of the lock delay and of the default applications.
 pub const DELAY_WIDTH: f32 = 160.0;
 pub const APP_MENU_WIDTH: f32 = CONTROL_WIDTH;
@@ -848,13 +852,36 @@ pub mod texts {
     pub const UPDATE_INSTALLING: Tr = Tr("cr-update-installing");
     pub const UPDATE_INSTALLING_HELP: Tr = Tr("cr-update-installing-help");
     pub const UPDATE_START_REFUSED: Tr = Tr("cr-update-start-refused");
+    pub const STEP_CHECK: Tr = Tr("cr-step-check");
+    pub const STEP_DOWNLOAD: Tr = Tr("cr-step-download");
+    pub const STEP_SNAPSHOT: Tr = Tr("cr-step-snapshot");
+    pub const STEP_INSTALL: Tr = Tr("cr-step-install");
+    pub const STEP_MIGRATIONS: Tr = Tr("cr-step-migrations");
+    pub const STEP_CHECKS: Tr = Tr("cr-step-checks");
+    pub const STEP_APPLICATIONS: Tr = Tr("cr-step-applications");
     pub const CHECK_NOW: Tr = Tr("cr-check-now");
     pub const INSTALL_NOW: Tr = Tr("cr-install-now");
     pub const RESTART_NOW: Tr = Tr("cr-restart-now");
+    pub const UPDATE_SETTINGS_CARD: Tr = Tr("cr-update-settings-card");
+    pub const UPDATE_MODE: Tr = Tr("cr-update-mode");
+    pub const UPDATE_MODE_AUTO: Tr = Tr("cr-update-mode-auto");
+    pub const UPDATE_MODE_NOTIFY: Tr = Tr("cr-update-mode-notify");
+    pub const UPDATE_MODE_NEVER: Tr = Tr("cr-update-mode-never");
+    pub const UPDATE_MODE_AUTO_HELP: Tr = Tr("cr-update-mode-auto-help");
+    pub const UPDATE_MODE_NOTIFY_HELP: Tr = Tr("cr-update-mode-notify-help");
+    pub const UPDATE_MODE_NEVER_HELP: Tr = Tr("cr-update-mode-never-help");
+    pub const UPDATE_TIME: Tr = Tr("cr-update-time");
+    pub const UPDATE_TIME_HELP: Tr = Tr("cr-update-time-help");
+    pub const UPDATE_BATTERY: Tr = Tr("cr-update-battery");
+    pub const UPDATE_BATTERY_HELP: Tr = Tr("cr-update-battery-help");
+    pub const UPDATE_QUIET: Tr = Tr("cr-update-quiet");
+    pub const UPDATE_REFUSED: Tr = Tr("cr-update-refused");
+    pub const UPDATE_FAILED: Tr = Tr("cr-update-failed");
     pub const BACK_CARD: Tr = Tr("cr-back-card");
     pub const SNAPSHOT: Tr = Tr("cr-snapshot");
     pub const SNAPSHOT_HELP: Tr = Tr("cr-snapshot-help");
     pub const UPDATES_WORDS: Tr = Tr("cr-updates-words");
+    pub const UPDATE_SETTINGS_WORDS: Tr = Tr("cr-update-settings-words");
     pub const SNAPSHOT_WORDS: Tr = Tr("cr-snapshot-words");
 
     /// « 3 mises à jour disponibles ».
@@ -867,9 +894,24 @@ pub mod texts {
         crate::t!("cr-update-auto-help", time = hour(minutes))
     }
 
+    /// « Étape 3 sur 7 : point de retour ».
+    pub fn update_step(number: usize, total: usize, step: &str) -> String {
+        crate::t!(
+            "cr-update-step",
+            number = number,
+            total = total,
+            step = step
+        )
+    }
+
     /// « Dernière vérification : aujourd'hui, 03:00 ».
     pub fn last_check(when: &str) -> String {
         crate::t!("cr-update-last-check", when = when)
+    }
+
+    /// « Jamais pendant un jeu, … ni sur batterie sous 40 % … ».
+    pub fn update_quiet_help(percent: u8) -> String {
+        crate::t!("cr-update-quiet-help", percent = percent)
     }
 
     /// The number of a snapshot: « n° 42 ».
