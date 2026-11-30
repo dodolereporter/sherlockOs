@@ -1181,6 +1181,7 @@ version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
+ "desktop-config",
  "futures",
  "iced",
  "iced_exwlshell",
