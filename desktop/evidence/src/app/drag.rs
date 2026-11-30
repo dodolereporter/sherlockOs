@@ -1,5 +1,6 @@
 //! Drag and drop and the clipboard of files, on the side of the application (lot E-03): a press
-//! on the selection that becomes a drag out of the window, files dropped on the window (moved,
+//! on an item that becomes a drag out of the window (lot E-21: anywhere on its row or tile, never
+//! a lasso, which starts on the background only), files dropped on the window (moved,
 //! or copied with Ctrl) into the folder under the pointer or the one shown, the folder that
 //! lights up and opens when the pointer rests on it, and Ctrl + C, X and V with the other
 //! applications. The Wayland side is in `crate::dnd`.
@@ -14,6 +15,7 @@ use super::{App, Clip, Location, Message, done};
 use crate::dnd::{self, Action, Command, Event, Link};
 use crate::listing::Kind;
 use crate::ops;
+use crate::selection::Click;
 use crate::transfer::Mode;
 use sherlock_ui::texts::evidence as texts;
 
@@ -21,9 +23,9 @@ use sherlock_ui::texts::evidence as texts;
 #[derive(Default)]
 pub(crate) struct Dnd {
     link: Option<Link>,
-    /// A press on the selection, where it was, and the row to select alone if it stays a click
-    /// (pressed on a multiple selection, which a drag carries whole).
-    press: Option<(Point, Option<usize>)>,
+    /// A press on an item, where it was, and the click that waits for the release (pressed on
+    /// a selected item, whose selection a drag carries whole).
+    press: Option<(Point, Option<(usize, Click)>)>,
     /// A drag started here, with what it carries.
     out: Option<Vec<PathBuf>>,
     /// Files dragged over the window.
@@ -95,6 +97,7 @@ pub(crate) struct Over {
 }
 
 impl Dnd {
+    /// `false`: no thread to send to (not on Wayland).
     fn send(&self, command: Command) -> bool {
         match &self.link {
             Some(link) => {
@@ -158,27 +161,35 @@ impl App {
         Task::run(events, Message::Dnd)
     }
 
-    /// A press on the row `index`. `false`: it was a plain press on a row of a multiple
-    /// selection, which is kept until the release, for a drag to carry it whole.
-    pub(super) fn dnd_press(&mut self, index: usize, plain: bool, on_name: bool) -> bool {
+    /// A press on the item `index`, anywhere on its row or tile: moved past `drag::THRESHOLD`,
+    /// it takes the item, with the selection if it is part of it (lot E-21). `true`: its click
+    /// waits for the release, as in the Finder: pressed on an item of a multiple selection, or
+    /// with Ctrl on a selected item, a drag carries the selection whole, and a click without a
+    /// move selects the item alone, or takes it out.
+    pub(super) fn dnd_press(&mut self, index: usize, how: Click) -> bool {
+        let wait = self.selection.contains(index)
+            && match how {
+                Click::Only => self.selection.len() > 1,
+                Click::Toggle => true,
+                Click::Range | Click::AddRange => false,
+            };
+        self.dnd.press = Some((self.pointer, wait.then_some((index, how))));
+        wait
+    }
+
+    /// The press is forgotten: the item opened (a double click).
+    pub(super) fn dnd_forget(&mut self) {
         self.dnd.press = None;
-        let movable = matches!(self.location, Location::Folder(_)) && self.dnd.link.is_some();
-        if !movable || !on_name {
-            return true;
-        }
-        let keep = plain && self.selection.contains(index) && self.selection.len() > 1;
-        self.dnd.press = Some((self.pointer, keep.then_some(index)));
-        !keep
     }
 
     /// The left button went up: a press kept for a drag was a click after all.
     pub(super) fn dnd_release(&mut self) {
-        if let Some((_, Some(index))) = self.dnd.press.take() {
-            self.select_only(index);
+        if let Some((_, Some((index, how)))) = self.dnd.press.take() {
+            self.selection.click(index, how);
         }
     }
 
-    /// The pointer moved: a press on the selection far enough becomes a drag.
+    /// The pointer moved: a press on an item far enough becomes a drag of what is selected.
     pub(super) fn dnd_moved(&mut self) {
         let Some((at, _)) = self.dnd.press else {
             return;
@@ -189,6 +200,10 @@ impl App {
         }
         self.dnd.press = None;
         self.lasso = None;
+        if !matches!(self.location, Location::Folder(_)) {
+            tracing::info!("drag not started: the trash's items are not dragged out");
+            return;
+        }
         let selected: Vec<_> = self
             .selection
             .iter()
@@ -221,6 +236,10 @@ impl App {
         tracing::info!(files = paths.len(), "drag out");
         if self.dnd.send(Command::Drag(paths.clone(), items)) {
             self.dnd.out = Some(paths);
+        } else {
+            tracing::warn!(
+                "drag not started: no drag and drop thread (not on Wayland, or it did not start)"
+            );
         }
     }
 
@@ -433,5 +452,15 @@ impl App {
             0.5 + 0.5 * (t * std::f32::consts::TAU).cos()
         };
         Some((Some(target), light))
+    }
+}
+
+#[cfg(test)]
+impl App {
+    /// A drag and drop thread of the test: the commands sent to it come out of the receiver.
+    pub(crate) fn dnd_for_tests(&mut self) -> std::sync::mpsc::Receiver<Command> {
+        let (link, received) = Link::for_tests();
+        self.dnd.link = Some(link);
+        received
     }
 }

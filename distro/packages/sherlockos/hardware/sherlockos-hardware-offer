@@ -1,0 +1,65 @@
+#!/bin/sh
+# In the user's session (/etc/xdg/autostart, docs/autostart.md): when this machine needs packages
+# the system lacks (lot S-23b: installed before the installer added them), says so in a
+# notification, and installs them only if the user asks, with an administrator's password.
+# « Plus tard » stays silent until the list changes. Never on the install key. Its texts are
+# interface text, in French. SHERLOCKOS_KEY stands for /run/archiso in its test.
+set -u
+[ -e "${SHERLOCKOS_KEY:-/run/archiso}" ] && exit 0
+packages=$(sherlockos-hardware-packages --missing | tr '\n' ' ')
+packages=${packages% }
+[ -n "$packages" ] || exit 0
+state=${XDG_STATE_HOME:-$HOME/.local/state}/sherlockos
+[ "$(cat "$state/hardware-offered" 2>/dev/null)" = "$packages" ] && exit 0
+
+what=""
+# add TEXT: one more thing in the sentence.
+add() { what=${what:+$what, }$1; }
+# check-language: allow-next-line
+case " $packages " in *" nvidia-open"*) add "le pilote de ta carte NVIDIA" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" linux-firmware-nvidia "*) add "le firmware de ta carte NVIDIA" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" broadcom-wl"*) add "le pilote de ta carte Wi-Fi Broadcom" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" linux-firmware-marvell "*) add "le firmware de ta carte Wi-Fi Marvell" ;; esac
+case " $packages " in *" sherlockos-hw-asus "*)
+	# check-language: allow-next-line
+	asus="les outils ASUS (rétroéclairage, ventilateurs, modes graphiques)"
+	what=${what:+$what et }$asus
+	;;
+esac
+notify() { notify-send --app-name=SherlockOS --icon=system-software-update "$@"; }
+
+# check-language: allow-next-line
+title="Des pilotes sont disponibles pour ta machine"
+# check-language: allow-next-line
+body="Je peux installer ${what:-$packages}. Rien n'est installé sans ton accord."
+answer=$(notify --wait --action=install=Installer --action=later="Plus tard" "$title" "$body")
+case "$answer" in
+install)
+	pkexec /usr/lib/sherlockos/sherlockos-hardware-install
+	status=$?
+	case "$status" in
+	0)
+		# check-language: allow-next-line
+		body="Redémarre pour les utiliser."
+		# check-language: allow-next-line
+		answer=$(notify --wait --action=restart=Redémarrer "Pilotes installés" "$body")
+		[ "$answer" != restart ] || systemctl reboot
+		;;
+	126 | 127) ;; # The password was not given: asked again at the next session.
+	*)
+		# check-language: allow-next-line
+		body="Mets d'abord SherlockOS à jour, puis réessaie à ta prochaine session."
+		# check-language: allow-next-line
+		notify --urgency=critical "Les pilotes ne sont pas installés" "$body"
+		;;
+	esac
+	;;
+later)
+	mkdir -p "$state"
+	printf '%s\n' "$packages" >"$state/hardware-offered"
+	;;
+esac
+exit 0

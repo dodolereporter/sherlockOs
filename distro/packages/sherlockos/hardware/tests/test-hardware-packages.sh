@@ -4,7 +4,8 @@
 # machine alone), the ASUS tools to an ASUS machine, the NVIDIA modules of the kernel set to a
 # machine with an NVIDIA graphics card from Turing on only, nouveau's firmware to an older one,
 # never anything for another NVIDIA device (its sound chip); Broadcom's wl to the cards only it
-# runs, Marvell's firmware to Marvell's Wi-Fi on PCI or USB (lot S-32).
+# runs, Marvell's firmware to Marvell's Wi-Fi on PCI or USB (lot S-32). `--all` names each of them
+# (the key carries them for the installer, lot S-23b), `--missing` only those not installed.
 # `just test-update`, and the `scripts` job of the CI.
 set -euo pipefail
 
@@ -36,11 +37,12 @@ machine() {
     done
 }
 
-# expect NAME PACKAGES...: what the script proposes to that machine, in that order.
+# expect NAME PACKAGES...: what the script proposes to that machine, in that order; OPTION, when
+# set, is given to it.
 expect() {
     local name="$1" got
     shift
-    got="$(SHERLOCKOS_SYS="$root/$name" sh "$script" | tr '\n' ' ')"
+    got="$(SHERLOCKOS_SYS="$root/$name" sh "$script" ${OPTION:+"$OPTION"} | tr '\n' ' ')"
     if [[ "$got" != "${*:+$* }" ]]; then
         printf 'test-hardware-packages: %s: proposed "%s", expected "%s"\n' "$name" "$got" "$*" >&2
         exit 1
@@ -94,4 +96,20 @@ machine marvell-sata "LENOVO" 0x1b4b:0x010601:0x9215
 expect marvell-sata
 # No /sys to read: nothing.
 expect nowhere
+# Every package a machine above was given is one the key carries.
+all=" $(sh "$script" --all | tr '\n' ' ')"
+for package in sherlockos-hw-asus nvidia-open nvidia-open-lts linux-firmware-nvidia broadcom-wl \
+    broadcom-wl-lts linux-firmware-marvell; do
+    [[ "$all" == *" $package "* ]] || { printf 'test-hardware-packages: --all lacks %s\n' "$package" >&2; exit 1; }
+done
+# --missing, with pacman stood in for: the ASUS tools installed already, the modules not.
+install -d "$root/bin"
+cat >"$root/bin/pacman" <<'PACMAN'
+#!/bin/sh
+case "$1 $2" in "-Q sherlockos-hw-asus" | "-Si "*) exit 0 ;; esac
+exit 1
+PACMAN
+chmod +x "$root/bin/pacman"
+PATH="$root/bin:$PATH" OPTION=--missing expect reference nvidia-open nvidia-open-lts
+PATH="$root/bin:$PATH" OPTION=--missing expect qemu
 printf 'test-hardware-packages: passed\n'

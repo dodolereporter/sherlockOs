@@ -229,7 +229,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26n1 to D-26n3, D-26o1, D-26o2 | Network and Bluetooth pages, shared with the bar through `system-services` | Done |
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
 | D-26l | « Dock »: size, magnification, hiding and edge moved from « Apparence », Sherlock and the downloads stack, how it opens, shows and sorts | Done |
-| D-26 | Bar, containers, games and graphics card, updates, users, about (Sherlock's page: A-22c) | Planned |
+| D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
+| D-26 | Bar, containers, games and graphics card, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons
 
@@ -308,6 +309,7 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | - | Sandboxes and notifications MCP servers | Planned |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
 | A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
+| A-28 | Sherlock's application: conversations kept and searched, attached files, projects, the hand-over from the launcher (ADR 0058, accepted) | Planned |
 
 ## J5 and J6: our own base
 
@@ -335,8 +337,9 @@ repository, the update service and the desktop's packages are in review.
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | In review (#519, #520) |
 | S-18 | Docker Engine, Compose, cgroups v2 | Planned |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | In review (#509, #510, #511, #521) |
-| S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
+| S-22 | Laptop: the lid and the power button through logind, a sleep and wake-up checked in the CI; what the reference laptop is to try (`docs/laptop.md`) | In review |
 | S-23a | Generic hardware: microcode, firmware, sound, Bluetooth, power profiles, fwupd; `asusctl` and `supergfxctl` on ASUS machines | In review (#552) |
+| S-23b | The machine's drivers (NVIDIA's modules, ASUS's tools) installed by the installer from the key; proposed in the session to a system installed without them | In review |
 | S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | Done |
 | S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION` 2027.0.0, `os-release` « 2027.0.0 (Lisbon) » | Done |
 | S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | In review |
@@ -377,6 +380,7 @@ repository, the update service and the desktop's packages are in review.
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
 | - | One install key per release, from the network, in one file: the installer alone in kiosk mode (ADR 0055, proposed); the Wi-Fi page first | Planned |
+| S-30 | A base and modules (Office, Gaming, Development, Creation), chosen at the installation and changed in Control Room (ADR 0060) | Planned |
 
 ## Beyond the first beta
 

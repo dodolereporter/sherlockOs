@@ -32,6 +32,7 @@ source=(
   sherlockos-pacnew
   sherlockos-update.service
   sherlockos-update-now.service
+  sherlockos-update-check.service
   sherlockos-update.timer
   50-sherlockos-update.rules
   org.sherlockos.update.policy
@@ -39,7 +40,7 @@ source=(
   update.schema.json
   "${_migrations[@]}"
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 for _file in "${_migrations[@]}"; do
   sha256sums+=(SKIP)
 done
@@ -53,7 +54,8 @@ package() {
     install -m 755 "$migration" "$pkgdir/usr/lib/sherlockos/migrations/$migration"
   done
   install -D -m 644 -t "$pkgdir/usr/lib/systemd/system" \
-    sherlockos-update.service sherlockos-update-now.service sherlockos-update.timer
+    sherlockos-update.service sherlockos-update-now.service sherlockos-update-check.service \
+    sherlockos-update.timer
   # The timer is part of the system, not a choice of the machine: the mode of the settings is.
   install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
   ln -s ../sherlockos-update.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"

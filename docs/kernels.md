@@ -41,12 +41,12 @@ built for it. `broadcom-wl` carries the list of the drivers it keeps out
 | --- | --- | --- |
 | The install key | Both, from the set | Both modules and `nvidia-utils`: the key's own session uses an NVIDIA card |
 | An installed system, any machine | Both, from the set | None |
-| An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, proposed by `sherlockos-hardware-packages` (`docs/hardware.md`), which bring `nvidia-utils` |
+| An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, which bring `nvidia-utils`: installed by the installer from the key, or proposed in the session (`docs/hardware.md`) |
 
-The disk the installer writes (`docs/disk.md`) has no NVIDIA package: a machine with AMD or Intel
-graphics alone never gets one. `sherlockos-hardware-packages` proposes the modules when the
-machine has a PCI device of NVIDIA (vendor `10de`) of the display class (`03`); lot S-23b turns
-the proposal into a notification and an install after the user agrees.
+The system image the installer writes (`docs/disk.md`) has no NVIDIA package: a machine with AMD
+or Intel graphics alone never gets one. `sherlockos-hardware-packages` names the modules when the
+machine has a PCI device of NVIDIA (vendor `10de`) of the display class (`03`): the installer
+installs them from the key, at the versions of the set its system has (lot S-23b).
 
 ## Why Arch's kernel never gets ahead
 

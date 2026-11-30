@@ -61,17 +61,52 @@ Arch's package does: the other Broadcom cards, which `brcmfmac` and `brcmsmac` r
 (the firmware above, microcode, sound, Bluetooth); the packages of a maker are downloaded when
 the machine needs them, after the user agrees, as Windows Update does for drivers. Their list
 comes from `sherlockos-hardware-packages`, which reads the machine's description of itself
-(`/sys/class/dmi/id/sys_vendor`) and its PCI devices: `sherlockos-hw-asus` on an ASUS machine;
-`nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both kernels, which
-bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA is there (PCI vendor
-`10de`, display class `03`; not its sound chip, class `04`). A machine with AMD or Intel graphics
-alone is never offered them, and no installed system has them otherwise: the disk the installer
-writes has the kernels without their NVIDIA modules. NVIDIA's open modules drive the cards from
-Turing on (GTX 16, RTX 20 and later). Lot S-23b turns that list into a notification and an install
-through pacman, never in silence; until then, `sudo pacman -S $(sherlockos-hardware-packages)`
-installs it. `distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh` (`just
-test-update`) tries it against fake `/sys` folders: QEMU, an AMD machine, the reference laptop,
-an NVIDIA desktop, an NVIDIA sound chip alone.
+(`/sys/class/dmi/id/sys_vendor`) and its PCI and USB devices: `sherlockos-hw-asus` on an ASUS
+machine; `nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both
+kernels, which bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA from
+Turing on is there (PCI vendor `10de`, display class `03`, device `1e00` or above; not its sound
+chip, class `04`), `linux-firmware-nvidia` for an older one; `broadcom-wl` and `broadcom-wl-lts`,
+`linux-firmware-marvell` for the Wi-Fi cards above. A machine with AMD or Intel graphics alone is
+never given NVIDIA's modules: the system image has the kernels without them.
+`distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh` (`just test-update`) tries
+the list against fake `/sys` folders: QEMU, an AMD machine, the reference laptop, NVIDIA desktops
+of each generation, an NVIDIA sound chip alone, Broadcom's and Marvell's cards.
+
+## The drivers of the machine (lot S-23b)
+
+**At the installation.** The installer installs what `sherlockos-hardware-packages` names for the
+machine, from the key, without a network: its step `drivers` (`docs/installer.md`). The disk's
+build (`distro/disk/drivers.sh`) lists, for each package the script may name (`--all`), the files
+pacman needs to install it on the system the installer writes, and the key carries them in
+`/usr/share/sherlockos/installer/drivers` (`nvidia-utils` makes most of their 300 MiB or so). The
+files are copied into the new system's pacman cache, then `pacman -U --needed` installs them in
+it, before its initramfs is built. A machine without an NVIDIA card or a known maker gets
+nothing: the CI's virtual machine, whose boot marker checks it after the installation. The step
+never stops the installation: when the key lacks a package or pacman fails, the journal says it,
+the system starts on its other chip, and the notification below proposes them.
+
+**On a system installed without them** (from the first beta, or a card added since):
+`sherlockos-hardware-offer`, started with the session (`/etc/xdg/autostart`, never on the key),
+says « Des pilotes sont disponibles pour ta machine », naming the NVIDIA driver, nouveau's
+firmware, Broadcom's driver, Marvell's firmware or ASUS's tools, with « Installer » and « Plus
+tard ». « Plus tard » stays silent until the list changes
+(`~/.local/state/sherlockos/hardware-offered`). « Installer » runs
+`pkexec /usr/lib/sherlockos/sherlockos-hardware-install`: an administrator's password (polkit
+action `org.sherlockos.hardware.install`), then `pacman -S --needed` of the list it reads again
+itself, as root (`--missing`: not installed, in pacman's databases); snap-pac takes a snapshot
+before and after. It refuses (status 3, « Mets d'abord SherlockOS à jour ») when a kernel would
+come with them, pacman's databases being newer than the system: the update comes first. No
+migration installs them: a driver of the graphics card is not changed without the user.
+
+**What stays as it was.** The kernels and their modules move together afterwards:
+`sherlockos-update` holds an update whose kernel would arrive without its module (`docs/updates.md`,
+status 20), the same on a system that got the modules from the key. On the hybrid laptop, the
+screen stays on the integrated chip: the compositor drives the card the firmware booted on
+(`boot_vga`, `desktop/compositor/src/card.rs`), and `supergfxd` (in `sherlockos-hw-asus`) keeps
+the mode it finds, hybrid by default. `distro/packages/sherlockos/hardware/tests/test-hardware-offer.sh`
+tries the notification and the helper with their programs stood in for; a test of the engine
+(`cargo test -p install-engine`) runs the real script on a fake `/sys` of the reference laptop,
+whose files would be installed, and of QEMU, whose would not.
 
 ## The author's laptops
 
@@ -90,7 +125,7 @@ an NVIDIA desktop, an NVIDIA sound chip alone.
 | Graphics modes | Integrated, hybrid, dedicated | `supergfxctl` | `supergfxctl -g` gives the mode, `supergfxctl -m Integrated` switches |
 | Keyboard light, fans | Levels, fan curves | `asusctl` | `asusctl -k high`; `asusctl fan-curve -g` |
 | Firmware updates | The machine's firmware listed | `fwupd` | `fwupdmgr get-devices` |
-| ASUS tools | Proposed after the first boot, installed after the user's agreement | `sherlockos-hw-asus` | `sherlockos-hardware-packages` prints it |
+| ASUS tools | Installed by the installer from the key | `sherlockos-hw-asus` | `pacman -Q sherlockos-hw-asus`; `sherlockos-hardware-packages` prints it |
 
 ### ASUS ROG Strix G17 (G713IM): the author's test machine
 
@@ -98,14 +133,14 @@ an NVIDIA desktop, an NVIDIA sound chip alone.
 | --- | --- | --- | --- |
 | Processor, Ryzen 7 4800H | Microcode updated at boot | `amd-ucode` | `journalctl -k -b \| grep -i microcode` |
 | Graphics, Radeon of the Ryzen (Renoir) | `amdgpu` with its firmware, the internal screen | `linux-firmware-amdgpu`, Mesa | `journalctl -k -b \| grep amdgpu` without firmware error; `vulkaninfo --summary` lists RADV |
-| Graphics, RTX 3060 Laptop (Ampere) | `nvidia-open` of the kernel set, GSP firmware | `nvidia-open`, `nvidia-utils` (J-10, proposed by S-23b) | `nvidia-smi` sees the card, with each kernel |
+| Graphics, RTX 3060 Laptop (Ampere) | `nvidia-open` of the kernel set, GSP firmware | `nvidia-open`, `nvidia-utils` (J-10, installed by the installer, S-23b) | `nvidia-smi` sees the card, with each kernel; `journalctl -k -b \| grep -i nvidia` without error; the screen stays on the Radeon |
 | Screen, 17.3 inches | Native mode and refresh rate | The compositor (D-26b) | Control Room's Displays page |
 | Wi-Fi, MediaTek MT7921 | `mt7921e` loads its firmware, NetworkManager connects | `linux-firmware-mediatek`, NetworkManager | `nmcli device wifi list` shows the networks |
 | Bluetooth, MediaTek MT7921 | `btusb` loads its firmware, `bluetoothd` runs | `linux-firmware-mediatek`, `bluez` | `bluetoothctl show` gives a controller |
 | Ethernet, Realtek | `r8169` with its firmware, NetworkManager connects | `linux-firmware-realtek` | `nmcli device` shows it connected |
 | Sound, Realtek codec | Speakers and headphones, volume keys | `alsa-ucm-conf`, PipeWire | The speakers play |
-| Power, keyboard light, fans | Profiles, charge limit, light | `power-profiles-daemon`, `asusctl` (proposed) | `powerprofilesctl list`; `asusctl -k high` |
-| Graphics modes | Integrated, hybrid | `supergfxctl` (proposed) | `supergfxctl -g` |
+| Power, keyboard light, fans | Profiles, charge limit, light | `power-profiles-daemon`, `asusctl` (installed by the installer) | `powerprofilesctl list`; `asusctl -k high` |
+| Graphics modes | Integrated, hybrid | `supergfxctl` (installed by the installer) | `supergfxctl -g` says Hybrid |
 
 ## The test in QEMU
 
@@ -115,7 +150,8 @@ The boot marker (`docs/image.md`) checks what a virtual machine can show: `amd-u
 `cirrus/cs35l41*`, `rtl_nic/rtl8168*`, `intel/sof*`); `bluetooth` and `power-profiles-daemon`
 enabled, `power-profiles-daemon` running; `sherlockos-hw-asus` not installed, and what
 `sherlockos-hardware-packages` proposes for the machine (nothing in QEMU, and never the NVIDIA
-modules without an NVIDIA card). That a chip actually works is only seen on the machine.
+modules without an NVIDIA card); on the key, the files of each driver the installer may add; on an
+installed system without an NVIDIA card, none of NVIDIA's packages. That a chip actually works is only seen on the machine.
 
 ## Systems installed before
 
@@ -123,5 +159,5 @@ The packages reach them as dependencies of `sherlockos-desktop`. What the instal
 reaches them by the migration `0001-hardware` (`docs/updates.md`): the `microcode` hook added to
 `/etc/mkinitcpio.conf.d/sherlockos.conf`, then the initramfs of both kernels built again;
 `bluetooth.service` and `power-profiles-daemon.service` enabled, unless the user masked them.
-The NVIDIA modules (lot J-10) need no migration: `sherlockos-hardware-packages` comes with the
-update of `sherlockos-hardware`, and proposes them to such a system as to a new one.
+The drivers of the machine (lot S-23b) need no migration: `sherlockos-hardware-offer` comes with
+the update of `sherlockos-hardware`, and proposes them at the next session.

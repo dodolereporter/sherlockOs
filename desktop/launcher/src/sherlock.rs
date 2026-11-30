@@ -237,7 +237,13 @@ impl Conversation {
                 }
             }
             "answer" => {
-                exchange.answer = Some(field("text").to_owned());
+                let answer = field("text").to_owned();
+                // Claude Code says its last message as it comes, then again as the result: the
+                // texts the answer repeats are not shown twice (lot Q-112).
+                let repeated = repeated_texts(&exchange.texts, &answer);
+                exchange.texts.truncate(exchange.texts.len() - repeated);
+                exchange.texts_at.truncate(exchange.texts.len());
+                exchange.answer = Some(answer);
                 exchange.ended = Some(now);
             }
             "failed" => {
@@ -641,6 +647,26 @@ fn spawn(
     Ok((child, receiver))
 }
 
+/// How many of the last `texts` the final `answer` says again: the last one, or the last few
+/// together (one message of several blocks), whitespace aside. 0 when it says something else.
+fn repeated_texts(texts: &[String], answer: &str) -> usize {
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return 0;
+    }
+    for count in 1..=texts.len() {
+        let tail = &texts[texts.len() - count..];
+        let joined: Vec<&str> = tail.iter().map(|t| t.trim()).collect();
+        if ["", "\n", "\n\n"]
+            .iter()
+            .any(|sep| joined.join(sep).trim() == answer)
+        {
+            return count;
+        }
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -717,6 +743,39 @@ mod tests {
             c.owns(&entry(200, None)) && !c.owns(&entry(50, None)),
             "older lines by time"
         );
+    }
+
+    /// The author saw each answer twice (lot Q-112): Claude Code streams its last message, then
+    /// gives it again as the result.
+    #[test]
+    fn an_answer_that_repeats_the_last_text_is_shown_once() {
+        let mut c = running("Quelle heure est-il ?");
+        let at = Duration::from_secs;
+        c.apply(
+            &json!({"event": "text", "text": "Je regarde l'horloge."}),
+            at(1),
+        );
+        c.apply(&json!({"event": "text", "text": "Il est 22 h 10."}), at(2));
+        c.apply(
+            &json!({"event": "answer", "text": "Il est 22 h 10.\n"}),
+            at(3),
+        );
+        let e = &c.exchanges[0];
+        assert_eq!(e.texts, ["Je regarde l'horloge."]);
+        assert_eq!(e.texts_at, [at(1)]);
+        assert_eq!(e.answer.as_deref(), Some("Il est 22 h 10.\n"));
+    }
+
+    #[test]
+    fn an_answer_made_of_the_last_texts_together_is_shown_once() {
+        let texts = ["Avant.", "Première partie.", "Seconde partie."].map(String::from);
+        assert_eq!(
+            repeated_texts(&texts, "Première partie.\n\nSeconde partie."),
+            2
+        );
+        assert_eq!(repeated_texts(&texts, "Autre chose."), 0);
+        assert_eq!(repeated_texts(&texts, "  "), 0);
+        assert_eq!(repeated_texts(&[], "Fait."), 0);
     }
 
     #[test]

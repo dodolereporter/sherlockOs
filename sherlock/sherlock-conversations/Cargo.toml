@@ -1,0 +1,20 @@
+[package]
+name = "sherlock-conversations"
+description = "Sherlock's conversations: their store, and the service of the session that runs them (ADR 0058)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# One JSON object per line for the conversations, and their index: the versions sherlockd pins.
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+# The store's typed errors: the version sherlockd pins.
+thiserror = "=2.0.21"
+# O_NOFOLLOW and O_CLOEXEC: the version the desktop already pins.
+libc = "=0.2.191"
+
+[lints]
+workspace = true
