@@ -12,9 +12,14 @@ attached files, projects and the hand-over from the launcher follow.
 An `xdg_toplevel` window made by `iced_exwlshell`, as Control Room's (ADR 0029), app id
 `sherlock-app`, 1100 by 720 at first. It draws its own title bar: Sherlock's icon, « Sherlock »,
 the title of the conversation open, the three window buttons; a drag moves it, a double click
-maximizes it. Its desktop file comes with lot A-28h, with the session and the package: the
-theme's rule wants its icon named after it (`sherlock-app`), an icon asked of the author;
-Sherlock's current icon stands in meanwhile.
+maximizes it. Its desktop file waits for its icon: the theme's rule wants it named after it
+(`sherlock-app`), an icon asked of the author; Sherlock's current icon stands in meanwhile.
+
+**In the session** (lot A-28h): the package `sherlockos-shell` ships `sherlock-app` and
+`sherlock-conversations` in `/usr/lib/sherlockos`; `sherlockos-session` starts
+`sherlock-conversations --serve` beside the watchers, started again if it stops. A click on
+Sherlock in the dock opens the application, whose windows give his icon its dot
+(`docs/dock.md`).
 
 | Part | What it shows |
 | --- | --- |

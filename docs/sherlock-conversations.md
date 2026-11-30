@@ -50,7 +50,8 @@ Under Sherlock's data folder, `$XDG_DATA_HOME/sherlock` (`~/.local/share/sherloc
 
 ## The service
 
-`sherlock-conversations --serve`, one per session (a lock, `conversations.lock`, dropped by the
+`sherlock-conversations --serve`, one per session, started by `sherlockos-session` beside the
+watchers and started again if it stops (lot A-28h; a lock, `conversations.lock`, dropped by the
 kernel with its holder; a second one finds it and stops). It listens on
 `$XDG_RUNTIME_DIR/sherlock/conversations.sock`, in the folder of Sherlock's state (0700), and
 answers only a client of the same user (`SO_PEERCRED`). One JSON object per line, 64 KiB at

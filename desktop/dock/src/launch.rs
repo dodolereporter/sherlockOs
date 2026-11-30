@@ -134,6 +134,29 @@ pub fn open_launcher() -> Result<u32, LaunchError> {
     spawn::<&str>(&program, &[], None, None)
 }
 
+/// Sherlock's application, found as the launcher is: beside the session's programs, else in
+/// the `PATH`.
+pub fn sherlock_app_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    var("SHERLOCKOS_BIN")
+        .map(|dir| Path::new(&dir).join(crate::items::SHERLOCK_APP))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| crate::items::SHERLOCK_APP.into())
+}
+
+/// Opens Sherlock's application (ADR 0058, lot A-28h) with the activation `token` of the click:
+/// started again while open, it hands `show` to the one open and leaves. Without it (not
+/// installed), his panel in the launcher, as before (`open_sherlock`, lot D-21o).
+pub fn open_sherlock_app(token: Option<&str>) {
+    let program = sherlock_app_program(|key| std::env::var_os(key));
+    match spawn::<&str>(&program, &[], None, token) {
+        Ok(pid) => tracing::info!(pid, "Sherlock's application"),
+        Err(error) => {
+            tracing::warn!(%error, "no Sherlock's application: his panel instead");
+            open_sherlock();
+        }
+    }
+}
+
 /// What a click on Sherlock did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Opened {
@@ -144,7 +167,7 @@ pub enum Opened {
 }
 
 /// Opens Sherlock's panel through the launcher's resident service, `sherlock` (lot D-21o): the
-/// click on Sherlock's icon until Sherlock has an application of its own (ADR 0058). Each
+/// click on Sherlock's icon when his application is missing (ADR 0058). Each
 /// click used to start a new launcher (lot P-02 made it resident), which handed `toggle` to
 /// the service and left; the panel of the search showed, or nothing when two clicks crossed.
 /// A second click closes the panel. On a thread: a click never waits for the service.
