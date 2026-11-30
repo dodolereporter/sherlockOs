@@ -387,8 +387,32 @@ impl Installer {
     /// Beside Windows: its partition, and the least, most and advised sizes it may keep.
     fn beside_range(&self) -> Option<(probe::Windows, u64, u64, u64)> {
         let windows = self.probe.as_ref()?.as_ref().ok()?.windows.first()?.clone();
-        let (least, most, advised) = probe::windows_range(&windows, self.minimum)?;
+        let free = self.free_room();
+        let (least, most, advised) = probe::windows_range(&windows, self.minimum, free)?;
         Some((windows, least, most, advised))
+    }
+
+    /// The chosen disk's room that no partition holds.
+    fn free_room(&self) -> u64 {
+        self.choices.disk.as_ref().map_or(0, |disk| {
+            let used: u64 = disk.partitions.iter().map(|p| p.bytes).sum();
+            disk.bytes.saturating_sub(used)
+        })
+    }
+
+    /// SherlockOS's room beside Windows kept at `kept` bytes: what the shrink makes, and the
+    /// disk's free room, as the bar after shows.
+    fn sherlockos_room(&self, windows: &probe::Windows, kept: u64) -> u64 {
+        windows.bytes.saturating_sub(kept) + self.free_room()
+    }
+
+    /// Whether the forward button acts: not beside Windows while Windows is refused or the
+    /// disk has no room, there being nothing to choose then (the other pages say what is
+    /// missing when it is pressed).
+    pub fn can_go_forward(&self) -> bool {
+        !(self.page == Page::Disk
+            && self.choices.mode == DiskMode::Beside
+            && self.choices.windows.is_none())
     }
 
     fn mood(&self) -> Mood {
@@ -520,7 +544,9 @@ impl Installer {
                 .left(offset.max(0.0))
                 .right((-offset).max(0.0)),
         );
-        let page = iced::widget::scrollable(page).height(Length::Fill);
+        // The scroller of the desktop (UI-11): it floats over the page only while it moves, and
+        // hides nothing at rest.
+        let page = sherlock_ui::scroll::scroll(page).height(Length::Fill);
         column![page, self.buttons()]
             .spacing(ui::CONTENT_GAP)
             .padding(ui::QUESTION_PADDING)
@@ -625,7 +651,7 @@ impl Installer {
         )
         .width(Length::Fixed(ui::FIELD_WIDTH));
         column![
-            container(iced::widget::scrollable(list)).max_height(ui::LIST_MAX_HEIGHT),
+            container(sherlock_ui::scroll::scroll(list)).max_height(ui::LIST_MAX_HEIGHT),
             field
         ]
         .spacing(ui::ROW_GAP)
@@ -742,41 +768,27 @@ impl Installer {
             return refusal("installer-beside-no-room");
         };
         let share = ((kept - least) * 100 / (most - least).max(1)).min(100) as u8;
-        // SherlockOS takes the room made and the disk's free space, as the bar after shows.
-        let sherlockos = self
-            .choices
-            .disk
-            .as_ref()
-            .map_or(windows.bytes - kept, |disk| {
-                let others: u64 = disk
-                    .partitions
-                    .iter()
-                    .filter(|p| p.path != windows.partition)
-                    .map(|p| p.bytes)
-                    .sum();
-                disk.bytes.saturating_sub(others + kept)
-            });
+        let sherlockos = self.sherlockos_room(windows, *kept);
+        let advised = self.sherlockos_room(windows, advised);
         column![
             component::slider(share, Some(Message::WindowsShare)),
-            text(t!(
-                "installer-beside-sizes",
-                windows = texts::size(*kept),
-                sherlockos = texts::size(sherlockos)
-            ))
-            .color(palette.text_secondary),
-            text(t!(
-                "installer-beside-advised",
-                size = texts::size(windows.bytes - advised)
-            ))
-            .size(ui::LEGEND_SIZE)
-            .color(palette.text_tertiary),
+            // The sizes and the advice on one line, the page holding at 1080 lines.
             row![
-                component::icon(Icon::Trash, ui::CHOICE_ICON, palette.salmon),
-                text(t!("installer-beside-shrink", size = texts::size(*kept)))
-                    .color(palette.salmon_text),
+                text(t!(
+                    "installer-beside-sizes",
+                    windows = texts::size(*kept),
+                    sherlockos = texts::size(sherlockos)
+                ))
+                .color(palette.text_secondary),
+                text(t!("installer-beside-advised", size = texts::size(advised)))
+                    .size(ui::LEGEND_SIZE)
+                    .color(palette.text_tertiary),
             ]
-            .spacing(ui::ROW_GAP)
+            .spacing(ui::LEGEND_GAP)
             .align_y(Alignment::Center),
+            // No icon: sherlock-ui has no warning one yet, and a bin would say « deleted ».
+            text(t!("installer-beside-shrink", size = texts::size(*kept)))
+                .color(palette.salmon_text),
         ]
         .spacing(ui::TEXT_GAP)
         .into()
@@ -921,7 +933,10 @@ impl Installer {
             Page::Keyboard => {
                 component::primary_button(Tr("installer-yes").get(), Some(Message::Next))
             }
-            _ => component::primary_button(Tr("installer-next").get(), Some(Message::Next)),
+            _ => component::primary_button(
+                Tr("installer-next").get(),
+                self.can_go_forward().then_some(Message::Next),
+            ),
         };
         buttons
             .push(forward.width(Length::Fixed(ui::BUTTON_WIDTH)))

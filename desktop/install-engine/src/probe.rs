@@ -114,8 +114,13 @@ pub fn probe(device: &Path) -> Result<Probe, String> {
 
 /// The sizes the window's slider offers Windows, in bytes: from what it needs, with room for
 /// its updates, to what leaves SherlockOS its least room; and the size it advises, which leaves
-/// SherlockOS 64 GiB when the disk allows it. `None` when SherlockOS does not fit.
-pub fn windows_range(windows: &Windows, sherlockos_least: u64) -> Option<(u64, u64, u64)> {
+/// SherlockOS 64 GiB when the disk allows it, counting the disk's `free` bytes that SherlockOS
+/// gets too. `None` when SherlockOS does not fit.
+pub fn windows_range(
+    windows: &Windows,
+    sherlockos_least: u64,
+    free: u64,
+) -> Option<(u64, u64, u64)> {
     const GIB: u64 = 1 << 30;
     let needs = windows.minimum?;
     // Windows keeps a tenth more than its files and 8 GiB for its updates.
@@ -124,7 +129,9 @@ pub fn windows_range(windows: &Windows, sherlockos_least: u64) -> Option<(u64, u
     if least > most {
         return None;
     }
-    let advised = windows.bytes.saturating_sub(64 * GIB).clamp(least, most);
+    let advised = (windows.bytes + free)
+        .saturating_sub(64 * GIB)
+        .clamp(least, most);
     Some((least, most, advised))
 }
 
@@ -146,15 +153,29 @@ mod tests {
     #[test]
     fn the_range_leaves_windows_room_and_advises_64_gib() {
         let (least, most, advised) =
-            windows_range(&windows(500 * GIB, 100 * GIB), 12 * GIB).unwrap();
+            windows_range(&windows(500 * GIB, 100 * GIB), 12 * GIB, 0).unwrap();
         assert_eq!(least, 118 * GIB);
         assert_eq!(most, 488 * GIB);
         assert_eq!(advised, 436 * GIB);
         // A small disk: SherlockOS gets what it can.
-        let (least, most, advised) = windows_range(&windows(80 * GIB, 30 * GIB), 12 * GIB).unwrap();
+        let (least, most, advised) =
+            windows_range(&windows(80 * GIB, 30 * GIB), 12 * GIB, 0).unwrap();
         assert_eq!((least, most, advised), (41 * GIB, 68 * GIB, 41 * GIB));
         // No room at all.
-        assert!(windows_range(&windows(60 * GIB, 40 * GIB), 12 * GIB).is_none());
+        assert!(windows_range(&windows(60 * GIB, 40 * GIB), 12 * GIB, 0).is_none());
+    }
+
+    /// The disk's free room counts in SherlockOS's 64 GiB: with 40 GiB free, Windows is advised
+    /// to give 24 GiB only; with more than 64 GiB free, the least shrink.
+    #[test]
+    fn the_free_room_counts_in_the_advice() {
+        let (_, most, advised) =
+            windows_range(&windows(500 * GIB, 100 * GIB), 12 * GIB, 40 * GIB).unwrap();
+        assert_eq!(advised, 476 * GIB);
+        assert_eq!(500 * GIB - advised + 40 * GIB, 64 * GIB);
+        let (_, _, advised) =
+            windows_range(&windows(500 * GIB, 100 * GIB), 12 * GIB, 400 * GIB).unwrap();
+        assert_eq!(advised, most);
     }
 
     #[test]
