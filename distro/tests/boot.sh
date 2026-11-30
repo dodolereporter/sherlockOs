@@ -26,6 +26,10 @@
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
+#   BOOT_CAPTURES  seconds between two screenshots taken during the boot, capture-<second>.png in
+#                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none
+#   BOOT_CAPTURE_ONLY  1: only the screenshots; the bench passes once BOOT_TIMEOUT is over,
+#                  without waiting for BOOT-OK (a variant of a disk shown at another size)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -45,6 +49,9 @@ image="$1"
 [[ -f "$image" ]] || usage "image not found: $image"
 [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_TIMEOUT must be a number of seconds: $timeout"
 [[ "$memory" =~ ^[1-9][0-9]*$ ]] || usage "BOOT_MEMORY must be a number of MiB: $memory"
+captures="${BOOT_CAPTURES:-0}"
+capture_only="${BOOT_CAPTURE_ONLY:-0}"
+[[ "$captures" =~ ^[0-9]+$ ]] || usage "BOOT_CAPTURES must be a number of seconds: $captures"
 for tool in qemu-system-x86_64 qemu-img python3; do
     command -v "$tool" >/dev/null || usage "$tool not found, run the bench with just test-boot"
 done
@@ -55,7 +62,7 @@ output="${BOOT_OUTPUT:-$here/output/boot-${name%.*}}"
 mkdir -p "$output"
 log="$output/serial.log"
 screenshot="$output/screenshot.png"
-rm -f "$log" "$screenshot"
+rm -f "$log" "$screenshot" "$output"/capture-*.png
 : >"$log"
 
 # A kernel started by QEMU (through the firmware), for a kernel that the menu of the image does not
@@ -141,7 +148,13 @@ marker_seen() {
 
 result=""
 start=$SECONDS
+next_capture=0
 while [[ -z "$result" ]]; do
+    if ((captures > 0 && SECONDS - start >= next_capture)); then
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump \
+            "$output/capture-$(printf '%03d' $((SECONDS - start))).png" >/dev/null 2>&1 || true
+        next_capture=$((SECONDS - start + captures))
+    fi
     if marker_seen; then
         result=passed
     elif ! kill -0 "$qemu_pid" 2>/dev/null; then
@@ -155,7 +168,11 @@ while [[ -z "$result" ]]; do
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
     elif ((SECONDS - start >= timeout)); then
-        result="no $marker line after $timeout s"
+        if [[ "$capture_only" == 1 ]]; then
+            result=captured
+        else
+            result="no $marker line after $timeout s"
+        fi
     else
         sleep 0.5
     fi
@@ -168,6 +185,11 @@ if [[ -n "$qemu_pid" ]]; then
     else
         printf 'boot: the screenshot failed\n' >&2
     fi
+fi
+
+if [[ "$result" == captured ]]; then
+    printf 'boot: %s s of screenshots in %s\n' "$timeout" "$output"
+    exit 0
 fi
 
 if [[ "$result" == passed ]]; then
