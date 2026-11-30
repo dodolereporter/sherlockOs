@@ -37,7 +37,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
 | Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
-| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
+| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; its session opened at once by greetd (`/etc/greetd/sherlockos.toml` of the key, `[initial_session]`) and its password emptied before greetd starts (`sherlockos-live-password.service`), so that the installer comes up without a login and the lock screen takes an empty password (lot S-28); the disk of an installed system has neither; `root` without a password, as on Arch's own key; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
 | pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
 

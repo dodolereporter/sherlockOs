@@ -42,7 +42,7 @@ mod tests {
                 part("/dev/nvme0n1p3", 600 * GIB, Kind::Windows),
             ],
         }];
-        let mut installer = Installer::new(disks, 10 * GIB, false);
+        let mut installer = Installer::new(disks, 10 * GIB, installer::model::Link::Offline);
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/lock");
         let blurred = |name| lock::background::blurred(&assets.join(name)).unwrap();
         let _ = installer.update(Message::Background(lock::background::Pictures {

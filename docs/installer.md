@@ -31,12 +31,19 @@ step applies at once.
 | --- | --- |
 | Welcome | The language: French or English |
 | Keyboard | The layout (`KEYBOARDS`), with a field to try it |
-| Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
+| Network | Left out when a cable (or any link but Wi-Fi) reaches the network. The Wi-Fi networks around, strongest first, with their signal and a padlock when protected; one picked asks its password (hidden, or shown by the eye), unless it is open or saved; « Réseau masqué… » joins one by its name; a wrong password, a short one (under 8 characters, never sent), an enterprise network, polkit's refusal and a time out each have their sentence. Read again every 3 s while shown, a new scan every 15 s. « Continuer sans réseau » while the key carries the system (`NETWORK_REQUIRED`, ADR 0055) |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
-| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
-| Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
+| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least, and the computer's name, each under its label: proposed as macOS does from the first name and the model the firmware gives (`product_family`, else `product_name`, placeholders such as « To be filled by O.E.M. » left out): `alex-rog-strix-g17`, `alex-sherlockos` without a model, `sherlockos` without a name; typed in lower case, a host name (letters, digits, dashes, 1 to 63, no dash at either end); it goes to the plan's `system.hostname` |
+| Summary | What will be erased, in salmon, then the settings and the computer's name; « Effacer et installer » (« Installer » beside Windows) is the only button that writes |
 | Installing | The engine's steps, each with its name, and the progress of the copy |
 | Done | The button that restarts |
+
+The network goes through NetworkManager on the system bus, with the calls of the bar and Control
+Room (`system_services::network`): `RequestScan`, `AddAndActivateConnection` (or the saved
+connection), followed to its end. The key's account needs polkit's yes for
+`org.freedesktop.NetworkManager.network-control`, `settings.modify.system`, `wifi.scan` and
+`enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
+account of ADR 0055 must keep these four.
 
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
@@ -45,8 +52,9 @@ a file.
 **What runs while the window waits.** Sherlock's animation redraws the window 30 times a second,
 on the GPU only: drawn on the processor (tiny-skia, or Vulkan on lavapipe), the stage shows his
 stills, rendered once. A page's slide asks a frame of the screen for about 0.4 s, then nothing.
-The disks (`lsblk`) and the network are read once at the start, the network again when its page
-comes, each on a thread of its own; the password is hashed off the interface's thread too.
+The disks (`lsblk`) are read once at the start, on a thread of their own; NetworkManager once at
+the start, then every 3 s while the network page only is shown, over D-Bus, off the interface's
+thread; the password is hashed off the interface's thread too.
 `cargo test -p installer --test frames -- --nocapture` prints what a frame of each page costs in
 software.
 
