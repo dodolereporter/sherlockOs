@@ -343,6 +343,8 @@ jobs:
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-disk
           BOOT_NETWORK: "1"
+          # The boot menu and the splash, every second (lot S-19).
+          BOOT_CAPTURES: "1"
         run: just test-boot distro/output/disk/sherlockos.img
 
       # The fallback kernel, linux-lts, started by QEMU with the command line of its GRUB entry.
@@ -354,6 +356,25 @@ jobs:
           BOOT_KERNEL: distro/output/disk/vmlinuz-linux-lts
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
+
+      # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
+      # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
+      - name: Screenshots of the boot at other sizes
+        if: always()
+        env:
+          BOOT_CAPTURES: "1"
+          BOOT_CAPTURE_ONLY: "1"
+          BOOT_MEMORY: "2048"
+        run: |
+          for size in 800x600 1024x768 1920x1080; do
+            just in-builder distro/tests/disk-variant.sh distro/output/disk/sherlockos.img \
+              distro/output/disk/variant.img "$size"
+            timeout=25
+            [[ "$size" != 800x600 ]] || timeout=75
+            BOOT_OUTPUT="distro/tests/output/boot-disk-$size" BOOT_TIMEOUT="$timeout" \
+              just test-boot distro/output/disk/variant.img
+          done
+          rm -f distro/output/disk/variant.img
 
       # The key's installer writes the btrfs partition of the disk above (docs/installer.md).
       - name: just image
@@ -384,6 +405,7 @@ jobs:
           name: disk-boot
           path: |
             distro/tests/output/boot-disk*/screenshot.png
+            distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/serial.log
           if-no-files-found: warn
           retention-days: 3
