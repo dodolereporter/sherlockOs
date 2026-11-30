@@ -62,11 +62,6 @@ pub fn plan_count(count: usize) -> String {
     crate::t!("sherlock-app-plan-count", count = count)
 }
 
-/// The service is started again this many times, this long apart, before the window says it
-/// does not answer.
-pub const SERVICE_TRIES: u32 = 10;
-pub const SERVICE_RETRY: std::time::Duration = std::time::Duration::from_millis(300);
-
 /// The texts of the application (`sherlock-app.ftl`).
 pub mod text {
     use super::Tr;

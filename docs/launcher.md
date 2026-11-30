@@ -292,19 +292,33 @@ grows to its height (560 at most, less on a short screen), the query is the firs
   request ends: the time, then « A lu : tool », « tool, avec ton accord », « tool : refusé »
   (« pas de réponse », « personne pour donner l'accord »), « (erreur) » after a failed outcome.
   Each outcome goes to the last decision of its call in its session (the numbers start again
-  with each). A conversation has a session of its own (lot A-20e), handed to `sherlockd --ask`
-  with each request, which hands it to the proxy that writes the journal: « Cette
+  with each). A conversation has a session of its own (lot A-20e): since lot A-28h its id in
+  the store of conversations, which the service hands `sherlockd --ask` with each request, and
+  sherlockd to the proxy that writes the journal: « Cette
   conversation » shows the lines of that session, even when two conversations run at once
   (older lines, without one, by their time), « Tout » all of them; « Conversation » comes back.
 
-Each request runs `sherlockd --ask` (beside the session's programs, `$SHERLOCKOS_BIN`, or in
-the `PATH`), without a shell: the request and the exchanges answered so far (20 at most) go on
-its standard input, never in its arguments, which every local account reads. Its events
-(`docs/sherlockd.md`, « The shell's conversation ») are read on a thread of their own, lines of
-256 KiB at most, 10,000 events at most. The panel only shows the states the consent broker
-decided: the consent window stays the compositor's. Without sherlockd: « Sherlock ne répond pas :
-son service (sherlockd) est introuvable. »; offline: « Pas de connexion à Internet… »; without
-Claude Code or its login, sherlockd's own words.
+**On the conversations' service** (lot A-28h, ADR 0058): the panel is a client of
+`sherlock-conversations --serve` (`docs/sherlock-conversations.md`), started when nobody answers
+as the application does. Its first request makes a conversation of the store, source
+`launcher`: kept in the history of Sherlock's application, marked « lanceur », and named after
+that request. Each request runs on a thread of its own (`sherlock::run`): the conversation
+followed past what the store kept, then asked, its live events handed to the panel until its
+end. The service runs `sherlockd --ask` and builds its recap from the store; the panel keeps
+its last 20 exchanges. It only shows the states the consent broker decided: the consent window
+stays the compositor's. Without the service: « Les conversations ne répondent pas… »; three
+requests running, a conversation too long or newer: the application's words; without
+sherlockd: « Sherlock ne répond pas : son service (sherlockd) est introuvable. »; offline:
+« Pas de connexion à Internet… »; without Claude Code or its login, sherlockd's own words.
+
+**To Sherlock's application** (ADR 0058, section 6):
+
+- **By itself**: at the first plan or call of a request, the launcher starts
+  `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`), with the
+  activation token of the last press when the compositor grants one, and closes. A running
+  application gets `open <id>` from that start and opens the conversation; the request keeps
+  running in the service, and its consents in the compositor's window. Once per request.
+- **« Continuer dans Sherlock »**, under an ended exchange: the same, by the user's click.
 
 ### Keyboard
 
@@ -634,9 +648,14 @@ RUST_LOG=launcher=debug cargo run -p launcher
   and point, division by zero, invalid expressions, a lone number, deep nesting, the writing of
   results;
 - « Demander à Sherlock » (`ask.rs`): the query as typed. The panel (`sherlock.rs`, lot A-19):
-  the events fill an exchange and Sherlock's mood follows; the reasons without an answer; a fake
-  `sherlockd` read line by line, which gets `--ask` alone as argument and the request on its
-  input. `tests/launcher.rs`: Tab opens the panel, which says when sherlockd is not there, then
+  the events fill an exchange and Sherlock's mood follows; the reasons without an answer, the
+  service's words included; the hand-over at the first plan or call, once, never without a
+  conversation of the store. `tests/conversations.rs` (lot A-28h), on a real service answered
+  by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the same
+  conversation with its recap, « Continuer dans Sherlock » drawn and starting
+  `sherlock-app --open <id>`; a plan handing the conversation over once, the launcher closing,
+  the panel following the request to its end. `tests/launcher.rs`: Tab opens the panel, which
+  says when the service is not there, then
   the plan and its states as injected events tell them (`launcher-sherlock`,
   `launcher-sherlock-1366`); `tests/sources.rs`: Enter on Sherlock's row opens it, Escape comes
   back. Never the real sherlockd nor Claude Code.

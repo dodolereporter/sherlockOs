@@ -656,6 +656,8 @@ pub mod sherlock {
         pub const THIS_CONVERSATION: Tr = Tr("launcher-sherlock-this-conversation");
         pub const EVERYTHING: Tr = Tr("launcher-sherlock-everything");
         pub const JOURNAL_EMPTY: Tr = Tr("launcher-sherlock-journal-empty");
+        /// The conversation handed over to Sherlock's application (lot A-28h).
+        pub const CONTINUE: Tr = Tr("launcher-sherlock-continue");
     }
 
     /// The line of a step's state: the level it ran at, and whether it is done.

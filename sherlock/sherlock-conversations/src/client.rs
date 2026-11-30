@@ -16,6 +16,10 @@ use crate::store::{MAX_EVENT, Source, Summary};
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// Bytes of an answer at most: a list of 2,000 conversations fits.
 const MAX_ANSWER: u64 = 8 * 1024 * 1024;
+/// When nobody answers, how many times a client tries again once it started the service, and
+/// how long it waits between two tries.
+const TRIES: u32 = 10;
+const RETRY: Duration = Duration::from_millis(300);
 
 /// Why the service did not do it.
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +41,36 @@ impl Client {
     pub fn new(path: &Path) -> Self {
         Self {
             path: path.to_owned(),
+        }
+    }
+
+    /// The service of the session: its socket in the session's runtime folder.
+    pub fn of_session() -> Option<Self> {
+        let runtime = std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())?;
+        Some(Self::new(&crate::service::socket(&runtime)))
+    }
+
+    /// Runs `call`; when nobody listens, starts the service (the session should have, ADR
+    /// 0058) and tries again a few times. Blocking: off any interface thread.
+    pub fn with_service<T>(
+        &self,
+        call: impl Fn(&Self) -> Result<T, ClientError>,
+    ) -> Result<T, ClientError> {
+        let mut tries = 0;
+        loop {
+            match call(self) {
+                Err(ClientError::Io(error)) if tries < TRIES => {
+                    if tries == 0 {
+                        tracing::info!(%error, "the conversations' service does not answer: started");
+                        start_service();
+                    }
+                    tries += 1;
+                    std::thread::sleep(RETRY);
+                }
+                other => return other,
+            }
         }
     }
 
@@ -181,6 +215,25 @@ impl Client {
         })
         .take_while(|event| event["ok"] != false);
         Ok((handle, events))
+    }
+}
+
+/// Starts `sherlock-conversations --serve`, beside the session's programs or in the `PATH`;
+/// reaped on a thread of its own: it runs for the whole session.
+fn start_service() {
+    let program = std::env::var_os("SHERLOCKOS_BIN")
+        .map(|dir| PathBuf::from(dir).join("sherlock-conversations"))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from("sherlock-conversations"));
+    let spawned = std::process::Command::new(program)
+        .arg("--serve")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    match spawned {
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(error) => tracing::warn!(%error, "the service cannot start"),
     }
 }
 

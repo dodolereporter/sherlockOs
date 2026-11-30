@@ -38,6 +38,15 @@ Sherlock's current icon stands in meanwhile.
 The consent window stays the compositor's: the application only shows what the broker decided,
 it never answers a consent.
 
+## From the launcher (lot A-28h)
+
+The launcher's panel « Demande à Sherlock » is a client of the same service (`docs/launcher.md`,
+« Sherlock »): its questions are conversations of the store with the source `launcher`. At the
+first plan or call of a request, or on « Continuer dans Sherlock » under an answer, it starts
+`sherlock-app --open <id>` with an activation token and closes: a running application gets
+`open <id>` from that start (`instance`), and follows the conversation from the service, what
+was stored then what comes; the request keeps running, nothing is asked again.
+
 ## Attached files (lot A-28f)
 
 A file is attached by `sherlock-app --attach <path>` (an absolute path): what Evidence's
@@ -167,8 +176,9 @@ wrong last. Every call to the service (list, create, ask, stop) runs off the int
   demandes… » (`busy`), a conversation too long (`full`) or of a newer version (`newer`), the
   service not found (anything else).
 - **« Arrêter »** asks the service to stop the request: its whole process group goes.
-- **The service not found**: the application starts `sherlock-conversations --serve`
-  (`$SHERLOCKOS_BIN`, or the `PATH`) and tries again, 10 times 300 ms apart; the session starts
+- **The service not found**: the client (`Client::with_service`, shared with the launcher)
+  starts `sherlock-conversations --serve` (`$SHERLOCKOS_BIN`, or the `PATH`) and tries again,
+  10 times 300 ms apart; the session starts
   it (lot A-28h), but a window opened elsewhere still finds its conversations.
 - **One application at a time** (`instance`): the first listens on
   `$XDG_RUNTIME_DIR/sherlock-app.sock`; a later start hands it one line and leaves: `show`,

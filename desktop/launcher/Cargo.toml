@@ -13,7 +13,8 @@ publish.workspace = true
 shell-protocol = { path = "../shell-protocol", features = ["client"] }
 # The theme of the appearance file, read once at start (workspace crate).
 appearance-config = { path = "../appearance-config" }
-# The consent journal's reading, shared with Sherlock's application (workspace crate, lot A-28e).
+# The consent journal's reading, shared with Sherlock's application (lot A-28e), and the
+# conversations' service of the session, the panel its client (lot A-28h): workspace crate.
 sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
 # `sherlock.conf`: whether Sherlock shows in its panel (workspace crate, lot A-24c).
 desktop-config = { path = "../desktop-config" }

@@ -95,7 +95,10 @@ nor sent twice between them.
 
 **The client** (`client::Client`) is blocking: each program calls it off its interface thread.
 `follow` gives an iterator of the events, which ends when the caller drops it or the service
-goes.
+goes. `Client::of_session` is the session's service (its socket in `$XDG_RUNTIME_DIR`);
+`with_service` runs a call and, when nobody listens, starts `sherlock-conversations --serve`
+(`$SHERLOCKOS_BIN`, or the `PATH`) and tries again, 10 times 300 ms apart: the application and
+the launcher's panel (lot A-28h) share it.
 
 Dependencies added to the crate: `rustix` (the peer of the socket, the kill of a group, without
 `unsafe`), `tracing` and `tracing-subscriber`, at the versions sherlockd pins.

@@ -3,66 +3,25 @@
 //! its own as a stream of events, which ends as soon as the window leaves it.
 
 use std::hash::{Hash, Hasher};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
 
 use iced::futures::Stream;
 use iced::futures::channel::mpsc;
 use serde_json::Value;
 use sherlock_conversations::Id;
 use sherlock_conversations::client::{Client, ClientError};
-use sherlock_ui::sherlock_app as look;
 
 /// Where the service listens: in the session's runtime folder.
 pub fn client() -> Option<Client> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_absolute())?;
-    Some(Client::new(&sherlock_conversations::service::socket(
-        &runtime,
-    )))
+    Client::of_session()
 }
 
-/// The service's program: beside the session's programs, or in the `PATH`.
-fn program() -> PathBuf {
-    std::env::var_os("SHERLOCKOS_BIN")
-        .map(|dir| PathBuf::from(dir).join("sherlock-conversations"))
-        .filter(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from("sherlock-conversations"))
-}
-
-/// Runs `call` on the service; when nobody listens, starts the service (the session should
-/// have, ADR 0058) and tries again a few times. Blocking: off the interface thread.
+/// Runs `call` on the service, started when nobody listens (`Client::with_service`).
+/// Blocking: off the interface thread.
 pub fn with_service<T>(
     client: &Client,
     call: impl Fn(&Client) -> Result<T, ClientError>,
 ) -> Result<T, ClientError> {
-    let mut started = false;
-    let mut tries = 0;
-    loop {
-        match call(client) {
-            Err(ClientError::Io(error)) if tries < look::SERVICE_TRIES => {
-                if !started {
-                    tracing::info!(%error, "the conversations' service does not answer: started");
-                    started = true;
-                    let spawned = Command::new(program())
-                        .arg("--serve")
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .spawn();
-                    match spawned {
-                        // Reaped on a thread of its own: it runs for the whole session.
-                        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-                        Err(error) => tracing::warn!(%error, "the service cannot start"),
-                    }
-                }
-                tries += 1;
-                std::thread::sleep(look::SERVICE_RETRY);
-            }
-            other => return other,
-        }
-    }
+    client.with_service(call)
 }
 
 /// A conversation to follow: what the subscription is keyed on.
