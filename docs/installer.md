@@ -276,7 +276,18 @@ serial port). The bench types it on the keyboard through QMP, as an AZERTY keybo
 25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
 `BOOT_KEYS_EVERY`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
+`just test-install-hardware <iso> <bus> [vga]` (lot S-36) installs `erase.json` on a disk plugged
+as real machines' are, then boots it alone plugged the same way: `nvme` (`/dev/nvme0n1`), `ahci`
+(SATA on q35's controller, `/dev/sda`) or `usb` (`usb-storage` on an xHCI controller, `/dev/sda`),
+the plan's target changed to match (`INSTALL_BUS`); with QEMU's standard VGA or `virtio`
+(virtio-gpu, `INSTALL_VGA`). What it proves: the engine names the partitions of each kind of disk
+(`nvme0n1p1`), the initramfs built on the key finds the disk when it is not virtio, and GRUB
+starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA`
+(`distro/tests/boot.sh`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
+the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
+SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 

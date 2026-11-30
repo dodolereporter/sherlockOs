@@ -208,7 +208,7 @@ test-boot image="distro/tests/output/witness.img":
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on
 # the machine while a job runs, and the path of the running one then no longer exists.
-install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh'
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" INSTALL_BUS="${INSTALL_BUS:-}" INSTALL_VGA="${INSTALL_VGA:-}" distro/tests/install.sh'
 
 # Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
@@ -218,6 +218,10 @@ test-install image plan="distro/tests/install/erase.json":
 test-install-beside image:
     distro/arch/container.sh distro/tests/install/windows-disk.sh
     export INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside; {{ install_test }} {{ quote(image) }} distro/tests/install/beside.json
+
+# Installs on a disk plugged as a real machine's (nvme, ahci, usb) with a graphics card (std, virtio), then boots it alone the same way (lot S-36, docs/installer.md)
+test-install-hardware image bus vga="std":
+    export INSTALL_BUS={{ quote(bus) }} INSTALL_VGA={{ quote(vga) }} INSTALL_OUTPUT=distro/tests/output/install-{{ bus }}-{{ vga }}; {{ install_test }} {{ quote(image) }}
 
 # Installs on an encrypted disk (ADR 0050), then types the passphrase the initramfs asks (docs/installer.md)
 test-install-encrypted image:
