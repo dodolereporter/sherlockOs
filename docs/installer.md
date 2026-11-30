@@ -29,8 +29,8 @@ step applies at once.
 
 | Page | What it asks |
 | --- | --- |
-| Welcome | The language: French or English |
-| Keyboard | The layout (`KEYBOARDS`), with a field to try it |
+| Welcome | The language: English (chosen first, the key's own) or French |
+| Keyboard | The layout (`KEYBOARDS`), with a field to try it: the language's own until one is picked, US for English, French AZERTY for French; every layout stays offered |
 | Network | Left out when a cable (or any link but Wi-Fi) reaches the network. The Wi-Fi networks around, strongest first, with their signal and a padlock when protected; one picked asks its password (hidden, or shown by the eye), unless it is open or saved; « Réseau masqué… » joins one by its name; a wrong password, a short one (under 8 characters, never sent), an enterprise network, polkit's refusal and a time out each have their sentence. Read again every 3 s while shown, a new scan every 15 s. « Continuer sans réseau » while the key carries the system (`NETWORK_REQUIRED`, ADR 0055) |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
 | Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least, and the computer's name, each under its label: proposed as macOS does from the first name and the model the firmware gives (`product_family`, else `product_name`, placeholders such as « To be filled by O.E.M. » left out): `alex-rog-strix-g17`, `alex-sherlockos` without a model, `sherlockos` without a name; typed in lower case, a host name (letters, digits, dashes, 1 to 63, no dash at either end); it goes to the plan's `system.hostname` |
@@ -70,7 +70,7 @@ sherlockos-install run -                # the plan on the standard input (the wi
 {
   "version": 1,
   "target": { "device": "/dev/nvme0n1", "layout": { "kind": "erase" } },
-  "system": { "language": "fr", "keyboard": "fr", "timezone": "Europe/Paris", "hostname": "sherlockos" },
+  "system": { "language": "en", "keyboard": "us", "timezone": "Europe/Paris", "hostname": "sherlockos" },
   "account": { "user": "…", "full_name": "…", "password_hash": "$y$…" }
 }
 ```
