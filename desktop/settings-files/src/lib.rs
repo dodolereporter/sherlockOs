@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
 use desktop_config::{
-    alerts, clipboard, graphics, keyboard, locale, lock, pointer, sherlock, time, touchpad,
+    alerts, clipboard, graphics, keyboard, locale, lock, pointer, power, sherlock, time, touchpad,
     wallpaper,
 };
 use dock_config::DockConfig;
@@ -28,6 +28,8 @@ pub struct Paths {
     /// Folders of installed wallpapers, most important first.
     pub wallpaper_dirs: Vec<PathBuf>,
     pub lock: PathBuf,
+    /// After how long the screens go off (lot D-32).
+    pub power: PathBuf,
     pub clipboard: PathBuf,
     /// Sherlock's alerts (lot A-22).
     pub alerts: PathBuf,
@@ -62,6 +64,7 @@ impl Paths {
             keyboard: desktop.join(keyboard::FILE),
             pointer: desktop.join(pointer::FILE),
             lock: desktop.join(lock::FILE),
+            power: desktop.join(power::FILE),
             clipboard: desktop.join(clipboard::FILE),
             alerts: desktop.join(alerts::FILE),
             sherlock: desktop.join(sherlock::FILE),
@@ -92,6 +95,7 @@ impl Paths {
             .collect();
         Some(Self {
             lock: lock::config_file(var)?,
+            power: power::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
             alerts: alerts::config_file(var)?,
             sherlock: sherlock::config_file(var)?,
@@ -127,6 +131,7 @@ pub enum File {
     Keyboard,
     Pointer,
     Lock,
+    Power,
     Clipboard,
     Graphics,
     Alerts,
@@ -146,6 +151,7 @@ impl Paths {
             File::Keyboard => &self.keyboard,
             File::Pointer => &self.pointer,
             File::Lock => &self.lock,
+            File::Power => &self.power,
             File::Clipboard => &self.clipboard,
             File::Graphics => &self.graphics,
             File::Alerts => &self.alerts,
@@ -166,7 +172,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -174,6 +180,7 @@ impl File {
         Self::Keyboard,
         Self::Pointer,
         Self::Lock,
+        Self::Power,
         Self::Clipboard,
         Self::Graphics,
         Self::Alerts,
@@ -193,6 +200,7 @@ pub struct Settings {
     pub keyboard: keyboard::Config,
     pub pointer: pointer::Config,
     pub lock: lock::Config,
+    pub power: power::Config,
     pub clipboard: clipboard::Config,
     pub graphics: graphics::Config,
     pub alerts: alerts::Config,
@@ -263,6 +271,11 @@ impl Settings {
                 self.lock = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Power => {
+                let (config, problems) = power::Config::parse_lenient(text);
+                self.power = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
             File::Clipboard => {
                 let (config, problems) = clipboard::Config::parse_lenient(text);
                 self.clipboard = config;
@@ -310,6 +323,7 @@ impl Settings {
             File::Keyboard => self.keyboard = other.keyboard.clone(),
             File::Pointer => self.pointer = other.pointer,
             File::Lock => self.lock = other.lock.clone(),
+            File::Power => self.power = other.power.clone(),
             File::Clipboard => self.clipboard = other.clipboard,
             File::Graphics => self.graphics = other.graphics,
             File::Alerts => self.alerts = other.alerts,
@@ -361,6 +375,7 @@ impl Settings {
             File::Keyboard => self.keyboard.write_into(text),
             File::Pointer => self.pointer.write_into(text),
             File::Lock => self.lock.write_into(text),
+            File::Power => self.power.write_into(text),
             File::Clipboard => self.clipboard.write_into(text),
             File::Graphics => self.graphics.write_into(text),
             File::Alerts => self.alerts.write_into(text),
