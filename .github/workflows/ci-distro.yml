@@ -419,12 +419,14 @@ jobs:
       # GRUB's default entry, « SherlockOS »: Arch's linux.
       - name: just test-boot the disk, through GRUB
         env:
-          BOOT_TIMEOUT: "240"
+          BOOT_TIMEOUT: "300"
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-disk
           BOOT_NETWORK: "1"
           # The boot menu and the splash, every second, then the shutdown (lots S-19, S-20).
           BOOT_CAPTURES: "1"
+          # Then a sleep and the wake-up, through logind (lot S-22, docs/laptop.md).
+          BOOT_FW_CFG_SCRIPT: distro/tests/laptop/guest-sleep.sh
         run: just test-boot distro/output/disk/sherlockos.img
 
       # The fallback kernel, linux-lts, started by QEMU with the command line of its GRUB entry.

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sherlockd::claude_code::{
     ClaudeCode, ClaudeCodeConfig, ClaudeCodeError, MAX_HISTORY_BYTES, Transcript, read_events,
+    read_events_streaming,
 };
 use sherlockd::mcp::MAX_MESSAGE_BYTES;
 use sherlockd::model::{Message, ModelReply, ToolCall};
@@ -16,6 +17,9 @@ const ECHO: &str = include_str!("transcripts/echo.jsonl");
 const REFUSAL: &str = include_str!("transcripts/refusal.jsonl");
 const FORBIDDEN: &str = include_str!("transcripts/forbidden.jsonl");
 const NOT_LOGGED_IN: &str = include_str!("transcripts/not-logged-in.jsonl");
+// Claude Code 2.1.332 run by hand with `--include-partial-messages` (lot A-28c), reduced to the
+// fields read and two pieces of text.
+const PARTIAL: &str = include_str!("transcripts/partial.jsonl");
 // Claude Code run by hand with a dummy API key in the environment.
 const API_KEY: &str = include_str!("transcripts/api-key.jsonl");
 
@@ -50,6 +54,52 @@ async fn echo_relayed_in_conversation() {
     };
     assert_eq!(transcript.messages[1], result);
     assert!(transcript.answer.unwrap().contains("Bonjour"));
+}
+
+/// Lot A-28c: the words as they are written, from the model only, after the init; the whole
+/// text still comes as a message, and the deltas never enter the history.
+#[tokio::test]
+async fn the_words_come_as_they_are_written() {
+    let mut deltas = Vec::new();
+    let mut messages = 0;
+    let transcript =
+        read_events_streaming(PARTIAL.as_bytes(), &mut |_| messages += 1, &mut |text| {
+            deltas.push(text.to_owned())
+        })
+        .await
+        .unwrap();
+    assert_eq!(deltas, ["Paris, ", "bien sûr."]);
+    assert_eq!(messages, 1);
+    assert_eq!(
+        transcript.messages,
+        [Message::Assistant(ModelReply::Text(
+            "Paris, bien sûr.".into()
+        ))]
+    );
+    assert_eq!(transcript.answer.as_deref(), Some("Paris, bien sûr."));
+    // A subagent's words, a thinking, and anything before the init are never shown.
+    let init = PARTIAL.lines().next().unwrap();
+    let event = |delta: serde_json::Value, parent: serde_json::Value| {
+        json!({"type": "stream_event", "parent_tool_use_id": parent,
+               "event": {"type": "content_block_delta", "delta": delta}})
+        .to_string()
+    };
+    let text = json!({"type": "text_delta", "text": "caché"});
+    let thinking = json!({"type": "thinking_delta", "thinking": "caché"});
+    let lines = [
+        event(text.clone(), json!(null)),
+        init.to_owned(),
+        event(text, json!("toolu_1")),
+        event(thinking, json!(null)),
+    ];
+    let mut shown = Vec::new();
+    let _ = read_events_streaming(
+        format!("{}\n", lines.join("\n")).as_bytes(),
+        &mut |_| {},
+        &mut |text| shown.push(text.to_owned()),
+    )
+    .await;
+    assert!(shown.is_empty(), "{shown:?}");
 }
 
 #[tokio::test]

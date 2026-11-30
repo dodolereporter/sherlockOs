@@ -27,6 +27,7 @@
 
 pub mod agent;
 pub mod apt;
+pub mod attachments;
 pub mod broker;
 pub mod claude_code;
 pub mod clipboard_server;

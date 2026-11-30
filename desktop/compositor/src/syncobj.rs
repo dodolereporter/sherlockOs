@@ -160,6 +160,9 @@ impl State {
             }
             let dh = state.display_handle.clone();
             if dh.backend_handle().get_client_data(waited.clone()).is_ok() {
+                if let Some(trace) = state.trace_mut() {
+                    trace.deferred();
+                }
                 state
                     .client_compositor_state(&owner)
                     .blocker_cleared(state, &dh);
