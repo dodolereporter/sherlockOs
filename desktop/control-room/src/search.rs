@@ -17,6 +17,7 @@ pub enum Page {
     Sound,
     Bluetooth,
     Network,
+    Energy,
     Appearance,
     Keyboard,
     Language,
@@ -29,11 +30,12 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
         Self::Network,
+        Self::Energy,
         Self::Appearance,
         Self::Keyboard,
         Self::Language,
@@ -51,6 +53,7 @@ impl Page {
             Self::Sound => t::SOUND.get(),
             Self::Bluetooth => t::BLUETOOTH.get(),
             Self::Network => t::NETWORK.get(),
+            Self::Energy => t::ENERGY.get(),
             Self::Appearance => t::APPEARANCE.get(),
             Self::Keyboard => t::KEYBOARD.get(),
             Self::Language => t::LANGUAGE_PAGE.get(),
@@ -70,6 +73,7 @@ impl Page {
             Self::Sound => t::SOUND_ABOUT.get(),
             Self::Bluetooth => t::BLUETOOTH_ABOUT.get(),
             Self::Network => t::NETWORK_ABOUT.get(),
+            Self::Energy => t::ENERGY_ABOUT.get(),
             Self::Appearance => t::APPEARANCE_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
             Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
@@ -89,6 +93,7 @@ impl Page {
             Self::Sound => "sound",
             Self::Bluetooth => "bluetooth",
             Self::Network => "network",
+            Self::Energy => "energy",
             Self::Appearance => "appearance",
             Self::Keyboard => "keyboard",
             Self::Language => "language",
@@ -111,6 +116,7 @@ impl Page {
             Self::Sound => Icon::Sound,
             Self::Bluetooth => Icon::Bluetooth,
             Self::Network => Icon::Network,
+            Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
@@ -138,6 +144,11 @@ pub enum Setting {
     Wifi,
     Networks,
     OtherNetwork,
+    BatteryLevel,
+    BatteryHealth,
+    Brightness,
+    ScreenOff,
+    PowerProfile,
     Theme,
     LightFrom,
     DarkFrom,
@@ -191,7 +202,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 73] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -203,6 +214,11 @@ impl Setting {
         Self::Wifi,
         Self::Networks,
         Self::OtherNetwork,
+        Self::BatteryLevel,
+        Self::BatteryHealth,
+        Self::Brightness,
+        Self::ScreenOff,
+        Self::PowerProfile,
         Self::Theme,
         Self::LightFrom,
         Self::DarkFrom,
@@ -281,6 +297,11 @@ impl Setting {
                 t::OTHER_NETWORK_SEARCH.get(),
                 t::NETWORK_WORDS.get(),
             ),
+            Self::BatteryLevel => (Energy, t::BATTERY_LEVEL.get(), t::BATTERY_WORDS.get()),
+            Self::BatteryHealth => (Energy, t::BATTERY_HEALTH.get(), t::BATTERY_WORDS.get()),
+            Self::Brightness => (Energy, t::BRIGHTNESS.get(), t::BRIGHTNESS_WORDS.get()),
+            Self::ScreenOff => (Energy, t::SCREEN_OFF.get(), t::SCREEN_OFF_WORDS.get()),
+            Self::PowerProfile => (Energy, t::POWER_PROFILE.get(), t::PROFILE_WORDS.get()),
             Self::Theme => (Appearance, t::THEME.get(), t::THEME_WORDS.get()),
             Self::LightFrom => (Appearance, t::LIGHT_FROM.get(), t::HOURS_WORDS.get()),
             Self::DarkFrom => (Appearance, t::DARK_FROM.get(), t::HOURS_WORDS.get()),
@@ -393,6 +414,10 @@ impl Setting {
                 _ => return None,
             },
             Page::Lock => File::Lock,
+            Page::Energy => match self {
+                Self::ScreenOff => File::Power,
+                _ => return None,
+            },
             Page::Clipboard => File::Clipboard,
             Page::Sherlock => match self {
                 Self::PresencePanel | Self::PresenceCompanion | Self::PresenceBar => File::Sherlock,

@@ -427,3 +427,38 @@ cr-region-words = region formats date time numbers country
 cr-keyboards-words = keyboard keyboards layout azerty qwerty language add
 cr-time-zone-words = time zone timezone country city
 cr-region-help = Times, numbers and the first day of the week.
+
+# "Energy" (lot D-32).
+cr-energy = Energy
+cr-energy-about = Your computer's battery, brightness and power use.
+cr-energy-loading = Reading…
+cr-battery-card = Battery
+cr-battery-level = Battery charge
+cr-battery-charging = Charging.
+cr-battery-discharging = On battery.
+cr-battery-full = Charged, on mains power.
+cr-battery-idle = Plugged in, not charging.
+cr-battery-health = Maximum capacity
+cr-battery-health-help = What your battery still holds, compared with when it was new.
+cr-battery-cycles = { $count ->
+    [one] Compared with when it was new, after { $count } charge cycle.
+   *[other] Compared with when it was new, after { $count } charge cycles.
+}
+cr-screen-card = Screen
+cr-brightness = Brightness
+cr-brightness-help = The brightness keys change it too.
+cr-brightness-refused = The brightness couldn't be changed.
+cr-screen-off = Turn the screen off after
+cr-screen-off-help = With no activity, the screen goes off; the computer stays on.
+cr-profile-card = Power use
+cr-power-profile = Power mode
+cr-power-profile-help = Power Saver makes the battery last, Performance gives the processor everything.
+cr-profile-saver = Power Saver
+cr-profile-balanced = Balanced
+cr-profile-performance = Performance
+cr-profile-absent = The power modes service isn't answering.
+cr-profile-refused = Refused: the power mode couldn't be changed.
+cr-battery-words = battery charge life wear health cycles mains
+cr-brightness-words = brightness screen light backlight
+cr-screen-off-words = screen off sleep idle saver display
+cr-profile-words = energy power saver performance balanced battery profile

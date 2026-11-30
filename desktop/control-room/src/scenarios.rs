@@ -1455,3 +1455,146 @@ fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
     }
     set_thread_language(None);
 }
+
+/// A folder laid out as sysfs: a battery charging at 82 %, worn to 82 % of its design after 312
+/// cycles; a backlight at half; the mains.
+fn fake_sysfs(root: &Path) -> crate::energy::Roots {
+    let write = |dir: &Path, files: &[(&str, &str)]| {
+        fs::create_dir_all(dir).expect("folder");
+        for (file, text) in files {
+            fs::write(dir.join(file), format!("{text}\n")).expect("attribute");
+        }
+    };
+    let supply = root.join("sys/power_supply");
+    write(&supply.join("AC"), &[("type", "Mains"), ("online", "1")]);
+    write(
+        &supply.join("BAT0"),
+        &[
+            ("type", "Battery"),
+            ("status", "Charging"),
+            ("capacity", "82"),
+            ("energy_full", "41000000"),
+            ("energy_full_design", "50000000"),
+            ("cycle_count", "312"),
+        ],
+    );
+    let backlight = root.join("sys/backlight");
+    write(
+        &backlight.join("amdgpu_bl1"),
+        &[
+            ("type", "raw"),
+            ("brightness", "128"),
+            ("max_brightness", "255"),
+        ],
+    );
+    crate::energy::Roots {
+        power_supply: supply,
+        backlight,
+    }
+}
+
+/// What the page's task reads, read here: the tests do not run the tasks.
+fn energy_read(
+    roots: &crate::energy::Roots,
+    profiles: Result<system_services::power::Power, system_services::Problem>,
+) -> Message {
+    let read = crate::energy::Read {
+        battery: system_services::battery::read(&roots.power_supply),
+        backlight: system_services::backlight::find(&roots.backlight).ok(),
+        profiles,
+    };
+    Message::Energy(crate::energy::Msg::Read(Box::new(read)))
+}
+
+/// Lot D-32: the « Énergie » page shows the battery and the backlight of the machine, offers the
+/// profiles the daemon has, sends the brightness to logind one step at a time, and writes the
+/// screens' delay in `power.conf`, where the compositor reads it. Captures: both themes and
+/// sizes (`energy-<size>-<theme>`), in English, and a desktop without battery, backlight nor
+/// daemon (`energy-desktop-wide-dark`).
+#[test]
+fn the_energy_page_reads_the_machine_and_writes_the_screen_off_delay() {
+    use crate::energy::Msg;
+    use system_services::power::{Power, Profile};
+    let profiles = || {
+        let available = vec![Profile::Saver, Profile::Balanced];
+        Ok(Power::new(Some(Profile::Balanced), available))
+    };
+    let (tmp, mut app) = bench("energy", Vec::new());
+    app.energy.roots = fake_sysfs(&tmp.0);
+    let _ = app.update(Message::Go(Page::Energy));
+    let _ = app.update(energy_read(&app.energy.roots.clone(), profiles()));
+    let read = app.energy.read.as_ref().expect("read");
+    let battery = read.battery.as_ref().expect("battery");
+    assert_eq!((battery.percent, battery.health), (82, Some(82)));
+    assert_eq!(app.energy.brightness, 50);
+
+    // The brightness goes to logind one step at a time, the last one asked meanwhile next.
+    let _ = app.update(Message::Energy(Msg::Brightness(70)));
+    let _ = app.update(Message::Energy(Msg::Brightness(80)));
+    let _ = app.update(energy_read(&app.energy.roots.clone(), profiles()));
+    assert_eq!(
+        app.energy.brightness, 80,
+        "a read never moves the slider held"
+    );
+    let _ = app.update(Message::Energy(Msg::BrightnessSet(true)));
+    let _ = app.update(Message::Energy(Msg::BrightnessSet(false)));
+    assert!(app.energy.brightness_refused);
+
+    // Only the profiles the machine has can be chosen.
+    let messages: Vec<Message> = {
+        let mut ui = simulator(&app, SIZES[0].0);
+        ui.click(t::PROFILE_SAVER.get()).expect("Économie");
+        let _ = ui.click(t::PROFILE_PERFORMANCE.get());
+        ui.into_messages().collect()
+    };
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [Message::Energy(Msg::Profile(Profile::Saver))]
+        ),
+        "{messages:?}"
+    );
+
+    // The screens' delay, where the compositor reads it.
+    let _ = app.update(Message::Set(Change::ScreenOff(Delay(30))));
+    app.finish_writes();
+    let written = fs::read_to_string(&app.paths.power).expect("power.conf");
+    assert_eq!(written, "screen-off-minutes = 30\n");
+    let read = desktop_config::power::Config::read(&app.paths.power).expect("read back");
+    assert_eq!(read.screen_off_minutes, 30);
+    assert_eq!(
+        crate::search::search("luminosite")[0].setting,
+        Setting::Brightness
+    );
+
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        let _ = app.update(Message::Energy(Msg::BrightnessSet(true)));
+        app.settle();
+        for &(size, size_name) in &SIZES {
+            let path = capture(&app, &format!("energy-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    {
+        use sherlock_ui::i18n::{Language, set_thread_language};
+        let _theme = in_theme(Theme::Light);
+        set_thread_language(Some(Language::English));
+        capture(&app, "energy-en-wide-light", SIZES[0].0);
+        set_thread_language(None);
+    }
+    // A desktop: no battery, no backlight, no daemon.
+    let _theme = in_theme(Theme::Dark);
+    let (_desk, mut app) = bench("energy-desktop", Vec::new());
+    app.energy.roots = crate::energy::Roots {
+        power_supply: tmp.0.join("none"),
+        backlight: tmp.0.join("none"),
+    };
+    let _ = app.update(Message::Go(Page::Energy));
+    let absent = Err(system_services::Problem::Absent(
+        "power-profiles-daemon".into(),
+    ));
+    let _ = app.update(energy_read(&app.energy.roots.clone(), absent));
+    app.settle();
+    capture(&app, "energy-desktop-wide-dark", SIZES[0].0);
+}

@@ -427,3 +427,38 @@ cr-region-words = région formats date heure nombres pays
 cr-keyboards-words = clavier claviers disposition azerty qwerty langue ajouter
 cr-time-zone-words = heure fuseau horaire pays ville
 cr-region-help = Les heures, les nombres et le premier jour de la semaine.
+
+# « Énergie » (lot D-32).
+cr-energy = Énergie
+cr-energy-about = La batterie, la luminosité et la consommation de ton ordinateur.
+cr-energy-loading = Lecture…
+cr-battery-card = Batterie
+cr-battery-level = Charge de la batterie
+cr-battery-charging = En charge.
+cr-battery-discharging = Sur batterie.
+cr-battery-full = Chargée, sur le secteur.
+cr-battery-idle = Branchée, sans charger.
+cr-battery-health = Capacité maximale
+cr-battery-health-help = Ce que ta batterie tient encore, comparé à sa capacité d’origine.
+cr-battery-cycles = { $count ->
+    [one] Comparée à sa capacité d’origine, après { $count } cycle de charge.
+   *[other] Comparée à sa capacité d’origine, après { $count } cycles de charge.
+}
+cr-screen-card = Écran
+cr-brightness = Luminosité
+cr-brightness-help = Les touches de luminosité la changent aussi.
+cr-brightness-refused = La luminosité n’a pas pu être changée.
+cr-screen-off = Éteindre l’écran après
+cr-screen-off-help = Sans activité, l’écran s’éteint ; l’ordinateur reste allumé.
+cr-profile-card = Consommation
+cr-power-profile = Profil d’énergie
+cr-power-profile-help = Économie fait durer la batterie, Performance donne tout au processeur.
+cr-profile-saver = Économie
+cr-profile-balanced = Équilibré
+cr-profile-performance = Performance
+cr-profile-absent = Le service des profils d’énergie ne répond pas.
+cr-profile-refused = Refusé : le profil n’a pas pu être changé.
+cr-battery-words = batterie charge autonomie usure santé cycles secteur
+cr-brightness-words = luminosité écran lumière clarté rétroéclairage
+cr-screen-off-words = écran éteindre veille inactivité économiseur
+cr-profile-words = énergie consommation économie performance équilibré batterie
