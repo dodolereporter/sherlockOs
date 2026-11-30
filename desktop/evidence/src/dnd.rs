@@ -76,7 +76,7 @@ pub enum Command {
     /// The window's surface, which drags start from: the thread starts before the window
     /// exists, with the connection (lot E-19).
     Surface(Handles),
-    /// The pointer, pressed on the selection, moved far enough: drag these files, shown by the
+    /// The pointer, pressed on an item, moved far enough: drag these files, shown by the
     /// first ones (`drag_image`).
     Drag(Vec<PathBuf>, Vec<crate::drag_image::Item>),
     /// Ctrl + C or Ctrl + X: these files go to the clipboard.
@@ -129,8 +129,15 @@ pub struct Link {
 impl Link {
     pub fn send(&self, command: Command) {
         if self.commands.send(command).is_err() {
-            tracing::debug!("drag and drop thread gone");
+            tracing::warn!("drag and drop thread gone: nothing is dragged, dropped or pasted");
         }
+    }
+
+    /// A link to no thread: the commands come out of the receiver.
+    #[cfg(test)]
+    pub(crate) fn for_tests() -> (Self, mpsc::Receiver<Command>) {
+        let (commands, received) = mpsc::channel();
+        (Self { commands }, received)
     }
 }
 
@@ -513,6 +520,17 @@ impl Worker {
             }
             self.primary_manager = Some(manager);
         }
+        // What the compositor offers, said once: a drag that never starts is read here first
+        // (lot E-21).
+        tracing::info!(
+            seat = self.seat.is_some(),
+            data_device = self.device.is_some(),
+            primary_selection = self.primary_device.is_some(),
+            "drag and drop ready"
+        );
+        if self.device.is_none() {
+            tracing::warn!("no drag and drop: the compositor offers no data device for the seat");
+        }
     }
 
     fn send(&self, event: Event) {
@@ -642,9 +660,12 @@ impl Worker {
         surface: &WlSurface,
         qh: &QueueHandle<Self>,
     ) {
-        let (Some(manager), Some(device), Some(serial)) =
-            (&self.manager, &self.device, self.pressed)
-        else {
+        let (Some(manager), Some(device)) = (&self.manager, &self.device) else {
+            tracing::warn!("drag not started: no data device");
+            self.send(Event::DragEnded(false));
+            return;
+        };
+        let Some(serial) = self.pressed else {
             tracing::info!("drag not started: no press seen");
             self.send(Event::DragEnded(false));
             return;

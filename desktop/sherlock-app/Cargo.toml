@@ -1,0 +1,15 @@
+[package]
+name = "sherlock-app"
+description = "Sherlock's application: the conversations with Sherlock, in a window of their own (ADR 0058)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The events of a conversation: the version the workspace pins.
+serde_json = "=1.0.154"
+
+[lints]
+workspace = true

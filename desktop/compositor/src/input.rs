@@ -46,6 +46,11 @@ use crate::{
 pub(crate) const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
+/// The layer-shell namespaces of the launcher and of the dock (`launcher::NAMESPACE`, the
+/// dock's `NAMESPACE`): the dock stays in front of the launcher for the pointer (lot D-51).
+const LAUNCHER_NAMESPACE: &str = "launcher";
+const DOCK_NAMESPACE: &str = "dock";
+
 /// Gesture key of the compositor. Super in a real session. In nested mode, the host session
 /// keeps Super for itself (under Plasma: KWin window actions, launcher), so it is Alt, as niri
 /// does.
@@ -130,6 +135,8 @@ enum Shortcut {
     Projection,
     /// A key while the projection chooser is open (lot D-39).
     ProjectionKey(Keysym),
+    /// A key the previews above a dock icon take (lot D-50).
+    PreviewsKey(Keysym),
     /// Space: starts the launcher, or closes it (lot C-01).
     Launcher,
     /// Comma: opens Control Room, as Cmd + , opens the settings on macOS (lot Q-31).
@@ -736,11 +743,26 @@ impl State {
     }
 
     /// What is under the pointer at `pos`. The band of a window comes before the windows it
-    /// covers, not before those above it. Overlay and top anchored
-    /// surfaces come before the windows, bottom and background ones after. A fullscreen
-    /// window covers the top layer, unless its edge brought it back (lot D-21e).
+    /// covers, not before those above it. Overlay anchored surfaces come first, then the menus
+    /// of the windows, drawn in front of the bar and the dock (lot D-24k), then top anchored
+    /// surfaces, before the windows; bottom and background ones after. A fullscreen window
+    /// covers the top layer, unless its edge brought it back (lot D-21e).
+    ///
+    /// The launcher's surface covers the screen, to take a click beside its panel: the dock
+    /// stays in front of it, as the Dock stays reachable under Spotlight (lot D-51). Its hover
+    /// and its clicks keep working; the dock then hides the launcher itself.
     pub(crate) fn hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
-        self.layer_hit(pos, &[Layer::Overlay])
+        let overlay = self.layer_hit(pos, &[Layer::Overlay]);
+        if let Some(Hit::Layer(launcher, ..)) = &overlay
+            && self.is_anchored_named(launcher, LAUNCHER_NAMESPACE)
+            && let Some(dock) = self.top_hit(pos, true).filter(|hit| {
+                matches!(hit, Hit::Layer(main, ..) if self.is_anchored_named(main, DOCK_NAMESPACE))
+            })
+        {
+            return Some(dock);
+        }
+        overlay
+            .or_else(|| self.popup_hit(pos))
             .or_else(|| self.top_hit(pos, true))
             .or_else(|| self.window_hit(pos))
             .or_else(|| self.top_hit(pos, false))
@@ -753,7 +775,10 @@ impl State {
     /// surfaces (notification bubbles, the companion) keep their presses: the gesture never
     /// reaches a window they hide (lot Q-35).
     fn gesture_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
-        if let Some(hit) = self.layer_hit(pos, &[Layer::Overlay]) {
+        if let Some(hit) = self
+            .layer_hit(pos, &[Layer::Overlay])
+            .or_else(|| self.popup_hit(pos))
+        {
             return Some(hit);
         }
         match self.top_hit(pos, true) {
@@ -764,6 +789,36 @@ impl State {
             }
             top => self.window_hit(pos).or(top).or_else(|| self.hit(pos)),
         }
+    }
+
+    /// The menu of a window (xdg_popup) under `pos`, the front window's first: drawn in front
+    /// of the top layer, it takes the pointer there (lot D-24k).
+    fn popup_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
+        let now = self.now();
+        let shown = |w: &&Window| {
+            self.is_visible(w)
+                && self.minimize_progress(w, now).is_none()
+                && !is_override_redirect(w)
+        };
+        for window in self.space.elements().rev().filter(shown) {
+            let Some(loc) = self
+                .space
+                .element_location(window)
+                .map(|l| l - window.geometry().loc)
+            else {
+                continue;
+            };
+            if let Some((surface, origin)) =
+                window.surface_under(pos - loc.to_f64(), WindowSurfaceType::POPUP)
+            {
+                return Some(Hit::Surface(
+                    window.clone(),
+                    surface,
+                    (origin + loc).to_f64(),
+                ));
+            }
+        }
+        None
     }
 
     fn window_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
@@ -917,6 +972,12 @@ impl State {
                 state.intercepted_keys.push(key);
                 return FilterResult::Intercept(Some(Shortcut::CancelDrag));
             }
+            // The previews above a dock icon: Escape, and the arrows when opened from the
+            // keyboard (lot D-50).
+            if state.previews_take_key(sym) {
+                state.intercepted_keys.push(key);
+                return FilterResult::Intercept(Some(Shortcut::PreviewsKey(sym)));
+            }
             if state.overview_open() && sym == Keysym::Escape {
                 state.intercepted_keys.push(key);
                 return FilterResult::Intercept(Some(Shortcut::CloseOverview));
@@ -1018,6 +1079,10 @@ impl State {
             }
             Shortcut::ProjectionKey(sym) => {
                 self.projection_key(sym);
+                return;
+            }
+            Shortcut::PreviewsKey(sym) => {
+                self.previews_key(sym);
                 return;
             }
             Shortcut::ToggleOverview => {
@@ -1236,6 +1301,9 @@ impl State {
             // Mission Control: no client has the pointer (lot D-33).
             self.overview_motion(location);
             None
+        } else if self.previews_motion(location) {
+            // The previews above a dock icon (lot D-50).
+            None
         } else if self.over_thumbnail(location) {
             // The thumbnail of a screenshot (lot D-35e).
             self.thumbnail_motion(location);
@@ -1409,6 +1477,14 @@ impl State {
             pointer.button(self, &event);
             pointer.frame(self);
             self.thumbnail_button(state == ButtonState::Pressed, location);
+            return;
+        }
+        // The previews above a dock icon: a click on them goes to no client, one elsewhere
+        // closes them and goes through (lot D-50).
+        let pressed = state == ButtonState::Pressed;
+        if self.previews_shown() && self.previews_button(button == BTN_LEFT, pressed, location) {
+            pointer.button(self, &event);
+            pointer.frame(self);
             return;
         }
         if self.overview_open() {
