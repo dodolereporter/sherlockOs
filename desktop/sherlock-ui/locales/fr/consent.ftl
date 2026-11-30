@@ -110,3 +110,5 @@ consent-activer-bluetooth = { $actif ->
 consent-oublier-reseau = Oublier le réseau Wi-Fi { $ssid } et son mot de passe
 consent-lire-memoire = Relire ce que tu m'as demandé de retenir
 consent-retenir = Retenir : { $phrase }
+consent-lire-presse-papiers = Lire les derniers éléments que tu as copiés
+consent-chercher-presse-papiers = Chercher { $texte } dans ce que tu as copié

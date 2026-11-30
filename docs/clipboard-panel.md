@@ -56,6 +56,12 @@ only on the shell socket (ADR 0021): a thread reads the items and their thumbnai
 file, 1 MiB at most) and hands the panel each consistent state at `done`; the requests (`paste`,
 `set_pinned`, `remove`, `clear`) leave from the interface's thread without waiting.
 
+## Sherlock (lot A-26)
+
+Sherlock reads and searches the same history, through the same protocol, only with the user's
+consent each time, and never puts an item back (`docs/sherlockd.md`, « The clipboard server »;
+ADR 0053).
+
 ## Languages (I-10)
 
 The panel speaks the session's language (ADR 0047): `main` calls `sherlock_ui::i18n::init()`,

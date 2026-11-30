@@ -3739,6 +3739,7 @@ dependencies = [
  "serde_json",
  "settings-files",
  "sha2",
+ "shell-protocol",
  "sherlock-memory",
  "sherlock-state",
  "sherlock-ui",
@@ -3747,6 +3748,8 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wayland-client",
+ "wayland-server",
  "zbus",
 ]
 

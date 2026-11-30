@@ -14,6 +14,7 @@
 //! - [`settings_server`]: the MCP server of the settings, by Control Room's functions (A-17).
 //! - [`test_server`]: a test MCP server, with no effect on the system.
 //! - [`window`]: the compositor's consent window, which the broker asks (A-11c).
+//! - [`clipboard_server`]: the MCP server of the clipboard history, with a consent (A-26).
 //! - [`containers_server`], [`docker`]: the MCP server of the containers, on the Docker API (A-14).
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
 //! - [`memory`]: Sherlock's local memory and its MCP server (A-23).
@@ -27,6 +28,7 @@ pub mod agent;
 pub mod apt;
 pub mod broker;
 pub mod claude_code;
+pub mod clipboard_server;
 pub mod containers_server;
 pub mod docker;
 pub mod files_server;
@@ -66,6 +68,7 @@ mod consent_sentences {
             crate::windows_server::tools(),
             crate::packages_server::tools(),
             crate::memory::tools(),
+            crate::clipboard_server::tools(),
         ];
         let names: Vec<String> = tools
             .iter()

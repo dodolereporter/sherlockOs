@@ -27,6 +27,7 @@ use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
+     | --clipboard-server <socket> \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
      | --packages-server | --games-server [<socket>] | --watch | --memory-server";
 
@@ -212,6 +213,17 @@ fn main() -> anyhow::Result<()> {
             let path = sherlockd::memory::default_path().context("no state folder")?;
             sherlockd::memory::run(&path).context("memory server")
         }
+        // Started by sherlockd itself, on the compositor's shell socket (A-26).
+        ["--clipboard-server", socket] => {
+            let history = sherlockd::clipboard_server::History::at(std::path::Path::new(socket));
+            sherlockd::clipboard_server::run(&history).context("clipboard server")
+        }
+        // For the tests: a fake compositor.
+        ["--clipboard-server", "--any-peer", socket] => {
+            let history = sherlockd::clipboard_server::History::at(std::path::Path::new(socket))
+                .trusting_any_program();
+            sherlockd::clipboard_server::run(&history).context("clipboard server")
+        }
         // For the tests: a memory file of their own.
         ["--memory-server", "--file", file] => {
             sherlockd::memory::run(std::path::Path::new(file)).context("memory server")
@@ -237,7 +249,8 @@ fn exe() -> anyhow::Result<String> {
 
 /// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), packages (A-15),
 /// services (A-16), settings (A-17) and games (A-18) servers and, in a Wayland session, the
-/// windows server (A-12), all ours: their annotations are trusted (ADR 0015).
+/// windows (A-12) and clipboard (A-26) servers, all ours: their annotations are trusted
+/// (ADR 0015).
 async fn servers(
     window: Option<CompositorWindow>,
     session: Option<&str>,
@@ -245,6 +258,8 @@ async fn servers(
     let exe = exe()?;
     // The windows of the session (A-12), through the compositor's windows socket.
     let windows = window.as_ref().and_then(CompositorWindow::windows_socket);
+    // What the user copied (A-26), through the compositor's shell socket.
+    let shell = window.as_ref().and_then(CompositorWindow::shell_socket);
     let config = ServerConfig::new("test", &exe, &["--test-server"])
         .timeout(Duration::from_secs(5))
         .ours();
@@ -329,6 +344,16 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("games tools")?,
         Err(error) => tracing::warn!(%error, "no games server"),
+    }
+    // What the user copied (A-26): each call asked.
+    if let Some(socket) = shell.as_deref().and_then(std::path::Path::to_str) {
+        let config = ServerConfig::new("clipboard", &exe, &["--clipboard-server", socket])
+            .timeout(Duration::from_secs(10))
+            .ours();
+        match McpClient::spawn(&config).await {
+            Ok(client) => servers.add(client).await.context("clipboard tools")?,
+            Err(error) => tracing::warn!(%error, "no clipboard server"),
+        }
     }
     if let Some(socket) = windows.as_deref().and_then(std::path::Path::to_str) {
         let config = ServerConfig::new("windows", &exe, &["--windows-server", socket])

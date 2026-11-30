@@ -37,6 +37,7 @@ pub enum Family {
     Container,
     Service,
     Memory,
+    Clipboard,
     Other,
 }
 
@@ -44,7 +45,7 @@ impl Family {
     pub fn icon(self) -> Icon {
         match self {
             Self::Folder => Icon::Folder,
-            Self::File | Self::Memory | Self::Other => Icon::Document,
+            Self::File | Self::Memory | Self::Clipboard | Self::Other => Icon::Document,
             Self::Move => Icon::ArrowRight,
             Self::Trash => Icon::Trash,
             Self::Network => Icon::Network,
@@ -81,7 +82,8 @@ const fn t(tool: &'static str, family: Family, values: &'static [&'static str]) 
 const ON_OFF: &[&str] = &["true", "false"];
 
 /// Every tool of Sherlock's servers (`sherlockd`'s files, games, services, containers,
-/// packages, windows, settings and memory): a test of `sherlockd` checks that none is missing.
+/// packages, windows, settings, memory and clipboard): a test of `sherlockd` checks that none
+/// is missing.
 pub const TEMPLATES: &[Template] = &[
     t("dossiers_autorises", Family::Folder, &[]),
     t("lister_dossier", Family::Folder, &["chemin"]),
@@ -195,6 +197,8 @@ pub const TEMPLATES: &[Template] = &[
     t("oublier_reseau", Family::Network, &["ssid"]),
     t("lire_memoire", Family::Memory, &[]),
     t("retenir", Family::Memory, &["phrase"]),
+    t("lire_presse_papiers", Family::Clipboard, &[]),
+    t("chercher_presse_papiers", Family::Clipboard, &["texte"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.
