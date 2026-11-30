@@ -3703,9 +3703,12 @@ name = "sherlock-conversations"
 version = "2027.0.0"
 dependencies = [
  "libc",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
