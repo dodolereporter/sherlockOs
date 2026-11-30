@@ -305,7 +305,7 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), apt, games, the showcase scenarios | Planned |
 | - | Sandboxes and notifications MCP servers | Planned |
 | - | Sherlock searches the clipboard history, with consent | Planned |
-| - | Control Room's page to see, change and erase Sherlock's memory | Planned |
+| A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
 
 ## J5 and J6: our own base
 
