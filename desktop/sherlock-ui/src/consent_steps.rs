@@ -36,7 +36,9 @@ pub enum Family {
     Window,
     Container,
     Service,
+    Notification,
     Memory,
+    Clipboard,
     Other,
 }
 
@@ -44,7 +46,7 @@ impl Family {
     pub fn icon(self) -> Icon {
         match self {
             Self::Folder => Icon::Folder,
-            Self::File | Self::Memory | Self::Other => Icon::Document,
+            Self::File | Self::Memory | Self::Clipboard | Self::Other => Icon::Document,
             Self::Move => Icon::ArrowRight,
             Self::Trash => Icon::Trash,
             Self::Network => Icon::Network,
@@ -55,6 +57,7 @@ impl Family {
             Self::Sound => Icon::Sound,
             Self::Window => Icon::Desktop,
             Self::Service => Icon::Restart,
+            Self::Notification => Icon::Document,
         }
     }
 }
@@ -81,7 +84,8 @@ const fn t(tool: &'static str, family: Family, values: &'static [&'static str]) 
 const ON_OFF: &[&str] = &["true", "false"];
 
 /// Every tool of Sherlock's servers (`sherlockd`'s files, games, services, containers,
-/// packages, windows, settings and memory): a test of `sherlockd` checks that none is missing.
+/// packages, windows, settings, memory and clipboard): a test of `sherlockd` checks that none
+/// is missing.
 pub const TEMPLATES: &[Template] = &[
     t("dossiers_autorises", Family::Folder, &[]),
     t("lister_dossier", Family::Folder, &["chemin"]),
@@ -131,6 +135,12 @@ pub const TEMPLATES: &[Template] = &[
     t("supprimer_conteneur", Family::Trash, &["conteneur"]),
     t("supprimer_image", Family::Trash, &["image"]),
     t("supprimer_volume", Family::Trash, &["volume"]),
+    t("lire_notifications", Family::Notification, &[]),
+    t(
+        "envoyer_notification",
+        Family::Notification,
+        &["titre", "texte"],
+    ),
     t("lister_paquets_installes", Family::Package, &[]),
     t("chercher_paquets", Family::Package, &["texte"]),
     t("details_paquet", Family::Package, &["paquet"]),
@@ -195,6 +205,8 @@ pub const TEMPLATES: &[Template] = &[
     t("oublier_reseau", Family::Network, &["ssid"]),
     t("lire_memoire", Family::Memory, &[]),
     t("retenir", Family::Memory, &["phrase"]),
+    t("lire_presse_papiers", Family::Clipboard, &[]),
+    t("chercher_presse_papiers", Family::Clipboard, &["texte"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.

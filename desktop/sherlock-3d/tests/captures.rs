@@ -16,13 +16,16 @@ use sherlock_ui::color::{Color, Palette};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Mood, seconds played, whether he looks at the password field, file name.
-const STATES: [(Mood, f32, bool, &str); 7] = [
+const STATES: [(Mood, f32, bool, &str); 9] = [
     (Mood::Idle, 1.0, false, "repos"),
     // Mid-gesture: the hand up.
     (Mood::Wave, 0.7, false, "salut"),
     (Mood::EyesClosed, 1.0, false, "yeux-fermes"),
     (Mood::Peek, 1.0, false, "peek"),
     (Mood::Sorry, 1.0, false, "desole"),
+    // What the panel shows while a request runs and after an answer (lot A-24e).
+    (Mood::Think, 1.5, false, "reflechit"),
+    (Mood::Success, 0.8, false, "reussite"),
     // As on the lock screen: the eyes, parallel, turned a little toward the field below.
     (Mood::Idle, 1.0, true, "repos-champ"),
     (Mood::Peek, 1.0, true, "peek-champ"),
@@ -143,6 +146,9 @@ fn main() -> Result {
     assert_ne!(rest, closed);
     assert_ne!(rest, peek);
     assert_ne!(closed, peek);
+    // The panel's moods (lot A-24e): thinking and happy, each away from rest.
+    assert_ne!(find("reflechit")?, rest);
+    assert_ne!(find("reussite")?, rest);
 
     // The sequences, dark, at the larger size.
     let palette = Palette::DARK;

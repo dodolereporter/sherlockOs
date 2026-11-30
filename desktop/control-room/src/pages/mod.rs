@@ -6,6 +6,7 @@ mod apps;
 mod bluetooth;
 mod clipboard;
 pub(crate) mod displays;
+mod dock;
 mod energy;
 mod keyboard;
 mod language;

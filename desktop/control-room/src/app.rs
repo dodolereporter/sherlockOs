@@ -387,6 +387,12 @@ pub enum Change {
     MagnificationFactor(u8),
     AutoHide(AutoHide),
     Position(Position),
+    /// Sherlock and the downloads stack in the dock, how the stack shows and opens (lot D-26l).
+    DockSherlock(bool),
+    StackShown(bool),
+    StackView(dock_config::stack::View),
+    StackDisplay(dock_config::stack::Display),
+    StackSort(dock_config::stack::Sort),
     Click(Click),
     TapToClick(bool),
     NaturalScroll(bool),
@@ -1361,7 +1367,12 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::Magnification(_)
         | Change::MagnificationFactor(_)
         | Change::AutoHide(_)
-        | Change::Position(_) => File::Dock,
+        | Change::Position(_)
+        | Change::DockSherlock(_)
+        | Change::StackShown(_)
+        | Change::StackView(_)
+        | Change::StackDisplay(_)
+        | Change::StackSort(_) => File::Dock,
         Change::ShowClicks(_) => File::Pointer,
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::ScreenOff(_) => File::Power,
@@ -1407,6 +1418,11 @@ fn apply(s: &mut Settings, change: Change) {
         }
         Change::AutoHide(when) => s.dock.auto_hide = when,
         Change::Position(edge) => s.dock.position = edge,
+        Change::DockSherlock(on) => s.dock.sherlock = on,
+        Change::StackShown(on) => s.dock.stack.shown = on,
+        Change::StackView(view) => s.dock.stack.view = view,
+        Change::StackDisplay(display) => s.dock.stack.display = display,
+        Change::StackSort(sort) => s.dock.stack.sort = sort,
         Change::Click(click) => s.touchpad.click = click,
         Change::TapToClick(on) => s.touchpad.tap_to_click = on,
         Change::NaturalScroll(on) => s.touchpad.natural_scroll = on,

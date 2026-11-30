@@ -50,8 +50,8 @@ build() {
 }
 
 shopt -s nullglob
-build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify,sherlockos-migrate,sherlockos-pacnew} \
-    "$repo"/distro/update/*.{service,timer,rules} "$repo"/distro/update/update.{conf,schema.json} \
+build sherlockos-update "$repo"/distro/update/{sherlockos-update,sherlockos-update-notify,sherlockos-update-settings,sherlockos-migrate,sherlockos-pacnew} \
+    "$repo"/distro/update/*.{service,timer,rules,policy} "$repo"/distro/update/update.{conf,schema.json} \
     "$repo"/distro/update/migrations/[0-9][0-9][0-9][0-9]-*
 shopt -u nullglob
 if [[ -f "$packages/sherlockos-keyring/sherlockos.key" ]]; then

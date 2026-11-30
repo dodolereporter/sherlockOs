@@ -1,0 +1,25 @@
+#!/bin/bash
+# mkinitcpio's install hook sherlockos-crypt-prompt (lot S-21h, docs/splash.md): the question the
+# splash asks for the encrypted disk's password, in the installed system's language, read from
+# /etc/locale.conf when the initramfs is built. The run hook of the same name puts it in place of
+# the English text of Arch's encrypt hook, which stays Arch's own.
+
+build() {
+    local lang prompt
+    # The system's own locale.conf; another one for the tests.
+    lang="$(sed -n 's/^LANG=//p' "${SHERLOCKOS_LOCALE_CONF:-/etc/locale.conf}" 2>/dev/null | tr -d '"')"
+    case "$lang" in
+        # Shown in the splash, in French (check-language: allow-next-line)
+        fr*) prompt='Mot de passe du disque chiffré' ;;
+        *) prompt='Password of the encrypted disk' ;;
+    esac
+    printf "SHERLOCKOS_CRYPT_PROMPT='%s'\n" "$prompt" >"$BUILDROOT/etc/sherlockos-crypt-prompt"
+    add_runscript
+}
+
+help() {
+    cat <<'HELP'
+Asks for the encrypted disk's password in the installed system's language, through plymouth.
+Put it before encrypt.
+HELP
+}

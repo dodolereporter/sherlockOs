@@ -569,6 +569,17 @@ pub mod texts {
     pub const LOCK_WARNING_HELP: Tr = Tr("cr-lock-warning-help");
     pub const NO_WARNING: Tr = Tr("cr-no-warning");
 
+    // « Dock » (lot D-26l): its settings were on « Apparence »; those of the stack take the
+    // names of its own menu (`dock::text`).
+    pub const DOCK_ABOUT: Tr = Tr("cr-dock-about");
+    pub const IN_THE_DOCK: Tr = Tr("cr-in-the-dock");
+    pub const DOCK_SHERLOCK_HELP: Tr = Tr("cr-dock-sherlock-help");
+    pub const STACK_SHOWN_HELP: Tr = Tr("cr-stack-shown-help");
+    pub const DOWNLOADS_STACK: Tr = Tr("cr-downloads-stack");
+    pub const STACK_VIEW_HELP: Tr = Tr("cr-stack-view-help");
+    pub const STACK_DISPLAY_HELP: Tr = Tr("cr-stack-display-help");
+    pub const STACK_SORT_HELP: Tr = Tr("cr-stack-sort-help");
+    pub const STACK_WORDS: Tr = Tr("cr-stack-words");
     // « Énergie » (lot D-32).
     pub const ENERGY: Tr = Tr("cr-energy");
     pub const ENERGY_ABOUT: Tr = Tr("cr-energy-about");

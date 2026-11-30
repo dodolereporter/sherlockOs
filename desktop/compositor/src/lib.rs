@@ -867,6 +867,8 @@ impl State {
         self.perf.stop(perf::Phase::Refresh, since);
         if self.shell_epoch != Some(self.redraw_epoch) {
             let since = self.perf.start();
+            // Something changed: the window under a still pointer may be another one.
+            self.follow_still_pointer();
             self.refresh_shell();
             self.shell_epoch = Some(self.redraw_epoch);
             self.perf.stop(perf::Phase::Shell, since);

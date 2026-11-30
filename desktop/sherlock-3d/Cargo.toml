@@ -35,6 +35,9 @@ iced = { version = "=0.14.0", default-features = false, features = [
 iced_renderer = { version = "=0.14.0", default-features = false }
 thiserror = "=2.0.21"
 tracing = "=0.1.44"
+# Sherlock's single state (lot A-24), which every presence shows as the same mood: standard
+# library only (workspace crate).
+sherlock-state = { path = "../../sherlock/sherlock-state" }
 
 [dev-dependencies]
 # The choice of the GPU (ADR 0018) and the palettes, for the tests and the viewer.

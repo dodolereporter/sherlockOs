@@ -277,6 +277,8 @@ pub struct Tile {
     /// Its opacity and decoration on the desktop (opening, maximized).
     pub opacity: f32,
     pub decoration: f32,
+    /// App Expose (lot D-48): minimized, it waits in the row along the bottom of the view.
+    pub minimized: bool,
 }
 
 fn lerp(a: RectF, b: RectF, t: f64) -> RectF {
@@ -368,13 +370,14 @@ impl State {
         }
     }
 
-    /// App Expose (lot D-21c2): the view with only the windows of `ids` that it would show,
-    /// without the strip of the workspaces. Nothing when none of them is shown; while the
-    /// view is open, it shows these instead.
+    /// App Expose (lot D-21c2): the view with only the windows of `ids`, without the strip of
+    /// the workspaces: those of every workspace, the minimized ones in a row at the bottom (lot
+    /// D-48). Nothing when none of them is a window; while the view is open, it shows these
+    /// instead.
     pub fn show_windows(&mut self, ids: Vec<u32>) {
         let shown = ids.iter().any(|id| {
             self.window_by_id(*id)
-                .is_some_and(|w| self.is_visible(&w) && !is_override_redirect(&w))
+                .is_some_and(|w| !is_override_redirect(&w))
         });
         if !shown {
             tracing::debug!(?ids, "app expose: no window to show");
@@ -441,7 +444,12 @@ impl State {
         overview.swipe_closed |= overview.swipe.is_some() && overview.held.is_some();
         overview.animate(now, 0.0);
         match chosen {
-            Some(window) => self.activate(&window),
+            Some(window) => {
+                // A window of App Expose on another workspace: that workspace comes under the
+                // view closing, as from a thumbnail of the strip (lot D-48).
+                self.activate(&window);
+                self.stop_workspace_slide();
+            }
             None => self.focus(self.top_window()),
         }
         self.refresh_overview_pointer();
@@ -459,24 +467,31 @@ impl State {
     /// The windows the view shows on `output`, from the lowest to the topmost: those of the
     /// active workspace, not minimized, whose center is on that screen. With `now`, they leave
     /// from where they are drawn at that time; without, from their real place.
+    ///
+    /// App Expose (lot D-48) shows the windows it was given on every workspace: those of the
+    /// other workspaces in the grid, the minimized ones in a row along the bottom. Not drawn
+    /// on the desktop, they fade in and out at their place in the view.
     pub fn overview_tiles(&self, output: &Output, now: Option<Duration>) -> Vec<Tile> {
         let Some(work) = self.work_area(output) else {
             return Vec::new();
         };
+        let only = self.overview.only.as_ref();
+        let fade = now.map_or(1.0, |now| self.overview.progress(now).clamp(0.0, 1.0));
         let mut tiles: Vec<Tile> = self
             .space
             .elements()
-            .filter(|w| self.is_visible(w) && !is_override_redirect(w))
-            .filter(|w| self.window_output(w).as_ref() == Some(output))
-            .filter(|w| {
-                let only = self.overview.only.as_ref();
-                only.is_none_or(|ids| ids.contains(&crate::shell::window_id(w)))
+            .filter(|w| !is_override_redirect(w))
+            .filter(|w| match only {
+                Some(ids) => ids.contains(&crate::shell::window_id(w)),
+                None => self.is_visible(w),
             })
+            .filter(|w| self.window_output(w).as_ref() == Some(output))
             .filter_map(|window| {
                 let real = decorations::frame(window, self.space.element_geometry(window)?);
                 let real = real.to_f64();
+                let shown = self.is_visible(window);
                 let (home, opacity, decoration) = match now {
-                    Some(now) => {
+                    Some(now) if shown => {
                         let visual = self.window_visual(window, now)?;
                         let inset = f64::from(decorations::inset(window));
                         let mut home = visual.rect;
@@ -484,16 +499,17 @@ impl State {
                         home.size.h += inset;
                         (home, visual.opacity, visual.decoration)
                     }
+                    // Placed at its slot below, once the grid is made.
+                    Some(_) => (real, fade as f32, 1.0),
                     None => (real, 1.0, 1.0),
                 };
-                let slot = real;
-                let window = window.clone();
                 Some(Tile {
-                    window,
+                    window: window.clone(),
                     home,
-                    slot,
+                    slot: real,
                     opacity,
                     decoration,
+                    minimized: self.is_minimized(window),
                 })
             })
             .collect();
@@ -513,12 +529,38 @@ impl State {
             label: f64::from(mc::LABEL_GAP + mc::LABEL_HEIGHT),
             max_scale: mc::MAX_SCALE,
         };
-        let frames: Vec<RectF> = tiles.iter().map(|t| t.slot).collect();
-        for (tile, slot) in tiles
-            .iter_mut()
-            .zip(layout::arrange(&frames, area, spacing))
-        {
-            tile.slot = slot;
+        // The row of the minimized windows takes the bottom of the area.
+        let shelf = tiles.iter().any(|t| t.minimized).then(|| {
+            let row = f64::from(mc::MINIMIZED_ROW).min(area.size.h / 2.0);
+            area.size.h -= row;
+            let mut band = area;
+            band.loc.y += area.size.h;
+            band.size.h = row;
+            band
+        });
+        let place = |tiles: &mut Vec<&mut Tile>, area: RectF, spacing: layout::Spacing| {
+            let frames: Vec<RectF> = tiles.iter().map(|t| t.slot).collect();
+            for (tile, slot) in tiles
+                .iter_mut()
+                .zip(layout::arrange(&frames, area, spacing))
+            {
+                tile.slot = slot;
+            }
+        };
+        let (mut low, mut grid): (Vec<&mut Tile>, Vec<&mut Tile>) =
+            tiles.iter_mut().partition(|t| t.minimized);
+        place(&mut grid, area, spacing);
+        if let Some(band) = shelf {
+            let spacing = layout::Spacing {
+                max_scale: mc::MINIMIZED_MAX_SCALE,
+                ..spacing
+            };
+            place(&mut low, band, spacing);
+        }
+        for tile in &mut tiles {
+            if now.is_some() && !self.is_visible(&tile.window) {
+                tile.home = tile.slot;
+            }
         }
         tiles
     }
@@ -615,8 +657,8 @@ impl State {
         })
     }
 
-    /// Ctrl + Down (lot D-33c): App Expose for the application in front, its windows of the
-    /// active workspace; closes the view when it is open.
+    /// Ctrl + Down (lot D-33c): App Expose for the application in front, its windows of every
+    /// workspace, minimized ones included (lot D-48); closes the view when it is open.
     pub fn toggle_app_expose(&mut self) {
         if self.overview.open {
             self.close_overview();
