@@ -191,7 +191,7 @@ test-boot image="distro/tests/output/witness.img":
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on
 # the machine while a job runs, and the path of the running one then no longer exists.
-install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" distro/tests/install.sh'
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh'
 
 # Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
@@ -201,6 +201,10 @@ test-install image plan="distro/tests/install/erase.json":
 test-install-beside image:
     distro/arch/container.sh distro/tests/install/windows-disk.sh
     export INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside; {{ install_test }} {{ quote(image) }} distro/tests/install/beside.json
+
+# Installs on an encrypted disk (ADR 0050), then types the passphrase the initramfs asks (docs/installer.md)
+test-install-encrypted image:
+    export INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted; {{ install_test }} {{ quote(image) }} distro/tests/install/encrypted.json
 
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
@@ -245,6 +249,7 @@ test-release:
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
@@ -260,6 +265,8 @@ check-scripts:
     shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
     shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
+    shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh

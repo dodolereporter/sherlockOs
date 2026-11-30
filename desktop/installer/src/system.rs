@@ -172,6 +172,10 @@ pub enum Event {
         step: Step,
         message: String,
     },
+    /// The encrypted disk's recovery key, shown once at the end (ADR 0050).
+    RecoveryKey {
+        key: String,
+    },
     /// Not from the engine: it could not be started, or stopped without saying why.
     #[serde(skip)]
     Stopped(String),
@@ -255,6 +259,57 @@ pub fn install(plan: &Plan) -> mpsc::UnboundedReceiver<Event> {
         tracing::error!("engine: {err}");
     }
     receiver
+}
+
+/// Reads Windows on `device` as root, writing nothing (`sherlockos-install probe`, ADR 0049).
+pub fn probe(device: &std::path::Path) -> Result<install_engine::probe::Probe, String> {
+    let output = Command::new("pkexec")
+        .arg(ENGINE)
+        .arg("probe")
+        .arg(device)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| format!("pkexec: {err}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|err| err.to_string())
+}
+
+/// Whether the machine is a laptop, which the window encrypts by default (ADR 0050): its
+/// chassis as the firmware says it, or a battery.
+pub fn is_laptop() -> bool {
+    let chassis = std::fs::read_to_string("/sys/class/dmi/id/chassis_type").unwrap_or_default();
+    let portable = matches!(chassis.trim(), "8" | "9" | "10" | "14" | "31" | "32");
+    let battery = std::fs::read_dir("/sys/class/power_supply").is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| e.file_name().to_string_lossy().starts_with("BAT"))
+    });
+    portable || battery
+}
+
+/// The password as GRUB's superuser checks it, by `grub-mkpasswd-pbkdf2`, the password on its
+/// standard input only (lot S-19). `None` when the tool is missing or says nothing usable.
+pub fn grub_hash(password: &str) -> Option<String> {
+    let mut child = Command::new("grub-mkpasswd-pbkdf2")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .inspect_err(|err| tracing::warn!("grub-mkpasswd-pbkdf2: {err}"))
+        .ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        // Asked twice, as a typed password is.
+        stdin
+            .write_all(format!("{password}\n{password}\n").as_bytes())
+            .ok()?;
+    }
+    let output = child.wait_with_output().ok()?;
+    String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .find(|word| word.starts_with("grub.pbkdf2.sha512."))
+        .map(str::to_owned)
 }
 
 /// Restarts the machine, at the end.

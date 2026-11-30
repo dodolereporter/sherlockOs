@@ -2,7 +2,7 @@
 //! whether it may be left, and the plan they make for the engine (`install_engine::Plan`).
 
 use install_engine::disks::Disk;
-use install_engine::plan::{Account, Language, Layout, Plan, System, Target};
+use install_engine::plan::{Account, Encryption, Language, Layout, Plan, Shrink, System, Target};
 
 /// The pages, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -64,6 +64,17 @@ pub enum Problem {
     BadUser,
     ShortPassword,
     PasswordsDiffer,
+    /// Beside Windows, but no size chosen yet (Windows not read, or refused).
+    NoWindowsSize,
+}
+
+/// How SherlockOS goes on the disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DiskMode {
+    #[default]
+    Erase,
+    /// Beside Windows, shrunk to make room (ADR 0049).
+    Beside,
 }
 
 /// The shortest password accepted.
@@ -77,6 +88,11 @@ pub struct Choices {
     pub keyboard: String,
     pub timezone: String,
     pub disk: Option<Disk>,
+    pub mode: DiskMode,
+    /// SherlockOS's partition encrypted, its passphrase the account's password (ADR 0050).
+    pub encrypt: bool,
+    /// Beside Windows: its partition and the size it keeps.
+    pub windows: Option<(std::path::PathBuf, u64)>,
     pub full_name: String,
     pub user: String,
     /// The user typed a user name of their own: it no longer follows the full name.
@@ -92,6 +108,9 @@ impl Default for Choices {
             keyboard: "fr".to_owned(),
             timezone: "Europe/Paris".to_owned(),
             disk: None,
+            mode: DiskMode::Erase,
+            encrypt: false,
+            windows: None,
             full_name: String::new(),
             user: String::new(),
             user_edited: false,
@@ -108,6 +127,9 @@ impl Choices {
             Page::Disk => match &self.disk {
                 None => Err(Problem::NoDisk),
                 Some(disk) if disk.bytes < minimum => Err(Problem::DiskTooSmall),
+                Some(_) if self.mode == DiskMode::Beside && self.windows.is_none() => {
+                    Err(Problem::NoWindowsSize)
+                }
                 Some(_) => Ok(()),
             },
             Page::Account => {
@@ -141,13 +163,22 @@ impl Choices {
     }
 
     /// The plan for the engine, with the password already hashed.
-    pub fn plan(&self, password_hash: String) -> Option<Plan> {
+    /// `grub_hash`: the same password for GRUB's superuser (lot S-19), when it could be made.
+    pub fn plan(&self, password_hash: String, grub_hash: Option<String>) -> Option<Plan> {
         let disk = self.disk.as_ref()?;
         Some(Plan {
             version: install_engine::plan::PLAN_VERSION,
             target: Target {
                 device: disk.path.clone(),
-                layout: Layout::Erase,
+                layout: match self.mode {
+                    DiskMode::Erase => Layout::Erase,
+                    DiskMode::Beside => Layout::Beside {
+                        shrink: self
+                            .windows
+                            .clone()
+                            .map(|(partition, bytes)| Shrink { partition, bytes }),
+                    },
+                },
             },
             system: System {
                 language: self.language,
@@ -159,7 +190,11 @@ impl Choices {
                 user: self.user.clone(),
                 full_name: self.full_name.trim().to_owned(),
                 password_hash,
+                grub_password_hash: grub_hash,
             },
+            encryption: self.encrypt.then(|| Encryption {
+                passphrase: self.password.clone(),
+            }),
         })
     }
 }
@@ -274,6 +309,29 @@ mod tests {
     }
 
     #[test]
+    fn beside_windows_needs_a_size() {
+        let mut choices = Choices {
+            disk: Some(disk(500 << 30)),
+            mode: DiskMode::Beside,
+            ..Choices::default()
+        };
+        assert_eq!(
+            choices.check(Page::Disk, 10 << 30),
+            Err(Problem::NoWindowsSize)
+        );
+        choices.windows = Some((PathBuf::from("/dev/nvme0n1p3"), 300 << 30));
+        assert_eq!(choices.check(Page::Disk, 10 << 30), Ok(()));
+        choices.set_full_name("Alex".into());
+        let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
+        let plan = choices.plan(hash, None).unwrap();
+        let json = serde_json::to_string(&plan).unwrap();
+        assert!(matches!(
+            Plan::parse(&json).unwrap().target.layout,
+            Layout::Beside { shrink: Some(Shrink { bytes, .. }) } if bytes == 300 << 30
+        ));
+    }
+
+    #[test]
     fn the_plan_is_one_the_engine_accepts() {
         let mut choices = Choices {
             disk: Some(disk(500 << 30)),
@@ -281,8 +339,9 @@ mod tests {
         };
         choices.set_full_name("Alex Martin".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let plan = choices.plan(hash).unwrap();
+        let plan = choices.plan(hash, None).unwrap();
         assert_eq!(plan.system.hostname, "alex-sherlockos");
+        assert!(plan.encryption.is_none());
         let json = serde_json::to_string(&plan).unwrap();
         assert_eq!(Plan::parse(&json).unwrap(), plan);
     }

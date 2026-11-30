@@ -5,6 +5,7 @@
 //! depend on iced, so that they are tested on temporary folders; `app`, `view` and `pages` make
 //! up the iced application.
 
+pub mod about;
 pub mod app;
 pub mod apps;
 pub mod arrangement;

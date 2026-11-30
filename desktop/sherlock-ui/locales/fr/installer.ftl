@@ -99,9 +99,34 @@ installer-yes = Oui
 installer-language-fr-detail = Français — France
 installer-language-en-detail = English — United States
 installer-disk-mode-erase = Tout effacer
-installer-disk-mode-beside = À côté de Windows — bientôt
+installer-disk-mode-beside = À côté de Windows
 installer-disk-erase-windows = Windows et tous ses fichiers seront effacés.
 installer-disk-erase-data = Tout ce que contient ce disque sera effacé.
 installer-disk-legend = { $name } · { $size }
 installer-disk-free = Libre
 installer-disk-other = Autre
+installer-disk-windows-system = Windows (système)
+
+# À côté de Windows (lot S-21f, ADR 0049).
+installer-beside-probing = Je regarde l'état de Windows…
+installer-beside-failed = Impossible de lire Windows : { $message }
+installer-beside-bitlocker = Windows est chiffré par BitLocker. Dans Windows, suspends BitLocker, puis relance l'installation.
+installer-beside-hibernated = Windows est en veille prolongée ou utilise le démarrage rapide. Dans Windows, désactive le démarrage rapide, puis éteins-le complètement.
+installer-beside-unclean = Windows doit d'abord vérifier son disque. Dans Windows, lance chkdsk, puis éteins-le complètement.
+installer-beside-no-room = Il n'y a pas assez de place à côté de Windows pour SherlockOS.
+installer-beside-no-size = Choisis la place laissée à Windows.
+installer-beside-sizes = Windows : { $windows } · SherlockOS : { $sherlockos }
+installer-beside-advised = Conseillé : { $size } pour SherlockOS.
+installer-beside-shrink = La partition Windows sera réduite à { $size }. Sauvegarde tes fichiers importants avant. Au prochain démarrage de Windows, il vérifiera son disque une fois : c'est normal.
+installer-summary-shrink = La partition Windows sera réduite à { $size }.
+
+# Le chiffrement (lot S-21g, ADR 0050).
+installer-encrypt = Chiffrer le disque
+installer-encrypt-why = Protège tes fichiers si l'ordinateur est perdu ou volé.
+installer-encrypt-on = Protège tes fichiers si l'ordinateur est perdu ou volé. Ton mot de passe sera demandé à chaque démarrage, et une clé de récupération te sera donnée à la fin.
+installer-summary-encryption = Chiffrement
+installer-summary-encrypted = Oui, avec ton mot de passe
+installer-summary-not-encrypted = Non
+installer-step-encrypt = Chiffrement du disque
+installer-recovery-title = Ta clé de récupération
+installer-recovery-text = Note-la et garde-la en lieu sûr, loin de l'ordinateur : elle ouvre le disque si tu oublies ton mot de passe. Elle ne sera plus jamais affichée.
