@@ -66,11 +66,12 @@ nothing where `/efi/grub` does not exist (the install key, whose menu is made by
 
 The key boots GRUB too (archiso's `uefi.grub` boot mode, ADR 0055), with the same theme:
 `distro/image/build.sh` takes it from this run's `sherlockos-boot-theme` and puts it beside the
-key's menu, `distro/image/profile/grub/grub.cfg` (`/boot/grub/sherlockos` on the key), with GRUB's
-French messages. GRUB's binary is archiso's, with every module inside: the menu loads those it
+key's menu, `distro/image/profile/grub/grub.cfg` (`/boot/grub/sherlockos` on the key). The key is
+in English (lot S-21s): its entries, and GRUB's own messages, whose translation it does not carry. GRUB's binary is archiso's, with every module inside: the menu loads those it
 needs, then reads the theme from the key. The key does not know the screen: the 2x theme is tried
-first, then 1x, then the compact one. Its entries: « Installer SherlockOS », « Démarrage de
-secours (noyau LTS) » while the key has two kernels, « Réglages du firmware »; 5 s, always shown.
+first, then 1x, then the compact one. Its entries: « Install SherlockOS », « Fallback boot (LTS
+kernel) » while the key has two kernels, « Firmware settings »; 5 s, always shown. The serial port
+is added only when the machine has one, as on an installed system (« The serial port » below).
 
 ## The wordmark
 

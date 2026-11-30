@@ -61,7 +61,7 @@ printf '%s\n' "$generation" |
 printf 'image: a key of generation %s\n' "$generation"
 
 # The boot menu's theme, from this repository's sherlockos-boot-theme, beside GRUB's menu on the
-# key (profile/grub/grub.cfg, docs/boot-theme.md), with GRUB's messages in French.
+# key (profile/grub/grub.cfg, docs/boot-theme.md). GRUB's messages stay in English, as the key.
 theme_package=("$packages"/sherlockos-boot-theme-[0-9]*.pkg.tar.zst)
 [[ -f "${theme_package[0]}" ]] || fail "no sherlockos-boot-theme in distro/output/repo"
 install -d "$work/theme"
@@ -69,9 +69,6 @@ bsdtar -xf "${theme_package[0]}" -C "$work/theme" usr/share/sherlockos/boot-them
 cp -r "$work/theme/usr/share/sherlockos/boot-theme" "$work/profile/grub/sherlockos"
 [[ -f "$work/profile/grub/sherlockos/theme.cfg" && -f "$work/profile/grub/sherlockos/1x/theme.txt" ]] ||
     fail "the boot theme of ${theme_package[0]##*/} is not whole"
-if [[ -f /usr/share/locale/fr/LC_MESSAGES/grub.mo ]]; then
-    install -D -m 644 /usr/share/locale/fr/LC_MESSAGES/grub.mo "$work/profile/grub/locale/fr.mo"
-fi
 
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.
