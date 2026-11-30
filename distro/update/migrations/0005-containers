@@ -5,8 +5,10 @@
 # images and the volumes. Docker came with the update, as a dependency of sherlockos-desktop
 # (sherlockos-containers), which starts it with the system and puts the administrators in the
 # group docker by itself. What Docker wrote already (updated by hand, then started) is moved into
-# the subvolume, Docker stopped meanwhile. Runs again as well: a folder fstab mounts already is
-# left, whatever mounts it; a layout that is not SherlockOS's is left.
+# the subvolume, Docker stopped meanwhile. The subvolumes are part of every system, Docker
+# installed or not (ADR 0060: empty without the module Development, kept when it is removed).
+# Runs again as well: a folder fstab mounts already is left, whatever mounts it; a layout that is
+# not SherlockOS's is left.
 #
 # SHERLOCKOS_ROOT, for the tests only: the folder that stands for /.
 set -eu

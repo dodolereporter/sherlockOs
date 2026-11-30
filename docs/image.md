@@ -70,14 +70,14 @@ image, then writes on `ttyS0`:
 - the state of NetworkManager and of the devices, when the machine has a network card;
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
-- Docker: the daemon, cgroups v2, Compose and Buildx, a container without network made from the
-  system's `cat`, the administrators in the group `docker`, where its data is
-  (`docs/containers.md`);
+- Docker, when it is installed (the module Development, ADR 0060): the daemon, cgroups v2,
+  Compose and Buildx, a container without network made from the system's `cat`, the
+  administrators in the group `docker`; and always where its data is (`docs/containers.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
   `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
   `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
 built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, Docker's
-container ran, and the login screen is up.
+container ran when Docker is there, and the login screen is up.
 
 The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
 A line ending is written first, in case a login prompt of the serial port is waiting on its line.

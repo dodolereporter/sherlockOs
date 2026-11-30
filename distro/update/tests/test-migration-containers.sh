@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the migration 0003-containers on a throwaway folder standing for /, with findmnt, mount,
+# Tests the migration 0005-containers on a throwaway folder standing for /, with findmnt, mount,
 # umount, btrfs and systemctl stood in for, on any machine with bash and the coreutils: the two
 # subvolumes made and mounted from the line of @log, run twice; Docker's data moved with Docker
 # stopped then started again; a root that is not btrfs, or not SherlockOS's layout, left.
@@ -9,7 +9,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=distro/packages/tests/fake-repo.sh
 . "$here/../../packages/tests/fake-repo.sh"
-migration="$here/../migrations/0003-containers"
+migration="$here/../migrations/0005-containers"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 not() {

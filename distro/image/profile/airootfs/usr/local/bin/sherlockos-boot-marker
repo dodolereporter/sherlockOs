@@ -347,37 +347,42 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 # Docker (lot S-18, ADR 0009): the daemon started with the system, on cgroups v2 through systemd;
 # Compose and Buildx; an image made here from this system's cat and its libraries, nothing
 # downloaded, run without network, sees its own cgroup only; the administrators are in the group
-# docker; its data on its subvolumes on an installed system, in memory on the key.
+# docker; its data on its subvolumes on an installed system, in memory on the key. Docker comes
+# with the module Development (ADR 0060): without it, only the subvolumes, which every system has.
 containers=1
-cgroup=$(stat -fc %T /sys/fs/cgroup 2>&1)
-daemon=$(systemctl is-active docker.service 2>&1)
-info=$(timeout 60 docker info --format '{{.CgroupVersion}} {{.CgroupDriver}} {{.Driver}}' 2>&1)
-compose=$(docker compose version --short 2>&1) || containers=0
-buildx=$(docker buildx version 2>&1) || containers=0
-printf 'sherlockos: docker %s on %s, cgroups, driver and storage: %s; compose %s; buildx %s\n' \
-	"$daemon" "$cgroup" "$info" "$compose" "$buildx" >"$serial"
-[ "$cgroup" = cgroup2fs ] || containers=0
-[ "$daemon" = active ] || containers=0
-case "$info" in "2 systemd "*) ;; *) containers=0 ;; esac
-image=/run/sherlockos-container-test
-rm -rf "$image"
-mkdir -p "$image/bin"
-cp /usr/bin/cat "$image/bin/cat"
-for library in $(ldd /usr/bin/cat | grep -o '/[^ ]*') /lib64/ld-linux-x86-64.so.2; do
-	install -D "$library" "$image$library"
-done
-inside=$(tar -C "$image" -c . | timeout 60 docker import - sherlockos-boot-test:latest 2>"$image.err" >/dev/null &&
-	timeout 60 docker run --rm --network none sherlockos-boot-test:latest /bin/cat /proc/self/cgroup 2>>"$image.err")
-docker image rm -f sherlockos-boot-test:latest >/dev/null 2>&1 || true
-printf 'sherlockos: a container without network, its cgroup: %s\n' "$(printf '%s' "$inside" | tr '\n' ' ')" >"$serial"
-sed 's/^/sherlockos: docker: /' "$image.err" >"$serial"
-rm -rf "$image" "$image.err"
-[ "$inside" = 0::/ ] || containers=0
-for user in $(getent group wheel | cut -d: -f4 | tr ',' ' '); do
-	groups=$(id -nG "$user" 2>&1)
-	printf 'sherlockos: administrator %s, groups %s\n' "$user" "$groups" >"$serial"
-	case " $groups " in *" docker "*) ;; *) containers=0 ;; esac
-done
+if pacman -Q docker >/dev/null 2>&1; then
+	cgroup=$(stat -fc %T /sys/fs/cgroup 2>&1)
+	daemon=$(systemctl is-active docker.service 2>&1)
+	info=$(timeout 60 docker info --format '{{.CgroupVersion}} {{.CgroupDriver}} {{.Driver}}' 2>&1)
+	compose=$(docker compose version --short 2>&1) || containers=0
+	buildx=$(docker buildx version 2>&1) || containers=0
+	printf 'sherlockos: docker %s on %s, cgroups, driver and storage: %s; compose %s; buildx %s\n' \
+		"$daemon" "$cgroup" "$info" "$compose" "$buildx" >"$serial"
+	[ "$cgroup" = cgroup2fs ] || containers=0
+	[ "$daemon" = active ] || containers=0
+	case "$info" in "2 systemd "*) ;; *) containers=0 ;; esac
+	image=/run/sherlockos-container-test
+	rm -rf "$image"
+	mkdir -p "$image/bin"
+	cp /usr/bin/cat "$image/bin/cat"
+	for library in $(ldd /usr/bin/cat | grep -o '/[^ ]*') /lib64/ld-linux-x86-64.so.2; do
+		install -D "$library" "$image$library"
+	done
+	inside=$(tar -C "$image" -c . | timeout 60 docker import - sherlockos-boot-test:latest 2>"$image.err" >/dev/null &&
+		timeout 60 docker run --rm --network none sherlockos-boot-test:latest /bin/cat /proc/self/cgroup 2>>"$image.err")
+	docker image rm -f sherlockos-boot-test:latest >/dev/null 2>&1 || true
+	printf 'sherlockos: a container without network, its cgroup: %s\n' "$(printf '%s' "$inside" | tr '\n' ' ')" >"$serial"
+	sed 's/^/sherlockos: docker: /' "$image.err" >"$serial"
+	rm -rf "$image" "$image.err"
+	[ "$inside" = 0::/ ] || containers=0
+	for user in $(getent group wheel | cut -d: -f4 | tr ',' ' '); do
+		groups=$(id -nG "$user" 2>&1)
+		printf 'sherlockos: administrator %s, groups %s\n' "$user" "$groups" >"$serial"
+		case " $groups " in *" docker "*) ;; *) containers=0 ;; esac
+	done
+else
+	printf 'sherlockos: docker not installed (module Development)\n' >"$serial"
+fi
 storage=""
 for folder in /var/lib/docker /var/lib/containerd; do
 	storage="$storage $folder $(findmnt -n -o FSTYPE,OPTIONS "$folder" | sed -n 's/^\([a-z0-9]*\) .*subvol=\([^,]*\).*/\1 \2/p; s/^tmpfs .*/tmpfs/p')"
