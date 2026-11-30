@@ -85,6 +85,7 @@ mod tests {
     const KEY_2: u32 = 11;
     const KEY_3: u32 = 12;
     const KEY_ESC: u32 = 9;
+    const KEY_ENTER: u32 = 36;
 
     /// A window as the shell client knows it, applied at `done`.
     #[derive(Debug, Default, Clone)]
@@ -1718,6 +1719,175 @@ mod tests {
         assert!(h.shell.conn.protocol_error().is_none());
     }
 
+    /// Lot D-50: the previews of an application's windows above its dock icon.
+    fn show_previews(
+        h: &mut Harness,
+        manager: &SherlockShellManagerV1,
+        titles: &[&str],
+        keyboard: bool,
+    ) {
+        let ids: Vec<u8> = titles
+            .iter()
+            .flat_map(|t| id_of(h, t).to_ne_bytes())
+            .collect();
+        let output = h.state.space.outputs().next().unwrap().name();
+        manager.show_previews(ids, output, 374, 530, 52, 52, u32::from(keyboard));
+        h.run_until("the previews", |h| h.state.previews_shown());
+    }
+
+    /// The middle of the card of `title`.
+    fn card(h: &Harness, title: &str) -> smithay::utils::Point<f64, Logical> {
+        let layout = h.state.previews_layout().unwrap();
+        let windows = ["One", "Two", "Three"];
+        let index = windows.iter().position(|t| *t == title).unwrap();
+        let card = layout.cards[index].rect;
+        card.loc + card.size.downscale(2.0).to_point()
+    }
+
+    fn click(h: &mut Harness, at: smithay::utils::Point<f64, Logical>, time: u32) {
+        h.state.pointer_motion(at, time);
+        h.state
+            .pointer_button(BTN_LEFT, ButtonState::Pressed, time + 1);
+        h.state
+            .pointer_button(BTN_LEFT, ButtonState::Released, time + 2);
+        h.turn();
+    }
+
+    #[test]
+    fn the_previews_show_every_window_and_a_click_brings_one_back() {
+        let mut h = Harness::start();
+        let manager = h.bind_manager();
+        for title in ["One", "Two", "Three"] {
+            h.open_window(title);
+        }
+        h.run_until("three windows", |h| h.shell.client.toplevels.len() == 3);
+        h.state.set_workspace_count(2);
+        let first = h.state.workspaces().active().to_owned();
+        let second = h.state.workspaces().id_at(1).unwrap().to_owned();
+        h.state.minimize(&h.titled("Two"));
+        h.state.move_to_workspace(&h.titled("Three"), &second);
+
+        // A card per window, minimized and on the other workspace included, above the icon.
+        show_previews(&mut h, &manager, &["One", "Two", "Three"], false);
+        let layout = h.state.previews_layout().unwrap();
+        assert_eq!(layout.cards.len(), 3);
+        assert!(layout.panel.loc.y + layout.panel.size.h < 530.0);
+
+        // Over the minimized one's card: its window is put forward, neither restored nor active.
+        let two = h.titled("Two");
+        h.state.pointer_motion(card(&h, "Two"), 10);
+        h.turn();
+        let later = h.state.now() + Duration::from_secs(1);
+        assert_eq!(
+            h.state.peek(later).map(|(w, _)| w.clone()),
+            Some(two.clone())
+        );
+        assert!(h.state.is_minimized(&two));
+        assert_ne!(h.focused_title().as_deref(), Some("Two"));
+
+        // A click: it comes back, with the keyboard, and the strip closes.
+        let at = card(&h, "Two");
+        click(&mut h, at, 20);
+        assert!(!h.state.is_minimized(&two));
+        assert_eq!(h.focused_title().as_deref(), Some("Two"));
+        assert!(!h.state.previews_shown());
+        assert_eq!(h.state.workspaces().active(), first);
+
+        // The window of the other workspace: its workspace becomes the active one, at once.
+        show_previews(&mut h, &manager, &["One", "Two", "Three"], false);
+        let at = card(&h, "Three");
+        click(&mut h, at, 30);
+        assert_eq!(h.state.workspaces().active(), second);
+        assert!(!h.state.workspaces_sliding(h.state.now()));
+        assert_eq!(h.focused_title().as_deref(), Some("Three"));
+        assert!(h.shell.conn.protocol_error().is_none());
+    }
+
+    #[test]
+    fn the_previews_close_on_leaving_escape_a_click_elsewhere_and_their_cross_closes_a_window() {
+        let mut h = Harness::start();
+        let manager = h.bind_manager();
+        for title in ["One", "Two"] {
+            h.open_window(title);
+        }
+        h.run_until("two windows", |h| h.shell.client.toplevels.len() == 2);
+        let icon = smithay::utils::Point::from((400.0, 556.0));
+
+        // From the icon to the strip and back: it stays. Away from both: it closes.
+        show_previews(&mut h, &manager, &["One", "Two"], false);
+        h.state.pointer_motion(icon, 1);
+        h.state.pointer_motion(card(&h, "One"), 2);
+        h.state.pointer_motion(icon, 3);
+        for _ in 0..80 {
+            h.turn();
+        }
+        assert!(h.state.previews_shown(), "a pointer on the icon keeps it");
+        h.state.pointer_motion((40.0, 40.0).into(), 4);
+        h.turn();
+        assert!(h.state.previews_shown(), "a short time away is allowed");
+        h.run_until("closed once away", |h| !h.state.previews_shown());
+
+        // Escape.
+        show_previews(&mut h, &manager, &["One", "Two"], false);
+        h.keys(&[], KEY_ESC);
+        assert!(!h.state.previews_shown());
+
+        // A click elsewhere closes it, and goes through: the window under it takes the keyboard.
+        show_previews(&mut h, &manager, &["One", "Two"], false);
+        h.state.focus(None);
+        let under = h.titled("Two");
+        let middle = h.state.space.element_geometry(&under).unwrap().to_f64();
+        click(
+            &mut h,
+            middle.loc + middle.size.downscale(2.0).to_point(),
+            10,
+        );
+        assert!(!h.state.previews_shown());
+        assert!(h.focused_title().is_some(), "the click reached the window");
+
+        // The « × » of the card under the pointer asks its window to close; the strip stays.
+        show_previews(&mut h, &manager, &["One", "Two"], false);
+        h.app.client.close_asked = false;
+        h.state.pointer_motion(card(&h, "One"), 20);
+        let cross = h.state.previews_layout().unwrap().cards[0].close;
+        click(&mut h, cross.loc + cross.size.downscale(2.0).to_point(), 21);
+        h.run_until("the close request", |h| h.app.client.close_asked);
+        assert!(h.state.previews_shown());
+
+        // The dock hides them.
+        manager.hide_previews();
+        h.run_until("hidden by the dock", |h| !h.state.previews_shown());
+        assert!(h.shell.conn.protocol_error().is_none());
+    }
+
+    #[test]
+    fn the_previews_opened_from_the_keyboard_take_the_arrows_and_enter() {
+        let mut h = Harness::start();
+        let manager = h.bind_manager();
+        for title in ["One", "Two", "Three"] {
+            h.open_window(title);
+        }
+        h.run_until("three windows", |h| h.shell.client.toplevels.len() == 3);
+        show_previews(&mut h, &manager, &["One", "Two", "Three"], true);
+        // The first card is selected and put forward; Right twice, Left once: the second.
+        let later = h.state.now() + Duration::from_secs(1);
+        assert_eq!(
+            h.state.peek(later).map(|(w, _)| w.clone()),
+            Some(h.titled("One"))
+        );
+        h.keys(&[], KEY_RIGHT);
+        h.keys(&[], KEY_RIGHT);
+        h.keys(&[], KEY_LEFT);
+        h.keys(&[], KEY_ENTER);
+        assert!(!h.state.previews_shown());
+        assert_eq!(h.focused_title().as_deref(), Some("Two"));
+
+        // Opened by the pointer, the arrows stay with the application.
+        show_previews(&mut h, &manager, &["One", "Two", "Three"], false);
+        h.keys(&[], KEY_LEFT);
+        assert!(h.state.previews_shown());
+    }
+
     #[test]
     fn a_minimized_window_follows_the_work_area() {
         let mut h = Harness::start();
@@ -2175,8 +2345,9 @@ mod tests {
         let name = h.shell.client.globals.iter().find(|g| g.1 == MANAGER);
         let (id, _, version) = name.unwrap().clone();
         assert_eq!(
-            version, 8,
-            "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts, 8: GTK menus"
+            version, 9,
+            "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts, 8: GTK menus, \
+             9: window previews"
         );
         let _manager: SherlockShellManagerV1 =
             h.shell.registry.bind(id, 2, &h.shell.queue.handle(), ());
