@@ -616,6 +616,51 @@ pub mod texts {
         crate::t!("cr-battery-cycles", count = count)
     }
 
+    // « À propos » (lot D-26e).
+    pub const ABOUT: Tr = Tr("cr-about");
+    pub const ABOUT_ABOUT: Tr = Tr("cr-about-about");
+    pub const ABOUT_LOADING: Tr = Tr("cr-about-loading");
+    pub const VERSION: Tr = Tr("cr-version");
+    pub const VERSION_HELP: Tr = Tr("cr-version-help");
+    pub const BUILD: Tr = Tr("cr-build");
+    pub const BUILD_HELP: Tr = Tr("cr-build-help");
+    pub const KERNEL: Tr = Tr("cr-kernel");
+    pub const KERNEL_HELP: Tr = Tr("cr-kernel-help");
+    pub const RELEASE_NOTES: Tr = Tr("cr-release-notes");
+    pub const RELEASE_NOTES_HELP: Tr = Tr("cr-release-notes-help");
+    pub const OPEN: Tr = Tr("cr-open");
+    pub const THIS_COMPUTER: Tr = Tr("cr-this-computer");
+    pub const MACHINE: Tr = Tr("cr-machine");
+    pub const MACHINE_HELP: Tr = Tr("cr-machine-help");
+    pub const PROCESSOR: Tr = Tr("cr-processor");
+    pub const MEMORY_SIZE: Tr = Tr("cr-memory-size");
+    pub const MEMORY_SIZE_HELP: Tr = Tr("cr-memory-size-help");
+    pub const GRAPHICS: Tr = Tr("cr-graphics");
+    pub const GRAPHICS_HELP: Tr = Tr("cr-graphics-help");
+    pub const DISK: Tr = Tr("cr-disk");
+    pub const VERSION_WORDS: Tr = Tr("cr-version-words");
+    pub const MACHINE_WORDS: Tr = Tr("cr-machine-words");
+
+    /// « Nom de code : Lisbon. »
+    pub fn codename(name: &str) -> String {
+        crate::t!("cr-codename", name = name)
+    }
+
+    /// « 16 cœurs logiques. »
+    pub fn cores(count: usize) -> String {
+        crate::t!("cr-cores", count = count)
+    }
+
+    /// « 16 Go »: memory, in GiB.
+    pub fn gigabytes(count: u64) -> String {
+        crate::t!("cr-gigabytes", count = count)
+    }
+
+    /// « 230 Go libres. »
+    pub fn free_room(size: &str) -> String {
+        crate::t!("cr-free-room", size = size)
+    }
+
     /// « 15 s ».
     pub fn seconds(n: u32) -> String {
         crate::t!("cr-seconds", count = n)

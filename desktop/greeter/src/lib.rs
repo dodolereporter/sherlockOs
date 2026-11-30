@@ -12,6 +12,7 @@ pub mod greetd;
 pub mod login;
 pub mod memory;
 pub mod sessions;
+pub mod trace;
 pub mod users;
 
 use std::path::PathBuf;

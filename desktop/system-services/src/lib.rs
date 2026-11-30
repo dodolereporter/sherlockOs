@@ -2,7 +2,8 @@
 //! compositor (lot D-35): the sound of the default output and of the microphone (`pactl`, or
 //! `wpctl`), the screen brightness (logind), the keyboard backlight (UPower, or logind), the
 //! media players (MPRIS), and Wi-Fi (NetworkManager), shared with Control Room, which also reads
-//! the battery and the energy profiles (lot D-32). Every write goes
+//! the battery and the energy profiles (lot D-32); and the system journal, for the programs of
+//! the login screen, whose standard error goes nowhere (`journal`, lot D-24i). Every write goes
 //! to the service that owns the setting, which asks polkit where its policy wants it. Nothing
 //! runs as root, nothing uses `sudo`, nothing writes into sysfs.
 //!
@@ -14,6 +15,7 @@ pub mod backlight;
 pub mod battery;
 pub mod bluetooth;
 pub mod bus;
+pub mod journal;
 pub mod keyboard;
 pub mod mpris;
 pub mod names;
