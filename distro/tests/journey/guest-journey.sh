@@ -71,8 +71,12 @@ chown "$uid:$gid" "$home/.local/bin/claude"
 chmod 755 "$home/.local/bin/claude"
 log="$home/.local/state/sherlockos/session.log"
 
-# The login screen: the password typed, Enter, then the session's programs.
+# The login screen, untouched since it started (the bench compares it with its screen after a key
+# without effect, distro/tests/journey/visible.py); then the password typed, Enter, and the
+# session's programs.
 shot login
+press shift
+shot login-key
 press "${password[@]}" ret
 dock=""
 for _ in $(seq 90); do

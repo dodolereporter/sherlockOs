@@ -221,7 +221,7 @@ test-install-encrypted image:
 
 # The user's journey on the disk test-install made: logged in on the login screen with the keyboard, locked and unlocked, every application of the menu started (docs/user-journey.md)
 test-journey disk="distro/tests/output/install/disk.qcow2":
-    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}" BOOT_OUTPUT=distro/tests/output/install/journey BOOT_FW_CFG_SCRIPT=distro/tests/journey/guest-journey.sh BOOT_FAIL_MARKER="sherlockos: no BOOT-OK" distro/tests/boot.sh {{ quote(disk) }}
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}" distro/tests/journey.sh {{ quote(disk) }}
 
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
@@ -291,7 +291,7 @@ check-scripts:
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
-    shellcheck -x distro/tests/journey/*.sh
+    shellcheck -x distro/tests/journey.sh distro/tests/journey/*.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:

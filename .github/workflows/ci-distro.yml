@@ -618,7 +618,7 @@ jobs:
           path: |
             distro/tests/output/install*/*/screenshot.png
             distro/tests/output/install*/*/serial.log
-            distro/tests/output/install/journey/journey-*.png
+            distro/tests/output/install/journey/*.png
           if-no-files-found: warn
           retention-days: 3
 

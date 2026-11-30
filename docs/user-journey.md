@@ -33,28 +33,39 @@ In order, each step reported on the serial port as `journey: …`:
 
 1. **The account**: its full name is the plan's. A stand-in `claude` is put in `~/.local/bin`, where
    Claude Code's installer puts it.
-2. **Login**: the password typed on the login screen (greetd and `sherlockos-greeter`), Enter. The
+2. **The login screen before any input**: the boot marker asks for `greeter-3s.png` 3 s after the
+   greeter started, and the journey takes `journey-login.png` when it starts (about 15 s in), both
+   before any key or pointer input; then a key without effect (Shift) and `journey-login-key.png`.
+   Once the boot is over, `distro/tests/journey.sh` compares them (`journey/visible.py`): in the
+   middle of the screen, the band of the date and time and the band of Sherlock, the name and the
+   field must each have at least half the bright pixels of the screen after the key. A greeter
+   whose entrance stopped before its elements faded in (seen on a real machine, where they showed
+   only once the mouse moved) shows the picture alone there, and fails. QEMU's screen (`-vga std`)
+   did not show that bug when this check was written.
+3. **Login**: the password typed on the login screen (greetd and `sherlockos-greeter`), Enter. The
    session must come within 90 s: the compositor, the bar, the dock, the notifications and the
    launcher running 10 s later.
-3. **The session's environment**: read from the dock's process, the one the applications it starts
+4. **The session's environment**: read from the dock's process, the one the applications it starts
    inherit. `command -v claude` must find `~/.local/bin/claude`; `~/.config/user-dirs.dirs` must
    exist, and every folder it names.
-4. **Lock**: `loginctl lock-session`, then `lock confirmed` in `session.log`. A wrong password must
+5. **Lock**: `loginctl lock-session`, then `lock confirmed` in `session.log`. A wrong password must
    be answered `authentication: authentication refused` (not `PAM unavailable`), the right one must
    unlock (`session unlocked`). The screenshot `journey-lock-refused.png` shows the name above the
    field: the full name, « Camille Martin ».
-5. **Every application of the menu**: each `/usr/share/applications/*.desktop` of type
+6. **Every application of the menu**: each `/usr/share/applications/*.desktop` of type
    Application, without `NoDisplay` nor `Hidden`, whose `TryExec` is found, started as the launcher
    and the dock start it: its `Exec` with the session's environment, the field codes dropped,
    `kitty -e` before it for `Terminal=true`. A new window must show within 45 s, and a process of
    it must still live 5 s later; then its processes are stopped before the next one. The
    compositor writes `window shown app=<id>` (or `X11 window shown app=<class>`) in `session.log`
    when a window shows its first content: the test waits for that line.
-6. **Evidence on Documents**: Evidence's `Exec` given the documents folder, as the launcher gives
+7. **Evidence on Documents**: Evidence's `Exec` given the documents folder, as the launcher gives
    a folder; its inotify watch (`/proc/<pid>/fdinfo`) must be on that folder, not on the home
    folder it falls back to.
-7. **`session.log`**: no line at the `ERROR` level, but those listed in `expected_errors` (none
+8. **`session.log`**: no line at the `ERROR` level, but those listed in `expected_errors` (none
    yet).
+
+`visible.py --self-test` checks the comparison on made-up screens first.
 
 Every failure is listed at the end (`journey: FAILED: …`, then the list), with the last 120 lines
 of `session.log`. One failure is enough: the boot marker writes no `BOOT-OK`, and the bench stops
@@ -66,17 +77,18 @@ These bugs were found by hand on the installed beta 1; each fails a step:
 
 | Bug | Step that fails |
 | --- | --- |
-| The lock screen's PAM service included Debian's `common-auth` (#691) | 4: the wrong password gets `PAM unavailable: PAM status 6`, the right one does not unlock |
-| Control Room's entry ran `control-room`, not in the `PATH` (#688) | 5: `sh: exec: control-room: not found`, no window |
-| The session's `PATH` without `~/.local/bin` (#688) | 3: `claude` not found |
-| No user folders (#688) | 3: no `user-dirs.dirs`; 6: no documents folder |
-| The lock screen showed the login name (#694) | 4: `journey-lock-refused.png` would show `bench`; it is read on the screenshot, not by the test |
+| The lock screen's PAM service included Debian's `common-auth` (#691) | 5: the wrong password gets `PAM unavailable: PAM status 6`, the right one does not unlock |
+| Control Room's entry ran `control-room`, not in the `PATH` (#688) | 6: `sh: exec: control-room: not found`, no window |
+| The session's `PATH` without `~/.local/bin` (#688) | 4: `claude` not found |
+| No user folders (#688) | 4: no `user-dirs.dirs`; 7: no documents folder |
+| The login screen's time and form gone until the mouse moves (seen on a real machine, not in QEMU) | 2: the screens before any input miss their bright pixels |
+| The lock screen showed the login name (#694) | 5: `journey-lock-refused.png` would show `bench`; it is read on the screenshot, not by the test |
 
 ## What it leaves behind
 
 In `distro/tests/output/install/journey/`, uploaded with the `install` artifact: `serial.log`
 (the whole journey), `screenshot.png` (the end), and one screenshot per step:
-`journey-login.png`, `journey-desktop.png`, `journey-locked.png`, `journey-lock-refused.png`,
+`greeter-3s.png`, `journey-login.png`, `journey-login-key.png`, `journey-desktop.png`, `journey-locked.png`, `journey-lock-refused.png`,
 `journey-unlocked.png`, `journey-app-<entry>.png` for each application, and
 `journey-evidence-documents.png`.
 
