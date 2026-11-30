@@ -45,6 +45,21 @@ connection), followed to its end. The key's account needs polkit's yes for
 `enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
 account of ADR 0055 must keep these four.
 
+**A disk hidden by Intel's RAID mode** (lot S-34). Many laptops leave the factory with their
+SATA controller in « RAID » (Intel Rapid Storage Technology) or with VMD on: the NVMe disk sits
+behind a controller that Linux does not see through, and the Disk page would show nothing, or only
+a second disk. When `/sys` shows one of Intel's PCI devices of the RAID class (`8086`, class
+`0104`: RST's SATA controller or VMD) and `lsblk` shows no NVMe disk
+(`install_engine::controllers`), the page says so in amber, above the list or in place of « Je ne
+trouve aucun disque » (`installer-disk-raid`, `-fix`, `-windows`): set « SATA Mode » to AHCI or
+turn « VMD Controller » off in the BIOS, then start from the key again; with Windows on the disk,
+first suspend BitLocker and run `bcdedit /set {current} safeboot minimal`, let Windows start once
+in safe mode after the change, then `bcdedit /deletevalue {current} safeboot` (Microsoft's way,
+without which Windows no longer starts). When the kernel's `vmd` driver shows the disks behind
+VMD, nothing is said. Text alone until the warning icon reaches `sherlock-ui`. Tests: `cargo test
+-p install-engine controllers` (fake `/sys`: RST, VMD, AHCI, AMD's RAID, none) and `-p installer`
+(the page with and without the NVMe disk).
+
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
 a file.
