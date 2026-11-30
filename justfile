@@ -264,6 +264,7 @@ test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    distro/packages/sherlockos/hardware/tests/test-hardware-report.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
@@ -283,6 +284,8 @@ check-scripts:
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
+    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify
+    shellcheck -x distro/packages/sherlockos/hardware/tests/test-hardware-report.sh
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
