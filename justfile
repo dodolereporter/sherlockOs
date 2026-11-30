@@ -264,6 +264,7 @@ test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    distro/packages/sherlockos/containers/tests/test-docker-group.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
@@ -271,6 +272,7 @@ test-update:
     distro/update/tests/test-advance.sh
     distro/update/tests/test-check-migrations.sh
     distro/update/tests/test-migrate.sh
+    distro/update/tests/test-migration-containers.sh
     distro/update/tests/test-settings.sh
     distro/tests/upgrade/test-previous.sh
 
@@ -283,6 +285,7 @@ check-scripts:
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
+    shellcheck -x distro/packages/sherlockos/containers/sherlockos-docker-group distro/packages/sherlockos/containers/tests/test-docker-group.sh
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*

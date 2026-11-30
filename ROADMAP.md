@@ -333,7 +333,7 @@ repository, the update service and the desktop's packages are in review.
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
 | S-16 | Multilib: Arch's `[multilib]` repository | Planned |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | In review (#519, #520) |
-| S-18 | Docker Engine, Compose, cgroups v2 | Planned |
+| S-18 | Docker Engine, Compose, cgroups v2: the daemon started with the system, the administrators in the group `docker`, its data in subvolumes of its own | In review |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | In review (#509, #510, #511, #521) |
 | S-22 | Laptop: sleep and wake, lid, function keys, Wi-Fi and Bluetooth | Planned |
 | S-23a | Generic hardware: microcode, firmware, sound, Bluetooth, power profiles, fwupd; `asusctl` and `supergfxctl` on ASUS machines | In review (#552) |

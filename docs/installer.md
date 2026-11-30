@@ -164,7 +164,7 @@ machine):
 | Item | Where | Class |
 | --- | --- | --- |
 | The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
-| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots` | btrfs | migration (one may be added; moving data needs care) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots`, `@docker`, `@containerd` | btrfs | migration (one may be added; moving data needs care: `0003-containers` added the last two) |
 | `/etc/fstab` | `@` | migration |
 | `/etc/kernel/cmdline` | `@` | migration |
 | `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
@@ -188,7 +188,7 @@ machine):
 | `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
 | `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id` | never |
 | `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
-| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
+| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration, or a unit of a package, as `docker` given to the members of `wheel` by `sherlockos-containers`) |
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |

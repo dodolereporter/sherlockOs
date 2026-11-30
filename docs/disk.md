@@ -37,7 +37,7 @@ written.
 | Item | Choice |
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
-| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
+| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`, `@docker` on `/var/lib/docker` and `@containerd` on `/var/lib/containerd` (Docker's images, containers and volumes, outside the snapshots of `@`: a rollback keeps them, `docs/containers.md`); zstd compression |
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |

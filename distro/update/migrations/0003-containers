@@ -1,0 +1,80 @@
+#!/bin/sh
+# Lot S-18, on systems installed before it: Docker's data in subvolumes of their own, as a new
+# installation has them (docs/disk.md): @docker on /var/lib/docker, @containerd on
+# /var/lib/containerd, outside the snapshots of @, so that going back to a snapshot keeps the
+# images and the volumes. Docker came with the update, as a dependency of sherlockos-desktop
+# (sherlockos-containers), which starts it with the system and puts the administrators in the
+# group docker by itself. What Docker wrote already (updated by hand, then started) is moved into
+# the subvolume, Docker stopped meanwhile. Runs again as well: a folder fstab mounts already is
+# left, whatever mounts it; a layout that is not SherlockOS's is left.
+#
+# SHERLOCKOS_ROOT, for the tests only: the folder that stands for /.
+set -eu
+
+root="${SHERLOCKOS_ROOT:-}"
+fstab="$root/etc/fstab"
+
+[ "$(findmnt -n -o FSTYPE /)" = btrfs ] || exit 0
+# The line of @log gives the file system and the options of SherlockOS's subvolumes.
+log_line=$(awk '$1 !~ /^#/ && $2 == "/var/log" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/@log(,|$)/' "$fstab")
+if [ -z "$log_line" ]; then
+	echo "no subvolume @log on /var/log in $fstab: not SherlockOS's layout, left as it is"
+	exit 0
+fi
+
+top=""
+stopped=""
+finish() {
+	if [ -n "$top" ]; then
+		umount "$top" 2>/dev/null || true
+		rmdir "$top" 2>/dev/null || true
+	fi
+}
+trap finish EXIT
+
+for item in docker:/var/lib/docker:710 containerd:/var/lib/containerd:711; do
+	name=${item%%:*}
+	rest=${item#*:}
+	path=${rest%%:*}
+	mode=${rest#*:}
+	if awk -v path="$path" '$1 !~ /^#/ && $2 == path { found = 1 } END { exit !found }' "$fstab"; then
+		continue
+	fi
+	# The top of the file system, where the subvolumes of SherlockOS are.
+	if [ -z "$top" ]; then
+		top=$(mktemp -d "$root/run/sherlockos-subvolumes.XXXXXX")
+		mount -t btrfs -o subvolid=5 "$(findmnt -n -v -o SOURCE /)" "$top"
+	fi
+	[ -d "$top/@$name" ] || btrfs subvolume create "$top/@$name" >/dev/null
+	chmod "$mode" "$top/@$name"
+	if [ -d "$root$path" ] && [ -n "$(ls -A "$root$path")" ]; then
+		if [ -z "$stopped" ]; then
+			for unit in docker.socket docker.service containerd.service; do
+				if systemctl is-active --quiet "$unit"; then
+					stopped="$stopped $unit"
+				fi
+			done
+			stopped="${stopped:- none}"
+			if [ "$stopped" != " none" ]; then
+				# shellcheck disable=SC2086 # One unit per word.
+				systemctl stop $stopped
+			fi
+		fi
+		cp -a --reflink=auto "$root$path/." "$top/@$name/"
+		rm -rf "$root$path"
+		echo "$path moved into @$name"
+	fi
+	mkdir -p "$root$path"
+	printf '%s\n' "$log_line" |
+		awk -v path="$path" -v subvol="/@$name" '{ sub(/subvol=\/@log/, "subvol=" subvol, $4); print $1, path, $3, $4, "0 0" }' |
+		cat "$fstab" - >"$fstab.new"
+	mv -f "$fstab.new" "$fstab"
+	systemctl daemon-reload
+	mount "$path"
+	echo "$path mounted from the subvolume @$name"
+done
+
+if [ -n "$stopped" ] && [ "$stopped" != " none" ]; then
+	# shellcheck disable=SC2086 # One unit per word.
+	systemctl start $stopped
+fi

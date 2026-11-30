@@ -77,7 +77,8 @@ pacstrap -C "$conf" -c -G -M "$root" "${list[@]}"
 # The settings shared with the install key (language, keyboard, network, the boot marker), then
 # those of an installed system. Not the key's own: archiso's initramfs, the journal in memory,
 # the pacman hooks of its build.
-# Not its /etc/shadow either: the one of pacstrap knows the system users.
+# Not its /etc/shadow either: the one of pacstrap knows the system users. Its /etc/fstab (the
+# key's Docker in memory) is written over below.
 cp "$root/etc/shadow" "$work/shadow"
 cp -a --no-preserve=ownership --remove-destination "$repo/distro/image/profile/airootfs/." "$root/"
 rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
@@ -146,6 +147,12 @@ options="rw,noatime,compress=zstd:3"
         printf 'UUID=%s %s btrfs %s,subvol=%s 0 0\n' "$root_uuid" "${mount#*:}" "$options" "${mount%%:*}"
     done
     printf 'UUID=%s /efi vfat umask=0077 0 2\n' "$esp_uuid"
+    # Docker's data (lot S-18): outside the snapshots of @, so that a rollback keeps the images
+    # and the volumes, and the timeline does not keep every image ever pulled. Last, as the
+    # migration 0003-containers adds them on systems installed before.
+    for mount in "/@docker:/var/lib/docker" "/@containerd:/var/lib/containerd"; do
+        printf 'UUID=%s %s btrfs %s,subvol=%s 0 0\n' "$root_uuid" "${mount#*:}" "$options" "${mount%%:*}"
+    done
 } >"$root/etc/fstab"
 
 # GRUB on the EFI partition, its menu and modules in /grub (mounted on /efi/grub), so that it
@@ -174,7 +181,8 @@ cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/
 printf 'root=UUID=%s rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
 
 # The subvolumes: what @ holds under these folders moves to its own subvolume.
-for move in "home:@home" "var/log:@log" "var/cache:@cache"; do
+for move in "home:@home" "var/log:@log" "var/cache:@cache" "var/lib/docker:@docker" \
+    "var/lib/containerd:@containerd"; do
     install -d "$top/${move#*:}"
     if [[ -d "$root/${move%%:*}" ]]; then
         find "$root/${move%%:*}" -mindepth 1 -maxdepth 1 -exec mv -t "$top/${move#*:}" {} +
@@ -182,6 +190,9 @@ for move in "home:@home" "var/log:@log" "var/cache:@cache"; do
     install -d "$root/${move%%:*}"
 done
 install -d "$top/@snapshots" "$root/.snapshots"
+# As Docker and containerd make their folders.
+chmod 710 "$top/@docker"
+chmod 711 "$top/@containerd"
 
 # The EFI partition, written with mtools.
 esp="$work/esp.img"
@@ -195,7 +206,8 @@ used_mib=$(($(du -sm "$top" | cut -f1) * 4 / 3 + 1024))
 btrfs_img="$work/root.img"
 truncate -s "${used_mib}M" "$btrfs_img"
 mkfs.btrfs --quiet -L sherlockos -U "$root_uuid" --rootdir "$top" --compress zstd:3 \
-    --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
+    --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots \
+    --subvol @docker --subvol @containerd "$btrfs_img"
 # mkfs.btrfs enlarges the file when the files need it: the partition takes its final size, or
 # the kernel refuses a file system larger than its device.
 used_mib=$((($(stat -c %s "$btrfs_img") + 1048575) / 1048576))
