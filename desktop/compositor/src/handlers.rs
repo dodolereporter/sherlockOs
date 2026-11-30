@@ -78,6 +78,9 @@ impl CompositorHandler for State {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        if let Some(trace) = self.trace_mut() {
+            trace.commit();
+        }
         self.lock_surface_committed(surface);
         self.drag_icon_commit(surface);
         if !compositor::is_sync_subsurface(surface) {
