@@ -148,7 +148,9 @@ fi
 # when GRUB booted this system (BOOT_IMAGE= on the command line), its « SherlockOS » entry gave
 # the quiet command line of the theme and wrote boot_success=0, then sherlockos-boot-done.service
 # wrote 1 for the next boot.
-if pacman -Q sherlockos-boot-theme >/dev/null 2>&1; then
+# On the key, where GRUB is not on an EFI partition, the package is there (with the desktop) and
+# does nothing, as sherlockos-boot-theme says.
+if pacman -Q sherlockos-boot-theme >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	scale=$(sed -n 's/^set sherlockos_scale=//p' /efi/grub/sherlockos/settings.cfg 2>/dev/null)
 	marked=$(cat /run/sherlockos-boot-done 2>/dev/null)
 	now=$(grub-editenv /efi/grub/grubenv list 2>/dev/null | sed -n 's/^boot_success=//p')
