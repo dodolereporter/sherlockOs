@@ -3046,7 +3046,7 @@ lot (`sherlock_ui::mission_control`), to review with the design.
 | Super alone, pressed then released with nothing in between | Opens, or closes |
 | Super + Tab | Opens, or closes |
 | Ctrl + Up, F3 alone, or the Mission Control key (`XF86LaunchA`) | Opens, or closes, as on macOS (lot D-33c) |
-| Ctrl + Down | App Expose of the application in front (its windows of the active workspace), or closes (lot D-33c) |
+| Ctrl + Down | App Expose of the application in front (its windows of every workspace, minimized ones included since lot D-48), or closes (lot D-33c) |
 | An arrow, in the view | Moves the selection, drawn as under the pointer: the first one selects the window in front, the next ones the nearest window or thumbnail that way (lot D-33c) |
 | Enter or Return, in the view | Chooses the selection, as a click would |
 | Escape | Closes |
@@ -3131,18 +3131,26 @@ an `app_id`: one application may have Wayland windows under its desktop file id 
 under its class, which only the dock groups (by its desktop entries, see `docs/dock.md`).
 
 - `State::show_windows` keeps the ids (`Overview::only`) and opens the view; `overview_tiles`
-  then keeps only those windows, among the ones the view shows anyway (active workspace, not
-  minimized, X11 menus aside). Unknown ids are left out; with no window to show, nothing
-  opens.
+  then keeps only those windows, X11 menus aside, on every workspace and minimized ones
+  included (lot D-48). Unknown ids are left out; with no window to show, nothing opens.
+- **Minimized windows** (lot D-48) wait in a row along the bottom of the view, as on macOS:
+  `mission_control::MINIMIZED_ROW` (160) high, title below included, each at most
+  `MINIMIZED_MAX_SCALE` (0.25); the grid of the other windows takes the room above. A click on
+  one brings it back from its icon, with the keyboard (`Tile::minimized`).
+- **Windows of other workspaces** (lot D-48) take their place in the grid with the others. A
+  click on one makes its workspace the active one under the closing view, without the slide,
+  as a thumbnail of the strip does.
+- A window not drawn on the desktop (minimized, or on another workspace) fades in and out at
+  its slot instead of flying from where it is not.
 - **No strip**: the windows take its room, under a margin of 32 like the sides
   (`overview_strip` is empty, so no thumbnail is drawn nor hit).
 - Everything else is Mission Control: the same grid, animation, titles and highlight; a click
   on a window chooses it, a click elsewhere, Escape or the gesture key close the view. Asked
   while the view is open, it shows the new windows at once. Opened by its keys or the fingers
   afterwards, the view shows every window again.
-- **Not done**: the minimized windows, which macOS shows in a row at the bottom, and windows of
-  the application on other workspaces; a window the application opens while App Expose is
-  shown does not join it.
+![App Expose: one window from the second workspace in the grid, two minimized ones below](../desktop/compositor/screenshots/mission-control-app-expose-dark.png)
+
+- **Not done**: a window the application opens while App Expose is shown does not join it.
 
 `tests/shell.rs` (`the_shell_opens_mission_control_on_the_windows_of_one_application`): unknown
 ids open nothing; two of three windows, without the strip; asked again while open, other
@@ -3231,7 +3239,8 @@ click gives it the keyboard back. `tests/gestures.rs`: three fingers down minimi
 
 `captures_of_the_view_with_five_windows` (ignored, needs Mesa's EGL) draws the scene with five
 decorated windows, the pointer on one, into `screenshots/mission-control-dark.png` and
-`-light.png`, and checks the accent border:
+`-light.png`, then App Expose with two of them minimized and one on the second workspace into
+`mission-control-app-expose-dark.png` (lot D-48), and checks the accent border:
 `cargo test -p compositor --test mission_control -- --ignored`.
 
 ### Manual test

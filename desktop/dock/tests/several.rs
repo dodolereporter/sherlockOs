@@ -355,12 +355,13 @@ fn app_expose_shows_the_windows_of_the_application() {
     // A click in front goes to the next window, it does not open App Expose.
     dock.click(BROWSER);
     assert!(recorder.exposed().is_empty());
-    // From the menu, the minimized ones left out.
+    // From the menu, the minimized ones included: the view shows them in a row at the bottom
+    // (lot D-48). The entry stays on with every window minimized.
     windows.list[0].minimized = true;
     let _ = dock.update(Message::Windows(windows.clone()));
     open_menu(&mut dock, BROWSER);
     let _ = dock.update(Message::MenuPick(Entry::ShowAll));
-    assert_eq!(recorder.exposed(), [vec![13, 12]]);
+    assert_eq!(recorder.exposed(), [vec![11, 13, 12]]);
     settle(&mut dock);
     // A swipe down over the icon: once, however far it goes, then again after a pause.
     let point = center(&dock, BROWSER);
@@ -416,16 +417,26 @@ fn the_dot_fades_in_with_the_first_window_and_out_with_the_last() {
     let _ = dock.update(Message::Windows(mixed()));
     assert_eq!(dock.dot(BROWSER), 1.0);
     assert_eq!(dock.dot(0), 0.0);
-    // A third window of the terminal, then its last one closes: one dot all along.
+    // One dot per window, three at most (lot D-48): the browser has three.
+    assert_eq!((dock.dots(BROWSER), dock.dots(TERMINAL)), (3, 1));
+    // More windows of the terminal: still three dots.
     let mut windows = mixed();
-    windows.list.push(window(21, "terminal", "", 0));
+    for id in 21..25 {
+        windows.list.push(window(id, "org.example.terminal", "", 0));
+    }
     let _ = dock.update(Message::Windows(windows));
-    assert_eq!(dock.dot(TERMINAL), 1.0, "one dot, however many windows");
+    assert_eq!((dock.dot(TERMINAL), dock.dots(TERMINAL)), (1.0, 3));
+    // Back to two: two dots at once.
+    let mut windows = mixed();
+    windows.list.push(window(21, "org.example.terminal", "", 0));
+    let _ = dock.update(Message::Windows(windows));
+    assert_eq!((dock.dot(TERMINAL), dock.dots(TERMINAL)), (1.0, 2));
     let mut windows = mixed();
     windows.list.retain(|w| w.id != 20);
     let _ = dock.update(Message::Windows(windows));
     let start = dock.now();
     assert_eq!(dock.dot(TERMINAL), 1.0, "it starts fading");
+    assert_eq!(dock.dots(TERMINAL), 2, "kept while it fades");
     let _ = dock.tick(start + tokens::DOT_FADE / 2);
     assert!(dock.dot(TERMINAL) > 0.0 && dock.dot(TERMINAL) < 1.0);
     settle(&mut dock);
