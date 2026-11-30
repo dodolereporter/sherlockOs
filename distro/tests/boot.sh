@@ -33,7 +33,9 @@
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 #   BOOT_CAPTURES  seconds between two screenshots taken during the boot, capture-<second>.png in
-#                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none
+#                  BOOT_OUTPUT (the boot menu, the splash); 0, the default, takes none. Once the
+#                  boot passed, the bench then presses the power button and takes the shutdown's,
+#                  shutdown-<second>.png, for 30 s at most
 #   BOOT_CAPTURE_ONLY  1: only the screenshots; the bench passes once BOOT_TIMEOUT is over,
 #                  without waiting for BOOT-OK (a variant of a disk shown at another size)
 set -euo pipefail
@@ -68,7 +70,7 @@ output="${BOOT_OUTPUT:-$here/output/boot-${name%.*}}"
 mkdir -p "$output"
 log="$output/serial.log"
 screenshot="$output/screenshot.png"
-rm -f "$log" "$screenshot" "$output"/capture-*.png
+rm -f "$log" "$screenshot" "$output"/capture-*.png "$output"/shutdown-*.png
 : >"$log"
 
 # A kernel started by QEMU (through the firmware), for a kernel that the menu of the image does not
@@ -205,6 +207,18 @@ if [[ -n "$qemu_pid" ]]; then
     else
         printf 'boot: the screenshot failed\n' >&2
     fi
+fi
+
+# The shutdown's screen, through the power button that logind answers.
+if [[ "$result" == passed && -n "$qemu_pid" ]] && ((captures > 0)) &&
+    python3 -I "$here/qmp.py" "$temp/qmp.sock" system_powerdown; then
+    stop=$SECONDS
+    while kill -0 "$qemu_pid" 2>/dev/null && ((SECONDS - stop < 30)); do
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump \
+            "$output/shutdown-$(printf '%03d' $((SECONDS - stop))).png" >/dev/null 2>&1 || true
+        sleep 0.5
+    done
+    printf 'boot: power button pressed, shutdown screenshots in %s\n' "$output"
 fi
 
 if [[ "$result" == captured ]]; then

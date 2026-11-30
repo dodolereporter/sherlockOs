@@ -25,6 +25,7 @@ pkgname=(
   sherlockos-game-scheduler
   sherlockos-boot
   sherlockos-boot-theme
+  sherlockos-plymouth
   sherlockos-desktop
   sherlockos-installer
   sherlockos-hardware
@@ -38,7 +39,8 @@ url='https://github.com/dodolereporter/sherlockOs'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
 makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm
-  # The GRUB theme's pictures and fonts (sherlockos-boot-theme).
+  # The pictures and fonts of the GRUB theme and of the splash (sherlockos-boot-theme,
+  # sherlockos-plymouth).
   librsvg grub freetype2 fontconfig inter-font ttf-jetbrains-mono)
 # No debug package, no LTO flags given to the C parts: the Rust profile decides.
 options=(!debug !lto)
@@ -76,8 +78,9 @@ build() {
   # programs of a kept one go, so that a program no longer built is never shipped from before.
   install -d target
   find "$_target/release" -maxdepth 1 -type f -delete 2>/dev/null || true
-  # The boot theme first, as it takes seconds where the workspace takes minutes.
+  # The boot theme and the splash first, as they take seconds where the workspace takes minutes.
   distro/packages/sherlockos/boot-theme/render.sh target/boot-theme
+  distro/packages/sherlockos/plymouth/render.sh target/plymouth
   local package packages=()
   for package in "${_programs[@]}"; do
     packages+=(-p "$package")
@@ -292,6 +295,25 @@ package_sherlockos-boot-theme() {
   install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-boot-theme/TRADEMARKS.md"
 }
 
+package_sherlockos-plymouth() {
+  pkgdesc="SherlockOS's splash: the maker's logo, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown"
+  arch=('any')
+  license=('GPL-3.0-or-later' 'LicenseRef-SherlockOS-all-rights-reserved')
+  depends=(plymouth)
+  install=sherlockos-plymouth.install
+  cd "sherlockos-$pkgver"
+  install -d "$pkgdir/usr/share/plymouth/themes"
+  cp -r target/plymouth "$pkgdir/usr/share/plymouth/themes/sherlockos"
+  find "$pkgdir/usr/share/plymouth/themes/sherlockos" -type f -exec chmod 644 {} +
+  # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
+  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  install -Dm644 distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf \
+    "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/sherlockos.conf"
+  install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-plymouth/TRADEMARKS.md"
+}
+
 package_sherlockos-desktop() {
   pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
   arch=('any')
@@ -299,13 +321,14 @@ package_sherlockos-desktop() {
   # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
   # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
   # the polkit agent the session starts; Noto for the applications, and the families of
-  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware too
-  # (lot S-23a): a dependency reaches the systems already installed at their next update, a line
-  # of the images' package lists only the new ones.
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware and
+  # sherlockos-plymouth too (lots S-23a, S-20): a dependency reaches the systems already installed
+  # at their next update, a line of the images' package lists only the new ones.
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
     sherlockos-mascot sherlockos-game-scheduler sherlockos-hardware sherlockos-boot-theme
+    sherlockos-plymouth
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
