@@ -15,6 +15,7 @@ pub mod icons;
 pub mod keyring;
 pub mod layout;
 pub mod listing;
+pub mod log_file;
 pub mod menu;
 pub mod menubar;
 pub mod network;

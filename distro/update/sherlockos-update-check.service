@@ -1,0 +1,22 @@
+# Checks for updates now, asked by the user from Control Room: the index, the plan and the
+# firmware, written in the state; nothing is downloaded into pacman's cache nor installed
+# (docs/updates.md).
+[Unit]
+Description=Updates of SherlockOS, checked now
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/updates.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+ConditionPathExists=/etc/pacman.d
+# Never on the install key, which runs from memory.
+ConditionPathExists=!/run/archiso
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sherlockos/sherlockos-update check
+# 10 an update is ready, 20 held back, 30 no release followed yet, 75 busy: answers, not failures.
+SuccessExitStatus=10 20 30 75
+SyslogIdentifier=sherlockos-update
+Nice=10
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+TimeoutStartSec=30min

@@ -65,6 +65,19 @@ pub struct Exchange {
     /// The plan announced, and when.
     pub plan: Vec<Planned>,
     pub plan_at: Option<Duration>,
+    /// The words of the text being written (`delta` events, lot P-03), and when the first one
+    /// came: they show at once, and give way to the text once it ends.
+    pub writing: String,
+    pub writing_at: Option<Duration>,
+    /// When the first event of sherlockd, then Sherlock's first words, came: logged with the
+    /// end of the request, to tell where its time went (lot P-03).
+    pub first_event: Option<Duration>,
+    pub first_words: Option<Duration>,
+    /// Events read for it.
+    pub events: usize,
+    /// When the answer shows: when the texts it repeats came, so that the same words never
+    /// fade in twice; its end otherwise.
+    pub answer_at: Option<Duration>,
 }
 
 impl Exchange {
@@ -78,8 +91,25 @@ impl Exchange {
             .chain(self.texts_at.iter().copied())
             .chain(self.steps_at.iter().copied())
             .chain(self.plan_at)
+            .chain(self.writing_at)
             .chain(self.ended)
     }
+}
+
+/// Logs where the time of an ended request went (lot P-03): until sherlockd's first event (its
+/// start and Claude Code's), until Sherlock's first words, until the end.
+fn timed(exchange: &Exchange) {
+    let after = |at: Option<Duration>| {
+        at.map(|at| crate::startup::millis(at.saturating_sub(exchange.born)))
+    };
+    tracing::info!(
+        first_event_ms = after(exchange.first_event),
+        first_words_ms = after(exchange.first_words),
+        ended_ms = after(exchange.ended),
+        events = exchange.events,
+        answered = exchange.answer.is_some(),
+        "sherlock request"
+    );
 }
 
 /// How far a part that came at `born` has appeared at `now`, from 0 to 1.
@@ -190,10 +220,23 @@ impl Conversation {
             return;
         };
         let field = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
+        exchange.events += 1;
+        exchange.first_event.get_or_insert(now);
+        if matches!(field("event"), "delta" | "text" | "answer") {
+            exchange.first_words.get_or_insert(now);
+        }
         match field("event") {
+            "delta" => {
+                exchange.writing.push_str(field("text"));
+                exchange.writing_at.get_or_insert(now);
+            }
             "text" => {
                 exchange.texts.push(field("text").to_owned());
-                exchange.texts_at.push(now);
+                // The words already shown do not fade in again.
+                exchange
+                    .texts_at
+                    .push(exchange.writing_at.take().unwrap_or(now));
+                exchange.writing.clear();
             }
             "step" => exchange.steps_at.push(now),
             _ => {}
@@ -237,8 +280,18 @@ impl Conversation {
                 }
             }
             "answer" => {
-                exchange.answer = Some(field("text").to_owned());
+                let answer = field("text").to_owned();
+                // Claude Code says its last message as it comes, then again as the result: the
+                // texts the answer repeats are not shown twice (lot Q-112).
+                let repeated = repeated_texts(&exchange.texts, &answer);
+                exchange.texts.truncate(exchange.texts.len() - repeated);
+                let kept = exchange.texts.len();
+                exchange.answer_at = Some(exchange.texts_at.get(kept).copied().unwrap_or(now));
+                exchange.texts_at.truncate(kept);
+                exchange.answer = Some(answer);
                 exchange.ended = Some(now);
+                exchange.writing.clear();
+                timed(exchange);
             }
             "failed" => {
                 let said = match field("reason") {
@@ -266,6 +319,8 @@ impl Conversation {
         if let Some(exchange) = self.exchanges.last_mut().filter(|e| e.running()) {
             exchange.failure = Some(failure);
             exchange.ended = Some(now);
+            exchange.writing.clear();
+            timed(exchange);
         }
     }
 
@@ -311,6 +366,14 @@ pub fn panel_mood(
     match published {
         sherlock_state::State::Rest | sherlock_state::State::Listening => conversation,
         state => sherlock_3d::Mood::from(state),
+    }
+}
+
+/// Time between two frames of Sherlock in his bubble (lot P-03): at rest, `IDLE_PACE`.
+pub fn pace(mood: sherlock_3d::Mood) -> Duration {
+    match mood {
+        sherlock_3d::Mood::Idle => tokens::IDLE_PACE,
+        _ => sherlock_3d::widget::FRAME,
     }
 }
 
@@ -375,6 +438,8 @@ pub fn view<'a, M: Clone + 'a>(
                 .head_follows(!sherlock_ui::motion::reduced())
                 // « Réduire les animations »: he holds still, as the companion does.
                 .paused(sherlock_ui::motion::reduced())
+                // Each of his frames draws the whole panel: fewer while nothing happens.
+                .pace(pace(panel_mood(published, conversation.mood(now))))
                 .width(tokens::BUBBLE)
                 .height(tokens::BUBBLE),
         )
@@ -488,12 +553,17 @@ pub fn view<'a, M: Clone + 'a>(
         }
         let ended = exchange.ended.unwrap_or(now);
         if let Some(answer) = &exchange.answer {
-            body = body.push(appear(words(answer, p.text_primary).into(), ended));
+            let at = exchange.answer_at.unwrap_or(ended);
+            body = body.push(appear(words(answer, p.text_primary).into(), at));
         }
         if let Some(failure) = &exchange.failure {
             body = body.push(appear(words(failure, p.text_secondary).into(), ended));
         }
-        if exchange.running() {
+        // The words as they are written (lot P-03), else that he thinks.
+        if exchange.running() && !exchange.writing.is_empty() {
+            let at = exchange.writing_at.unwrap_or(now);
+            body = body.push(appear(words(&exchange.writing, p.text_primary).into(), at));
+        } else if exchange.running() {
             body = body.push(words(tokens::text::THINKING.get(), p.text_tertiary));
         }
     }
@@ -641,6 +711,26 @@ fn spawn(
     Ok((child, receiver))
 }
 
+/// How many of the last `texts` the final `answer` says again: the last one, or the last few
+/// together (one message of several blocks), whitespace aside. 0 when it says something else.
+fn repeated_texts(texts: &[String], answer: &str) -> usize {
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return 0;
+    }
+    for count in 1..=texts.len() {
+        let tail = &texts[texts.len() - count..];
+        let joined: Vec<&str> = tail.iter().map(|t| t.trim()).collect();
+        if ["", "\n", "\n\n"]
+            .iter()
+            .any(|sep| joined.join(sep).trim() == answer)
+        {
+            return count;
+        }
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -719,6 +809,39 @@ mod tests {
         );
     }
 
+    /// The author saw each answer twice (lot Q-112): Claude Code streams its last message, then
+    /// gives it again as the result.
+    #[test]
+    fn an_answer_that_repeats_the_last_text_is_shown_once() {
+        let mut c = running("Quelle heure est-il ?");
+        let at = Duration::from_secs;
+        c.apply(
+            &json!({"event": "text", "text": "Je regarde l'horloge."}),
+            at(1),
+        );
+        c.apply(&json!({"event": "text", "text": "Il est 22 h 10."}), at(2));
+        c.apply(
+            &json!({"event": "answer", "text": "Il est 22 h 10.\n"}),
+            at(3),
+        );
+        let e = &c.exchanges[0];
+        assert_eq!(e.texts, ["Je regarde l'horloge."]);
+        assert_eq!(e.texts_at, [at(1)]);
+        assert_eq!(e.answer.as_deref(), Some("Il est 22 h 10.\n"));
+    }
+
+    #[test]
+    fn an_answer_made_of_the_last_texts_together_is_shown_once() {
+        let texts = ["Avant.", "Première partie.", "Seconde partie."].map(String::from);
+        assert_eq!(
+            repeated_texts(&texts, "Première partie.\n\nSeconde partie."),
+            2
+        );
+        assert_eq!(repeated_texts(&texts, "Autre chose."), 0);
+        assert_eq!(repeated_texts(&texts, "  "), 0);
+        assert_eq!(repeated_texts(&[], "Fait."), 0);
+    }
+
     #[test]
     fn the_events_fill_the_exchange_and_the_mood_follows() {
         let mut c = running("Relance front-next");
@@ -761,6 +884,50 @@ mod tests {
         // The next request carries the answered one.
         let input: Value = serde_json::from_str(&c.input("Et ensuite ?")).unwrap();
         assert_eq!(input["history"][0][1], "C'est fait.");
+    }
+
+    /// Lot P-03: the words show as they are written; the text that ends them, then the answer
+    /// that repeats it, keep the moment the first word came: nothing fades in twice.
+    #[test]
+    fn the_words_show_as_written_and_never_fade_in_twice() {
+        let mut c = running("La capitale ?");
+        let at = Duration::from_secs;
+        c.apply(&json!({"event": "started"}), at(1));
+        c.apply(&json!({"event": "delta", "text": "Paris, "}), at(3));
+        c.apply(&json!({"event": "delta", "text": "bien sûr."}), at(4));
+        let e = &c.exchanges[0];
+        assert_eq!(
+            (e.writing.as_str(), e.writing_at),
+            ("Paris, bien sûr.", Some(at(3)))
+        );
+        assert_eq!((e.first_event, e.first_words), (Some(at(1)), Some(at(3))));
+        c.apply(&json!({"event": "text", "text": "Paris, bien sûr."}), at(5));
+        let e = &c.exchanges[0];
+        assert!(e.writing.is_empty());
+        assert_eq!(e.texts_at, [at(3)]);
+        c.apply(
+            &json!({"event": "answer", "text": "Paris, bien sûr."}),
+            at(6),
+        );
+        let e = &c.exchanges[0];
+        assert!(e.texts.is_empty(), "the text the answer repeats goes");
+        assert_eq!(
+            (e.answer_at, e.ended, e.events),
+            (Some(at(3)), Some(at(6)), 5)
+        );
+        // An answer that repeats nothing comes at its end.
+        let mut c = running("x");
+        c.apply(&json!({"event": "text", "text": "Je regarde."}), at(1));
+        c.apply(&json!({"event": "answer", "text": "Fini."}), at(2));
+        assert_eq!(c.exchanges[0].answer_at, Some(at(2)));
+    }
+
+    /// Lot P-03: at rest, Sherlock asks for fewer frames of the panel.
+    #[test]
+    fn at_rest_sherlock_asks_for_fewer_frames() {
+        assert_eq!(pace(Mood::Idle), tokens::IDLE_PACE);
+        assert_eq!(pace(Mood::Think), sherlock_3d::widget::FRAME);
+        assert!(tokens::IDLE_PACE >= sherlock_3d::widget::FRAME * 3);
     }
 
     #[test]

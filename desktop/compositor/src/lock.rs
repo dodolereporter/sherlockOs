@@ -633,6 +633,7 @@ impl State {
 
     fn enter_lock(&mut self) {
         tracing::info!("session locked");
+        self.hide_previews();
         // The last frame of each screen, frozen while the desktop is still drawn, and the
         // curtain coming down over it.
         self.lower_curtain();

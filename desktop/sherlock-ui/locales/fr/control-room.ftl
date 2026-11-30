@@ -472,3 +472,34 @@ cr-battery-words = batterie charge autonomie usure santé cycles secteur
 cr-brightness-words = luminosité écran lumière clarté rétroéclairage
 cr-screen-off-words = écran éteindre veille inactivité économiseur
 cr-profile-words = énergie consommation économie performance équilibré batterie
+# « À propos » (lot D-26e).
+cr-about = À propos
+cr-about-about = Ta version de SherlockOS et ce qu’il y a dans ton ordinateur.
+cr-about-loading = Lecture…
+cr-version = Version
+cr-version-help = La version de ton système.
+cr-codename = Nom de code : { $name }.
+cr-build = Numéro de build
+cr-build-help = La version exacte des paquets installés.
+cr-kernel = Noyau Linux
+cr-kernel-help = Le cœur du système, mis à jour avec lui.
+cr-release-notes = Notes de version
+cr-release-notes-help = Ce qui change à chaque version, sur la page du projet.
+cr-open = Ouvrir
+cr-this-computer = Cet ordinateur
+cr-machine = Modèle
+cr-machine-help = Comme son fabricant le nomme.
+cr-processor = Processeur
+cr-cores = { $count ->
+    [one] { $count } cœur logique.
+   *[other] { $count } cœurs logiques.
+}
+cr-memory-size = Mémoire
+cr-memory-size-help = La mémoire vive dont dispose le système.
+cr-gigabytes = { $count } Go
+cr-graphics = Carte graphique
+cr-graphics-help = Ce qui dessine l’écran et les jeux.
+cr-disk = Disque du système
+cr-free-room = { $size } libres.
+cr-version-words = version build noyau linux mise à jour notes nouveautés nom de code sherlockos
+cr-machine-words = ordinateur matériel modèle processeur cpu mémoire ram carte graphique gpu disque stockage
