@@ -138,7 +138,7 @@ impl Page {
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
             Self::Sherlock => Icon::Inspector,
-            Self::About => Icon::SystemDisk,
+            Self::About => Icon::Information,
         }
     }
 }
