@@ -3,7 +3,7 @@
 # sherlockos-update (as root) through `systemd-run --user --machine=<user>@.host`
 # (docs/updates.md). Its texts are interface text, in French.
 #
-#   sherlockos-update-notify installed|restart|ready|problems|error|held|rolled-back|firmware [COUNT] [SNAPSHOT]
+#   sherlockos-update-notify installed|restart|ready|problems|error|held|rolled-back|pacnew|firmware [COUNT] [SNAPSHOT]
 #
 # The restart action restarts the machine (logind lets the user of the active session do it);
 # the install action starts sherlockos-update-now.service (allowed by 50-sherlockos-update.rules).
@@ -74,6 +74,15 @@ case "$kind" in
         action=(--action=restart=Redémarrer)
         urgency=critical
         ;;
+    pacnew)
+        # check-language: allow-next-line
+        title="Fichiers de configuration à comparer"
+        verb=a
+        [[ -z "$plural" ]] || verb=ont
+        # check-language: allow-next-line
+        body="$count fichier$plural de /etc modifié$plural ici $verb une nouvelle version (.pacnew). Rien n'a été écrasé : compare avant de choisir."
+        urgency=low
+        ;;
     firmware)
         # check-language: allow-next-line
         title="Nouveau firmware disponible"
@@ -92,7 +101,7 @@ case "$kind" in
         urgency=low
         ;;
     *)
-        printf 'usage: sherlockos-update-notify installed|restart|ready|problems|error|held|rolled-back|firmware [COUNT] [SNAPSHOT]\n' >&2
+        printf 'usage: sherlockos-update-notify installed|restart|ready|problems|error|held|rolled-back|pacnew|firmware [COUNT] [SNAPSHOT]\n' >&2
         exit 2
         ;;
 esac
