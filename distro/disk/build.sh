@@ -17,7 +17,6 @@ work=/var/tmp/sherlockos-disk
 top="$work/top"
 root="$top/@"
 esp_mib=256
-kernel_params="console=tty0 console=ttyS0,115200"
 
 # shellcheck source=distro/arch/setup.sh
 . "$repo/distro/arch/setup.sh"
@@ -122,7 +121,10 @@ sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Snapshot
     -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
     "$root/etc/default/grub-btrfs/config"
 # The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
-printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
+# Without a serial console either (lot S-31c): systemd would start a login prompt on ttyS0, again
+# and again on a machine without that port. The bench reads the boot marker, which writes on the
+# port itself, and GRUB's menu, which has its own serial terminal (docs/boot-tests.md).
+printf 'rw\n' | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
 
 # root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
 # locked root), so that the boot menu's lock is not undone from there (lot S-19). The installer
@@ -175,7 +177,7 @@ grub-mkimage -O x86_64-efi -d "$root/usr/lib/grub/x86_64-efi" -c "$work/early.cf
 rm -rf "$output"
 install -d "$output"
 cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/"
-printf 'root=UUID=%s rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
+printf 'root=UUID=%s rw\n' "$root_uuid" >"$output/cmdline"
 # The drivers the installer adds on a machine that needs them, from the key (lot S-23b).
 "$repo/distro/disk/drivers.sh" "$conf" "$root" "$output/drivers"
 

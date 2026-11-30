@@ -186,6 +186,12 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	# command line nor in fstab (lot S-11c).
 	case "$default" in *" path @") ;; *) ok=0 ;; esac
 	grep -q 'subvol=' /proc/cmdline && ok=0
+	# No serial console on an installed system (lot S-31c): systemd would start a login prompt on
+	# ttyS0, again and again on a machine without that port.
+	if grep -q 'console=ttyS' /proc/cmdline; then
+		printf 'sherlockos: a serial console on the command line of an installed system\n' >"$serial"
+		ok=0
+	fi
 	awk '$2 == "/" && $4 ~ /subvol=/ { found = 1 } END { exit !found }' /etc/fstab && ok=0
 	# The menu on the EFI partition is the one sherlockos-grub-config writes for this subvolume.
 	if sherlockos-grub-config /run/sherlockos-grub.cfg && cmp -s /run/sherlockos-grub.cfg /efi/grub/grub.cfg; then
