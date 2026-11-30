@@ -230,4 +230,88 @@ wait
             matches!(client.call(&json!({"op": "quit"})), Err(ClientError::Refused(w)) if w == "unknown")
         );
     }
+
+    /// Lot A-28g: a conversation of a project hands sherlockd the project's folder, its
+    /// instructions and its memory's file; moved out, nothing; a project removed takes its
+    /// conversations with it, or lets them go.
+    #[test]
+    fn a_project_s_conversations_carry_it_until_they_leave_it() {
+        use sherlock_conversations::projects::{Fields, Projects};
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("service-projects");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("run")).unwrap();
+        let fake = dir.join("sherlockd");
+        let script = format!(
+            "#!/bin/sh\ncat > '{}'\necho '{{\"event\":\"answer\",\"text\":\"Fait.\"}}'\n",
+            dir.join("input").display()
+        );
+        std::fs::write(&fake, script).unwrap();
+        let status = std::process::Command::new("chmod")
+            .arg("+x")
+            .arg(&fake)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let store = Store::open(&dir.join("data/sherlock")).unwrap();
+        let projects = Projects::open(&dir.join("data/sherlock")).unwrap();
+        let listening = service::listen(&dir.join("run")).unwrap().unwrap();
+        let served = Service::new(store, fake).with_projects(projects);
+        std::thread::spawn(move || served.serve(&listening.listener));
+        let client = Client::new(&service::socket(&dir.join("run")));
+        let fields = Fields {
+            name: "Site vitrine".into(),
+            folder: Some("/srv/site".into()),
+            instructions: "Utilise pnpm.".into(),
+        };
+        let project = client.save_project(None, &fields).unwrap();
+        let project_id = Id::parse(&project.id).unwrap();
+        let wrong = Fields {
+            folder: Some("/".into()),
+            ..fields.clone()
+        };
+        assert!(
+            matches!(client.save_project(None, &wrong), Err(ClientError::Refused(w)) if w == "invalid")
+        );
+        let made = client
+            .create(Source::App, Some(project.id.as_str()))
+            .unwrap();
+        let id = Id::parse(&made.id).unwrap();
+        let asked = std::cell::Cell::new(0);
+        let ask = |text: &str| {
+            client.ask(&id, text).unwrap();
+            asked.set(asked.get() + 1);
+            let answers = client
+                .follow(&id)
+                .unwrap()
+                .filter(|e| e["event"] == "answer" || e["event"] == "failed")
+                .take(asked.get())
+                .count();
+            assert_eq!(answers, asked.get());
+            serde_json::from_slice::<Value>(&std::fs::read(dir.join("input")).unwrap()).unwrap()
+        };
+        let input = ask("Lance le site");
+        assert_eq!(input["project"]["folder"], "/srv/site");
+        assert_eq!(input["project"]["instructions"], "Utilise pnpm.");
+        assert!(
+            input["project"]["memory"]
+                .as_str()
+                .unwrap()
+                .ends_with("memoire.md")
+        );
+        client.move_to(&id, None).unwrap();
+        assert_eq!(ask("Et sans projet ?")["project"], Value::Null);
+        client.move_to(&id, Some(&project_id)).unwrap();
+        assert_eq!(
+            client.list().unwrap()[0].project.as_deref(),
+            Some(project.id.as_str())
+        );
+        client.delete_project(&project_id, false).unwrap();
+        assert_eq!(client.list().unwrap()[0].project, None, "let go");
+        assert!(client.projects().unwrap().is_empty());
+        let again = client.save_project(None, &fields).unwrap();
+        let again_id = Id::parse(&again.id).unwrap();
+        client.move_to(&id, Some(&again_id)).unwrap();
+        client.delete_project(&again_id, true).unwrap();
+        assert!(client.list().unwrap().is_empty(), "taken with it");
+    }
 }

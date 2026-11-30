@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::projects::{Fields, Projects};
 use crate::store::{MAX_EVENT, Source, Store, StoreError};
 use crate::{Id, epoch_now};
 
@@ -59,6 +60,8 @@ struct State {
 #[derive(Clone)]
 pub struct Service {
     store: Store,
+    /// The projects (lot A-28g), when the service keeps them.
+    projects: Option<Projects>,
     sherlockd: PathBuf,
     state: Arc<Mutex<State>>,
 }
@@ -67,9 +70,81 @@ impl Service {
     pub fn new(store: Store, sherlockd: PathBuf) -> Self {
         Self {
             store,
+            projects: None,
             sherlockd,
             state: Arc::default(),
         }
+    }
+
+    /// The same, keeping `projects` (lot A-28g).
+    pub fn with_projects(mut self, projects: Projects) -> Self {
+        self.projects = Some(projects);
+        self
+    }
+
+    /// The answer to a request about the projects (lot A-28g).
+    fn project(&self, op: &str, request: &Value) -> Result<Value, &'static str> {
+        let projects = self.projects.as_ref().ok_or("unknown")?;
+        let id = request["id"].as_str().and_then(Id::parse);
+        let fields = || {
+            Fields {
+                name: request["name"].as_str().unwrap_or_default().to_owned(),
+                folder: request["folder"].as_str().map(str::to_owned),
+                instructions: request["instructions"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
+            .checked(home().as_deref())
+            .map_err(|e| word(&e))
+        };
+        match (op, id) {
+            ("project-list", _) => projects.list().map(|p| json!({ "projects": p })),
+            ("project-create", _) => projects
+                .create(&fields()?, epoch_now())
+                .map(|p| json!({ "project": p })),
+            ("project-update", Some(id)) => projects
+                .update(&id, &fields()?)
+                .map(|p| json!({ "project": p })),
+            ("project-delete", Some(id)) => {
+                // Its conversations go with it, or leave it, as the user chose.
+                let together = request["conversations"] == true;
+                for summary in self.store.list().map_err(|e| word(&e))? {
+                    if summary.project.as_deref() != Some(id.as_str()) {
+                        continue;
+                    }
+                    let Some(conversation) = Id::parse(&summary.id) else {
+                        continue;
+                    };
+                    if together {
+                        let _ = self.stop(&conversation);
+                        self.store.delete(&conversation).map_err(|e| word(&e))?;
+                    } else {
+                        let out = json!({ "event": "project", "project": null });
+                        self.store
+                            .append(&conversation, out, epoch_now())
+                            .map_err(|e| word(&e))?;
+                    }
+                }
+                projects.delete(&id).map(|()| json!({}))
+            }
+            _ => return Err("unknown"),
+        }
+        .map_err(|e| word(&e))
+    }
+
+    /// Moves conversation `id` into `project`, or out of any.
+    fn move_to(&self, id: &Id, project: Option<&str>) -> Result<Value, &'static str> {
+        if let Some(project) = project {
+            let projects = self.projects.as_ref().ok_or("unknown")?;
+            let project = Id::parse(project).ok_or("unknown")?;
+            projects.get(&project).map_err(|e| word(&e))?;
+        }
+        let event = json!({ "event": "project", "project": project });
+        self.store
+            .append(id, event, epoch_now())
+            .map(|()| json!({}))
+            .map_err(|e| word(&e))
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -164,6 +239,8 @@ impl Service {
                     .map(|()| json!({}))
                     .map_err(|e| word(&e))
             }
+            (op, _) if op.starts_with("project-") => self.project(op, request),
+            ("move", Some(id)) => self.move_to(&id, request["project"].as_str()),
             ("delete-all", _) => {
                 let ids: Vec<Id> = self.state().running.keys().cloned().collect();
                 for id in ids {
@@ -239,14 +316,39 @@ impl Service {
     /// What `sherlockd --ask` reads: the request, the recap that fits beside it, the session.
     fn input(&self, id: &Id, text: &str, attached: &[String]) -> Result<String, StoreError> {
         let mut history = self.store.recap(id)?;
+        let project = self.project_of(id);
         loop {
             let input = json!({ "request": text, "history": history, "session": id.as_str(),
-                                "attachments": attached });
+                                "attachments": attached, "project": project });
             let input = input.to_string();
             if input.len() <= MAX_INPUT || history.is_empty() {
                 return Ok(input);
             }
             history.remove(0);
+        }
+    }
+
+    /// What sherlockd is told of the project of conversation `id` (lot A-28g): its folder,
+    /// its instructions and its memory's file; `null` outside a project.
+    fn project_of(&self, id: &Id) -> Value {
+        let projects = self.projects.as_ref();
+        let summary = self
+            .store
+            .list()
+            .ok()
+            .and_then(|list| list.into_iter().find(|s| s.id == id.as_str()));
+        let project = summary
+            .and_then(|s| s.project)
+            .and_then(|p| Id::parse(&p))
+            .and_then(|p| Some((projects?.get(&p).ok()?, projects?.memory(&p))));
+        match project {
+            Some((project, memory)) => json!({
+                "name": project.name,
+                "folder": project.folder,
+                "instructions": project.instructions,
+                "memory": memory.display().to_string(),
+            }),
+            None => Value::Null,
         }
     }
 
@@ -386,6 +488,13 @@ fn attachments(value: &Value) -> Vec<String> {
         .take(MAX_ATTACHMENTS)
         .map(str::to_owned)
         .collect()
+}
+
+/// The user's home folder, which a project's folder may not be.
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|h| h.is_absolute())
 }
 
 /// One word for a store's error, for the clients.

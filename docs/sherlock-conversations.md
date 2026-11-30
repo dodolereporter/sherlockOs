@@ -95,6 +95,31 @@ goes.
 Dependencies added to the crate: `rustix` (the peer of the socket, the kill of a group, without
 `unsafe`), `tracing` and `tracing-subscriber`, at the versions sherlockd pins.
 
+## Projects (lot A-28g)
+
+A project has a name, an optional folder, the instructions the user wrote for it and a memory
+of its own (ADR 0058, section 5), under Sherlock's data folder (`projects::Projects`):
+
+| Path | Content |
+| --- | --- |
+| `projects/<id>/project.json` | `{"v": 1, "id", "name", "folder", "instructions", "created"}`, written whole and atomically |
+| `projects/<id>/memoire.md` | The project's memory, in the format of `sherlock-memory` |
+
+- **Checked** (`Fields::checked`): a name of one line, 120 bytes at most; a folder absolute,
+  neither `/` nor the home folder, 4096 bytes at most (whether it lies in a place of secrets
+  is sherlockd's to say, where it knows the session's places); instructions of 8 KiB at most,
+  without hidden or bidirectional characters, their line breaks kept. 200 projects at most.
+- **The instructions** are written in the application only, never read from the project's
+  folder: a `README` or a `CLAUDE.md` of a cloned repository stays data.
+- **The service** answers `project-list`, `project-create` and `project-update` (`name`,
+  `folder`, `instructions`), `project-delete` (`conversations`: its conversations go with it
+  when `true`, else they leave it) and `move` (`id`, `project` or `null`). A conversation is
+  created in a project with `create`'s `project`.
+- **A request of a project's conversation** hands `sherlockd --ask` the project: its name,
+  folder, instructions and its memory's file (`"project": {…}` in the input, `null` outside a
+  project). What sherlockd does with them comes with its part of the lot.
+- Deleting a project removes its folder, its memory with it.
+
 ## Tests
 
 `cargo test -p sherlock-conversations`: the events kept and the first request naming the
@@ -107,4 +132,7 @@ Claude Code): a request stored and followed, the words streamed not stored, the 
 carrying the recap and the session; a follower that comes mid-request gets what was said then
 the rest, `busy` meanwhile; « Arrêter » kills the whole group, a child of the request
 included; an end without an answer, a missing sherlockd, a request empty, too long or for an
-unknown conversation, an unknown operation.
+unknown conversation, an unknown operation. `projects` (kept, changed, removed with its memory, the modes;
+the fields out of bounds refused) and `tests/service.rs` (a project's conversation hands its
+folder, instructions and memory to sherlockd; moved out, nothing; a project removed lets its
+conversations go, or takes them).

@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::Id;
+use crate::projects::{Fields, Project};
 use crate::store::{MAX_EVENT, Source, Summary};
 
 /// How long an answer may take.
@@ -114,6 +115,40 @@ impl Client {
 
     pub fn delete_all(&self) -> Result<(), ClientError> {
         self.call(&json!({ "op": "delete-all" })).map(drop)
+    }
+
+    /// The projects, by name (lot A-28g).
+    pub fn projects(&self) -> Result<Vec<Project>, ClientError> {
+        let answer = self.call(&json!({ "op": "project-list" }))?;
+        serde_json::from_value(answer["projects"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    /// Makes project `fields`, or changes project `id` to them.
+    pub fn save_project(&self, id: Option<&Id>, fields: &Fields) -> Result<Project, ClientError> {
+        let mut request = json!({ "op": "project-create", "name": fields.name,
+                                  "folder": fields.folder, "instructions": fields.instructions });
+        if let Some(id) = id {
+            request["op"] = json!("project-update");
+            request["id"] = json!(id.as_str());
+        }
+        let answer = self.call(&request)?;
+        serde_json::from_value(answer["project"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    /// Removes project `id`, its conversations with it when `conversations`, else they leave it.
+    pub fn delete_project(&self, id: &Id, conversations: bool) -> Result<(), ClientError> {
+        let request = json!({ "op": "project-delete", "id": id.as_str(),
+                              "conversations": conversations });
+        self.call(&request).map(drop)
+    }
+
+    /// Moves conversation `id` into `project`, or out of any.
+    pub fn move_to(&self, id: &Id, project: Option<&Id>) -> Result<(), ClientError> {
+        let project = project.map(Id::as_str);
+        self.call(&json!({ "op": "move", "id": id.as_str(), "project": project }))
+            .map(drop)
     }
 
     /// The events of conversation `id`: the stored ones, `{"event": "live"}`, then the live

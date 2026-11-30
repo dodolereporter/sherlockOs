@@ -6,6 +6,7 @@
 
 pub mod client;
 mod fold;
+pub mod projects;
 pub mod service;
 pub mod store;
 
