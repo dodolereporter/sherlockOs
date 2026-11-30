@@ -1,14 +1,14 @@
 #!/bin/sh
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
-# system is named SherlockOS with its version; the Vulkan drivers and the fonts are there; French and AZERTY;
-# the key's account is an administrator; the network is up when the machine has a card; on an
-# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot
-# menu follows it, snapper takes a snapshot and grub-btrfs lists it, pacman reads our repository
-# and the update service answers; scx_lavd starts and stops; the everyday programs, Flathub and
-# the printing socket are there;
-# the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
-# docs/game-scheduler.md).
+# system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
+# French and AZERTY; the key's account is an administrator; the network is up when the machine
+# has a card; the firmware and the hardware services are there; on an installed system (root on
+# btrfs), the root is the @ subvolume and the default one, the boot menu follows it, snapper
+# takes a snapshot and grub-btrfs lists it, pacman reads our repository and the update service
+# answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
+# there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
+# docs/game-scheduler.md, docs/hardware.md, docs/updates.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -28,6 +28,39 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf 'sherlockos: kernel %s\n' "$(uname -r)"
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
+
+# The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
+# laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
+# amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
+# maker only proposed, never installed by the image.
+hardware=1
+# The microcode is inside the initramfs (its microcode hook): the packages say it is there.
+pacman -Q amd-ucode intel-ucode >/dev/null 2>&1 || hardware=0
+for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/renoir_*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7922_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7961_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
+	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
+	'/usr/lib/firmware/intel/sof*'; do
+	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
+	set -- $pattern
+	if [ -e "$1" ]; then
+		printf 'sherlockos: firmware %s\n' "$pattern" >"$serial"
+	else
+		printf 'sherlockos: firmware missing: %s\n' "$pattern" >"$serial"
+		hardware=0
+	fi
+done
+for unit in bluetooth.service power-profiles-daemon.service; do
+	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+done
+[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
+printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
+	"$(systemctl is-active power-profiles-daemon.service)" \
+	"$(sherlockos-hardware-packages | tr '\n' ' ')" >"$serial"
+[ "$hardware" = 1 ] || ok=0
 
 # The system's name, from os-release (sherlockos-release).
 release=$(grep -E '^(ID|NAME)=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
