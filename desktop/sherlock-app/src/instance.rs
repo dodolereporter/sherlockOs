@@ -15,8 +15,14 @@ use sherlock_conversations::Id;
 
 /// Name of the socket in the runtime folder.
 pub const SOCKET: &str = "sherlock-app.sock";
-/// The longest line read: `open` and an id.
-const MAX_LINE: u64 = 64;
+/// The longest line read: `attach` and a path.
+const MAX_LINE: u64 = 4200;
+
+/// `path` to attach: absolute, plain, 4096 bytes at most.
+fn attach(path: &str) -> Option<Asked> {
+    let plain = path.starts_with('/') && path.len() <= 4096 && !path.chars().any(char::is_control);
+    plain.then(|| Asked::Attach(std::path::PathBuf::from(path)))
+}
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 /// What another start asks.
@@ -25,6 +31,9 @@ pub enum Asked {
     Show,
     New,
     Open(Id),
+    /// A file to attach to the next request (lot A-28f): from Evidence's « Ouvrir avec », or a
+    /// file dropped on Sherlock in the dock. An absolute path.
+    Attach(std::path::PathBuf),
 }
 
 impl Asked {
@@ -33,6 +42,7 @@ impl Asked {
             Self::Show => "show".into(),
             Self::New => "new".into(),
             Self::Open(id) => format!("open {id}"),
+            Self::Attach(path) => format!("attach {}", path.display()),
         }
     }
 
@@ -40,6 +50,7 @@ impl Asked {
         match line.trim() {
             "show" => Some(Self::Show),
             "new" => Some(Self::New),
+            other if other.starts_with("attach ") => attach(&other["attach ".len()..]),
             other => Id::parse(other.strip_prefix("open ")?).map(Self::Open),
         }
     }
@@ -50,6 +61,7 @@ impl Asked {
             None => Some(Self::Show),
             Some("--new") => Some(Self::New),
             Some("--open") => args.next().as_deref().and_then(Id::parse).map(Self::Open),
+            Some("--attach") => args.next().as_deref().and_then(attach),
             Some(_) => None,
         }
     }
@@ -139,5 +151,13 @@ mod tests {
         assert_eq!(args(&["--new"]), Some(Asked::New));
         assert_eq!(args(&["--open", id.as_str()]), Some(Asked::Open(id)));
         assert_eq!(args(&["--open", "nope"]), None);
+        let notes = Asked::Attach("/home/camille/notes.txt".into());
+        assert_eq!(
+            args(&["--attach", "/home/camille/notes.txt"]),
+            Some(notes.clone())
+        );
+        assert_eq!(Asked::parse(&notes.line()), Some(notes));
+        assert_eq!(args(&["--attach", "relatif.txt"]), None);
+        assert_eq!(Asked::parse("attach /a\u{1b}b"), None);
     }
 }

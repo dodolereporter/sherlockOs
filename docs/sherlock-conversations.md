@@ -59,7 +59,7 @@ stops reading never holds the service.
 | Request | Answer |
 | --- | --- |
 | `{"op": "create", "source", "project"}` | `{"ok": true, "conversation": {...}}` |
-| `{"op": "ask", "id", "text"}` | `{"ok": true}`; `busy` while a request runs in that conversation, or three run |
+| `{"op": "ask", "id", "text", "attachments"}` | `{"ok": true}`; `busy` while a request runs in that conversation, or three run |
 | `{"op": "follow", "id"}` | The stored events, `{"event": "live", "running"}`, then the live ones as they come, until the client goes |
 | `{"op": "stop", "id"}` | The request's process group killed, `stopped` stored; `not-running` otherwise |
 | `{"op": "list"}`, `{"op": "search", "query"}` | `conversations`, `hits` (each with its `excerpt`) |
@@ -78,6 +78,11 @@ thread of their own (lines of 256 KiB, 10,000 events at most), stored and handed
 followers as they come; a `delta` (the words streamed, from lot A-28c) is only handed. An end
 without `answer` nor `failed` stores `failed` (`failed`); a sherlockd that does not start,
 `failed` (`no-sherlockd`).
+
+**Attached files** (lot A-28f): `ask` takes `attachments`, absolute paths of 4096 bytes at
+most without control characters, four at most; anything else is left out. They go to
+`sherlockd --ask`, which reads them, and are kept with the request's event, never their
+content.
 
 **Following** is what lets the launcher hand a running request over to the application: the
 stored events and the registration of the follower happen under one lock, so nothing is lost

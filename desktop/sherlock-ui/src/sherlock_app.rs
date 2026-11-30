@@ -95,6 +95,9 @@ pub mod text {
     pub const DELETE: Tr = Tr("sherlock-app-delete");
     pub const DELETE_CONFIRM: Tr = Tr("sherlock-app-delete-confirm");
     pub const DELETE_LINE: Tr = Tr("sherlock-app-delete-line");
+    /// The files attached above the field (lot A-28f), and the button that takes one off.
+    pub const ATTACHED: Tr = Tr("sherlock-app-attached");
+    pub const REMOVE: Tr = Tr("sherlock-app-remove");
 }
 
 #[cfg(feature = "iced")]

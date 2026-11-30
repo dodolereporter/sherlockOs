@@ -8,7 +8,7 @@
 //! | Request | Answer |
 //! | --- | --- |
 //! | `{"op": "create", "source", "project"}` | `{"ok": true, "conversation": {...}}` |
-//! | `{"op": "ask", "id", "text"}` | `{"ok": true}`, or `busy` while one runs there or three run |
+//! | `{"op": "ask", "id", "text", "attachments"}` | `{"ok": true}`, or `busy` while one runs there or three run |
 //! | `{"op": "follow", "id"}` | Its events, one per line, `{"event": "live", "running"}` between the stored and the live ones, until the client goes |
 //! | `{"op": "stop", "id"}` | `{"ok": true}`: the request's group killed, `stopped` stored |
 //! | `{"op": "list"}`, `{"op": "search", "query"}` | `conversations`, `hits` |
@@ -126,7 +126,11 @@ impl Service {
                     .map(|c| json!({ "conversation": c }))
                     .map_err(|e| word(&e))
             }
-            ("ask", Some(id)) => self.ask(&id, request["text"].as_str().unwrap_or_default()),
+            ("ask", Some(id)) => self.ask(
+                &id,
+                request["text"].as_str().unwrap_or_default(),
+                &attachments(&request["attachments"]),
+            ),
             ("stop", Some(id)) => self.stop(&id),
             ("list", _) => self
                 .store
@@ -194,8 +198,10 @@ impl Service {
         }
     }
 
-    /// Starts the request `text` in conversation `id`.
-    fn ask(&self, id: &Id, text: &str) -> Result<Value, &'static str> {
+    /// Starts the request `text` in conversation `id`, with the files the user attached
+    /// (lot A-28f): their paths go to sherlockd, which reads them; the store keeps the paths
+    /// and their names, never their content.
+    fn ask(&self, id: &Id, text: &str, attached: &[String]) -> Result<Value, &'static str> {
         let text = text.trim();
         if text.is_empty() || text.len() > MAX_TEXT {
             return Err("invalid");
@@ -204,8 +210,11 @@ impl Service {
         if state.running.contains_key(id) || state.running.len() >= MAX_RUNNING {
             return Err("busy");
         }
-        let input = self.input(id, text).map_err(|e| word(&e))?;
-        let request = json!({ "event": "request", "text": text });
+        let input = self.input(id, text, attached).map_err(|e| word(&e))?;
+        let mut request = json!({ "event": "request", "text": text });
+        if !attached.is_empty() {
+            request["attachments"] = json!(attached);
+        }
         // Stored first: a full or newer conversation takes no more requests.
         self.store
             .append(id, request.clone(), epoch_now())
@@ -228,10 +237,11 @@ impl Service {
     }
 
     /// What `sherlockd --ask` reads: the request, the recap that fits beside it, the session.
-    fn input(&self, id: &Id, text: &str) -> Result<String, StoreError> {
+    fn input(&self, id: &Id, text: &str, attached: &[String]) -> Result<String, StoreError> {
         let mut history = self.store.recap(id)?;
         loop {
-            let input = json!({ "request": text, "history": history, "session": id.as_str() });
+            let input = json!({ "request": text, "history": history, "session": id.as_str(),
+                                "attachments": attached });
             let input = input.to_string();
             if input.len() <= MAX_INPUT || history.is_empty() {
                 return Ok(input);
@@ -358,6 +368,24 @@ impl Service {
         }
         Ok(())
     }
+}
+
+/// Files attached to one request at most, as sherlockd reads them.
+pub const MAX_ATTACHMENTS: usize = 4;
+/// Bytes of an attached file's path at most.
+const MAX_PATH: usize = 4096;
+
+/// The attached files of a request: absolute paths, plain, bounded; anything else is left out.
+fn attachments(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|p| p.starts_with('/') && p.len() <= MAX_PATH && !p.chars().any(char::is_control))
+        .take(MAX_ATTACHMENTS)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// One word for a store's error, for the clients.

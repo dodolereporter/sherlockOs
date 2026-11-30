@@ -68,8 +68,14 @@ impl Client {
     }
 
     pub fn ask(&self, id: &Id, text: &str) -> Result<(), ClientError> {
-        self.call(&json!({ "op": "ask", "id": id.as_str(), "text": text }))
-            .map(drop)
+        self.ask_with(id, text, &[])
+    }
+
+    /// The same, with the files the user attached (lot A-28f): absolute paths.
+    pub fn ask_with(&self, id: &Id, text: &str, attached: &[String]) -> Result<(), ClientError> {
+        let request = json!({ "op": "ask", "id": id.as_str(), "text": text,
+                              "attachments": attached });
+        self.call(&request).map(drop)
     }
 
     pub fn stop(&self, id: &Id) -> Result<(), ClientError> {

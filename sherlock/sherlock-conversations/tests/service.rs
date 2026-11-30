@@ -106,6 +106,31 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
             json!([["Relance front-next", "C'est fait."]])
         );
         assert_eq!(input["session"], id.as_str());
+        // Lot A-28f: the files attached go to sherlockd, their paths kept with the request;
+        // a relative path or a hidden character is left out.
+        let attached = vec![
+            "/home/camille/notes.txt".to_owned(),
+            "relatif.txt".to_owned(),
+            "/a\nb".to_owned(),
+        ];
+        client.ask_with(&id, "Et ce fichier ?", &attached).unwrap();
+        let answers = client
+            .follow(&id)
+            .unwrap()
+            .filter(|e| e["event"] == "answer")
+            .take(3)
+            .count();
+        assert_eq!(answers, 3);
+        let input: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("input")).unwrap()).unwrap();
+        assert_eq!(input["attachments"], json!(["/home/camille/notes.txt"]));
+        let stored = until(&client, &id, "live");
+        let last = stored
+            .iter()
+            .rev()
+            .find(|e| e["event"] == "request")
+            .unwrap();
+        assert_eq!(last["attachments"], json!(["/home/camille/notes.txt"]));
         let hits = client.search("FRONT").unwrap();
         assert_eq!(hits.len(), 1);
         client.rename(&id, "Le conteneur").unwrap();

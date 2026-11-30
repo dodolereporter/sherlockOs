@@ -49,6 +49,8 @@ pub enum Message {
     Delete,
     ConfirmDelete,
     Deleted(Result<(), String>),
+    /// A file taken off the next request (lot A-28f).
+    Remove(usize),
     /// A link of Sherlock's words clicked, and a code block's « Copier » (lot A-28d2).
     Link(String),
     Copy(String),
@@ -76,6 +78,8 @@ pub struct App {
     pub renaming: Option<String>,
     /// « Supprimer » pressed once: the next press deletes.
     pub confirm_delete: bool,
+    /// The files attached to the next request (lot A-28f): they stay with the conversation.
+    pub attached: Vec<String>,
     /// The window opened on Wayland.
     main: Option<window::Id>,
 }
@@ -114,10 +118,12 @@ impl App {
             hits: None,
             renaming: None,
             confirm_delete: false,
+            attached: Vec::new(),
             main: None,
         };
         let opened = match asked {
             Some(Asked::Open(id)) => app.update(Message::Open(id)),
+            Some(Asked::Attach(path)) => app.update(Message::Instance(Asked::Attach(path))),
             _ => Task::none(),
         };
         let listed = app_list(&app);
@@ -171,6 +177,7 @@ impl App {
                 if self.open.as_ref() != Some(&id) {
                     self.renaming = None;
                     self.confirm_delete = false;
+                    self.attached.clear();
                     self.open = Some(id);
                     self.generation += 1;
                     self.thread = Thread::default();
@@ -178,6 +185,7 @@ impl App {
                 }
             }
             Message::New => {
+                self.attached.clear();
                 self.renaming = None;
                 self.confirm_delete = false;
                 self.open = None;
@@ -186,6 +194,10 @@ impl App {
             }
             Message::Event(event) => {
                 self.thread.apply(&event);
+                // Opened again: the files of its last request come back above the field.
+                if event["event"] == "live" && self.attached.is_empty() {
+                    self.attached = self.thread.attached.clone();
+                }
                 let ends = matches!(
                     event["event"].as_str(),
                     Some("request" | "answer" | "failed" | "stopped")
@@ -278,6 +290,19 @@ impl App {
             Message::Instance(Asked::Open(id)) => return self.update(Message::Open(id)),
             Message::Instance(Asked::New) => return self.update(Message::New),
             Message::Instance(Asked::Show) => {}
+            Message::Instance(Asked::Attach(path)) => {
+                let path = path.display().to_string();
+                if !self.attached.contains(&path)
+                    && self.attached.len() < sherlock_conversations::service::MAX_ATTACHMENTS
+                {
+                    self.attached.push(path);
+                }
+            }
+            Message::Remove(index) => {
+                if index < self.attached.len() {
+                    self.attached.remove(index);
+                }
+            }
             Message::WindowClosed(id) if self.main == Some(id) => return iced::exit(),
             Message::WindowClosed(_) => {}
             Message::Window(action) => {
@@ -315,8 +340,9 @@ impl App {
     fn ask(&mut self, id: Id, text: String) -> Task<Message> {
         self.sending = true;
         let asked = text.clone();
+        let attached = self.attached.clone();
         self.call(
-            move |c| c.ask(&id, &asked),
+            move |c| c.ask_with(&id, &asked, &attached),
             move |done| Message::Asked(done, text.clone()),
         )
     }

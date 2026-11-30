@@ -69,6 +69,8 @@ pub struct Thread {
     pub running: bool,
     /// The stored events are read: what comes now is live.
     pub live: bool,
+    /// The files attached to the last request (lot A-28f): they stay with the conversation.
+    pub attached: Vec<String>,
 }
 
 impl Thread {
@@ -77,6 +79,13 @@ impl Thread {
         let field = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
         match event["event"].as_str().unwrap_or_default() {
             "request" => {
+                self.attached = event["attachments"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
                 self.parts.push(Part::Request(field("text")));
                 self.writing.clear();
                 self.running = true;

@@ -241,13 +241,48 @@ impl App {
             .padding(look::REQUEST_PADDING)
             .width(Length::Fill)
             .style(look::composer);
-        let mut under = column![card].spacing(metrics::GAP_TIGHT);
+        let mut under = Column::new().spacing(metrics::GAP_TIGHT);
+        if !self.attached.is_empty() {
+            under = under.push(self.attachments());
+        }
+        let mut under = under.push(card);
         if let Some(notice) = self.notice {
             under = under.push(ui::description(notice.get()));
         }
         container(container(under).max_width(look::THREAD_MAX_WIDTH))
             .center_x(Length::Fill)
             .padding(look::COMPOSER_PADDING)
+            .into()
+    }
+}
+
+impl App {
+    /// The files attached to the next request (lot A-28f): each by its name, with a button
+    /// that takes it off, and the line that says Sherlock reads them.
+    fn attachments(&self) -> Element<'_, Message> {
+        let mut chips = iced::widget::Row::new().spacing(metrics::GAP_TIGHT);
+        for (index, path) in self.attached.iter().enumerate() {
+            let name = std::path::Path::new(path)
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            let chip = row![
+                ui::ellipsis(name),
+                ui::icon_button(
+                    sherlock_ui::icon::Icon::Close,
+                    t::REMOVE.get(),
+                    Some(Message::Remove(index))
+                ),
+            ]
+            .spacing(metrics::GAP_TIGHT)
+            .align_y(Alignment::Center);
+            chips = chips.push(
+                container(chip)
+                    .padding([0.0, metrics::NAV_ITEM_PADDING])
+                    .style(theme::card),
+            );
+        }
+        column![chips.wrap(), ui::description(t::ATTACHED.get())]
+            .spacing(metrics::GAP_TIGHT)
             .into()
     }
 }

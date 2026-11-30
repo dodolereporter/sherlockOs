@@ -33,3 +33,5 @@ sherlock-app-plan-count = { $count ->
     [one] 1 step
    *[other] { $count } steps
 }
+sherlock-app-attached = Sherlock will read these files with your request.
+sherlock-app-remove = Remove

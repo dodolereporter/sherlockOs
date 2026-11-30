@@ -202,4 +202,43 @@ mod tests {
     fn found_text(app: &App, what: &str) -> bool {
         found(app, what)
     }
+
+    /// Lot A-28f: files attached show above the field by their name, each taken off by its
+    /// button, four at most, each once; they come back when the conversation opens again.
+    #[test]
+    fn attached_files_show_above_the_field() {
+        use sherlock_app::instance::Asked;
+        let (mut app, _) = App::new(None, None);
+        for path in [
+            "/home/camille/notes.txt",
+            "/home/camille/notes.txt",
+            "/home/camille/plan.md",
+        ] {
+            let _ = app.update(Message::Instance(Asked::Attach(path.into())));
+        }
+        assert_eq!(
+            app.attached,
+            ["/home/camille/notes.txt", "/home/camille/plan.md"]
+        );
+        assert!(found(&app, "Sherlock lira ces fichiers avec ta demande."));
+        capture(&app, "sherlock-app-attached");
+        let _ = app.update(Message::Remove(0));
+        assert_eq!(app.attached, ["/home/camille/plan.md"]);
+        for n in 0..6 {
+            let _ = app.update(Message::Instance(Asked::Attach(format!("/tmp/{n}").into())));
+        }
+        assert_eq!(app.attached.len(), 4);
+        // Another conversation: its own files, those of its last request.
+        let _ = app.update(Message::Open(Id::new().unwrap()));
+        assert!(app.attached.is_empty());
+        let request =
+            json!({"event": "request", "text": "Lis-le", "attachments": ["/home/camille/plan.md"]});
+        let _ = app.update(Message::Event(request));
+        let _ = app.update(Message::Event(json!({"event": "answer", "text": "Lu."})));
+        let _ = app.update(Message::Event(json!({"event": "live", "running": false})));
+        assert_eq!(app.attached, ["/home/camille/plan.md"]);
+        // Started with `--attach`: the file is there at once.
+        let (app, _) = App::new(None, Some(Asked::Attach("/home/camille/a.txt".into())));
+        assert_eq!(app.attached, ["/home/camille/a.txt"]);
+    }
 }
