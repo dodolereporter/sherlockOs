@@ -91,6 +91,14 @@ Behavior:
 - A new window is centered at its first content and gets the keyboard. With several screens, it
   is centered in the work area of the screen under the pointer.
 - A click on a window gives it the keyboard and raises it.
+- **A still pointer follows what is under it (lot Q-35).** A window that opens, closes, rises
+  or moves under a pointer that does not move takes the pointer, and the window it now hides
+  loses it: the next click goes to what is drawn there. Before, the pointer kept the surface of
+  its last motion, and an X11 dialog or menu opened under it let the click through to the
+  window behind, through XWayland (`State::follow_still_pointer`, after each loop iteration
+  where something changed). It is not an input: neither the screens nor the inactivity timer
+  see it, and it waits during a gesture, a drag, a held button and the views that keep the
+  pointer (lock, Mission Control, consent, screenshot).
 - The gesture key is Super in a real session (lot D-14), and Alt in nested mode (`--nested`): the
   host session keeps Super for itself (under Plasma, the KWin window actions and the launcher).
   That is niri's convention. The rule lives in `gesture_modifier_held` (`src/input.rs`).
@@ -130,10 +138,12 @@ Moving and resizing:
   configure requests is not taken (see "XWayland"). A floating window that a new exclusive
   zone covers (the bar starting after it) comes down under it.
 - **The way back for a lost window.** With the gesture key, a press goes to the window under
-  an anchored surface of the top layer (bar, dock) instead of the surface: gesture key + drag
-  takes back a window under the bar. The overlay layer (lock screen) keeps its presses, and so
-  do the panels and menus of the top layer (the popups of the bar): a press on an open panel
-  never reaches the window below (`State::gesture_hit`, lot C-01b).
+  the bar or the dock instead of the surface: gesture key + drag takes back a window under the
+  bar. The compositor knows them by their layer-shell namespace (`bar`, `dock`, offered on the
+  shell socket only). The overlay layer (lock screen) keeps its presses, and so do the panels
+  and menus of the top layer (the popups of the bar) and its other surfaces, notification
+  bubbles and the companion: a press there never reaches the window they hide
+  (`State::gesture_hit`, lots C-01b and Q-35).
 - **Never larger than the screen.** The first configure gives the work area, less the title
   bar, as the bounds of the window (`xdg_toplevel.configure_bounds`). A first content larger
   than that (Konsole keeps a size per screen size, and opened 1450 × 888 on a screen of
@@ -3788,6 +3798,12 @@ The tests in `tests/headless.rs`:
   halfway: no jump, both at rest at the end. `board_of_the_raise` (ignored, Mesa's EGL) saves
   six steps in `target/tmp/raise-board.png`.
 
+- **A still pointer follows the windows** (lot Q-35). A window opened over the one under a
+  pointer that does not move takes the pointer; the one below, raised, takes it back; closed,
+  it hands it to the one it uncovers. With the gesture key, a press on a notification bubble
+  (top layer, namespace `notifications`) does not reach the window it hides, while one on the
+  bar (namespace `bar`) still takes back the window under it. Both failed before the fix.
+
 - **Configure.** A client creates a titled window and receives its configure. It is maximized,
   goes fullscreen, comes back, then closes.
 - **Move by the title bar.** A client shows content: its window is centered. It requests a move
@@ -3890,6 +3906,8 @@ at what the X server knows about the window:
   which belongs to the same Wayland client; granted during a press on the window;
 - the clipboard: the window without the keyboard sets neither CLIPBOARD nor PRIMARY on the
   Wayland side; with the keyboard, it sets both;
+- a second window opened under the still pointer takes it (lot Q-35): the pointer no longer
+  stays on the window it hides, which XWayland gave the next click (this failed before the fix);
 - closing: the client leaves, its windows go away, nobody has the keyboard;
 - clean shutdown: XWayland removes its socket, and the compositor's Wayland socket (opened in
   the temporary directory, since the CI has no `XDG_RUNTIME_DIR`) and its lock go away.
