@@ -30,6 +30,11 @@ pub struct Paths {
     pub pkexec: OsString,
     pub helper: OsString,
     pub systemctl: OsString,
+    /// What this machine lacks of its drivers (`--missing`), and what installs them as root.
+    pub hardware_packages: OsString,
+    pub hardware_install: OsString,
+    pub fwupdmgr: OsString,
+    pub flatpak: OsString,
 }
 
 impl Default for Paths {
@@ -44,6 +49,10 @@ impl Default for Paths {
             pkexec: OsString::from("pkexec"),
             helper: OsString::from("/usr/lib/sherlockos/sherlockos-update-settings"),
             systemctl: OsString::from("systemctl"),
+            hardware_packages: OsString::from("sherlockos-hardware-packages"),
+            hardware_install: OsString::from("/usr/lib/sherlockos/sherlockos-hardware-install"),
+            fwupdmgr: OsString::from("fwupdmgr"),
+            flatpak: OsString::from("flatpak"),
         }
     }
 }
@@ -84,6 +93,37 @@ pub struct View {
     pub started: Option<Started>,
     /// systemd or polkit refused the last action or the restart.
     pub start_refused: bool,
+    /// The drivers and the applications, read when the page opens and after an installation.
+    pub extras: Option<Extras>,
+    /// An installation of the drivers or of the firmware under way, or how the last one ended.
+    pub drivers: Install,
+    pub firmware: Install,
+    /// « Installer » of the firmware pressed once: the second press confirms.
+    pub firmware_armed: bool,
+}
+
+/// What the service does not list: the drivers this machine lacks, the applications of Flatpak
+/// with a new version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Extras {
+    pub drivers: Vec<String>,
+    /// Their names, then their versions when Flatpak says them.
+    pub applications: Vec<String>,
+}
+
+/// An installation asked from the page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Install {
+    #[default]
+    Idle,
+    Running,
+    /// Done: a restart makes it count.
+    Done,
+    /// polkit said no, or its window was dismissed.
+    Refused,
+    /// The drivers would bring a kernel: the system's update comes first.
+    UpdateFirst,
+    Failed,
 }
 
 /// The page's messages.
@@ -98,6 +138,14 @@ pub enum Msg {
     Started(Action, bool),
     Restart,
     Restarted(bool),
+    /// The drivers and the applications, read off the interface thread.
+    ReadExtras,
+    Extras(Box<Extras>),
+    InstallDrivers,
+    DriversInstalled(Install),
+    /// The firmware: the first press arms, the second installs.
+    InstallFirmware,
+    FirmwareInstalled(Install),
 }
 
 impl View {
@@ -166,6 +214,45 @@ impl View {
                 return Task::perform(async move { restart(&paths) }, Msg::Restarted);
             }
             Msg::Restarted(ok) => self.start_refused = !ok,
+            Msg::ReadExtras => {
+                let paths = self.paths.clone();
+                return Task::perform(async move { read_extras(&paths) }, |extras| {
+                    Msg::Extras(Box::new(extras))
+                });
+            }
+            Msg::Extras(extras) => self.extras = Some(*extras),
+            Msg::InstallDrivers => {
+                if self.drivers == Install::Running {
+                    return Task::none();
+                }
+                self.drivers = Install::Running;
+                let paths = self.paths.clone();
+                return Task::perform(
+                    async move { install_drivers(&paths) },
+                    Msg::DriversInstalled,
+                );
+            }
+            Msg::DriversInstalled(how) => {
+                self.drivers = how;
+                return self.update(Msg::ReadExtras);
+            }
+            Msg::InstallFirmware => {
+                if self.firmware == Install::Running {
+                    return Task::none();
+                }
+                if !self.firmware_armed {
+                    self.firmware_armed = true;
+                    return Task::none();
+                }
+                self.firmware_armed = false;
+                self.firmware = Install::Running;
+                let paths = self.paths.clone();
+                return Task::perform(
+                    async move { install_firmware(&paths) },
+                    Msg::FirmwareInstalled,
+                );
+            }
+            Msg::FirmwareInstalled(how) => self.firmware = how,
         }
         Task::none()
     }
@@ -738,6 +825,87 @@ pub fn write(paths: &Paths, pair: Pair) -> Result<(), Refusal> {
         code => {
             tracing::warn!(?code, "the update settings were not written");
             Err(Refusal::Failed)
+        }
+    }
+}
+
+/// The output of `program args`, `None` when it does not run or fails.
+fn output(program: &OsString, args: &[&str]) -> Option<String> {
+    let out = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Most drivers and applications listed: the commands' own output, bounded anyway.
+const MOST_EXTRAS: usize = 256;
+
+/// The drivers this machine lacks, as `sherlockos-hardware-packages --missing` says them (it
+/// reads pacman's databases, no root needed), and the applications of Flatpak with a new
+/// version (`flatpak remote-ls --updates --app`, the system's and the user's).
+pub fn read_extras(paths: &Paths) -> Extras {
+    let lines = |text: Option<String>| -> Vec<String> {
+        text.unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(MOST_EXTRAS)
+            .map(|l| {
+                l.split('\t')
+                    .filter(|w| !w.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    Extras {
+        drivers: lines(output(&paths.hardware_packages, &["--missing"])),
+        applications: lines(output(
+            &paths.flatpak,
+            &["remote-ls", "--updates", "--app", "--columns=name,version"],
+        )),
+    }
+}
+
+/// Installs the drivers through `pkexec sherlockos-hardware-install`: it reads the list itself,
+/// and polkit asks the administrator's password (lot S-23b).
+pub fn install_drivers(paths: &Paths) -> Install {
+    let status = Command::new(&paths.pkexec)
+        .arg(&paths.hardware_install)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status();
+    match status.map(|s| s.code()) {
+        Ok(Some(0)) => Install::Done,
+        Ok(Some(3)) => Install::UpdateFirst,
+        Ok(Some(126 | 127)) => Install::Refused,
+        other => {
+            tracing::warn!(?other, "the drivers were not installed");
+            Install::Failed
+        }
+    }
+}
+
+/// Installs the new firmware with fwupd, once the user confirmed: fwupd asks polkit for the
+/// administrator's password itself; a firmware of the machine is applied at the next start.
+pub fn install_firmware(paths: &Paths) -> Install {
+    let args = ["update", "--assume-yes", "--no-reboot-check"];
+    let status = Command::new(&paths.fwupdmgr)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status();
+    match status.map(|s| s.code()) {
+        // 2: nothing was left to install.
+        Ok(Some(0 | 2)) => Install::Done,
+        other => {
+            tracing::warn!(?other, "the firmware was not installed");
+            Install::Failed
         }
     }
 }

@@ -555,6 +555,24 @@ cr-history-removed = { $count ->
    *[other] { $count } removed
 }
 cr-history-words = history log installed pacman previous date when
+cr-drivers = Drivers
+cr-drivers-help = Drivers are available for your machine. Nothing is installed without your consent.
+cr-drivers-done = Drivers installed: restart to use them.
+cr-drivers-update-first = Install the system's updates first: a new kernel comes with them.
+cr-drivers-words = driver drivers nvidia graphics card asus hardware
+cr-install = Install
+cr-install-ellipsis = Install…
+cr-confirm-install = Confirm the installation
+cr-install-refused = Refused: nothing was installed.
+cr-install-failed = The installation didn't finish.
+cr-firmware-confirm-help = The machine's own installs at the next start: keep the computer plugged in and don't turn it off meanwhile. Confirm to begin.
+cr-firmware-done = Firmware installed: restart to apply it.
+cr-flatpak-apps = Applications
+cr-flatpak-apps-help = { $count ->
+    [one] One application has a new version: it updates with the system.
+   *[other] { $count } applications have a new version: they update with the system.
+}
+cr-flatpak-words = applications application flatpak software apps
 cr-coming-card = What's coming
 cr-security-fixes = Security
 cr-security-badge = Important

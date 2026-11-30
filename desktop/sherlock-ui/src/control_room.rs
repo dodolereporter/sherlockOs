@@ -869,6 +869,20 @@ pub mod texts {
     pub const FIRMWARE: Tr = Tr("cr-firmware");
     pub const COMING_FIRMWARE_HELP: Tr = Tr("cr-coming-firmware-help");
     pub const FIRMWARE_WORDS: Tr = Tr("cr-firmware-words");
+    pub const DRIVERS: Tr = Tr("cr-drivers");
+    pub const DRIVERS_HELP: Tr = Tr("cr-drivers-help");
+    pub const DRIVERS_DONE: Tr = Tr("cr-drivers-done");
+    pub const DRIVERS_UPDATE_FIRST: Tr = Tr("cr-drivers-update-first");
+    pub const DRIVERS_WORDS: Tr = Tr("cr-drivers-words");
+    pub const INSTALL: Tr = Tr("cr-install");
+    pub const INSTALL_ELLIPSIS: Tr = Tr("cr-install-ellipsis");
+    pub const CONFIRM_INSTALL: Tr = Tr("cr-confirm-install");
+    pub const INSTALL_REFUSED: Tr = Tr("cr-install-refused");
+    pub const INSTALL_FAILED: Tr = Tr("cr-install-failed");
+    pub const FIRMWARE_CONFIRM_HELP: Tr = Tr("cr-firmware-confirm-help");
+    pub const FIRMWARE_DONE: Tr = Tr("cr-firmware-done");
+    pub const FLATPAK_APPS: Tr = Tr("cr-flatpak-apps");
+    pub const FLATPAK_WORDS: Tr = Tr("cr-flatpak-words");
     pub const SEVERITY_CRITICAL: Tr = Tr("cr-severity-critical");
     pub const SEVERITY_HIGH: Tr = Tr("cr-severity-high");
     pub const SEVERITY_MEDIUM: Tr = Tr("cr-severity-medium");
@@ -957,6 +971,11 @@ pub mod texts {
 
     pub fn history_removed(count: usize) -> String {
         crate::t!("cr-history-removed", count = count)
+    }
+
+    /// « 3 applications ont une nouvelle version … ».
+    pub fn apps_help(count: usize) -> String {
+        crate::t!("cr-flatpak-apps-help", count = count)
     }
 
     /// « et 12 autres ».

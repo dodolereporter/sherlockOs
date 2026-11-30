@@ -13,7 +13,7 @@ use sherlock_ui::{color, metrics, typography};
 use crate::app::{App, Hour, Message, Percent, percents};
 use crate::search::Setting;
 use crate::updates::{
-    Action, Mode, Msg, Outcome, Pair, Planned, Refusal, Settings, Severity, Status, Step,
+    Action, Install, Mode, Msg, Outcome, Pair, Planned, Refusal, Settings, Severity, Status, Step,
     Transaction, Wait, same_kind,
 };
 
@@ -226,7 +226,7 @@ impl App {
         let status = status.as_ref();
         let under_way = view.started.map(|s| s.action);
         let mut cards = vec![self.updates_head(width, head(settings, status, under_way))];
-        if let Some(coming) = status.and_then(|s| self.coming(width, s)) {
+        if let Some(coming) = self.coming(width, status.cloned().unwrap_or_default()) {
             cards.push(coming);
         }
         cards.push(self.update_settings(width, settings));
@@ -242,7 +242,8 @@ impl App {
 
     /// What the update brings, by kind: the security fixes first, then our packages, Arch's,
     /// and the firmware fwupd offers. None when there is nothing.
-    fn coming(&self, width: f32, status: &Status) -> Option<Element<'_, Message>> {
+    fn coming(&self, width: f32, status: Status) -> Option<Element<'_, Message>> {
+        let view = &self.updates;
         let pending = matches!(
             status.outcome,
             Some(Outcome::Available | Outcome::Ready | Outcome::Waiting | Outcome::Held)
@@ -272,11 +273,49 @@ impl App {
             let count = ui::body(packages.len().to_string());
             rows.push(self.row(setting, width, listed(summary, lines), count.into(), false));
         }
-        if !status.firmware.is_empty() {
-            let lines = status.firmware.iter().cloned();
-            let help = listed(t::COMING_FIRMWARE_HELP.get().to_owned(), lines);
-            let count = ui::body(status.firmware.len().to_string());
-            rows.push(self.row(Setting::Firmware, width, help, count.into(), false));
+        let extras = view.extras.clone().unwrap_or_default();
+        // The drivers this machine lacks: installed only when asked, with the password.
+        if !extras.drivers.is_empty() || view.drivers != Install::Idle {
+            let summary = match view.drivers {
+                Install::Done => t::DRIVERS_DONE.get(),
+                Install::Refused => t::INSTALL_REFUSED.get(),
+                Install::UpdateFirst => t::DRIVERS_UPDATE_FIRST.get(),
+                Install::Failed => t::INSTALL_FAILED.get(),
+                Install::Idle | Install::Running => t::DRIVERS_HELP.get(),
+            };
+            let help = listed(summary.to_owned(), extras.drivers.iter().cloned());
+            let ask = (view.drivers != Install::Running && !extras.drivers.is_empty())
+                .then_some(Message::Updates(Msg::InstallDrivers));
+            let button = ui::primary_button(t::INSTALL.get(), ask);
+            rows.push(self.row(Setting::Drivers, width, help, button.into(), false));
+        }
+        // The firmware: never by itself, two presses, what happens next said before.
+        if !status.firmware.is_empty() || view.firmware != Install::Idle {
+            let summary = match (view.firmware, view.firmware_armed) {
+                (_, true) => t::FIRMWARE_CONFIRM_HELP.get(),
+                (Install::Done, _) => t::FIRMWARE_DONE.get(),
+                (Install::Failed | Install::Refused, _) => t::INSTALL_FAILED.get(),
+                _ => t::COMING_FIRMWARE_HELP.get(),
+            };
+            let help = listed(summary.to_owned(), status.firmware.iter().cloned());
+            let label = match view.firmware_armed {
+                true => t::CONFIRM_INSTALL.get(),
+                false => t::INSTALL_ELLIPSIS.get(),
+            };
+            let ask = (view.firmware != Install::Running && !status.firmware.is_empty())
+                .then_some(Message::Updates(Msg::InstallFirmware));
+            let button = match view.firmware_armed {
+                true => ui::primary_button(label, ask),
+                false => ui::secondary_button(label, ask),
+            };
+            rows.push(self.row(Setting::Firmware, width, help, button.into(), false));
+        }
+        // Flatpak's applications: updated with the system by the service.
+        if !extras.applications.is_empty() {
+            let summary = t::apps_help(extras.applications.len());
+            let help = listed(summary, extras.applications.iter().cloned());
+            let count = ui::body(extras.applications.len().to_string());
+            rows.push(self.row(Setting::FlatpakApps, width, help, count.into(), false));
         }
         // Their lists make tall rows: a little air above and below each.
         let rows = rows

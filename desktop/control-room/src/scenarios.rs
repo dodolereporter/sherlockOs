@@ -1824,6 +1824,10 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
         pkexec: pkexec.clone().into_os_string(),
         helper: "/usr/lib/sherlockos/sherlockos-update-settings".into(),
         systemctl: systemctl.clone().into_os_string(),
+        hardware_packages: tmp.0.join("hardware-packages").into_os_string(),
+        hardware_install: "/usr/lib/sherlockos/sherlockos-hardware-install".into(),
+        fwupdmgr: tmp.0.join("fwupdmgr").into_os_string(),
+        flatpak: tmp.0.join("flatpak").into_os_string(),
     };
     let read = |app: &App| Message::Updates(Msg::Read(Box::new(updates::read(&app.updates.paths))));
     let _ = app.update(Message::Go(Page::Updates));
@@ -1982,6 +1986,64 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
     assert_eq!(status.plan.iter().filter(|p| p.ours).count(), 1);
     assert_eq!(status.advisories[0].id, "AVG-2847");
     assert_eq!(status.history[0].upgraded.len(), 2);
+
+    // The drivers this machine lacks and Flatpak's applications, from their own programs.
+    for (program, out) in [
+        ("hardware-packages", "nvidia-open\nnvidia-open-lts\n"),
+        ("flatpak", "Firefox\t135.0\nGIMP\t3.0.2\n"),
+    ] {
+        use std::os::unix::fs::PermissionsExt;
+        let path = tmp.0.join(program);
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{}.log'\nprintf '{out}'\n",
+            path.display()
+        );
+        fs::write(&path, script).expect(program);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("executable");
+    }
+    fake_program(&tmp.0.join("fwupdmgr"));
+    let extras = updates::read_extras(&app.updates.paths);
+    assert_eq!(extras.drivers, ["nvidia-open", "nvidia-open-lts"]);
+    assert_eq!(extras.applications, ["Firefox 135.0", "GIMP 3.0.2"]);
+    assert_eq!(log(&tmp.0.join("hardware-packages")), "--missing\n");
+    let _ = app.update(Message::Updates(Msg::Extras(Box::new(extras))));
+    // The drivers through pkexec: a kernel would come with them, the update first.
+    fs::write(pkexec.with_extension("code"), "3").expect("code");
+    let how = updates::install_drivers(&app.updates.paths);
+    assert_eq!(how, updates::Install::UpdateFirst);
+    assert!(log(&pkexec).ends_with("/usr/lib/sherlockos/sherlockos-hardware-install\n"));
+    fs::remove_file(pkexec.with_extension("code")).expect("code");
+    // The firmware: a first press only arms, the second installs.
+    app.settle();
+    let messages = clicked(&app, t::INSTALL_ELLIPSIS.get());
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [Message::Updates(Msg::InstallFirmware)]
+        ),
+        "{messages:?}"
+    );
+    let _ = app.update(Message::Updates(Msg::InstallFirmware));
+    assert!(app.updates.firmware_armed);
+    assert!(
+        log(&tmp.0.join("fwupdmgr")).is_empty(),
+        "nothing installed yet"
+    );
+    app.settle();
+    {
+        let _theme = in_theme(Theme::Dark);
+        capture(&app, "updates-firmware-wide-dark", SIZES[0].0);
+    }
+    let _ = app.update(Message::Updates(Msg::InstallFirmware));
+    assert_eq!(app.updates.firmware, updates::Install::Running);
+    let how = updates::install_firmware(&app.updates.paths);
+    assert_eq!(
+        log(&tmp.0.join("fwupdmgr")),
+        "update\n--assume-yes\n--no-reboot-check\n"
+    );
+    let _ = app.update(Message::Updates(Msg::FirmwareInstalled(how)));
+    assert_eq!(app.updates.firmware, updates::Install::Done);
+    app.updates.firmware = updates::Install::Idle;
     assert_eq!(
         crate::search::search("faille")[0].setting,
         Setting::SecurityFixes

@@ -237,6 +237,8 @@ pub enum Setting {
     OurPackages,
     ArchPackages,
     Firmware,
+    Drivers,
+    FlatpakApps,
     UpdateMode,
     UpdateTime,
     UpdateBattery,
@@ -246,7 +248,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 98] = [
+    pub const ALL: [Self; 100] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -339,6 +341,8 @@ impl Setting {
         Self::OurPackages,
         Self::ArchPackages,
         Self::Firmware,
+        Self::Drivers,
+        Self::FlatpakApps,
         Self::UpdateMode,
         Self::UpdateTime,
         Self::UpdateBattery,
@@ -468,6 +472,8 @@ impl Setting {
             Self::OurPackages => (Updates, t::OUR_PACKAGES.get(), t::PACKAGES_WORDS.get()),
             Self::ArchPackages => (Updates, t::ARCH_PACKAGES.get(), t::PACKAGES_WORDS.get()),
             Self::Firmware => (Updates, t::FIRMWARE.get(), t::FIRMWARE_WORDS.get()),
+            Self::Drivers => (Updates, t::DRIVERS.get(), t::DRIVERS_WORDS.get()),
+            Self::FlatpakApps => (Updates, t::FLATPAK_APPS.get(), t::FLATPAK_WORDS.get()),
             Self::UpdateMode => (
                 Updates,
                 t::UPDATE_MODE.get(),

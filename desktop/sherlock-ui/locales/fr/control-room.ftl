@@ -555,6 +555,24 @@ cr-history-removed = { $count ->
    *[other] { $count } retirés
 }
 cr-history-words = historique journal installé installées pacman précédentes date quand
+cr-drivers = Pilotes
+cr-drivers-help = Des pilotes sont disponibles pour ta machine. Rien n’est installé sans ton accord.
+cr-drivers-done = Pilotes installés : redémarre pour les utiliser.
+cr-drivers-update-first = Installe d’abord les mises à jour du système : un nouveau noyau arrive avec eux.
+cr-drivers-words = pilote pilotes driver nvidia carte graphique asus matériel
+cr-install = Installer
+cr-install-ellipsis = Installer…
+cr-confirm-install = Confirmer l’installation
+cr-install-refused = Refusé : rien n’a été installé.
+cr-install-failed = L’installation n’a pas abouti.
+cr-firmware-confirm-help = Celui de la machine s’installe au prochain démarrage : garde l’ordinateur branché et ne l’éteins pas pendant. Confirme pour commencer.
+cr-firmware-done = Firmware installé : redémarre pour l’appliquer.
+cr-flatpak-apps = Applications
+cr-flatpak-apps-help = { $count ->
+    [one] Une application a une nouvelle version : elle se met à jour avec le système.
+   *[other] { $count } applications ont une nouvelle version : elles se mettent à jour avec le système.
+}
+cr-flatpak-words = applications application flatpak logiciels apps
 cr-coming-card = Ce qui arrive
 cr-security-fixes = Sécurité
 cr-security-badge = Important

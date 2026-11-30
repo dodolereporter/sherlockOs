@@ -735,7 +735,10 @@ impl App {
         };
         let energy = energy.map(Message::Energy);
         let updates = match app.page == Page::Updates {
-            true => app.updates.update(crate::updates::Msg::Tick),
+            true => Task::batch([
+                app.updates.update(crate::updates::Msg::Tick),
+                app.updates.update(crate::updates::Msg::ReadExtras),
+            ]),
             false => Task::none(),
         };
         let updates = updates.map(Message::Updates);
@@ -1253,8 +1256,9 @@ impl App {
             // The settings and the state of the updates, read as the page opens (lot D-26k).
             if page == Page::Updates {
                 self.sidebar.show(now, false);
-                let tick = crate::updates::Msg::Tick;
-                return self.updates.update(tick).map(Message::Updates);
+                let tick = self.updates.update(crate::updates::Msg::Tick);
+                let extras = self.updates.update(crate::updates::Msg::ReadExtras);
+                return Task::batch([tick, extras]).map(Message::Updates);
             }
         }
         self.sidebar.show(now, false);

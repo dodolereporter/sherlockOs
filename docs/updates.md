@@ -443,7 +443,3 @@ nothing for the same or an older day, refused when the archive lacks a repositor
 says the snapshot and the checks by the run's own process, and is gone after; `test-package.sh`
 that systemd accepts `sherlockos-update-check.service`.
 
-## Not done yet
-
-- On Control Room's « Mises à jour » (lot D-26k): the drivers to install (after S-23b), the
-  firmware installed with the user's consent, Flatpak's applications.
