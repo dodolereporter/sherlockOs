@@ -114,7 +114,9 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
 - PAM only, never a check of our own, nothing stored (ADR 0023). The service is
   `sherlockos-lock` (`desktop/lock/pam/sherlockos-lock`, lot D-25l: `common-auth` with
   pam_faildelay at 3 s, not `login`'s stack, whose pam_nologin refused the right password once
-  `/run/nologin` existed, five minutes before a `shutdown +N`), for the user of the session only, read from the password database (`getpwuid_r`),
+  `/run/nologin` existed, five minutes before a `shutdown +N`), for the user of the session only, read from the password database (`getpwuid_r`; the screen shows the
+  full name of its comment field, as the login screen, and the login name only when there is none,
+  lot Q-107),
   not from `$USER`. Without `/etc/pam.d/sherlockos-lock`, PAM uses its `other` service, which
   refuses every password on Debian: `sherlockos-session` writes a warning in the session log,
   and `just install-session` prints the `sudo install` line, which the author runs.
