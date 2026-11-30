@@ -2,7 +2,9 @@
 
 - Status: proposed
 - Date: 2026-11-30
-- Lot: D-24 (the study « Switching user without closing the session » of `docs/greeter.md`)
+- Lot: D-24 (the study « Switching user without closing the session » of `docs/greeter.md`;
+  answers of the author, 2026-11-30: five more sessions at most, logind's default for powering off,
+  the list of open sessions later)
 
 ## Context
 
@@ -67,8 +69,9 @@ going back to a session is logind's `ActivateSession`.**
   would share `XDG_RUNTIME_DIR` and its sockets): it activates their session (`ActivateSession`,
   logind's `org.freedesktop.login1.chvt`, allowed to the active local session by systemd's own
   policy, to check on our snapshot), and their lock screen asks their password.
-- **Going back from a session.** Ctrl + Alt + F1 (or Fn of the session's console), and later a list
-  of the open sessions in the session menu, through `ActivateSession`.
+- **Going back from a session.** Ctrl + Alt + F1 (or Fn of the session's console), or « Changer
+  d'utilisateur » and the open session chosen on the second login screen. A list of the open
+  sessions in the session menu comes later, in a lot of its own.
 - **When the second session ends.** greetd starts the login screen again on that console; in
   `--switch` mode, a login screen that finds its session ended activates another open session (the
   lock of the first one) and stops its instance. Its user `greeter` may `stop`
@@ -77,8 +80,8 @@ going back to a session is logind's `ActivateSession`.**
   the console of its instance. The lock keeps its own service (`sherlockos-lock`). Nothing of PAM
   changes.
 - **Powering off.** With two sessions open, logind asks the administrator's password to power off
-  or restart (`…-multiple-sessions`, its default): the machine buttons of the lock and of the login
-  screen show the refusal, they do not hide it.
+  or restart (`…-multiple-sessions`, systemd's default, kept): the machine buttons of the lock and
+  of the login screen ask it through polkit, or show the refusal; they never hide it.
 
 ### Never installing again
 
@@ -107,8 +110,7 @@ tested, and where:
 - One login screen, ours, everywhere; greetd stays as it is.
 - A second session costs a second compositor and the second user's programs, running beside the
   first ones (paused screen, the rest working: downloads, containers).
-- The login screen gets a `--switch` mode, the lock screen a button, the session menu an entry, and
-  later a list of the open sessions.
+- The login screen gets a `--switch` mode, the lock screen a button, the session menu an entry.
 - Five sessions at most, besides the one of console 1.
 - What runs in the first session while it is inactive does not notify (the updates notify the
   active graphical sessions only).
