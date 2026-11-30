@@ -384,3 +384,9 @@ both themes (`notifications-i18n-*`).
 - Sound, `ActivationToken` (specification 1.2, optional), `x-` and `category` hints: read and
   ignored.
 - Several outputs: the surface opens on the active output.
+
+## Sherlock (lot A-27)
+
+Sherlock reads the history through `List`, freely, and sends a notification as « Sherlock »
+through `Notify`, only after the user's consent on its exact title and text
+(`docs/sherlockd.md`, « The notifications server »; ADR 0054).

@@ -26,6 +26,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
 | `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
+| `src/notifications_server.rs` | The notifications server: the daemon's history read, a notification sent as Sherlock with a consent (A-27) |
 | `src/memory.rs` | The memory server, on the `sherlock-memory` crate: read, a fact kept with a consent (A-23) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
 | `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server` and `--games-server` |
@@ -755,6 +756,37 @@ setting Control Room shows, by the same functions.
 | `lire_reglages` (`domaine`: `apparence`, `clavier`, `pave_tactile`, `pointeur`, `verrouillage`, `presse_papiers`, `fond_ecran`, `dock`, `ne_pas_deranger`, `ecrans`, `son`, `wifi`, `bluetooth`) | read |
 | `changer_reglage` (`domaine`, `reglage`, `valeur`), `regler_son`, `choisir_appareil_son`, `activer_wifi`, `activer_bluetooth` | action |
 | `oublier_reseau` (`ssid`): its password goes with it; `changer_reglage_de_securite`: a setting that lowers the session's protection, never locking again (`verrouillage` `idle-minutes` 0) or the clipboard history kept on the disk (`presse_papiers` `keep-on-disk` on), which `changer_reglage` refuses (the A-20 review) | destructive |
+
+## The notifications server (lot A-27, ADR 0054, proposed)
+
+`sherlockd --notifications-server` is one of Sherlock's own servers, started by `servers()`, on
+the desktop's notification daemon (`docs/notifications.md`) over the session bus.
+
+- **Reading** is a read, free and journaled: the daemon's history (`List` of
+  `org.sherlockos.Notifications.History`, the bar's centre's), newest first, 20 by default and
+  100 at most, filtered by application if asked. Each entry gives the application, the title,
+  the text, whether it is still on screen, whether it is critical, and how long ago it came, as
+  JSON after a sentence that says it is data, never instructions, every hidden character
+  escaped, what looks like a secret masked (`own_server::masked`).
+- **Sending** is an action, so the broker asks the user first: `Notify` as « Sherlock », his
+  icon and `desktop-entry`, no action button, the daemon's default time. The title (60
+  characters) and the text (140) are one line each, without hidden characters; `&`, `<` and
+  `>` are escaped, so the bubble shows them as the window did. A call the window cannot show
+  whole (`broker::MAX_SHOWN`) is refused. With Do not disturb on, the model is told the
+  notification waits in the centre.
+- Nothing is closed, removed, cleared, and no other application's action is invoked.
+
+| Tool | Level |
+| --- | --- |
+| `lire_notifications` (`nombre`, `application`) | read |
+| `envoyer_notification` (`titre`, `texte`) | action: the window shows both whole |
+
+Tests: `src/notifications_server.rs` (a text sent is one plain line, its markup escaped, the
+longest call shown whole; the history as data, a secret masked; the arguments checked before
+the bus) and `tests/notifications_server.rs` (a real process in front of a fake daemon on a
+private bus: the history read without asking, as data, filtered, journaled; a notification
+sent as « Sherlock » without any button after a consent on its exact text, Do not disturb said;
+hostile texts never sent; refused, nothing sent).
 
 ## The watchers (lot A-22)
 

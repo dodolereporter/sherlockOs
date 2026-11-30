@@ -28,6 +28,7 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
+     | --notifications-server \
      | --packages-server | --games-server [<socket>] | --watch | --memory-server";
 
 /// The longest request read on standard input.
@@ -132,6 +133,25 @@ fn main() -> anyhow::Result<()> {
                 journalctl: Some(std::path::PathBuf::from(program)),
             };
             services_server::run(&places).context("services server")
+        }
+        // Started by sherlockd itself, on the session's notification daemon (A-27).
+        ["--notifications-server"] => sherlockd::notifications_server::run(
+            &sherlockd::notifications_server::Places::default(),
+        )
+        .context("notifications server"),
+        // For the tests: a private bus and a Do not disturb file of their own.
+        [
+            "--notifications-server",
+            "--bus",
+            bus,
+            "--do-not-disturb",
+            file,
+        ] => {
+            let places = sherlockd::notifications_server::Places {
+                bus: Some((*bus).to_owned()),
+                do_not_disturb: Some(std::path::PathBuf::from(file)),
+            };
+            sherlockd::notifications_server::run(&places).context("notifications server")
         }
         // Started by sherlockd itself, on the session's settings (A-17).
         ["--settings-server"] => {
@@ -311,6 +331,14 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("memory tools")?,
         Err(error) => tracing::warn!(%error, "no memory server"),
+    }
+    // The notifications (A-27): read freely, one sent with a consent.
+    let config = ServerConfig::new("notifications", &exe, &["--notifications-server"])
+        .timeout(Duration::from_secs(10))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("notifications tools")?,
+        Err(error) => tracing::warn!(%error, "no notifications server"),
     }
     // Every setting of Control Room, by its functions (A-17).
     let config = ServerConfig::new("settings", &exe, &["--settings-server"])
