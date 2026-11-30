@@ -232,7 +232,10 @@ package_sherlockos-wallpapers() {
 
 package_sherlockd() {
   pkgdesc="Sherlock's daemon: the agent loop and its MCP servers"
-  depends=(libgcc glibc)
+  # The packages server (docs/sherlockd.md): pacman and its vercmp, pkexec of polkit; the updates
+  # it reads and installs are those of sherlockos-update.
+  depends=(libgcc glibc pacman polkit)
+  optdepends=('sherlockos-update: the updates Sherlock reads and installs')
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
