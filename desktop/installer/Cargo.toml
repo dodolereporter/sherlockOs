@@ -45,6 +45,9 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 
 [dev-dependencies]
 iced_test = "=0.14.0"
+# The pictures of the focus, saved by the keyboard's test: the version and features the lock
+# screen pins.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
 [lints]
 workspace = true

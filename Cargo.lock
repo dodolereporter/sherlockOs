@@ -2151,6 +2151,7 @@ version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_test",
+ "image",
  "install-engine",
  "lock",
  "serde",
