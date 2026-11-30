@@ -22,6 +22,14 @@ pub const CHIP_GAP: f32 = 6.0;
 /// The gap between the name and the row of pills.
 pub const CHIPS_GAP: f32 = 10.0;
 
+/// Beside the name, while the password is typed and another user may be chosen (lot D-24h): a
+/// discreet round button with `Icon::Back`, back to the choice of the user. No taller than the
+/// line of the name, so that nothing moves when it shows; the same room is kept on the other
+/// side, so that the name stays in the middle.
+pub const BACK_BUTTON: f32 = 22.0;
+pub const BACK_ICON: f32 = 14.0;
+pub const BACK_GAP: f32 = 8.0;
+
 /// The name of the user just chosen rises in on this spring; Sherlock looks at the pills for
 /// `LOOK_AT_USER`, then back ahead.
 pub const SWAP_SPRING: Spring = motion::OPEN_SPRING;
@@ -67,6 +75,8 @@ pub const REAPPEAR_LAST: Duration = Duration::from_millis(500);
 
 /// The texts of the screen.
 pub const OTHER: Tr = Tr("greeter-other");
+/// The label of the back button, for whoever cannot see its icon (its tooltip).
+pub const BACK: Tr = Tr("greeter-back");
 pub const USER_NAME: Tr = Tr("greeter-user-name");
 pub const DESKTOP: Tr = Tr("greeter-desktop");
 pub const GAME: Tr = Tr("greeter-game");
@@ -158,6 +168,12 @@ mod tests {
                 + screen::bottom(height);
             assert!(used < height * 0.9, "{height}: {used}");
         }
+    }
+
+    #[test]
+    fn the_back_button_is_no_taller_than_the_name() {
+        const { assert!(BACK_BUTTON <= screen::NAME_SIZE * screen::LINE_HEIGHT) };
+        const { assert!(BACK_ICON < BACK_BUTTON) };
     }
 
     #[test]

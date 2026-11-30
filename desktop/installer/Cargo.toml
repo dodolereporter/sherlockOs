@@ -31,6 +31,9 @@ install-engine = { path = "../install-engine" }
 lock = { path = "../lock" }
 sherlock-3d = { path = "../sherlock-3d" }
 sherlock-ui = { path = "../sherlock-ui" }
+# The Wi-Fi of the network page through NetworkManager: the calls of the bar and Control Room
+# (workspace crate).
+system-services = { path = "../system-services" }
 # Sherlock's stills, rendered once from his model on a device without a window: the version
 # and features sherlock-3d pins.
 wgpu = { version = "=27.0.1", default-features = false, features = ["std", "wgsl", "vulkan"] }

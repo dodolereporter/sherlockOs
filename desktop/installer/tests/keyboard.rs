@@ -50,7 +50,7 @@ mod tests {
                 partitions: Vec::new(),
             },
         ];
-        let mut installer = Installer::new(disks, 10 * GIB, false);
+        let mut installer = Installer::new(disks, 10 * GIB, installer::model::Link::Offline);
         let _ = installer.update(Message::Disk(0));
         let _ = installer.update(Message::FullName("Alex Martin".into()));
         let _ = installer.update(Message::Password("motdepasse".into()));
@@ -333,8 +333,8 @@ mod tests {
     #[test]
     fn account_at_the_keyboard() {
         i18n::set_thread_language(Some(i18n::Language::French));
-        // Four fields, « Retour », « Suivant ».
-        walk(Page::Account, 6, 4, |m| matches!(m, Message::Back));
+        // Five fields (the computer's name last), « Retour », « Suivant ».
+        walk(Page::Account, 7, 5, |m| matches!(m, Message::Back));
     }
 
     #[test]
