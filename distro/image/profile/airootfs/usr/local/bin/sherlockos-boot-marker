@@ -7,9 +7,10 @@
 # btrfs), the root is the @ subvolume and the default one, the boot menu follows it, snapper
 # takes a snapshot and grub-btrfs lists it, the boot menu's theme is there and was used, the
 # boot menu is locked, the splash is plymouth's theme and in the initramfs, before the disk's
-# password; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket
-# are there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
-# docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md).
+# password, pacman reads our repository and the update service answers; scx_lavd starts and
+# stops; the everyday programs, Flathub and the printing socket are there; the login screen is up
+# (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/game-scheduler.md, docs/hardware.md,
+# docs/boot-theme.md, docs/splash.md, docs/updates.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -143,6 +144,31 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
 		ok=0
 	fi
+	# The updates (lot S-25): pacman reads our repository first, through the mirrorlists of the
+	# update service; its timer runs; `sherlockos-update check` answers. Its index is one that
+	# cannot be read, so that the answer does not hang on the network: no release followed yet
+	# (30) on a system just installed, a plan (0, 10, 20) on one that already followed an index.
+	repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+	printf 'sherlockos: repositories %s; update timer %s\n' "$repositories" \
+		"$(systemctl is-active sherlockos-update.timer)" >"$serial"
+	case "$repositories" in "sherlockos core "*) ;; *) ok=0 ;; esac
+	systemctl is-active --quiet sherlockos-update.timer || ok=0
+	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
+	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
+	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
+	# the system speaks French, where gpg says « totale » for full.
+	if [ -d /etc/pacman.d/gnupg ]; then
+		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
+		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
+		[ "$trust" = full ] || [ "$trust" = ultimate ] || ok=0
+	fi
+	printf 'index_url=file:///nonexistent/sherlockos-index.asc\n' >/run/sherlockos-update-test.conf
+	SHERLOCKOS_UPDATE_CONF=/run/sherlockos-update-test.conf SHERLOCKOS_UPDATE_STATE=/run/sherlockos-update-test \
+		/usr/lib/sherlockos/sherlockos-update check >/run/sherlockos-update-test.out 2>&1
+	update=$?
+	sed 's/^/sherlockos: update check: /' /run/sherlockos-update-test.out >"$serial"
+	printf 'sherlockos: update check status %s\n' "$update" >"$serial"
+	case "$update" in 0 | 10 | 20 | 30) ;; *) ok=0 ;; esac
 fi
 
 # The boot menu's theme (lot S-19), on an installed system: on the EFI partition at its scale;
