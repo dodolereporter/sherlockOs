@@ -309,6 +309,11 @@ package_sherlockos-plymouth() {
   backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  # The encrypted disk's question in the system's language (lot S-21h).
+  install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-crypt-prompt"
+  install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.hook \
+    "$pkgdir/usr/lib/initcpio/hooks/sherlockos-crypt-prompt"
   install -Dm644 distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf \
     "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/sherlockos.conf"
   install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-plymouth/TRADEMARKS.md"
