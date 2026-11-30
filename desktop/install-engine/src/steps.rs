@@ -28,6 +28,8 @@ pub enum Step {
     Partition,
     /// FAT32 on the EFI partition.
     FormatEfi,
+    /// SherlockOS's partition made a LUKS2 container and opened (ADR 0050).
+    Encrypt,
     /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition.
     WriteSystem,
     /// A new UUID for the file system, which then takes the whole partition.
@@ -60,6 +62,27 @@ pub struct Operation {
 
 /// The steps of a plan, in the order they run.
 pub fn operations(plan: &Plan) -> Vec<Operation> {
+    let mut list = layout_operations(plan);
+    if plan.encryption.is_some() {
+        let at = list
+            .iter()
+            .position(|op| op.step == Step::WriteSystem)
+            .unwrap_or(list.len());
+        list.insert(
+            at,
+            Operation {
+                step: Step::Encrypt,
+                destructive: false,
+                detail:
+                    "encrypt SherlockOS's partition (LUKS2), the passphrase asked at each start"
+                        .to_owned(),
+            },
+        );
+    }
+    list
+}
+
+fn layout_operations(plan: &Plan) -> Vec<Operation> {
     let device = plan.target.device.display().to_string();
     let efi = partition_path(&plan.target.device, 1).display().to_string();
     let root = partition_path(&plan.target.device, 2).display().to_string();
@@ -423,6 +446,49 @@ pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
     )
 }
 
+/// The name of the opened container (ADR 0050).
+pub const LUKS_NAME: &str = "sherlockos";
+
+/// Where [`luks_initramfs`] goes. mkinitcpio sources its drop-ins in the order of a glob, and
+/// the installer runs it with `LC_ALL=C`: there `sherlockos-luks.conf` would come before the
+/// image's `sherlockos.conf`, whose `HOOKS` would then drop `encrypt` again. `zz-` keeps it last
+/// in any collation.
+pub const LUKS_INITRAMFS_DROP_IN: &str = "/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf";
+
+/// The drop-in of mkinitcpio: `encrypt` before `filesystems`, so that the initramfs asks the
+/// passphrase (through the splash when Plymouth's hook is there). mkinitcpio sources it with
+/// bash after `sherlockos.conf`.
+pub fn luks_initramfs() -> String {
+    "# Written by the installer (ADR 0050): the encrypt hook asks the passphrase and opens\n\
+     # SherlockOS's container before the file systems are mounted.\n\
+     hooks=()\n\
+     for hook in \"${HOOKS[@]}\"; do\n    \
+     [[ $hook == filesystems ]] && hooks+=(encrypt)\n    \
+     hooks+=(\"$hook\")\n\
+     done\n\
+     HOOKS=(\"${hooks[@]}\")\n\
+     unset hook hooks\n"
+        .to_owned()
+}
+
+/// What the kernel's command line adds for the container of UUID `uuid`.
+pub fn luks_cmdline(uuid: &str) -> String {
+    format!("cryptdevice=UUID={uuid}:{LUKS_NAME}")
+}
+
+/// A recovery key from 24 random bytes: eight groups of six digits, as FileVault shows one.
+pub fn recovery_key(random: &[u8]) -> String {
+    random
+        .chunks(3)
+        .take(8)
+        .map(|c| {
+            let n = c.iter().fold(0u32, |n, b| (n << 8) | u32::from(*b));
+            format!("{:06}", n % 1_000_000)
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
 /// The path of a disk's partition, as the kernel names it: `sda2`, but `nvme0n1p2`.
 pub fn partition_path(device: &Path, number: u32) -> PathBuf {
     let mut name = device.as_os_str().to_owned();
@@ -437,13 +503,22 @@ pub fn partition_path(device: &Path, number: u32) -> PathBuf {
 }
 
 /// The partition table of an erased disk, for `sfdisk`: EFI from 1 MiB, SherlockOS on the rest.
-pub fn erase_table() -> String {
+pub fn erase_table(encrypted: bool) -> String {
+    // Encrypted, `/boot` stays clear on a partition of its own, before the container (ADR 0050).
+    let boot = if encrypted {
+        format!("size={BOOT_MIB}MiB, type=linux, name=\"SherlockOS boot\"\n")
+    } else {
+        String::new()
+    };
     format!(
         "label: gpt\n\
          start=1MiB, size={EFI_MIB}MiB, type=uefi, name=\"EFI\"\n\
-         type=linux, name=\"SherlockOS\"\n"
+         {boot}type=linux, name=\"SherlockOS\"\n"
     )
 }
+
+/// Size of the clear `/boot` of an encrypted system: both kernels and their initramfs.
+pub const BOOT_MIB: u64 = 1024;
 
 /// The smallest disk the system's image fits on, in bytes.
 pub fn minimum_disk(image_bytes: u64) -> u64 {
@@ -696,6 +771,35 @@ mod tests {
     }
 
     #[test]
+    fn encryption_comes_before_the_system() {
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.encryption = Some(crate::plan::Encryption {
+            passphrase: "secret phrase".into(),
+        });
+        let steps: Vec<_> = operations(&plan).iter().map(|op| op.step).collect();
+        let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
+        assert_eq!(steps[encrypt + 1], Step::WriteSystem);
+        assert!(steps[..encrypt].contains(&Step::Partition));
+    }
+
+    #[test]
+    fn an_encrypted_system_boots_from_its_clear_boot() {
+        assert!(luks_initramfs().contains("hooks+=(encrypt)"));
+        // After the image's own drop-in, byte by byte as `LC_ALL=C` sorts them.
+        let name = LUKS_INITRAMFS_DROP_IN.rsplit('/').next().unwrap();
+        assert!(name.as_bytes() > "sherlockos.conf".as_bytes());
+        assert_eq!(
+            luks_cmdline("1234-abcd"),
+            "cryptdevice=UUID=1234-abcd:sherlockos"
+        );
+        assert!(erase_table(true).contains("size=1024MiB, type=linux, name=\"SherlockOS boot\""));
+        assert!(!erase_table(false).contains("boot"));
+        let key = recovery_key(&[7u8; 24]);
+        assert_eq!(key.len(), 8 * 6 + 7);
+        assert!(key.chars().all(|c| c.is_ascii_digit() || c == '-'));
+    }
+
+    #[test]
     fn windows_on_the_shared_efi_partition_is_listed_once() {
         let efi = Path::new("/dev/vdb1");
         let found = systems_beside("", efi, true);
@@ -774,7 +878,7 @@ mod tests {
 
     #[test]
     fn the_table_has_efi_then_sherlockos() {
-        let table = erase_table();
+        let table = erase_table(false);
         assert!(table.starts_with("label: gpt\n"));
         assert!(table.contains("size=512MiB, type=uefi"));
         assert!(table.lines().last().unwrap().contains("type=linux"));

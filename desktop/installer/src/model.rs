@@ -2,7 +2,7 @@
 //! whether it may be left, and the plan they make for the engine (`install_engine::Plan`).
 
 use install_engine::disks::Disk;
-use install_engine::plan::{Account, Language, Layout, Plan, Shrink, System, Target};
+use install_engine::plan::{Account, Encryption, Language, Layout, Plan, Shrink, System, Target};
 
 /// The pages, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -89,6 +89,8 @@ pub struct Choices {
     pub timezone: String,
     pub disk: Option<Disk>,
     pub mode: DiskMode,
+    /// SherlockOS's partition encrypted, its passphrase the account's password (ADR 0050).
+    pub encrypt: bool,
     /// Beside Windows: its partition and the size it keeps.
     pub windows: Option<(std::path::PathBuf, u64)>,
     pub full_name: String,
@@ -107,6 +109,7 @@ impl Default for Choices {
             timezone: "Europe/Paris".to_owned(),
             disk: None,
             mode: DiskMode::Erase,
+            encrypt: false,
             windows: None,
             full_name: String::new(),
             user: String::new(),
@@ -160,7 +163,8 @@ impl Choices {
     }
 
     /// The plan for the engine, with the password already hashed.
-    pub fn plan(&self, password_hash: String) -> Option<Plan> {
+    /// `grub_hash`: the same password for GRUB's superuser (lot S-19), when it could be made.
+    pub fn plan(&self, password_hash: String, grub_hash: Option<String>) -> Option<Plan> {
         let disk = self.disk.as_ref()?;
         Some(Plan {
             version: install_engine::plan::PLAN_VERSION,
@@ -186,7 +190,11 @@ impl Choices {
                 user: self.user.clone(),
                 full_name: self.full_name.trim().to_owned(),
                 password_hash,
+                grub_password_hash: grub_hash,
             },
+            encryption: self.encrypt.then(|| Encryption {
+                passphrase: self.password.clone(),
+            }),
         })
     }
 }
@@ -315,7 +323,7 @@ mod tests {
         assert_eq!(choices.check(Page::Disk, 10 << 30), Ok(()));
         choices.set_full_name("Alex".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let plan = choices.plan(hash).unwrap();
+        let plan = choices.plan(hash, None).unwrap();
         let json = serde_json::to_string(&plan).unwrap();
         assert!(matches!(
             Plan::parse(&json).unwrap().target.layout,
@@ -331,8 +339,9 @@ mod tests {
         };
         choices.set_full_name("Alex Martin".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let plan = choices.plan(hash).unwrap();
+        let plan = choices.plan(hash, None).unwrap();
         assert_eq!(plan.system.hostname, "alex-sherlockos");
+        assert!(plan.encryption.is_none());
         let json = serde_json::to_string(&plan).unwrap();
         assert_eq!(Plan::parse(&json).unwrap(), plan);
     }

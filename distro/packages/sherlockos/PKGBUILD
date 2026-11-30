@@ -310,6 +310,11 @@ package_sherlockos-plymouth() {
   backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  # The encrypted disk's question in the system's language (lot S-21h).
+  install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-crypt-prompt"
+  install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.hook \
+    "$pkgdir/usr/lib/initcpio/hooks/sherlockos-crypt-prompt"
   install -Dm644 distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf \
     "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/sherlockos.conf"
   install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-plymouth/TRADEMARKS.md"
@@ -376,7 +381,7 @@ package_sherlockos-mascot() {
 package_sherlockos-installer() {
   pkgdesc='The installer of SherlockOS: its window, and its engine, which writes the system on a disk (install key only)'
   depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
-    ntfs-3g ntfsprogs os-prober
+    ntfs-3g ntfsprogs os-prober cryptsetup e2fsprogs
     polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa sherlockos-mascot)
   cd "sherlockos-$pkgver"
   _install_programs sherlockos-install sherlockos-installer

@@ -16,6 +16,24 @@ pub struct Plan {
     pub target: Target,
     pub system: System,
     pub account: Account,
+    /// SherlockOS's partition in a LUKS2 container (ADR 0050); none when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encryption: Option<Encryption>,
+}
+
+/// The encryption of SherlockOS's partition.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Encryption {
+    /// Asked by GRUB at each start. The plan reaches the engine on its standard input and is
+    /// never written on a disk; the journal never shows it.
+    pub passphrase: String,
+}
+
+impl std::fmt::Debug for Encryption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Encryption").finish_non_exhaustive()
+    }
 }
 
 /// The disk SherlockOS goes on, and what happens to what it holds.
@@ -88,6 +106,10 @@ pub struct Account {
     /// The password as `crypt(5)` gives it (yescrypt `$y$` or SHA-512 `$6$`): the plan never
     /// holds the password itself.
     pub password_hash: String,
+    /// The same password for GRUB's superuser, as `grub-mkpasswd-pbkdf2` gives it
+    /// (`grub.pbkdf2.sha512.…`, lot S-19): editing an entry or opening GRUB's console asks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grub_password_hash: Option<String>,
 }
 
 impl std::fmt::Debug for Account {
@@ -152,6 +174,10 @@ pub enum PlanError {
         "the partition to shrink must be one of the target disk's, of {SHRINK_MIN_BYTES} bytes at least: {0}"
     )]
     Shrink(String),
+    #[error("the passphrase must hold 6 characters at least, on one line")]
+    Passphrase,
+    #[error("GRUB's password must be given as a grub-mkpasswd-pbkdf2 hash")]
+    GrubHash,
     #[error("unknown keyboard layout: {0}")]
     Keyboard(String),
     #[error("not a time zone name: {0}")]
@@ -204,6 +230,20 @@ impl Plan {
             || name.chars().any(|c| c == ':' || c == ',' || c.is_control())
         {
             return Err(PlanError::FullName);
+        }
+        if let Some(encryption) = &self.encryption {
+            let phrase = &encryption.passphrase;
+            if phrase.chars().count() < 6 || phrase.contains(['\n', '\r']) {
+                return Err(PlanError::Passphrase);
+            }
+        }
+        if let Some(grub) = &self.account.grub_password_hash {
+            let ok = grub.starts_with("grub.pbkdf2.sha512.")
+                && grub.len() > 40
+                && grub.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+            if !ok {
+                return Err(PlanError::GrubHash);
+            }
         }
         let hash = &self.account.password_hash;
         let known = hash.starts_with("$y$") || hash.starts_with("$6$");
@@ -350,6 +390,28 @@ mod tests {
         }
         let free = serde_json::json!({ "kind": "beside", "shrink": null });
         assert!(with(|v| v["target"]["layout"] = free).is_ok());
+    }
+
+    #[test]
+    fn encryption_and_grubs_password_are_checked() {
+        let encrypted =
+            |phrase: &str| with(|v| v["encryption"] = serde_json::json!({ "passphrase": phrase }));
+        let plan = encrypted("correct horse").unwrap();
+        assert!(!format!("{plan:?}").contains("horse"));
+        assert!(matches!(encrypted("abc"), Err(PlanError::Passphrase)));
+        assert!(matches!(encrypted("abcdef\nx"), Err(PlanError::Passphrase)));
+        let grub = |hash: &str| with(|v| v["account"]["grub_password_hash"] = hash.into());
+        let good = format!(
+            "grub.pbkdf2.sha512.10000.{}.{}",
+            "A1".repeat(32),
+            "B2".repeat(32)
+        );
+        assert!(grub(&good).is_ok());
+        assert!(matches!(grub("plain"), Err(PlanError::GrubHash)));
+        assert!(matches!(
+            grub("grub.pbkdf2.sha512.1 2"),
+            Err(PlanError::GrubHash)
+        ));
     }
 
     #[test]
