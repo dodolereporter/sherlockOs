@@ -592,7 +592,8 @@ impl Installer {
             .id(keys::PAGE)
             .height(Length::Fill);
         let [vertical, horizontal] = ui::QUESTION_PADDING;
-        column![page, self.buttons()]
+        let buttons = container(self.buttons()).padding([0.0, ring]);
+        column![page, buttons]
             .spacing(ui::CONTENT_GAP - ring)
             .padding([vertical - ring, horizontal - ring])
             .into()
