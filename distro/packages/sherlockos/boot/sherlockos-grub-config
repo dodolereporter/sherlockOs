@@ -5,7 +5,7 @@
 #
 #   sherlockos-grub-config [output]                      reads the running system
 #   sherlockos-grub-config --root-uuid U --subvol S [--boot-uuid B] [--template T] [--cmdline C]
-#                          [output]                      for an image being built, or installed
+#                          [--password-file P] [output]  for an image being built, or installed
 #
 # An encrypted system (ADR 0050) has a clear /boot of its own, which GRUB reads instead of the
 # container: B is its UUID, given, or read when /boot is a mount point of the running system. The
@@ -13,10 +13,14 @@
 #
 # The kernel's command line is /etc/kernel/cmdline (systemd's convention): `rw` and what the
 # machine needs, never `rootflags=subvol=`, so that the kernel mounts the default subvolume.
+# The administrator's password for GRUB is /etc/sherlockos/grub-password, root's only (0600): the
+# PBKDF2 hash grub-mkpasswd-pbkdf2 gives, written by the installer. Without it, nobody can edit an
+# entry nor open GRUB's console (lot S-19, docs/boot-theme.md).
 set -euo pipefail
 
 template=/usr/share/sherlockos/grub.cfg.in
 cmdline_file=/etc/kernel/cmdline
+password_file=/etc/sherlockos/grub-password
 output=/efi/grub/grub.cfg
 root_uuid=""
 subvol=""
@@ -34,6 +38,7 @@ while [[ $# -gt 0 ]]; do
         --boot-uuid) boot_uuid="${2:?}"; shift ;;
         --template) template="${2:?}"; shift ;;
         --cmdline) cmdline_file="${2:?}"; shift ;;
+        --password-file) password_file="${2:?}"; shift ;;
         -*) fail "unknown option: $1" ;;
         *) output="$1" ;;
     esac
@@ -57,6 +62,15 @@ params="$(tr -s '\n' ' ' <"$cmdline_file" | sed 's/ *$//')"
 [[ "$params" != *subvol=* ]] || fail "$cmdline_file must not choose a subvolume: the default one is booted"
 [[ "$params" =~ ^[A-Za-z0-9_.,:=/\ +-]*$ ]] || fail "unexpected characters in $cmdline_file"
 
+password="# No password: editing and the console are disabled."
+if [[ -f "$password_file" ]]; then
+    [[ "$(stat -c %a "$password_file")" == 600 ]] || fail "$password_file must be root's only (0600)"
+    hash="$(tr -d '[:space:]' <"$password_file")"
+    [[ "$hash" =~ ^grub\.pbkdf2\.sha512\.[0-9]+\.[0-9A-F]+\.[0-9A-F]+$ ]] ||
+        fail "$password_file does not hold a hash of grub-mkpasswd-pbkdf2"
+    password="password_pbkdf2 sherlockos $hash"
+fi
+
 # Where GRUB finds the kernels: /boot of the default subvolume, or the top of a clear /boot.
 if [[ -n "$boot_uuid" ]]; then
     [[ "$boot_uuid" =~ ^[0-9a-fA-F-]{8,36}$ ]] || fail "not a file system UUID: $boot_uuid"
@@ -68,5 +82,6 @@ fi
 
 install -d "$(dirname "$output")"
 sed -e "s|@ROOT_UUID@|$root_uuid|g" -e "s|@SUBVOL@|$subvol|g" -e "s|@KERNEL_PARAMS@|$params|g" \
-    -e "s|@BOOT_UUID@|$boot_uuid|g" -e "s|@BOOT@|$boot|g" "$template" >"$output.new"
+    -e "s|@PASSWORD@|$password|" -e "s|@BOOT_UUID@|$boot_uuid|g" -e "s|@BOOT@|$boot|g" \
+    "$template" >"$output.new"
 mv "$output.new" "$output"

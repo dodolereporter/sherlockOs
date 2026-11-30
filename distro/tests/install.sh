@@ -7,8 +7,8 @@
 #
 # Beside Windows (INSTALL_DISK set, ADR 0049), the firmware's variables are kept between the
 # boots, as on a real machine: the installed system starts from the firmware's « SherlockOS »
-# entry (the disk's fallback path is Windows'), then GRUB's last entry starts Windows' boot
-# manager, which writes WINDOWS-OK.
+# entry (the disk's fallback path is Windows'), then Windows' entry of GRUB's menu, shown since
+# there is another system, starts Windows' boot manager, which writes WINDOWS-OK.
 #
 # Environment variables: BOOT_MEMORY and BOOT_TIMEOUT (the boots of the installed disk) as for
 # boot.sh, and
@@ -55,7 +55,9 @@ qemu-img create -q -f qcow2 "$output/nothing.qcow2" 1G
 printf 'install: SherlockOS starts from the firmware entry\n'
 BOOT_DRIVE="$disk" BOOT_VARS="$output/vars.fd" BOOT_OUTPUT="$output/installed" \
     "$here/boot.sh" "$output/nothing.qcow2"
-printf "install: GRUB's last entry starts Windows\n"
+# The menu shows, there being another system (lot S-19): Windows is the entry before the last,
+# the firmware's settings, which OVMF supports.
+printf "install: Windows' entry of GRUB's menu starts it\n"
 BOOT_DRIVE="$disk" BOOT_VARS="$output/vars.fd" BOOT_OUTPUT="$output/windows" \
-    BOOT_MARKER=WINDOWS-OK BOOT_KEYS="end ret" BOOT_KEYS_AFTER="GNU GRUB" \
+    BOOT_MARKER=WINDOWS-OK BOOT_KEYS="end up ret" BOOT_KEYS_AFTER="GNU GRUB" \
     "$here/boot.sh" "$output/nothing.qcow2"

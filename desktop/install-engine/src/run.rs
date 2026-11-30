@@ -959,33 +959,44 @@ impl Runner<'_> {
         self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
         if self.beside().is_none() {
             // The fallback path, which every firmware boots: the disk is SherlockOS's alone.
-            return self
-                .chroot(&steps::grub_install(steps::GrubInstall::Removable))
-                .map(drop);
+            self.chroot(&steps::grub_install(steps::GrubInstall::Removable))?;
+        } else {
+            self.other_systems(state)?;
         }
-        // Beside Windows, its fallback path stays its own, also when GRUB is written again.
+        // The menu's theme (lot S-19), as the disk image puts it: its pacman hook did nothing
+        // while the key was built, GRUB having no EFI partition then. A theme not put leaves
+        // GRUB's plain menu, which boots: said, not fatal.
+        let theme = self.paths.target.join("usr/bin/sherlockos-boot-theme");
+        if theme.exists()
+            && let Err(error) = self.chroot(&["sherlockos-boot-theme"])
+        {
+            self.note(&format!("warning: the boot menu's theme not put: {error}"));
+        }
+        Ok(())
+    }
+
+    /// Beside Windows: its fallback path stays its own, also when GRUB is written again; the
+    /// other systems go into `/efi/grub/other-systems.cfg`, the only file of them, which the
+    /// menu's `entries.cfg` reads and counts (it shows the menu when there is one, lot S-19) and
+    /// that neither `sherlockos-grub-config` nor `sherlockos-boot-theme` rewrites.
+    fn other_systems(&mut self, state: &State) -> Result<(), RunError> {
         self.write(
             steps::NOT_FALLBACK_MARK,
             "# EFI/BOOT/BOOTX64.EFI is Windows' (installed beside it): never written by SherlockOS.\n",
         )?;
-        // The boot managers os-prober finds
-        // go into the file the menu reads last, which sherlockos-grub-config never rewrites.
         let (_, found) = self.ask("os-prober", &[])?;
         let efi = PathBuf::from(&state.efi);
         let windows = self
             .target("/efi")
             .join(steps::WINDOWS_BOOT_MANAGER.trim_start_matches('/'));
         let windows_on_efi = find_ignoring_case(&windows);
-        let mut entries = String::new();
+        let mut entries = String::from(steps::OTHER_SYSTEMS_HEADER);
         for (partition, path, name) in steps::systems_beside(&found, &efi, windows_on_efi) {
             let shown = partition.display().to_string();
             let uuid = self.command("blkid", &["-s", "UUID", "-o", "value", &shown])?;
             entries.push_str(&steps::efi_entry(&name, uuid.trim(), &path));
         }
-        if !entries.is_empty() {
-            self.write(steps::OTHER_SYSTEMS_MENU, &entries)?;
-        }
-        Ok(())
+        self.write(steps::OTHER_SYSTEMS_MENU, &entries)
     }
 }
 

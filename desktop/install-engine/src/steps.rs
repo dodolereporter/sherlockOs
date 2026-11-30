@@ -416,9 +416,14 @@ pub fn systems_beside(
     found
 }
 
-/// The other systems' entries, beside Windows: read last by the menu of
-/// `distro/packages/sherlockos/boot/grub.cfg.in`, never rewritten by `sherlockos-grub-config`.
+/// The other systems' entries, beside Windows: the only file of them, read and counted by the
+/// menu's `entries.cfg` (lot S-19), rewritten neither by `sherlockos-grub-config` nor by
+/// `sherlockos-boot-theme`.
 pub const OTHER_SYSTEMS_MENU: &str = "/efi/grub/other-systems.cfg";
+
+/// The first lines of [`OTHER_SYSTEMS_MENU`].
+pub const OTHER_SYSTEMS_HEADER: &str = "# The other systems of this disk, found when SherlockOS was installed beside them (ADR 0049).\n\
+     # Each entry sets sherlockos_others, so that the menu shows (lot S-19, docs/boot-theme.md).\n";
 
 /// GRUB's entry that starts another system's boot manager from an EFI partition.
 pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
@@ -433,8 +438,8 @@ pub fn efi_entry(name: &str, efi_uuid: &str, path: &str) -> String {
         })
         .collect();
     format!(
-        "\n# {name}, found by os-prober when SherlockOS was installed (ADR 0049).\n\
-         menuentry \"{name}\" --id {id} {{\n    \
+        "\nset sherlockos_others=1\n\
+         menuentry \"{name}\" --class boot-other-os --unrestricted --id {id} {{\n    \
          insmod part_gpt\n    insmod fat\n    insmod chain\n    \
          search --no-floppy --fs-uuid --set=root {efi_uuid}\n    \
          chainloader {path}\n}}\n"
@@ -706,7 +711,11 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, Path::new("/dev/vdb1"));
         let entry = efi_entry(&found[0].2, "ABCD-1234", &found[0].1);
-        assert!(entry.contains("menuentry \"Windows Boot Manager\" --id windows-boot-manager"));
+        // Counted by the menu, which then shows; bootable without GRUB's password (lot S-19).
+        assert!(entry.starts_with("\nset sherlockos_others=1\n"));
+        assert!(entry.contains(
+            "menuentry \"Windows Boot Manager\" --class boot-other-os --unrestricted --id windows-boot-manager"
+        ));
         assert!(entry.contains("--fs-uuid --set=root ABCD-1234"));
         assert!(entry.contains("chainloader /EFI/Microsoft/Boot/bootmgfw.efi"));
     }
