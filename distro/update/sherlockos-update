@@ -41,10 +41,11 @@ busy_programs=(gamescope gamescope-wl reaper)
 # Units that must still be active after the update when they were before.
 critical_units=(dbus.service systemd-logind.service NetworkManager.service greetd.service)
 # Packages after whose update the machine should restart.
-restart_packages='^(linux|linux-lts|nvidia-open|nvidia-open-lts|nvidia-utils|systemd|glibc|mesa|sherlockos-compositor)$'
+restart_packages='^(linux|linux-lts|nvidia-open|nvidia-open-lts|nvidia-utils|broadcom-wl|broadcom-wl-lts|systemd|glibc|mesa|sherlockos-compositor)$'
 lock=/run/lock/sherlockos-update.lock
-# Each kernel and the package of its NVIDIA modules, which depends on its exact version (ADR 0042).
-kernel_modules=(linux:nvidia-open linux-lts:nvidia-open-lts)
+# Each kernel and the packages of its modules built by the kernel set (NVIDIA's, Broadcom's wl),
+# which depend on its exact version (ADR 0042).
+kernel_modules=(linux:nvidia-open linux-lts:nvidia-open-lts linux:broadcom-wl linux-lts:broadcom-wl-lts)
 tag_pattern='^repo-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$'
 
 log() {
