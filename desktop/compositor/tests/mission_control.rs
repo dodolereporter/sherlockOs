@@ -1118,28 +1118,10 @@ mod tests {
     #[test]
     #[ignore = "needs Mesa's EGL; writes the captures: run it with --ignored"]
     fn captures_of_the_view_with_five_windows() {
-        use compositor::{damage::Ids, render::Scene, wallpaper};
+        use compositor::render::Scene;
         use sherlock_ui::color::{self, Theme};
-        use smithay::backend::{
-            allocator::Fourcc,
-            egl::{EGLContext, EGLDevice, EGLDisplay},
-            renderer::{
-                Bind as _, ExportMem as _, Offscreen as _, TextureMapping as _,
-                damage::OutputDamageTracker,
-                gles::{GlesRenderer, GlesTexture},
-            },
-        };
-        use smithay::utils::Transform;
 
-        let mut device = EGLDevice::enumerate().unwrap();
-        let device = device
-            .find(EGLDevice::is_software)
-            .expect("no software EGL device");
-        // SAFETY: the display lives as long as the renderer, in this test only.
-        let display = unsafe { EGLDisplay::new(device) }.unwrap();
-        let context = EGLContext::new(&display).unwrap();
-        // SAFETY: the context was just made and is used by this renderer alone.
-        let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let mut renderer = software_renderer();
         let scene = Scene::new(&mut renderer).unwrap();
         // The last one is App Expose (lot D-48): two windows minimized in the row at the bottom,
         // one on the second workspace in the grid.
@@ -1185,51 +1167,9 @@ mod tests {
             }
             let hover = harness.slot("Firefox");
             harness.state.pointer_motion(hover, 50);
-            let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+            let pixels = capture(&mut renderer, &scene, &mut harness, (w, h));
+            save(&format!("mission-control-{name}"), &pixels, (w, h));
             let views = harness.state.views();
-            let mut elements = Vec::new();
-            for at in [harness.state.now(), harness.later()] {
-                let state = &mut harness.state;
-                let drawn = scene.screens(
-                    &mut renderer,
-                    &mut ids,
-                    state,
-                    &mut textures,
-                    &views,
-                    None,
-                    at,
-                );
-                elements = drawn.0.into_iter().next().unwrap();
-            }
-            let mut texture: GlesTexture = renderer
-                .create_buffer(Fourcc::Abgr8888, (w, h).into())
-                .unwrap();
-            let mut target = renderer.bind(&mut texture).unwrap();
-            let mut tracker = OutputDamageTracker::new((w, h), 1.0, Transform::Normal);
-            let background = color::palette().desktop.premultiplied();
-            tracker
-                .render_output(&mut renderer, &mut target, 0, &elements, background)
-                .unwrap();
-            let region = smithay::utils::Rectangle::from_size((w, h).into());
-            let mapping = renderer
-                .copy_framebuffer(&target, region, Fourcc::Abgr8888)
-                .unwrap();
-            let mut pixels = renderer.map_texture(&mapping).unwrap().to_vec();
-            // GL reads the rows from the bottom up.
-            if !mapping.flipped() {
-                pixels = pixels
-                    .chunks(w as usize * 4)
-                    .rev()
-                    .flatten()
-                    .copied()
-                    .collect();
-            }
-            let path = format!(
-                "{}/screenshots/mission-control-{name}.png",
-                env!("CARGO_MANIFEST_DIR")
-            );
-            image::save_buffer(&path, &pixels, w as u32, h as u32, image::ColorType::Rgba8)
-                .unwrap();
             // The accent border runs around the window under the pointer.
             let firefox = harness.window("Firefox");
             let tile = harness
@@ -1243,6 +1183,140 @@ mod tests {
             let at = &pixels[(y * w as usize + edge) * 4..][..3];
             let accent = color::palette().accent;
             assert_eq!(at, [accent.r, accent.g, accent.b], "{name}");
+        }
+        color::set_active(Theme::Dark);
+    }
+
+    /// A renderer on Mesa's software EGL device.
+    fn software_renderer() -> smithay::backend::renderer::gles::GlesRenderer {
+        use smithay::backend::egl::{EGLContext, EGLDevice, EGLDisplay};
+        let mut device = EGLDevice::enumerate().unwrap();
+        let device = device
+            .find(EGLDevice::is_software)
+            .expect("no software EGL device");
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        unsafe { smithay::backend::renderer::gles::GlesRenderer::new(context) }.unwrap()
+    }
+
+    /// The first screen of `harness` once its animations settled, as RGBA rows from the top.
+    fn capture(
+        renderer: &mut smithay::backend::renderer::gles::GlesRenderer,
+        scene: &render::Scene,
+        harness: &mut Harness,
+        (w, h): (i32, i32),
+    ) -> Vec<u8> {
+        use compositor::{damage::Ids, wallpaper};
+        use smithay::backend::{
+            allocator::Fourcc,
+            renderer::{
+                Bind as _, ExportMem as _, Offscreen as _, TextureMapping as _,
+                damage::OutputDamageTracker, gles::GlesTexture,
+            },
+        };
+        let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());
+        let views = harness.state.views();
+        let mut elements = Vec::new();
+        for at in [harness.state.now(), harness.later()] {
+            let state = &mut harness.state;
+            let drawn = scene.screens(renderer, &mut ids, state, &mut textures, &views, None, at);
+            elements = drawn.0.into_iter().next().unwrap();
+        }
+        let mut texture: GlesTexture = renderer
+            .create_buffer(Fourcc::Abgr8888, (w, h).into())
+            .unwrap();
+        let mut target = renderer.bind(&mut texture).unwrap();
+        let mut tracker = OutputDamageTracker::new((w, h), 1.0, smithay::utils::Transform::Normal);
+        let background = sherlock_ui::color::palette().desktop.premultiplied();
+        tracker
+            .render_output(renderer, &mut target, 0, &elements, background)
+            .unwrap();
+        let region = smithay::utils::Rectangle::from_size((w, h).into());
+        let mapping = renderer
+            .copy_framebuffer(&target, region, Fourcc::Abgr8888)
+            .unwrap();
+        let pixels = renderer.map_texture(&mapping).unwrap().to_vec();
+        // GL reads the rows from the bottom up.
+        match mapping.flipped() {
+            true => pixels,
+            false => pixels
+                .chunks(w as usize * 4)
+                .rev()
+                .flatten()
+                .copied()
+                .collect(),
+        }
+    }
+
+    fn save(name: &str, pixels: &[u8], (w, h): (i32, i32)) {
+        let path = format!("{}/screenshots/{name}.png", env!("CARGO_MANIFEST_DIR"));
+        image::save_buffer(&path, pixels, w as u32, h as u32, image::ColorType::Rgba8).unwrap();
+    }
+
+    /// Lot D-50: the previews of a browser's three windows above its icon, one minimized, the
+    /// pointer on the second card, whose window is put forward; dark and light, into
+    /// `screenshots/dock-previews-{dark,light}.png`.
+    #[test]
+    #[ignore = "needs Mesa's EGL; writes the captures: run it with --ignored"]
+    fn captures_of_the_previews_above_a_dock_icon() {
+        use compositor::render::Scene;
+        use sherlock_ui::color::{self, Theme};
+
+        let mut renderer = software_renderer();
+        let scene = Scene::new(&mut renderer).unwrap();
+        for (theme, name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+            color::set_active(theme);
+            let p = theme.palette();
+            let (w, h) = (1440, 900);
+            let mut harness = Harness::start(&[(w, h)]);
+            let windows = [
+                ("Accueil — Navigateur", (900, 600), p.blue_dark, (120, 90)),
+                ("Connexion à ton compte", (480, 560), p.cream, (700, 160)),
+                (
+                    "Une page au titre bien trop long pour tenir sur sa carte",
+                    (800, 500),
+                    p.sidebar,
+                    (260, 220),
+                ),
+                ("Konsole", (560, 360), p.terminal_block, (820, 420)),
+            ];
+            let _shown: Vec<_> = windows
+                .iter()
+                .map(|(title, size, fill, at)| harness.open(title, *size, *fill, *at))
+                .collect();
+            harness.sync();
+            let long = harness.window(windows[2].0);
+            harness.state.minimize(&long);
+            let ids = windows[..3]
+                .iter()
+                .map(|(title, ..)| State::window_id(&harness.window(title)))
+                .collect();
+            let output = harness.output(0).name();
+            // The icon of the browser, magnified under the pointer, at the middle of the dock.
+            let icon = smithay::utils::Rectangle::new((676, 792).into(), (88, 88).into());
+            harness.state.show_previews(ids, &output, icon, false);
+            harness.sync();
+            let layout = harness.state.previews_layout().unwrap();
+            let card = layout.cards[1].rect;
+            harness
+                .state
+                .pointer_motion(card.loc + card.size.downscale(2.0).to_point(), 50);
+            let pixels = capture(&mut renderer, &scene, &mut harness, (w, h));
+            save(&format!("dock-previews-{name}"), &pixels, (w, h));
+            // The card under the pointer has the hover background, over the strip's glass.
+            let (x, y) = (
+                (card.loc.x + 4.0) as usize,
+                (card.loc.y + card.size.h - 4.0) as usize,
+            );
+            let panel = layout.panel;
+            let (px, py) = (
+                (panel.loc.x + 3.0) as usize,
+                (panel.loc.y + panel.size.h / 2.0) as usize,
+            );
+            let at = |x: usize, y: usize| &pixels[(y * w as usize + x) * 4..][..3];
+            assert_ne!(at(x, y), at(px, py), "{name}");
         }
         color::set_active(Theme::Dark);
     }

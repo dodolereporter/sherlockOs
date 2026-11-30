@@ -1,6 +1,7 @@
 # Texts of the login screen (lot I-05). Plain, warm and direct English, sentence case.
 
 greeter-other = Other…
+greeter-back = Switch user
 greeter-user-name = User name
 greeter-desktop = Desktop
 greeter-game = Game mode

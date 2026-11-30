@@ -44,6 +44,13 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
     the others show their glass on hover. A click or the left and right arrows (while nothing
     is typed) choose another one: the new name fades in and Sherlock looks at the pills for
     1.2 s. A single user: only their name, and no « Autre… »;
+  - **the way back to the users** (lot D-24h, as on macOS), when another user may be chosen
+    (several users, or « Autre… »): while the password has the keyboard, a discreet round
+    button with the back chevron (`Icon::Back`) sits on the left of the name, the same room
+    kept on its right so that the name stays in the middle; Tab reaches it, Enter or Space
+    presses it, and its label, « Changer d'utilisateur », shows as its tooltip (iced 0.14
+    exposes nothing to screen readers yet, `docs/sherlock-ui.md`). Sizes and label in
+    `sherlock_ui::greeter` (`BACK_*`);
   - the password pill with the eye and the arrow, and the line under it;
   - **the session**: a discreet segmented control, « Bureau » (SherlockOS) and « Mode jeu »,
     grayed until the game mode exists; under it « Autres sessions » opens the list of the
@@ -64,8 +71,26 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
 - **The keyboard stays in the field** (lot D-24d, as on macOS): the password field, or the name
   field for « Autre… », takes it from the first frame without a click, and gets it back after a
   wrong password, a change of user, a click on the eye, a session, a machine button or anywhere
-  on the screen. The keys typed during the entrance go into it. Escape empties it. Tab goes from
-  the field to the eye, the arrow and the machine buttons, and back (`sherlock_ui::focus`).
+  on the screen. The keys typed during the entrance go into it. Tab goes from the field to the
+  eye, the arrow and the machine buttons, and back (`sherlock_ui::focus`).
+- **Where the keyboard is (lot D-24h):** the form has a stage, `Stage::Users` (the pills),
+  `Stage::Name` (the name of « Autre… ») or `Stage::Password`, and every way of giving the
+  keyboard back gives it to the stage's widget. A click on the field that is not the stage's
+  goes through `Message::Field` and makes it the stage, so that the stage always says where the
+  keys go (before, a click in the name of « Autre… » once a name was typed was taken back by the
+  password: no way back to the name).
+  - **Escape** in the password empties it first; on an empty password, it goes back to the
+    choice of the user: the pills take the keyboard (the selected one ringed, the only stop of
+    the row: the arrows move the choice, Enter, Space or Tab takes it and gives the keyboard
+    to its password), or, for « Autre… », the name takes it, kept and selected. Escape in the
+    name of « Autre… » goes back to the pills. The back button does what Escape does on an
+    empty password.
+  - **The pills stay clickable** while a password is typed: another user empties it. A
+    password typed for one user is never sent for another: going back empties it, and so does
+    a change of the name of « Autre… » once one was typed.
+  - Enter or Tab in the name of « Autre… » goes on to its password.
+  - **A single user, and no « Autre… »:** nothing of this: no button, and Escape only empties
+    the field.
 - **Entrance:** from the first frame drawn, the time, the bubble, the name, the pill, the session
   and the buttons rise and fade in, 70 ms apart; the first key ends it.
 - **Sherlock** reacts as on the lock screen: he waves, closes his eyes while the password is
@@ -87,6 +112,27 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
   desktop" in `docs/compositor.md`).
 - **The last user** is selected at start, with the session they chose last time (SherlockOS by
   default).
+
+## Logs (lot D-24i)
+
+greetd runs the login screen with its standard error on its console, where nothing reads it.
+The compositor of the login screen connects its own to the journal, and gives the greeter
+`JOURNAL_STREAM`; the greeter then takes a stream of its own (`system_services::journal`), both
+as `sherlockos-greeter`, each line with the priority of its level:
+
+```sh
+journalctl -b -t sherlockos-greeter        # this boot
+journalctl -b -1 -t sherlockos-greeter     # the boot before
+```
+
+Run by hand outside the login screen (in a terminal, `2> file`), both keep their standard
+error. Besides its start (version, renderer, users and sessions), the greeter says each surface
+of a screen and its size, when the picture behind is read, and its entrance (`src/trace.rs`):
+when the first frame came after the screen was created, its first 8 frames one by one, every
+frame that came more than 100 ms after the previous one (20 at most), and how it ended (`the
+entrance is over`: frames, length, longest wait, ended by a key or by time); every frame of it at
+the debug level (`RUST_LOG=greeter=debug`). The password, and which key was pressed, are never
+logged. The compositor's side is in "Login screen" in `docs/compositor.md`.
 
 ## Users, sessions, memory
 
@@ -240,12 +286,23 @@ something is typed; the right password goes through Checking to Leaving, Sherloc
 user and session remembered; a wrong one shakes and keeps the user; greetd unreachable says so;
 « Autre… » asks for a name; a single user is only a name; Sherlock looks at the field while
 keys come; AccountsService answering after the first frame keeps the selection on the same
-user. It writes the screenshots to `target/tmp/greeter/`: two in the CI (at rest,
+user. Lot D-24h adds: Escape twice from a typed password goes back to the pills, the arrows
+choose there and Enter takes the user (the author's report, failing before the fix); for
+« Autre… », from its password back to its name, kept, then to the pills, a click never taking
+the keyboard from the name; a pill clicked (in the simulator) while a password is typed
+changes the user, empties it, and greetd only ever gets the new user's password; a password
+typed for one name of « Autre… » emptied when the name changes; the back button found by its
+id, clicked, hidden once the pills have the keyboard; what has the keyboard always found in
+the view by its id; a click on the field that has not the keyboard gives it the keyboard;
+without users, the password goes back to the name; a single user has no button. It writes the
+screenshots to `target/tmp/greeter/`: two in the CI (at rest,
 dark, 1920 × 1080; the error, light, 1366 × 768), and with `-- --ignored` all of them: at rest,
 a user being chosen and chosen, typing, the error, and « Autre… » with the other sessions, in
 the dark and the light theme, at 1920 × 1080 and 1366 × 768. The boards of the entrance and of
 the exit, 6 frames each (`board-entrance.png`, `board-exit.png`):
-`cargo test -p greeter --test render -- --ignored boards`.
+`cargo test -p greeter --test render -- --ignored boards`. The way back, in French and
+English, dark and light, at 1920 × 1080 (`back-password-…` with the label under the pointer,
+`back-users-…`, `back-other-…`): `cargo test -p greeter --test render -- --ignored back`.
 
 `tests/region.rs` (its own binary: it changes the language of the process): the menu opens on a
 click and shows both sections, English then the UK layout written to `keyboard.conf` and shown in

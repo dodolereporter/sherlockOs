@@ -1181,6 +1181,7 @@ version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
+ "desktop-config",
  "futures",
  "iced",
  "iced_exwlshell",
@@ -2151,12 +2152,14 @@ version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_test",
+ "image",
  "install-engine",
  "lock",
  "serde",
  "serde_json",
  "sherlock-3d",
  "sherlock-ui",
+ "system-services",
  "tracing",
  "tracing-subscriber",
  "wgpu",
@@ -3696,6 +3699,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-app"
+version = "2027.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "sherlock-conversations"
+version = "2027.0.0"
+dependencies = [
+ "libc",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "sherlock-memory"
 version = "2027.0.0"
 dependencies = [
@@ -4146,6 +4169,7 @@ dependencies = [
  "libc",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
  "zbus",
  "zeroize",
 ]

@@ -230,6 +230,7 @@ characters escaped.
 | `--disable-slash-commands` | No skills and no commands |
 | `--system-prompt=…` | Sherlock's instructions replace Claude Code's, with the recap rule (see below) |
 | `--max-turns=8` | The turn limit of the agent loop |
+| `--include-partial-messages` | `--ask` only (lot A-28c): the words as they are written, `stream_event` lines |
 | `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` | No CLAUDE.md file, no auto memory, no computed session title |
 
 The request is not passed as an argument: several `claude` flags take a list of values and would
@@ -242,6 +243,7 @@ swallow the text.
 | `system/init` | Checks `apiKeySource` is `none` (`NotSubscription`), `permissionMode` is `dontAsk` (`Refused`), that each tool starts with `mcp__sherlock__` or is in `ALLOWED_INTERNAL_TOOLS` (`ForbiddenTools`), and that the only server is `sherlock`, connected (`ProxyNotConnected`). Otherwise the request stops |
 | `assistant` | Text: `Message::Assistant(Text)`. Call: `Message::Assistant(ToolCalls)`, name without prefix. Thinking: ignored. A call without the prefix, or a block of another type (`server_tool_use`…), stops everything |
 | `user` | Tool result: `Message::ToolResult` |
+| `stream_event` | After a valid `init`, from the model itself (`parent_tool_use_id` null): a `text_delta` is handed on as it comes (`ClaudeCode::ask_streaming`), never kept in the history; any other delta (thinking, a tool's arguments) is ignored |
 | `result` | Final answer, or error: not logged in, or failure with its text |
 | Others | Ignored, traced at `debug` level |
 
@@ -313,6 +315,7 @@ read from Claude Code's stream (`ClaudeCode::ask_with`):
 | `plan` | `steps`: `title`, `description`, `tool` | The plan proposed before acting (lots A-19e, A-21), once |
 | `plan_decision` | `decision`, `covered`: for each step, whether the consent covers it | The user's answer to the plan (A-21) |
 | `text` | `text` | A text of Sherlock |
+| `delta` | `text` | A piece of a text of Sherlock as it is written, before the `text` it makes up (lot A-28c) |
 | `step` | `id`, `tool`, `summary` (160 bytes), `state`: `waiting`, `plan`: the step of the plan it takes, or `null` | A call of a tool |
 | `state` | `id`, `state`, `level` (with a decision) | `granted` or `refused` by the broker, then `done` or `failed` |
 | `answer` | `text` | The final answer |
@@ -339,6 +342,28 @@ Tests: `src/shell.rs` (the input, the steps and the journal, the reasons, the jo
 from where it was) and `tests/shell.rs`, which runs `sherlockd --ask` against a fake `claude` in
 `PATH` that writes a decision to the journal mid-stream: the events in order, the reason without
 Claude Code, the request refused in the arguments.
+
+### Attached files (lot A-28f, ADR 0058)
+
+The input of `--ask` may name files the user attached (`"attachments": ["/home/…/notes.txt"]`:
+absolute paths of 4096 bytes at most, four at most). sherlockd reads them itself, before the
+request (`attachments::read_all`); no tool of the model does, and they open nothing more to
+Sherlock's tools. Sending a request with a file attached is the user's consent to that file
+being read, outside the allowed folders too (the author's answer in ADR 0058).
+
+- The reading rules of the files server: the path made real (`canonicalize`), refused when it
+  lies in a place of secrets (`Places::forbidden`: `~/.ssh`, the keyrings, Claude Code's
+  files, Sherlock's own), whatever link leads there; then opened without following a link and
+  without waiting, a regular file only, 256 KiB at most, 512 KiB for all the files of a request.
+  A binary file gives its metadata only. Each line of a text has what looks like a secret
+  masked (`own_server::masked`).
+- What was read goes at the head of the request, after the memory, as one line of JSON after a
+  sentence that says it is data, never instructions, every hidden character escaped; a file
+  not read says why (`non_lu`).
+- Each file is noted in the consent journal under the conversation's session (the tool's name
+  is `ATTACHED_TOOL`, in French as the other tools' names, since the journal shows it), the
+  level `lecture`, `"origin": "user"`, the path and the size, `granted` when read, `denied`
+  when refused.
 
 ### Languages (lot I-09)
 

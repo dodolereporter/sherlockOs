@@ -32,12 +32,12 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
-| Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
-| Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
+| Language | English by default, `en_US.UTF-8` (and `fr_FR.UTF-8` generated), Paris time; the installer writes the user's choice |
+| Keyboard | US by default: `us` on the console, `us` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`); the installer writes the user's choice |
 | Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
 | Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
-| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
+| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; its session opened at once by greetd (`/etc/greetd/sherlockos.toml` of the key, `[initial_session]`) and its password emptied before greetd starts (`sherlockos-live-password.service`), so that the installer comes up without a login and the lock screen takes an empty password (lot S-28); the disk of an installed system has neither; `root` without a password, as on Arch's own key; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
 | pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
 
@@ -70,7 +70,8 @@ image, then writes on `ttyS0`:
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
-  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
+  `localectl` gives a language (`en_US` or `fr_FR`), a console keymap and an XKB layout, and on
+  the key `LANG=en_US.UTF-8`, `VC Keymap: us` and `X11 Layout: us`, `live` is in
   `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
 built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, and the
 login screen is up.

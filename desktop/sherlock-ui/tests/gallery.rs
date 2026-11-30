@@ -72,7 +72,7 @@ fn the_gallery_renders_headless_in_both_themes() {
 #[test]
 fn each_component_renders_in_both_themes() {
     type Sample = fn() -> iced::Element<'static, Message>;
-    let samples: [(&str, Sample); 14] = [
+    let samples: [(&str, Sample); 15] = [
         ("buttons", || {
             let act = Some(Message::Action("bouton"));
             row![
@@ -80,6 +80,16 @@ fn each_component_renders_in_both_themes() {
                 ui::secondary_button("Voir les logs", act.clone()),
                 ui::danger_button("Vider", act),
                 ui::primary_button("Désactivé", None),
+            ]
+            .spacing(metrics::GAP_INLINE)
+            .into()
+        }),
+        // Lot E-20b: the author's picture icons, tinted as the lines.
+        ("pictures", || {
+            column![
+                ui::warning("Windows passera à 180 Go : enregistre ton travail avant."),
+                ui::nav_item(Icon::Dock, "Dock", None, false, None),
+                ui::nav_item(Icon::Information, "À propos", None, true, None),
             ]
             .spacing(metrics::GAP_INLINE)
             .into()
@@ -381,4 +391,45 @@ fn a_disabled_component_loses_the_focus() {
         messages.is_empty(),
         "the focus should have gone: {messages:?}"
     );
+}
+
+/// A row of choices where only the chosen one is a stop (`tab_stop`): Tab passes the others
+/// by, the focus operation reaches the chosen one by its id, and Enter activates it.
+#[test]
+fn only_the_stops_take_the_focus() {
+    use sherlock_ui::focus::Focusable;
+    let choice = |label: &'static str, msg: Msg, stop: bool| {
+        Focusable::new(
+            button(iced::widget::text(label)).on_press(msg.clone()),
+            Some(msg),
+            0.0,
+        )
+        .id(label)
+        .tab_stop(stop)
+    };
+    let view = || -> Element<'_, Msg> {
+        row![
+            choice("one", Msg::First, false),
+            choice("two", Msg::Second, true),
+        ]
+        .into()
+    };
+    let mut renderer = software().expect("tiny-skia starts without a screen");
+    let mut messages = Vec::new();
+    let enter = press(Named::Enter, false);
+
+    let mut ui = build(view(), Cache::default(), &mut renderer);
+    focus_next(&mut ui, &renderer);
+    send(&mut ui, &enter, &mut renderer, &mut messages);
+    assert_eq!(messages, [Msg::Second], "the first one is passed by");
+
+    // The focus by id reaches a stop only.
+    for (id, reached) in [("one", false), ("two", true)] {
+        let mut ui = build(view(), Cache::default(), &mut renderer);
+        let mut focus = operation::focusable::focus::<()>(iced::widget::Id::new(id));
+        ui.operate(&renderer, &mut focus);
+        let mut messages = Vec::new();
+        send(&mut ui, &enter, &mut renderer, &mut messages);
+        assert_eq!(!messages.is_empty(), reached, "{id}");
+    }
 }

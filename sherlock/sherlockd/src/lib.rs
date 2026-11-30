@@ -26,6 +26,7 @@
 //! Architecture and rules: `docs/sherlockd.md`.
 
 pub mod agent;
+pub mod attachments;
 pub mod broker;
 pub mod claude_code;
 pub mod clipboard_server;

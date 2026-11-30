@@ -193,7 +193,10 @@ iced 0.14 can only focus its text fields. `focus::Focusable` wraps the other com
 registers with iced's focus operations, triggers the action on Enter or Space, and draws a
 2 px light blue ring 2 px away from the edge. A key held down activates only once. A
 component that becomes disabled loses the focus. A click clears the ring, like
-`:focus-visible` in a browser. The program moves the focus around:
+`:focus-visible` in a browser. `id(..)` lets `widget::operation::focus` give it the focus;
+`tab_stop(false)` keeps it enabled for the pointer while Tab and the focus operations pass it
+by: a row of choices of which only the chosen one is a stop, the arrows moving the choice (the
+pills of the users on the login screen, lot D-24h). The program moves the focus around:
 
 ```rust
 fn subscription(&self) -> Subscription<Message> {
@@ -209,6 +212,21 @@ round caps and joins) comes from the tokens; `component::icon` draws it at the w
 color. To add one: a variant of `Icon`, its path, a place in `Icon::ALL`. The test checks that
 every path stays in the grid. A clickable icon on its own goes through `icon_button`, whose
 label is mandatory.
+
+**Picture icons** (lot E-20b): `Icon::Warning` (a triangle and its exclamation mark),
+`Icon::Information` (an « i » in a circle) and `Icon::Dock` (a dock bar with three icons) are the
+author's drawings, not paths. Their sources, `icons/interface/<name>.png`, are his 1024-pixel PNGs
+on a transparent ground, as delivered; `just icons-interface` reduces them with the icon theme's
+pipeline (`icon-sizes interface`: Lanczos, then the light unsharp mask, as drawn, without a
+family's room) to `icons/interface/<side>/<name>.png` for each side of `icon::PICTURE_SIDES`
+(24, 32, 48), committed because the library builds them in. A test of `icon-theme` makes them
+again and compares the bytes. `Icon::svg_at(size)` writes the reduction of twice the size in a
+document of the 24 grid (`data:` PNG, as the dock's stack); `component::icon` keeps one handle per
+reduction and tints it as a path, its colour replaced and its alpha kept: they follow the theme
+like the lines. Their `path` is empty: the compositor's drawings, which stroke paths, cannot use
+them. `component::warning(line)` is a warning: the triangle and the line, both in the theme's
+`salmon_text` (darker on the light theme, for its contrast), for the installer's and the
+settings' warnings.
 
 Folders are not line icons (lot E-16): `folder::Folder` draws them filled, in the manner of the
 Finder, on a 32 grid, a body in `BLUE_BRIGHT` over a back and its tab in `BLUE_LIGHT`, the same
@@ -725,6 +743,7 @@ Each one in its states, dark then light (`tests/gallery.rs`, `each_component_ren
 | Badges | ![](sherlock-ui/components/badges.png) | ![](sherlock-ui/components/badges-light.png) |
 | Tooltip | ![](sherlock-ui/components/tooltip.png) | ![](sherlock-ui/components/tooltip-light.png) |
 | Ellipsis | ![](sherlock-ui/components/ellipsis.png) | ![](sherlock-ui/components/ellipsis-light.png) |
+| Picture icons (E-20b) | ![](sherlock-ui/components/pictures.png) | ![](sherlock-ui/components/pictures-light.png) |
 
 The gallery shows the new components live (« Composants ajoutés par UI-01 »), and its table of
 states gains the check box, the radio button and the workspace chip.

@@ -31,6 +31,9 @@ install-engine = { path = "../install-engine" }
 lock = { path = "../lock" }
 sherlock-3d = { path = "../sherlock-3d" }
 sherlock-ui = { path = "../sherlock-ui" }
+# The Wi-Fi of the network page through NetworkManager: the calls of the bar and Control Room
+# (workspace crate).
+system-services = { path = "../system-services" }
 # Sherlock's stills, rendered once from his model on a device without a window: the version
 # and features sherlock-3d pins.
 wgpu = { version = "=27.0.1", default-features = false, features = ["std", "wgsl", "vulkan"] }
@@ -45,6 +48,9 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
 
 [dev-dependencies]
 iced_test = "=0.14.0"
+# The pictures of the focus, saved by the keyboard's test: the version and features the lock
+# screen pins.
+image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
 [lints]
 workspace = true

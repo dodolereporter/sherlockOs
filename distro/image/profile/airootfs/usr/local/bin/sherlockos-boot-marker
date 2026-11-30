@@ -2,11 +2,12 @@
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
-# French and AZERTY; the key's account is an administrator; the network is up when the machine
+# a language and a keyboard set, English and US on the key; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
-# module built for it when the system has one, and a machine without an NVIDIA card is not offered
-# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
-# one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# module built for it when the system has one, a machine without an NVIDIA card is neither
+# offered the modules nor given them by the installer, whose key carries the drivers; on an
+# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot menu
+# follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
 # answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
@@ -87,12 +88,18 @@ printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
 	"$(find /usr/share/vulkan/icd.d -name '*.json' -printf '%f ' 2>/dev/null)" "$font" >"$serial"
 case "$font" in Noto*) ;; *) ok=0 ;; esac
 
-# French and AZERTY by default, as systemd-localed reads them.
+# A language and a keyboard, as systemd-localed reads them: English and US by default, as on the
+# key; an installed system has the user's (French and AZERTY in the bench's plans).
 locale=$(localectl status 2>&1)
 printf '%s\n' "$locale" | sed 's/^ */sherlockos: /' >"$serial"
-for setting in 'LANG=fr_FR.UTF-8' 'VC Keymap: fr' 'X11 Layout: fr'; do
-	printf '%s\n' "$locale" | grep -q "$setting" || ok=0
-done
+printf '%s\n' "$locale" | grep -qE 'LANG=(en_US|fr_FR)\.UTF-8' || ok=0
+printf '%s\n' "$locale" | grep -qE 'VC Keymap: [a-z]' || ok=0
+printf '%s\n' "$locale" | grep -qE 'X11 Layout: [a-z]' || ok=0
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	for setting in 'LANG=en_US.UTF-8' 'VC Keymap: us' 'X11 Layout: us'; do
+		printf '%s\n' "$locale" | grep -q "$setting" || ok=0
+	done
+fi
 
 # The key's account, an administrator, when the image has one.
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
@@ -152,6 +159,22 @@ if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-ope
 	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
+# The installer adds them from the key, with a maker's tools (lot S-23b): the key carries the
+# files of each package it may add; an installed machine without an NVIDIA card has none of them.
+drivers=/usr/share/sherlockos/installer/drivers
+if [ -f /usr/share/sherlockos/installer/system.img ]; then
+	for package in $(sherlockos-hardware-packages --all); do
+		list="$drivers/$package.list"
+		printf 'sherlockos: the key carries %s: %s\n' "$package" "$(tr '\n' ' ' <"$list" 2>&1)" >"$serial"
+		[ -s "$list" ] || { ok=0; continue; }
+		while read -r file; do
+			[ -f "$drivers/$file" ] || ok=0
+		done <"$list"
+	done
+elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
+	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
+	ok=0
+fi
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
@@ -204,7 +227,7 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
 	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
 	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
-	# the system speaks French, where gpg says « totale » for full.
+	# the system may speak French, where gpg says « totale » for full.
 	if [ -d /etc/pacman.d/gnupg ]; then
 		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
 		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
@@ -290,6 +313,19 @@ if [ -f /efi/grub/grub.cfg ]; then
 	[ "$sulogin" = 2 ] || ok=0
 fi
 
+# Our PAM services (lot Q-106): every stack they include is there. The lock screen's included
+# Debian's common-auth, which Arch does not have: PAM refused every password, the right one too,
+# and the author was shut out of their locked session.
+pam_missing=""
+for service in /etc/pam.d/sherlockos-lock /etc/pam.d/greetd; do
+	[ -f "$service" ] || continue
+	for stack in $(awk '$1 !~ /^#/ && ($2 == "include" || $2 == "substack") { print $3 }' "$service"); do
+		[ -f "/etc/pam.d/$stack" ] || pam_missing="$pam_missing ${service##*/}:$stack"
+	done
+done
+printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
+[ -z "$pam_missing" ] || ok=0
+
 # The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
 # unit starts, and gives it back when it stops.
 scheduler() {
@@ -329,11 +365,42 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 [ "$flathub" = yes ] || ok=0
 [ "$printing" = active ] || ok=0
 
-# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
-# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+# Every application of the menu starts (Q-105): the program its desktop entry runs is found in
+# the PATH the session has, or by its full path. Control Room's entry ran a program that was not
+# in the PATH, and nothing saw it before the author clicked on it.
+unrunnable=""
+for entry in /usr/share/applications/*.desktop; do
+	[ -f "$entry" ] || continue
+	program=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+	# shellcheck disable=SC2086 # split into words on purpose, as a desktop entry is
+	set -- $program
+	while [ "$#" -gt 0 ] && { [ "$1" = env ] || case "$1" in *=*) true ;; *) false ;; esac; }; do
+		shift
+	done
+	[ "$#" -gt 0 ] || continue
+	case "$1" in
+	/*) [ -x "$1" ] || unrunnable="$unrunnable ${entry##*/}" ;;
+	*) PATH=/usr/local/bin:/usr/bin command -v "$1" >/dev/null 2>&1 ||
+		unrunnable="$unrunnable ${entry##*/}" ;;
+	esac
+done
+printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
+[ -z "$unrunnable" ] || ok=0
+
+# What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
+# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
+# window up, the account's password emptied: no login stands between the key and the installer.
+# They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
+	what="the key's session with the installer"
+else
+	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
+	what="login screen"
+fi
 greeter=0
-for _ in $(seq 60); do
-	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+for _ in $(seq 90); do
+	if shown_by; then
 		greeter=1
 		break
 	fi
@@ -341,9 +408,14 @@ for _ in $(seq 60); do
 done
 if [ "$greeter" = 1 ]; then
 	sleep 15
-	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+	shown_by || greeter=0
 fi
-printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
+	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
+	[ "$password" = NP ] || ok=0
+fi
 if [ "$greeter" = 0 ]; then
 	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
 	ok=0

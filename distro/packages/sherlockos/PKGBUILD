@@ -116,8 +116,10 @@ package_sherlockos-compositor() {
 
 package_sherlockos-shell() {
   pkgdesc='Session of SherlockOS: bar, dock, launcher, notifications, lock screen'
+  # xdg-user-dirs: the session creates the user's folders (Desktop, Documents, Downloads...) in
+  # the language of the session, which Evidence's sidebar, the dock and captures use (Q-105).
   depends=(sherlockos-compositor sherlockos-themes libgcc glibc sh pam dbus wayland libxkbcommon
-    vulkan-icd-loader mesa)
+    vulkan-icd-loader mesa xdg-user-dirs)
   optdepends=(
     'sherlockos-evidence: the file manager'
     'sherlockos-control-room: the settings'
@@ -164,6 +166,9 @@ package_sherlockos-control-room() {
   depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa hwdata)
   cd "sherlockos-$pkgver"
   _install_programs control-room
+  # In the PATH, as Evidence: its desktop entry runs `control-room` (Q-105).
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/control-room "$pkgdir/usr/bin/control-room"
   install -Dm644 desktop/control-room/control-room.desktop \
     "$pkgdir/usr/share/applications/control-room.desktop"
 }
@@ -314,6 +319,9 @@ package_sherlockos-plymouth() {
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
   # The encrypted disk's question in the system's language (lot S-21h).
+  # The initramfs built again when the theme changes alone (lot Q-111).
+  install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-splash-initramfs.hook"
   install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.install \
     "$pkgdir/usr/lib/initcpio/install/sherlockos-crypt-prompt"
   install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.hook \
@@ -350,6 +358,10 @@ package_sherlockos-desktop() {
   # Printing listens from the first boot: the socket starts CUPS when an application prints.
   install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
   ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
+  # The lid and the power button (lot S-22, docs/laptop.md).
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/laptop/logind.conf \
+    "$pkgdir/usr/lib/systemd/logind.conf.d/50-sherlockos.conf"
 }
 
 package_sherlockos-greeter() {
@@ -418,10 +430,19 @@ package_sherlockos-hardware() {
     linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
     linux-firmware-broadcom linux-firmware-cirrus
     sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
+    libnotify polkit
   )
   cd "sherlockos-$pkgver"
-  install -Dm755 distro/packages/sherlockos/hardware/sherlockos-hardware-packages \
-    "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  local folder=distro/packages/sherlockos/hardware
+  install -Dm755 "$folder/sherlockos-hardware-packages" "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  # What a system installed without them is offered in the session, then installed after the
+  # user agreed, with an administrator's password (lot S-23b).
+  install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-offer" \
+    "$folder/sherlockos-hardware-install"
+  install -Dm644 "$folder/sherlockos-hardware-offer.desktop" \
+    "$pkgdir/etc/xdg/autostart/sherlockos-hardware-offer.desktop"
+  install -Dm644 "$folder/org.sherlockos.hardware.policy" \
+    "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.hardware.policy"
 }
 
 package_sherlockos-hw-asus() {

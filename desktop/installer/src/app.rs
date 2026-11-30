@@ -18,6 +18,7 @@ use install_engine::steps::WindowsState;
 use lock::app::Mascot;
 use lock::background::{Picture, Pictures};
 use sherlock_3d::{Cut, Mood, Sherlock3d};
+use sherlock_ui::focus::Focusable;
 use sherlock_ui::i18n::{self, Tr};
 use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
@@ -25,7 +26,9 @@ use sherlock_ui::motion::Animation;
 use sherlock_ui::{color, component, t, texts, typography};
 use std::path::PathBuf;
 
-use crate::model::{Choices, DiskMode, Page, Problem};
+use crate::keys::{self, Press};
+use crate::model::{self, Choices, DiskMode, Link, Page, Problem};
+use crate::network::{Net, NetPage};
 use crate::system::{self, Event};
 
 #[derive(Debug, Clone)]
@@ -37,7 +40,8 @@ pub enum Message {
     /// The blurred wallpaper behind the card, dark and light, as the lock screen's.
     Background(Pictures),
     Disks(Vec<Disk>),
-    Online(bool),
+    /// The network page and NetworkManager's answers.
+    Net(Net),
     Language(Language),
     Keyboard(&'static str),
     Disk(usize),
@@ -45,6 +49,10 @@ pub enum Message {
     User(String),
     Password(String),
     Confirm(String),
+    /// The computer's name, typed.
+    Hostname(String),
+    /// The machine's model, read from the firmware.
+    Model(String),
     Typed(String),
     /// How SherlockOS goes on the disk.
     Mode(DiskMode),
@@ -54,9 +62,13 @@ pub enum Message {
     Encrypt(bool),
     /// The slider of Windows' size, from its least to its most, 0 to 100.
     WindowsShare(u8),
+    /// A key no control took (`keys::press`).
+    Key(Press),
     Next,
     Back,
     Install,
+    /// The password hashed for the account and for GRUB, off the interface's thread.
+    Hashed(Result<(String, Option<String>), String>),
     Engine(Event),
     Restart,
 }
@@ -98,8 +110,9 @@ pub const MOODS: [Mood; 5] = [
     Mood::Sorry,
 ];
 
-/// Whether the window draws in software (tiny-skia), set once by `main` from the renderer's
-/// choice: the stage then shows sharp stills instead of the animation.
+/// Whether the window draws on the processor (tiny-skia, or Vulkan on lavapipe), set once by
+/// `main` from the renderer's choice: the stage then shows sharp stills instead of the
+/// animation, which would redraw the whole window 30 times a second on the processor.
 static SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_software(software: bool) {
@@ -124,7 +137,10 @@ pub struct Installer {
     disks: Vec<Disk>,
     /// The smallest disk the system fits on.
     minimum: u64,
-    online: bool,
+    /// The link and the Wi-Fi, on the network page.
+    net: NetPage,
+    /// The installation needs the network (`model::NETWORK_REQUIRED`).
+    network_required: bool,
     progress: Progress,
     /// The problem shown under the page, once « Continuer » was pressed.
     problem: Option<Problem>,
@@ -144,12 +160,14 @@ pub struct Installer {
 }
 
 impl Installer {
-    pub fn new(disks: Vec<Disk>, minimum: u64, online: bool) -> Self {
+    pub fn new(disks: Vec<Disk>, minimum: u64, link: Link) -> Self {
+        let language = match i18n::language() {
+            i18n::Language::French => Language::Fr,
+            i18n::Language::English => Language::En,
+        };
         let choices = Choices {
-            language: match i18n::language() {
-                i18n::Language::English => Language::En,
-                _ => Language::Fr,
-            },
+            language,
+            keyboard: model::keyboard_for(language).to_owned(),
             ..Choices::default()
         };
         Self {
@@ -157,7 +175,11 @@ impl Installer {
             choices,
             disks,
             minimum,
-            online,
+            net: NetPage {
+                link,
+                ..NetPage::default()
+            },
+            network_required: model::NETWORK_REQUIRED,
             progress: Progress::default(),
             problem: None,
             typed: String::new(),
@@ -177,15 +199,11 @@ impl Installer {
     /// interface's thread.
     pub fn boot() -> (Self, Task<Message>) {
         let minimum = install_engine::steps::minimum_disk(system::image_bytes());
-        let mut installer = Self::new(Vec::new(), minimum, false);
+        let mut installer = Self::new(Vec::new(), minimum, Link::Offline);
         installer.choices.encrypt = system::is_laptop();
         let disks =
             lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
-        let online = lock::in_background(
-            "network",
-            || Some(system::online()),
-            |o| o.map(Message::Online),
-        );
+        let online = NetPage::first_read();
         let mascot = lock::in_background(
             "mascot",
             || {
@@ -198,6 +216,11 @@ impl Installer {
                 ))
             },
         );
+        let model = lock::in_background(
+            "model",
+            || Some(system::machine_model()),
+            |m| m.map(Message::Model),
+        );
         let background = lock::in_background("background", system::backdrop, |pictures| {
             pictures.map(Message::Background)
         });
@@ -205,7 +228,7 @@ impl Installer {
             window::latest().and_then(|id| window::set_mode(id, window::Mode::Fullscreen));
         (
             installer,
-            Task::batch([disks, online, mascot, background, fullscreen]),
+            Task::batch([disks, online, mascot, model, background, fullscreen]),
         )
     }
 
@@ -224,6 +247,16 @@ impl Installer {
         self.slide = Animation::new(ui::PAGE_SPRING, 0.0, 0.0, self.now);
     }
 
+    /// The network page's state, for the tests.
+    pub fn net(&self) -> &NetPage {
+        &self.net
+    }
+
+    /// The installation needs the network, as it will once ADR 0055 applies: for the tests.
+    pub fn require_network(&mut self, required: bool) {
+        self.network_required = required;
+    }
+
     pub fn progress(&self) -> &Progress {
         &self.progress
     }
@@ -238,10 +271,37 @@ impl Installer {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        if self.animating() {
-            window::frames().map(Message::Frame)
-        } else {
-            Subscription::none()
+        let keys = iced::keyboard::listen()
+            .filter_map(keys::press)
+            .map(Message::Key);
+        let frames = match self.animating() {
+            true => window::frames().map(Message::Frame),
+            false => Subscription::none(),
+        };
+        // NetworkManager read again while its page is shown only.
+        let network = match self.page {
+            Page::Network => {
+                Subscription::run_with((), system::ticks).map(|()| Message::Net(Net::Tick))
+            }
+            _ => Subscription::none(),
+        };
+        Subscription::batch([keys, frames, network])
+    }
+
+    /// A key no control took: Tab moves the focus; Enter answers the page as its main button
+    /// does, but never « Installer », which only a click or the button's own focus presses;
+    /// Escape goes back wherever « Retour » is.
+    fn key(&mut self, press: Press) -> Task<Message> {
+        match press {
+            Press::Focus(direction) => keys::advance(direction),
+            Press::Enter => match self.page {
+                Page::Summary | Page::Installing => Task::none(),
+                Page::Done => self.update(Message::Restart),
+                _ if self.can_go_forward() => self.update(Message::Next),
+                _ => Task::none(),
+            },
+            Press::Escape if self.page.back(self.net.link).is_some() => self.update(Message::Back),
+            Press::Escape => Task::none(),
         }
     }
 
@@ -286,15 +346,21 @@ impl Installer {
                 }
                 self.disks = disks;
             }
-            Message::Online(online) => self.online = online,
+            Message::Net(change) => return self.net.update(change),
             Message::Language(language) => {
                 self.choices.language = language;
+                if !self.choices.keyboard_edited {
+                    self.choices.keyboard = model::keyboard_for(language).to_owned();
+                }
                 i18n::set_language(match language {
                     Language::Fr => i18n::Language::French,
                     Language::En => i18n::Language::English,
                 });
             }
-            Message::Keyboard(id) => self.choices.keyboard = id.to_owned(),
+            Message::Keyboard(id) => {
+                self.choices.keyboard = id.to_owned();
+                self.choices.keyboard_edited = true;
+            }
             Message::Disk(index) => {
                 self.choices.disk = self.disks.get(index).cloned();
                 self.choices.mode = DiskMode::Erase;
@@ -305,6 +371,8 @@ impl Installer {
             Message::User(user) => self.choices.set_user(user),
             Message::Password(password) => self.choices.password = password,
             Message::Confirm(confirm) => self.choices.confirm = confirm,
+            Message::Hostname(name) => self.choices.set_hostname(name),
+            Message::Model(model) => self.choices.set_model(model),
             Message::Typed(typed) => self.typed = typed,
             Message::Mode(mode) => {
                 self.choices.mode = mode;
@@ -334,51 +402,75 @@ impl Installer {
                     self.choices.windows = Some((windows.partition, bytes));
                 }
             }
-            Message::Next => match self.choices.check(self.page, self.minimum) {
+            Message::Next => match self.leave() {
                 Err(problem) => self.problem = Some(problem),
                 Ok(()) => {
-                    if let Some(next) = self.page.next(self.online) {
-                        if next == Page::Network {
-                            let online = lock::in_background(
-                                "network",
-                                || Some(system::online()),
-                                |o| o.map(Message::Online),
-                            );
-                            self.go(next);
-                            return online;
-                        }
+                    if let Some(next) = self.page.next(self.net.link) {
                         self.go(next);
+                        if next == Page::Network {
+                            return self.net.open();
+                        }
                     }
                 }
             },
             Message::Back => {
-                if let Some(back) = self.page.back(self.online) {
+                if let Some(back) = self.page.back(self.net.link) {
                     self.go(back);
+                    if back == Page::Network {
+                        return self.net.open();
+                    }
                 }
             }
+            Message::Key(press) => return self.key(press),
             Message::Install => return self.install(),
+            Message::Hashed(hashed) => return self.hashed(hashed),
             Message::Engine(event) => self.follow(event),
             Message::Restart => system::restart(),
         }
         Task::none()
     }
 
-    /// Nothing is written before this: the summary's button.
+    /// Whether the page may be left forward.
+    fn leave(&self) -> Result<(), Problem> {
+        match self.page {
+            Page::Network => model::leave_network(self.net.link, self.network_required),
+            page => self.choices.check(page, self.minimum),
+        }
+    }
+
+    /// Nothing is written before this: the summary's button. The installation's page comes at
+    /// once; the password is hashed on a thread of its own (`grub-mkpasswd-pbkdf2` derives its
+    /// key on purpose slowly), then the engine starts.
     fn install(&mut self) -> Task<Message> {
-        let hash = match system::hash(&self.choices.password) {
-            Ok(hash) => hash,
+        if self.choices.disk.is_none() {
+            return Task::none();
+        }
+        self.go(Page::Installing);
+        let password = self.choices.password.clone();
+        lock::in_background(
+            "hash",
+            move || {
+                let hashed =
+                    system::hash(&password).map(|hash| (hash, system::grub_hash(&password)));
+                Some(hashed)
+            },
+            |hashed| hashed.map(Message::Hashed),
+        )
+    }
+
+    /// The password hashed: the plan made, the engine started.
+    fn hashed(&mut self, hashed: Result<(String, Option<String>), String>) -> Task<Message> {
+        let plan = match hashed {
+            Ok((hash, grub)) => self.choices.plan(hash, grub),
             Err(err) => {
-                self.go(Page::Installing);
                 self.progress.failed = Some(err);
                 return Task::none();
             }
         };
-        let grub = system::grub_hash(&self.choices.password);
-        let Some(plan) = self.choices.plan(hash, grub) else {
-            return Task::none();
-        };
-        self.go(Page::Installing);
-        Task::run(system::install(&plan), Message::Engine)
+        match plan {
+            Some(plan) => Task::run(system::install(&plan), Message::Engine),
+            None => Task::none(),
+        }
     }
 
     fn follow(&mut self, event: Event) {
@@ -424,9 +516,11 @@ impl Installer {
     /// disk has no room, there being nothing to choose then (the other pages say what is
     /// missing when it is pressed).
     pub fn can_go_forward(&self) -> bool {
-        !(self.page == Page::Disk
+        let beside_unread = self.page == Page::Disk
             && self.choices.mode == DiskMode::Beside
-            && self.choices.windows.is_none())
+            && self.choices.windows.is_none();
+        let offline = self.page == Page::Network && self.leave().is_err();
+        !(beside_unread || offline)
     }
 
     fn mood(&self) -> Mood {
@@ -443,6 +537,7 @@ impl Installer {
         Tr(match self.page {
             Page::Welcome => "installer-sherlock-welcome",
             Page::Keyboard => "installer-sherlock-keyboard",
+            Page::Network if self.network_required => "installer-sherlock-network-required",
             Page::Network => "installer-sherlock-network",
             Page::Disk => "installer-sherlock-disk",
             Page::Account => "installer-sherlock-account",
@@ -553,17 +648,24 @@ impl Installer {
     fn question(&self) -> Element<'_, Message> {
         let offset = self.slide.value(self.now) as f32 * ui::PAGE_SLIDE * self.direction;
         // On a small screen the question scrolls above its buttons, which stay in place.
+        // Room for the focus ring inside the scroller, which clips: taken from the question's
+        // padding, the page stays in place.
+        let ring = ring_room();
         let page = container(self.page_view()).padding(
-            Padding::default()
-                .left(offset.max(0.0))
-                .right((-offset).max(0.0)),
+            Padding::new(ring)
+                .left(ring + offset.max(0.0))
+                .right(ring + (-offset).max(0.0)),
         );
         // The scroller of the desktop (UI-11): it floats over the page only while it moves, and
         // hides nothing at rest.
-        let page = sherlock_ui::scroll::scroll(page).height(Length::Fill);
-        column![page, self.buttons()]
-            .spacing(ui::CONTENT_GAP)
-            .padding(ui::QUESTION_PADDING)
+        let page = sherlock_ui::scroll::scroll(page)
+            .id(keys::PAGE)
+            .height(Length::Fill);
+        let [vertical, horizontal] = ui::QUESTION_PADDING;
+        let buttons = container(self.buttons()).padding([0.0, ring]);
+        column![page, buttons]
+            .spacing(ui::CONTENT_GAP - ring)
+            .padding([vertical - ring, horizontal - ring])
             .into()
     }
 
@@ -571,8 +673,7 @@ impl Installer {
         let (title, intro) = match self.page {
             Page::Welcome => ("installer-welcome-title", "installer-welcome-text"),
             Page::Keyboard => ("installer-keyboard-title", "installer-keyboard-text"),
-            Page::Network if self.online => ("installer-network-title", "installer-network-online"),
-            Page::Network => ("installer-network-title", "installer-network-text"),
+            Page::Network => ("installer-network-title", ""),
             Page::Disk => ("installer-disk-title", "installer-disk-text"),
             Page::Account => ("installer-account-title", "installer-account-text"),
             Page::Summary => ("installer-summary-title", "installer-summary-text"),
@@ -583,15 +684,18 @@ impl Installer {
             text(Tr(title).get())
                 .font(typography::TITLE)
                 .size(ui::TITLE_SIZE),
-            text(Tr(intro).get())
-                .size(ui::INTRO_SIZE)
-                .color(color::palette().text_secondary),
+            text(match self.page {
+                Page::Network => self.net.intro(self.network_required),
+                _ => Tr(intro).get(),
+            })
+            .size(ui::INTRO_SIZE)
+            .color(color::palette().text_secondary),
         ]
         .spacing(ui::TEXT_GAP);
         let body: Element<'_, Message> = match self.page {
             Page::Welcome => self.languages(),
             Page::Keyboard => self.keyboards(),
-            Page::Network => Space::new().into(),
+            Page::Network => self.net.view(),
             Page::Disk => self.disks(),
             Page::Account => self.account(),
             Page::Summary => self.summary(),
@@ -607,6 +711,7 @@ impl Installer {
 
     fn problem_text(&self, problem: Problem) -> String {
         match problem {
+            Problem::NoNetwork => t!("installer-network-required"),
             Problem::NoDisk => t!("installer-disk-choose"),
             Problem::DiskTooSmall => {
                 t!("installer-disk-too-small", size = texts::size(self.minimum))
@@ -615,6 +720,7 @@ impl Installer {
             Problem::BadUser => t!("installer-account-bad-user"),
             Problem::ShortPassword => t!("installer-account-short"),
             Problem::PasswordsDiffer => t!("installer-account-differ"),
+            Problem::BadHostname => t!("installer-account-bad-hostname"),
             Problem::NoWindowsSize => t!("installer-beside-no-size"),
         }
     }
@@ -665,7 +771,10 @@ impl Installer {
         )
         .width(Length::Fixed(ui::FIELD_WIDTH));
         column![
-            container(sherlock_ui::scroll::scroll(list)).max_height(ui::LIST_MAX_HEIGHT),
+            container(
+                sherlock_ui::scroll::scroll(container(list).padding(ring_room())).id(keys::LIST)
+            )
+            .max_height(ui::LIST_MAX_HEIGHT),
             field
         ]
         .spacing(ui::ROW_GAP)
@@ -831,11 +940,30 @@ impl Installer {
     }
 
     fn account(&self) -> Element<'_, Message> {
+        // A label over each field: a field filled for you no longer shows its placeholder.
         let field = |label: &'static str, value: &str, on: fn(String) -> Message, secure: bool| {
-            component::text_field(Tr(label).get(), value, Some(on))
-                .secure(secure)
-                .width(Length::Fixed(ui::FIELD_WIDTH))
+            column![
+                text(Tr(label).get())
+                    .size(ui::LEGEND_SIZE)
+                    .color(color::palette().text_secondary),
+                component::text_field("", value, Some(on))
+                    .secure(secure)
+                    .width(Length::Fixed(ui::FIELD_WIDTH)),
+            ]
+            .spacing(ui::TEXT_GAP / 2.0)
         };
+        let host = column![
+            field(
+                "installer-account-hostname",
+                &self.choices.hostname,
+                Message::Hostname,
+                false
+            ),
+            text(Tr("installer-account-hostname-help").get())
+                .size(ui::LEGEND_SIZE)
+                .color(color::palette().text_tertiary),
+        ]
+        .spacing(ui::TEXT_GAP / 2.0);
         column![
             field(
                 "installer-account-full-name",
@@ -861,6 +989,7 @@ impl Installer {
                 Message::Confirm,
                 true
             ),
+            host
         ]
         .spacing(ui::ROW_GAP)
         .into()
@@ -909,6 +1038,7 @@ impl Installer {
                 line("installer-summary-language", language.to_owned()),
                 line("installer-summary-keyboard", keyboard.to_owned()),
                 line("installer-summary-account", account),
+                line("installer-summary-hostname", self.choices.hostname.clone()),
                 line(
                     "installer-summary-encryption",
                     Tr(if self.choices.encrypt {
@@ -981,13 +1111,15 @@ impl Installer {
         let mut buttons = row![Space::new().width(Length::Fill)]
             .spacing(ui::BUTTON_GAP)
             .align_y(Alignment::Center);
-        if self.page.back(self.online).is_some() {
+        if self.page.back(self.net.link).is_some() {
             buttons = buttons.push(
                 component::secondary_button(Tr("installer-back").get(), Some(Message::Back))
                     .width(Length::Fixed(ui::BUTTON_WIDTH)),
             );
         }
-        if self.page == Page::Network && !self.online {
+        // Offline, while the key carries the system: the network is not needed (ADR 0055 will
+        // remove this button).
+        if self.page == Page::Network && !self.net.link.online() && !self.network_required {
             buttons = buttons.push(
                 component::secondary_button(Tr("installer-skip").get(), Some(Message::Next))
                     .width(Length::Fixed(ui::BUTTON_WIDTH * 1.4)),
@@ -995,8 +1127,16 @@ impl Installer {
             return buttons.into();
         }
         let forward = match self.page {
+            // Says what it does: erasing the disk, or the install beside Windows.
             Page::Summary => {
-                component::danger_button(Tr("installer-install").get(), Some(Message::Install))
+                let label = match self.choices.mode {
+                    DiskMode::Erase => "installer-install-erase",
+                    DiskMode::Beside => "installer-install",
+                };
+                let install = component::danger_button(Tr(label).get(), Some(Message::Install));
+                return buttons
+                    .push(install.width(Length::Fixed(ui::BUTTON_WIDTH * 1.4)))
+                    .into();
             }
             Page::Installing if self.progress.failed.is_none() => {
                 return buttons.into();
@@ -1047,35 +1187,44 @@ fn choice<'a>(
     let content = content
         .push(container(texts).width(Length::Fill))
         .push(mark);
-    button(container(content).center_y(Length::Fill))
+    let card = button(container(content).center_y(Length::Fill))
         .padding(ui::CHOICE_PADDING)
         .width(Length::Fill)
         .height(Length::Fixed(ui::CHOICE_HEIGHT))
-        .on_press(message)
-        .style(move |_, status| {
-            let palette = color::palette();
-            let fill = match (chosen, status) {
-                (true, _) => palette.accent_soft,
-                (false, button::Status::Hovered) => palette.hover,
-                (false, button::Status::Pressed) => palette.pressed,
-                _ => palette.card,
-            };
-            let edge = if chosen {
-                palette.accent_border
-            } else {
-                palette.card_border
-            };
-            button::Style {
-                background: Some(Background::Color(fill.into())),
-                text_color: palette.text_primary.into(),
-                border: Border::default()
-                    .rounded(ui::CHOICE_RADIUS)
-                    .width(1.0)
-                    .color(edge),
-                ..button::Style::default()
-            }
-        })
-        .into()
+        .on_press(message.clone())
+        .style(move |_, status| choice_style(chosen, status));
+    // Tab reaches it, Enter or Space chooses it, its ring shows where the focus is.
+    Focusable::new(card, Some(message), ui::CHOICE_RADIUS).into()
+}
+
+/// What the focus ring takes around a control.
+fn ring_room() -> f32 {
+    sherlock_ui::metrics::FOCUS_RING_GAP + sherlock_ui::metrics::FOCUS_RING_WIDTH
+}
+
+/// The style of a large choice: green once chosen, veiled on hover.
+pub(crate) fn choice_style(chosen: bool, status: button::Status) -> button::Style {
+    let palette = color::palette();
+    let fill = match (chosen, status) {
+        (true, _) => palette.accent_soft,
+        (false, button::Status::Hovered) => palette.hover,
+        (false, button::Status::Pressed) => palette.pressed,
+        _ => palette.card,
+    };
+    let edge = if chosen {
+        palette.accent_border
+    } else {
+        palette.card_border
+    };
+    button::Style {
+        background: Some(Background::Color(fill.into())),
+        text_color: palette.text_primary.into(),
+        border: Border::default()
+            .rounded(ui::CHOICE_RADIUS)
+            .width(1.0)
+            .color(edge),
+        ..button::Style::default()
+    }
 }
 
 /// The disk before and after: its partitions as they are, then EFI and SherlockOS alone.
@@ -1261,6 +1410,7 @@ fn step_key(step: Step) -> &'static str {
         Step::Configure => "installer-step-configure",
         Step::Account => "installer-step-account",
         Step::Keyring => "installer-step-keyring",
+        Step::Drivers => "installer-step-drivers",
         Step::Initramfs => "installer-step-initramfs",
         Step::Bootloader => "installer-step-bootloader",
         Step::Finish => "installer-step-finish",
@@ -1325,5 +1475,20 @@ mod tests {
             start < middle && middle < end && end <= 1.0,
             "{start} {middle} {end}"
         );
+    }
+
+    /// The keyboard follows the language until one is picked (English, then US by default).
+    #[test]
+    fn the_keyboard_follows_the_language_until_picked() {
+        let mut installer = Installer::new(Vec::new(), 0, Link::Offline);
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "fr");
+        let _ = installer.update(Message::Language(Language::En));
+        assert_eq!(installer.choices.keyboard, "us");
+        let _ = installer.update(Message::Keyboard("de"));
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "de");
+        // The process's language as it was, the tests' French.
+        i18n::set_language(i18n::Language::French);
     }
 }

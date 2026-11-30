@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use iced::futures::channel::oneshot;
 use iced::widget::{
-    Space, button, column, container, image, mouse_area, pin, row, stack, text, text_input,
+    Space, button, column, container, image, mouse_area, pin, row, stack, text, text_input, tooltip,
 };
 use iced::{
     Alignment, Background, Border, Color as IcedColor, Element, Event, Length, Padding, Point,
@@ -34,10 +34,14 @@ use sherlock_ui::i18n;
 use sherlock_ui::icon::Icon;
 use sherlock_ui::lock::screen::{self as screen, Colors};
 use sherlock_ui::motion::Animation;
-use sherlock_ui::{strings, typography};
+use sherlock_ui::{metrics, strings, theme, typography};
 use system_services::secret::Secret;
 
 use crate::login::{Outcome, Report};
+use crate::trace::{self, Entrance};
+
+/// How long the entrance runs, the frames asked for all along.
+const ENTRANCE: Duration = Duration::from_millis(1400);
 use crate::memory::{LAYOUTS, Memory, Region};
 use crate::sessions::{SHERLOCKOS, Session};
 use crate::users::{Account, User};
@@ -62,6 +66,14 @@ pub fn password_field() -> iced::widget::Id {
 pub fn name_field() -> iced::widget::Id {
     iced::widget::Id::new("name")
 }
+/// The id of the pill of the user of index `index`; `users.len()` is « Autre… ».
+pub fn user_pill(index: usize) -> iced::widget::Id {
+    iced::widget::Id::from(format!("user-{index}"))
+}
+/// The id of the button back to the choice of the user, beside the name.
+pub fn back_button() -> iced::widget::Id {
+    iced::widget::Id::new("back")
+}
 
 #[to_exwlshell_message]
 #[derive(Debug, Clone)]
@@ -76,8 +88,12 @@ pub enum Message {
     Here(window::Id),
     /// A key: it ends the entrance; the arrows choose the user while nothing is typed.
     Key(Option<Step>),
-    /// A user of the pills; the one past the last is « Autre… ».
+    /// A user of the pills, clicked or taken with Enter: the one past the last is « Autre… ».
     Select(usize),
+    /// Back to the choice of the user: the button beside the name (lot D-24h).
+    Back,
+    /// A click on a field that has not the keyboard: it takes it.
+    Field(Stage),
     OtherName(String),
     Typed(Secret),
     Submit,
@@ -108,6 +124,17 @@ pub enum Message {
     Layout(usize),
 }
 
+/// Which part of the form has the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// The pills of the users: the arrows choose one, Enter takes it.
+    Users,
+    /// The name typed for « Autre… ».
+    Name,
+    /// The password.
+    Password,
+}
+
 /// A key the screen treats apart: the arrows choose the user, Tab moves the focus between the
 /// field and the buttons (backward with Shift), Escape empties the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +149,8 @@ pub struct Greeter {
     users: Vec<User>,
     /// The index of the selected user; `users.len()` is « Autre… ».
     selected: usize,
+    /// Which part of the form has the keyboard (lot D-24h).
+    stage: Stage,
     /// When the selection last changed.
     switched: Option<Duration>,
     other_name: String,
@@ -161,6 +190,8 @@ pub struct Greeter {
     last_key: Option<Duration>,
     /// The first frame was drawn: the entrance starts from it.
     drawn: bool,
+    /// Its frames, for the log (lot D-24i).
+    entrance: Entrance,
     /// How many times the field was given the keyboard (the tests).
     focus_requests: u32,
     asked: Option<(u32, u32)>,
@@ -197,6 +228,7 @@ impl Greeter {
         let mut greeter = Self {
             users,
             selected,
+            stage: Stage::Password,
             switched: None,
             other_name: String::new(),
             sessions,
@@ -225,6 +257,7 @@ impl Greeter {
             background_at: None,
             last_key: None,
             drawn: false,
+            entrance: Entrance::new(now),
             focus_requests: 0,
             asked: None,
             scale: 1.0,
@@ -241,6 +274,7 @@ impl Greeter {
         };
         greeter.session = greeter.remembered_session();
         greeter.take_remembered_region();
+        greeter.stage = greeter.field_stage();
         greeter
     }
 
@@ -356,6 +390,11 @@ impl Greeter {
         self.selected >= self.users.len()
     }
 
+    /// The name typed for « Autre… ».
+    pub fn other_name(&self) -> &str {
+        &self.other_name
+    }
+
     /// The login name that will be sent.
     fn user_name(&self) -> &str {
         match self.users.get(self.selected) {
@@ -419,7 +458,7 @@ impl Greeter {
             Phase::Refused(at, _) => t < at + screen::SHAKE + Duration::from_millis(400),
         };
         let picture = self.background_at;
-        (!self.entered && t < Duration::from_millis(1400))
+        (!self.entered && t < ENTRANCE)
             || recent(self.switched, ui::LOOK_AT_USER)
             || recent(
                 self.session_switched.map(|s| s.0),
@@ -431,6 +470,24 @@ impl Greeter {
             || self.departure.is_some_and(|d| d.animating(t))
             || self.moving.is_some_and(|m| m.running(t))
             || self.theme.running()
+    }
+
+    /// A frame came `now`: said in the log while the entrance runs (lot D-24i).
+    fn note_frame(&mut self, now: Instant) {
+        let at = self.elapsed();
+        let running = !self.entered && at < ENTRANCE;
+        if let Some(note) = self.entrance.frame(now, at, running) {
+            trace::say(note);
+        }
+    }
+
+    /// A key, or the password sent, ends the entrance: everything in place at once.
+    fn end_entrance(&mut self) {
+        if !std::mem::replace(&mut self.entered, true)
+            && let Some(note) = self.entrance.key(self.elapsed())
+        {
+            trace::say(note);
+        }
     }
 
     fn ask_background(&mut self) -> Task<Message> {
@@ -469,18 +526,43 @@ impl Greeter {
         ])
     }
 
-    /// The field that takes the keys: the name for « Autre… » until one is typed, else the
-    /// password.
-    /// Gives the keyboard to the field: whatever took it (a click elsewhere, Escape in the
+    /// Gives the keyboard back to the stage: whatever took it (a click elsewhere, Escape in the
     /// field, the spinner in its place), the next key goes there.
     fn focus(&mut self) -> Task<Message> {
         self.focus_requests += 1;
-        let id = if self.other() && self.other_name.trim().is_empty() {
-            name_field()
+        iced::widget::operation::focus(self.focus_target())
+    }
+
+    /// The keyboard in the name of « Autre… », the name kept and selected: a key replaces it.
+    fn focus_name(&mut self) -> Task<Message> {
+        Task::batch([
+            self.focus(),
+            iced::widget::operation::select_all(name_field()),
+        ])
+    }
+
+    /// Which part of the form has the keyboard.
+    pub fn stage(&self) -> Stage {
+        self.stage
+    }
+
+    /// The field of the selected user: the name for « Autre… », else the password.
+    fn field_stage(&self) -> Stage {
+        if self.other() {
+            Stage::Name
         } else {
-            password_field()
-        };
-        iced::widget::operation::focus(id)
+            Stage::Password
+        }
+    }
+
+    /// The id of what has the keyboard: the pill of the selected user, the name or the
+    /// password.
+    pub fn focus_target(&self) -> iced::widget::Id {
+        match self.stage {
+            Stage::Users => user_pill(self.selected),
+            Stage::Name => name_field(),
+            Stage::Password => password_field(),
+        }
     }
 
     /// How many times the field was given the keyboard (the tests).
@@ -508,24 +590,76 @@ impl Greeter {
             None => users.len(),
         };
         self.users = users;
+        // The pills only while there are several users, the name only for « Autre… ».
+        match self.stage {
+            Stage::Users if self.users.len() < 2 => self.stage = self.field_stage(),
+            Stage::Name if !self.other() => self.stage = Stage::Password,
+            _ => {}
+        }
     }
 
-    fn select(&mut self, index: usize) -> Task<Message> {
+    /// greetd is checking, or the screen leaves: nothing of the form changes.
+    fn busy(&self) -> bool {
+        matches!(self.phase, Phase::Checking(_) | Phase::Leaving(_))
+    }
+
+    /// Another user than this one may be chosen: several users, or « Autre… » (the only choice
+    /// when there is no user). A single user: never.
+    fn can_go_back(&self) -> bool {
+        self.users.len() > 1 || self.other()
+    }
+
+    /// The password emptied, with what goes with it: never sent for another user.
+    fn clear_password(&mut self) {
+        self.password = Secret::default();
+        (self.reveal, self.typed, self.note) = (false, false, None);
+        self.phase = Phase::Typing;
+    }
+
+    /// The selection moves to `index`, with that user's session and language; the password is
+    /// emptied.
+    fn choose(&mut self, index: usize) {
         let index = index.min(self.users.len());
-        let busy = matches!(self.phase, Phase::Checking(_) | Phase::Leaving(_));
-        if busy {
-            return Task::none();
-        }
         if index == self.selected {
-            return self.focus();
+            return;
         }
         self.selected = index;
         self.switched = Some(self.elapsed());
         self.session = self.remembered_session().or(self.session);
         self.take_remembered_region();
-        self.password = Secret::default();
-        (self.reveal, self.typed, self.note) = (false, false, None);
-        self.phase = Phase::Typing;
+        self.clear_password();
+    }
+
+    /// A user taken, by a click on their pill (even while a password is typed) or Enter on it:
+    /// the keyboard goes to their password, or to the name for « Autre… », kept and selected.
+    fn select(&mut self, index: usize) -> Task<Message> {
+        if self.busy() {
+            return Task::none();
+        }
+        self.choose(index);
+        if self.other() && self.stage != Stage::Name {
+            // Back to the name: a password typed for it goes.
+            self.clear_password();
+            self.stage = Stage::Name;
+            return self.focus_name();
+        }
+        self.stage = self.field_stage();
+        self.focus()
+    }
+
+    /// Back to the choice of the user, from the password (Escape on an empty field, or the
+    /// button beside the name): the password emptied, the pills take the keyboard, or the name
+    /// for « Autre… ». A single user: the keyboard stays in the field.
+    fn back(&mut self) -> Task<Message> {
+        if self.busy() || !self.can_go_back() {
+            return self.focus();
+        }
+        self.clear_password();
+        if self.other() {
+            self.stage = Stage::Name;
+            return self.focus_name();
+        }
+        self.stage = Stage::Users;
         self.focus()
     }
 
@@ -533,6 +667,7 @@ impl Greeter {
         match message {
             Message::Surface(id) => {
                 self.surfaces.push(id);
+                tracing::info!(screens = self.surfaces.len(), "surface of a screen");
                 if self.primary.is_none() {
                     self.primary = Some(id);
                 }
@@ -542,6 +677,14 @@ impl Greeter {
                 // The first size of the screen of the form: its widgets exist from now on, so
                 // the field takes the keyboard at once.
                 let first = self.sizes.insert(id, size).is_none();
+                if first {
+                    tracing::info!(
+                        width = size.width,
+                        height = size.height,
+                        form = self.primary == Some(id),
+                        "size of a screen"
+                    );
+                }
                 let background = self.ask_background();
                 if first && self.primary == Some(id) {
                     return Task::batch([background, self.focus()]);
@@ -596,41 +739,90 @@ impl Greeter {
                 }
             }
             Message::Key(step) => {
-                self.entered = true;
-                // The arrows go through the users while nothing is typed.
-                if self.password.is_empty() && !(self.other() && !self.other_name.is_empty()) {
-                    let last = self.last_choice();
-                    match step {
-                        Some(Step::Left) => return self.select(self.selected.saturating_sub(1)),
-                        Some(Step::Right) => return self.select((self.selected + 1).min(last)),
-                        _ => {}
+                self.end_entrance();
+                // The arrows go through the users while nothing is typed; on the pills, the
+                // keyboard stays on them.
+                let choosing = match self.stage {
+                    Stage::Users => true,
+                    Stage::Name => self.other_name.is_empty(),
+                    Stage::Password => {
+                        self.password.is_empty() && !(self.other() && !self.other_name.is_empty())
                     }
+                };
+                let next = match step {
+                    Some(Step::Left) => Some(self.selected.saturating_sub(1)),
+                    Some(Step::Right) => Some((self.selected + 1).min(self.last_choice())),
+                    _ => None,
+                };
+                if let Some(index) = next.filter(|_| choosing && !self.busy()) {
+                    if self.stage == Stage::Users {
+                        self.choose(index);
+                        return self.focus();
+                    }
+                    return self.select(index);
                 }
                 match step {
+                    // Tab from the pills takes the user, as Enter does; from the name, it goes
+                    // on to the password.
+                    Some(Step::Tab { back: false }) if self.stage == Stage::Users => {
+                        return self.select(self.selected);
+                    }
+                    Some(Step::Tab { back: false }) if self.stage == Stage::Name => {
+                        self.stage = Stage::Password;
+                        return self.focus();
+                    }
                     Some(Step::Tab { back }) => {
                         return sherlock_ui::focus::advance(match back {
                             true => sherlock_ui::focus::Direction::Previous,
                             false => sherlock_ui::focus::Direction::Next,
                         });
                     }
-                    // Escape empties the field and keeps the keyboard in it.
                     Some(Step::Escape) if self.region_menu => {
                         self.region_menu = false;
                         return self.focus();
                     }
+                    // Escape empties the password first; on an empty one, it goes back to the
+                    // choice of the user; from the name of « Autre… », back to the pills.
                     Some(Step::Escape)
                         if matches!(self.phase, Phase::Typing | Phase::Refused(..)) =>
                     {
-                        self.password = Secret::default();
-                        self.phase = Phase::Typing;
+                        match self.stage {
+                            Stage::Password if !self.password.is_empty() => {
+                                self.password = Secret::default();
+                                self.phase = Phase::Typing;
+                            }
+                            Stage::Password => return self.back(),
+                            Stage::Name if self.users.len() > 1 => {
+                                self.clear_password();
+                                self.stage = Stage::Users;
+                            }
+                            Stage::Name | Stage::Users => {}
+                        }
                         return self.focus();
                     }
                     _ => {}
                 }
             }
             Message::Select(index) => return self.select(index),
+            Message::Back => return self.back(),
+            Message::Field(stage) => {
+                if !self.busy() {
+                    self.stage = match stage {
+                        Stage::Users if self.users.len() > 1 => Stage::Users,
+                        Stage::Name if self.other() => Stage::Name,
+                        _ => Stage::Password,
+                    };
+                }
+                return self.focus();
+            }
             Message::OtherName(name) => {
                 if matches!(self.phase, Phase::Typing | Phase::Refused(..)) {
+                    // A password typed for another name is never sent for this one.
+                    let before = self.other_name.trim();
+                    if !before.is_empty() && before != name.trim() && !self.password.is_empty() {
+                        self.clear_password();
+                    }
+                    self.stage = Stage::Name;
                     self.other_name = name;
                     self.phase = Phase::Typing;
                     self.last_key = Some(self.elapsed());
@@ -641,6 +833,7 @@ impl Greeter {
                     self.typed |= !typed.is_empty();
                     self.last_key = Some(self.elapsed());
                     self.password = typed;
+                    self.stage = Stage::Password;
                     self.phase = Phase::Typing;
                     self.armed.disarm();
                 }
@@ -697,6 +890,7 @@ impl Greeter {
                      }| image::Handle::from_rgba(width, height, rgba);
                 self.background = Some((handle(dark), handle(light)));
                 self.background_at = self.drawn.then(|| self.elapsed());
+                tracing::info!(drawn = self.drawn, "the picture behind is read");
             }
             Message::Theme(theme) => self.theme.set(theme, Instant::now()),
             Message::Accounts(accounts) => self.take_accounts(&accounts),
@@ -707,10 +901,12 @@ impl Greeter {
                         self.start = now;
                     }
                     self.now = now;
+                    self.note_frame(now);
                     // The field takes the keyboard with the first frame, whatever came before.
                     return self.focus();
                 }
                 self.now = now;
+                self.note_frame(now);
                 self.theme.tick(now);
                 let elapsed = self.elapsed();
                 if let Some(departure) = self.departure.as_mut()
@@ -733,12 +929,24 @@ impl Greeter {
     }
 
     fn submit(&mut self) -> Task<Message> {
+        // Enter in the name of « Autre… »: on to its password.
+        let editable = matches!(self.phase, Phase::Typing | Phase::Refused(..));
+        if editable && self.stage == Stage::Name && self.password.is_empty() {
+            if self.other_name.trim().is_empty() {
+                self.note = Some(ui::NO_USER.into());
+            } else {
+                self.note = None;
+                self.stage = Stage::Password;
+            }
+            return self.focus();
+        }
         if !matches!(self.phase, Phase::Typing) || self.password.is_empty() {
             return self.focus();
         }
         let user = self.user_name().to_owned();
         if user.is_empty() {
             self.note = Some(ui::NO_USER.into());
+            self.stage = Stage::Name;
             return self.focus();
         }
         let Some(mut session) = self.session().cloned() else {
@@ -749,7 +957,7 @@ impl Greeter {
         session
             .env
             .push(format!("LANGUAGE={}", self.region.language.code()));
-        self.entered = true;
+        self.end_entrance();
         self.note = None;
         self.phase = Phase::Checking(self.elapsed());
         // The field empties now: the password goes to greetd, and nowhere else.
@@ -1052,6 +1260,7 @@ impl Greeter {
         );
         let gaze = match self.switched {
             Some(at) if t < at + ui::LOOK_AT_USER => Some(chips),
+            _ if self.stage == Stage::Users => Some(chips),
             _ => self
                 .looks_at_field()
                 .then(|| view::field_point(diameter, self.chips_height())),
@@ -1065,15 +1274,61 @@ impl Greeter {
         view::bubble(avatar, diameter, self.progress(1), colors)
     }
 
-    /// The name, then the pills to choose another user when there are several.
+    /// The name, then the pills to choose another user when there are several. While another
+    /// user may be chosen, the button back to that choice sits on the left of the name while
+    /// the password has the keyboard, and the same room is kept on the right: the name stays in
+    /// the middle, and nothing moves when the button shows.
     fn identity(&self, colors: &Colors) -> Element<'_, Message> {
-        let name = self.name(colors);
+        let mut name = self.name(colors);
+        if self.can_go_back() {
+            let shown = self.stage == Stage::Password
+                && matches!(self.phase, Phase::Typing | Phase::Refused(..));
+            let back = match shown {
+                true => self.back_button(colors),
+                false => Space::new().width(ui::BACK_BUTTON).into(),
+            };
+            name = row![back, name, Space::new().width(ui::BACK_BUTTON)]
+                .spacing(ui::BACK_GAP)
+                .align_y(Alignment::Center)
+                .into();
+        }
         if self.users.len() < 2 {
             return name;
         }
         column![name, Space::new().height(ui::CHIPS_GAP), self.chips(colors)]
             .align_x(Alignment::Center)
             .into()
+    }
+
+    /// The discreet round button back to the choice of the user: its icon, a glass on hover,
+    /// Tab reaches it, Enter or Space presses it. Its label is its tooltip.
+    fn back_button(&self, colors: &Colors) -> Element<'_, Message> {
+        let presence = self.presence(2);
+        let tint = color_of(fade(colors.secondary, presence));
+        let hover = fade(colors.button_hover, presence);
+        let pressed = button(
+            container(component::icon(Icon::Back, ui::BACK_ICON, tint)).center(ui::BACK_BUTTON),
+        )
+        .on_press(Message::Back)
+        .padding(0)
+        .style(move |_, status| button::Style {
+            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                .then_some(Background::Color(hover)),
+            border: Border::default().rounded(ui::BACK_BUTTON / 2.0),
+            ..button::Style::default()
+        });
+        let focusable =
+            Focusable::new(pressed, Some(Message::Back), ui::BACK_BUTTON / 2.0).id(back_button());
+        // iced 0.14 exposes nothing to screen readers: the label of an icon-only button shows
+        // as a tooltip, until AccessKit (`docs/sherlock-ui.md`).
+        tooltip(
+            focusable,
+            container(component::body(ui::BACK.get()))
+                .padding(metrics::MENU_PADDING)
+                .style(theme::tooltip),
+            tooltip::Position::Left,
+        )
+        .into()
     }
 
     /// One small pill per user, by the name shown (« … » when too long), « Autre… » last; the
@@ -1103,7 +1358,7 @@ impl Greeter {
             let label = ellipsis(label)
                 .size(ui::CHIP_TEXT_SIZE)
                 .color(color_of(tint));
-            button(
+            let pill = button(
                 container(label)
                     .max_width(ui::CHIP_MAX_WIDTH - 2.0 * ui::CHIP_PADDING)
                     .center_y(ui::CHIP_HEIGHT),
@@ -1123,8 +1378,15 @@ impl Greeter {
                     .width(if selected { 1.0 } else { 0.0 })
                     .color(edge),
                 ..button::Style::default()
-            })
-            .into()
+            });
+            // While the pills have the keyboard, the selected one is its only stop, ringed: the
+            // arrows move the choice, Enter takes it.
+            let stop = selected && self.stage == Stage::Users;
+            Focusable::new(pill, Some(Message::Select(index)), ui::CHIP_HEIGHT / 2.0)
+                .id(user_pill(index))
+                .tab_stop(stop)
+                .ring(stop)
+                .into()
         });
         row(chips)
             .spacing(ui::CHIP_GAP)
@@ -1145,11 +1407,14 @@ impl Greeter {
                 .padding(Padding::from([0.0, screen::FIELD_RADIUS]))
                 .width(screen::FIELD_WIDTH)
                 .style(field_style(colors, presence));
-            return container(input)
+            let field = container(input)
                 .height(screen::FIELD_HEIGHT)
                 .align_y(Alignment::Center)
-                .style(pill_style(colors, presence))
-                .into();
+                .style(pill_style(colors, presence));
+            return match editable && self.stage != Stage::Name {
+                true => inactive(field, Stage::Name),
+                false => field.into(),
+            };
         }
         let shown = self
             .users
@@ -1210,6 +1475,11 @@ impl Greeter {
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(pill_style(colors, presence));
+        let editable = matches!(self.phase, Phase::Typing | Phase::Refused(..));
+        let pill = match editable && self.stage != Stage::Password {
+            true => inactive(pill, Stage::Password),
+            false => pill.into(),
+        };
         let dx = match self.phase {
             Phase::Refused(at, _) => {
                 let p = t.saturating_sub(at).as_secs_f32() / screen::SHAKE.as_secs_f32();
@@ -1408,6 +1678,16 @@ impl Greeter {
         });
         row(buttons).spacing(screen::MACHINE_GAP).into()
     }
+}
+
+/// A field that has not the keyboard: a click on it reaches it through `Message::Field`, so that
+/// the stage always says where the keys go (a click straight in it would be taken back by the
+/// stage's field).
+fn inactive<'a>(field: impl Into<Element<'a, Message>>, stage: Stage) -> Element<'a, Message> {
+    let target = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+        .on_press(Message::Field(stage))
+        .interaction(mouse::Interaction::Text);
+    stack![field.into(), target].into()
 }
 
 /// A discreet text button.
