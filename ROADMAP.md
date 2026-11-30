@@ -227,7 +227,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26d, D-26i, D-26j | Changes made elsewhere followed, files off the interface thread, search that scrolls to the setting | Done |
 | D-26n1 to D-26n3, D-26o1, D-26o2 | Network and Bluetooth pages, shared with the bar through `system-services` | Done |
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
-| D-26 | Dock and bar, containers, games and graphics card, updates, users, about (Sherlock's page: A-22c) | Planned |
+| D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
+| D-26 | Dock and bar, containers, games and graphics card, updates, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons
 

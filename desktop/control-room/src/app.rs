@@ -3,6 +3,7 @@
 //! that reads the file follows it live.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -478,6 +479,9 @@ pub enum Message {
     AppWritten(Kind, bool),
     /// The Bluetooth page: BlueZ read, an action asked or ended (lot D-26o).
     Bluetooth(crate::bluetooth::Msg),
+    /// « À propos »: the system and the machine read (lot D-26e); its link to the release notes.
+    About(Box<crate::about::About>),
+    OpenReleaseNotes,
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -566,6 +570,9 @@ pub struct App {
     pub(crate) sound: Sound,
     /// The Bluetooth page's view of BlueZ (lot D-26o).
     pub(crate) bluetooth: crate::bluetooth::State,
+    /// The system and the machine, once read (« À propos », lot D-26e), and where from.
+    pub(crate) about: Option<crate::about::About>,
+    pub(crate) about_roots: crate::about::Roots,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -656,6 +663,8 @@ impl App {
             installed: None,
             sound: Sound::Loading,
             bluetooth: crate::bluetooth::State::default(),
+            about: None,
+            about_roots: crate::about::Roots::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -696,7 +705,14 @@ impl App {
             true => app.open_network(),
             false => Task::none(),
         };
-        (app, Task::batch([load, audio, catalog, bluetooth, network]))
+        let about = match app.page == Page::About {
+            true => app.read_about(),
+            false => Task::none(),
+        };
+        (
+            app,
+            Task::batch([load, audio, catalog, bluetooth, network, about]),
+        )
     }
 
     fn pactl(&self) -> Pactl {
@@ -716,6 +732,23 @@ impl App {
             async move { Arc::new(Catalog::load(dirs, &desktops, &locales)) },
             Message::Catalog,
         )
+    }
+
+    /// Reads the system and the machine off the interface thread.
+    fn read_about(&self) -> Task<Message> {
+        let roots = self.about_roots.clone();
+        Task::perform(async move { crate::about::read(&roots) }, |about| {
+            Message::About(Box::new(about))
+        })
+    }
+
+    /// The default browser's command that opens the release notes of the system whose home
+    /// is `home` (`HOME_URL` of `os-release`): none without a home or a browser.
+    pub(crate) fn browser_for(&self, home: Option<&str>) -> Option<(OsString, Vec<OsString>)> {
+        let url = format!("{}/releases", home?.trim_end_matches('/'));
+        let catalog = self.catalog.as_ref()?;
+        let browser = catalog.default_for("x-scheme-handler/https")?;
+        catalog.command(browser, &[std::path::PathBuf::from(url)])
     }
 
     /// Time on the clock of the animations.
@@ -842,6 +875,16 @@ impl App {
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
+            Message::About(about) => self.about = Some(*about),
+            Message::OpenReleaseNotes => {
+                let home = self.about.as_ref().and_then(|a| a.home.clone());
+                if let Some((program, args)) = self.browser_for(home.as_deref()) {
+                    return Task::future(async move {
+                        crate::about::launch(program, args);
+                    })
+                    .discard();
+                }
+            }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
                 let hits = search::search(&query);
@@ -1144,6 +1187,11 @@ impl App {
             if page == Page::Sherlock {
                 self.sidebar.show(now, false);
                 return self.memory.read();
+            }
+            // The system and the machine, read as the page opens (lot D-26e).
+            if page == Page::About {
+                self.sidebar.show(now, false);
+                return self.read_about();
             }
         }
         self.sidebar.show(now, false);

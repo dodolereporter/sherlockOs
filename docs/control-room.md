@@ -154,7 +154,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `sound`, `appearance`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
+`bluetooth`, `sound`, `appearance`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -223,6 +223,33 @@ One device at a time: its line says « Connexion… » or « Appairage… » and
 The page follows what BlueZ announces (`bluetooth::changes`): another program connecting a
 device, a battery level, a device found. `control-room --page bluetooth` opens it, as the
 bar's « Réglages Bluetooth… » does.
+
+### About (D-26e, D-26h)
+
+« À propos » changes nothing: it says what the system and the machine are, read in a task as the
+page opens (`src/about.rs`), each part left out when it cannot be read.
+
+- The system, from `/etc/os-release` (written by `sherlockos-release`, ADR 0046): the version
+  and, in its help line, the name of its major (« 2027.0.0 (Lisbon) » becomes « 2027.0.0 » and
+  « Nom de code : Lisbon. »), the build (`BUILD_ID`, the version of the packages), the kernel
+  (`/proc/sys/kernel/osrelease`). « Notes de version » opens `HOME_URL` followed by `/releases`
+  with the default browser (`x-scheme-handler/https` of `mimeapps.list`, as « Applications par
+  défaut » sets it), waited for on a thread of its own; without a browser or a home, the button
+  is disabled.
+- « Cet ordinateur »: the model from DMI (`/sys/class/dmi/id`: the maker as people say it, « Lenovo »
+  for « LENOVO »; Lenovo's model is in `product_version`; what a firmware writes when nobody told
+  it, « To Be Filled By O.E.M. », is left out), the processor and its logical cores
+  (`/proc/cpuinfo`), the memory (`MemTotal`, in GiB rounded up), each graphics card
+  (`/sys/class/drm/card*`, named by its PCI ids in hwdata's `pci.ids`, a dependency of the
+  package: « NVIDIA GeForce RTX 3060 Mobile / Max-Q »; its ids without the file), and the system
+  disk, its size and free room (`statvfs` of `/`).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![About](control-room/about-wide-dark.png) |
+| Wide, light | ![About, light](control-room/about-wide-light.png) |
+| Narrow, dark | ![About, narrow](control-room/about-narrow-dark.png) |
+| In English | ![About, English](control-room/about-en-wide-light.png) |
 
 ### Language and region (I-07)
 
@@ -332,6 +359,9 @@ configuration:
 - default applications written to a temporary `mimeapps.list` and `xdg-terminals.list`, then
   read back by `mime-apps`;
 - the lock delay written and read back;
+- « À propos » on a machine laid out as `/etc`, `/proc` and `/sys`: the version and its name,
+  the model, the processor, the memory, the cards named by `pci.ids`, the kernel; the release
+  notes opened with the default browser;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

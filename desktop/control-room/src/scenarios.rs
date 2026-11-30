@@ -1455,3 +1455,130 @@ fn the_language_page_writes_the_language_the_region_and_the_keyboards() {
     }
     set_thread_language(None);
 }
+
+/// A machine laid out as `/etc`, `/proc` and `/sys` are, for « À propos »: SherlockOS 2027.0.0
+/// « Lisbon », a laptop with an AMD processor, its graphics and a second AMD card, 16 GiB.
+fn fake_machine(root: &Path) -> crate::about::Roots {
+    let write = |relative: &str, text: &str| {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().expect("folder")).expect("folder");
+        fs::write(path, text).expect("file");
+    };
+    write(
+        "etc/os-release",
+        "NAME=\"SherlockOS\"\nVERSION=\"2027.0.0 (Lisbon)\"\nVERSION_ID=2027.0\n\
+         BUILD_ID=2027.0.0beta2\nHOME_URL=\"https://github.com/sherlock-kernel/SherlockOS\"\n",
+    );
+    write("dmi/sys_vendor", "Framework\n");
+    write("dmi/product_name", "Laptop 16 (AMD Ryzen 7040 Series)\n");
+    write("dmi/product_version", "A7\n");
+    let mut cpuinfo = String::new();
+    for n in 0..16 {
+        cpuinfo.push_str(&format!(
+            "processor\t: {n}\nmodel name\t: AMD Ryzen 9 7940HS w/ Radeon 780M Graphics\n\n"
+        ));
+    }
+    write("proc/cpuinfo", &cpuinfo);
+    write(
+        "proc/meminfo",
+        "MemTotal:       16039500 kB\nMemFree: 1 kB\n",
+    );
+    write("proc/osrelease", "6.12.8-arch1-1\n");
+    write("drm/card0/device/vendor", "0x1002\n");
+    write("drm/card0/device/device", "0x15bf\n");
+    write("drm/card0-eDP-1/status", "connected\n");
+    write("drm/card1/device/vendor", "0x1002\n");
+    write("drm/card1/device/device", "0x7480\n");
+    write(
+        "pci.ids",
+        "1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t15bf  Phoenix1\n\
+         \t7480  Navi 33 [Radeon RX 7600/7600 XT/7600M XT/7600S/7700S / PRO W7600]\n\
+         10de  NVIDIA Corporation\n",
+    );
+    crate::about::Roots {
+        os_release: root.join("etc/os-release"),
+        dmi: root.join("dmi"),
+        cpuinfo: root.join("proc/cpuinfo"),
+        meminfo: root.join("proc/meminfo"),
+        drm: root.join("drm"),
+        pci_ids: root.join("pci.ids"),
+        kernel: root.join("proc/osrelease"),
+        // No disk there: the captures set one, the same on every machine.
+        disk: root.join("no-disk"),
+    }
+}
+
+/// Lot D-26e: « À propos » reads the system and the machine where they are, names the cards by
+/// `pci.ids`, and opens the release notes with the default browser. Captures:
+/// `about-<size>-<theme>`, `about-en-wide-light`.
+#[test]
+fn the_about_page_shows_the_system_and_the_machine() {
+    let (tmp, mut app) = bench("about", Vec::new());
+    app.about_roots = fake_machine(&tmp.0);
+    let read = crate::about::read(&app.about_roots);
+    assert_eq!(read.name, "SherlockOS");
+    assert_eq!(
+        (read.version.as_deref(), read.codename.as_deref()),
+        (Some("2027.0.0"), Some("Lisbon"))
+    );
+    assert_eq!(read.build.as_deref(), Some("2027.0.0beta2"));
+    assert_eq!(
+        read.machine.as_deref(),
+        Some("Framework Laptop 16 (AMD Ryzen 7040 Series)")
+    );
+    let processor = read.processor.clone().expect("processor");
+    assert_eq!(processor.1, 16);
+    assert_eq!(read.memory_gib, Some(16));
+    assert_eq!(
+        read.graphics,
+        [
+            "AMD/ATI Phoenix1",
+            "AMD/ATI Radeon RX 7600/7600 XT/7600M XT/7600S/7700S / PRO W7600",
+        ]
+    );
+    assert_eq!(read.kernel.as_deref(), Some("6.12.8-arch1-1"));
+    assert_eq!(read.disk, None);
+    let real = crate::about::read(&crate::about::Roots {
+        disk: tmp.0.clone(),
+        ..app.about_roots.clone()
+    });
+    assert!(real.disk.is_some_and(|(total, free)| total >= free));
+
+    let _ = app.update(Message::Go(Page::About));
+    let _ = app.update(Message::About(Box::new(read)));
+    if let Some(about) = &mut app.about {
+        about.disk = Some((512_000_000_000, 230_400_000_000));
+    }
+    // The release notes, with the default browser.
+    install_apps(&tmp.0);
+    let _ = app.update(Message::Catalog(catalog(&app)));
+    let home = app.about.as_ref().and_then(|a| a.home.clone());
+    let (program, _) = app.browser_for(home.as_deref()).expect("a browser");
+    // The first browser of the catalog: no default was chosen.
+    assert!(["firefox", "app.zen_browser.zen"].contains(&program.to_str().unwrap_or_default()));
+    assert!(app.browser_for(None).is_none());
+    let messages: Vec<Message> = {
+        let mut ui = simulator(&app, SIZES[0].0);
+        ui.click(t::OPEN.get()).expect("Ouvrir");
+        ui.into_messages().collect()
+    };
+    assert!(matches!(messages.as_slice(), [Message::OpenReleaseNotes]));
+    assert_eq!(
+        crate::search::search("processeur")[0].setting,
+        Setting::Processor
+    );
+
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        app.settle();
+        for &(size, size_name) in &SIZES {
+            let path = capture(&app, &format!("about-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Light);
+    set_thread_language(Some(Language::English));
+    capture(&app, "about-en-wide-light", SIZES[0].0);
+    set_thread_language(None);
+}
