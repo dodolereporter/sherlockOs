@@ -179,8 +179,8 @@ the program, the session exports nothing and runs no follower. The session's dco
 
 ## Packages
 
-To install on Debian for everything to apply: `qt6ct`, `qt5ct` (Qt 5 applications), and
-`adw-gtk3` for GTK 3 (the package or the theme from its project page). Without them, Qt keeps
+To install for everything to apply: `qt6ct`, `qt5ct` (Qt 5 applications), and `adw-gtk-theme`
+for GTK 3 (Arch's packages). Without them, Qt keeps
 its default look, and GTK 3 is painted over its built-in Adwaita. Kvantum is not needed.
 
 ## Follow-ups
