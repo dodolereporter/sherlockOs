@@ -687,6 +687,7 @@ jobs:
           path: distro/output/repo
 
       - name: Publish the release and point the index at it
+        id: publish
         env:
           GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
           PUBLISH_COMMIT: ${{ github.sha }}
@@ -694,3 +695,10 @@ jobs:
           PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}
           REPO_KEEP: ${{ vars.REPO_KEEP_RELEASES || '5' }}
         run: distro/packages/publish.sh release
+
+      # What an installed system reads, over the network: the index at sherlockos-update's address,
+      # over https with GitHub's redirections, signed, naming this release, and its database.
+      - name: Read the publication as an installed system does
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.tag }}
+        run: distro/packages/check-published.sh "$PUBLISHED"

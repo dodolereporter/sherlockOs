@@ -229,3 +229,5 @@ for ((i = 0; i < ${#dated[@]} - keep; i++)); do
     gh release delete "${dated[i]}" --repo "$github" --cleanup-tag --yes
 done
 say "published $tag"
+# The job publish of CI distro reads it back as an installed system would (check-published.sh).
+[[ -z "${GITHUB_OUTPUT:-}" ]] || printf 'tag=%s\n' "$tag" >>"$GITHUB_OUTPUT"
