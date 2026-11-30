@@ -788,6 +788,25 @@ jobs:
           REPO_KEEP: ${{ vars.REPO_KEEP_RELEASES || '5' }}
         run: distro/packages/publish.sh release
 
+      # Which release of the packages this run published, at which date of Arch's archive: the
+      # workflow Release names it in a version's notes, so that it is kept (ADR 0055).
+      - name: What was published
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.tag }}
+        run: |
+          [[ "$PUBLISHED" =~ ^repo- ]] || { echo "::error::publish.sh said no tag"; exit 1; }
+          printf 'tag=%s\narch_snapshot=%s\n' "$PUBLISHED" "$(grep -v '^#' distro/arch/snapshot | head -n 1)" \
+            >published.txt
+          cat published.txt
+
+      - name: Upload what was published
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sherlockos-published
+          path: published.txt
+          if-no-files-found: error
+          retention-days: 3
+
       # What an installed system reads, over the network: the index at sherlockos-update's address,
       # over https with GitHub's redirections, signed, naming this release, and its database.
       - name: Read the publication as an installed system does

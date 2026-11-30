@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Cuts a release of SherlockOS from a commit of main: a beta, a release candidate or the version
 # itself, tagged v<VERSION>-beta.<n>, v<VERSION>-rc.<n> or v<VERSION> (ADR 0046). It publishes the
-# ISO that the workflow CI distro built and booted for that commit, never a new build, with its
-# SHA256SUMS signed by the project's key. Run by hand through the workflow Release: see
+# install key that the workflow CI distro built, booted and installed from for that commit, never a
+# new build, whole in one file (sherlockos-<version>-x86_64-net.iso, ADR 0055), with its SHA256SUMS
+# signed by the project's key, and names the release of sherlock-kernel/packages that run published
+# (the system the key installs, tested with it). Run by hand through the workflow Release: see
 # docs/releases.md. These releases are never removed; publish.sh only removes repo-* releases.
 #
 #   release.sh beta | rc | final
@@ -18,7 +20,8 @@
 #   RELEASE_WORK           where the ISO is downloaded and cut, a new temporary folder by default
 #   RELEASE_REPO           the clone the commit is read from, this repository by default
 #   RELEASE_MAIN           the branch the commit must be on, origin/main by default
-#   RELEASE_ASSET_LIMIT    the largest asset in bytes, GitHub's by default: 2 GiB less one byte
+#   RELEASE_ASSET_LIMIT    the largest ISO in bytes, GitHub's limit by default: 2 GiB less one
+#                          byte; a larger one is refused, never cut
 #   RELEASE_PUBLIC_KEY     the project's public key, sherlockos-keyring/sherlockos.key by default
 
 # The jobs of CI distro that must all have passed: the ISO and the installed system's disk booted
@@ -188,9 +191,21 @@ for job in "${release_jobs[@]}"; do
 done
 [[ "$(jq -r '[.jobs[] | select(.conclusion != "success")] | length' <<<"$jobs")" == 0 ]] ||
     fail "a job of CI distro did not pass on $commit: $run_url"
-[[ "$(gh api "repos/$github/actions/runs/$run/artifacts?per_page=100" |
-    jq -r '[.artifacts[] | select(.name == "sherlockos-image" and .expired == false)] | length')" -ge 1 ]] ||
-    fail "the ISO of $run_url is no longer kept (3 days): run CI distro by hand on main, then cut the release"
+artifacts="$(gh api "repos/$github/actions/runs/$run/artifacts?per_page=100")"
+for artifact in sherlockos-image sherlockos-published; do
+    [[ "$(jq -r --arg name "$artifact" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<<"$artifacts")" -ge 1 ]] ||
+        fail "the $artifact of $run_url is no longer kept (3 days): run CI distro by hand on main, then cut the release"
+done
+
+# The release of sherlock-kernel/packages this run published: the system the key installs was
+# tested from it, at that date of Arch's archive. Written into the notes, so that publish.sh keeps
+# it and the upgrade test installs the preview with it (ADR 0055).
+gh run download "$run" --repo "$github" --name sherlockos-published --dir "$work/published"
+packages_tag="$(sed -n 's/^tag=//p' "$work/published/published.txt" 2>/dev/null | head -n 1)"
+arch_snapshot="$(sed -n 's/^arch_snapshot=//p' "$work/published/published.txt" 2>/dev/null | head -n 1)"
+[[ "$packages_tag" =~ ^repo-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ && "$arch_snapshot" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] ||
+    fail "the run $run_url does not say which release of the packages it published"
+say "the key installs from $packages_tag, Arch of $arch_snapshot"
 
 # The ISO, named after the tag.
 gh run download "$run" --repo "$github" --name sherlockos-image --dir "$work/image"
@@ -199,38 +214,17 @@ images=("$work"/image/*.iso)
 [[ ${#images[@]} -eq 1 ]] || fail "the artifact sherlockos-image of $run_url holds ${#images[@]} ISO"
 out="$work/assets"
 mkdir -p "$out"
-iso="sherlockos-${tag#v}-x86_64.iso"
+iso="sherlockos-${tag#v}-x86_64-net.iso"
 mv "${images[0]}" "$out/$iso"
 size="$(stat -c %s "$out/$iso")"
-iso_sum="$(cd "$out" && sha256sum -- "$iso")"
+# One file, whole: GitHub refuses an asset of 2 GiB or more, and the key is never cut (ADR 0055).
+[[ "$size" -le "$limit" ]] ||
+    fail "the ISO is $size bytes, over the $limit a release file may hold: the key must get smaller"
+assets=("$out/$iso")
+say "the ISO, $iso ($size bytes)"
 
-# GitHub refuses an asset of 2 GiB or more: the ISO compressed if that is enough, in parts if not.
-form=iso
-if [[ "$size" -gt "$limit" ]]; then
-    zstd -q -T0 -19 --long=27 -o "$out/$iso.zst" "$out/$iso"
-    if [[ "$(stat -c %s "$out/$iso.zst")" -le "$limit" ]]; then
-        form=zst
-        rm "$out/$iso"
-    else
-        form=parts
-        rm "$out/$iso.zst"
-        split --bytes="$limit" --numeric-suffixes=1 --suffix-length=2 "$out/$iso" "$out/$iso.part"
-        rm "$out/$iso"
-    fi
-fi
-assets=("$out"/sherlockos-*)
-names=()
-for asset in "${assets[@]}"; do
-    names+=("$(basename "$asset")")
-done
-say "the ISO ($size bytes) as ${names[*]}"
-
-# SHA256SUMS: every asset, and the ISO itself when it is compressed or in parts. Signed by the
-# subkey, then checked against the project's public key alone.
-{
-    (cd "$out" && sha256sum -- "${names[@]}")
-    [[ "$form" == iso ]] || printf '%s\n' "$iso_sum"
-} >"$out/SHA256SUMS"
+# SHA256SUMS, signed by the subkey, then checked against the project's public key alone.
+(cd "$out" && sha256sum -- "$iso") >"$out/SHA256SUMS"
 gpg --batch --quiet --import "$public_key"
 printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
 gpg --batch --yes --local-user "$key!" --detach-sign --output "$out/SHA256SUMS.sig" "$out/SHA256SUMS"
@@ -264,16 +258,10 @@ intro="docs/releases/${tag#v}.md"
     printf 'gpg --import sherlockos.key\n'
     printf 'gpg --verify SHA256SUMS.sig SHA256SUMS\n'
     printf 'sha256sum -c --ignore-missing SHA256SUMS\n```\n\n'
-    case "$form" in
-        zst)
-            # check-language: allow-next-line
-            printf 'L’ISO est compressée pour tenir dans un fichier de release : avant `sha256sum`, `zstd -d %s.zst`.\n\n' "$iso"
-            ;;
-        parts)
-            # check-language: allow-next-line
-            printf 'L’ISO est découpée en %s parties pour tenir dans les fichiers de release : avant `sha256sum`, recolle-les avec `cat %s.part* >%s`.\n\n' "${#names[@]}" "$iso" "$iso"
-            ;;
-    esac
+    # check-language: allow-next-line
+    printf 'La clé installe SherlockOS depuis Internet : il faut un réseau qui marche sous la clé, par câble ou en Wi-Fi. Elle télécharge environ 1,6 Gio, un peu plus avec une carte NVIDIA.\n\n'
+    # Read by publish.sh, which keeps that release, and by the upgrade test (ADR 0055).
+    printf '<!-- sherlockos-packages: tag=%s arch_snapshot=%s -->\n\n' "$packages_tag" "$arch_snapshot"
     # check-language: allow-next-line
     printf '`gpg` doit dire « Good signature » (« Bonne signature »), et `sha256sum` `OK` pour chaque fichier.\n\n'
     # check-language: allow-next-line
@@ -298,7 +286,7 @@ intro="docs/releases/${tag#v}.md"
 [[ "$(wc -c <"$notes")" -lt 125000 ]] || fail "the notes are longer than GitHub takes (125000 characters)"
 
 if [[ "$dry_run" == 1 ]]; then
-    say "dry run: $tag would hold ${names[*]} SHA256SUMS SHA256SUMS.sig, with these notes"
+    say "dry run: $tag would hold $iso SHA256SUMS SHA256SUMS.sig, with these notes"
     cat "$notes"
     [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || { printf '## %s\n\n' "$title"; cat "$notes"; } >>"$GITHUB_STEP_SUMMARY"
     exit 0

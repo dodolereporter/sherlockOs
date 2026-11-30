@@ -78,15 +78,26 @@ tag on the commit.
 
 | File | Content |
 | --- | --- |
-| `sherlockos-2027.0.0-beta.1-x86_64.iso` | The ISO CI distro built from the commit, booted in QEMU, and installed from |
-| `SHA256SUMS` | The SHA-256 of each file, and of the ISO itself when it is compressed or in parts |
+| `sherlockos-2027.0.0-beta.2-x86_64-net.iso` | The install key CI distro built from the commit, booted in QEMU, and installed from, one file (ADR 0055) |
+| `SHA256SUMS` | The SHA-256 of the ISO |
 | `SHA256SUMS.sig` | Its detached signature by the subkey that signs the repository (`docs/publishing.md`) |
 
-GitHub refuses a file of 2 GiB or more, and the ISO is about 3 GB. It is compressed
-(`….iso.zst`, `zstd -19 --long=27`) when that is enough; otherwise it is cut in parts of 2 GiB
-less one byte (`….iso.part01`, `.part02`…), which `cat` puts back together.
+GitHub refuses a file of 2 GiB or more: `release.sh` refuses an ISO that large
+(`RELEASE_ASSET_LIMIT`), and never compresses nor cuts it. Since ADR 0055 the key is about 1 GiB:
+it holds the installer alone, and downloads the system from the repository. Beta 1's key, which
+carried it, was published in three parts (`….iso.part01` to `.part03`, put back together by
+`cat`).
 
-The notes start with how to check the ISO, then list the pull requests merged since the release
+**The packages the key installs.** The job `publish` of the same run says which release of
+`sherlock-kernel/packages` it published, and the date of Arch's archive (the artifact
+`sherlockos-published`, kept 3 days as the ISO); `release.sh` refuses a run without it and writes
+both in the notes, as a comment of one line:
+`<!-- sherlockos-packages: tag=repo-YYYY.MM.DD-N arch_snapshot=YYYY/MM/DD -->`. That is the
+system tested with the key: `publish.sh` is to keep that release, and the upgrade test to install
+the preview from it.
+
+The notes start with how to check the ISO, say that the installation needs a network (wired or
+Wi-Fi), then list the pull requests merged since the release
 before (`git describe --tags --match 'v20*'`), or since the start for the first one: the title of
 each, without its lot, under a heading given by the lot's prefix.
 
@@ -114,8 +125,7 @@ curl -fsSLO https://raw.githubusercontent.com/sherlock-kernel/SherlockOS/v2027.0
 gpg --show-keys sherlockos.key    # B613F8D08D736C7439BB44E13376EEDF02A88EAA
 gpg --import sherlockos.key
 gpg --verify SHA256SUMS.sig SHA256SUMS
-cat sherlockos-2027.0.0-beta.1-x86_64.iso.part* >sherlockos-2027.0.0-beta.1-x86_64.iso   # in parts
-zstd -d sherlockos-2027.0.0-beta.1-x86_64.iso.zst                                         # compressed
+cat sherlockos-2027.0.0-beta.1-x86_64.iso.part* >sherlockos-2027.0.0-beta.1-x86_64.iso   # beta 1 only, in parts
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
@@ -144,8 +154,9 @@ commit.
   titles and the headings. Bash only.
 - `distro/packages/tests/test-release.sh`: `release.sh` against `fake-gh`, a throwaway key and a
   small history: a dry run publishes nothing; the files, `SHA256SUMS` checked with `gpgv` and
-  `sha256sum`, the prerelease and latest flags, the notes; a compressed ISO and one in parts,
-  put back together; each refusal; no release removed. Needs git, gpg, jq and zstd.
+  `sha256sum`, the prerelease and latest flags, the notes and the release of the packages they
+  name; an ISO over the limit refused, never cut; each refusal; no release removed. Needs git,
+  gpg and jq.
 
 `just test-release` runs both, as the job `scripts` of CI distro. Not tried: a real release on
 GitHub, which needs the key and a green run of CI distro on `main`.

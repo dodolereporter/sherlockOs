@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests release.sh against a fake GitHub (fake-gh), a throwaway key and a small git history:
-# `just test-release`, and the `scripts` job of the CI. Needs git, gpg, jq and zstd; no network,
+# `just test-release`, and the `scripts` job of the CI. Needs git, gpg and jq; no network,
 # no real key, no container (docs/releases.md).
 set -euo pipefail
 
@@ -68,7 +68,13 @@ jobs() {
     } >"$FAKE_GH_STATE/jobs.json"
 }
 artifact() {
-    printf '{"artifacts":[{"name":"sherlockos-image","expired":%s}]}\n' "$1" >"$FAKE_GH_STATE/artifacts.json"
+    printf '{"artifacts":[{"name":"sherlockos-image","expired":%s},{"name":"sherlockos-published","expired":%s}]}\n' \
+        "$1" "${2:-false}" >"$FAKE_GH_STATE/artifacts.json"
+}
+# published TAG DATE: the release of the packages the run published, as its job `publish` says it.
+published() {
+    install -d "$FAKE_GH_STATE/artifact-sherlockos-published"
+    printf 'tag=%s\narch_snapshot=%s\n' "$1" "$2" >"$FAKE_GH_STATE/artifact-sherlockos-published/published.txt"
 }
 image() {
     rm -f "$FAKE_GH_STATE"/artifact/*
@@ -78,6 +84,7 @@ image() {
 runs success
 jobs success
 artifact false
+published repo-2026.11.29-3 2026/11/27
 image /dev/urandom 3000
 
 not() {
@@ -102,7 +109,7 @@ checked() {
         (cd "$copy" && shopt -s nullglob && parts=(*.part*) &&
             if [[ ${#parts[@]} -gt 0 ]]; then cat "${parts[@]}" >"${parts[0]%.part*}"; fi &&
             for zst in *.zst; do zstd -q -d "$zst"; done &&
-            sha256sum --quiet -c SHA256SUMS && cmp -s ./*.iso "$root/expected.iso")
+            sha256sum --quiet -c SHA256SUMS && cmp -s ./*-net.iso "$root/expected.iso")
 }
 
 check "a dry run passes" env RELEASE_DRY_RUN=1 "$release" beta
@@ -115,7 +122,13 @@ check "titled with the codename of os-release" grep -qx "SherlockOS 2027.0.0 Lis
     "$FAKE_GH_STATE/title-v2027.0.0-beta.1"
 check "a prerelease of GitHub" flag v2027.0.0-beta.1 --prerelease
 check "never the latest release" flag v2027.0.0-beta.1 --latest=false
-check "with the ISO named after the tag" test -f "$download/v2027.0.0-beta.1/sherlockos-2027.0.0-beta.1-x86_64.iso"
+check "with the ISO named after the tag" test -f "$download/v2027.0.0-beta.1/sherlockos-2027.0.0-beta.1-x86_64-net.iso"
+check "and nothing else but its sums" test "$(find "$download/v2027.0.0-beta.1/" -mindepth 1 -printf '%f ' | tr ' ' '\n' | sort | tr '\n' ' ')" == \
+    "SHA256SUMS SHA256SUMS.sig sherlockos-2027.0.0-beta.1-x86_64-net.iso "
+# check-language: allow-next-line
+check "the notes say the installation needs a network" notes v2027.0.0-beta.1 "il faut un réseau"
+check "they name the release of the packages it installs" notes v2027.0.0-beta.1 \
+    "<!-- sherlockos-packages: tag=repo-2026.11.29-3 arch_snapshot=2026/11/27 -->"
 check "SHA256SUMS and its signature" checked v2027.0.0-beta.1
 check "the notes say how to check the ISO" notes v2027.0.0-beta.1 "gpg --verify SHA256SUMS.sig SHA256SUMS"
 check "with the key's fingerprint" notes v2027.0.0-beta.1 "$KEY_PRIMARY"
@@ -138,21 +151,18 @@ check "its notes start from the beta before" notes v2027.0.0-beta.2 "### Changem
 check "and hold only what came after it" not notes v2027.0.0-beta.2 "Evidence opens folders"
 check "and no presentation of its own" not notes v2027.0.0-beta.2 "## What is new"
 
-# Over GitHub's limit (here 1000 bytes): compressed if that is enough, in parts if not.
+# Over GitHub's limit (here 1000 bytes): refused, never compressed nor cut (ADR 0055).
 commit "Q-02: the CI (#7)"
 image /dev/zero 5000
-check "a release candidate of a large ISO" env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "an ISO over the limit is refused" not env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "and nothing is published" test ! -e "$FAKE_GH_STATE/releases/v2027.0.0-rc.1"
+image /dev/urandom 1000
+check "an ISO at the limit is published" env RELEASE_ASSET_LIMIT=1000 "$release" rc
 check "is v2027.0.0-rc.1" released v2027.0.0-rc.1
-check "its ISO compressed" test -f "$download/v2027.0.0-rc.1/sherlockos-2027.0.0-rc.1-x86_64.iso.zst"
-check "which decompresses into the ISO of SHA256SUMS" checked v2027.0.0-rc.1
-check "the notes say how to decompress it" notes v2027.0.0-rc.1 "zstd -d"
-
+check "whole" checked v2027.0.0-rc.1
 image /dev/urandom 2500
-check "an ISO that does not compress" env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "a second release candidate" "$release" rc
 check "is v2027.0.0-rc.2" released v2027.0.0-rc.2
-check "in three parts" test -f "$download/v2027.0.0-rc.2/sherlockos-2027.0.0-rc.2-x86_64.iso.part03"
-check "which put together make the ISO of SHA256SUMS" checked v2027.0.0-rc.2
-check "the notes say how to put them together" notes v2027.0.0-rc.2 "cat sherlockos-2027.0.0-rc.2-x86_64.iso.part*"
 check "no beta after a release candidate" not "$release" beta
 
 image /dev/urandom 3000
@@ -167,7 +177,12 @@ git -C "$root/git" add VERSION
 commit "S-30: the next version (#8)"
 artifact true
 check "an ISO no longer kept is refused" not "$release" beta
+artifact false true
+check "a run whose published release is no longer said is refused" not "$release" beta
 artifact false
+published "" 2026/11/27
+check "a run that names no release of the packages is refused" not "$release" beta
+published repo-2026.11.30-1 2026/11/27
 jobs skipped
 check "a run whose publication was skipped is refused" not "$release" beta
 jobs success
