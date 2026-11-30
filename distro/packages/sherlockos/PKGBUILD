@@ -160,7 +160,8 @@ package_sherlockos-evidence() {
 
 package_sherlockos-control-room() {
   pkgdesc='Control Room, the settings of SherlockOS'
-  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa)
+  # hwdata: the names of the graphics cards on the About page of Control Room (pci.ids, lot D-26e).
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa hwdata)
   cd "sherlockos-$pkgver"
   _install_programs control-room
   install -Dm644 desktop/control-room/control-room.desktop \
