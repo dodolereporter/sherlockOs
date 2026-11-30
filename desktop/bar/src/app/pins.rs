@@ -456,6 +456,7 @@ mod tests {
         let address = AppMenu {
             service: String::from(":1.2"),
             path: String::from("/MenuBar"),
+            gtk: None,
         };
         let Some((menu, Anchor::Popup(parent, x, _))) = shown else {
             panic!("an icon's menu from the popup: {shown:?}");

@@ -30,7 +30,7 @@ use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_manager_v1::{self as workspaces, ExtWorkspaceManagerV1},
 };
 
-use super::workspaces::{AppMenu, Desktop, Group, Layouts, Placeholder, Workspace};
+use super::workspaces::{AppMenu, Desktop, Group, GtkActions, Layouts, Placeholder, Workspace};
 use super::{Source, SourceError};
 
 /// `wl_output` version that gives the screen's name.
@@ -43,6 +43,9 @@ pub const RETRY: Duration = Duration::from_secs(3);
 pub const APP_MENU_VERSION: u32 = 3;
 /// `sherlock_shell_manager_v1` version with the keyboard layouts (lot I-02d).
 pub const KEYBOARD_VERSION: u32 = 7;
+/// `sherlock_shell_manager_v1` version with the menu bars of GTK applications (lot D-36e): the
+/// compositor tells GTK to hide them from its windows while a bar of this version is bound.
+pub const GTK_MENU_VERSION: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ShellError {
@@ -103,7 +106,7 @@ impl Shell {
             }
         }
         let manager = globals.bind(&handle, 1..=1, ())?;
-        let shell: SherlockShellManagerV1 = globals.bind(&handle, 1..=KEYBOARD_VERSION, ())?;
+        let shell: SherlockShellManagerV1 = globals.bind(&handle, 1..=GTK_MENU_VERSION, ())?;
         queue.roundtrip(&mut objects)?;
         // The first batches are read right away: `wait` waits for the next ones.
         objects.changed = false;
@@ -389,6 +392,8 @@ struct Window {
     workspace: String,
     activated: bool,
     menu: Option<AppMenu>,
+    /// Its GTK menu bar (lot D-36e).
+    gtk_menu: Option<AppMenu>,
 }
 
 /// A window of a settled batch.
@@ -462,7 +467,8 @@ impl Objects {
                     name: name.trim().to_owned(),
                     app_id: w.app_id.trim().to_owned(),
                     activated: w.activated,
-                    menu: w.menu.clone(),
+                    // A window with both is a Qt one through GTK's protocol: never seen.
+                    menu: w.menu.clone().or_else(|| w.gtk_menu.clone()),
                 }
             })
             .collect();
@@ -667,6 +673,7 @@ impl Dispatch<SherlockShellManagerV1, ()> for Objects {
                 workspace: String::new(),
                 activated: false,
                 menu: None,
+                gtk_menu: None,
             }),
             shell::Event::Output { name, state: flags } => {
                 let maximized = holds(&flags, shell::OutputState::Maximized as u32);
@@ -713,7 +720,27 @@ impl Dispatch<SherlockShellToplevelV1, ()> for Objects {
             toplevel::Event::Workspace { workspace } => window.workspace = workspace,
             toplevel::Event::AppMenu { service, path } => {
                 let some = !service.is_empty() && !path.is_empty();
-                window.menu = some.then_some(AppMenu { service, path });
+                window.menu = some.then_some(AppMenu {
+                    service,
+                    path,
+                    gtk: None,
+                });
+            }
+            toplevel::Event::GtkMenu {
+                service,
+                menubar,
+                application,
+                window: path,
+            } => {
+                let some = !service.is_empty() && !menubar.is_empty();
+                window.gtk_menu = some.then_some(AppMenu {
+                    service,
+                    path: menubar,
+                    gtk: Some(GtkActions {
+                        application,
+                        window: path,
+                    }),
+                });
             }
             toplevel::Event::State { state: flags } => {
                 window.activated = holds(&flags, toplevel::State::Activated as u32);

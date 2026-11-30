@@ -12,6 +12,7 @@ SherlockOS starts without shipping them. Each keeps its own license.
 | Inter, by The Inter Project Authors | `desktop/sherlock-ui/fonts/InterVariable.ttf` | SIL Open Font License 1.1 | Text: `desktop/sherlock-ui/fonts/Inter-OFL.txt`. Built into the programs with `include_bytes!` |
 | JetBrains Mono, by The JetBrains Mono Project Authors | `desktop/sherlock-ui/fonts/JetBrainsMono-Regular.ttf` | SIL Open Font License 1.1 | Text: `desktop/sherlock-ui/fonts/JetBrainsMono-OFL.txt`. Built in |
 | Space Grotesk, by The Space Grotesk Project Authors | `desktop/sherlock-ui/fonts/SpaceGrotesk-Variable.ttf` | SIL Open Font License 1.1 | Text: `desktop/sherlock-ui/fonts/SpaceGrotesk-OFL.txt`. Built in |
+| The `gtk_shell1` protocol, by the GTK authors | `desktop/shell-protocol/protocol/gtk-shell.xml` | LGPL-2.1-or-later, as GTK | Copied unchanged from GTK (`gdk/wayland/protocol/gtk-shell.xml`, commit b3d08d3e). Read at build time to generate the compositor's side of the protocol (lot D-36e) |
 
 The OFL allows bundling the fonts with GPL software, as long as the fonts are not sold on their
 own and keep their license text, which sits beside each of them.

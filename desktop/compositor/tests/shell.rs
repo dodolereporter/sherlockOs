@@ -19,6 +19,10 @@ mod tests {
         sherlock_shell_manager_v1::{self, SherlockShellManagerV1},
         sherlock_shell_toplevel_v1::{self, SherlockShellToplevelV1, State as Flag},
     };
+    use shell_protocol::gtk_shell::client::{
+        gtk_shell1::{self, GtkShell1},
+        gtk_surface1::GtkSurface1,
+    };
     use smithay::{
         backend::input::{ButtonState, KeyState},
         input::keyboard::Keycode,
@@ -94,6 +98,8 @@ mod tests {
         geometry: (i32, i32, i32, i32),
         /// Bus name and object path of its menu (version 3).
         menu: (String, String),
+        /// Bus name, menu bar, application and window paths of its GTK menu bar (version 8).
+        gtk_menu: [String; 4],
         closed: bool,
     }
 
@@ -134,6 +140,8 @@ mod tests {
         popups_done: Vec<u32>,
         /// The keyboard layouts, their variants and the active one (version 7).
         keyboard: Option<(String, String, u32)>,
+        /// The capabilities of each `gtk_shell1` bound, in turn.
+        gtk_capabilities: Vec<u32>,
     }
 
     fn values(bytes: &[u8]) -> Vec<u32> {
@@ -234,6 +242,12 @@ mod tests {
                     height,
                 } => seen.geometry = (x, y, width, height),
                 Event::AppMenu { service, path } => seen.menu = (service, path),
+                Event::GtkMenu {
+                    service,
+                    menubar,
+                    application,
+                    window,
+                } => seen.gtk_menu = [service, menubar, application, window],
                 Event::Closed => seen.closed = true,
                 _ => {}
             }
@@ -439,6 +453,22 @@ mod tests {
     delegate_noop!(Client: XdgPositioner);
     delegate_noop!(Client: OrgKdeKwinAppmenuManager);
     delegate_noop!(Client: OrgKdeKwinAppmenu);
+    delegate_noop!(Client: ignore GtkSurface1);
+
+    impl Dispatch<GtkShell1, ()> for Client {
+        fn event(
+            client: &mut Self,
+            _: &GtkShell1,
+            event: gtk_shell1::Event,
+            _: &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            if let gtk_shell1::Event::Capabilities { capabilities } = event {
+                client.gtk_capabilities.push(capabilities);
+            }
+        }
+    }
     delegate_noop!(Client: XdgActivationV1);
 
     impl Dispatch<WlPointer, ()> for Client {
@@ -2053,6 +2083,57 @@ mod tests {
     }
 
     #[test]
+    fn a_gtk_window_gives_its_menu_bar_hidden_only_with_a_bar_to_show_it() {
+        let mut h = Harness::start();
+        // No bar yet: GTK keeps the menu bar in its window.
+        let _before: GtkShell1 = h.app.bind();
+        h.run_until("the capabilities", |h| {
+            h.app.client.gtk_capabilities.len() == 1
+        });
+        assert_eq!(h.app.client.gtk_capabilities, [0]);
+        let _manager = h.bind_manager();
+        let shell: GtkShell1 = h.app.bind();
+        h.run_until("the capabilities", |h| {
+            h.app.client.gtk_capabilities.len() == 2
+        });
+        let global_menu_bar = gtk_shell1::Capability::GlobalMenuBar as u32;
+        assert_eq!(h.app.client.gtk_capabilities[1], global_menu_bar);
+
+        let (_toplevel, surface) = h.open_window("Éditeur de texte");
+        h.run_until("the window", |h| h.shell.client.toplevels.len() == 1);
+        let id = h.shell.client.toplevels[0].1.id.unwrap();
+        let gtk_menu = |h: &Harness| h.shell.client.window(id).gtk_menu.clone();
+        assert_eq!(gtk_menu(&h), <[String; 4]>::default(), "no menu yet");
+        // As GTK does once the window is realized.
+        let gtk = shell.get_gtk_surface(&surface, &h.app.queue.handle(), ());
+        let set = |menubar: Option<&str>| {
+            gtk.set_dbus_properties(
+                Some(String::from("org.example.Editor")),
+                None,
+                menubar.map(String::from),
+                Some(String::from("/org/example/Editor/window/1")),
+                Some(String::from("/org/example/Editor")),
+                Some(String::from(":1.42")),
+            );
+        };
+        set(Some("/org/example/Editor/menus/menubar"));
+        h.next_done("the menu bar");
+        let expected = [
+            ":1.42",
+            "/org/example/Editor/menus/menubar",
+            "/org/example/Editor",
+            "/org/example/Editor/window/1",
+        ];
+        assert_eq!(gtk_menu(&h), expected.map(String::from));
+        // The KDE and registrar menu stays apart.
+        assert_eq!(menu_of(&h, id), menu("", ""));
+        // Without a menu bar, nothing.
+        set(None);
+        h.next_done("the menu bar withdrawn");
+        assert_eq!(gtk_menu(&h), <[String; 4]>::default());
+    }
+
+    #[test]
     fn a_menu_registration_goes_to_the_window_of_its_process() {
         let mut h = Harness::start();
         let manager = h.bind_manager();
@@ -2094,8 +2175,8 @@ mod tests {
         let name = h.shell.client.globals.iter().find(|g| g.1 == MANAGER);
         let (id, _, version) = name.unwrap().clone();
         assert_eq!(
-            version, 7,
-            "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts"
+            version, 8,
+            "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts, 8: GTK menus"
         );
         let _manager: SherlockShellManagerV1 =
             h.shell.registry.bind(id, 2, &h.shell.queue.handle(), ());

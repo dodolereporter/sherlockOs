@@ -419,6 +419,7 @@ impl Bar {
             return Task::none();
         }
         let id = entry.id;
+        let action = entry.action.clone();
         if entry.opens() {
             let first = global_menu_first(&self.global.entries(id, &placement));
             return self.open_level(level + 1, id, first);
@@ -437,7 +438,11 @@ impl Bar {
         self.close_app_menus().chain(Task::perform(
             async move {
                 let bus = dbusmenu::bus().await?;
-                dbusmenu::clicked(&bus, &menu, id).await
+                // A GTK entry runs the action it showed (lot D-36e).
+                match (&menu.gtk, action) {
+                    (Some(_), Some(action)) => crate::gmenu::activate(&bus, &menu, &action).await,
+                    _ => dbusmenu::clicked(&bus, &menu, id).await,
+                }
             },
             |sent| Message::EntrySent(sent.map_err(|e| e.to_string())),
         ))

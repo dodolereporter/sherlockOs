@@ -494,6 +494,7 @@ impl Bar {
         let address = crate::source::workspaces::AppMenu {
             service,
             path: menu,
+            gtk: None,
         };
         self.show_item_menu(address, anchor)
     }

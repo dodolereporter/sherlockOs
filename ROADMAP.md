@@ -58,7 +58,7 @@ developed first on an existing distribution, running on the project's own base.
 | D-17 | Window handling: grab band, cursors, snapping to edges, keyboard snapping | Done |
 | D-02 | GPU rendering of the shell (ADR 0018) | Done |
 | D-06 | linux-dmabuf in the compositor | Done |
-| D-11b | Size-only snapping; the blur and closing animation parts moved to D-34 and D-37 | Planned |
+| D-11b | Size-only snapping (animated since D-18c1); the blur and closing animation parts moved to D-34 and D-37 | Done |
 
 ## J2: shell (reached)
 
@@ -140,7 +140,7 @@ on the desktop, is still to be checked on the reference laptop.
 | ID | Item | State |
 | --- | --- | --- |
 | D-36a to D-36d | Global menu (DBusMenu, registrar), Sherlock menu wired to Control Room, lock and power | Done |
-| D-36e | Global menu of GTK applications (`org.gtk.Menus`) | Planned |
+| D-36e | Global menu of GTK applications (`org.gtk.Menus`, `gtk_shell1`) | In review |
 | D-45, D-45a, D-45b, D-45c | Notification area behind a chevron, our own StatusNotifierWatcher and host, tray menus, icons kept by drag and drop, old X11 icons through `xembedsniproxy` | Done |
 | Q-27, Q-48, Q-49, Q-59b | Bar icons sized alike, tray clicks and chevron fixed, no first call lost by the tray watcher | Done |
 | D-20e, D-20f, D-20g, Q-72 | Control centre: Wi-Fi passwords asked again and hidden networks, Control Room opened on the right page, sound outputs, inputs and microphone | Done |
