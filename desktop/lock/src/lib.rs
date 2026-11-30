@@ -115,13 +115,14 @@ pub fn run(rescue: bool) -> Result<(), Error> {
     // No clipboard: no second Wayland connection either. The compositor hands this program a
     // single connection (`WAYLAND_SOCKET`), the only one allowed to lock.
     iced_exwlshell::disable_clipboard();
-    let make = move |user: String| {
+    let make = move |user: pam::SessionUser| {
         let lock = Lock::new(
-            user,
+            user.name,
             // Wrong passwords counted and slowed (lot D-25n): pam_faillock cannot here.
             Arc::new(throttle::Throttled::new(pam::Pam)),
             Arc::new(machine::Systemctl),
-        );
+        )
+        .with_shown_name(&user.real_name);
         if rescue { lock.rescue() } else { lock }
     };
     let first = Mutex::new(Some(make(user.clone())));
