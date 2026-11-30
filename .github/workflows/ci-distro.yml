@@ -343,7 +343,7 @@ jobs:
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-disk
           BOOT_NETWORK: "1"
-          # The boot menu and the splash, every second (lot S-19).
+          # The boot menu and the splash, every second, then the shutdown (lots S-19, S-20).
           BOOT_CAPTURES: "1"
         run: just test-boot distro/output/disk/sherlockos.img
 
@@ -406,6 +406,7 @@ jobs:
           path: |
             distro/tests/output/boot-disk*/screenshot.png
             distro/tests/output/boot-disk*/capture-*.png
+            distro/tests/output/boot-disk*/shutdown-*.png
             distro/tests/output/boot-disk*/serial.log
           if-no-files-found: warn
           retention-days: 3
