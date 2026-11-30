@@ -24,6 +24,8 @@ ln -s "$here/fake-gh" "$root/bin/gh"
 export PATH="$root/bin:$PATH"
 export FAKE_GH_STATE="$root/github"
 export GITHUB_REPOSITORY=example/sherlockos
+export PACKAGES_REPOSITORY=example/packages
+export GH_TOKEN=fake
 export PUBLISH_COMMIT=0123456789abcdef0123456789abcdef01234567
 PACMAN_SIGNING_KEY="$(cat "$KEY_SECRET")"
 export PACMAN_SIGNING_KEY
@@ -52,7 +54,16 @@ absent() {
     [[ ! -e "$FAKE_GH_STATE/releases/$1" ]]
 }
 
+# The repository of the packages starts empty, as sherlock-kernel/packages was made.
+mkdir -p "$FAKE_GH_STATE"
+touch "$FAKE_GH_STATE/empty"
+check "without PACKAGES_REPOSITORY, nothing is published" not env -u PACKAGES_REPOSITORY "$publish" release
+check "nor to the OS's own repository" not env PACKAGES_REPOSITORY=Example/SherlockOS "$publish" release
+check "nor without a token" not env GH_TOKEN= "$publish" release
+check "nothing was asked of GitHub" test ! -e "$FAKE_GH_STATE/calls"
 check "a first release is published" "$publish" release
+check "the empty repository got its first commit" test ! -e "$FAKE_GH_STATE/empty"
+check "once" test "$(grep -c 'contents/README.md' "$FAKE_GH_STATE/calls")" == 1
 check "it is repo-<date>-1, with the database and its signature" \
     test -f "$FAKE_GH_STATE/download/repo-$day-1/sherlockos.db.sig"
 check "with every package and its signature" \
@@ -74,6 +85,7 @@ check "REPO_KEEP=2: the oldest release is removed" absent "repo-$day-1"
 check "the two last ones stay" published "repo-$day-2"
 check "the releases of versions stay" test -d "$FAKE_GH_STATE/releases/v2027.0.0-beta.1" -a \
     -d "$FAKE_GH_STATE/releases/v2027.0.0-rc.1"
+check "a repository that has commits gets none" test "$(grep -c 'contents/README.md' "$FAKE_GH_STATE/calls")" == 1
 
 sleep 1
 check "going back: point at repo-<date>-2" "$publish" point "repo-$day-2"
@@ -108,6 +120,8 @@ mv "$root/repo/sherlockos-keyring-20261128-1-any.pkg.tar.zst" "$root/keyring.pkg
 check "a repository without sherlockos-keyring is refused" not "$publish" release
 mv "$root/keyring.pkg.tar.zst" "$root/repo/sherlockos-keyring-20261128-1-any.pkg.tar.zst"
 
+check "the releases went to PACKAGES_REPOSITORY" grep -q -- '--repo example/packages' "$FAKE_GH_STATE/calls"
+check "nothing went to the OS's repository" not grep -qi 'example/sherlockos' "$FAKE_GH_STATE/calls"
 before="$(index_field tag)"
 check "nothing refused changed the index" test "$(index_field tag)" == "$before"
 check "and the repository is still publishable" "$publish" release

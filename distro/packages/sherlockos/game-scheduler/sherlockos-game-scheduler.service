@@ -3,7 +3,7 @@
 # as soon as scx_lavd exits. docs/game-scheduler.md.
 [Unit]
 Description=Game scheduler of SherlockOS (scx_lavd)
-Documentation=https://github.com/dodolereporter/sherlockOs/blob/main/docs/game-scheduler.md
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/game-scheduler.md
 ConditionPathExists=/sys/kernel/sched_ext
 
 [Service]

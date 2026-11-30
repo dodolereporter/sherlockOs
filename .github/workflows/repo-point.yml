@@ -1,5 +1,6 @@
 # Points the index of the [sherlockos] repository at a dated release already published: going
-# back after a bad release, by hand only (docs/publishing.md, ADR 0045). Nothing is rebuilt.
+# back after a bad release, by hand only (docs/publishing.md, ADR 0045). Nothing is rebuilt. The
+# releases are those of sherlock-kernel/packages, written with the secret PACKAGES_TOKEN.
 name: Repository index
 
 on:
@@ -23,9 +24,18 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
+    env:
+      PACKAGES_REPOSITORY: sherlock-kernel/packages
     steps:
+      - name: The token of sherlock-kernel/packages
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          if [[ -z "$PACKAGES_TOKEN" ]]; then
+            echo "::error::PACKAGES_TOKEN missing: add a fine-grained token with Contents read and write on $PACKAGES_REPOSITORY alone as the secret PACKAGES_TOKEN (docs/publishing.md); nothing is pointed."
+            exit 1
+          fi
+
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,7 +44,7 @@ jobs:
       # The tag goes through the environment, never into the script's text.
       - name: Point the index
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
           PUBLISH_COMMIT: ${{ github.sha }}
           PACMAN_SIGNING_KEY: ${{ secrets.PACMAN_SIGNING_KEY }}
           PACMAN_SIGNING_KEY_ID: ${{ secrets.PACMAN_SIGNING_KEY_ID }}

@@ -33,7 +33,7 @@ index replayed to it.
 **The client moves itself from one release to the next.** In an installed system, the
 `[sherlockos]` section of `pacman.conf` includes `/etc/pacman.d/sherlockos-mirrorlist`, whose one
 `Server` line names a dated release:
-`https://github.com/dodolereporter/sherlockOs/releases/download/repo-2026.11.28-1`. The update
+`https://github.com/sherlock-kernel/SherlockOS/releases/download/repo-2026.11.28-1`. The update
 service (S-19) downloads the index, checks its signature with the key of `sherlockos-keyring`
 and its serial, then rewrites the mirrorlist (a new file renamed over the old one) before
 `pacman -Syu`. Between two moves, everything pacman reads comes from one release that never
@@ -66,6 +66,29 @@ Archive the CI built and booted the release with, not from Arch's live mirrors:
 So the `/etc/pacman.d/sherlockos-mirrorlist` of the decision above becomes
 `/etc/pacman.d/sherlockos-mirrors/sherlockos`. Arch's security updates reach machines once a
 week at most, after our CI: the cost of updates that were all tested together.
+
+## Amendment of 2026-11-30: moved to sherlock-kernel/packages
+
+The repository moved to the organisation `sherlock-kernel` (`sherlock-kernel/SherlockOS`; the old
+address redirects). On 30 November 2026 the author decided that its releases are its versions
+alone (ADR 0046), and that the `[sherlockos]` repository goes to a repository of its own,
+`sherlock-kernel/packages`, public and holding nothing else (lot Q-99):
+
+- the dated releases and `repo-current` are made there, with the same rules (draft first, signed
+  index, the 5 last kept); the address of a release becomes
+  `https://github.com/sherlock-kernel/packages/releases/download/repo-<YYYY.MM.DD>-<n>`, and
+  `sherlockos-update`'s defaults `index_url` and `releases_url` point there;
+- the CI's `GITHUB_TOKEN` cannot write another repository: the job `publish` and the workflow
+  `Repository index` use the secret `PACKAGES_TOKEN`, a fine-grained token that may write the
+  contents of `sherlock-kernel/packages` alone. Without it they fail, and publish nowhere else;
+  `publish.sh` refuses the OS's repository;
+- the tags of `sherlock-kernel/packages` are made on its own branch, which does not hold the
+  OS's commits: the index and the notes name the commit of SherlockOS;
+- no migration: the addresses are defaults of the package, and the mirrorlist is written again
+  from the first index read at the new address (`docs/publishing.md`, `docs/updates.md`).
+
+So the first consequence below becomes: the job that publishes is the only one given a token that
+may write, and a token of the author's to keep current.
 
 ## Consequences
 
