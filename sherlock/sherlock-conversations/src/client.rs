@@ -1,0 +1,154 @@
+//! A client of the conversations' service, for the application, the launcher and the tests:
+//! blocking, so each caller runs it off its interface thread.
+
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::Id;
+use crate::store::{MAX_EVENT, Source, Summary};
+
+/// How long an answer may take.
+const TIMEOUT: Duration = Duration::from_secs(10);
+/// Bytes of an answer at most: a list of 2,000 conversations fits.
+const MAX_ANSWER: u64 = 8 * 1024 * 1024;
+
+/// Why the service did not do it.
+#[derive(Debug, thiserror::Error)]
+pub enum ClientError {
+    #[error("the service cannot be reached: {0}")]
+    Io(#[from] io::Error),
+    /// The service's word: `busy`, `full`, `unknown`…
+    #[error("the service refused: {0}")]
+    Refused(String),
+}
+
+/// The service at a socket.
+#[derive(Debug, Clone)]
+pub struct Client {
+    path: PathBuf,
+}
+
+impl Client {
+    pub fn new(path: &Path) -> Self {
+        Self {
+            path: path.to_owned(),
+        }
+    }
+
+    fn connect(&self) -> io::Result<UnixStream> {
+        let stream = UnixStream::connect(&self.path)?;
+        stream.set_write_timeout(Some(TIMEOUT))?;
+        Ok(stream)
+    }
+
+    /// Sends `request`, returns the answer once it says `ok`.
+    pub fn call(&self, request: &Value) -> Result<Value, ClientError> {
+        let mut stream = self.connect()?;
+        stream.set_read_timeout(Some(TIMEOUT))?;
+        stream.write_all(format!("{request}\n").as_bytes())?;
+        let mut line = String::new();
+        BufReader::new(stream.take(MAX_ANSWER)).read_line(&mut line)?;
+        let answer: Value = serde_json::from_str(&line).map_err(io::Error::other)?;
+        if answer["ok"] == true {
+            Ok(answer)
+        } else {
+            let word = answer["error"].as_str().unwrap_or("unknown");
+            Err(ClientError::Refused(word.to_owned()))
+        }
+    }
+
+    pub fn create(&self, source: Source, project: Option<&str>) -> Result<Summary, ClientError> {
+        let answer = self.call(&json!({ "op": "create", "source": source, "project": project }))?;
+        serde_json::from_value(answer["conversation"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    pub fn ask(&self, id: &Id, text: &str) -> Result<(), ClientError> {
+        self.call(&json!({ "op": "ask", "id": id.as_str(), "text": text }))
+            .map(drop)
+    }
+
+    pub fn stop(&self, id: &Id) -> Result<(), ClientError> {
+        self.call(&json!({ "op": "stop", "id": id.as_str() }))
+            .map(drop)
+    }
+
+    pub fn list(&self) -> Result<Vec<Summary>, ClientError> {
+        let answer = self.call(&json!({ "op": "list" }))?;
+        serde_json::from_value(answer["conversations"].clone())
+            .map_err(|e| ClientError::Io(io::Error::other(e)))
+    }
+
+    /// The conversations found, each with its excerpt.
+    pub fn search(&self, query: &str) -> Result<Vec<(Summary, Option<String>)>, ClientError> {
+        let answer = self.call(&json!({ "op": "search", "query": query }))?;
+        let hits = answer["hits"].as_array().cloned().unwrap_or_default();
+        Ok(hits
+            .into_iter()
+            .filter_map(|hit| {
+                let summary = serde_json::from_value(hit["conversation"].clone()).ok()?;
+                Some((summary, hit["excerpt"].as_str().map(str::to_owned)))
+            })
+            .collect())
+    }
+
+    pub fn rename(&self, id: &Id, title: &str) -> Result<(), ClientError> {
+        self.call(&json!({ "op": "rename", "id": id.as_str(), "title": title }))
+            .map(drop)
+    }
+
+    pub fn delete(&self, id: &Id) -> Result<(), ClientError> {
+        self.call(&json!({ "op": "delete", "id": id.as_str() }))
+            .map(drop)
+    }
+
+    pub fn delete_all(&self) -> Result<(), ClientError> {
+        self.call(&json!({ "op": "delete-all" })).map(drop)
+    }
+
+    /// The events of conversation `id`: the stored ones, `{"event": "live"}`, then the live
+    /// ones as they come, until the caller drops the iterator or the service goes.
+    pub fn follow(&self, id: &Id) -> Result<impl Iterator<Item = Value> + use<>, ClientError> {
+        self.follow_with(id).map(|(_, events)| events)
+    }
+
+    /// The same, and a handle that ends the following from another thread: an interface
+    /// that leaves a conversation does not wait for its next event.
+    pub fn follow_with(
+        &self,
+        id: &Id,
+    ) -> Result<(Following, impl Iterator<Item = Value> + use<>), ClientError> {
+        let mut stream = self.connect()?;
+        stream
+            .write_all(format!("{}\n", json!({ "op": "follow", "id": id.as_str() })).as_bytes())?;
+        let handle = Following(stream.try_clone()?);
+        let mut reader = BufReader::new(stream);
+        let events = std::iter::from_fn(move || {
+            let mut line = Vec::new();
+            match (&mut reader)
+                .take(MAX_EVENT as u64)
+                .read_until(b'\n', &mut line)
+            {
+                Ok(0) | Err(_) => None,
+                Ok(_) if !line.ends_with(b"\n") => None,
+                Ok(_) => serde_json::from_slice::<Value>(&line).ok(),
+            }
+        })
+        .take_while(|event| event["ok"] != false);
+        Ok((handle, events))
+    }
+}
+
+/// Ends a following: its iterator ends at once.
+#[derive(Debug)]
+pub struct Following(UnixStream);
+
+impl Following {
+    pub fn stop(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
+}

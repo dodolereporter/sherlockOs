@@ -124,6 +124,15 @@ pub enum DiskMode {
     Beside,
 }
 
+/// The keyboard proposed for a language: SherlockOS is in English by default, with the US layout;
+/// French proposes AZERTY. The keyboard page still offers every layout.
+pub fn keyboard_for(language: Language) -> &'static str {
+    match language {
+        Language::En => "us",
+        Language::Fr => "fr",
+    }
+}
+
 /// The shortest password accepted.
 pub const PASSWORD_MIN: usize = 6;
 
@@ -131,8 +140,10 @@ pub const PASSWORD_MIN: usize = 6;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choices {
     pub language: Language,
-    /// An id of `install_engine::plan::KEYBOARDS`.
+    /// An id of `install_engine::plan::KEYBOARDS`: the language's own until the user picks one.
     pub keyboard: String,
+    /// The user picked a keyboard: it no longer follows the language.
+    pub keyboard_edited: bool,
     pub timezone: String,
     pub disk: Option<Disk>,
     pub mode: DiskMode,
@@ -157,8 +168,9 @@ pub struct Choices {
 impl Default for Choices {
     fn default() -> Self {
         Self {
-            language: Language::Fr,
-            keyboard: "fr".to_owned(),
+            language: Language::En,
+            keyboard: keyboard_for(Language::En).to_owned(),
+            keyboard_edited: false,
             timezone: "Europe/Paris".to_owned(),
             disk: None,
             mode: DiskMode::Erase,
@@ -410,6 +422,16 @@ mod tests {
         assert_eq!(Link::from_manager(70, "802-3-ethernet"), Link::Wired);
         assert_eq!(Link::from_manager(60, "802-11-wireless"), Link::Wireless);
         assert_eq!(Link::from_manager(70, "gsm"), Link::Wired);
+    }
+
+    /// English and the US layout by default, as every system; French proposes AZERTY.
+    #[test]
+    fn english_and_the_us_keyboard_by_default() {
+        let choices = Choices::default();
+        assert_eq!(choices.language, Language::En);
+        assert_eq!(choices.keyboard, "us");
+        assert!(!choices.keyboard_edited);
+        assert_eq!(keyboard_for(Language::Fr), "fr");
     }
 
     #[test]

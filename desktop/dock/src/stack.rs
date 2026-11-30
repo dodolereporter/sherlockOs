@@ -227,22 +227,46 @@ pub fn fan_targets(names: &[&str], footer: &str) -> Vec<iced::Rectangle> {
     targets
 }
 
-/// The downloads stack, each time its folder changes; `None` without a downloads folder. The
-/// thread stops when the stream is dropped.
+/// How often a missing downloads folder is looked for again.
+const FOLDER_RETRY: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(50)
+} else {
+    std::time::Duration::from_secs(5)
+};
+
+/// The downloads stack, each time its folder changes; `None` without a downloads folder, or
+/// while it is gone. The thread stops when the stream is dropped.
 pub fn watch(home: PathBuf, config_home: PathBuf, sort: Sort) -> impl Stream<Item = Option<Stack>> {
     let (sender, receiver) = mpsc::unbounded();
     let spawned = std::thread::Builder::new()
         .name(String::from("watch-stack"))
         .spawn(move || {
-            let Some(folder) = downloads(&home, &config_home) else {
-                let _ = sender.unbounded_send(None);
-                return;
+            // No downloads folder yet (lot D-52): no `user-dirs.dirs`, or its folder not made.
+            // The session's `xdg-user-dirs-update` may make it after the dock started: looked
+            // for again every `FOLDER_RETRY`, the stack shown once it is there.
+            let mut told = false;
+            let folder = loop {
+                if let Some(folder) = downloads(&home, &config_home) {
+                    break folder;
+                }
+                if !told && sender.unbounded_send(None).is_err() {
+                    return;
+                }
+                told = true;
+                std::thread::sleep(FOLDER_RETRY);
+                if sender.is_closed() {
+                    return;
+                }
             };
             let name = folder
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let read = || {
+                // Gone: no stack until it comes back.
+                if !folder.is_dir() {
+                    return None;
+                }
                 let (items, total) = newest_counted(&folder, sort);
                 Some(Stack {
                     folder: folder.clone(),
@@ -482,6 +506,37 @@ mod tests {
     }
 
     use super::*;
+
+    /// Lot D-52: without `user-dirs.dirs` nor `~/Downloads` when the dock starts, the stack
+    /// shows once `xdg-user-dirs-update` made them; a folder removed takes it away.
+    #[test]
+    fn the_stack_comes_once_its_folder_is_made_and_goes_with_it() {
+        use iced::futures::StreamExt;
+        let root = std::env::temp_dir().join(format!("dock-stack-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (home, config) = (root.join("home"), root.join("home/.config"));
+        std::fs::create_dir_all(&home).unwrap();
+        let mut stream = watch(home.clone(), config.clone(), Sort::Added);
+        let mut next = || iced::futures::executor::block_on(stream.next()).expect("state");
+        assert_eq!(next(), None, "no folder yet");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("user-dirs.dirs"),
+            "XDG_DOWNLOAD_DIR=\"$HOME/T\u{e9}l\u{e9}chargements\"\n",
+        )
+        .unwrap();
+        let folder = home.join("T\u{e9}l\u{e9}chargements");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("notes.txt"), "x").unwrap();
+        let stack = next().expect("the stack, once its folder is there");
+        assert_eq!(stack.folder, folder);
+        assert_eq!(stack.items.len(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
+        // Emptied, then gone.
+        assert!((0..4).any(|_| next().is_none()), "its folder gone");
+        drop(next);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn the_downloads_folder_is_found_and_its_newest_items_listed() {

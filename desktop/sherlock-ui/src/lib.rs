@@ -47,12 +47,14 @@ pub mod screen_off;
 pub mod screen_share;
 pub mod screenshot;
 pub mod screenshot_tool;
+pub mod sherlock_app;
 pub mod strings;
 pub mod texts;
 pub mod tray;
 pub mod typography;
 pub mod wallpapers;
 pub mod window;
+pub mod window_previews;
 
 #[cfg(feature = "iced")]
 pub mod animated;

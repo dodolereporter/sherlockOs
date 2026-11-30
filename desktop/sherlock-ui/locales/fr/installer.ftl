@@ -112,6 +112,7 @@ installer-step-mount = Ouverture du nouveau système
 installer-step-configure = Langue, clavier et fuseau horaire
 installer-step-account = Création de ton compte
 installer-step-keyring = Clés de sécurité des mises à jour
+installer-step-drivers = Pilotes de ta machine
 installer-step-initramfs = Préparation du démarrage du système
 installer-step-bootloader = Installation du menu de démarrage
 installer-step-finish = Finalisation
