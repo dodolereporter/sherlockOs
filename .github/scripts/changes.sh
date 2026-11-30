@@ -5,7 +5,8 @@
 #
 #   changes.sh               writes distro=true|false and boot=true|false to $GITHUB_OUTPUT
 #                            (stdout without it), for the merge commit checked out (fetch-depth: 2)
-#   changes.sh --self-test   its own cases, and the paths of ci-distro.yml's push against its list
+#   changes.sh --self-test   its own cases, and the paths of the push of ci-distro.yml and of
+#                            ci-boot.yml against its lists
 #
 # When it cannot tell (no merge commit, git failing), it says true: a heavy job too many, never one
 # missing.
@@ -131,6 +132,17 @@ EOF
             printf 'ok: %s in the paths of ci-distro.yml\n' "$pattern"
         else
             printf 'FAILED: %s missing from the paths of ci-distro.yml\n' "$pattern"
+            failed=1
+        fi
+    done
+    # ci-boot.yml runs on main only for these paths of the bench (lot Q-141).
+    for path in "${boot_paths[@]}"; do
+        pattern="${path%\*}"
+        [[ "$path" == *\* ]] && pattern="${pattern}**"
+        if grep -qxF "      - \"$pattern\"" "$here/../workflows/ci-boot.yml"; then
+            printf 'ok: %s in the paths of ci-boot.yml\n' "$pattern"
+        else
+            printf 'FAILED: %s missing from the paths of ci-boot.yml\n' "$pattern"
             failed=1
         fi
     done
