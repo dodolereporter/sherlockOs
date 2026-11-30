@@ -52,9 +52,10 @@ impl Shell {
     pub fn with_connection(connection: Connection) -> Result<Self, SourceError> {
         let (globals, mut queue) = registry_queue_init::<Toplevels>(&connection)?;
         let manager: SherlockShellManagerV1 = globals
-            .bind(&queue.handle(), 1..=6, ())
+            .bind(&queue.handle(), 1..=9, ())
             .map_err(SourceError::NoShellProtocol)?;
-        // App Expose came with version 4, the attention state with version 5, `kill` with 6.
+        // App Expose came with version 4, the attention state with version 5, `kill` with 6,
+        // the previews above an icon with 9 (lot D-50).
         let expose = (manager.version() >= 4).then(|| manager.clone());
         let control = ShellControl {
             connection,
@@ -132,6 +133,7 @@ impl Source for Shell {
                 .manager
                 .as_ref()
                 .is_some_and(|m| m.version() >= 6),
+            previews: self.control.previews().is_some(),
         })
     }
 
@@ -214,6 +216,11 @@ fn kill(toplevel: &SherlockShellToplevelV1) {
 }
 
 impl ShellControl {
+    /// The manager, when it offers the previews (version 9).
+    fn previews(&self) -> Option<&SherlockShellManagerV1> {
+        self.manager.as_ref().filter(|m| m.version() >= 9)
+    }
+
     fn flush(&self) {
         if let Err(error) = self.connection.flush() {
             tracing::warn!(%error, "cannot send to the compositor");
@@ -269,6 +276,42 @@ impl Control for ShellControl {
         manager.show_windows(bytes);
         self.flush();
         tracing::info!(?ids, "app expose asked");
+    }
+
+    fn show_previews(
+        &self,
+        ids: &[u64],
+        output: &str,
+        rectangle: (i32, i32, i32, i32),
+        keyboard: bool,
+    ) {
+        let Some(manager) = self.previews() else {
+            return;
+        };
+        let bytes: Vec<u8> = ids
+            .iter()
+            .filter_map(|id| u32::try_from(*id).ok())
+            .flat_map(u32::to_ne_bytes)
+            .collect();
+        let (x, y, width, height) = rectangle;
+        manager.show_previews(
+            bytes,
+            output.to_owned(),
+            x,
+            y,
+            width,
+            height,
+            u32::from(keyboard),
+        );
+        self.flush();
+        tracing::debug!(?ids, keyboard, "previews asked");
+    }
+
+    fn hide_previews(&self) {
+        if let Some(manager) = self.previews() {
+            manager.hide_previews();
+            self.flush();
+        }
     }
 
     fn place(&self, places: Vec<Place>) {
