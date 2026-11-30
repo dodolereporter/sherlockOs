@@ -12,6 +12,7 @@ pub mod arrangement;
 pub mod bluetooth;
 pub mod clipboard;
 pub mod displays;
+pub mod energy;
 pub mod follow;
 pub mod instance;
 pub(crate) mod lists;
