@@ -540,6 +540,39 @@ cr-update-installing = Installing…
 cr-update-installing-help = You can keep working: you'll be told when it's done.
 cr-update-last-check = Last check: { $when }
 cr-update-start-refused = Refused: the request couldn't be started.
+cr-coming-card = What's coming
+cr-security-fixes = Security
+cr-security-badge = Important
+cr-coming-security-help = { $count ->
+    [one] One known flaw fixed, reported by Arch Linux's security team.
+   *[other] { $count } known flaws fixed, reported by Arch Linux's security team.
+}
+cr-advisory-line = { $package }: { $severity } severity ({ $id })
+cr-severity-critical = critical
+cr-severity-high = high
+cr-severity-medium = medium
+cr-severity-low = low
+cr-severity-unknown = unknown
+cr-our-packages = SherlockOS
+cr-coming-ours-help = { $count ->
+    [one] One SherlockOS package: the desktop, Sherlock and their tools.
+   *[other] { $count } SherlockOS packages: the desktop, Sherlock and their tools.
+}
+cr-arch-packages = Arch Linux
+cr-coming-arch-help = { $count ->
+    [one] One package of the base system, at the date SherlockOS tested.
+   *[other] { $count } packages of the base system, at the date SherlockOS tested.
+}
+cr-package-line = { $name } { $old } → { $new }
+cr-more = { $count ->
+    [one] and one more
+   *[other] and { $count } more
+}
+cr-firmware = Firmware
+cr-coming-firmware-help = Never installed by themselves: read what they change, then install them with fwupd.
+cr-security-words = security flaw flaws fix fixes vulnerability cve advisory update
+cr-packages-words = packages update updates system version news
+cr-firmware-words = firmware bios uefi fwupd hardware device
 cr-update-step = Step { $number } of { $total }: { $step }.
 cr-step-check = checking for updates
 cr-step-download = downloading

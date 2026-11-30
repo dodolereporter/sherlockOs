@@ -7,12 +7,14 @@ use iced::widget::{Row, column, container, row, space};
 use iced::{Alignment, Element, Length, Padding};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
+use sherlock_ui::theme::Tone;
 use sherlock_ui::{color, metrics, typography};
 
 use crate::app::{App, Hour, Message, Percent, percents};
 use crate::search::Setting;
 use crate::updates::{
-    Action, Mode, Msg, Outcome, Pair, Refusal, Settings, Status, Step, Wait, same_kind,
+    Action, Mode, Msg, Outcome, Pair, Planned, Refusal, Settings, Severity, Status, Step, Wait,
+    same_kind,
 };
 
 /// The hours the menu offers: every half hour, and `current` if it falls between two.
@@ -158,6 +160,27 @@ pub(crate) fn head(
     }
 }
 
+/// `summary`, then the first `cr::COMING_LINES` of `lines`, one per line, and how many more.
+fn listed(summary: String, lines: impl ExactSizeIterator<Item = String>) -> String {
+    let more = lines.len().saturating_sub(cr::COMING_LINES);
+    let mut text: Vec<String> = vec![summary];
+    text.extend(lines.take(cr::COMING_LINES));
+    if more > 0 {
+        text.push(t::more(more));
+    }
+    text.join("\n")
+}
+
+fn severity(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Critical => t::SEVERITY_CRITICAL.get(),
+        Severity::High => t::SEVERITY_HIGH.get(),
+        Severity::Medium => t::SEVERITY_MEDIUM.get(),
+        Severity::Low => t::SEVERITY_LOW.get(),
+        Severity::Unknown => t::SEVERITY_UNKNOWN.get(),
+    }
+}
+
 /// When the state was last written, as a listing says it.
 fn checked(status: Option<&Status>) -> Option<String> {
     let when = crate::updates::local(status?.checked?)?;
@@ -178,6 +201,9 @@ impl App {
         let status = status.as_ref();
         let under_way = view.started.map(|s| s.action);
         let mut cards = vec![self.updates_head(width, head(settings, status, under_way))];
+        if let Some(coming) = status.and_then(|s| self.coming(width, s)) {
+            cards.push(coming);
+        }
         cards.push(self.update_settings(width, settings));
         if let Some(number) = status.and_then(|s| s.snapshot) {
             let value = ui::body(t::snapshot_number(number));
@@ -186,6 +212,52 @@ impl App {
             cards.push(self.card(Some(t::BACK_CARD.get()), vec![row]));
         }
         cards
+    }
+
+    /// What the update brings, by kind: the security fixes first, then our packages, Arch's,
+    /// and the firmware fwupd offers. None when there is nothing.
+    fn coming(&self, width: f32, status: &Status) -> Option<Element<'_, Message>> {
+        let pending = matches!(
+            status.outcome,
+            Some(Outcome::Available | Outcome::Ready | Outcome::Waiting | Outcome::Held)
+        );
+        let mut rows = Vec::new();
+        if pending && !status.advisories.is_empty() {
+            let lines = status
+                .advisories
+                .iter()
+                .map(|a| t::advisory_line(&a.package, severity(a.severity), &a.id));
+            let help = listed(t::coming_security_help(status.advisories.len()), lines);
+            let badge = ui::badge(t::SECURITY_BADGE.get(), Tone::Warning, false);
+            rows.push(self.row(Setting::SecurityFixes, width, help, badge, false));
+        }
+        for (ours, setting) in [(true, Setting::OurPackages), (false, Setting::ArchPackages)] {
+            let packages: Vec<&Planned> = status.plan.iter().filter(|p| p.ours == ours).collect();
+            if !pending || packages.is_empty() {
+                continue;
+            }
+            let lines = packages
+                .iter()
+                .map(|p| t::package_line(&p.name, &p.old, &p.new));
+            let summary = match ours {
+                true => t::coming_ours_help(packages.len()),
+                false => t::coming_arch_help(packages.len()),
+            };
+            let count = ui::body(packages.len().to_string());
+            rows.push(self.row(setting, width, listed(summary, lines), count.into(), false));
+        }
+        if !status.firmware.is_empty() {
+            let lines = status.firmware.iter().cloned();
+            let help = listed(t::COMING_FIRMWARE_HELP.get().to_owned(), lines);
+            let count = ui::body(status.firmware.len().to_string());
+            rows.push(self.row(Setting::Firmware, width, help, count.into(), false));
+        }
+        // Their lists make tall rows: a little air above and below each.
+        let rows = rows
+            .into_iter()
+            .map(|row| container(row).padding([cr::LIST_ROW_PADDING, 0.0]).into())
+            .collect::<Vec<_>>();
+        (!rows.is_empty()).then(|| self.card(Some(t::COMING_CARD.get()), rows))
     }
 
     /// The state in a sentence, when it was checked, and what can be done.

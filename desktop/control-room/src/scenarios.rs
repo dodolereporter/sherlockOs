@@ -1945,9 +1945,37 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
         format!("result=available\navailable=3\nsnapshot=42\nrestart=no\n{checked}"),
     )
     .expect("state");
+    // What it brings: ours, Arch's, the advisories they fix, a firmware fwupd offers.
+    for (file, text) in [
+        (
+            "plan",
+            "sherlockos-desktop 2027.0.0-1 2027.0.1-1\nopenssl 3.4.0-1 3.4.1-1\n\
+             mesa 1:25.2.1-1 1:25.2.3-1\n",
+        ),
+        ("ours", "sherlockos-desktop\nsherlockos-update\n"),
+        (
+            "security",
+            "openssl AVG-2847 High arbitrary code execution\n",
+        ),
+        ("firmware", "System Firmware: 1.20 -> 1.22\n"),
+    ] {
+        fs::write(tmp.0.join(file), text).expect(file);
+    }
     app.updates.start_refused = false;
     app.updates.refused = None;
     let _ = app.update(read(&app));
+    let status = app
+        .updates
+        .read
+        .as_ref()
+        .and_then(|r| r.1.clone())
+        .expect("state");
+    assert_eq!(status.plan.iter().filter(|p| p.ours).count(), 1);
+    assert_eq!(status.advisories[0].id, "AVG-2847");
+    assert_eq!(
+        crate::search::search("faille")[0].setting,
+        Setting::SecurityFixes
+    );
     for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
         let _theme = in_theme(which);
         app.settle();

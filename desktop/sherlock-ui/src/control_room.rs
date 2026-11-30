@@ -80,6 +80,10 @@ pub const LOCK_WARNINGS: [u32; 5] = [0, 5, 10, 15, 30];
 /// battery, in percent.
 pub const ALERT_DISK_PERCENTS: [u8; 5] = [5, 10, 15, 20, 25];
 pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
+/// The lines of each kind of update listed on « Mises à jour », the others counted.
+pub const COMING_LINES: usize = 5;
+/// Above and below each of those rows, taller than a setting's.
+pub const LIST_ROW_PADDING: f32 = 6.0;
 /// The least battery the updates install on, offered (lot D-26k, `update.conf`).
 pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
 /// Width of the menus of the time and the battery of the updates.
@@ -852,6 +856,21 @@ pub mod texts {
     pub const UPDATE_INSTALLING: Tr = Tr("cr-update-installing");
     pub const UPDATE_INSTALLING_HELP: Tr = Tr("cr-update-installing-help");
     pub const UPDATE_START_REFUSED: Tr = Tr("cr-update-start-refused");
+    pub const COMING_CARD: Tr = Tr("cr-coming-card");
+    pub const SECURITY_FIXES: Tr = Tr("cr-security-fixes");
+    pub const SECURITY_BADGE: Tr = Tr("cr-security-badge");
+    pub const SECURITY_WORDS: Tr = Tr("cr-security-words");
+    pub const OUR_PACKAGES: Tr = Tr("cr-our-packages");
+    pub const ARCH_PACKAGES: Tr = Tr("cr-arch-packages");
+    pub const PACKAGES_WORDS: Tr = Tr("cr-packages-words");
+    pub const FIRMWARE: Tr = Tr("cr-firmware");
+    pub const COMING_FIRMWARE_HELP: Tr = Tr("cr-coming-firmware-help");
+    pub const FIRMWARE_WORDS: Tr = Tr("cr-firmware-words");
+    pub const SEVERITY_CRITICAL: Tr = Tr("cr-severity-critical");
+    pub const SEVERITY_HIGH: Tr = Tr("cr-severity-high");
+    pub const SEVERITY_MEDIUM: Tr = Tr("cr-severity-medium");
+    pub const SEVERITY_LOW: Tr = Tr("cr-severity-low");
+    pub const SEVERITY_UNKNOWN: Tr = Tr("cr-severity-unknown");
     pub const STEP_CHECK: Tr = Tr("cr-step-check");
     pub const STEP_DOWNLOAD: Tr = Tr("cr-step-download");
     pub const STEP_SNAPSHOT: Tr = Tr("cr-step-snapshot");
@@ -892,6 +911,41 @@ pub mod texts {
     /// « Elles s'installent toutes seules à 03:00, ou maintenant si tu veux. »
     pub fn update_auto_help(minutes: u32) -> String {
         crate::t!("cr-update-auto-help", time = hour(minutes))
+    }
+
+    /// « 2 failles connues corrigées … ».
+    pub fn coming_security_help(count: usize) -> String {
+        crate::t!("cr-coming-security-help", count = count)
+    }
+
+    /// « 3 paquets de SherlockOS … ».
+    pub fn coming_ours_help(count: usize) -> String {
+        crate::t!("cr-coming-ours-help", count = count)
+    }
+
+    /// « 120 paquets d'Arch Linux … ».
+    pub fn coming_arch_help(count: usize) -> String {
+        crate::t!("cr-coming-arch-help", count = count)
+    }
+
+    /// « openssl : gravité critique (AVG-2847) ».
+    pub fn advisory_line(package: &str, severity: &str, id: &str) -> String {
+        crate::t!(
+            "cr-advisory-line",
+            package = package,
+            severity = severity,
+            id = id
+        )
+    }
+
+    /// « openssl 3.4.0-1 → 3.4.1-1 ».
+    pub fn package_line(name: &str, old: &str, new: &str) -> String {
+        crate::t!("cr-package-line", name = name, old = old, new = new)
+    }
+
+    /// « et 12 autres ».
+    pub fn more(count: usize) -> String {
+        crate::t!("cr-more", count = count)
     }
 
     /// « Étape 3 sur 7 : point de retour ».

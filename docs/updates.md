@@ -130,6 +130,15 @@ on a terminal). A device with a new version is listed in `/var/lib/sherlockos-up
 firmware disponible » once per list. **The service never installs a firmware**: only the user
 does, with fwupd's own tools, after reading what it changes.
 
+**Security.** When the plan is not empty, the check reads the advisories of Arch's security
+tracker (`https://security.archlinux.org/all.json`, 32 MiB at most) and lists in
+`/var/lib/sherlockos-update/security` the updates of the plan that fix one: the version installed
+is before the advisory's fixed version, the version planned is not (`vercmp`). One line per
+package and advisory, `name AVG-… severity type`, counted in the state (`security`). A tracker
+that cannot be read lists nothing and changes nothing else. The packages of `[sherlockos]` are
+listed in `ours`, beside the plan, so that Control Room tells ours from Arch's. Advisories are
+matched by package name: a split package the tracker names only by its base is not found.
+
 Before the plan, a system that has read no index since it was installed (its mirrorlist of
 `[sherlockos]` names no server yet, see below) stops there: status 30, `result=no-release`. The
 timer tries again at its next tick, without counting it as the run of the day.
@@ -367,6 +376,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `boot` | The boot (`/proc/sys/kernel/random/boot_id`) the restart was asked from, written with `restart`: once the machine has restarted, Control Room no longer asks for it |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `security` | Advisories of Arch's security tracker the plan fixes, listed in `security` beside the state |
 | `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
 | `pacnew` | The configuration files left with a `.pacnew` by the last update, listed in `pacnew` beside the state |
 | `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
@@ -423,7 +433,10 @@ checks that the update counts and lists what is left, and tells the user once.
 `test-run.sh` also updates Flatpak's applications with `flatpak` stood in for: the system's,
 those of a user as that user, none for a user without; a failure said in the state, the system's
 result kept; nothing on battery, in mode `notify` without the user, or before the time.
-`test-check.sh` also checks that a system that read no index yet stops at status 30.
+`test-check.sh` also checks that a system that read no index yet stops at status 30, the packages
+of `[sherlockos]` listed, and, against a fake tracker, that only the advisory the update fixes is
+listed (not one it does not fix yet, one of a package it does not touch, one that does not affect
+Arch, one not fixed).
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
 `test-run.sh` also checks that a restart asked names the boot it is asked from, that the progress
@@ -432,5 +445,5 @@ that systemd accepts `sherlockos-update-check.service`.
 
 ## Not done yet
 
-- On Control Room's « Mises à jour » (lot D-26k): what each update brings (our packages, Arch's,
-  the security advisories, the drivers, the firmware, Flatpak's applications) and the history.
+- On Control Room's « Mises à jour » (lot D-26k): the drivers to install, the firmware installed
+  with the user's consent, Flatpak's applications, and the history.

@@ -233,6 +233,10 @@ pub enum Setting {
     Graphics,
     Disk,
     UpdateStatus,
+    SecurityFixes,
+    OurPackages,
+    ArchPackages,
+    Firmware,
     UpdateMode,
     UpdateTime,
     UpdateBattery,
@@ -241,7 +245,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 93] = [
+    pub const ALL: [Self; 97] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -330,6 +334,10 @@ impl Setting {
         Self::Graphics,
         Self::Disk,
         Self::UpdateStatus,
+        Self::SecurityFixes,
+        Self::OurPackages,
+        Self::ArchPackages,
+        Self::Firmware,
         Self::UpdateMode,
         Self::UpdateTime,
         Self::UpdateBattery,
@@ -454,6 +462,10 @@ impl Setting {
             Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
             Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
             Self::UpdateStatus => (Updates, t::UPDATE_STATUS.get(), t::UPDATES_WORDS.get()),
+            Self::SecurityFixes => (Updates, t::SECURITY_FIXES.get(), t::SECURITY_WORDS.get()),
+            Self::OurPackages => (Updates, t::OUR_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::ArchPackages => (Updates, t::ARCH_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::Firmware => (Updates, t::FIRMWARE.get(), t::FIRMWARE_WORDS.get()),
             Self::UpdateMode => (
                 Updates,
                 t::UPDATE_MODE.get(),

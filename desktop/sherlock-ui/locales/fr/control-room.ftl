@@ -540,6 +540,39 @@ cr-update-installing = Installation en cours…
 cr-update-installing-help = Tu peux continuer à travailler : tu seras prévenu à la fin.
 cr-update-last-check = Dernière vérification : { $when }
 cr-update-start-refused = Refusé : la demande n’a pas pu être lancée.
+cr-coming-card = Ce qui arrive
+cr-security-fixes = Sécurité
+cr-security-badge = Important
+cr-coming-security-help = { $count ->
+    [one] Une faille connue corrigée, signalée par l’équipe de sécurité d’Arch Linux.
+   *[other] { $count } failles connues corrigées, signalées par l’équipe de sécurité d’Arch Linux.
+}
+cr-advisory-line = { $package } : gravité { $severity } ({ $id })
+cr-severity-critical = critique
+cr-severity-high = élevée
+cr-severity-medium = moyenne
+cr-severity-low = faible
+cr-severity-unknown = inconnue
+cr-our-packages = SherlockOS
+cr-coming-ours-help = { $count ->
+    [one] Un paquet de SherlockOS : le bureau, Sherlock et leurs outils.
+   *[other] { $count } paquets de SherlockOS : le bureau, Sherlock et leurs outils.
+}
+cr-arch-packages = Arch Linux
+cr-coming-arch-help = { $count ->
+    [one] Un paquet du système de base, à la date que SherlockOS a testée.
+   *[other] { $count } paquets du système de base, à la date que SherlockOS a testée.
+}
+cr-package-line = { $name } { $old } → { $new }
+cr-more = { $count ->
+    [one] et un autre
+   *[other] et { $count } autres
+}
+cr-firmware = Firmwares
+cr-coming-firmware-help = Jamais installés tout seuls : lis ce qu’ils changent, puis installe-les avec fwupd.
+cr-security-words = sécurité faille failles correctif correctifs vulnérabilité cve avis mise à jour
+cr-packages-words = paquets mise à jour mises à jour système version nouveautés
+cr-firmware-words = firmware firmwares micrologiciel bios uefi fwupd matériel périphérique
 cr-update-step = Étape { $number } sur { $total } : { $step }.
 cr-step-check = recherche des mises à jour
 cr-step-download = téléchargement

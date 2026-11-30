@@ -331,6 +331,88 @@ pub struct Status {
     pub boot: Option<String>,
     /// The step of the run under way, if one runs (`progress` beside the state).
     pub step: Option<Step>,
+    /// What the last check planned (`plan` beside the state), ours told from Arch's (`ours`).
+    pub plan: Vec<Planned>,
+    /// The advisories of Arch's security tracker the plan fixes (`security`).
+    pub advisories: Vec<Advisory>,
+    /// The devices with a new firmware, as fwupd names them (`firmware`): never installed by
+    /// the service.
+    pub firmware: Vec<String>,
+}
+
+/// A package the update brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    pub name: String,
+    pub old: String,
+    pub new: String,
+    /// Of our repository, `[sherlockos]`; Arch's otherwise.
+    pub ours: bool,
+}
+
+/// An advisory of Arch's security tracker that the update fixes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Advisory {
+    pub package: String,
+    /// `AVG-2847`.
+    pub id: String,
+    pub severity: Severity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+    Unknown,
+}
+
+/// Most lines of the plan, of the advisories and of the firmware read: a bounded file anyway.
+const MOST_LINES: usize = 4096;
+
+/// `name old new` per line, ours being the names of `ours`.
+pub fn parse_plan(plan: &str, ours: &str) -> Vec<Planned> {
+    let ours: std::collections::HashSet<&str> = ours.lines().map(str::trim).collect();
+    plan.lines()
+        .take(MOST_LINES)
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (name, old, new) = (words.next()?, words.next()?, words.next()?);
+            Some(Planned {
+                name: name.to_owned(),
+                old: old.to_owned(),
+                new: new.to_owned(),
+                ours: ours.contains(name),
+            })
+        })
+        .collect()
+}
+
+/// `package advisory severity type…` per line, the gravest first.
+pub fn parse_advisories(text: &str) -> Vec<Advisory> {
+    let mut found: Vec<Advisory> = text
+        .lines()
+        .take(MOST_LINES)
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (package, id) = (words.next()?, words.next()?);
+            let severity = match words.next()? {
+                "Critical" => Severity::Critical,
+                "High" => Severity::High,
+                "Medium" => Severity::Medium,
+                "Low" => Severity::Low,
+                _ => Severity::Unknown,
+            };
+            Some(Advisory {
+                package: package.to_owned(),
+                id: id.to_owned(),
+                severity,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.package.cmp(&b.package)));
+    found
 }
 
 /// The steps of a run, in their order (`step` of `sherlockos-update`).
@@ -494,6 +576,18 @@ pub fn read(paths: &Paths) -> (Settings, Option<Status>) {
         .map(|t| parse_settings(&t))
         .unwrap_or_default();
     let mut status = text(&paths.state).map(|t| parse_state(&t));
+    if let Some(status) = &mut status {
+        let beside = |name: &str| text(&paths.state.with_file_name(name)).unwrap_or_default();
+        status.plan = parse_plan(&beside("plan"), &beside("ours"));
+        status.advisories = parse_advisories(&beside("security"));
+        let firmware = beside("firmware");
+        let devices = firmware
+            .lines()
+            .take(MOST_LINES)
+            .filter(|l| !l.trim().is_empty());
+        // « name: version -> new version », the arrow as the page writes it.
+        status.firmware = devices.map(|l| l.replace(" -> ", " → ")).collect();
+    }
     let step = text(&paths.progress).and_then(|t| parse_progress(&t, &paths.proc));
     if step.is_some() {
         status.get_or_insert_with(Status::default).step = step;
@@ -725,5 +819,25 @@ mod tests {
             ..Status::default()
         };
         assert!(!done(check, Some(&running)), "the run is not over");
+    }
+
+    #[test]
+    fn the_plan_tells_ours_from_arch_s_and_the_gravest_advisory_comes_first() {
+        let plan = parse_plan(
+            "sherlockos-desktop 2027.0.0-1 2027.0.1-1\nopenssl 3.4.0-1 3.4.1-1\nbroken\n",
+            "sherlockos-desktop\nsherlockos-update\n",
+        );
+        assert_eq!(plan.len(), 2);
+        assert!(plan[0].ours && !plan[1].ours);
+        assert_eq!(
+            (plan[1].old.as_str(), plan[1].new.as_str()),
+            ("3.4.0-1", "3.4.1-1")
+        );
+        let advisories = parse_advisories(
+            "zlib AVG-9 Low denial of service\nopenssl AVG-2847 Critical arbitrary code execution\n",
+        );
+        assert_eq!(advisories[0].id, "AVG-2847");
+        assert_eq!(advisories[0].severity, Severity::Critical);
+        assert_eq!(advisories[1].severity, Severity::Low);
     }
 }
