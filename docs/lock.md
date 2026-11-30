@@ -115,7 +115,9 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   `sherlockos-lock` (`desktop/lock/pam/sherlockos-lock`, lot D-25l: Arch's `system-auth` with
   pam_faildelay at 3 s, not `login`'s stack, whose pam_nologin refused the right password once
   `/run/nologin` existed, five minutes before a `shutdown +N`; until lot Q-106 it included Debian's
-  `common-auth`, which Arch does not have, and every password was refused), for the user of the session only, read from the password database (`getpwuid_r`),
+  `common-auth`, which Arch does not have, and every password was refused), for the user of the
+  session only, read from the password database (`getpwuid_r`; the screen shows the full name of
+  its comment field, as the login screen, and the login name only when there is none, lot Q-107),
   not from `$USER`. Without `/etc/pam.d/sherlockos-lock`, PAM uses its `other` service, which
   refuses every password on Debian: `sherlockos-session` writes a warning in the session log,
   and `just install-session` prints the `sudo install` line, which the author runs.
