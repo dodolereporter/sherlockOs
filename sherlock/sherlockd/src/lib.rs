@@ -8,6 +8,7 @@
 //! - [`proxy`]: `sherlockd` as an MCP server, in front of Sherlock's servers.
 //! - [`claude_code`]: the provider that hands the conversation to Claude Code.
 //! - [`process`]: started processes never outlive sherlockd.
+//! - [`notifications_server`]: the MCP server of the desktop's notifications (A-27).
 //! - [`packages_server`], [`apt`]: the MCP server of the packages, on APT (A-15).
 //! - [`games_server`], [`games`]: the MCP server of the games and their launchers (A-18).
 //! - [`services_server`]: the MCP server of the systemd units and their journal (A-16).
@@ -38,6 +39,7 @@ pub mod games_server;
 pub mod mcp;
 pub mod memory;
 pub mod model;
+pub mod notifications_server;
 pub mod own_server;
 pub mod packages_server;
 pub mod process;
@@ -61,6 +63,7 @@ mod consent_sentences {
         use sherlock_ui::i18n::Language;
         let tools = [
             crate::files_server::tools(),
+            crate::notifications_server::tools(),
             crate::games_server::tools(),
             crate::services_server::tools(),
             crate::settings_server::tools(),

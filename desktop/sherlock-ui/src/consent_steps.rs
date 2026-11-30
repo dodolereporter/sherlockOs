@@ -36,6 +36,7 @@ pub enum Family {
     Window,
     Container,
     Service,
+    Notification,
     Memory,
     Clipboard,
     Other,
@@ -56,6 +57,7 @@ impl Family {
             Self::Sound => Icon::Sound,
             Self::Window => Icon::Desktop,
             Self::Service => Icon::Restart,
+            Self::Notification => Icon::Document,
         }
     }
 }
@@ -133,6 +135,12 @@ pub const TEMPLATES: &[Template] = &[
     t("supprimer_conteneur", Family::Trash, &["conteneur"]),
     t("supprimer_image", Family::Trash, &["image"]),
     t("supprimer_volume", Family::Trash, &["volume"]),
+    t("lire_notifications", Family::Notification, &[]),
+    t(
+        "envoyer_notification",
+        Family::Notification,
+        &["titre", "texte"],
+    ),
     t("lister_paquets_installes", Family::Package, &[]),
     t("chercher_paquets", Family::Package, &["texte"]),
     t("details_paquet", Family::Package, &["paquet"]),
