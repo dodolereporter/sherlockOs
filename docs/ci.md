@@ -350,25 +350,27 @@ by more than 24 out of 255, the shade of an anti-aliased edge; a capture fails w
 `references/tolerances.txt` gives a reference a larger share, at most 1 %, with the reason: only
 Evidence's three, whose listing shows the time of the run (0.3 %).
 
-The first references, 24 pictures (3.1 MB), cover what is used every day and holds still:
+The first references, 23 pictures (2.9 MB), cover what is used every day and holds still:
 
 | Program | References |
 | --- | --- |
 | Bar (`desktop/bar/tests/render.rs`) | `bar`, `bar-light`, `bar-attached`, `sherlock-menu`, `sherlock-menu-light`, `control-centre`, `control-centre-light`, `calendar` |
 | Dock (`desktop/dock/tests/render.rs`) | `dock-rest`, `dock-rest-light`, `dock-hover`, `dock-open`, `dock-menu` |
 | Launcher (`desktop/launcher/tests/screens.rs`) | `launcher-screen-1366x768`, `launcher-screen-1920x1080` |
-| Control Room (`desktop/control-room/src/scenarios.rs`) | `control-room-sound-wide-dark`, `control-room-bluetooth-wide-dark`, `control-room-keyboard-narrow-dark`, `control-room-touchpad-wide-dark`, `control-room-sherlock-wide-light`, `control-room-search` |
+| Control Room (`desktop/control-room/src/scenarios.rs`) | `control-room-sound-wide-dark`, `control-room-bluetooth-wide-dark`, `control-room-keyboard-narrow-dark`, `control-room-touchpad-wide-dark`, `control-room-sherlock-wide-light` |
 | Evidence (`desktop/evidence/src/scenarios.rs`) | `evidence`, `evidence-light`, `evidence-menu-selection-dark` |
 
 **Stability, measured** before choosing them: the five crates' capture tests run twice, a process
-per test as nextest does, wrote 161 captures; 153 were the same bytes, `control-room-search`
-differed by no pixel beyond the channel's room, and Evidence's seven differed by 459 to 1 086
+per test as nextest does, wrote 161 captures; 153 were the same bytes. `control-room-search`
+is left out: its results fade in with the time of the run (up to 953 pixels moved by 54 from one
+run to the next). Evidence's seven differed by 459 to 1 086
 pixels (up to 0.05 %), the minute of the run in its dates. Run as `cargo test` does, several tests
 of a binary in threads, 5 captures of the bar changed by 89 to 99 % of their pixels: the theme
 of a capture is global to the process, and another test changed it meanwhile. The references are
 therefore checked after nextest only (`just test-ci`, `just test-visual`), never after
 `just test`. A theme's accent changed in `sherlock-ui` makes `bar` and `bar-light` fail (2.9 % and
-3.3 % of their pixels).
+3.3 % of their pixels). The CI's machine renders the same pixels as the development machine:
+the bar, the dock, the launcher and Evidence matched their references at its first run.
 
 **When it fails**, the job's log names each reference, the share of its pixels that differ and
 by how much. The artifact `screenshots-diff` of the run holds, for each failing one, the capture

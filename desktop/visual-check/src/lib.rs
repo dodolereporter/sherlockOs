@@ -219,8 +219,11 @@ pub fn check(
         save(&draw(&expected, &actual, tolerance), &diff)?;
         Failure::Pixels(difference)
     };
+    // The capture's own file, as the test wrote it: `accept` may take it back unchanged.
     let kept = out.join(format!("{name}{SUFFIX}"));
-    save(&actual, &kept)?;
+    std::fs::create_dir_all(out)
+        .and_then(|()| std::fs::copy(capture, &kept))
+        .map_err(|error| Failure::Image(kept, error.into()))?;
     Err(failure)
 }
 
