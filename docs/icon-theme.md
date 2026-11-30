@@ -60,7 +60,7 @@ folders and `pixmaps`, an absolute path, or a tray item's own folder (`IconTheme
   icon rather than the theme's drawing of it (breeze redraws Firefox's). Only with the
   `Applications` context, or for a tray item: Evidence's types and folders, the dock's places,
   the notifications' states never use it. Before this lot, Evidence looked its types up in it,
-  and on Debian with Plasma the user's theme is breeze: a type SherlockOS's theme lacked showed
+  and in a Plasma session the user's theme is breeze: a type SherlockOS's theme lacked showed
   breeze's drawing of it.
 
 Both at once, rather than one of them: the index of the theme names `hicolor` alone
@@ -209,8 +209,8 @@ forgets the answers.
 ## Measures (lot E-20)
 
 `icon_bench::measure_type_icons` in Evidence (ignored by default) opens a folder of 200, then
-2000, files of 80 types common and rare on the headless bench, with the themes of a Debian
-session with Plasma: SherlockOS's, Adwaita 48, breeze 6 (`kf6-breeze-icon-theme`), hicolor and
+2000, files of 80 types common and rare on the headless bench, with the themes of a session
+with Plasma: SherlockOS's, Adwaita 48, breeze 6 (`kf6-breeze-icon-theme`), hicolor and
 the system's shared-mime-info, breeze chosen in GTK's settings:
 
 ```sh

@@ -15,8 +15,9 @@ touchpad its setting and its gestures (see "Touchpad"). Lot D-33 adds Mission Co
 (`docs/media-keys.md`), and takes screenshots (`docs/screenshots.md`). Lot D-25a locks the
 session (see "Session lock").
 
-Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (`xwayland` package
-on Debian). Tried with version 24.1.6 from Debian 13; the CI installs the one from Ubuntu 24.04.
+Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (Arch's
+`xorg-xwayland` package). Tried with version 24.1.6; the CI installs Arch's, at the date of
+`distro/arch/snapshot`.
 Without it, the compositor still starts, and only Wayland applications show up.
 
 ## Architecture
@@ -107,7 +108,7 @@ Behavior:
 - The keyboard is French AZERTY, unless the keyboard setting names a layout (see "Keyboard"),
   `XKB_DEFAULT_LAYOUT` is set (xkbcommon then reads the `XKB_DEFAULT_*` variables), or the
   system sets a layout: `XKBLAYOUT`, `XKBVARIANT`, `XKBOPTIONS` and `XKBMODEL` in
-  `/etc/vconsole.conf` (written by `localectl`) or else in `/etc/default/keyboard` (Debian).
+  `/etc/vconsole.conf` (written by `localectl` and by the installer).
 
 Moving and resizing:
 
@@ -1852,7 +1853,7 @@ in `src/decorations/`; colors, measures and the double click delay in `sherlock_
 | GTK 4, libadwaita (Zenity) | Neither | Its own |
 | X11 window (xterm, xeyes, Konsole on X11) | `_MOTIF_WM_HINTS`, window type | A bar, unless it asks for none (Firefox on X11), places itself (override-redirect), or is a menu, tooltip, notification or splash screen |
 
-Tried on the author's machine (Debian 13, Qt 6.8.2, GTK 4.18.6, GTK 3.24.49), with the compositor
+Tried on the author's machine (Qt 6.8.2, GTK 4.18.6, GTK 3.24.49), with the compositor
 running without a screen: each application above asked what the table says. Electron was not
 tried: none is installed.
 
@@ -2343,7 +2344,7 @@ How it works (`src/udev.rs`):
 - **EGL.** Before anything else, the compositor sets `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's
   vendor file (`50_mesa.json`, looked for in `/etc/glvnd/egl_vendor.d` and
   `/usr/share/glvnd/egl_vendor.d`), unless the user set it: libglvnd never loads NVIDIA's EGL
-  library, which comes first on Debian. The programs it launches keep it (Konsole, Firefox and
+  library, which it would try first. The programs it launches keep it (Konsole, Firefox and
   every EGL client would otherwise load NVIDIA's first); a user who set the variable keeps
   their own value. A game meant for the NVIDIA card has to be launched with the variable unset,
   for now by hand.
@@ -3885,7 +3886,7 @@ On the reference laptop, the compositor must run on the AMD chip:
 - Smithay's log names the renderer at startup, `GL Renderer: "AMD Radeon Graphics
   (radeonsi, …)"`;
 - `__EGL_VENDOR_LIBRARY_FILENAMES` only lets libglvnd load Mesa's EGL: NVIDIA's, which takes
-  priority on Debian (`10_nvidia.json`), is not even opened;
+  priority when its driver is installed (`10_nvidia.json`), is not even opened;
 - `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` must stay `suspended` before,
   during and after. The address of the NVIDIA card is the device whose `vendor` is `0x10de`
   and whose `class` starts with `0x03` (display):
@@ -3956,7 +3957,7 @@ just verify
 | `desktop-config` | Settings read and written back, wrong lines refused with their number, missing file, XDG folders, choice per theme (default pair, fixed wallpaper, wallpaper without a pendant, user's path), variant choice (16:9, 16:10, scales 1 and 2, contain), cover / contain / center geometry, dither of a dark gradient (mean kept, reproducible), 4K variant identical to its original |
 | `sherlock-ui/src/wallpapers.rs` | Every wallpaper of the index has its original, unique ids, pairs that point back to each other across themes, `for_theme` |
 | `src/card.rs` | Card choice on a fake `/sys/class/drm`: AMD alone, AMD and NVIDIA (the NVIDIA card never chosen, even alone or `boot_vga`), Intel and a dedicated AMD card, no screen plugged in, no `boot_vga` |
-| `src/keyboard.rs` | AZERTY without a setting, Debian's `/etc/default/keyboard` and `vconsole.conf` read, `XKB_DEFAULT_LAYOUT` left to xkbcommon, an unknown layout refused by xkb where AZERTY is accepted (the fallback) |
+| `src/keyboard.rs` | AZERTY without a setting, `vconsole.conf` read, `XKB_DEFAULT_LAYOUT` left to xkbcommon, an unknown layout refused by xkb where AZERTY is accepted (the fallback) |
 | `src/options.rs` | Real session without `--nested`, scales repeated, the command and its own options, wrong options refused; the real session refused under `DISPLAY` or `WAYLAND_DISPLAY` with a message naming `--nested`; XWayland only with `--xwayland` in the real session; `--greeter` stops with its command, given after `--` |
 | `src/input.rs` | Ctrl + Alt + Fn and Ctrl + Alt + Backspace in a real session, nothing in nested mode |
 | `src/mesa.rs` | Mesa's EGL vendor file found and NVIDIA's left out; Xwayland's environment: the EGL restriction and a GBM folder without NVIDIA's backend (an older link to it removed), nothing more without a runtime folder |

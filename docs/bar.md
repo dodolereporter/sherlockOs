@@ -629,7 +629,7 @@ are ours (application icons, line icons as symbolic ones, a round pixmap): no ot
 
 Checked on the reference laptop:
 
-- **AnyDesk 7.1.4** (its Debian package) only knows the X11 tray: `GtkStatusIcon`
+- **AnyDesk 7.1.4** (its Linux package) only knows the X11 tray: `GtkStatusIcon`
   (`gtk_status_icon_*`, `_NET_SYSTEM_TRAY_S%d`, `_XEMBED_INFO` in the binary), no
   libappindicator. Its icon needs XEmbed.
 - **Steam** carries its own `libappindicator.so.1`, which looks for
@@ -639,8 +639,8 @@ Checked on the reference laptop:
 
 So XEmbed is needed, for AnyDesk at least. The old X11 tray icons go through KDE's
 `xembedsniproxy`, which the session starts when it is installed (lot D-45b, see "Everyday
-services" in `docs/compositor.md`): on Debian 13 it comes with the `plasma-workspace` package (no
-package of its own), and it is on the reference laptop (`/usr/bin/xembedsniproxy`). It owns the
+services" in `docs/compositor.md`): it comes with Arch's `plasma-workspace` package (no package
+of its own), and it is on the reference laptop (`/usr/bin/xembedsniproxy`). It owns the
 X11 tray of XWayland and gives each icon to the bar's watcher as a `StatusNotifierItem`, so they
 show in the popup like the others. A proxy of our own, or the same inside the compositor, may
 come later if needed.
