@@ -17,8 +17,8 @@ use sherlock_ui::click::DoubleClick;
 use sherlock_ui::color::{Theme, ThemeFade};
 use sherlock_ui::evidence as more;
 use sherlock_ui::focus::{self, Direction};
+use sherlock_ui::metrics;
 use sherlock_ui::texts::evidence as texts;
-use sherlock_ui::{metrics, typography};
 
 use crate::devices::{DeviceError, DeviceSource, Volume};
 use crate::git::{self, Repo};
@@ -1342,17 +1342,13 @@ impl App {
             Message::Click(index) => {
                 self.menu = None;
                 self.renaming = None;
-                let base = self.lasso_base();
                 let how = Click::new(self.modifiers.command(), self.modifiers.shift());
-                // A press on the selection may become a drag out of the window (lot E-03).
-                let on_name = !self.beside_name(index);
-                if self.dnd_press(index, how == Click::Only, on_name) {
+                // A press on an item, anywhere on its row or tile, takes it: moved, it becomes
+                // a drag out of the window (lot E-03), never a lasso, which starts on the
+                // background only, as in the Finder and the Explorer (lot E-21).
+                self.lasso = None;
+                if !self.dnd_press(index, how) {
                     self.selection.click(index, how);
-                }
-                // Beside the name, a press may start a lasso too, as in Dolphin: a long
-                // listing has no background left to start one from.
-                if self.beside_name(index) {
-                    self.lasso = Some(Lasso::new(self.in_list(self.pointer), base));
                 }
                 // The first click selects, which changes the view: the second is recognised
                 // here, not by the row widget, whose state that change may drop.
@@ -1361,6 +1357,7 @@ impl App {
                 if let Some(target) = target
                     && self.clicks.press(target, position, self.now())
                 {
+                    self.dnd_forget();
                     self.select_only(index);
                     return self.open();
                 }
@@ -2109,24 +2106,6 @@ impl App {
         } else {
             Selection::default()
         }
-    }
-
-    /// The pointer is on the row `index` but past its icon and name.
-    fn beside_name(&self, index: usize) -> bool {
-        // A tile of the grid is all name and icon.
-        if self.view_mode == ViewMode::Icons {
-            return false;
-        }
-        let Some(entry) = self.entries.get(index) else {
-            return false;
-        };
-        let name = entry.name.chars().count() as f32 * typography::UI_CHAR_WIDTH;
-        // After the step of its level and the triangle's room (lot E-13d).
-        let lead = f32::from(entry.depth) * more::DISCLOSURE_INDENT
-            + more::DISCLOSURE
-            + 2.0 * metrics::GAP_ICON;
-        let end = metrics::LIST_ROW_PADDING + lead + metrics::LIST_ICON + metrics::GAP_ICON + name;
-        self.in_list(self.pointer).0 > end
     }
 
     /// The lasso follows the pointer, and selects the rows it crosses once it is a drag.

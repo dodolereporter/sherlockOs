@@ -25,6 +25,11 @@ const SHERLOCK: usize = 2;
 
 /// The file `text` in a folder of its own, and the dock that read it.
 fn dock(name: &str, text: &str) -> (Dock, PathBuf) {
+    dock_with(name, text, &Recorder::default())
+}
+
+/// The same, acting through `recorder`.
+fn dock_with(name: &str, text: &str, recorder: &Recorder) -> (Dock, PathBuf) {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-sherlock"));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(std::fs::create_dir_all(&dir).is_ok(), "scratch folder");
@@ -41,7 +46,7 @@ fn dock(name: &str, text: &str) -> (Dock, PathBuf) {
         data_dirs: data,
         home: None,
         gtk_theme: None,
-        control: Arc::new(Recorder::default()),
+        control: Arc::new(recorder.clone()),
         applications: false,
     };
     let mut dock = Dock::new(sources);
@@ -263,4 +268,24 @@ fn a_change_made_by_another_program_meanwhile_is_kept() {
             .map(String::as_str),
         Some("sherlock")
     );
+}
+
+/// Lot D-51: a press on the dock hides the launcher, as a click on the Dock closes Spotlight;
+/// a click on Sherlock opens or closes the launcher by itself, so its press does not.
+#[test]
+fn a_press_on_the_dock_hides_the_launcher_but_not_a_click_on_sherlock() {
+    let recorder = Recorder::default();
+    let (mut dock, _) = dock_with("hide-launcher", OLD, &recorder);
+    let press = |dock: &mut Dock, at: Point, button| {
+        let _ = dock.update(Message::Pointer(Pointer::Moved(at)));
+        let _ = dock.update(Message::Pointer(Pointer::Pressed(button)));
+    };
+    let files = center(&dock, 0);
+    press(&mut dock, files, mouse::Button::Left);
+    assert_eq!(recorder.launcher_hidden(), 1, "a press on an application");
+    let sherlock = center(&dock, SHERLOCK);
+    press(&mut dock, sherlock, mouse::Button::Left);
+    assert_eq!(recorder.launcher_hidden(), 1, "Sherlock's click toggles it");
+    press(&mut dock, sherlock, mouse::Button::Right);
+    assert_eq!(recorder.launcher_hidden(), 2, "Sherlock's menu hides it");
 }

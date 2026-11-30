@@ -167,6 +167,94 @@ fn a_click_with_zero_one_or_several_windows() {
     assert_eq!(recorder.requests(), [Request::Minimize]);
 }
 
+/// The dock on a screen of 1440 × 900 named `eDP-1`, with the windows of `mixed`, the
+/// compositor drawing previews (lot D-50) or not.
+fn dock_on_screen(recorder: &Recorder, previews: bool) -> Dock {
+    use dock::app::Screen;
+    let mut dock = dock_with(&[], &FOUR, recorder);
+    let id = Id::unique();
+    let _ = dock.update(Message::Surface(id));
+    let screen = Screen {
+        name: Some(String::from("eDP-1")),
+        size: Some((1440, 900)),
+    };
+    let _ = dock.update(Message::Screen(id, Some(screen)));
+    let _ = dock.update(Message::Windows(Windows {
+        previews,
+        ..mixed()
+    }));
+    settle(&mut dock);
+    dock
+}
+
+/// Lot D-50: the pointer resting on the browser (three windows) asks for their previews over
+/// its icon as drawn, the windows in the order they came; on the terminal (one window), they go;
+/// a click closes them; an older compositor gets nothing.
+#[test]
+fn resting_on_an_icon_with_several_windows_shows_their_previews() {
+    let recorder = Recorder::default();
+    let mut dock = dock_on_screen(&recorder, true);
+    let point = center(&dock, BROWSER);
+    let _ = dock.update(Message::Pointer(Pointer::Moved(point)));
+    assert!(dock.animating(), "the time is counted");
+    let _ = dock.tick(dock.now() + Duration::from_millis(100));
+    assert!(recorder.previewed().is_empty(), "not before 400 ms");
+    let _ = dock.tick(dock.now() + Duration::from_millis(400));
+    let shown = recorder.previewed();
+    let (ids, (x, y, width, height), keyboard) = shown[0].clone().expect("the previews");
+    assert_eq!(ids, [11, 12, 13]);
+    assert!(!keyboard);
+    // Over the icon as drawn, magnified under the pointer, on the screen.
+    assert!(width > 52 && height > 52, "{width} × {height}");
+    assert!(x > 0 && x + width < 1440 && y + height <= 900);
+    // The label of the browser stands aside while its previews are there.
+    assert_eq!(dock.previews_shown(), Some(&dock.items[BROWSER].target()));
+    // To the terminal and its single window: they go.
+    let _ = dock.update(Message::Pointer(Pointer::Moved(center(&dock, TERMINAL))));
+    assert_eq!(recorder.previewed()[1], None);
+    // Back on the browser, then a press: closed, and not again while the pointer stays.
+    let _ = dock.update(Message::Pointer(Pointer::Moved(center(&dock, BROWSER))));
+    let _ = dock.tick(dock.now() + Duration::from_millis(500));
+    assert!(recorder.previewed()[2].is_some());
+    let _ = dock.update(Message::Pointer(Pointer::Pressed(mouse::Button::Left)));
+    let _ = dock.update(Message::Pointer(Pointer::Released));
+    assert_eq!(recorder.previewed()[3], None);
+    let _ = dock.tick(dock.now() + Duration::from_secs(2));
+    assert_eq!(recorder.previewed().len(), 4);
+
+    // Version 8 of the shell protocol: no previews, nothing waited for.
+    let recorder = Recorder::default();
+    let mut dock = dock_on_screen(&recorder, false);
+    let _ = dock.update(Message::Pointer(Pointer::Moved(center(&dock, BROWSER))));
+    let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    assert!(recorder.previewed().is_empty());
+}
+
+/// Lot D-50: from the keyboard ring, Up opens the previews of an icon with several windows, the
+/// first selected; elsewhere it moves the ring as before.
+#[test]
+fn up_on_the_ringed_icon_opens_its_previews_from_the_keyboard() {
+    let recorder = Recorder::default();
+    let mut dock = dock_on_screen(&recorder, true);
+    let _ = dock.update(Message::Focus(sherlock_ui::focus::Direction::Next));
+    for _ in 0..BROWSER {
+        let _ = dock.update(Message::Key(Key::Next));
+    }
+    assert_eq!(dock.focused(), Some(BROWSER));
+    let _ = dock.update(Message::Key(Key::Up));
+    let shown = recorder.previewed();
+    assert_eq!(shown.len(), 1);
+    let (ids, _, keyboard) = shown[0].clone().unwrap();
+    assert_eq!((ids, keyboard), (vec![11, 12, 13], true));
+    assert_eq!(dock.focused(), Some(BROWSER));
+    // The files, no window: Up moves the ring back, as before.
+    let _ = dock.update(Message::Key(Key::Next));
+    assert_eq!(dock.focused(), Some(0));
+    let _ = dock.update(Message::Key(Key::Up));
+    assert_eq!(dock.focused(), Some(BROWSER));
+    assert_eq!(recorder.previewed().len(), 1);
+}
+
 /// Lot D-21d, the author's report « le multi-fenêtre ne marche pas »: seen with the real dock,
 /// Konsole and three of its windows in a compositor without a screen, a click on Konsole in
 /// front minimized all three, and the next click brought back the most recent only. A click in

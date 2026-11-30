@@ -211,7 +211,8 @@ impl Overview {
         }
     }
 
-    fn shown(&self, now: Duration) -> bool {
+    /// Mission Control is drawn now: open, held by the fingers, or on its way.
+    pub(crate) fn shown(&self, now: Duration) -> bool {
         self.open || self.held.is_some() || self.animating(now)
     }
 
@@ -422,6 +423,7 @@ impl State {
             return false;
         }
         tracing::debug!("mission control opens");
+        self.hide_previews();
         self.overview.open = true;
         self.dismiss_popups();
         self.hover_decoration(None);
