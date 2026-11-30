@@ -123,7 +123,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
-| `finish` | The journal copied, everything unmounted | |
+| `finish` | The journal copied, everything unmounted; with LUKS, the volume closed after every other mount of it is gone (a desktop session may have mounted it as it appeared), tried for a few seconds, a failure only a warning: everything is written by then (lot S-29) | |
 
 ### Beside Windows (ADR 0049, proposed)
 
