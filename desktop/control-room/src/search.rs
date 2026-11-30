@@ -129,7 +129,7 @@ impl Page {
             Self::Network => Icon::Network,
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
-            Self::Dock => Icon::Gallery,
+            Self::Dock => Icon::Dock,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -138,7 +138,7 @@ impl Page {
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
             Self::Sherlock => Icon::Inspector,
-            Self::About => Icon::SystemDisk,
+            Self::About => Icon::Information,
         }
     }
 }
