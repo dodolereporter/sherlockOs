@@ -256,8 +256,24 @@ systemctl status 'sherlockos-greetd@*'
   unit (`switch_ended`), which the polkit rule allows to greetd's user. The console is read from
   `XDG_VTNR`, which `pam_systemd` gives the greeter's session.
 
-Nothing needs a migration: the unit, its configuration, the program and the rule are files of the
-package under `/usr`, brought by the update that adds them, and nothing is enabled.
+- **Powering off with other sessions open** (lot D-24q, ADR 0056 amended): systemd lets the
+  active session do it without a password; `50-sherlockos-multiple-sessions.rules` makes
+  `power-off-multiple-sessions` and `reboot-multiple-sessions` ask an administrator's password
+  (`AUTH_ADMIN_KEEP`), sleep left as it is. In the desktop, the session's polkit agent asks it.
+  The lock screen and this screen ask it themselves (their form comes with the next lot), then
+  hand it to `system_services::admin`: `can` reads logind's `CanPowerOff` or `CanReboot`
+  (`challenge` with other sessions open); `leave_as_admin` serves a polkit agent on the
+  process's own connection (`/org/sherlockos/AdminAgent`), registers it for this process only
+  (`unix-process`, its pid and start time), calls logind's `PowerOff` or `Reboot` with
+  interaction allowed, and unregisters it. polkit asks that agent
+  (`BeginAuthentication`): it picks the administrator (the screen's own user when polkit lists
+  them, else polkit's first), and answers through polkit's helper, its socket
+  `/run/polkit/agent-helper.socket` (the user, then the cookie, then the password at PAM's
+  prompt), or its program when the socket is missing; the helper says `SUCCESS` or `FAILURE`.
+  The password is used once and wiped; a wrong one is logind's refusal (`Problem::Refused`).
+
+Nothing needs a migration: the unit, its configuration, the program and the rules are files of
+the package under `/usr`, brought by the update that adds them, and nothing is enabled.
 
 ## greetd's IPC (`src/greetd.rs`)
 
@@ -367,6 +383,14 @@ gives the password back, a refusal says so; the pill in English. Capture
 logind and systemd: nothing without the marker; with it, the first console's session activated
 and this console's unit stopped.
 
+`desktop/system-services/tests/admin.rs` (lot D-24q) runs `system_services::admin` against a
+fake polkit, a fake logind (which asks the registered agent, as polkit does, with two
+administrators) and a fake helper on a socket: `challenge` read; the agent registered for this
+process, the preferred administrator and polkit's cookie handed to the helper, the password
+right, the machine powered off, the agent unregistered; a wrong password refused, nothing
+powered off; without the helper, refused.
+
 ```sh
 cargo test -p greeter
+cargo test -p system-services --test admin
 ```
