@@ -9,9 +9,31 @@ mod tests {
     use iced_test::Simulator;
     use serde_json::json;
     use sherlock_app::app::{App, Message};
-    use sherlock_conversations::Id;
+    use sherlock_conversations::client::Client;
+    use sherlock_conversations::service::{self, Service};
+    use sherlock_conversations::{Id, Source, Store};
     use sherlock_ui::sherlock_app as look;
     use sherlock_ui::theme;
+
+    /// A service in a folder of its own, answered by `script`.
+    fn service(name: &str, script: &str) -> Client {
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("app-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("run")).unwrap();
+        let fake = dir.join("sherlockd");
+        std::fs::write(&fake, format!("#!/bin/sh\ncat > /dev/null\n{script}")).unwrap();
+        let status = std::process::Command::new("chmod")
+            .arg("+x")
+            .arg(&fake)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let store = Store::open(&dir.join("data/sherlock")).unwrap();
+        let listening = service::listen(&dir.join("run")).unwrap().unwrap();
+        let served = Service::new(store, fake);
+        std::thread::spawn(move || served.serve(&listening.listener));
+        Client::new(&service::socket(&dir.join("run")))
+    }
 
     /// Writes the window's capture to `target/tmp/<name>-tiny-skia.png`.
     fn capture(app: &App, name: &str) {
@@ -121,5 +143,61 @@ mod tests {
         );
         capture(&app, "sherlock-app-markdown");
         assert!(!sherlock_app::outside::openable("file:///etc/passwd"));
+    }
+
+    /// Lot A-28d3: the list searched, its excerpt; the conversation open renamed and deleted,
+    /// the deletion confirmed first.
+    #[test]
+    fn the_list_is_searched_and_a_conversation_renamed_then_deleted() {
+        let client = service(
+            "search",
+            "echo '{\"event\":\"answer\",\"text\":\"Fait.\"}'\n",
+        );
+        for request in ["Installe Steam", "Le réseau est lent"] {
+            let made = client.create(Source::App, None).unwrap();
+            let id = Id::parse(&made.id).unwrap();
+            client.ask(&id, request).unwrap();
+            let end = client
+                .follow(&id)
+                .unwrap()
+                .find(|e| e["event"] == "answer" || e["event"] == "failed");
+            assert_eq!(end.unwrap()["event"], "answer");
+        }
+        let (mut app, _) = App::new(Some(client.clone()), None);
+        let _ = app.update(Message::Listed(Ok(client.list().unwrap())));
+        let _ = app.update(Message::Search("STEAM".into()));
+        let found = client.search("STEAM").unwrap();
+        // An answer for a query no longer typed changes nothing.
+        let _ = app.update(Message::Found(Ok(Vec::new()), "ste".into()));
+        assert!(app.hits.is_none());
+        let _ = app.update(Message::Found(Ok(found), "STEAM".into()));
+        assert_eq!(app.hits.as_ref().map(Vec::len), Some(1));
+        assert!(found_text(&app, "Installe Steam"));
+        assert!(!found_text(&app, "Le réseau est lent"));
+        capture(&app, "sherlock-app-search");
+        let _ = app.update(Message::Search(String::new()));
+        assert!(app.hits.is_none() && found_text(&app, "Le réseau est lent"));
+        let id = Id::parse(&app.list[0].id).unwrap();
+        let _ = app.update(Message::Open(id.clone()));
+        assert!(found_text(&app, "Renommer") && found_text(&app, "Supprimer"));
+        let _ = app.update(Message::Rename);
+        assert_eq!(app.renaming.as_deref(), Some(app.list[0].title.as_str()));
+        let _ = app.update(Message::RenameInput("Le Wi-Fi".into()));
+        let _ = app.update(Message::RenameDone);
+        assert!(app.renaming.is_none());
+        let _ = app.update(Message::Delete);
+        assert!(found_text(&app, "Supprimer pour de bon"));
+        assert!(found_text(
+            &app,
+            "Le journal de ce que Sherlock a fait reste : il ne s'efface pas."
+        ));
+        let _ = app.update(Message::ConfirmDelete);
+        client.delete(&id).unwrap();
+        let _ = app.update(Message::Deleted(Ok(())));
+        assert!(app.open.is_none() && !app.confirm_delete);
+    }
+
+    fn found_text(app: &App, what: &str) -> bool {
+        found(app, what)
     }
 }

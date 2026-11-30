@@ -36,6 +36,11 @@ pub const WELCOME_SIZE: f32 = 26.0;
 pub const MARKDOWN_SPACING: f32 = 10.0;
 pub const CODE_PADDING: f32 = 12.0;
 pub const INLINE_CODE_PADDING: f32 = 2.0;
+/// The header of the conversation open: its height, its padding on the sides.
+pub const HEADER_HEIGHT: f32 = 52.0;
+pub const HEADER_PADDING: f32 = 16.0;
+/// The excerpt under a conversation found.
+pub const EXCERPT_SIZE: f32 = 12.0;
 /// The service is started again this many times, this long apart, before the window says it
 /// does not answer.
 pub const SERVICE_TRIES: u32 = 10;
@@ -67,6 +72,15 @@ pub mod text {
     pub const CLOSE: Tr = Tr("sherlock-app-close");
     /// The button of a code block (lot A-28d2).
     pub const COPY: Tr = Tr("sherlock-app-copy");
+    /// The search of the list, renaming and deleting a conversation (lot A-28d3).
+    pub const SEARCH: Tr = Tr("sherlock-app-search");
+    pub const NOTHING_FOUND: Tr = Tr("sherlock-app-nothing-found");
+    pub const RENAME: Tr = Tr("sherlock-app-rename");
+    pub const RENAME_FIELD: Tr = Tr("sherlock-app-rename-field");
+    pub const RENAME_DONE: Tr = Tr("sherlock-app-rename-done");
+    pub const DELETE: Tr = Tr("sherlock-app-delete");
+    pub const DELETE_CONFIRM: Tr = Tr("sherlock-app-delete-confirm");
+    pub const DELETE_LINE: Tr = Tr("sherlock-app-delete-line");
 }
 
 #[cfg(feature = "iced")]

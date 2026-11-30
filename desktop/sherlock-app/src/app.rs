@@ -37,6 +37,18 @@ pub enum Message {
     Asked(Result<(), String>, String),
     Stop,
     Stopped(Result<(), String>),
+    /// The search of the list (lot A-28d3), and what the service found for that query.
+    Search(String),
+    Found(Result<Vec<(Summary, Option<String>)>, String>, String),
+    /// Renaming the conversation open: started, its field, kept, and the service's answer.
+    Rename,
+    RenameInput(String),
+    RenameDone,
+    Renamed(Result<(), String>),
+    /// Deleting it: asked, confirmed, and the service's answer.
+    Delete,
+    ConfirmDelete,
+    Deleted(Result<(), String>),
     /// A link of Sherlock's words clicked, and a code block's « Copier » (lot A-28d2).
     Link(String),
     Copy(String),
@@ -57,6 +69,13 @@ pub struct App {
     pub sending: bool,
     /// What went wrong last, under the field.
     pub notice: Option<Tr>,
+    /// The search of the list, and what it found (`None` while it is empty).
+    pub query: String,
+    pub hits: Option<Vec<(Summary, Option<String>)>>,
+    /// The new name being typed, while the conversation open is renamed.
+    pub renaming: Option<String>,
+    /// « Supprimer » pressed once: the next press deletes.
+    pub confirm_delete: bool,
     /// The window opened on Wayland.
     main: Option<window::Id>,
 }
@@ -91,6 +110,10 @@ impl App {
             composer: String::new(),
             sending: false,
             notice: None,
+            query: String::new(),
+            hits: None,
+            renaming: None,
+            confirm_delete: false,
             main: None,
         };
         let opened = match asked {
@@ -146,6 +169,8 @@ impl App {
             Message::Listed(Err(why)) => self.notice = Some(notice(&why)),
             Message::Open(id) => {
                 if self.open.as_ref() != Some(&id) {
+                    self.renaming = None;
+                    self.confirm_delete = false;
                     self.open = Some(id);
                     self.generation += 1;
                     self.thread = Thread::default();
@@ -153,6 +178,8 @@ impl App {
                 }
             }
             Message::New => {
+                self.renaming = None;
+                self.confirm_delete = false;
                 self.open = None;
                 self.thread = Thread::default();
                 self.notice = None;
@@ -192,6 +219,60 @@ impl App {
                 }
             }
             Message::Stopped(_) => {}
+            Message::Search(query) => {
+                self.query = query.clone();
+                if query.trim().is_empty() {
+                    self.hits = None;
+                    return Task::none();
+                }
+                let asked = query.clone();
+                return self.call(
+                    move |c| c.search(&asked),
+                    move |found| Message::Found(found, query.clone()),
+                );
+            }
+            // Only the answer to the query still typed counts.
+            Message::Found(found, query) if query == self.query => match found {
+                Ok(hits) => self.hits = Some(hits),
+                Err(why) => self.notice = Some(notice(&why)),
+            },
+            Message::Found(..) => {}
+            Message::Rename => {
+                let title = self.open_summary().map(|s| s.title.clone());
+                self.renaming = Some(title.unwrap_or_default());
+                self.confirm_delete = false;
+                return iced::widget::operation::focus(crate::view::RENAME);
+            }
+            Message::RenameInput(title) => {
+                if self.renaming.is_some() {
+                    self.renaming = Some(title);
+                }
+            }
+            Message::RenameDone => {
+                let (Some(title), Some(id)) = (self.renaming.take(), self.open.clone()) else {
+                    return Task::none();
+                };
+                if title.trim().is_empty() {
+                    return Task::none();
+                }
+                return self.call(move |c| c.rename(&id, &title), Message::Renamed);
+            }
+            Message::Delete => self.confirm_delete = true,
+            Message::ConfirmDelete => {
+                let Some(id) = self.open.clone() else {
+                    return Task::none();
+                };
+                self.confirm_delete = false;
+                return self.call(move |c| c.delete(&id), Message::Deleted);
+            }
+            Message::Deleted(Ok(())) => {
+                let _ = self.update(Message::New);
+                return self.refresh();
+            }
+            Message::Renamed(Ok(())) => return self.refresh(),
+            Message::Renamed(Err(why)) | Message::Deleted(Err(why)) => {
+                self.notice = Some(notice(&why));
+            }
             Message::Link(url) => crate::outside::open_link(&url),
             Message::Copy(text) => crate::outside::copy(&text),
             Message::Instance(Asked::Open(id)) => return self.update(Message::Open(id)),
@@ -276,4 +357,15 @@ impl App {
 /// Reads the list again.
 fn app_list(app: &App) -> Task<Message> {
     app.call(|c| c.list(), Message::Listed)
+}
+
+impl App {
+    /// Reads the list again, and the search with it.
+    fn refresh(&mut self) -> Task<Message> {
+        let search = match self.query.trim().is_empty() {
+            true => Task::none(),
+            false => self.update(Message::Search(self.query.clone())),
+        };
+        Task::batch([app_list(self), search])
+    }
 }

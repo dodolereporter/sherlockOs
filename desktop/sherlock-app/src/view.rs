@@ -12,9 +12,12 @@ use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, WindowAction};
 use crate::thread::{Failure, Part, Thread};
+use sherlock_conversations::Summary;
 
-/// The field's id, for the focus.
+/// The field's id, for the focus; the search's; the new name's.
 pub const FIELD: &str = "request";
+pub const SEARCH: &str = "search";
+pub const RENAME: &str = "rename";
 
 impl App {
     /// The window of the Wayland daemon: there is only one.
@@ -74,16 +77,33 @@ impl App {
             .into()
     }
 
-    /// « Nouvelle conversation », then the conversations, the most recent first.
+    /// « Nouvelle conversation », the search, then the conversations, the most recent first,
+    /// or those found with the line where the first word is.
     fn sidebar(&self) -> Element<'_, Message> {
         let new: Element<'_, Message> = ui::secondary_button(t::NEW.get(), Some(Message::New))
             .width(Length::Fill)
             .into();
+        let width = look::SIDEBAR_WIDTH - 2.0 * look::SIDEBAR_PADDING;
+        let search = ui::search_field(
+            t::SEARCH.get(),
+            &self.query,
+            Some(Message::Search),
+            SEARCH,
+            width,
+        );
+        let shown: Vec<(&Summary, Option<&str>)> = match &self.hits {
+            Some(hits) => hits.iter().map(|(s, e)| (s, e.as_deref())).collect(),
+            None => self.list.iter().map(|s| (s, None)).collect(),
+        };
         let mut list = Column::new().spacing(metrics::GAP_TIGHT);
-        if self.list.is_empty() {
-            list = list.push(ui::description(t::NO_CONVERSATION.get()));
+        if shown.is_empty() {
+            let empty = match self.hits {
+                Some(_) => t::NOTHING_FOUND,
+                None => t::NO_CONVERSATION,
+            };
+            list = list.push(ui::description(empty.get()));
         }
-        for summary in &self.list {
+        for (summary, excerpt) in shown {
             let active = self
                 .open
                 .as_ref()
@@ -94,23 +114,73 @@ impl App {
                 summary.title.clone()
             };
             let id = sherlock_conversations::Id::parse(&summary.id);
-            let item = ui::nav_item_with(
+            list = list.push(ui::nav_item_with(
                 Space::new().width(0),
                 title,
                 None,
                 active,
                 id.map(Message::Open),
-            );
-            list = list.push(item);
+            ));
+            // The line found, unless it only repeats the title.
+            if let Some(excerpt) = excerpt.filter(|e| *e != summary.title) {
+                let line = ui::ellipsis(excerpt.to_owned())
+                    .size(look::EXCERPT_SIZE)
+                    .color(color::palette().text_tertiary);
+                list = list.push(container(line).padding([0.0, metrics::NAV_ITEM_PADDING]));
+            }
         }
         let list = sherlock_ui::scroll::scroll(list).height(Length::Fill);
-        let side = column![new, ui::nav_section(t::CONVERSATIONS.get()), list]
+        let side = column![new, search, ui::nav_section(t::CONVERSATIONS.get()), list]
             .spacing(metrics::GAP_TIGHT)
             .padding(look::SIDEBAR_PADDING);
         container(side)
             .width(look::SIDEBAR_WIDTH)
             .height(Length::Fill)
             .style(theme::sidebar)
+            .into()
+    }
+
+    /// Above the conversation open: its title, « Renommer » and « Supprimer »; the new name's
+    /// field while it is renamed; the confirmation of a deletion.
+    fn header(&self) -> Element<'_, Message> {
+        let title = self
+            .open_summary()
+            .map(|s| s.title.clone())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| t::UNTITLED.get().to_owned());
+        let line: Element<'_, Message> = match &self.renaming {
+            Some(name) => row![
+                ui::text_field(t::RENAME_FIELD.get(), name, Some(Message::RenameInput))
+                    .id(RENAME)
+                    .on_submit(Message::RenameDone),
+                ui::primary_button(t::RENAME_DONE.get(), Some(Message::RenameDone)),
+            ]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Center)
+            .into(),
+            None if self.confirm_delete => row![
+                ui::description(t::DELETE_LINE.get()).width(Length::Fill),
+                ui::danger_button(t::DELETE_CONFIRM.get(), Some(Message::ConfirmDelete)),
+            ]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Center)
+            .into(),
+            None => row![
+                ui::ellipsis(title)
+                    .font(typography::UI_SEMIBOLD)
+                    .width(Length::Fill),
+                ui::secondary_button(t::RENAME.get(), Some(Message::Rename)),
+                ui::danger_button(t::DELETE.get(), Some(Message::Delete)),
+            ]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Center)
+            .into(),
+        };
+        container(line)
+            .height(look::HEADER_HEIGHT)
+            .width(Length::Fill)
+            .padding([0.0, look::HEADER_PADDING])
+            .center_y(look::HEADER_HEIGHT)
             .into()
     }
 
@@ -137,7 +207,11 @@ impl App {
                 .width(Length::Fill)
                 .into()
         };
-        let side = column![content, self.composer()].height(Length::Fill);
+        let mut side = Column::new().height(Length::Fill);
+        if self.open.is_some() {
+            side = side.push(self.header());
+        }
+        let side = side.push(content).push(self.composer());
         container(side)
             .width(Length::Fill)
             .height(Length::Fill)

@@ -4,7 +4,7 @@
 a window of their own, kept by the conversations' service of the session
 (`docs/sherlock-conversations.md`). It comes in several lots: A-28d1a lays the conversation as
 the window will show it, and the application's sizes, styles and texts; A-28d1b its state on
-the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; the search, the plan,
+the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; A-28d3 searches the list, renames and deletes; the search, the plan,
 attached files, projects and the hand-over from the launcher follow.
 
 ## The window (lot A-28d1c)
@@ -37,6 +37,20 @@ Sherlock's current icon stands in meanwhile.
 
 The consent window stays the compositor's: the application only shows what the broker decided,
 it never answers a consent.
+
+## Search, rename, delete (lot A-28d3)
+
+- **« Rechercher »**, under « Nouvelle conversation »: each change of the field asks the
+  service (`Store::search`: every word, without case nor accents, in the titles, the requests
+  and Sherlock's words, 50 at most). The conversations found replace the list, each with the
+  line where the first word is, unless it only repeats the title; « Rien trouvé. » otherwise.
+  An answer for a query no longer typed is dropped. The field emptied, the list comes back.
+- **The header** of the conversation open: its title, « Renommer », « Supprimer ».
+- **« Renommer »** puts the title in a field, focused; Enter or « Garder » sends the new name
+  (the service keeps it on one line, 120 bytes at most). An empty name changes nothing.
+- **« Supprimer »** asks first: « Supprimer pour de bon », and the line « Le journal de ce que
+  Sherlock a fait reste : il ne s'efface pas. ». Confirmed, the service stops what runs there
+  and removes the file; the window comes back to a new conversation, the list read again.
 
 ## Sherlock's words as Markdown (lot A-28d2)
 
@@ -118,4 +132,6 @@ runs, the service's word said. `tests/window.rs`, drawn without a screen: the we
 running with its plan, its steps and its words, « Arrêter », then « Arrêté. ». Captures:
 `target/tmp/sherlock-app-empty` and `sherlock-app-running`. With A-28d2: `outside` (only the web and mail open); the Markdown
 of an answer and of words being written, parsed once, the code block's « Copier »; capture
-`sherlock-app-markdown`.
+`sherlock-app-markdown`. With A-28d3: the list searched through a real service (only the
+answer to the query typed counts, the field emptied brings the list back), the conversation
+renamed, deleted once confirmed; capture `sherlock-app-search`.
