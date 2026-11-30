@@ -16,7 +16,8 @@ Two jobs run side by side, each on its machine:
 
 - `checks` runs `just checks`: `fmt-check`, `check-language`, `lint`, then `check-tokens`,
   stopping at the first one that fails. The two checks that compile nothing come first, so they fail in seconds.
-- `verify` runs `just test-ci`: the tests through `cargo-nextest`, then the doc tests.
+- `verify` runs `just test-ci`: the tests through `cargo-nextest`, then the doc tests; then
+  `just check-screenshots`, the visual tests (below).
 
 | Recipe | Command | Fails if |
 | --- | --- | --- |
@@ -339,6 +340,60 @@ that uses the computer's Docker through its socket instead (`--volume
 /var/run/docker.sock:/var/run/docker.sock`) needs its work folder mounted at the same path in the
 container and on the computer, or the containers of the jobs see an empty `/repo`.
 
+## Visual tests
+
+Since lot Q-05, a rendering regression of the desktop fails `verify`. The headless rendering
+tests already write their captures, `<name>-tiny-skia.png` in the cargo target's `tmp` folder
+(iced's simulator, the software renderer tiny-skia, the fonts of `sherlock-ui` built in). After
+`just test-ci`, `just check-screenshots` runs `visual-check check`
+(`desktop/visual-check`): each picture `desktop/visual-check/references/<name>.png` is compared
+with the capture of the same name, pixel by pixel. A pixel differs when one of its channels moves
+by more than 24 out of 255, the shade of an anti-aliased edge; a capture fails when more than
+0.05 % of its pixels differ, when its size changed, or when no test wrote it.
+`references/tolerances.txt` gives a reference a larger share, at most 1 %, with the reason: only
+Evidence's three, whose listing shows the time of the run (0.3 %).
+
+The first references, 23 pictures (2.9 MB), cover what is used every day and holds still:
+
+| Program | References |
+| --- | --- |
+| Bar (`desktop/bar/tests/render.rs`) | `bar`, `bar-light`, `bar-attached`, `sherlock-menu`, `sherlock-menu-light`, `control-centre`, `control-centre-light`, `calendar` |
+| Dock (`desktop/dock/tests/render.rs`) | `dock-rest`, `dock-rest-light`, `dock-hover`, `dock-open`, `dock-menu` |
+| Launcher (`desktop/launcher/tests/screens.rs`) | `launcher-screen-1366x768`, `launcher-screen-1920x1080` |
+| Control Room (`desktop/control-room/src/scenarios.rs`) | `control-room-sound-wide-dark`, `control-room-bluetooth-wide-dark`, `control-room-keyboard-narrow-dark`, `control-room-touchpad-wide-dark`, `control-room-sherlock-wide-light` |
+| Evidence (`desktop/evidence/src/scenarios.rs`) | `evidence`, `evidence-light`, `evidence-menu-selection-dark` |
+
+**Stability, measured** before choosing them: the five crates' capture tests run twice, a process
+per test as nextest does, wrote 161 captures; 153 were the same bytes. `control-room-search`
+is left out: its results fade in with the time of the run (up to 953 pixels moved by 54 from one
+run to the next). Evidence's seven differed by 459 to 1 086
+pixels (up to 0.05 %), the minute of the run in its dates. Run as `cargo test` does, several tests
+of a binary in threads, 5 captures of the bar changed by 89 to 99 % of their pixels: the theme
+of a capture is global to the process, and another test changed it meanwhile. The references are
+therefore checked after nextest only (`just test-ci`, `just test-visual`), never after
+`just test`. A theme's accent changed in `sherlock-ui` makes `bar` and `bar-light` fail (2.9 % and
+3.3 % of their pixels). The CI's machine renders the same pixels as the development machine:
+the bar, the dock, the launcher and Evidence matched their references at its first run.
+
+**When it fails**, the job's log names each reference, the share of its pixels that differ and
+by how much. The artifact `screenshots-diff` of the run holds, for each failing one, the capture
+(`<name>-tiny-skia.png`) and the picture of the difference (`<name>-diff.png`: the reference
+dimmed to grey, each differing pixel in red). Locally, `just test-visual` runs the capture tests
+then the check (cargo-nextest needed), and leaves the same files in `target/visual-check/`.
+
+**Accepting a change.** When the new rendering is the wanted one, in the same pull request:
+
+```sh
+just test-visual                     # writes the captures, shows what differs
+just accept-screenshots              # every reference takes its current capture
+just accept-screenshots bar dock-menu        # only those, or a new one added by its name
+just accept-screenshots --captures <folder>  # from the CI's artifact, unzipped
+```
+
+Then look at the new references before committing them. A reference whose test is gone is
+removed with its file. The pictures in each program's `screenshots/` folder stay the docs'
+illustrations: they are not compared.
+
 ## Running it locally
 
 Before opening a pull request:
@@ -367,6 +422,7 @@ just lint            # clippy only
 just checks          # the above and check-tokens: the CI's `checks` job
 just test            # tests only, through cargo test
 just test-ci         # tests as the CI runs them (needs cargo-nextest)
+just test-visual     # the tests that write the captures, then the visual tests (needs cargo-nextest)
 ```
 
 `just check-language` runs `distro/tests/check-language.py`, which reports French left in
