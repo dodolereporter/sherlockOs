@@ -51,6 +51,8 @@ pub struct Focusable<'a, Message> {
     on_activate: Option<Message>,
     radius: f32,
     ring: bool,
+    id: Option<widget::Id>,
+    tab_stop: bool,
 }
 
 impl<'a, Message> Focusable<'a, Message> {
@@ -66,7 +68,28 @@ impl<'a, Message> Focusable<'a, Message> {
             on_activate,
             radius,
             ring: false,
+            id: None,
+            tab_stop: true,
         }
+    }
+
+    /// The id `widget::operation::focus` gives the focus to.
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// `false`: Tab passes it by and no operation focuses it, but it stays enabled for the
+    /// pointer. A row of choices of which only the chosen one is a stop, the arrows moving the
+    /// choice (a radio group).
+    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
+        self.tab_stop = tab_stop;
+        self
+    }
+
+    /// Whether the focus can reach it.
+    fn reachable(&self) -> bool {
+        self.on_activate.is_some() && self.tab_stop
     }
 
     /// Draws the ring even without focus: used by the gallery.
@@ -109,8 +132,9 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
     }
 
     fn diff(&self, tree: &mut Tree) {
-        // A component that becomes disabled while it has the focus loses it.
-        if self.on_activate.is_none() {
+        // A component that becomes disabled, or no longer a stop, while it has the focus loses
+        // it.
+        if !self.reachable() {
             tree.state.downcast_mut::<State>().focused = false;
         }
         tree.diff_children(std::slice::from_ref(&self.content));
@@ -139,8 +163,8 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Focusable<'_, Message>
         operation: &mut dyn Operation,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if self.on_activate.is_some() {
-            operation.focusable(None, layout.bounds(), state);
+        if self.reachable() {
+            operation.focusable(self.id.as_ref(), layout.bounds(), state);
         } else {
             state.focused = false;
         }
