@@ -210,8 +210,8 @@ another checkout, is refused.
 « Changer d'utilisateur » lets a second person log in while the first session keeps running,
 locked; each goes back to their own later. greetd serves one console and one session at a time,
 so the second login screen is **a second greetd on a free console from 8 to 12** (ADR 0056).
-Lot D-24m brings the pieces under it; the lock screen's button, the session menu's entry and the
-`--switch` mode of this program come in the lots after it.
+Lot D-24m brings the pieces under it, D-24n the lock screen's button, D-24o the `--switch` mode
+of this program; the session menu's entry comes after.
 
 - **The unit** `sherlockos-greetd@.service` (package `sherlockos-greeter`, static: never
   enabled). Its instance is the console's number, `sherlockos-greetd@8.service` to `@12`,
@@ -238,6 +238,23 @@ Lot D-24m brings the pieces under it; the lock screen's button, the session menu
 loginctl list-sessions                       # both sessions, one per console
 systemctl status 'sherlockos-greetd@*'
 ```
+
+- **The lock screen's button** (lot D-24n) runs `sherlockos-switch-user` (`docs/lock.md`).
+- **The login screen of a second console** (`--switch`, lot D-24o, `crate::Logind`): the users
+  are listed as on console 1, and those whose session is open are marked by a green dot in their
+  pill (`OPEN_DOT`). For such a user, the password pill becomes « Revenir à ta session » with the
+  arrow, one button that has the keyboard as the field would (Enter, or a click): logind's
+  `ActivateSession` shows their console, and their own lock screen asks their password; nobody
+  is ever logged in a second time (two sessions of one user would share `XDG_RUNTIME_DIR` and its
+  sockets). The open sessions are read at start and again at each way back: a session closed
+  meanwhile gives the password back (« Cette session s'est fermée entre-temps. Connecte-toi. »),
+  a refusal says « Impossible de revenir à cette session. Réessaie. ».
+- **When the session of a second console ends.** A login there writes
+  `/run/sherlockos-greeter/session-<console>` (`tmpfiles.d`, greetd's user, emptied at each
+  boot). greetd starts the login screen again; finding that file, it removes it, activates
+  another open session (the first console's first: its lock screen shows) and stops its own
+  unit (`switch_ended`), which the polkit rule allows to greetd's user. The console is read from
+  `XDG_VTNR`, which `pam_systemd` gives the greeter's session.
 
 Nothing needs a migration: the unit, its configuration, the program and the rule are files of the
 package under `/usr`, brought by the update that adds them, and nothing is enabled.
@@ -341,6 +358,14 @@ class and state; the session that asks locked first, then the unit of the first 
 started; a login screen already waiting shown instead (`SwitchTo`), its session there or only
 its unit started; with five more sessions nothing starts and the program exits with 3; polkit's
 refusal reported, exit 1; a session activated and a unit stopped.
+
+`tests/switch_mode.rs` (lot D-24o), with a fake greetd and a fake logind: a user whose session
+is open is offered the way back, by click or Enter, logind activates their session and greetd is
+never asked; another user logs in and the console's marker is written; a session closed meanwhile
+gives the password back, a refusal says so; the pill in English. Capture
+`switch-open-session.png`. `tests/switch_user.rs` also runs `switch_ended` against the fake
+logind and systemd: nothing without the marker; with it, the first console's session activated
+and this console's unit stopped.
 
 ```sh
 cargo test -p greeter

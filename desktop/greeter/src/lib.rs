@@ -25,7 +25,7 @@ use lock::app::Mascot;
 use sherlock_ui::{color, theme};
 use system_services::secret::Secret;
 
-use crate::app::{Greeter, Login, Message, Remember};
+use crate::app::{Greeter, Login, Message, Remember, Seat};
 use crate::login::Report;
 use crate::memory::Memory;
 use crate::sessions::Session;
@@ -47,6 +47,77 @@ impl Login for Greetd {
             *held = None;
         }
         report.map_err(|e| e.to_string())
+    }
+}
+
+/// logind, for the login screen of a second console (ADR 0056).
+pub struct Logind(pub system_services::seats::Seats);
+
+impl Seat for Logind {
+    fn open(&self) -> std::collections::HashMap<String, String> {
+        let mut sessions = match self.0.sessions() {
+            Ok(sessions) => sessions,
+            Err(problem) => {
+                tracing::warn!(%problem, "the open sessions cannot be read");
+                return Default::default();
+            }
+        };
+        sessions.retain(system_services::seats::Session::is_open_user);
+        // The first console of a user first: it is the one kept.
+        sessions.sort_by_key(|s| std::cmp::Reverse(s.console));
+        sessions.into_iter().map(|s| (s.user, s.id)).collect()
+    }
+
+    fn activate(&self, id: &str) -> Result<(), String> {
+        self.0.activate(id).map_err(|problem| problem.to_string())
+    }
+}
+
+/// The program was started with `--switch`: the login screen of a second console (ADR 0056).
+pub fn switch_asked() -> bool {
+    std::env::args_os().skip(1).any(|arg| arg == "--switch")
+}
+
+/// The console of this login screen, as `pam_systemd` gives it.
+fn own_console() -> Option<u32> {
+    std::env::var("XDG_VTNR").ok()?.parse().ok()
+}
+
+/// Where a login on the console `console` is marked: in `/run`, emptied at each boot, created
+/// for greetd's user by `tmpfiles.d`.
+pub fn marker(console: u32) -> PathBuf {
+    PathBuf::from(format!("/run/sherlockos-greeter/session-{console}"))
+}
+
+/// The login screen of a second console started again once its session ended (`marker` there):
+/// another open session is activated, the first console's first, and this console's login
+/// screen stopped. `true` when it was; the screen shows as usual otherwise.
+pub fn switch_ended(
+    seats: &system_services::seats::Seats,
+    console: u32,
+    marker: &std::path::Path,
+) -> bool {
+    if std::fs::remove_file(marker).is_err() {
+        return false;
+    }
+    tracing::info!(
+        console,
+        "the session of this console ended: back to another one"
+    );
+    let mut sessions = seats.sessions().unwrap_or_default();
+    sessions.retain(|s| s.is_open_user() && s.console != console);
+    sessions.sort_by_key(|s| s.console);
+    if let Some(session) = sessions.first()
+        && let Err(problem) = seats.activate(&session.id)
+    {
+        tracing::warn!(%problem, "the other session could not be activated");
+    }
+    match seats.stop(console) {
+        Ok(()) => true,
+        Err(problem) => {
+            tracing::warn!(%problem, "this login screen could not be stopped");
+            false
+        }
     }
 }
 
@@ -94,6 +165,28 @@ pub fn layer_settings() -> LayerShellSettings {
 
 /// Shows the screen until someone logs in: the program ends, and greetd starts the session.
 pub fn run() -> Result<(), iced_exwlshell::Error> {
+    // A login screen of a second console (ADR 0056): logind, and its console.
+    let switch = match (switch_asked(), own_console()) {
+        (true, Some(console)) => match system_services::seats::Seats::system() {
+            Ok(seats) => {
+                let marker = marker(console);
+                if switch_ended(&seats, console, &marker) {
+                    // systemd stops greetd, and this program with it.
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                }
+                Some((Arc::new(Logind(seats)), marker))
+            }
+            Err(problem) => {
+                tracing::warn!(%problem, "no logind: the open sessions are not shown");
+                None
+            }
+        },
+        (true, None) => {
+            tracing::warn!("--switch without XDG_VTNR: the open sessions are not shown");
+            None
+        }
+        _ => None,
+    };
     color::set_active(color::Theme::Dark);
     iced_exwlshell::disable_clipboard();
     // The files only: AccountsService completes the names once the screen shows (`start`).
@@ -119,7 +212,10 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
             Arc::new(lock::machine::Systemctl),
         );
         greeter.set_keyboard_file(keyboard.clone());
-        greeter
+        match &switch {
+            Some((seat, marker)) => greeter.with_switch(seat.clone(), Some(marker.clone())),
+            None => greeter,
+        }
     };
     iced_exwlshell::daemon(
         move || (make(), start()),
