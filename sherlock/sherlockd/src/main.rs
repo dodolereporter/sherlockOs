@@ -27,9 +27,9 @@ use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
      | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
+     | --clipboard-server <socket> \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --packages-server | --games-server [<socket>] | --watch | --memory-server \
-     | --clipboard-server <socket>";
+     | --packages-server | --games-server [<socket>] | --watch | --memory-server";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
