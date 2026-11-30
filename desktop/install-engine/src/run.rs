@@ -17,6 +17,9 @@ use crate::{
     steps::{self, Step},
 };
 
+/// The program of the migrations, in the installed system (package `sherlockos-update`).
+const MIGRATE: &str = "/usr/lib/sherlockos/sherlockos-migrate";
+
 /// Where things are, outside the plan: they belong to the key, not to the user's choices.
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -465,8 +468,13 @@ impl Runner<'_> {
         // The image's machine id would be the same on every installed disk.
         let _ = fs::remove_file(self.target("/etc/machine-id"));
         let target = self.paths.target.display().to_string();
-        self.command("systemd-machine-id-setup", &["--root", &target])
-            .map(drop)
+        self.command("systemd-machine-id-setup", &["--root", &target])?;
+        // A new system has nothing to migrate: every migration it ships is marked applied, so
+        // that its updates apply only those that come after (docs/updates.md).
+        if self.target(MIGRATE).is_file() {
+            self.chroot(&[MIGRATE, "baseline"])?;
+        }
+        Ok(())
     }
 
     fn account(&mut self) -> Result<(), RunError> {
@@ -528,8 +536,18 @@ impl Runner<'_> {
         // which every firmware boots, the disk being SherlockOS's alone.
         let nvram = Path::new("/sys/firmware/efi/efivars").is_dir();
         self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
-        self.chroot(&steps::grub_install(steps::GrubInstall::Removable))
-            .map(drop)
+        self.chroot(&steps::grub_install(steps::GrubInstall::Removable))?;
+        // The menu's theme (lot S-19), as the disk image puts it: its pacman hook did nothing
+        // while the key was built, GRUB having no EFI partition then. Without probing: the key
+        // itself would be found as another system; the first boot that reaches the login screen
+        // probes. A theme not put leaves GRUB's plain menu, which boots: said, not fatal.
+        let theme = self.paths.target.join("usr/bin/sherlockos-boot-theme");
+        if theme.exists()
+            && let Err(error) = self.chroot(&["sherlockos-boot-theme", "--no-probe"])
+        {
+            self.note(&format!("warning: the boot menu's theme not put: {error}"));
+        }
+        Ok(())
     }
 }
 

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
+# its firmware's description of itself (lot S-23a, docs/hardware.md). They are proposed, never
+# installed by this script.
+vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
+case "$vendor" in
+"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
+esac

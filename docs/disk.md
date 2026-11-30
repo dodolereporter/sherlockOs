@@ -34,9 +34,9 @@ written.
 | Kernels | Arch's `linux` and `linux-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
-| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots; on the screen and on the serial port |
+| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
-| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); greetd and our login screen; the journal on disk |
+| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
 
 ## Rollback: the default subvolume (lot S-11c)
 
@@ -51,6 +51,30 @@ subvolume `btrfs subvolume get-default /` gives: **run it after `snapper rollbac
 reboot** (the update service does). `build.sh` runs the same script for `@`; `grub-mkconfig` is
 not used, it cannot probe a folder in a container. grub-btrfs writes its snapshot entries beside
 the menu (`/efi/grub/grub-btrfs.cfg`).
+
+## GRUB after an update (lot S-25)
+
+The EFI binaries and the modules on the partition come from the `grub` package at the time they
+were written: pacman updates `/usr/lib/grub`, never the EFI partition. `sherlockos-boot` adds a
+pacman hook, `90-sherlockos-grub.hook`, which runs `sherlockos-grub-install` after each
+transaction that installs or upgrades `grub` or `sherlockos-boot`:
+
+1. it finds what the installer wrote: the firmware's entry (`EFI/SherlockOS/grubx64.efi`), the
+   fallback path (`EFI/BOOT/BOOTX64.EFI`); nothing on a system without them (an image being
+   built);
+2. it copies them into `/var/lib/sherlockos/grub-backup`;
+3. it runs `grub-install` with the installer's options (`--target=x86_64-efi
+   --efi-directory=/efi --boot-directory=/efi --bootloader-id=SherlockOS`, then `--removable`):
+   the modules and the menu in `/efi/grub`, where a rollback leaves them; the firmware's entry is
+   written only when it is missing and the variables can be written;
+4. it writes the menu again with `sherlockos-grub-config`;
+5. it checks the binaries, that the modules are those of the package, and the menu with
+   `grub-script-check`. Anything that fails puts the copy back: the partition keeps the GRUB of
+   before, which still boots the kernels of before, and the hook's error shows in pacman's output.
+
+`distro/packages/sherlockos/boot/tests/test-grub-install.sh` (`just test-update`) runs it with
+`grub-install` stood in for. The upgrade test (`docs/updates.md`) checks on a real update that the
+modules on the partition are those of the `grub` installed.
 
 ## The test
 
@@ -71,5 +95,5 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 ## Not done yet
 
 - The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
-- GRUB's own theme (S-19).
+- The other systems and the hidden menu, tried on a real machine (`docs/boot-theme.md`).
 - A real `snapper rollback` then a reboot: the bench boots once; tried by the lot of the updates.

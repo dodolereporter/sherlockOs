@@ -4590,10 +4590,11 @@ mod tests {
         (popup, surface, file)
     }
 
-    /// At four instants of a closing that started at `closed` or a little after it, over
-    /// `span`, the blur is behind the last image, inside it, as wide and as low, at its
-    /// opacity; after it, no blur at all.
-    fn blur_follows_closing(h: &Harness, closed: Duration, span: Duration) {
+    /// At four instants of a closing that started at `closed` or a little after it, at the
+    /// latest at `started`, over `span`, the blur is behind the last image, inside it, as wide
+    /// and as low, at its opacity; after it, no blur at all. The end is counted from `started`:
+    /// on a loaded machine the closing can start more than `span` after `closed` (lot Q-96).
+    fn blur_follows_closing(h: &Harness, closed: Duration, started: Duration, span: Duration) {
         use compositor::render::Item;
         for step in [0.0, 0.25, 0.5, 0.75] {
             let at = closed + span.mul_f64(step);
@@ -4620,7 +4621,7 @@ mod tests {
                 "at {step}: {b:?} in {rect:?}"
             );
         }
-        assert!(blurs_at(h, closed + span * 2).is_empty(), "no blur left");
+        assert!(blurs_at(h, started + span * 2).is_empty(), "no blur left");
     }
 
     /// A menu of the bar closed by a click elsewhere (lot D-42): its last image shrinks and
@@ -4640,7 +4641,8 @@ mod tests {
         h.click(100.0, 500.0, 10);
         settle(&mut h);
         assert_eq!(h.state.closing_popups(), 1);
-        blur_follows_closing(&h, closed, sherlock_ui::motion::POPUP_CLOSE);
+        let started = h.state.now();
+        blur_follows_closing(&h, closed, started, sherlock_ui::motion::POPUP_CLOSE);
         // The closing over, in real time too.
         std::thread::sleep(sherlock_ui::motion::POPUP_CLOSE * 2);
         settle(&mut h);
@@ -4680,7 +4682,8 @@ mod tests {
         shown.toplevel.destroy();
         h.run_until("the window gone", |_, s| s.space.elements().count() == 0);
         assert_eq!(h.state.closing_windows(), (1, 1));
-        blur_follows_closing(&h, closed, sherlock_ui::motion::WINDOW_CLOSE);
+        let started = h.state.now();
+        blur_follows_closing(&h, closed, started, sherlock_ui::motion::WINDOW_CLOSE);
         h.state.shutdown();
     }
 

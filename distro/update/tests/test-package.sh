@@ -20,12 +20,17 @@ chmod 755 "$root"
 trap 'rm -rf "$root"' EXIT
 install -d "$root/build"
 cp "$repo/distro/packages/sherlockos-update/PKGBUILD" "$repo"/distro/update/sherlockos-update* \
-    "$repo"/distro/update/*.{timer,rules} "$repo"/distro/update/update.{conf,schema.json} "$root/build/"
+    "$repo"/distro/update/sherlockos-pacnew \
+    "$repo"/distro/update/sherlockos-migrate "$repo"/distro/update/*.{timer,rules} \
+    "$repo"/distro/update/update.{conf,schema.json} "$root/build/"
+# A migration of the test, to see it shipped.
+printf '#!/bin/sh\nexit 0\n' >"$root/build/0001-test"
 chown -R builder:builder "$root/build"
 (cd "$root/build" && runuser -u builder -- env SHERLOCKOS_PKGVER=1.0 makepkg --noconfirm --nodeps >/dev/null)
 check "the package installs, with its dependencies" \
     pacman -U --noconfirm "$root"/build/sherlockos-update-1.0-1-any.pkg.tar.zst
-for file in /usr/lib/sherlockos/sherlockos-update /usr/lib/sherlockos/sherlockos-update-notify; do
+for file in /usr/lib/sherlockos/sherlockos-update /usr/lib/sherlockos/sherlockos-update-notify \
+    /usr/lib/sherlockos/sherlockos-pacnew /usr/lib/sherlockos/sherlockos-migrate /usr/lib/sherlockos/migrations/0001-test; do
     check "$file is a program" test -x "$file"
 done
 for file in /etc/sherlockos/update.conf /usr/share/sherlockos/update.schema.json \
@@ -79,6 +84,14 @@ echo "" >"$root/answer"
 check "problems: the snapshot to go back to is named" "$notify" problems 2 41
 # check-language: allow-next-line
 check "in the text" grep -q '(instantané 41)\.$' "$root/notification"
+echo "" >"$root/answer"
+check "rolled-back: a notification" "$notify" rolled-back 0 41
+# check-language: allow-next-line
+check "« La mise à jour a été annulée »" grep -qx 'La mise à jour a été annulée' "$root/notification"
+# check-language: allow-next-line
+check "the restart goes back, the snapshot named" grep -q 'retrouver ton système d.avant (instantané 41)\.$' "$root/notification"
+# check-language: allow-next-line
+check "with the action « Redémarrer »" grep -qx -- '--action=restart=Redémarrer' "$root/notification"
 check "an unknown kind is refused" not "$notify" whatever
 # shellcheck disable=SC2016 # not expanded, on purpose.
 check "a count that is not a number is not shown" "$notify" installed '$(reboot)'
