@@ -33,6 +33,10 @@
 #   BOOT_SERIAL_INPUT  a line typed on the serial port once BOOT_SERIAL_INPUT_AFTER is in its
 #                  log (the passphrase of an encrypted disk, asked by the initramfs on the
 #                  serial console); the port is then a pair of pipes rather than a file
+#   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
+#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
+#   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
+#                  to a throwaway layer
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
 #                  distro/tests/output/boot-<image name> by default
 #   BOOT_CAPTURES  seconds between two screenshots taken during the boot, capture-<second>.png in
@@ -96,6 +100,12 @@ if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"
     drive+=(-fw_cfg "name=opt/org.sherlockos/install-plan,file=$BOOT_FW_CFG")
 fi
+if [[ -n "${BOOT_FW_CFG_SCRIPT:-}" ]]; then
+    [[ -f "$BOOT_FW_CFG_SCRIPT" ]] || usage "BOOT_FW_CFG_SCRIPT must be a file: $BOOT_FW_CFG_SCRIPT"
+    drive+=(-fw_cfg "name=opt/org.sherlockos/test-script,file=$BOOT_FW_CFG_SCRIPT")
+fi
+layer=on
+[[ "${BOOT_PERSIST:-0}" != 1 ]] || layer=off
 
 network=()
 if [[ "${BOOT_NETWORK:-0}" == 1 ]]; then
@@ -144,13 +154,13 @@ if [[ -n "${BOOT_SERIAL_INPUT:-}" ]]; then
     cat "$temp/serial.out" >>"$log" &
 fi
 
-# snapshot=on: the writes of the booted system do not touch the tested image.
+# snapshot=on: the writes of the booted system do not touch the tested image (unless BOOT_PERSIST).
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
     -drive "if=pflash,format=raw,unit=1,file=$vars" \
-    -drive "if=virtio,format=$format,file=$image,snapshot=on" "${drive[@]}" \
+    -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
     -vga std -display none \
     "${serial[@]}" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
