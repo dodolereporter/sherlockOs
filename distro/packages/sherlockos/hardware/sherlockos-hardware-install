@@ -1,0 +1,16 @@
+#!/bin/sh
+# Installs the packages this machine lacks, as root through pkexec (polkit action
+# org.sherlockos.hardware.install), for sherlockos-hardware-offer (lot S-23b). It reads the list
+# itself: nothing given by the session is installed. Status 3 when a kernel would come with them,
+# pacman's databases being newer than the system: the update comes first, which keeps each kernel
+# with its NVIDIA module (docs/updates.md).
+set -eu
+packages=$(sherlockos-hardware-packages --missing)
+[ -n "$packages" ] || exit 0
+# shellcheck disable=SC2086 # One package per word.
+if pacman -Sp --print-format '%n' $packages | grep -qxE 'linux|linux-lts'; then
+	echo "sherlockos-hardware-install: a kernel would come with them: update the system first" >&2
+	exit 3
+fi
+# shellcheck disable=SC2086 # One package per word.
+exec pacman -S --needed --noconfirm $packages

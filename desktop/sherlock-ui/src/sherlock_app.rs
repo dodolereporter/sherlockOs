@@ -1,0 +1,108 @@
+//! Sherlock's application (ADR 0058, lot A-28d): its sizes, styles and texts. A window in the
+//! manner of the conversation applications: the conversations on the left, the one open on the
+//! right, the field at the bottom. No board draws it: it follows the rules of the identity, the
+//! Sherlock board for the plan and the requests, and the window of Control Room. See
+//! `docs/sherlock-app.md`.
+
+use crate::i18n::Tr;
+
+/// Default size of the window, and its smallest.
+pub const WINDOW: (f32, f32) = (1100.0, 720.0);
+pub const MIN_WINDOW: (f32, f32) = (560.0, 420.0);
+/// Width of the list of the conversations.
+pub const SIDEBAR_WIDTH: f32 = 260.0;
+/// Widest the conversation grows: its lines stay readable on a wide window.
+pub const THREAD_MAX_WIDTH: f32 = 760.0;
+/// Padding of the conversation, gap between its parts, between a step's lines.
+pub const THREAD_PADDING: f32 = 24.0;
+pub const PART_GAP: f32 = 14.0;
+pub const STEP_GAP: f32 = 6.0;
+/// Sherlock's words and the requests.
+pub const TEXT_SIZE: f32 = 14.0;
+/// A request's bubble: its padding and radius; it takes at most this share of the width.
+pub const REQUEST_PADDING: f32 = 12.0;
+pub const REQUEST_RADIUS: f32 = 14.0;
+/// The field at the bottom: its padding around, its least height, its radius.
+pub const COMPOSER_PADDING: f32 = 16.0;
+pub const COMPOSER_HEIGHT: f32 = 48.0;
+pub const COMPOSER_RADIUS: f32 = 14.0;
+/// A conversation in the list: its height, and the sidebar's padding.
+pub const ROW_HEIGHT: f32 = 34.0;
+pub const SIDEBAR_PADDING: f32 = 10.0;
+/// The empty conversation: Sherlock's welcome, its title size.
+pub const WELCOME_SIZE: f32 = 26.0;
+/// The service is started again this many times, this long apart, before the window says it
+/// does not answer.
+pub const SERVICE_TRIES: u32 = 10;
+pub const SERVICE_RETRY: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// The texts of the application (`sherlock-app.ftl`).
+pub mod text {
+    use super::Tr;
+
+    pub const APP_NAME: Tr = Tr("sherlock-app-name");
+    pub const NEW: Tr = Tr("sherlock-app-new");
+    pub const CONVERSATIONS: Tr = Tr("sherlock-app-conversations");
+    pub const NO_CONVERSATION: Tr = Tr("sherlock-app-no-conversation");
+    pub const UNTITLED: Tr = Tr("sherlock-app-untitled");
+    pub const WELCOME: Tr = Tr("sherlock-app-welcome");
+    pub const WELCOME_LINE: Tr = Tr("sherlock-app-welcome-line");
+    pub const FIELD: Tr = Tr("sherlock-app-field");
+    pub const SEND: Tr = Tr("sherlock-app-send");
+    pub const STOP: Tr = Tr("sherlock-app-stop");
+    pub const STOPPED: Tr = Tr("sherlock-app-stopped");
+    pub const INTERRUPTED: Tr = Tr("sherlock-app-interrupted");
+    pub const THINKING: Tr = Tr("sherlock-app-thinking");
+    pub const NO_SERVICE: Tr = Tr("sherlock-app-no-service");
+    pub const BUSY: Tr = Tr("sherlock-app-busy");
+    pub const FULL: Tr = Tr("sherlock-app-full");
+    pub const NEWER: Tr = Tr("sherlock-app-newer");
+    pub const MINIMIZE: Tr = Tr("sherlock-app-minimize");
+    pub const MAXIMIZE: Tr = Tr("sherlock-app-maximize");
+    pub const CLOSE: Tr = Tr("sherlock-app-close");
+}
+
+#[cfg(feature = "iced")]
+pub use styles::*;
+
+#[cfg(feature = "iced")]
+mod styles {
+    use iced::widget::container;
+    use iced::{Background, Theme, border};
+
+    use crate::{metrics, theme};
+
+    /// A request of the user: the soft accent, as in the launcher's panel.
+    pub fn request(theme: &Theme) -> container::Style {
+        let p = theme::palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.accent_soft.into())),
+            border: border::width(metrics::BORDER_WIDTH)
+                .color(p.accent_border)
+                .rounded(super::REQUEST_RADIUS),
+            text_color: Some(p.text_primary.into()),
+            ..container::Style::default()
+        }
+    }
+
+    /// The field at the bottom: a card, its border.
+    pub fn composer(theme: &Theme) -> container::Style {
+        let p = theme::palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.card.into())),
+            border: border::width(metrics::BORDER_WIDTH)
+                .color(p.card_border)
+                .rounded(super::COMPOSER_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// The conversation's side: the window's body.
+    pub fn thread(theme: &Theme) -> container::Style {
+        let p = theme::palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.window.into())),
+            ..container::Style::default()
+        }
+    }
+}

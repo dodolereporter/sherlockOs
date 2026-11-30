@@ -99,17 +99,22 @@ valid_setting() {
 }
 
 # The state Control Room reads: one key=value per line, replaced as a whole. The keys given
-# replace their old lines; result and reason always go together.
+# replace their old lines; result and reason always go together. A restart goes with the boot it
+# is asked from: once the machine has restarted, Control Room no longer asks for it.
 record() {
-    local file="$state/state" pair keys="checked|reason"
+    local file="$state/state" pair keys="checked|reason" boot=()
     for pair in "$@"; do
         keys="$keys|${pair%%=*}"
+        if [[ "$pair" == restart=* ]]; then
+            keys="$keys|boot"
+            boot=("boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)")
+        fi
     done
     mkdir -p "$state"
     {
         grep -v -E "^($keys)=" "$file" 2>/dev/null || true
         printf 'checked=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        printf '%s\n' "$@"
+        printf '%s\n' "$@" "${boot[@]}"
     } >"$file.new"
     mv -f "$file.new" "$file"
 }

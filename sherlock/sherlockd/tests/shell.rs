@@ -146,4 +146,94 @@ mod tests {
         assert_eq!(events[2]["plan"], 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Lot A-28c: `--ask` asks for the partial messages, and the words come as `delta` events
+    /// before the text they make up.
+    #[test]
+    fn the_words_come_as_they_are_written() {
+        let dir = folder("partial");
+        fake_claude_with(&dir, "tests/transcripts/partial.jsonl", 1);
+        // The fake writes its arguments: the flag is asked for.
+        let args = dir.join("args");
+        let script = std::fs::read_to_string(dir.join("bin/claude")).unwrap();
+        let script = script.replacen(
+            "cat > /dev/null",
+            &format!("printf '%s' \"$*\" > '{}'\ncat > /dev/null", args.display()),
+            1,
+        );
+        std::fs::write(dir.join("bin/claude"), script).unwrap();
+        let path = format!("{}:/usr/bin:/bin", dir.join("bin").display());
+        let events = ask(&dir, &path, "La capitale ?");
+        let kinds: Vec<&str> = events.iter().filter_map(|e| e["event"].as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["started", "delta", "delta", "text", "answer"],
+            "{events:#?}"
+        );
+        assert_eq!(events[1]["text"], "Paris, ");
+        assert_eq!(events[3]["text"], "Paris, bien sûr.");
+        let args = std::fs::read_to_string(&args).unwrap();
+        assert!(args.contains("--include-partial-messages"), "{args}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Lot A-28f: a file the user attached is read by sherlockd before the request, as data,
+    /// its secrets masked, and noted in the journal under the conversation's session; a file
+    /// in a place of secrets is not read, and noted refused.
+    #[test]
+    fn an_attached_file_is_read_as_data_and_noted() {
+        let dir = folder("attached");
+        fake_claude_with(&dir, "tests/transcripts/partial.jsonl", 1);
+        let prompt = dir.join("prompt");
+        let script = std::fs::read_to_string(dir.join("bin/claude")).unwrap();
+        let script = script.replacen(
+            "cat > /dev/null",
+            &format!("cat > '{}'", prompt.display()),
+            1,
+        );
+        std::fs::write(dir.join("bin/claude"), script).unwrap();
+        std::fs::create_dir_all(dir.join("Documents")).unwrap();
+        std::fs::create_dir_all(dir.join(".ssh")).unwrap();
+        let notes = dir.join("Documents/notes.txt");
+        std::fs::write(&notes, "Le port est 8080.\nTOKEN=s3cr3t\n").unwrap();
+        let key = dir.join(".ssh/id_ed25519");
+        std::fs::write(&key, "PRIVATE KEY").unwrap();
+        let input = serde_json::json!({
+            "request": "Que dit ce fichier ?",
+            "session": "conversation-1",
+            "attachments": [notes.display().to_string(), key.display().to_string(), "relatif.txt"],
+        });
+        let path = format!("{}:/usr/bin:/bin", dir.join("bin").display());
+        let events = ask(&dir, &path, &input.to_string());
+        assert_eq!(events.last().unwrap()["event"], "answer", "{events:#?}");
+        let prompt = std::fs::read_to_string(&prompt).unwrap();
+        assert!(
+            prompt.contains("Fichiers que l'utilisateur a joints"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("Le port est 8080."));
+        assert!(!prompt.contains("s3cr3t") && !prompt.contains("PRIVATE KEY"));
+        assert!(prompt.ends_with("Que dit ce fichier ?"));
+        let journal =
+            std::fs::read_to_string(dir.join("state/sherlock/journal.jsonl")).unwrap_or_default();
+        let attached: Vec<Value> = journal
+            .lines()
+            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter(|l| l["tool"] == "fichier_joint")
+            .collect();
+        assert_eq!(
+            attached.len(),
+            2,
+            "the relative path is not taken: {journal}"
+        );
+        assert_eq!(
+            (
+                attached[0]["decision"].as_str(),
+                attached[0]["session"].as_str()
+            ),
+            (Some("granted"), Some("conversation-1"))
+        );
+        assert_eq!(attached[1]["decision"], "denied");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
