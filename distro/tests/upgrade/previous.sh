@@ -2,7 +2,8 @@
 # The install key of the last preview published (lot S-24: releases tagged v<version>-beta.<n> or
 # -rc.<n>, ADR 0046, docs/releases.md), downloaded into FOLDER for the upgrade test, checked against
 # the release's SHA256SUMS and its signature by the project key; its path is printed. Nothing is
-# printed when no preview is published yet: the test then updates this run's own system.
+# printed when no preview is published yet: the test then updates this run's own system. A network
+# key's notes name the release of the packages it installs: FOLDER/packages then says it.
 #
 #   previous.sh FOLDER       with GH_TOKEN, in the repository's checkout
 #
@@ -18,8 +19,8 @@ if [[ -z "$tag" ]]; then
 fi
 rm -rf "$folder"
 mkdir -p "$folder"
-# The key as lot S-24 publishes it (docs/releases.md): whole (.iso), compressed (.iso.zst), or in
-# parts (.iso.part01…) under GitHub's limit of 2 GiB per asset; and SHA256SUMS, signed.
+# The key as lot S-24 publishes it (docs/releases.md): whole (.iso, the network key of ADR 0055:
+# -net.iso), compressed (.iso.zst), or in parts (.iso.part01…, beta 1); and SHA256SUMS, signed.
 gh release download "$tag" --dir "$folder" --pattern '*.iso' --pattern '*.iso.zst' \
     --pattern '*.iso.part*' --pattern SHA256SUMS --pattern SHA256SUMS.sig >&2 ||
     { printf 'previous: %s cannot be downloaded\n' "$tag" >&2; exit 1; }
@@ -47,5 +48,14 @@ grep -q " \*\?$(basename "${keys[0]}")\$" "$folder/SHA256SUMS" ||
     { printf 'previous: the SHA256SUMS of %s does not list %s\n' "$tag" "$(basename "${keys[0]}")" >&2; exit 1; }
 (cd "$folder" && sha256sum --quiet --strict -c --ignore-missing SHA256SUMS) >&2 ||
     { printf 'previous: the install key of %s does not match its SHA256SUMS\n' "$tag" >&2; exit 1; }
+# The release of sherlock-kernel/packages a network key installs, named in its notes (ADR 0055,
+# docs/releases.md): written beside the key, for the upgrade test to serve it. Beta 1's key
+# carries its system and names none.
+packages="$(gh release view "$tag" --json body --jq .body 2>/dev/null |
+    sed -n 's/.*<!-- sherlockos-packages: tag=\(repo-[0-9.]*-[0-9]*\) arch_snapshot=\([0-9/]*\) -->.*/tag=\1\narch_snapshot=\2/p' | head -n 2 || true)"
+if [[ -n "$packages" ]]; then
+    printf '%s\n' "$packages" >"$folder/packages"
+    printf 'previous: %s installs %s\n' "$tag" "$(head -n 1 "$folder/packages")" >&2
+fi
 printf 'previous: %s, its SHA256SUMS signed by the project key\n' "$tag" >&2
 printf '%s\n' "${keys[0]}"

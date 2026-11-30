@@ -98,7 +98,10 @@ and `upgrade`:
    and downloads `sherlockos.db` back from the public address to compare it;
 4. signs a new index and replaces it in `repo-current` (created the first time);
 5. removes the dated releases beyond the `REPO_KEEP_RELEASES` last ones (5 by default, a variable
-   of the repository), never the one the index names.
+   of the repository), never the one the index names, nor one a version of SherlockOS names in its
+   notes (`<!-- sherlockos-packages: tag=… -->`, written by `release.sh`): the system that
+   version's install key was tested with, kept for ever (ADR 0055). When the versions of
+   `sherlock-kernel/SherlockOS` cannot be read, nothing is removed.
 
 Then `check-published.sh` reads the publication back as an installed system does, over the
 network: the index at the default `index_url` of `sherlockos-update` (read from the script itself),

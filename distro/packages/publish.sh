@@ -18,6 +18,8 @@
 #   PACMAN_SIGNING_KEY     the signing subkey, armored, to sign the index (as for sign.sh)
 #   PACMAN_SIGNING_KEY_ID  its fingerprint, 40 hexadecimal digits
 #   REPO_KEEP              dated releases kept to go back to, 5 by default, 2 at least
+#   OS_REPOSITORY          the repository of SherlockOS's versions, whose notes name the dated
+#                          releases kept for ever, sherlock-kernel/SherlockOS by default
 #   REPO_DIR               the repository to publish, distro/output/repo by default
 #   REPO_DOWNLOAD_URL      where releases are downloaded from, to check them after publishing:
 #                          https://github.com/$PACKAGES_REPOSITORY/releases/download by default
@@ -219,12 +221,23 @@ done
 
 point_index "$tag"
 
-# The oldest dated releases go, beyond the REPO_KEEP last ones, never the one the index names.
+# The oldest dated releases go, beyond the REPO_KEEP last ones, never the one the index names,
+# nor one a version of SherlockOS names in its notes: the system its install key was tested with,
+# which the upgrade test installs it from (ADR 0055, docs/releases.md). When those notes cannot be
+# read, nothing goes.
 pointed="$tag"
 mapfile -t dated < <(releases | awk '$2 == "false" { print $1 }' | grep -E "$tag_pattern" |
     sort -t- -k2,2 -k3,3n)
+if named="$(gh api --paginate "repos/${OS_REPOSITORY:-sherlock-kernel/SherlockOS}/releases?per_page=100" |
+    jq -r '.[].body // ""' | sed -n 's/.*<!-- sherlockos-packages: tag=\(repo-[0-9.]*-[0-9]*\) .*/\1/p')"; then
+    [[ -z "$named" ]] || say "kept for the versions that name them: $(tr '\n' ' ' <<<"$named")"
+else
+    say "warning: the versions of SherlockOS cannot be read: no old release removed"
+    dated=()
+fi
 for ((i = 0; i < ${#dated[@]} - keep; i++)); do
     [[ "${dated[i]}" != "$pointed" ]] || continue
+    ! grep -qxF "${dated[i]}" <<<"$named" || continue
     say "removing the old release ${dated[i]}"
     gh release delete "${dated[i]}" --repo "$github" --cleanup-tag --yes
 done

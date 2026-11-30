@@ -34,6 +34,7 @@ export REPO_DIR="$root/repo"
 export REPO_PUBLIC_KEY="$KEY_PUBLIC"
 export REPO_DOWNLOAD_URL="file://$FAKE_GH_STATE/download"
 export REPO_KEEP=2
+export OS_REPOSITORY=example/os
 publish="$repo/distro/packages/publish.sh"
 day="$(date -u +%Y.%m.%d)"
 gpg --batch --yes --dearmor --output "$root/public.gpg" "$KEY_PUBLIC"
@@ -101,6 +102,19 @@ check "a number of the day is never given twice" published "repo-$day-8"
 check "the index names the new release" test "$(index_field tag)" == "repo-$day-8"
 check "REPO_KEEP=2: the one before stays, the older ones go" \
     test -d "$FAKE_GH_STATE/download/repo-$day-3" -a ! -e "$FAKE_GH_STATE/download/repo-$day-2"
+
+# A version names repo-<date>-3 in its notes: the system its key installs, kept for ever.
+printf '[{"tag_name":"v2027.0.0-beta.2","body":"Notes\\n<!-- sherlockos-packages: tag=repo-%s-3 arch_snapshot=2026/11/27 -->\\n"}]\n' \
+    "$day" >"$FAKE_GH_STATE/os-releases.json"
+check "a release after a version named an older one" "$publish" release
+check "the one the version names stays" published "repo-$day-3"
+check "a second release" "$publish" release
+check "the one the version names stays still" published "repo-$day-3"
+check "REPO_KEEP=2 removes the others" absent "repo-$day-8"
+touch "$FAKE_GH_STATE/os-releases.fail"
+check "the versions cannot be read: the release is published all the same" "$publish" release
+check "but nothing is removed" published "repo-$day-9"
+rm "$FAKE_GH_STATE/os-releases.fail"
 
 touch "$root/repo/DEVELOPMENT"
 check "a development build is refused" not "$publish" release

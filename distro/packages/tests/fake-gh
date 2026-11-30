@@ -5,7 +5,8 @@
 # GitHub; its title, notes and flags are kept beside it. The tags are those of the published
 # releases and the lines of $FAKE_GH_STATE/tags; the runs of CI distro, their jobs and artifacts
 # are the files runs.json, jobs.json and artifacts.json, and an artifact's files are in
-# artifact-<name>/, else in artifact/.
+# artifact-<name>/, else in artifact/. The releases of the repository example/os, the versions of
+# SherlockOS publish.sh reads, are os-releases.json.
 # While $FAKE_GH_STATE/empty exists, the repository has no commit, as sherlock-kernel/packages was
 # made: no release can be created until a file is put in it through the contents API.
 set -euo pipefail
@@ -47,6 +48,10 @@ case "$1 ${2:-}" in
     api\ *tags*)
         { cat "$state/tags" 2>/dev/null || true; grep -lx false "$state"/draft-* 2>/dev/null |
             sed 's|.*/draft-||'; } | jq -R . | jq -s 'map({name: .})'
+        ;;
+    api\ *repos/*/os/releases*)
+        [[ ! -e "$state/os-releases.fail" ]] || fail "HTTP 502"
+        cat "$state/os-releases.json" 2>/dev/null || printf '[]\n'
         ;;
     api\ *workflows/ci-distro.yml/runs*) cat "$state/runs.json" ;;
     api\ *actions/runs/*/jobs*) cat "$state/jobs.json" ;;

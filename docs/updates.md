@@ -294,7 +294,10 @@ anything is published:
 2. **The system under test**: the install key of the last preview published (releases
    `v<version>-beta.<n>` and `-rc.<n>`, lot S-24, whole, compressed or in parts, its `SHA256SUMS`
    checked with its signature by the project key; `distro/tests/upgrade/previous.sh`), installed
-   the same way. Without a preview yet, the new system of step 1 itself.
+   the same way. Without a preview yet, the new system of step 1 itself. A network key (ADR 0055)
+   names in its notes the release of the packages it installs: `previous.sh` writes it beside the
+   key (`packages`: `tag=`, `arch_snapshot=`); serving that release on the bench's mirror, to
+   install the preview from it, is still to do.
 3. **The update**: `distro/tests/upgrade/prepare.sh` (Arch container) puts this run's repository
    on a drive, signed again by a throwaway key and laid out as GitHub serves a release, behind an
    index of that key. The system boots with that drive and `guest-upgrade.sh`, which trusts the

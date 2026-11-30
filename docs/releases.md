@@ -93,8 +93,8 @@ carried it, was published in three parts (`….iso.part01` to `.part03`, put bac
 `sherlockos-published`, kept 3 days as the ISO); `release.sh` refuses a run without it and writes
 both in the notes, as a comment of one line:
 `<!-- sherlockos-packages: tag=repo-YYYY.MM.DD-N arch_snapshot=YYYY/MM/DD -->`. That is the
-system tested with the key: `publish.sh` is to keep that release, and the upgrade test to install
-the preview from it.
+system tested with the key: `publish.sh` keeps that release for ever (`docs/publishing.md`), and
+`previous.sh` reads it for the upgrade test.
 
 The notes start with how to check the ISO, say that the installation needs a network (wired or
 Wi-Fi), then list the pull requests merged since the release
