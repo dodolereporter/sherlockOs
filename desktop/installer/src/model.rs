@@ -29,11 +29,11 @@ impl Page {
         Page::Done,
     ];
 
-    /// The page after this one, `Network` left out when the machine is already online.
-    pub fn next(self, online: bool) -> Option<Page> {
+    /// The page after this one, `Network` left out when a cable already links the machine.
+    pub fn next(self, link: Link) -> Option<Page> {
         let index = Page::ALL.iter().position(|p| *p == self)?;
         let next = *Page::ALL.get(index + 1)?;
-        if next == Page::Network && online {
+        if next == Page::Network && link == Link::Wired {
             Some(Page::Disk)
         } else {
             Some(next)
@@ -41,13 +41,13 @@ impl Page {
     }
 
     /// The page before this one; none once the installation started.
-    pub fn back(self, online: bool) -> Option<Page> {
+    pub fn back(self, link: Link) -> Option<Page> {
         if self >= Page::Installing || self == Page::Welcome {
             return None;
         }
         let index = Page::ALL.iter().position(|p| *p == self)?;
         let back = *Page::ALL.get(index.checked_sub(1)?)?;
-        if back == Page::Network && online {
+        if back == Page::Network && link == Link::Wired {
             Some(Page::Keyboard)
         } else {
             Some(back)
@@ -55,15 +55,61 @@ impl Page {
     }
 }
 
+/// How the machine reaches the network, as NetworkManager says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Link {
+    #[default]
+    Offline,
+    /// A cable, or any link that is not Wi-Fi (a phone shared over USB): the network page is
+    /// left out.
+    Wired,
+    Wireless,
+}
+
+/// NetworkManager's `NM_STATE_CONNECTED_SITE`: a default route, the Internet perhaps behind it.
+const CONNECTED_SITE: u32 = 60;
+
+impl Link {
+    /// From NetworkManager's `State` and `PrimaryConnectionType`.
+    pub fn from_manager(state: u32, primary: &str) -> Link {
+        match (state >= CONNECTED_SITE, primary) {
+            (false, _) => Link::Offline,
+            (true, "802-11-wireless") => Link::Wireless,
+            (true, _) => Link::Wired,
+        }
+    }
+
+    pub fn online(self) -> bool {
+        self != Link::Offline
+    }
+}
+
+/// The installation needs the network: false while the key carries the system, true once it
+/// installs from the network (ADR 0055, proposed). « Continuer sans réseau » then goes.
+pub const NETWORK_REQUIRED: bool = false;
+
+/// Whether the network page may be left forward, by « Suivant ».
+pub fn leave_network(link: Link, required: bool) -> Result<(), Problem> {
+    if required && !link.online() {
+        Err(Problem::NoNetwork)
+    } else {
+        Ok(())
+    }
+}
+
 /// Why a page cannot be left yet; the window says it under the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
+    /// The installation needs the network, and there is none (`NETWORK_REQUIRED`).
+    NoNetwork,
     NoDisk,
     DiskTooSmall,
     NoFullName,
     BadUser,
     ShortPassword,
     PasswordsDiffer,
+    /// The computer's name is not a host name (`valid_hostname`).
+    BadHostname,
     /// Beside Windows, but no size chosen yet (Windows not read, or refused).
     NoWindowsSize,
 }
@@ -99,6 +145,12 @@ pub struct Choices {
     pub user_edited: bool,
     pub password: String,
     pub confirm: String,
+    /// The computer's name on the network, `/etc/hostname`.
+    pub hostname: String,
+    /// The user typed a name of their own: it no longer follows the full name.
+    pub hostname_edited: bool,
+    /// The machine's model, as its firmware says it (`system::machine_model`), for the name.
+    pub model: String,
 }
 
 impl Default for Choices {
@@ -116,6 +168,9 @@ impl Default for Choices {
             user_edited: false,
             password: String::new(),
             confirm: String::new(),
+            hostname: computer_name("", ""),
+            hostname_edited: false,
+            model: String::new(),
         }
     }
 }
@@ -141,6 +196,8 @@ impl Choices {
                     Err(Problem::ShortPassword)
                 } else if self.password != self.confirm {
                     Err(Problem::PasswordsDiffer)
+                } else if !valid_hostname(&self.hostname) {
+                    Err(Problem::BadHostname)
                 } else {
                     Ok(())
                 }
@@ -149,12 +206,33 @@ impl Choices {
         }
     }
 
-    /// Sets the full name; the user name follows it until the user types one.
+    /// Sets the full name; the user name and the computer's name follow it until typed.
     pub fn set_full_name(&mut self, name: String) {
         if !self.user_edited {
             self.user = user_from(&name);
         }
+        if !self.hostname_edited {
+            self.hostname = computer_name(&name, &self.model);
+        }
         self.full_name = name;
+    }
+
+    /// The machine's model, read once the window is up: the computer's name follows it.
+    pub fn set_model(&mut self, model: String) {
+        self.model = model;
+        if !self.hostname_edited {
+            self.hostname = computer_name(&self.full_name, &self.model);
+        }
+    }
+
+    /// The computer's name as typed, in lower case (a host name has no capitals); an empty
+    /// field gives the proposed name back.
+    pub fn set_hostname(&mut self, name: String) {
+        self.hostname_edited = !name.is_empty();
+        self.hostname = match name.is_empty() {
+            true => computer_name(&self.full_name, &self.model),
+            false => name.to_lowercase(),
+        };
     }
 
     pub fn set_user(&mut self, user: String) {
@@ -184,7 +262,7 @@ impl Choices {
                 language: self.language,
                 keyboard: self.keyboard.clone(),
                 timezone: self.timezone.clone(),
-                hostname: hostname(&self.user),
+                hostname: self.hostname.clone(),
             },
             account: Account {
                 user: self.user.clone(),
@@ -238,11 +316,61 @@ fn valid_user(user: &str) -> bool {
         && user.len() <= 32
 }
 
-/// The machine's name, from its user's: `alex-sherlockos`.
-pub fn hostname(user: &str) -> String {
-    let mut name: String = format!("{user}-sherlockos").replace('_', "-");
+/// The longest piece of the model kept in the computer's name.
+const MODEL_MAX: usize = 24;
+
+/// The computer's name proposed, as macOS does: the first name and the model,
+/// `alex-rog-strix-g17`; `alex-sherlockos` without a model; `sherlockos` without a name.
+pub fn computer_name(full_name: &str, model: &str) -> String {
+    let first = slug(full_name.split_whitespace().next().unwrap_or_default());
+    // Each word once: firmwares repeat the product (« G713IM_G713IM »).
+    let mut words: Vec<&str> = Vec::new();
+    let model = slug(model);
+    for word in model.split('-') {
+        if !words.contains(&word) {
+            words.push(word);
+        }
+    }
+    let mut model = words.join("-");
+    // Cut at a dash, never in a word.
+    while model.len() > MODEL_MAX {
+        match model.rfind('-') {
+            Some(at) => model.truncate(at),
+            None => model.truncate(MODEL_MAX),
+        }
+    }
+    let name = match (first.is_empty(), model.is_empty()) {
+        (true, _) => String::from("sherlockos"),
+        (false, true) => format!("{first}-sherlockos"),
+        (false, false) => format!("{first}-{model}"),
+    };
+    let mut name = name;
     name.truncate(63);
-    name.trim_matches('-').to_owned()
+    name.trim_end_matches('-').to_owned()
+}
+
+/// Lower case letters without accents and digits, anything else one dash.
+fn slug(text: &str) -> String {
+    let mut slug = String::new();
+    for c in text.chars().filter_map(fold) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    slug.trim_matches('-').to_owned()
+}
+
+/// A host name, as the engine takes it: lower case letters, digits and dashes, 1 to 63, no
+/// dash at either end.
+pub fn valid_hostname(name: &str) -> bool {
+    (1..=63).contains(&name.len())
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 #[cfg(test)]
@@ -261,14 +389,34 @@ mod tests {
     }
 
     #[test]
-    fn the_network_page_is_skipped_when_online() {
-        assert_eq!(Page::Keyboard.next(true), Some(Page::Disk));
-        assert_eq!(Page::Keyboard.next(false), Some(Page::Network));
-        assert_eq!(Page::Disk.back(true), Some(Page::Keyboard));
-        assert_eq!(Page::Disk.back(false), Some(Page::Network));
-        assert_eq!(Page::Installing.back(false), None);
-        assert_eq!(Page::Welcome.back(false), None);
-        assert_eq!(Page::Done.next(false), None);
+    fn the_network_page_is_skipped_by_cable_only() {
+        assert_eq!(Page::Keyboard.next(Link::Wired), Some(Page::Disk));
+        assert_eq!(Page::Keyboard.next(Link::Offline), Some(Page::Network));
+        // On Wi-Fi the page stays, to change the network.
+        assert_eq!(Page::Keyboard.next(Link::Wireless), Some(Page::Network));
+        assert_eq!(Page::Disk.back(Link::Wired), Some(Page::Keyboard));
+        assert_eq!(Page::Disk.back(Link::Offline), Some(Page::Network));
+        assert_eq!(Page::Installing.back(Link::Offline), None);
+        assert_eq!(Page::Welcome.back(Link::Offline), None);
+        assert_eq!(Page::Done.next(Link::Offline), None);
+    }
+
+    #[test]
+    fn the_link_comes_from_networkmanager() {
+        assert_eq!(Link::from_manager(20, ""), Link::Offline);
+        // Local only: no way out, offline for the installation.
+        assert_eq!(Link::from_manager(50, "802-3-ethernet"), Link::Offline);
+        assert_eq!(Link::from_manager(70, "802-3-ethernet"), Link::Wired);
+        assert_eq!(Link::from_manager(60, "802-11-wireless"), Link::Wireless);
+        assert_eq!(Link::from_manager(70, "gsm"), Link::Wired);
+    }
+
+    #[test]
+    fn the_network_is_needed_only_once_required() {
+        assert_eq!(leave_network(Link::Offline, false), Ok(()));
+        assert_eq!(leave_network(Link::Offline, true), Err(Problem::NoNetwork));
+        assert_eq!(leave_network(Link::Wireless, true), Ok(()));
+        assert_eq!(leave_network(Link::Wired, true), Ok(()));
     }
 
     #[test]
@@ -309,6 +457,34 @@ mod tests {
     }
 
     #[test]
+    fn the_computers_name_is_proposed_then_checked() {
+        let mut choices = Choices::default();
+        assert_eq!(choices.hostname, "sherlockos");
+        choices.set_model("ROG Strix G713IM_G713IM".into());
+        assert_eq!(choices.hostname, "sherlockos");
+        choices.set_full_name("Zoé Martin".into());
+        assert_eq!(choices.hostname, "zoe-rog-strix-g713im");
+        assert_eq!(computer_name("Alex", ""), "alex-sherlockos");
+        assert_eq!(computer_name("Alex", "  "), "alex-sherlockos");
+        assert_eq!(computer_name("", "ThinkPad"), "sherlockos");
+        // Typed, it no longer follows; emptied, the proposal comes back.
+        choices.set_hostname("Mon PC".into());
+        assert_eq!(choices.hostname, "mon pc");
+        choices.set_full_name("Alex".into());
+        assert_eq!(choices.hostname, "mon pc");
+        choices.password = "abcdefgh".into();
+        choices.confirm = "abcdefgh".into();
+        assert_eq!(choices.check(Page::Account, 0), Err(Problem::BadHostname));
+        for bad in ["", "-pc", "pc-", "pc_1", "pc.local", &"a".repeat(64)] {
+            assert!(!valid_hostname(bad), "{bad}");
+        }
+        assert!(valid_hostname("pc-de-zoe-2") && valid_hostname(&"a".repeat(63)));
+        choices.set_hostname(String::new());
+        assert_eq!(choices.hostname, "alex-rog-strix-g713im");
+        assert_eq!(choices.check(Page::Account, 0), Ok(()));
+    }
+
+    #[test]
     fn beside_windows_needs_a_size() {
         let mut choices = Choices {
             disk: Some(disk(500 << 30)),
@@ -341,8 +517,14 @@ mod tests {
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
         let plan = choices.plan(hash, None).unwrap();
         assert_eq!(plan.system.hostname, "alex-sherlockos");
+
         assert!(plan.encryption.is_none());
         let json = serde_json::to_string(&plan).unwrap();
         assert_eq!(Plan::parse(&json).unwrap(), plan);
+        // The computer's name typed is the one the engine writes.
+        choices.set_hostname("Bureau-2".into());
+        let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
+        let renamed = choices.plan(hash, None).unwrap();
+        assert_eq!(renamed.system.hostname, "bureau-2");
     }
 }

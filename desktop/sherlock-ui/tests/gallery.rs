@@ -382,3 +382,44 @@ fn a_disabled_component_loses_the_focus() {
         "the focus should have gone: {messages:?}"
     );
 }
+
+/// A row of choices where only the chosen one is a stop (`tab_stop`): Tab passes the others
+/// by, the focus operation reaches the chosen one by its id, and Enter activates it.
+#[test]
+fn only_the_stops_take_the_focus() {
+    use sherlock_ui::focus::Focusable;
+    let choice = |label: &'static str, msg: Msg, stop: bool| {
+        Focusable::new(
+            button(iced::widget::text(label)).on_press(msg.clone()),
+            Some(msg),
+            0.0,
+        )
+        .id(label)
+        .tab_stop(stop)
+    };
+    let view = || -> Element<'_, Msg> {
+        row![
+            choice("one", Msg::First, false),
+            choice("two", Msg::Second, true),
+        ]
+        .into()
+    };
+    let mut renderer = software().expect("tiny-skia starts without a screen");
+    let mut messages = Vec::new();
+    let enter = press(Named::Enter, false);
+
+    let mut ui = build(view(), Cache::default(), &mut renderer);
+    focus_next(&mut ui, &renderer);
+    send(&mut ui, &enter, &mut renderer, &mut messages);
+    assert_eq!(messages, [Msg::Second], "the first one is passed by");
+
+    // The focus by id reaches a stop only.
+    for (id, reached) in [("one", false), ("two", true)] {
+        let mut ui = build(view(), Cache::default(), &mut renderer);
+        let mut focus = operation::focusable::focus::<()>(iced::widget::Id::new(id));
+        ui.operate(&renderer, &mut focus);
+        let mut messages = Vec::new();
+        send(&mut ui, &enter, &mut renderer, &mut messages);
+        assert_eq!(!messages.is_empty(), reached, "{id}");
+    }
+}
