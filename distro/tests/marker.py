@@ -32,7 +32,8 @@ KERNEL_MESSAGE = re.compile(rb"\[ *\d+\.\d{6}\](?:\[ *[CT]\d+\])? [^\r\n]*\r*\n"
 def has_marker(marker, log):
     """True if `log` (bytes) holds `marker` alone on a complete line, kernel messages aside."""
     text = KERNEL_MESSAGE.sub(b"", log)
-    line = re.compile(rb"^" + re.escape(marker) + rb"\r*\n", re.MULTILINE)
+    # GRUB's serial terminal ends its lines with \n\r: the \r then starts the next line.
+    line = re.compile(rb"^\r*" + re.escape(marker) + rb"\r*\n", re.MULTILINE)
     return line.search(text) is not None
 
 
@@ -57,6 +58,7 @@ CASES = [
         True,
     ),
     ("line ending without \\r", b"BOOT-OK\n", True),
+    ("GRUB's line endings, \\n then \\r", b"menu\n\rBOOT-OK\n\r", True),
     ("other line only", b"witness: silent initramfs, no marker\r\n", False),
     ("empty log", b"", False),
     ("marker inside a kernel message", b"[    0.000000] Command line: BOOT-OK\r\n", False),
