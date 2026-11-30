@@ -62,8 +62,8 @@ declare -A setting=(
     [mode]=auto
     [time]=03:00
     [min_battery]=40
-    [index_url]=https://github.com/dodolereporter/sherlockOs/releases/download/repo-current/sherlockos-index.asc
-    [releases_url]=https://github.com/dodolereporter/sherlockOs/releases/download
+    [index_url]=https://github.com/sherlock-kernel/packages/releases/download/repo-current/sherlockos-index.asc
+    [releases_url]=https://github.com/sherlock-kernel/packages/releases/download
     [archive_url]=https://archive.archlinux.org/repos
 )
 read_settings() {
@@ -127,10 +127,13 @@ take_lock() {
 # Follows the signed index: its signature by the key of sherlockos-keyring, its serial greater
 # than the last one taken. Then the mirrorlists name its release of [sherlockos] and the date of
 # the Arch Linux Archive the CI built and booted it with, both switched in one rename. An index
-# missing or not valid changes nothing: the machine stays where it is.
+# missing or not valid changes nothing: the machine stays where it is. GitHub answers a release's
+# asset with a redirection, to its storage, and an old address of the repository with another:
+# curl follows them, over https only.
 follow_index() {
     local index="$state/index" serial tag date last=0 folder
-    curl -fsS --proto '=https,file' --max-time 60 --max-filesize 16384 --retry 2 \
+    curl -fsSL --proto '=https,file' --proto-redir '=https' --max-redirs 5 --max-time 60 \
+        --max-filesize 16384 --retry 2 \
         -o "$index.asc" "${setting[index_url]}" || {
         log "no index to read: staying on the release in use"
         return 0

@@ -2,7 +2,10 @@
 
 The signed `[sherlockos]` pacman repository (`docs/packages.md`) is published as the assets of
 GitHub releases, behind a signed index that installed systems follow (ADR 0045). Lot S-12b brings
-the key to installed systems, in the `sherlockos-keyring` package; lot S-12c publishes.
+the key to installed systems, in the `sherlockos-keyring` package; lot S-12c publishes. Since lot
+Q-99 (30 November 2026, amendment to ADR 0045) these releases are those of a repository of their
+own, `sherlock-kernel/packages`, so that the releases of `sherlock-kernel/SherlockOS` are its
+versions alone (`docs/releases.md`).
 
 ## Layout
 
@@ -10,7 +13,7 @@ the key to installed systems, in the `sherlockos-keyring` package; lot S-12c pub
 | --- | --- |
 | `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.key` |
 | `distro/packages/build-any.sh` | Builds `sherlockos-keyring` (and `sherlockos-update`, `docs/updates.md`) into `distro/output/repo`, after `build.sh` (`just packages`) |
-| `distro/packages/publish.sh` | Publishes `distro/output/repo` as a release, points the index at it, removes old releases |
+| `distro/packages/publish.sh` | Publishes `distro/output/repo` as a release of `PACKAGES_REPOSITORY`, points the index at it, removes old releases |
 | `distro/packages/tests/` | `test-keyring.sh`, `test-publish.sh` with a fake `gh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
 | `.github/workflows/repo-point.yml` | Points the index at an older release, by hand |
 
@@ -24,10 +27,13 @@ stops there otherwise.
 
 ## On GitHub
 
-The releases of versions (`v2027.0.0-beta.1`…, with the ISO) are another kind, never removed:
-`docs/releases.md`. `publish.sh` only removes `repo-*` releases.
+The releases are those of `sherlock-kernel/packages`, a public repository that holds nothing else
+(a README, its first commit, made by `publish.sh` when it found the repository empty). The releases
+of versions (`v2027.0.0-beta.1`…, with the ISO) are another kind, in `sherlock-kernel/SherlockOS`,
+never removed: `docs/releases.md`. `publish.sh` refuses the OS's repository as
+`PACKAGES_REPOSITORY`, and only removes `repo-*` releases.
 
-| Release | Content | Changes |
+| Release of `sherlock-kernel/packages` | Content | Changes |
 | --- | --- | --- |
 | `repo-2026.11.28-1`, `-2`… | `sherlockos.db`, `sherlockos.files`, every package, each with its `.sig` | Never, once published |
 | `repo-current` | `sherlockos-index.asc` | Its one asset, at each publication |
@@ -38,7 +44,7 @@ The index, clear-signed by the project's key:
 format=1
 serial=20261128153000
 tag=repo-2026.11.28-1
-commit=<the commit the repository was built from>
+commit=<the commit of SherlockOS the repository was built from>
 arch_snapshot=2026/11/27
 ```
 
@@ -58,7 +64,7 @@ Include = /etc/pacman.d/sherlockos-mirrors/arch
 
 ```ini
 # sherlockos-mirrors/sherlockos
-Server = https://github.com/dodolereporter/sherlockOs/releases/download/repo-2026.11.28-1
+Server = https://github.com/sherlock-kernel/packages/releases/download/repo-2026.11.28-1
 # sherlockos-mirrors/arch
 Server = https://archive.archlinux.org/repos/2026/11/27/$repo/os/$arch
 ```
@@ -76,7 +82,9 @@ also builds and boots the disk) and `install`:
 - only when `packages` signed the repository (the `sherlockos-repo` artifact, never
   `sherlockos-repo-development`), and the install key, the installation and the disk of an
   installed system built from it booted to `BOOT-OK`;
-- with `contents: write` for this job alone; the signing subkey is given to the step that signs.
+- with the secret `PACKAGES_TOKEN` for this job alone (below); the CI's own `GITHUB_TOKEN` only
+  reads, and the signing subkey is given to the step that signs. Without `PACKAGES_TOKEN` the job
+  fails at its first step, `::error::PACKAGES_TOKEN missing: …`, and publishes nothing, anywhere.
 
 `publish.sh release`:
 
@@ -84,15 +92,41 @@ also builds and boots the disk) and `install`:
    a signature that is not the project's key, an asset name GitHub would change, an asset of
    2 GiB or more, more than 1000 assets;
 2. removes a draft left by a stopped run;
-3. creates `repo-<date>-<n>` as a draft, uploads the assets, publishes it, and downloads
-   `sherlockos.db` back from the public address to compare it;
+3. gives `sherlock-kernel/packages` its first commit if it has none (GitHub makes a release on a
+   commit), creates `repo-<date>-<n>` as a draft on its branch, uploads the assets, publishes it,
+   and downloads `sherlockos.db` back from the public address to compare it;
 4. signs a new index and replaces it in `repo-current` (created the first time);
 5. removes the dated releases beyond the `REPO_KEEP_RELEASES` last ones (5 by default, a variable
    of the repository), never the one the index names.
 
+Then `check-published.sh` reads the publication back as an installed system does, over the
+network: the index at the default `index_url` of `sherlockos-update` (read from the script itself),
+over https with GitHub's redirections, signed by the project's key, naming the release just made;
+then that release's `sherlockos.db` and its signature. A publication an installed system could not
+follow turns `main` red. Before lot Q-100 nothing checked this path: the tests read their index by
+`file://`, and `sherlockos-update` did not follow GitHub's redirections (fixed in lot Q-99).
+
 A run stopped at any point leaves the clients on a complete release: before step 4 the index
 still names the previous one; during it, the index is missing for a moment and clients keep their
 release.
+
+## Moving from the releases of SherlockOS (lot Q-99)
+
+Until 30 November 2026 the job `publish` made `repo-2026.11.30-1`, `repo-2026.11.30-2` and
+`repo-current` in the releases of SherlockOS itself. Since lot Q-99 it publishes in
+`sherlock-kernel/packages` only, and `sherlockos-update` reads its index there by default
+(`docs/updates.md`): nothing on an installed system holds the address but the package and the
+mirrorlist the service writes from each new index, so no migration is needed.
+
+The old releases change no more. Once the first publication in `sherlock-kernel/packages` has
+passed, the author removes them, by hand: no system follows them, since the `sherlockos-update`
+of before did not follow GitHub's redirections and so never read their index.
+
+```sh
+for tag in repo-current repo-2026.11.30-1 repo-2026.11.30-2; do
+    gh release delete "$tag" -R sherlock-kernel/SherlockOS --cleanup-tag --yes
+done
+```
 
 ## Going back
 
@@ -138,8 +172,18 @@ instead (`gpg --quick-add-key <primary> ed25519 sign 2y`) also replaces the two 
 again, its fingerprint added to `sherlockos-revoked`, and a new subkey made.
 
 The variable `REPO_KEEP_RELEASES` (Settings, Secrets and variables, Actions, Variables) keeps
-more or fewer than 5 releases, 2 at least. Nothing else is needed: no server, no SSH key; the
-CI's `GITHUB_TOKEN` publishes.
+more or fewer than 5 releases of `sherlock-kernel/packages`, 2 at least. No server, no SSH key.
+
+## The token of `sherlock-kernel/packages`
+
+The CI's `GITHUB_TOKEN` writes only the repository whose workflow runs. The job `publish` and the
+workflow **Repository index** write the releases of `sherlock-kernel/packages` with the secret
+`PACKAGES_TOKEN` of `sherlock-kernel/SherlockOS` (Settings, Secrets and variables, Actions): a
+fine-grained personal access token, resource owner `sherlock-kernel`, repository access
+`sherlock-kernel/packages` only, permission Contents read and write, nothing else. It is given to
+these two jobs alone, through the environment, never printed. Before it expires, a new one
+replaces the secret; without it the publication stops, and machines stay on the release they
+have.
 
 ## Trusting the key on an Arch machine
 
@@ -147,7 +191,7 @@ An installed SherlockOS gets `sherlockos-keyring` from its image. On another Arc
 first time, the key is trusted by hand, then the package keeps it current:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/dodolereporter/sherlockOs/main/distro/packages/sherlockos-keyring/sherlockos.key
+curl -fsSLO https://raw.githubusercontent.com/sherlock-kernel/SherlockOS/main/distro/packages/sherlockos-keyring/sherlockos.key
 gpg --show-keys sherlockos.key                 # compare the fingerprint with the one published
 sudo pacman-key --add sherlockos.key
 sudo pacman-key --lsign-key <primary fingerprint>
@@ -165,7 +209,7 @@ and `sherlockos-revoked`, then runs `pacman-key --populate sherlockos`.
 | 1000 assets per release | About 15 packages, two files each, and four for the database |
 | Asset names of `A-Za-z0-9._-` | A version with an epoch (`1:2.0`) cannot be published as it is |
 | No written limit on a release's size or on downloads | GitHub's acceptable use applies; downloads go through its CDN |
-| API requests of `GITHUB_TOKEN`: 1000 per hour per repository | A publication makes a few dozen |
+| API requests of a personal access token: 5000 per hour | A publication makes a few dozen |
 
 Each release copies every package, the kernels of ADR 0042 included (about 250 MB): 5 releases
 are a few GB on GitHub.
@@ -182,7 +226,8 @@ and small packages built by `makepkg`:
   that does not match is refused;
 - `just test-publish` runs `publish.sh` against `fake-gh`, which keeps releases in a folder and
   serves the published ones by `file://`: publication, index, removal of old releases and
-  drafts, going back, and each refusal.
+  drafts, going back, and each refusal; that it publishes to `PACKAGES_REPOSITORY` only, starting
+  from an empty repository, and refuses the OS's repository, no repository or no token.
 
 The CI runs them in the job `scripts` of `ci-distro.yml`. Not tried: a real publication on
 GitHub, which needs the key.

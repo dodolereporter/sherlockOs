@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-rust.yml"><img src="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-rust.yml/badge.svg?branch=main" alt="CI Rust"></a>
-  <a href="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-boot.yml"><img src="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-boot.yml/badge.svg?branch=main" alt="CI boot"></a>
+  <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml/badge.svg?branch=main" alt="CI Rust"></a>
+  <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml/badge.svg?branch=main" alt="CI boot"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later"></a>
 </p>
 

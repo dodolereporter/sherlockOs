@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/dodolereporter/sherlockOs/distro/update/update.schema.json",
+  "$id": "https://github.com/sherlock-kernel/SherlockOS/distro/update/update.schema.json",
   "title": "Settings of the automatic updates",
   "description": "The keys of /etc/sherlockos/update.conf, one key=value per line, '#' starts a comment. Read by sherlockos-update (docs/updates.md); a value out of these bounds is ignored and the default kept. Control Room shows the keys marked x-control-room.",
   "type": "object",
@@ -31,13 +31,13 @@
       "description": "Address of the signed index that names the release of the repository (ADR 0045). https, or file for the tests.",
       "type": "string",
       "pattern": "^(https|file)://",
-      "default": "https://github.com/dodolereporter/sherlockOs/releases/download/repo-current/sherlockos-index.asc"
+      "default": "https://github.com/sherlock-kernel/packages/releases/download/repo-current/sherlockos-index.asc"
     },
     "releases_url": {
       "description": "Address under which the releases named by the index are, the tag appended.",
       "type": "string",
       "pattern": "^(https|file)://",
-      "default": "https://github.com/dodolereporter/sherlockOs/releases/download"
+      "default": "https://github.com/sherlock-kernel/packages/releases/download"
     }
   }
 }

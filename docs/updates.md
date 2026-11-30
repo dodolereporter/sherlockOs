@@ -32,12 +32,33 @@ never run; a line that is not valid is ignored and said in the journal, and the 
 | `mode` | `auto`, `notify`, `never` | `auto` | Yes |
 | `time` | `HH:MM`, local time | `03:00` | Yes |
 | `min_battery` | 0 to 100, percent, on battery only | `40` | Yes |
-| `index_url` | `https://` (or `file://` for the tests) | the index of `repo-current` | No |
-| `releases_url` | `https://` (or `file://`) | the releases of the repository | No |
+| `index_url` | `https://` (or `file://` for the tests) | the index of `repo-current` in `sherlock-kernel/packages`: `https://github.com/sherlock-kernel/packages/releases/download/repo-current/sherlockos-index.asc` | No |
+| `releases_url` | `https://` (or `file://`) | the releases of `sherlock-kernel/packages`: `https://github.com/sherlock-kernel/packages/releases/download` | No |
 | `archive_url` | `https://` (or `file://`) | `https://archive.archlinux.org/repos` | No |
 
 The page of Control Room comes later; it writes this file through the settings server, from the
 schema.
+
+The two addresses live in the script and the schema, both of the package `sherlockos-update`:
+neither the installation nor the package writes them into `update.conf`. When the repository moved
+from the releases of SherlockOS to those of `sherlock-kernel/packages` (lot Q-99, 30 November
+2026), the new package was enough, without a migration. The mirrorlist `sherlockos` of an installed
+system, which holds `releases_url`, is written by the service from each index whose serial grows:
+the first index read at the new address, always newer, rewrites it. Until then, the old address
+still answers, through GitHub's redirection (`docs/publishing.md`).
+
+Before lot Q-99, `sherlockos-update` did not follow redirections, and GitHub answers every release
+asset with one: a system installed before it never read an index from GitHub (its `[sherlockos]`
+names no release, `check` answers 30), so it cannot take the new package by itself. No preview was
+published then: only test installations are concerned. Once, by hand, with the tag named by the
+index of `sherlock-kernel/packages` (`pacman -U` checks the package's signature with the key of
+`sherlockos-keyring`):
+
+```sh
+sudo pacman -U https://github.com/sherlock-kernel/packages/releases/download/<repo-tag>/sherlockos-update-<version>-<rel>-any.pkg.tar.zst
+```
+
+The next run of the timer reads the index and follows the releases from then on.
 
 ## On an installed system
 
@@ -69,7 +90,8 @@ cannot be read, answers: 30 on a system just installed, a plan on one that follo
 
 1. **One at a time.** A lock in `/run/lock`; if it is taken, or pacman's own lock exists, the
    check stops with status 75.
-2. **The index.** It downloads the index (16 KiB at most, https only), checks it with `gpgv`
+2. **The index.** It downloads the index (16 KiB at most, https only, following GitHub's
+   redirections, to its storage or from an old address, over https), checks it with `gpgv`
    and the key installed by `sherlockos-keyring`, and that its `serial` is not smaller than the
    last one taken (`/var/lib/sherlockos-update/serial`). Then it writes, in
    `/etc/pacman.d/sherlockos-mirrors.d/<serial>/`, `sherlockos` (the release of the index) and

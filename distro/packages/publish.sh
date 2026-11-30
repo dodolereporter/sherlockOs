@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
 # Publishes the signed [sherlockos] repository as the assets of a GitHub release, then points
-# the signed index at it (lot S-12b, ADR 0045). Run by the CI on main, after the install key
-# booted; never on a development build. How it works and how to go back: docs/publishing.md.
+# the signed index at it (lot S-12b, ADR 0045). The releases go to a repository of their own,
+# sherlock-kernel/packages, never to the OS's, whose releases are its versions (lot Q-99). Run by
+# the CI on main, after the install key booted; never on a development build. How it works and
+# how to go back: docs/publishing.md.
 #
 #   publish.sh release        publishes distro/output/repo as repo-<date>-<n>, then the index
 #   publish.sh point <tag>    points the index at a release already published (going back)
 #
 # Environment variables:
-#   GITHUB_REPOSITORY      owner/name of the repository (set by the CI)
-#   GH_TOKEN               the token gh uses: the CI's GITHUB_TOKEN, with contents: write
-#   PUBLISH_COMMIT         the commit the repository was built from (GITHUB_SHA in the CI)
+#   PACKAGES_REPOSITORY    owner/name of the repository whose releases hold the packages,
+#                          sherlock-kernel/packages in the CI; no default
+#   GITHUB_REPOSITORY      owner/name of the OS's repository (set by the CI): never published to
+#   GH_TOKEN               the token gh uses: the secret PACKAGES_TOKEN in the CI, which may
+#                          write the contents of PACKAGES_REPOSITORY alone
+#   PUBLISH_COMMIT         the commit of the OS the repository was built from (GITHUB_SHA)
 #   PACMAN_SIGNING_KEY     the signing subkey, armored, to sign the index (as for sign.sh)
 #   PACMAN_SIGNING_KEY_ID  its fingerprint, 40 hexadecimal digits
 #   REPO_KEEP              dated releases kept to go back to, 5 by default, 2 at least
 #   REPO_DIR               the repository to publish, distro/output/repo by default
 #   REPO_DOWNLOAD_URL      where releases are downloaded from, to check them after publishing:
-#                          https://github.com/$GITHUB_REPOSITORY/releases/download by default
+#                          https://github.com/$PACKAGES_REPOSITORY/releases/download by default
 #   REPO_PUBLIC_KEY        the project's public key, sherlockos-keyring/sherlockos.key by default
 set -euo pipefail
 
@@ -34,8 +39,14 @@ say() {
 
 [[ $# -ge 1 ]] || fail "usage: publish.sh release | publish.sh point <tag>"
 command="$1"
-github="${GITHUB_REPOSITORY:-}"
-[[ "$github" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "GITHUB_REPOSITORY must be owner/name"
+github="${PACKAGES_REPOSITORY:-}"
+[[ "$github" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
+    fail "PACKAGES_REPOSITORY must be owner/name: the repository whose releases hold the packages"
+# The OS's releases are its versions alone (docs/releases.md): the packages never go there.
+os="${GITHUB_REPOSITORY:-}"
+[[ "${github,,}" != "${os,,}" ]] ||
+    fail "PACKAGES_REPOSITORY is the OS's own repository: the packages are published apart"
+[[ -n "${GH_TOKEN:-}" ]] || fail "GH_TOKEN is empty: no token may write the releases of $github"
 commit="${PUBLISH_COMMIT:-}"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "PUBLISH_COMMIT must be a full commit hash"
 keep="${REPO_KEEP:-5}"
@@ -75,6 +86,24 @@ indexed_serial() {
     [[ "$serial" =~ ^[0-9]{14}$ ]] && echo "$serial" || echo 0
 }
 
+# GitHub makes a release on a commit: an empty repository, as sherlock-kernel/packages was made,
+# gets a first one, a README that says what its releases are. Any other error stops here.
+first_commit() {
+    local answer
+    answer="$(gh api "repos/$github/commits?per_page=1" 2>&1)" && return 0
+    grep -qi 'repository is empty' <<<"$answer" || fail "$github cannot be read: $answer"
+    say "$github is empty: its first commit, a README"
+    cat >"$work/README.md" <<'README'
+# packages
+
+The signed `[sherlockos]` pacman repository of SherlockOS, published by its CI as the releases of
+this repository: `repo-<date>-<n>`, and the signed index in `repo-current`. Nothing else is kept
+here. How it works: https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/publishing.md
+README
+    gh api --method PUT "repos/$github/contents/README.md" -f message="The package repository of SherlockOS" \
+        -f content="$(base64 -w 0 "$work/README.md")" >/dev/null
+}
+
 # Writes the index that points at the release $1, signs it, and puts it in the release
 # repo-current, which is created the first time. The index replaces the old one in a single
 # asset: a client that reads it in between finds no index and keeps the release it has.
@@ -97,7 +126,7 @@ point_index() {
     printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
     gpg --batch --yes --local-user "$key!" --output "$work/$index_name" --clearsign "$index"
     if ! gh release view "$current_tag" --repo "$github" >/dev/null 2>&1; then
-        gh release create "$current_tag" --repo "$github" --prerelease --target "$commit" \
+        gh release create "$current_tag" --repo "$github" --prerelease \
             --title "Package repository: current release" \
             --notes "Holds the signed index that points pacman at the dated release in use (docs/publishing.md)."
     fi
@@ -167,11 +196,14 @@ day="$(date -u +%Y.%m.%d)"
 number="$(sed -n "s/^repo-${day//./\\.}-\([0-9]*\) .*/\1/p" <<<"$listing" | sort -n | tail -n 1)"
 tag="repo-$day-$((${number:-0} + 1))"
 
-# A draft first: nobody sees the release before every asset is in it.
-say "creating $tag with ${#assets[@]} files"
-gh release create "$tag" --repo "$github" --draft --prerelease --target "$commit" \
+# A draft first: nobody sees the release before every asset is in it. Its tag is made on the
+# branch of PACKAGES_REPOSITORY, which does not hold the OS's commits: the notes and the index
+# name the commit of the OS.
+first_commit
+say "creating $tag in $github with ${#assets[@]} files"
+gh release create "$tag" --repo "$github" --draft --prerelease \
     --title "Package repository $tag" \
-    --notes "The [sherlockos] pacman repository built from $commit, signed (docs/publishing.md)."
+    --notes "The [sherlockos] pacman repository built from the commit $commit of SherlockOS, signed (docs/publishing.md)."
 gh release upload "$tag" "${assets[@]}" --repo "$github"
 gh release edit "$tag" --repo "$github" --draft=false
 
@@ -197,3 +229,5 @@ for ((i = 0; i < ${#dated[@]} - keep; i++)); do
     gh release delete "${dated[i]}" --repo "$github" --cleanup-tag --yes
 done
 say "published $tag"
+# The job publish of CI distro reads it back as an installed system would (check-published.sh).
+[[ -z "${GITHUB_OUTPUT:-}" ]] || printf 'tag=%s\n' "$tag" >>"$GITHUB_OUTPUT"

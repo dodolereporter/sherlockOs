@@ -1,19 +1,23 @@
 # Releases of SherlockOS
 
 A version of SherlockOS (`VERSION`, ADR 0046) reaches people through releases of the GitHub
-repository: betas, then release candidates, then the version itself, each with the ISO of the
+repository `sherlock-kernel/SherlockOS`: betas, then release candidates, then the version itself, each with the ISO of the
 install key. Every one is kept. The workflow **Release** cuts them, by hand, from `main` (lot
 S-24, amendment of 2026-11-29 to ADR 0046, proposed).
 
-## Two kinds of releases
+## Two kinds of releases, in two repositories
 
-| Tag | What it is | Made by | Kept |
-| --- | --- | --- | --- |
-| `repo-<YYYY.MM.DD>-<n>`, `repo-current` | The `[sherlockos]` pacman repository and its index (`docs/publishing.md`) | The job `publish` of CI distro, at each change of `main` | The 5 last, and the one the index names |
-| `v2027.0.0-beta.1`, `v2027.0.0-rc.1`, `v2027.0.0` | A version: the ISO, `SHA256SUMS`, its signature, the notes | The workflow Release, by hand | All, forever |
+| Tag | Repository | What it is | Made by | Kept |
+| --- | --- | --- | --- | --- |
+| `v2027.0.0-beta.1`, `v2027.0.0-rc.1`, `v2027.0.0` | `sherlock-kernel/SherlockOS` | A version: the ISO, `SHA256SUMS`, its signature, the notes | The workflow Release, by hand | All, forever |
+| `repo-<YYYY.MM.DD>-<n>`, `repo-current` | `sherlock-kernel/packages` | The `[sherlockos]` pacman repository and its index (`docs/publishing.md`) | The job `publish` of CI distro, at each change of `main` | The 5 last, and the one the index names |
 
-`publish.sh` only ever removes `repo-*` releases (and only their drafts): a test of
-`just test-publish` checks that releases of versions, drafts included, stay.
+Since lot Q-99 (30 November 2026) the page Releases of SherlockOS shows its versions alone: the
+technical releases of the repository are published in `sherlock-kernel/packages`. `publish.sh`
+refuses to publish to the OS's repository, and only ever removes `repo-*` releases (and only their
+drafts): a test of `just test-publish` checks that releases of versions, drafts included, stay.
+The workflow Release reads nothing of `sherlock-kernel/packages`: the ISO it publishes holds the
+packages it was built with, and it only checks that the job `publish` of that run passed.
 
 ## The cycle
 
@@ -34,6 +38,14 @@ for a prerelease.
 
 The codename comes from `distro/packages/sherlockos/release/codenames`, the file `os-release` is
 made from.
+
+## The notes
+
+The notes of a release start with its presentation, when the commit has one:
+`docs/releases/<version>.md`, named after the tag without its `v` (`2027.0.0-beta.1.md`). It says,
+in French for its readers, what is new, how to install and what is known not to work; `@TAG@` and
+`@REPO@` become the tag and the repository, for links and pictures at this release. Then come how
+to check the ISO, and the pull requests merged since the version before, folded.
 
 ## Cutting a release
 
@@ -98,7 +110,7 @@ before publishing. What Sherlock does stays, Claude Code and its agent included.
 In the folder of the downloaded files:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/dodolereporter/sherlockOs/v2027.0.0-beta.1/distro/packages/sherlockos-keyring/sherlockos.key
+curl -fsSLO https://raw.githubusercontent.com/sherlock-kernel/SherlockOS/v2027.0.0-beta.1/distro/packages/sherlockos-keyring/sherlockos.key
 gpg --show-keys sherlockos.key    # B613F8D08D736C7439BB44E13376EEDF02A88EAA
 gpg --import sherlockos.key
 gpg --verify SHA256SUMS.sig SHA256SUMS

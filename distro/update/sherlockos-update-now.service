@@ -2,7 +2,7 @@
 # the mode and the time of /etc/sherlockos/update.conf (docs/updates.md).
 [Unit]
 Description=Updates of SherlockOS, now
-Documentation=https://github.com/dodolereporter/sherlockOs/blob/main/docs/updates.md
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/updates.md
 Wants=network-online.target
 After=network-online.target time-sync.target
 ConditionPathExists=/etc/pacman.d
