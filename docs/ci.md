@@ -62,6 +62,41 @@ publishes the signed repository as a release of `sherlock-kernel/packages`, with
 (`.github/workflows/release.yml`, by hand) cuts a beta, a release candidate or a version from a
 commit of `main` that CI distro passed, with that run's ISO (`docs/releases.md`).
 
+## The watch over Arch
+
+Since lot Q-06, the workflow `Arch watch` (`.github/workflows/arch-watch.yml`) runs every Monday
+at 06:41 UTC, after `Arch snapshot` (`docs/updates.md`, « Moving Arch's date »), and by hand.
+`.github/watch/arch-watch.py check` takes our packages, those named by the images' package lists
+(`distro/image/profile/packages.x86_64`, `distro/disk/packages.x86_64`) and by the `depends` of
+our PKGBUILDs, with all they depend on, from the databases of `core`, `extra` and `multilib` at
+the date of `distro/arch/snapshot` in the Arch Linux Archive. It compares them with Arch's
+current databases (`geo.mirror.pkgbuild.com`) and with the security tracker's public list
+(`https://security.archlinux.org/all.json`), versions compared as pacman does, and writes one
+report:
+
+| Section | What | To act on |
+| --- | --- | --- |
+| The date | How old `distro/arch/snapshot` is | Over 14 days: the weekly pull request was not merged |
+| Advisories fixed in Arch, not at our date | A group whose fixed version is newer than ours | Yes: merge the pull request of `Arch snapshot`, or start it by hand |
+| Advisories open in Arch | A group still « Vulnerable », without a fix, that touches a version of ours | No: nothing to take yet; some groups of the tracker are years old |
+| Named by us, not found | A package of our lists gone from Arch since our date, or never in it | Yes: rename or remove it |
+| Newer in Arch | Each package of ours whose version moved since our date | No: the next date takes them |
+
+The workflow keeps **one** issue, « Arch : versions et avis de sécurité »: it opens it when
+something is to act on, and updates the open one every week whatever the report says; closing it
+is the author's, and the next report to act on opens it again. It never opens a pull request and
+never pushes: its token may read the repository and write issues, nothing more
+(`issues: write`). The addresses can be changed by `ARCHIVE_URL`, `MIRROR_URL` and `TRACKER_URL`,
+`file://` included. The client names itself `sherlockos-arch-watch`, never a person.
+
+Its self-test (`python3 -I .github/watch/arch-watch.py --self-test`, offline: pacman's version
+order, the PKGBUILDs' arrays, the dependencies, the advisories, the whole check against a fake
+archive, mirror and tracker) runs before each watch, and on the pull requests that change the
+script or the workflow, in the same workflow: the heavy jobs do not read `.github/watch/`.
+The packages that `sherlockos-hardware-packages` installs on a machine as its hardware asks (the
+NVIDIA driver) are not in the closure, nor the version of `supergfxctl` that we build from its
+upstream.
+
 ## What a pull request runs
 
 Since lot Q-94, the heavy jobs run only for the pull requests that need them. Each of the two

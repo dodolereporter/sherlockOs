@@ -45,7 +45,7 @@ developed first on an existing distribution, running on the project's own base.
 | Q-08 | Language check in `just verify` and in CI, sturdier boot marker | Done |
 | Q-09 | CI runner disk space | Done |
 | Q-05 | Visual tests of the desktop: screenshots compared with a reference, a rendering regression fails CI | Planned |
-| Q-06 | Weekly watch of package versions and security issues | Planned |
+| Q-06 | Weekly watch of package versions and security issues | Done |
 
 ## J1: nested compositor (reached)
 

@@ -317,6 +317,10 @@ release then carries the new date, and machines follow.
 The author allows it once: Settings, Actions, General, « Allow GitHub Actions to create and
 approve pull requests ».
 
+The workflow `Arch watch`, on Mondays after it, says what that date lacks: the advisories of
+Arch's security tracker fixed since, and our packages gone or moved, in one issue (`docs/ci.md`,
+« The watch over Arch », lot Q-06).
+
 ## Going back
 
 Each update leaves a pair of snapshots, « Avant la mise à jour du JJ/MM/AAAA » and « Après la
