@@ -4,7 +4,8 @@ The bench proves that the install key boots, installs and updates. `just test-jo
 the installed system can be used: it logs in on the real login screen with the keyboard, locks and
 unlocks the session, starts every application of the menu, and checks what a user finds in the
 session. It runs in the CI's `install` job, on the disk `just test-install` has just installed, in
-QEMU only.
+QEMU only. It takes about 6 minutes, the boot included (5 min 45 s on 30 November 2026,
+with two applications waiting their 45 s).
 
 ```sh
 just test-install distro/output/image/<file>.iso
