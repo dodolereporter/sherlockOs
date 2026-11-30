@@ -113,6 +113,14 @@ mod tests {
         let primary = window::Id::unique();
         let _ = greeter.update(Message::Surface(primary));
         let _ = greeter.update(Message::Resized(primary, Size::new(1920.0, 1080.0)));
+        // A fixed time: the captures are compared with the previous ones.
+        greeter.set_clock(lock::app::Clock {
+            weekday: 2,
+            day: 1,
+            month: 12,
+            hour: 21,
+            minute: 30,
+        });
         greeter.set_now(Instant::now() + Duration::from_secs(3));
         Screen {
             greeter,
