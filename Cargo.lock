@@ -3699,6 +3699,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-conversations"
+version = "2027.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sherlock-memory"
 version = "2027.0.0"
 dependencies = [
