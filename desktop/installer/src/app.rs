@@ -1079,16 +1079,24 @@ fn choice<'a>(
 }
 
 /// The disk before and after: its partitions as they are, then EFI and SherlockOS alone.
-fn before_after<'a>(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> Element<'a, Message> {
+/// A part of the disk's bars: its bytes, its color and its name in the legend.
+type Part = (u64, color::Color, String);
+
+/// The parts of the disk before and after: Windows' data partition at the size kept, under the
+/// same name as the slider and the warning give its size, its small partitions under their own.
+fn disk_parts(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> (Vec<Part>, Vec<Part>) {
     let palette = color::palette();
     let total = disk.bytes.max(1);
     // Each part: its share of the disk, its color, its name and size for the legend.
-    let mut parts: Vec<(u64, color::Color, String)> = Vec::new();
+    let mut parts: Vec<Part> = Vec::new();
     for part in &disk.partitions {
         let (fill, name) = match part.kind {
             Kind::Windows => (palette.blue, "Windows".to_owned()),
             Kind::Efi => (palette.blue_dark, "EFI".to_owned()),
-            Kind::WindowsSystem => (palette.blue_dark, "Windows".to_owned()),
+            Kind::WindowsSystem => (
+                palette.blue_dark,
+                Tr("installer-disk-windows-system").get().to_owned(),
+            ),
             Kind::Linux => (
                 palette.amber,
                 part.label.clone().unwrap_or_else(|| "Linux".to_owned()),
@@ -1108,7 +1116,7 @@ fn before_after<'a>(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> Element<'a
     let efi = install_engine::steps::EFI_MIB * 1024 * 1024;
     // Beside Windows: its partition shrunk, SherlockOS in what is left free.
     let after = if let Some((partition, kept)) = windows {
-        let mut after: Vec<(u64, color::Color, String)> = Vec::new();
+        let mut after: Vec<Part> = Vec::new();
         for (part, (bytes, fill, name)) in disk.partitions.iter().zip(parts.iter().cloned()) {
             let bytes = if part.path == *partition {
                 *kept
@@ -1134,9 +1142,16 @@ fn before_after<'a>(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> Element<'a
             ),
         ]
     };
+    (parts, after)
+}
+
+fn before_after<'a>(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> Element<'a, Message> {
+    let palette = color::palette();
+    let total = disk.bytes.max(1);
+    let (parts, after) = disk_parts(disk, windows);
     let bar = |label: &'static str, parts: Vec<(u64, color::Color, String)>| {
         let mut segments = row![].spacing(ui::DISK_BAR_GAP);
-        // The legend gathers the parts of one name: Windows' small partitions with Windows.
+        // The legend gathers the parts of one name: Windows' small partitions together.
         let mut legend: Vec<(color::Color, String, u64)> = Vec::new();
         for (bytes, fill, name) in parts {
             let portion = ((bytes as f64 / total as f64) * 1000.0).round().max(4.0) as u16;
@@ -1255,6 +1270,40 @@ fn step_key(step: Step) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bar after gives Windows the size the slider and the warning give it: the data
+    /// partition's, its small partitions under their own name.
+    #[test]
+    fn windows_has_one_size_on_the_page() {
+        const GIB: u64 = 1 << 30;
+        let part = |path: &str, bytes: u64, kind: Kind| install_engine::disks::Partition {
+            path: PathBuf::from(path),
+            bytes,
+            fstype: None,
+            label: None,
+            kind,
+        };
+        let disk = Disk {
+            path: PathBuf::from("/dev/nvme0n1"),
+            model: "SSD".into(),
+            bytes: 1000 * GIB,
+            removable: false,
+            partitions: vec![
+                part("/dev/nvme0n1p1", GIB / 10, Kind::Efi),
+                part("/dev/nvme0n1p2", GIB / 64, Kind::WindowsSystem),
+                part("/dev/nvme0n1p3", 600 * GIB, Kind::Windows),
+                part("/dev/nvme0n1p4", GIB, Kind::WindowsSystem),
+            ],
+        };
+        let kept = 500 * GIB;
+        let (_, after) = disk_parts(&disk, Some(&(PathBuf::from("/dev/nvme0n1p3"), kept)));
+        let windows: u64 = after
+            .iter()
+            .filter(|(_, _, name)| name == "Windows")
+            .map(|(bytes, _, _)| bytes)
+            .sum();
+        assert_eq!(windows, kept);
+    }
 
     #[test]
     fn the_progress_grows_with_the_copy() {

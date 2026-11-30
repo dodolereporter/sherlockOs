@@ -105,6 +105,7 @@ installer-disk-erase-data = Everything on this disk will be erased.
 installer-disk-legend = { $name } · { $size }
 installer-disk-free = Free
 installer-disk-other = Other
+installer-disk-windows-system = Windows (system)
 
 # Next to Windows (lot S-21f, ADR 0049).
 installer-beside-probing = Checking Windows…

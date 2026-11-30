@@ -105,6 +105,7 @@ installer-disk-erase-data = Tout ce que contient ce disque sera effacé.
 installer-disk-legend = { $name } · { $size }
 installer-disk-free = Libre
 installer-disk-other = Autre
+installer-disk-windows-system = Windows (système)
 
 # À côté de Windows (lot S-21f, ADR 0049).
 installer-beside-probing = Je regarde l'état de Windows…
