@@ -364,11 +364,42 @@ impl Runner<'_> {
                 self.command("umount", &["-R", &target])?;
                 state.mounted = false;
                 if state.luks.is_some() {
-                    self.command("cryptsetup", &["close", steps::LUKS_NAME])?;
+                    self.close_luks();
                 }
                 Ok(())
             }
         }
+    }
+
+    /// Closes the encrypted volume once the target is unmounted (lot S-29). Something else may
+    /// still hold it: on the first beta's key, the desktop session mounted the new file system as
+    /// it appeared, and `cryptsetup close` failed, « device is still in use ». Every other mount
+    /// of the volume goes first, then the close is tried again for a few seconds. If it still
+    /// fails, the installation is complete all the same (everything is written, synced and
+    /// unmounted from the target): said in the journal, not an error.
+    fn close_luks(&mut self) {
+        let device = format!("/dev/mapper/{}", steps::LUKS_NAME);
+        for _ in 0..5 {
+            // findmnt fails when nothing is mounted: nothing to unmount then.
+            if let Ok(mounts) = self.command("findmnt", &["-rn", "-S", &device, "-o", "TARGET"]) {
+                let mounts: Vec<String> = mounts.lines().map(str::to_owned).collect();
+                for mount in mounts.iter().rev() {
+                    let _ = self.command("umount", &["-R", mount.trim()]);
+                }
+            }
+            let _ = self.command("udevadm", &["settle"]);
+            if self
+                .command("cryptsetup", &["close", steps::LUKS_NAME])
+                .is_ok()
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        self.note(
+            "warning: the encrypted volume stays open until the machine restarts; \
+             the installation is complete",
+        );
     }
 
     fn check(&mut self, state: &mut State) -> Result<(), RunError> {
