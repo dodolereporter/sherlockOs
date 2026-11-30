@@ -437,6 +437,20 @@ jobs:
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
 
+      # NVIDIA's modules of the kernel set, with each kernel (ADR 0042, J-10): the disk's NVIDIA
+      # variant, as a machine with an NVIDIA card gets them; the boot marker checks that each
+      # kernel accepts its module. The key no longer carries them (ADR 0055, docs/kernels.md).
+      - name: just test-boot the NVIDIA variant of the disk, with each kernel
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+        run: |
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia just test-boot distro/output/disk/sherlockos-nvidia.img
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia-lts BOOT_KERNEL=distro/output/disk/vmlinuz-linux-lts \
+            BOOT_INITRD=distro/output/disk/initramfs-linux-lts.img BOOT_APPEND="$(cat distro/output/disk/cmdline)" \
+            just test-boot distro/output/disk/sherlockos-nvidia.img
+          rm -f distro/output/disk/sherlockos-nvidia.img
+
       # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
       # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
       - name: Screenshots of the boot at other sizes

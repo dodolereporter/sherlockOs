@@ -5,8 +5,9 @@
 # --privileged, as root), from distro/output/repo. Called by `just disk` and by the CI.
 # How to use it: docs/disk.md.
 #
-# Writes distro/output/disk/: sherlockos.img (raw, sparse), and for the boot test of the
-# fallback kernel: vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline.
+# Writes distro/output/disk/: sherlockos.img (raw, sparse), sherlockos-nvidia.img (the same with
+# NVIDIA's modules, for their test), and for the boot test of the fallback kernel:
+# vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline.
 # Nothing is mounted: the file systems are written from folders (mkfs.btrfs --rootdir, mtools).
 set -euo pipefail
 
@@ -136,26 +137,39 @@ mmd -i "$esp" ::/EFI ::/EFI/BOOT
 mcopy -i "$esp" "$work/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -s -i "$esp" "$work/esp/grub" ::/
 
-# btrfs, written from the folder: a third free beyond what it holds, and 1 GiB.
-used_mib=$(($(du -sm "$top" | cut -f1) * 4 / 3 + 1024))
-btrfs_img="$work/root.img"
-truncate -s "${used_mib}M" "$btrfs_img"
-mkfs.btrfs --quiet -L sherlockos -U "$root_uuid" --rootdir "$top" --compress zstd:3 \
-    --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
-# mkfs.btrfs enlarges the file when the files need it: the partition takes its final size, or
-# the kernel refuses a file system larger than its device.
-used_mib=$((($(stat -c %s "$btrfs_img") + 1048575) / 1048576))
-
-# The disk: GPT, the EFI partition from 1 MiB, btrfs after it, 1 MiB left for the backup table.
-disk="$output/sherlockos.img"
-truncate -s "$((1 + esp_mib + used_mib + 1))M" "$disk"
-sfdisk --quiet "$disk" <<EOF
+# write_disk FILE: btrfs written from the folder (a third free beyond what it holds, and 1 GiB),
+# then the disk: GPT, the EFI partition from 1 MiB, btrfs after it, 1 MiB left for the backup
+# table.
+write_disk() {
+    local disk="$1" used_mib btrfs_img="$work/root.img"
+    used_mib=$(($(du -sm "$top" | cut -f1) * 4 / 3 + 1024))
+    rm -f "$btrfs_img"
+    truncate -s "${used_mib}M" "$btrfs_img"
+    mkfs.btrfs --quiet -L sherlockos -U "$root_uuid" --rootdir "$top" --compress zstd:3 \
+        --subvol default:@ --subvol @home --subvol @log --subvol @cache --subvol @snapshots "$btrfs_img"
+    # mkfs.btrfs enlarges the file when the files need it: the partition takes its final size, or
+    # the kernel refuses a file system larger than its device.
+    used_mib=$((($(stat -c %s "$btrfs_img") + 1048575) / 1048576))
+    truncate -s "$((1 + esp_mib + used_mib + 1))M" "$disk"
+    sfdisk --quiet "$disk" <<EOF
 label: gpt
 start=1MiB, size=${esp_mib}MiB, type=uefi, name="EFI"
 start=$((1 + esp_mib))MiB, size=${used_mib}MiB, type=linux, name="SherlockOS"
 EOF
-dd if="$esp" of="$disk" bs=1M seek=1 conv=notrunc,sparse status=none
-dd if="$btrfs_img" of="$disk" bs=1M seek=$((1 + esp_mib)) conv=notrunc,sparse status=none
+    dd if="$esp" of="$disk" bs=1M seek=1 conv=notrunc,sparse status=none
+    dd if="$btrfs_img" of="$disk" bs=1M seek=$((1 + esp_mib)) conv=notrunc,sparse status=none
+    rm -f "$btrfs_img"
+}
+write_disk "$output/sherlockos.img"
+
+# The NVIDIA variant (ADR 0055, docs/kernels.md): the same disk with the modules of both kernels
+# and NVIDIA's libraries, as a machine with an NVIDIA card gets them, booted by the CI with each
+# kernel so that the modules it publishes load. Never the reference: the installed system has
+# them only on such a machine. DISK_NVIDIA=0 leaves it out.
+if [[ "${DISK_NVIDIA:-1}" == 1 ]]; then
+    pacstrap -C "$conf" -c -G -M "$root" nvidia-open nvidia-open-lts
+    write_disk "$output/sherlockos-nvidia.img"
+fi
 
 rm -rf "$work"
 printf 'disk: written in distro/output/disk:\n'
