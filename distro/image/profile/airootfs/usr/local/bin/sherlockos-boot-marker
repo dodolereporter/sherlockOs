@@ -290,6 +290,19 @@ if [ -f /efi/grub/grub.cfg ]; then
 	[ "$sulogin" = 2 ] || ok=0
 fi
 
+# Our PAM services (lot Q-106): every stack they include is there. The lock screen's included
+# Debian's common-auth, which Arch does not have: PAM refused every password, the right one too,
+# and the author was shut out of their locked session.
+pam_missing=""
+for service in /etc/pam.d/sherlockos-lock /etc/pam.d/greetd; do
+	[ -f "$service" ] || continue
+	for stack in $(awk '$1 !~ /^#/ && ($2 == "include" || $2 == "substack") { print $3 }' "$service"); do
+		[ -f "/etc/pam.d/$stack" ] || pam_missing="$pam_missing ${service##*/}:$stack"
+	done
+done
+printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
+[ -z "$pam_missing" ] || ok=0
+
 # The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
 # unit starts, and gives it back when it stops.
 scheduler() {
