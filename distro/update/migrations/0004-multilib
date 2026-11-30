@@ -16,7 +16,7 @@ include='Include = /etc/pacman.d/sherlockos-mirrors/arch'
 if grep -q '^\[multilib\]' "$conf"; then
 	exit 0
 fi
-if ! awk -v include="#$include" 'previous == "#[multilib]" && $0 == include { found = 1 } { previous = $0 }
+if ! awk -v wanted="#$include" 'previous == "#[multilib]" && $0 == wanted { found = 1 } { previous = $0 }
 	END { exit !found }' "$conf"; then
 	echo "no [multilib] left commented as the installation wrote it in $conf: left as it is"
 	exit 0
