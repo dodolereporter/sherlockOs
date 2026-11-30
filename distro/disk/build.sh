@@ -6,8 +6,8 @@
 # How to use it: docs/disk.md.
 #
 # Writes distro/output/disk/: sherlockos.img (raw, sparse), sherlockos-nvidia.img (the same with
-# NVIDIA's modules, for their test), and for the boot test of the fallback kernel:
-# vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline.
+# NVIDIA's modules, for their test), for the boot test of the fallback kernel:
+# vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline; and drivers/ (lot S-23b).
 # Nothing is mounted: the file systems are written from folders (mkfs.btrfs --rootdir, mtools).
 set -euo pipefail
 
@@ -119,6 +119,8 @@ rm -rf "$output"
 install -d "$output"
 cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/"
 printf 'root=UUID=%s %s\n' "$root_uuid" "$(cat "$root/etc/kernel/cmdline")" >"$output/cmdline"
+# The drivers the installer adds on a machine that needs them, from the key (lot S-23b).
+"$repo/distro/disk/drivers.sh" "$conf" "$root" "$output/drivers"
 
 # The subvolumes: what @ holds under these folders moves to its own subvolume.
 for move in "home:@home" "var/log:@log" "var/cache:@cache"; do

@@ -37,6 +37,8 @@ pub struct Paths {
     pub recipe: PathBuf,
     pub recipe_data: PathBuf,
     pub work: PathBuf,
+    /// The drivers' packages and their lists, made by `distro/disk/drivers.sh` (lot S-23b).
+    pub drivers: PathBuf,
 }
 
 impl Default for Paths {
@@ -45,6 +47,7 @@ impl Default for Paths {
             system_image: PathBuf::from("/usr/share/sherlockos/installer/system.img"),
             target: PathBuf::from("/run/sherlockos-install/target"),
             journal: PathBuf::from("/var/log/sherlockos-install.log"),
+            drivers: PathBuf::from("/usr/share/sherlockos/installer/drivers"),
             source_conf: PathBuf::from(source::SOURCE_CONF),
             recipe: PathBuf::from(source::RECIPE),
             recipe_data: PathBuf::from(source::RECIPE_DATA),
@@ -395,6 +398,7 @@ impl Runner<'_> {
                 ])
                 .map(drop)
             }
+            Step::Drivers => self.drivers(),
             Step::Initramfs => self.chroot(&["mkinitcpio", "-P"]).map(drop),
             Step::Bootloader => self.bootloader(state),
             Step::Finish => {
@@ -407,11 +411,42 @@ impl Runner<'_> {
                 self.command("umount", &["-R", &target])?;
                 state.mounted = false;
                 if state.luks.is_some() {
-                    self.command("cryptsetup", &["close", steps::LUKS_NAME])?;
+                    self.close_luks();
                 }
                 Ok(())
             }
         }
+    }
+
+    /// Closes the encrypted volume once the target is unmounted (lot S-29). Something else may
+    /// still hold it: on the first beta's key, the desktop session mounted the new file system as
+    /// it appeared, and `cryptsetup close` failed, « device is still in use ». Every other mount
+    /// of the volume goes first, then the close is tried again for a few seconds. If it still
+    /// fails, the installation is complete all the same (everything is written, synced and
+    /// unmounted from the target): said in the journal, not an error.
+    fn close_luks(&mut self) {
+        let device = format!("/dev/mapper/{}", steps::LUKS_NAME);
+        for _ in 0..5 {
+            // findmnt fails when nothing is mounted: nothing to unmount then.
+            if let Ok(mounts) = self.command("findmnt", &["-rn", "-S", &device, "-o", "TARGET"]) {
+                let mounts: Vec<String> = mounts.lines().map(str::to_owned).collect();
+                for mount in mounts.iter().rev() {
+                    let _ = self.command("umount", &["-R", mount.trim()]);
+                }
+            }
+            let _ = self.command("udevadm", &["settle"]);
+            if self
+                .command("cryptsetup", &["close", steps::LUKS_NAME])
+                .is_ok()
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        self.note(
+            "warning: the encrypted volume stays open until the machine restarts; \
+             the installation is complete",
+        );
     }
 
     fn check(&mut self, state: &mut State) -> Result<(), RunError> {
@@ -1187,6 +1222,14 @@ impl Runner<'_> {
             "/etc/X11/xorg.conf.d/00-keyboard.conf",
             &steps::x11_keyboard(keyboard.xkb_layout, keyboard.xkb_variant),
         )?;
+        // grub-btrfs's submenu in the system's language (the image's is English).
+        let grub_btrfs = "/etc/default/grub-btrfs/config";
+        if let Ok(text) = fs::read_to_string(self.target(grub_btrfs)) {
+            self.write(
+                grub_btrfs,
+                &steps::grub_btrfs_config(&text, system.language),
+            )?;
+        }
         let localtime = self.target("/etc/localtime");
         let _ = fs::remove_file(&localtime);
         std::os::unix::fs::symlink(&zone, &localtime).map_err(io_error(localtime.display()))?;
@@ -1204,6 +1247,60 @@ impl Runner<'_> {
                 Payload::Network => "run",
             };
             self.chroot(&[MIGRATE, command])?;
+        }
+        Ok(())
+    }
+
+    /// What `sherlockos-hardware-packages` names for this machine, installed from the key's
+    /// packages, put in the system's cache as if downloaded. A machine that needs nothing (QEMU, a
+    /// machine without an NVIDIA card or a known maker) gets nothing. Never a reason to stop: a
+    /// system without them starts on its other chip, and proposes them at its first session.
+    fn drivers(&mut self) -> Result<(), RunError> {
+        let named = self
+            .command("sherlockos-hardware-packages", &[])
+            .unwrap_or_else(|err| {
+                self.note(&format!("!! the machine's drivers are not known: {err}"));
+                String::new()
+            });
+        let folder = self.paths.drivers.clone();
+        let lists = |package: &str| fs::read_to_string(folder.join(format!("{package}.list"))).ok();
+        let (files, missing) = steps::driver_files(&named, lists);
+        if !missing.is_empty() {
+            self.note(&format!(
+                "!! no package on the key for {}",
+                missing.join(", ")
+            ));
+        }
+        if files.is_empty() {
+            self.note("no driver to install for this machine");
+            return Ok(());
+        }
+        let cache = self.target("/var/cache/pacman/pkg");
+        fs::create_dir_all(&cache).map_err(io_error(cache.display()))?;
+        // No snapshot of snap-pac in a system not yet started: nothing to go back to.
+        let mut args = vec![
+            "env",
+            "SNAP_PAC_SKIP=y",
+            "pacman",
+            "-U",
+            "--noconfirm",
+            "--needed",
+        ];
+        let inner: Vec<String> = files
+            .iter()
+            .map(|f| format!("/var/cache/pacman/pkg/{f}"))
+            .collect();
+        for file in &files {
+            for name in [file.clone(), format!("{file}.sig")] {
+                let from = self.paths.drivers.join(&name);
+                if from.is_file() {
+                    fs::copy(&from, cache.join(&name)).map_err(io_error(from.display()))?;
+                }
+            }
+        }
+        args.extend(inner.iter().map(String::as_str));
+        if let Err(err) = self.chroot(&args) {
+            self.note(&format!("!! the drivers are not installed: {err}"));
         }
         Ok(())
     }

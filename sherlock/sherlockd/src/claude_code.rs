@@ -139,6 +139,9 @@ pub struct ClaudeCodeConfig {
     pub max_turns: u32,
     /// Timeout of a whole request.
     pub timeout: Duration,
+    /// Asks Claude Code for its partial messages, the words as they are written (lot A-28c):
+    /// `--include-partial-messages`.
+    pub partial: bool,
 }
 
 impl ClaudeCodeConfig {
@@ -154,6 +157,7 @@ impl ClaudeCodeConfig {
             workdir: runtime.map(|dir| dir.join("sherlockd")),
             max_turns: 8,
             timeout: DEFAULT_TIMEOUT,
+            partial: false,
         }
     }
 
@@ -208,6 +212,9 @@ impl ClaudeCodeConfig {
             format!("--system-prompt={}\n\n{RECAP_RULE}", self.system),
             format!("--max-turns={}", self.max_turns),
         ]);
+        if self.partial {
+            args.push("--include-partial-messages".into());
+        }
         args
     }
 
@@ -235,6 +242,9 @@ pub struct Transcript {
     pub messages: Vec<Message>,
     /// The final answer, once the `result` event is read.
     pub answer: Option<String>,
+    /// The words of Sherlock's text read since the last event, as they are written (partial
+    /// messages, lot A-28c): shown only, never kept in the history.
+    pub deltas: Vec<String>,
     init_checked: bool,
     auth_failed: bool,
 }
@@ -284,6 +294,16 @@ impl Transcript {
                 let content = event["message"]["content"].as_array();
                 for block in content.into_iter().flatten() {
                     self.block(kind, block)?;
+                }
+            }
+            // The words as they are written: text only, from the model itself, once the
+            // session is checked; the whole text comes next in its `assistant` event.
+            "stream_event" if self.init_checked && event["parent_tool_use_id"].is_null() => {
+                let delta = &event["event"]["delta"];
+                if event["event"]["type"] == "content_block_delta" && delta["type"] == "text_delta"
+                {
+                    let text = delta["text"].as_str().unwrap_or_default();
+                    self.deltas.push(bounded(text));
                 }
             }
             _ => tracing::debug!(kind, "event ignored"),
@@ -431,8 +451,17 @@ pub async fn read_events<R: AsyncBufRead + Unpin>(
 /// The same, each message handed to `each` as soon as it is read (lot A-19: the shell shows
 /// the answer as it is written).
 pub async fn read_events_with<R: AsyncBufRead + Unpin>(
+    output: R,
+    each: &mut (dyn FnMut(&Message) + Send),
+) -> Result<Transcript, ClaudeCodeError> {
+    read_events_streaming(output, each, &mut |_| {}).await
+}
+
+/// The same, each piece of text handed to `delta` as it is written (lot A-28c).
+pub async fn read_events_streaming<R: AsyncBufRead + Unpin>(
     mut output: R,
     each: &mut (dyn FnMut(&Message) + Send),
+    delta: &mut (dyn FnMut(&str) + Send),
 ) -> Result<Transcript, ClaudeCodeError> {
     let mut transcript = Transcript::default();
     let mut total = 0;
@@ -455,6 +484,9 @@ pub async fn read_events_with<R: AsyncBufRead + Unpin>(
         }
         let before = transcript.messages.len();
         let done = transcript.push(&line)?;
+        for text in transcript.deltas.drain(..) {
+            delta(&text);
+        }
         transcript.messages[before..].iter().for_each(&mut *each);
         if done {
             return Ok(transcript);
@@ -585,13 +617,24 @@ impl ClaudeCode {
         request: &str,
         each: &mut (dyn FnMut(&Message) + Send),
     ) -> Result<String, ClaudeCodeError> {
+        self.ask_streaming(request, each, &mut |_| {}).await
+    }
+
+    /// The same, each piece of text handed to `delta` as it is written: the words streamed of
+    /// `--ask` (lot A-28c), when the configuration asks for partial messages.
+    pub async fn ask_streaming(
+        &mut self,
+        request: &str,
+        each: &mut (dyn FnMut(&Message) + Send),
+        delta: &mut (dyn FnMut(&str) + Send),
+    ) -> Result<String, ClaudeCodeError> {
         if !self.login_checked {
             self.check_login().await?;
             self.login_checked = true;
         }
         let prompt = self.prompt(request);
         self.history.push(Message::User(bounded(request)));
-        let transcript = self.run(&prompt, each).await?;
+        let transcript = self.run(&prompt, each, delta).await?;
         self.history.extend(transcript.messages);
         let mut total: usize = self.history.iter().map(size).sum();
         while total > MAX_HISTORY_BYTES && !self.history.is_empty() {
@@ -611,6 +654,18 @@ impl ClaudeCode {
     /// (`memory::as_data`), never in the system instructions.
     pub fn with_memory(&mut self, data: String) {
         self.memory = data;
+    }
+
+    /// The files the user attached (lot A-28f, `attachments::as_data`), as data after the
+    /// memory, never in the system instructions.
+    pub fn with_attachments(&mut self, data: String) {
+        if data.is_empty() {
+            return;
+        }
+        if !self.memory.is_empty() {
+            self.memory.push_str("\n\n");
+        }
+        self.memory.push_str(&data);
     }
 
     pub fn prompt(&self, request: &str) -> String {
@@ -639,6 +694,7 @@ impl ClaudeCode {
         &mut self,
         prompt: &str,
         each: &mut (dyn FnMut(&Message) + Send),
+        delta: &mut (dyn FnMut(&str) + Send),
     ) -> Result<Transcript, ClaudeCodeError> {
         let workdir = self.workdir().map_err(ClaudeCodeError::Spawn)?;
         let mut child = self
@@ -655,7 +711,7 @@ impl ClaudeCode {
         let mut stdin = child.stdin.take().ok_or_else(missing)?;
         let stdout = child.stdout.take().ok_or_else(missing)?;
         let mut stderr = tokio::spawn(drain(child.stderr.take().ok_or_else(missing)?));
-        let read = read_events_with(BufReader::new(stdout), each);
+        let read = read_events_streaming(BufReader::new(stdout), each, delta);
         tokio::pin!(read);
         // Writing the request and reading move forward together: a long request does not block a
         // Claude Code that is already writing.
@@ -799,6 +855,17 @@ mod tests {
             assert_eq!(starts(forbidden), 0, "{forbidden}");
         }
         assert!(!args.iter().any(|a| a.contains("bypassPermissions")));
+        // The words as they are written only when asked (lot A-28c).
+        assert!(!has("--include-partial-messages"));
+        let mut partial = config();
+        partial.partial = true;
+        assert_eq!(partial.args().len(), args.len() + 1);
+        assert!(
+            partial
+                .args()
+                .iter()
+                .any(|a| a == "--include-partial-messages")
+        );
         let settings = config().settings();
         assert_eq!(
             settings["permissions"]["allow"],

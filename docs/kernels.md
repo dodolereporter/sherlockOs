@@ -34,12 +34,12 @@ of the repositories anyway.
 | --- | --- | --- |
 | The install key | `linux`, from the set | None: the key never loads NVIDIA's driver; the installer downloads the modules with the system when the card is there (ADR 0055) |
 | An installed system, any machine | Both, from the set | None |
-| An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, proposed by `sherlockos-hardware-packages` (`docs/hardware.md`), which bring `nvidia-utils` |
+| An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, which bring `nvidia-utils`: installed by the installer from the key, or proposed in the session (`docs/hardware.md`) |
 
-The disk the installer writes (`docs/disk.md`) has no NVIDIA package: a machine with AMD or Intel
-graphics alone never gets one. `sherlockos-hardware-packages` proposes the modules when the
-machine has a PCI device of NVIDIA (vendor `10de`) of the display class (`03`); lot S-23b turns
-the proposal into a notification and an install after the user agrees.
+The system image the installer writes (`docs/disk.md`) has no NVIDIA package: a machine with AMD
+or Intel graphics alone never gets one. `sherlockos-hardware-packages` names the modules when the
+machine has a PCI device of NVIDIA (vendor `10de`) of the display class (`03`): the installer
+installs them from the key, at the versions of the set its system has (lot S-23b).
 
 ## Why Arch's kernel never gets ahead
 

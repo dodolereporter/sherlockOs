@@ -145,6 +145,11 @@ impl Dock {
         if self.held().is_some() {
             return None;
         }
+        // The previews of the icon stand where its label would (lot D-50).
+        let target = self.items.get(index).map(crate::items::Item::target);
+        if target.is_some() && self.previews.shown() == target.as_ref() {
+            return None;
+        }
         if opacity <= 0.0 {
             return None;
         }

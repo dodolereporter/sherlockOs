@@ -33,8 +33,8 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Size | One file under 2 GiB (`sherlockos-<version>-x86_64-net.iso`): `build.sh` refuses a larger key |
 | Boot | GRUB from the EFI partition (archiso's `uefi.grub`), in SherlockOS's theme (`docs/boot-theme.md`), 5 s menu: « Installer SherlockOS » (`linux`, the key's one kernel), « Réglages du firmware »; archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
-| Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
-| Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
+| Language | English by default, `en_US.UTF-8` (and `fr_FR.UTF-8` generated), Paris time; the installer writes the user's choice |
+| Keyboard | US by default: `us` on the console, `us` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`); the installer writes the user's choice |
 | Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
 | Screen | No login nor desktop: `sherlockos-installer-kiosk.service` (`display-manager.service`) shows the installer alone, in the compositor's kiosk mode, as `live` on the first console (ADR 0055, `docs/installer.md`) |
@@ -73,7 +73,8 @@ image, then writes on `ttyS0`:
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
-  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is not an
+  `localectl` gives a language (`en_US` or `fr_FR`), a console keymap and an XKB layout, and on
+  the key `LANG=en_US.UTF-8`, `VC Keymap: us` and `X11 Layout: us`, `live` is not an
   administrator, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
 built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, and the
 login screen is up.

@@ -199,6 +199,8 @@ pub struct Dock {
     /// Opacity of the label, and the icon it names.
     pub(crate) label: Fade,
     pub(crate) label_item: Option<usize>,
+    /// The previews of the windows of the icon under the pointer (lot D-50).
+    pub(crate) previews: crate::previews::Previews,
     /// The pointer is over the dock.
     hovering: bool,
     pointer: Option<Point>,
@@ -273,6 +275,7 @@ impl Dock {
             // Hidden, and already still: no frame for it at startup.
             label: Fade::new(0.0, 0.0, Duration::ZERO, Duration::ZERO),
             label_item: None,
+            previews: crate::previews::Previews::default(),
             hovering: false,
             pointer: None,
             origin: Instant::now(),
@@ -657,6 +660,7 @@ impl Dock {
             || !self.poofs.is_empty()
             || self.tracks.iter().any(|t| !t.is_done(self.now))
             || self.hide.running(self.busy())
+            || self.previews.waiting()
     }
 
     /// Waits until the pinned list handed to the writer is in the file, `patience` at most:
@@ -1121,6 +1125,9 @@ impl Dock {
         let busy = self.busy();
         self.hide.tick(self.now, busy);
         let settled = self.settle();
+        if let Some(target) = self.previews.tick(self.now) {
+            self.ask_previews(crate::previews::Step::Show(target), false);
+        }
         Task::batch([settled, self.apply_hide()])
     }
 
@@ -1454,7 +1461,9 @@ impl Dock {
                     None => self.hide.pointer_out(now),
                 }
                 let hide = self.apply_hide();
-                if self.hover(point, now) {
+                let hovered = self.hover(point, now);
+                self.hover_previews(now);
+                if hovered {
                     if !self.hovering {
                         // The icons are back at rest: so are their rectangles, if the drawn
                         // ones were sent for a minimize.
@@ -1468,6 +1477,13 @@ impl Dock {
                 // Like `:focus-visible`: the mouse removes the keyboard ring.
                 self.focus = None;
                 let layout = self.layout(now);
+                // A press on an icon closes its previews (the compositor closes them on any
+                // press): they come back once the pointer left it.
+                let pressed = self.pointer.and_then(|p| layout.icon_at(p));
+                if let Some(target) = pressed.and_then(|i| self.items.get(i)).map(Item::target) {
+                    let step = self.previews.click(target);
+                    self.ask_previews(step, false);
+                }
                 let target = self.pointer.and_then(|p| {
                     // A right click on the bar between two icons or on the separator opens the
                     // dock's own menu (lot D-21h); elsewhere a space goes to the nearest icon
@@ -1477,6 +1493,15 @@ impl Dock {
                         && layout.icon_at(p).is_none();
                     if own { None } else { layout.icon_for(p) }
                 });
+                // A press on the dock hides the launcher, as a click on the Dock closes
+                // Spotlight (lot D-51): the compositor keeps the dock in front of the
+                // launcher's surface. A click on Sherlock opens or closes it by itself.
+                let sherlock = target
+                    .and_then(|i| self.items.get(i))
+                    .is_some_and(|i| i.kind == Kind::Sherlock);
+                if !(sherlock && button == mouse::Button::Left) {
+                    self.sources.control.hide_launcher();
+                }
                 match (button, target, self.pointer) {
                     (mouse::Button::Left, Some(index), Some(point)) => {
                         let target = self.items[index].target();
@@ -1557,7 +1582,17 @@ impl Dock {
             (Key::Menu, Some(index)) => return self.open_menu(index),
             (Key::Close, _) => self.focus = None,
             (Key::Next, Some(_)) => self.move_focus(Direction::Next),
-            (Key::Previous, Some(_)) => self.move_focus(Direction::Previous),
+            // Up on a dock at the bottom: the previews of the ringed icon's windows, taking the
+            // arrows, Enter and Escape until they close (lot D-50).
+            (Key::Up, Some(index))
+                if self.geometry.position == Edge::Bottom && self.has_previews(index) =>
+            {
+                if let Some(target) = self.items.get(index).map(Item::target) {
+                    self.previews.keyboard(target.clone());
+                    self.ask_previews(crate::previews::Step::Show(target), true);
+                }
+            }
+            (Key::Previous | Key::Up, Some(_)) => self.move_focus(Direction::Previous),
             _ => {}
         }
         Task::none()
@@ -1603,6 +1638,76 @@ impl Dock {
             evidence: entry.is_some(),
             force: self.windows.as_ref().is_some_and(|w| w.force),
         }
+    }
+
+    /// The icon whose previews were asked for, while they may be shown (lot D-50).
+    pub fn previews_shown(&self) -> Option<&Target> {
+        self.previews.shown()
+    }
+
+    /// Whether the compositor can show the previews of icon `index`: its application has two
+    /// windows or more, and the compositor draws previews (lot D-50).
+    pub fn has_previews(&self, index: usize) -> bool {
+        let windows = self
+            .windows
+            .as_ref()
+            .filter(|w| w.previews && w.controllable);
+        let item = self.items.get(index);
+        let count = item
+            .zip(windows)
+            .map_or(0, |(item, w)| w.of(|a| item.owns(a)).0);
+        count >= 2
+    }
+
+    /// The previews follow the icon under the pointer (`previews::Previews::hover`).
+    fn hover_previews(&mut self, now: Duration) {
+        let layout = self.layout(now);
+        let index = self
+            .pointer
+            .filter(|_| self.hovering)
+            .and_then(|p| layout.icon_at(p));
+        let icon = index.and_then(|i| Some((self.items.get(i)?.target(), self.has_previews(i))));
+        let step = self.previews.hover(icon, now);
+        self.ask_previews(step, false);
+    }
+
+    /// Asks the compositor to show the previews of an icon, its windows in the order they came,
+    /// over the icon as it is drawn; or to hide them.
+    fn ask_previews(&mut self, step: crate::previews::Step, keyboard: bool) {
+        use crate::previews::Step;
+        let target = match step {
+            Step::Show(target) => target,
+            Step::Hide => return self.sources.control.hide_previews(),
+            Step::Nothing => return,
+        };
+        let (Some(index), Some(windows)) = (self.index_of(&target), self.windows.as_ref()) else {
+            return;
+        };
+        let Some((name, size)) = self.screen().and_then(|s| Some((s.name.clone()?, s.size?)))
+        else {
+            return;
+        };
+        let item = &self.items[index];
+        let ids: Vec<u64> = (windows.list.iter())
+            .filter(|w| item.owns(&w.app_id))
+            .map(|w| w.id)
+            .collect();
+        // From the keyboard, the icon at rest; under the pointer, magnified as it is drawn.
+        let layout = match keyboard {
+            true => {
+                let sizes = self.geometry.targets(None, self.items.len());
+                Layout::new(self.geometry, self.surface_size, &sizes, self.separator)
+            }
+            false => self.layout(self.now),
+        };
+        let Some(icon) = layout.icons.get(index) else {
+            return;
+        };
+        let position = self.geometry.position;
+        let rectangle = layout::on_screen(position, self.surface_size, size, 0, *icon);
+        self.sources
+            .control
+            .show_previews(&ids, &name, rectangle, keyboard);
     }
 
     /// App Expose on the windows of icon `index`: those of every workspace, the minimized ones
@@ -1722,15 +1827,18 @@ impl Dock {
         self.windows.as_ref().is_some_and(|w| w.controllable)
     }
 
-    /// A click on icon `index`: brings its windows forward (`windows::click`), minimizes them
-    /// when they already are, or starts the application.
-    /// A click on icon `index`: the grid of a stack opens (lot D-21k), anything else `click`s.
+    /// A click on icon `index`: the content of a stack opens (lot D-21k), or folds back when it
+    /// is open (lot D-52: a click opens, the next closes); anything else `click`s.
     pub fn press_icon(&mut self, index: usize) -> Task<Message> {
-        if self
-            .items
-            .get(index)
-            .is_some_and(|i| matches!(i.kind, Kind::Stack(_)))
-        {
+        if let Some(item) = (self.items.get(index)).filter(|i| matches!(i.kind, Kind::Stack(_))) {
+            let target = Some(item.target());
+            let open = self
+                .menu
+                .as_ref()
+                .filter(|m| m.target == target && m.stack.is_some());
+            if open.is_some_and(|m| !m.unfold.closing()) {
+                return self.close_menu();
+            }
             return self.open_grid(index);
         }
         self.click(index);
@@ -1763,11 +1871,9 @@ impl Dock {
             .get(index)
             .is_some_and(|i| i.kind == Kind::Sherlock)
         {
-            // Sherlock has no window yet (A-19): the launcher, where it is asked (lot D-21m).
-            match launch::open_launcher() {
-                Ok(pid) => tracing::info!(pid, "launcher, for Sherlock"),
-                Err(error) => tracing::warn!(%error, "cannot open the launcher"),
-            }
+            // Sherlock has no application yet (ADR 0058): his panel in the resident launcher,
+            // through its service (lot D-21o), never a new launcher at each click.
+            launch::open_sherlock();
             return;
         }
         let windows = self.windows_of(index);

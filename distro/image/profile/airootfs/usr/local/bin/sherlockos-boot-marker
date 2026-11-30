@@ -2,11 +2,12 @@
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
-# French and AZERTY; the key's account is an administrator; the network is up when the machine
+# a language and a keyboard set, English and US on the key; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
-# module built for it when the system has one, and a machine without an NVIDIA card is not offered
-# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
-# one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# module built for it when the system has one, a machine without an NVIDIA card is neither
+# offered the modules nor given them by the installer, whose key carries the drivers; on an
+# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot menu
+# follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
 # answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
@@ -96,12 +97,18 @@ printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
 	"$(find /usr/share/vulkan/icd.d -name '*.json' -printf '%f ' 2>/dev/null)" "$font" >"$serial"
 case "$font" in Noto*) ;; *) ok=0 ;; esac
 
-# French and AZERTY by default, as systemd-localed reads them.
+# A language and a keyboard, as systemd-localed reads them: English and US by default, as on the
+# key; an installed system has the user's (French and AZERTY in the bench's plans).
 locale=$(localectl status 2>&1)
 printf '%s\n' "$locale" | sed 's/^ */sherlockos: /' >"$serial"
-for setting in 'LANG=fr_FR.UTF-8' 'VC Keymap: fr' 'X11 Layout: fr'; do
-	printf '%s\n' "$locale" | grep -q "$setting" || ok=0
-done
+printf '%s\n' "$locale" | grep -qE 'LANG=(en_US|fr_FR)\.UTF-8' || ok=0
+printf '%s\n' "$locale" | grep -qE 'VC Keymap: [a-z]' || ok=0
+printf '%s\n' "$locale" | grep -qE 'X11 Layout: [a-z]' || ok=0
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	for setting in 'LANG=en_US.UTF-8' 'VC Keymap: us' 'X11 Layout: us'; do
+		printf '%s\n' "$locale" | grep -q "$setting" || ok=0
+	done
+fi
 
 # The key's account, when the image has one: a technical account, never an administrator, without
 # a shell nor a password (ADR 0055).
@@ -165,6 +172,22 @@ if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-ope
 	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
+# The installer adds them from the key, with a maker's tools (lot S-23b): the key carries the
+# files of each package it may add; an installed machine without an NVIDIA card has none of them.
+drivers=/usr/share/sherlockos/installer/drivers
+if [ -f /usr/share/sherlockos/installer/system.img ]; then
+	for package in $(sherlockos-hardware-packages --all); do
+		list="$drivers/$package.list"
+		printf 'sherlockos: the key carries %s: %s\n' "$package" "$(tr '\n' ' ' <"$list" 2>&1)" >"$serial"
+		[ -s "$list" ] || { ok=0; continue; }
+		while read -r file; do
+			[ -f "$drivers/$file" ] || ok=0
+		done <"$list"
+	done
+elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
+	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
+	ok=0
+fi
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
@@ -217,7 +240,7 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
 	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
 	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
-	# the system speaks French, where gpg says « totale » for full.
+	# the system may speak French, where gpg says « totale » for full.
 	if [ -d /etc/pacman.d/gnupg ]; then
 		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
 		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
