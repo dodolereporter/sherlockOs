@@ -118,7 +118,7 @@ number='"fenetre":'
 windows() {
     printf '%s\n' "$list_windows" |
         as_user /usr/lib/sherlockos/sherlockd --windows-server "$windows_socket" 2>/dev/null |
-        sed 's/\\"/"/g' | grep -o "{[^{}]*$number[0-9]*[^{}]*}"
+        sed 's/\\"/"/g' | grep -o "{[^{}]*${number}[0-9]*[^{}]*}"
 }
 ids() {
     sed -n "s/.*$number\([0-9]*\).*/\1/p" | sort -n
@@ -224,14 +224,13 @@ command_of() {
 }
 mkdir -p /run/journey
 # start NAME COMMAND [APPLICATION]: starts COMMAND as the user and waits for a new window (of
-# APPLICATION when given); it is then in $window, its line in $window_line.
+# APPLICATION when given); its number is then in $window.
 start() {
     local name=$1 command=$2 wanted=${3:-} before line waited id
     before=$(windows | ids)
     pgrep -u "$uid" | sort >/run/journey/before
     as_user setsid sh -c "exec $command" >"/run/journey/$name.log" 2>&1 </dev/null &
     window=""
-    window_line=""
     for waited in $(seq 45); do
         sleep 1
         while read -r line; do
@@ -239,7 +238,6 @@ start() {
             grep -qx "$id" <<<"$before" && continue
             [[ -z "$wanted" || "$line" == *"\"application\":\"$wanted\""* ]] || continue
             window=$id
-            window_line=$line
             say "$name: window after $waited s: $line"
             return 0
         done < <(windows)
@@ -276,6 +274,7 @@ for file in /usr/share/applications/*.desktop; do
     exec=$(key "$file" Exec)
     [[ -n "$exec" ]] || continue
     try=$(key "$file" TryExec)
+    # shellcheck disable=SC2016 # $1 is for the user's shell.
     if [[ -n "$try" ]] && ! as_user sh -c 'command -v "$1"' sh "$try" >/dev/null; then
         say "$(basename "$file"): left out of the menu, TryExec $try is missing"
         continue
