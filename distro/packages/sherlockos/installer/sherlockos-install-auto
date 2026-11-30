@@ -15,6 +15,27 @@ plan=/sys/firmware/qemu_fw_cfg/by_name/opt/org.sherlockos/install-plan/raw
 trap '' HUP
 events=/run/sherlockos-install.events
 
+# The bench's mirror (distro/tests/upgrade/prepare.sh): this run's repository and Arch's
+# packages behind an index of a throwaway key, on a drive labelled sherlockos-test. The engine
+# installs from it rather than from the Internet (ADR 0055); a key carrying its system's image
+# does not read it.
+mirror=/run/sherlockos-mirror
+udevadm settle --timeout=30 2>/dev/null || true
+if [ -e /dev/disk/by-label/sherlockos-test ] && mkdir -p "$mirror" &&
+	mount -o ro LABEL=sherlockos-test "$mirror" && [ -d "$mirror/arch" ]; then
+	mkdir -p /run/sherlockos-install
+	cat >/run/sherlockos-install/source.conf <<EOF
+# Written by sherlockos-install-auto: the bench's mirror.
+index_url=file://$mirror/repo-current/sherlockos-index.asc
+releases_url=file://$mirror
+archive_url=file://$mirror/arch
+keyring=$mirror/test.gpg
+trust_key=$mirror/test.asc
+trust_fingerprint=$(cat "$mirror/test.fpr")
+EOF
+	printf '\nsherlockos-install: the bench mirror is on the drive sherlockos-test\n' >"$serial"
+fi
+
 printf '\nsherlockos-install: a plan is given, the installation starts\n' >"$serial"
 if /usr/lib/sherlockos/sherlockos-install run "$plan" >"$events" 2>&1; then
 	tail -n 20 "$events" >"$serial" 2>&1

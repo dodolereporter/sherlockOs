@@ -204,9 +204,13 @@ test-boot image="distro/tests/output/witness.img":
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on
 # the machine while a job runs, and the path of the running one then no longer exists.
-install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh'
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" INSTALL_MIRROR="${INSTALL_MIRROR:-}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" distro/tests/install.sh'
 
-# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+# The bench's mirror: this run's repository and Arch's packages of the disk behind an index of a throwaway key, distro/tests/output/upgrade/drive.img (docs/installer.md)
+test-mirror:
+    distro/arch/container.sh distro/tests/upgrade/prepare.sh
+
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk; with INSTALL_MIRROR, from that mirror (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
     {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
 
@@ -222,7 +226,7 @@ test-install-encrypted image:
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
     distro/arch/container.sh distro/tests/upgrade/prepare.sh
-    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:

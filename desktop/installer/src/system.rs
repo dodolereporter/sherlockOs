@@ -233,6 +233,11 @@ pub fn image_bytes() -> u64 {
     install_engine::run::Paths::default().system_bytes()
 }
 
+/// Whether the system comes from the network: the key carries no image of it (ADR 0055).
+pub fn network_required() -> bool {
+    install_engine::run::Paths::default().payload() == install_engine::Payload::Network
+}
+
 /// What the engine says, one JSON object per line (`install_engine::Event`).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "event", rename_all = "kebab-case")]

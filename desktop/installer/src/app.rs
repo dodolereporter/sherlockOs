@@ -197,6 +197,7 @@ impl Installer {
         let minimum = install_engine::steps::minimum_disk(system::image_bytes());
         let mut installer = Self::new(Vec::new(), minimum, Link::Offline);
         installer.choices.encrypt = system::is_laptop();
+        installer.network_required = system::network_required();
         let disks =
             lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
         let online = NetPage::first_read();
@@ -248,7 +249,7 @@ impl Installer {
         &self.net
     }
 
-    /// The installation needs the network, as it will once ADR 0055 applies: for the tests.
+    /// The installation needs the network (a key without the system's image): for the tests.
     pub fn require_network(&mut self, required: bool) {
         self.network_required = required;
     }

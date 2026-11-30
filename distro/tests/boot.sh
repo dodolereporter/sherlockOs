@@ -24,6 +24,8 @@
 #                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
+#   BOOT_MIRROR    a drive, after BOOT_DRIVE, that the system reads only (the bench's mirror of
+#                  the installations from the network, docs/installer.md); none by default
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
 #   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
@@ -96,6 +98,10 @@ if [[ -n "${BOOT_DRIVE:-}" ]]; then
     [[ -f "$BOOT_DRIVE" ]] || usage "BOOT_DRIVE must be a file: $BOOT_DRIVE"
     drive_format="$(qemu-img info --output=json "$BOOT_DRIVE" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
     drive=(-drive "if=virtio,format=$drive_format,file=$BOOT_DRIVE")
+fi
+if [[ -n "${BOOT_MIRROR:-}" ]]; then
+    [[ -f "$BOOT_MIRROR" ]] || usage "BOOT_MIRROR must be a file: $BOOT_MIRROR"
+    drive+=(-drive "if=virtio,format=raw,readonly=on,file=$BOOT_MIRROR")
 fi
 if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"

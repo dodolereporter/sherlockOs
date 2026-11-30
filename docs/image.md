@@ -85,8 +85,8 @@ own:
 
 1. downloads the repository of `repository`: our packages and the kernel set;
 2. runs `just disk`, restores the build image of the bench from the cache of `ci-boot.yml`, and
-   boots the disk with each of its kernels (`docs/disk.md`); the key's installer carries this disk's
-   system, built once for both since lot Q-94;
+   boots the disk with each of its kernels (`docs/disk.md`); the key no longer carries it: its
+   installer downloads the system (ADR 0055, `docs/installer.md`);
 3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);

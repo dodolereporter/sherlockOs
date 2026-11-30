@@ -456,7 +456,7 @@ jobs:
           done
           rm -f distro/output/disk/variant.img
 
-      # The key's installer writes the btrfs partition of the disk above (docs/installer.md).
+      # The key carries no system: its installer downloads it (ADR 0055, docs/installer.md).
       - name: just image
         run: just image
 
@@ -519,18 +519,21 @@ jobs:
         run: .github/scripts/ci-host.sh cleanup
 
   # The installer (lot S-21): the key installs SherlockOS on a blank virtual disk from a plan,
-  # without its window, then that disk boots alone (docs/installer.md).
+  # without its window, from the bench's mirror of this run's repository and Arch's packages
+  # (ADR 0055), then that disk boots alone (docs/installer.md).
   install:
     name: install
-    needs: image
+    needs: [repository, image]
     # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
     # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
     # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 150
+    timeout-minutes: 180
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+      # The key installs from the bench's mirror, never from the Internet (ADR 0055).
+      INSTALL_MIRROR: distro/tests/output/upgrade/drive.img
     steps:
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
       # and the checkout below would fail on them (« Permission denied », then « not a git
@@ -561,11 +564,22 @@ jobs:
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.repository.outputs.artifact }}
+          path: distro/output/repo
+
       - name: Download the image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sherlockos-image
           path: distro/output/image
+
+      # This run's repository and Arch's packages of the disk at the snapshot's date, behind an
+      # index of a throwaway key: what the key installs from (docs/installer.md).
+      - name: just test-mirror
+        run: just test-mirror
 
       # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists

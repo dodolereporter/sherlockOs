@@ -232,15 +232,26 @@ machine), most of it through the recipe it shares with the engine,
 
 ## The system image
 
-`just image` puts the « SherlockOS » partition of `distro/output/disk/sherlockos.img` into the key
-when the disk was built first: `just packages`, `just disk`, then `just image`. Without it the
-key boots, and the engine refuses to install (`no system image`).
+Since ADR 0055 the key carries no image: `just image` no longer puts the disk's partition into it,
+and the engine installs from the network (« From the network » above). An older key that carries
+`/usr/share/sherlockos/installer/system.img` (beta 1) still writes it.
 
 ## The test
 
 ```sh
-just test-install distro/output/image/<file>.iso
+just test-mirror
+INSTALL_MIRROR=distro/tests/output/upgrade/drive.img just test-install distro/output/image/<file>.iso
 ```
+
+**The bench's mirror** (ADR 0055): the virtual machine never reaches GitHub nor Arch's archive.
+`just test-mirror` (`distro/tests/upgrade/prepare.sh`, in the Arch container) writes a drive
+labelled `sherlockos-test`: this run's repository signed again by a throwaway key, as a release
+behind an index of that key, as GitHub serves them; Arch's packages of the disk's list and the
+databases of the date of `distro/arch/snapshot`, as the archive serves them (`arch/<date>/<repo>/os/x86_64`);
+the key itself (`test.asc`, `test.fpr`, `test.gpg`). `INSTALL_MIRROR` gives it to the key read
+only, after the target disk (`BOOT_MIRROR` of `boot.sh`). `sherlockos-install-auto` mounts it and
+writes `/run/sherlockos-install/source.conf` with its `file://` addresses and the throwaway key,
+which the engine trusts for that installation only. The upgrade test uses the same drive.
 
 `distro/tests/install.sh` makes a blank disk of 24 GiB, boots the key in the bench with that disk
 as `/dev/vdb` and `distro/tests/install/erase.json` given through QEMU's fw_cfg

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Prepares the drive of the upgrade test (docs/updates.md): the repository of this run,
-# distro/output/repo, signed again by a throwaway key and published as a dated release behind an
-# index signed by that key, laid out as GitHub serves them; and that key, which the system under
-# test trusts for the test only. Runs in the Arch container (`just test-upgrade`), as root.
+# Prepares the drive of the upgrade test (docs/updates.md) and of the installations from the
+# network (ADR 0055, docs/installer.md): the repository of this run, distro/output/repo, signed
+# again by a throwaway key and published as a dated release behind an index signed by that key,
+# laid out as GitHub serves them; Arch's packages of the disk's list at the date of
+# distro/arch/snapshot, laid out as the archive serves them; and that key, which the system under
+# test trusts for the test only. Runs in the Arch container (`just test-mirror`), as root.
 #
 # Writes distro/tests/output/upgrade/drive.img: ext4, labelled sherlockos-test, made from a
 # folder (nothing is mounted).
@@ -20,7 +22,8 @@ tag='repo-2099.01.01-1'
 
 [[ -f "$packages/sherlockos.db" ]] || { printf 'upgrade: no repository in distro/output/repo\n' >&2; exit 1; }
 give_back() {
-    chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$repo/distro/tests/output" 2>/dev/null || true
+    chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$repo/distro/tests/output" /var/cache/pacman/pkg \
+        2>/dev/null || true
 }
 work="$(mktemp -d)"
 trap 'give_back; rm -rf "$work"' EXIT
@@ -38,6 +41,31 @@ printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\n' "$(date -u +
 cp "$KEY_PUBLIC" "$drive/test.asc"
 printf '%s\n' "$KEY_PRIMARY" >"$drive/test.fpr"
 gpg --batch --export "$KEY_PRIMARY" >"$drive/test.gpg"
+
+# Arch's packages that pacstrap of the disk's list takes, at the snapshot's date, beside the
+# databases of that date: the bench's installations read nothing from the Internet. Downloaded
+# into the shared package cache, which the disk's build fills already.
+date="$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
+db="$work/db"
+conf="$work/pacman.conf"
+install -d "$db"
+printf '[options]\nArchitecture = auto\n%s\nSigLevel = Never\n\n[sherlockos]\nServer = file://%s\n\n' \
+    "$SHERLOCKOS_XFER" "$drive/$tag" >"$conf"
+printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n' >>"$conf"
+mapfile -t list < <(grep -v '^#' "$repo/distro/disk/packages.x86_64" | grep -v '^$')
+pacman --config "$conf" --dbpath "$db" -Sy >/dev/null
+pacman --config "$conf" --dbpath "$db" -Sw --noconfirm "${list[@]}" >/dev/null
+count=0
+while read -r repository file; do
+    [[ "$repository" != sherlockos ]] || continue
+    install -d "$drive/arch/$date/$repository/os/x86_64"
+    cp "/var/cache/pacman/pkg/$file" "$drive/arch/$date/$repository/os/x86_64/"
+    count=$((count + 1))
+done < <(pacman --config "$conf" --dbpath "$db" -Sp --noconfirm --print-format '%r %f' "${list[@]}")
+for repository in core extra; do
+    install -D -m 644 "$db/sync/$repository.db" "$drive/arch/$date/$repository/os/x86_64/$repository.db"
+done
+printf "upgrade: %s of Arch's packages of %s on the drive\n" "$count" "$date"
 
 rm -f "$output/drive.img"
 truncate -s "$(($(du -sm "$drive" | cut -f 1) * 5 / 4 + 64))M" "$output/drive.img"

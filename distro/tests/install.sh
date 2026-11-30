@@ -19,6 +19,9 @@
 #   INSTALL_PASSPHRASE the passphrase of an encrypted plan (ADR 0050), typed on the keyboard in
 #                      the splash that asks it (lowercase letters and -, on the AZERTY keyboard
 #                      of the plans)
+#   INSTALL_MIRROR     the bench's mirror (distro/tests/upgrade/prepare.sh's drive): a key
+#                      without its system's image installs from it, never from the Internet
+#                      (ADR 0055); read only, after the target disk
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
 set -euo pipefail
 
@@ -60,7 +63,8 @@ else
 fi
 
 printf 'install: the key installs SherlockOS (%s)\n' "$plan"
-BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
+BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_MIRROR="${INSTALL_MIRROR:-}" \
+    BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
 
 if [[ -z "${INSTALL_DISK:-}" ]]; then
