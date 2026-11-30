@@ -1736,6 +1736,77 @@ mod tests {
         assert_ne!(keyboard_id(&h), id, "given back on leaving");
     }
 
+    /// Lot D-51: the launcher's surface covers the screen, above the dock. The dock stays in
+    /// front of it all the same, as the Dock under Spotlight: it gets the pointer (its hover)
+    /// and the clicks, the launcher keeps the keyboard and the rest of the screen, and the
+    /// window the dock brought forward gets the keyboard once the launcher hides.
+    #[test]
+    fn the_dock_stays_reachable_over_the_launcher() {
+        let mut h = Harness::start();
+        let below = h.show_window();
+        let _above = h.show_window();
+        let dock = anchor(
+            &mut h,
+            Spec {
+                namespace: "dock",
+                layer: Layer::Top,
+                anchor: Anchor::Bottom,
+                size: (400, 76),
+                zone: 0,
+                margin: (0, 0, 8, 0),
+                keyboard: KeyboardInteractivity::OnDemand,
+            },
+        );
+        let launcher = anchor(
+            &mut h,
+            Spec {
+                namespace: "launcher",
+                layer: Layer::Overlay,
+                anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+                size: (0, 0),
+                zone: -1,
+                margin: (0, 0, 0, 0),
+                keyboard: KeyboardInteractivity::Exclusive,
+            },
+        );
+        let id = |s: Option<ServerSurface>| s.map(|s| s.id().protocol_id());
+        let (dock_id, launcher_id) = (
+            Some(dock.surface.id().protocol_id()),
+            Some(launcher.surface.id().protocol_id()),
+        );
+        assert_eq!(
+            keyboard_id(&h),
+            launcher_id,
+            "the launcher has the keyboard"
+        );
+        assert_eq!(
+            id(pointed(&mut h, 100.0, 100.0, 1)),
+            launcher_id,
+            "beside the dock, the launcher takes the pointer: a click there closes it"
+        );
+        assert_eq!(
+            id(pointed(&mut h, 400.0, 550.0, 2)),
+            dock_id,
+            "over the dock, the dock has the pointer: its icons magnify"
+        );
+        h.press(400.0, 550.0);
+        let pressed = h.state.seat.get_pointer().unwrap().current_focus();
+        assert_eq!(id(pressed), dock_id, "the click goes to the dock");
+        h.release();
+        assert_eq!(
+            keyboard_id(&h),
+            launcher_id,
+            "kept until the launcher hides"
+        );
+        // The dock brings the window behind forward, then hides the launcher.
+        let low = h.state.window_for(&server_surface(&h, &below)).unwrap();
+        h.state.activate(&low);
+        launcher.layer.destroy();
+        settle(&mut h);
+        assert_eq!(keyboard_id(&h), Some(below.surface.id().protocol_id()));
+        assert_eq!(id(pointed(&mut h, 400.0, 550.0, 4)), dock_id);
+    }
+
     #[test]
     fn the_bar_client_leaves_and_gives_back_its_zone() {
         let mut h = Harness::start();

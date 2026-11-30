@@ -108,11 +108,12 @@ impl Bench {
             .collect()
     }
 
-    /// Clicks the named item, the pointer kept still.
+    /// Clicks the named item, the pointer kept still: pressed, then released.
     fn click(&mut self, name: &str) {
         let index = self.names().iter().position(|n| *n == name);
         let index = index.unwrap_or_else(|| panic!("{name} not found"));
         self.send(Message::Click(index));
+        self.send(Message::Released);
     }
 
     /// Puts the cursor on the named item, with the keyboard.
@@ -1037,16 +1038,208 @@ fn a_lasso_on_the_background_selects_rows_and_scrolls_at_the_edge() {
     bench.send(Message::Blank);
     bench.send(Message::Released);
     assert!(bench.selected().is_empty());
-    // A press beside a name starts one too; on the name, it does not.
-    bench.send(Message::Cursor(origin(600.0, row * 1.5)));
-    bench.send(Message::Click(1));
-    bench.send(Message::Cursor(origin(600.0, row * 2.5)));
-    bench.send(Message::Released);
-    assert_eq!(bench.selected(), ["a.txt", "f00.txt"]);
+    // A press on a row, on its name or past it, starts none (lot E-21).
+    for x in [40.0, 600.0] {
+        bench.app.clicks = Default::default();
+        bench.send(Message::Cursor(origin(x, row * 1.5)));
+        bench.send(Message::Click(1));
+        bench.send(Message::Cursor(origin(x, row * 3.5)));
+        assert!(bench.app.lasso.is_none(), "no lasso from a row, at {x}");
+        bench.send(Message::Released);
+        assert_eq!(bench.selected(), ["a.txt"]);
+    }
+}
+
+/// The names of the files of the last drag sent to the thread, if any.
+fn dragged(sent: &std::sync::mpsc::Receiver<crate::dnd::Command>) -> Option<Vec<String>> {
+    sent.try_iter()
+        .filter_map(|command| match command {
+            crate::dnd::Command::Drag(paths, _) => Some(paths),
+            _ => None,
+        })
+        .last()
+        .map(|paths| {
+            paths
+                .iter()
+                .filter_map(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .collect()
+        })
+}
+
+/// Presses the item `index` at `from`, with `modifiers` held, and moves to `to`, without
+/// letting go.
+fn press_and_move(
+    bench: &mut Bench,
+    index: usize,
+    modifiers: Modifiers,
+    from: iced::Point,
+    to: iced::Point,
+) {
     bench.app.clicks = Default::default();
-    bench.send(Message::Cursor(origin(40.0, row * 1.5)));
-    bench.send(Message::Click(1));
-    bench.send(Message::Cursor(origin(40.0, row * 3.5)));
+    bench.send(Message::Modifiers(modifiers));
+    bench.send(Message::Cursor(from));
+    bench.send(Message::Click(index));
+    bench.send(Message::Cursor(to));
+}
+
+/// Lets go after a drag: the thread says it ended.
+fn let_go(bench: &mut Bench) {
+    bench.send(Message::Released);
+    bench.send(Message::Dnd(crate::dnd::Event::DragEnded(false)));
+    bench.send(Message::Modifiers(Modifiers::empty()));
+}
+
+/// Lot E-21, the author's report: a press on an item, anywhere on its row or tile, then a move
+/// past the threshold takes it (its selection whole if it is part of one, it alone if not),
+/// never a lasso, which starts on the background only, as in the Finder and the Explorer; Ctrl
+/// and Shift keep their meaning. Before, a press past the end of the name (estimated from its
+/// number of letters) started a lasso, which selected the rows instead of taking them.
+#[test]
+fn a_press_on_an_item_takes_it_and_the_background_lassoes() {
+    use crate::app::ViewMode;
+    let mut bench = bench_with_files("take", 8);
+    bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+    bench.app.settle();
+    let sent = bench.app.dnd_for_tests();
+    let (x0, y0) = row_point(0);
+    let at =
+        |x: f32, index: f32| iced::Point::new(x0 - 40.0 + x, y0 + metrics::LIST_ROW_HEIGHT * index);
+    let none = Modifiers::empty();
+    // ["src", "a.txt", "f00.txt", "f01.txt", "f02.txt", "f03.txt", …]
+    // Past the name, in the date's column: the row is taken, not lassoed.
+    press_and_move(&mut bench, 1, none, at(600.0, 1.0), at(600.0, 3.0));
+    assert!(bench.app.lasso.is_none());
+    assert_eq!(dragged(&sent), Some(vec!["a.txt".to_owned()]));
+    assert_eq!(bench.selected(), ["a.txt"]);
+    let_go(&mut bench);
+    // On the name, the same.
+    press_and_move(&mut bench, 1, none, at(60.0, 1.0), at(60.0, 4.0));
+    assert_eq!(dragged(&sent), Some(vec!["a.txt".to_owned()]));
+    let_go(&mut bench);
+    // A slip under the threshold is a click: nothing dragged.
+    press_and_move(&mut bench, 1, none, at(60.0, 1.0), at(62.0, 1.05));
+    assert_eq!(dragged(&sent), None);
+    bench.send(Message::Released);
+
+    // Three selected: a press on one of them carries the three.
+    click_with(&mut bench, "f00.txt", none);
+    click_with(&mut bench, "f02.txt", Modifiers::SHIFT);
+    press_and_move(&mut bench, 3, none, at(500.0, 3.0), at(500.0, 6.0));
+    assert_eq!(
+        dragged(&sent),
+        Some(vec!["f00.txt".into(), "f01.txt".into(), "f02.txt".into()])
+    );
+    assert_eq!(bench.selected(), ["f00.txt", "f01.txt", "f02.txt"]);
+    let_go(&mut bench);
+    // Pressed on one of them and let go without a move: it alone, on the release.
+    press_and_move(&mut bench, 3, none, at(500.0, 3.0), at(500.0, 3.0));
+    assert_eq!(bench.selected().len(), 3, "kept until the release");
+    let_go(&mut bench);
+    assert_eq!(bench.selected(), ["f01.txt"]);
+    // An item outside the selection is taken alone.
+    click_with(&mut bench, "f00.txt", Modifiers::SHIFT);
+    press_and_move(&mut bench, 5, none, at(500.0, 5.0), at(500.0, 2.0));
+    assert_eq!(dragged(&sent), Some(vec!["f03.txt".to_owned()]));
+    assert_eq!(bench.selected(), ["f03.txt"]);
+    let_go(&mut bench);
+
+    // Ctrl: on a selected item, the selection is dragged whole, or the item taken out on the
+    // release; on another, it joins the selection, which is dragged.
+    click_with(&mut bench, "f00.txt", none);
+    click_with(&mut bench, "f02.txt", Modifiers::SHIFT);
+    press_and_move(
+        &mut bench,
+        3,
+        Modifiers::CTRL,
+        at(300.0, 3.0),
+        at(300.0, 8.0),
+    );
+    assert_eq!(dragged(&sent).map(|d| d.len()), Some(3));
+    let_go(&mut bench);
+    press_and_move(
+        &mut bench,
+        3,
+        Modifiers::CTRL,
+        at(300.0, 3.0),
+        at(300.0, 3.0),
+    );
+    let_go(&mut bench);
+    assert_eq!(bench.selected(), ["f00.txt", "f02.txt"]);
+    press_and_move(
+        &mut bench,
+        6,
+        Modifiers::CTRL,
+        at(300.0, 6.0),
+        at(300.0, 1.0),
+    );
+    assert_eq!(
+        dragged(&sent),
+        Some(vec!["f00.txt".into(), "f02.txt".into(), "f04.txt".into()])
+    );
+    let_go(&mut bench);
+    // Shift: the range from the anchor, dragged.
+    click_with(&mut bench, "a.txt", none);
+    press_and_move(
+        &mut bench,
+        3,
+        Modifiers::SHIFT,
+        at(300.0, 3.0),
+        at(300.0, 7.0),
+    );
+    assert_eq!(
+        dragged(&sent),
+        Some(vec!["a.txt".into(), "f00.txt".into(), "f01.txt".into()])
+    );
+    let_go(&mut bench);
+
+    // The background under the rows: a lasso, no drag.
+    bench.send(Message::Cursor(at(300.0, 12.0)));
+    bench.send(Message::Blank);
+    bench.send(Message::Cursor(at(320.0, 8.0)));
+    assert!(bench.app.lasso.is_some());
+    assert_eq!(bench.selected(), ["f06.txt", "f07.txt"]);
+    bench.send(Message::Released);
+    assert_eq!(dragged(&sent), None);
+
+    // The grid: a tile is taken, the gap between two tiles lassoes.
+    bench.ctrl("1");
+    assert_eq!(bench.app.view_mode, ViewMode::Icons);
+    bench.app.settle();
+    press_and_move(&mut bench, 2, none, at(20.0, 0.0), at(20.0, 4.0));
+    assert!(bench.app.lasso.is_none());
+    assert_eq!(dragged(&sent), Some(vec!["f00.txt".to_owned()]));
+    let_go(&mut bench);
+    bench.send(Message::Blank);
+    bench.send(Message::Cursor(at(400.0, 0.0)));
+    assert!(
+        bench.app.lasso.is_some(),
+        "the background of the grid lassoes"
+    );
+    bench.send(Message::Released);
+    assert_eq!(dragged(&sent), None);
+
+    // The columns: a line of the folder shown is taken.
+    bench.ctrl("3");
+    assert_eq!(bench.app.view_mode, ViewMode::Columns);
+    bench.app.settle();
+    press_and_move(&mut bench, 4, none, at(900.0, 4.0), at(900.0, 7.0));
+    assert!(bench.app.lasso.is_none());
+    assert_eq!(dragged(&sent), Some(vec!["f02.txt".to_owned()]));
+    let_go(&mut bench);
+}
+
+/// Lot E-21: without a drag and drop thread (under X11), a press on an item and a move select
+/// it and nothing else; before, past the name, it lassoed the rows.
+#[test]
+fn without_drag_and_drop_a_press_on_an_item_never_lassoes() {
+    let mut bench = bench_with_files("take-x11", 4);
+    bench.app.settle();
+    let (x0, y0) = row_point(1);
+    let from = iced::Point::new(x0 + 560.0, y0);
+    let to = iced::Point::new(x0 + 560.0, y0 + 3.0 * metrics::LIST_ROW_HEIGHT);
+    press_and_move(&mut bench, 1, Modifiers::empty(), from, to);
+    assert!(bench.app.lasso.is_none());
     bench.send(Message::Released);
     assert_eq!(bench.selected(), ["a.txt"]);
 }

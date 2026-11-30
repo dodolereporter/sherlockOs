@@ -82,9 +82,13 @@ the name), and nothing else changes there. The launcher leaves out `NoDisplay` e
 **Resident, on the GPU** (lot P-02): the surface covers the screen, anchored to its four edges,
 transparent, layer `Overlay`, exclusive zone -1, the keyboard `Exclusive`. The panel sits at the
 same place as below, centred, 150 below the top. A click anywhere beside the panel, on the
-desktop, a window, the bar or the dock, closes the launcher with its closing animation, and goes
-no further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
-panel's own room (its padding, its labels) is not « beside ». A surface drawn in software has no
+desktop, a window or the bar, closes the launcher with its closing animation, and goes no
+further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
+panel's own room (its padding, its labels) is not « beside ». The dock is the exception (lot
+D-51): the compositor keeps it in front of the launcher's surface, so it magnifies under the
+pointer, and a press on it hides the launcher (`hide` to the service) while its click acts as
+usual, as a click on the Dock does under Spotlight. A click on Sherlock in the dock opens
+Sherlock's panel, or closes it (`sherlock`, lot D-21o). A surface drawn in software has no
 alpha (ADR 0018): there the launcher keeps the surface below, the panel alone, and a click
 beside it does nothing. Which one a service uses is known before the first opening, from the
 surface that readies the renderer (see Resident service).
@@ -270,7 +274,9 @@ grows to its height (560 at most, less on a short screen), the query is the firs
   Sherlock's texts as they come, « Le plan de Sherlock » with each step (its number, the tool,
   its arguments ending with « … », the state as the board says it: « Attend ton accord »,
   « Libre », « Avec ton accord », « … · fait », « Refusée », « Erreur »), then the answer, or why
-  there is none. « Sherlock réfléchit… » while it runs. Each part fades in and rises by 8 as
+  there is none. Claude Code streams its last message, then gives it again as the result: the
+  texts the answer repeats (the last one, or the last few together) are dropped, so that it is
+  said once (lot Q-112). « Sherlock réfléchit… » while it runs. Each part fades in and rises by 8 as
   it comes, over 220 ms (lot A-19c, `sherlock::shown`): frames are asked for only that long.
 - **The plan announced first** (lot A-19e): when sherlockd hands the plan Sherlock announced
   before acting (its `plan` event), « Le plan de Sherlock » lists its steps as on the board:
@@ -397,7 +403,8 @@ them (`sherlockos-session`). The service:
   an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
   control characters; anything else is refused (`unknown`).
 - on `sherlock` (lot A-24c), opens Sherlock's panel the same way, its field as it was left: a
-  click on Sherlock's head in the bar.
+  click on Sherlock's head in the bar, or on Sherlock in the dock (lot D-21o). Asked again while
+  the panel shows Sherlock, it closes, as the shortcut does.
 
 The compositor's shortcut, **Super + Space** (Alt + Space in nested mode, where the host keeps
 Super), still starts `launcher`. Right after choosing its renderer (ADR 0018: a few files of
@@ -508,6 +515,45 @@ demand took 74 to 80 MiB while it was open, and nothing once closed.
 
 The same figures come into the session's log: `start` lines (each step, `took_ms`, `at_ms`) and,
 after each opening or closing, a `frames` line (frame count, median, 95th percentile, longest).
+
+### The panel « Demande à Sherlock » (lot P-03)
+
+The author found the panel slow. Measured on the development PC (WSL, 24 threads), release
+build, without a screen: `tests/sherlock_frames.rs`, ignored by default since it times the
+machine (`cargo test --release -p launcher --test sherlock_frames -- --ignored --nocapture`;
+`ICED_TEST_BACKEND=wgpu` for the GPU renderer, here lavapipe, Mesa's Vulkan on the processor;
+the mascot's model from `just mascot`). Exchanges as long as real ones: three texts, a plan of
+four steps and their calls, an answer of a few paragraphs.
+
+| A frame of the panel, median of 31 | 1 exchange | 5 | 20 |
+| --- | --- | --- | --- |
+| View built and laid out again, its tree kept (each message) | 0.01 ms | 0.03 ms | 0.13 ms |
+| An event of sherlockd: update, then the same | 0.61 ms | 0.58 ms | 0.77 ms |
+| Drawn, without the mascot, wgpu on lavapipe | 2.5 ms | 2.9 ms | 2.8 ms |
+
+| Sherlock in his bubble, 5 exchanges, wgpu on lavapipe | Before | After |
+| --- | --- | --- |
+| Time to his next frame, at rest | 33 ms (30 a second) | 100 ms (10 a second) |
+| Time to his next frame, a request running | 33 ms | 33 ms |
+| A frame of the panel with him | 19 ms | 17 ms |
+
+What redraws: the view is rebuilt on each message (an event of sherlockd, a key, a frame of an
+animation) and costs well under a millisecond, whatever the length of the conversation. Each
+frame of the mascot draws the whole panel again, without a rebuild: 30 a second while the panel
+showed, even with nothing happening, each costing six times a frame without him. At rest he now
+asks for 10 frames a second (`sherlock_ui::launcher::sherlock::IDLE_PACE`, through
+`Sherlock3d::pace`), 30 again as soon as he acts (thinking, waiting for a consent, answering,
+an alert). The caret of the field adds its two frames a second.
+
+What made the panel feel slow is the wait for the first word: until now, nothing showed before
+Claude Code had written its whole text. Timed with Claude Code 2.1.332 and a short question
+(five sentences, its smallest model): its start 325 ms, the first words at 1.18 s, the whole
+text at 2.14 s; a longer answer or a larger model widens the gap. The panel now shows the
+`delta` events of sherlockd (lot A-28c) as they come, then the text in their place, without
+fading the same words in twice (`Exchange::writing`, `answer_at`). Each request logs where its
+time went: `sherlock request` with `first_event_ms` (sherlockd and Claude Code started),
+`first_words_ms`, `ended_ms` and the count of events, so that the author's own log tells it on
+the laptop.
 
 ## Running it
 
