@@ -347,6 +347,10 @@ package_sherlockos-desktop() {
   # Printing listens from the first boot: the socket starts CUPS when an application prints.
   install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
   ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
+  # The lid and the power button (lot S-22, docs/laptop.md).
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/laptop/logind.conf \
+    "$pkgdir/usr/lib/systemd/logind.conf.d/50-sherlockos.conf"
 }
 
 package_sherlockos-greeter() {

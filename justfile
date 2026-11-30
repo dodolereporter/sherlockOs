@@ -287,6 +287,7 @@ check-scripts:
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
+    shellcheck -s sh distro/tests/laptop/guest-sleep.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
