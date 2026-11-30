@@ -4159,6 +4159,7 @@ dependencies = [
  "libc",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
  "zbus",
  "zeroize",
 ]

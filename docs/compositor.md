@@ -2706,6 +2706,7 @@ reduce, fast ones keep, on a machine with enough memory and threads).
 | A console, `compositor` | Its standard error: `2> /tmp/compositor.log` as above |
 | `sherlockos-session` (SDDM or a console) | `~/.local/state/sherlockos/session.log`; the previous session, or the first 5 MiB of a long one, in `session.log.old` |
 | SDDM, before the script runs | `~/.local/share/sddm/wayland-session.log`, and `journalctl -b -u sddm` |
+| greetd, the login screen (`--greeter`) | The journal: `journalctl -b -t sherlockos-greeter`, the compositor and the greeter (lot D-24i) |
 
 The level follows `RUST_LOG`; the start-up lines name the card (`real session card=/dev/dri/…`),
 each screen with its mode and scale (`screen plugged in`), the input devices and the cursor
@@ -3706,6 +3707,24 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
   the black is reached by a fade, and left by one.
 - `--` ends the options, so that greetd's command line reads the same whatever the greeter's
   own options.
+- **It writes to the journal** (lot D-24i). greetd gives its greeter the console it runs on as
+  standard error, behind the picture: nothing of the login screen was kept anywhere. In
+  `--greeter` mode, when the standard error is a terminal, the null device or nothing (or
+  already a journal stream, `JOURNAL_STREAM`), the compositor connects it to journald's stream
+  socket as `sherlockos-greeter`, as `systemd-cat` would (`system_services::journal`), each line
+  with the priority of its level and without the time, which the journal adds; what Mesa or a
+  panic write to the standard error goes there too. A file or a pipe given by hand is kept. It
+  gives `JOURNAL_STREAM` to the greeter, which takes a stream of its own under the same
+  identifier (its own process id), so `journalctl -b -t sherlockos-greeter` reads both, `-b -1`
+  the boot before. journald keeps and rotates it: no file of ours, nothing to rotate. Besides
+  the start (version, card, renderer, screens, `compositor starting`), each screen says its
+  `first frame queued` and `first frame shown` (at its vertical blank), with the time since the
+  start, and for its first 20 s (`trace.rs`), every second: each screen's frames (`frames in the
+  last second`: queued, shown, without damage, failed, its phase), then what the clients and
+  the input did (`the login screen in the last second`: the session active or not, the commits
+  applied, those applied only once their GPU work was done, through explicit synchronization,
+  the frame callbacks sent, the keys, movements and clicks), and the first key, movement of the
+  pointer and click once each. Never which key.
 
 Tests (`tests/greeter.rs`, headless, a test client as the greeter, on a screen of
 1366 × 768): its window is configured fullscreen at the screen's size, at the origin, and stays

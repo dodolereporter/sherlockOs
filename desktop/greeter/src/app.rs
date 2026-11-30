@@ -38,6 +38,10 @@ use sherlock_ui::{metrics, strings, theme, typography};
 use system_services::secret::Secret;
 
 use crate::login::{Outcome, Report};
+use crate::trace::{self, Entrance};
+
+/// How long the entrance runs, the frames asked for all along.
+const ENTRANCE: Duration = Duration::from_millis(1400);
 use crate::memory::{LAYOUTS, Memory, Region};
 use crate::sessions::{SHERLOCKOS, Session};
 use crate::users::{Account, User};
@@ -186,6 +190,8 @@ pub struct Greeter {
     last_key: Option<Duration>,
     /// The first frame was drawn: the entrance starts from it.
     drawn: bool,
+    /// Its frames, for the log (lot D-24i).
+    entrance: Entrance,
     /// How many times the field was given the keyboard (the tests).
     focus_requests: u32,
     asked: Option<(u32, u32)>,
@@ -251,6 +257,7 @@ impl Greeter {
             background_at: None,
             last_key: None,
             drawn: false,
+            entrance: Entrance::new(now),
             focus_requests: 0,
             asked: None,
             scale: 1.0,
@@ -451,7 +458,7 @@ impl Greeter {
             Phase::Refused(at, _) => t < at + screen::SHAKE + Duration::from_millis(400),
         };
         let picture = self.background_at;
-        (!self.entered && t < Duration::from_millis(1400))
+        (!self.entered && t < ENTRANCE)
             || recent(self.switched, ui::LOOK_AT_USER)
             || recent(
                 self.session_switched.map(|s| s.0),
@@ -463,6 +470,24 @@ impl Greeter {
             || self.departure.is_some_and(|d| d.animating(t))
             || self.moving.is_some_and(|m| m.running(t))
             || self.theme.running()
+    }
+
+    /// A frame came `now`: said in the log while the entrance runs (lot D-24i).
+    fn note_frame(&mut self, now: Instant) {
+        let at = self.elapsed();
+        let running = !self.entered && at < ENTRANCE;
+        if let Some(note) = self.entrance.frame(now, at, running) {
+            trace::say(note);
+        }
+    }
+
+    /// A key, or the password sent, ends the entrance: everything in place at once.
+    fn end_entrance(&mut self) {
+        if !std::mem::replace(&mut self.entered, true)
+            && let Some(note) = self.entrance.key(self.elapsed())
+        {
+            trace::say(note);
+        }
     }
 
     fn ask_background(&mut self) -> Task<Message> {
@@ -642,6 +667,7 @@ impl Greeter {
         match message {
             Message::Surface(id) => {
                 self.surfaces.push(id);
+                tracing::info!(screens = self.surfaces.len(), "surface of a screen");
                 if self.primary.is_none() {
                     self.primary = Some(id);
                 }
@@ -651,6 +677,14 @@ impl Greeter {
                 // The first size of the screen of the form: its widgets exist from now on, so
                 // the field takes the keyboard at once.
                 let first = self.sizes.insert(id, size).is_none();
+                if first {
+                    tracing::info!(
+                        width = size.width,
+                        height = size.height,
+                        form = self.primary == Some(id),
+                        "size of a screen"
+                    );
+                }
                 let background = self.ask_background();
                 if first && self.primary == Some(id) {
                     return Task::batch([background, self.focus()]);
@@ -705,7 +739,7 @@ impl Greeter {
                 }
             }
             Message::Key(step) => {
-                self.entered = true;
+                self.end_entrance();
                 // The arrows go through the users while nothing is typed; on the pills, the
                 // keyboard stays on them.
                 let choosing = match self.stage {
@@ -856,6 +890,7 @@ impl Greeter {
                      }| image::Handle::from_rgba(width, height, rgba);
                 self.background = Some((handle(dark), handle(light)));
                 self.background_at = self.drawn.then(|| self.elapsed());
+                tracing::info!(drawn = self.drawn, "the picture behind is read");
             }
             Message::Theme(theme) => self.theme.set(theme, Instant::now()),
             Message::Accounts(accounts) => self.take_accounts(&accounts),
@@ -866,10 +901,12 @@ impl Greeter {
                         self.start = now;
                     }
                     self.now = now;
+                    self.note_frame(now);
                     // The field takes the keyboard with the first frame, whatever came before.
                     return self.focus();
                 }
                 self.now = now;
+                self.note_frame(now);
                 self.theme.tick(now);
                 let elapsed = self.elapsed();
                 if let Some(departure) = self.departure.as_mut()
@@ -920,7 +957,7 @@ impl Greeter {
         session
             .env
             .push(format!("LANGUAGE={}", self.region.language.code()));
-        self.entered = true;
+        self.end_entrance();
         self.note = None;
         self.phase = Phase::Checking(self.elapsed());
         // The field empties now: the password goes to greetd, and nowhere else.
