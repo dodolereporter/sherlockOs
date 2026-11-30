@@ -193,7 +193,10 @@ iced 0.14 can only focus its text fields. `focus::Focusable` wraps the other com
 registers with iced's focus operations, triggers the action on Enter or Space, and draws a
 2 px light blue ring 2 px away from the edge. A key held down activates only once. A
 component that becomes disabled loses the focus. A click clears the ring, like
-`:focus-visible` in a browser. The program moves the focus around:
+`:focus-visible` in a browser. `id(..)` lets `widget::operation::focus` give it the focus;
+`tab_stop(false)` keeps it enabled for the pointer while Tab and the focus operations pass it
+by: a row of choices of which only the chosen one is a stop, the arrows moving the choice (the
+pills of the users on the login screen, lot D-24h). The program moves the focus around:
 
 ```rust
 fn subscription(&self) -> Subscription<Message> {

@@ -2,6 +2,7 @@
 # addressed as « tu ».
 
 greeter-other = Autre…
+greeter-back = Changer d'utilisateur
 greeter-user-name = Nom d'utilisateur
 greeter-desktop = Bureau
 greeter-game = Mode jeu

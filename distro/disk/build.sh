@@ -85,7 +85,11 @@ rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
 # Nor the key's account: the installer creates the user's (S-21).
 rm -rf "$root/etc/sysusers.d/sherlockos-live.conf" "$root/etc/tmpfiles.d/sherlockos-live.conf" \
     "$root/etc/sudoers.d/49-sherlockos-live" \
-    "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules"
+    "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules" \
+    "$root/etc/systemd/system/sherlockos-live-password.service" \
+    "$root/etc/systemd/system/multi-user.target.wants/sherlockos-live-password.service"
+# Nor its session opened without a login (S-28): greetd's file of the package, the login screen.
+install -m 644 "$repo/distro/packages/sherlockos/greeter/sherlockos.toml" "$root/etc/greetd/sherlockos.toml"
 chmod 750 "$root/etc/sudoers.d"
 chmod 440 "$root/etc/sudoers.d/10-wheel"
 install -m 400 "$work/shadow" "$root/etc/shadow"
