@@ -20,6 +20,7 @@ chmod 755 "$root"
 trap 'rm -rf "$root"' EXIT
 install -d "$root/build"
 cp "$repo/distro/packages/sherlockos-update/PKGBUILD" "$repo"/distro/update/sherlockos-update* \
+    "$repo"/distro/update/sherlockos-pacnew \
     "$repo"/distro/update/sherlockos-migrate "$repo"/distro/update/*.{timer,rules} \
     "$repo"/distro/update/update.{conf,schema.json} "$root/build/"
 # A migration of the test, to see it shipped.
@@ -29,7 +30,7 @@ chown -R builder:builder "$root/build"
 check "the package installs, with its dependencies" \
     pacman -U --noconfirm "$root"/build/sherlockos-update-1.0-1-any.pkg.tar.zst
 for file in /usr/lib/sherlockos/sherlockos-update /usr/lib/sherlockos/sherlockos-update-notify \
-    /usr/lib/sherlockos/sherlockos-migrate /usr/lib/sherlockos/migrations/0001-test; do
+    /usr/lib/sherlockos/sherlockos-pacnew /usr/lib/sherlockos/sherlockos-migrate /usr/lib/sherlockos/migrations/0001-test; do
     check "$file is a program" test -x "$file"
 done
 for file in /etc/sherlockos/update.conf /usr/share/sherlockos/update.schema.json \

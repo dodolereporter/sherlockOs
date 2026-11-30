@@ -27,7 +27,10 @@ install -d "$work" "$(dirname "$output")"
 # Windows' boot manager, faked: it says it started, then stops the machine.
 cat >"$work/fake.cfg" <<'CFG'
 serial --unit=0 --speed=115200
-terminal_output serial console
+# The serial port alone, and a line ending first: the marker alone on its line once, after the
+# escape sequences GRUB's menu left on the port.
+terminal_output serial
+echo ""
 echo WINDOWS-OK
 sleep 2
 halt

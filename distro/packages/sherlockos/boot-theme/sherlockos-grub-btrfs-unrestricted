@@ -1,0 +1,13 @@
+#!/bin/bash
+# Lets the snapshots' entries of grub-btrfs boot without the administrator's password, as
+# SherlockOS's own do (lot S-19): grub-btrfs writes them restricted once GRUB has superusers, and
+# has no setting for it. Editing them still asks for the password. Run when grub-btrfs.cfg
+# changes (sherlockos-grub-btrfs-unrestricted.path). docs/boot-theme.md, "Security".
+set -euo pipefail
+
+file="${1:-/efi/grub/grub-btrfs.cfg}"
+[[ -f "$file" ]] || exit 0
+# Only when an entry lacks the option: the rewrite would otherwise wake the path unit again.
+if grep -E "^[[:space:]]*(menuentry|submenu) '" "$file" | grep -vq -- "' --unrestricted"; then
+    sed -i -E "s/^([[:space:]]*(menuentry|submenu) '[^']*')( --unrestricted)?/\1 --unrestricted/" "$file"
+fi

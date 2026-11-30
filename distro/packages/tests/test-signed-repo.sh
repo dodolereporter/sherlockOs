@@ -26,8 +26,12 @@ sed -i "/^\\[core\\]/i [sherlockos]\\nSigLevel = Required DatabaseRequired\\nSer
     /etc/pacman.conf
 
 check "pacman accepts the signed database" pacman -Sy --noconfirm
+# A cache of its own: the runner's shared pacman cache may hold a sherlockos-keyring of the same
+# name built by another run, which pacman would take and refuse (its checksum differs).
+fresh_cache="$(mktemp -d)"
 check "and installs sherlockos-keyring from it, its signature checked" \
-    pacman -S --noconfirm sherlockos-keyring
+    pacman -S --noconfirm --cachedir "$fresh_cache" sherlockos-keyring
+rm -rf "$fresh_cache"
 for package in "$output"/*.pkg.tar.zst; do
     check "$(basename "$package") is signed by the project's key" \
         pacman-key --verify "$package.sig" "$package"
