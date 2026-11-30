@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the migration 0004-multilib on a throwaway folder standing for /, on any machine with sh
+# Tests the migration 0006-multilib on a throwaway folder standing for /, on any machine with sh
 # and sed: [multilib] turned on in the pacman.conf the disk's build wrote, nothing else changed, run
 # twice; one already on, or changed by its user, left. `just test-update`, and the `scripts` job of
 # the CI.
@@ -8,7 +8,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=distro/packages/tests/fake-repo.sh
 . "$here/../../packages/tests/fake-repo.sh"
-migration="$here/../migrations/0004-multilib"
+migration="$here/../migrations/0006-multilib"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 export SHERLOCKOS_ROOT="$root"

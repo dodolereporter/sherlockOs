@@ -92,9 +92,12 @@ Include = /etc/pacman.d/sherlockos-mirrors/arch
 ```
 
 `[multilib]` (lot S-16) holds Arch's 32-bit libraries, which Steam and Proton need: none is
-installed by default, they come with the packages that need them. It is read at the same date as
+installed by default, they come with the module Gaming (ADR 0060). It is on in every system, the
+module installed or not, so that the module resolves when it is added, at the installation or
+later: no package can change `pacman.conf`, and an update's `pacman -Su` runs before its
+migrations. It is read at the same date as
 `[core]` and `[extra]`, through the same mirrorlist. A system installed before turns it on with the
-migration `0004-multilib`, which uncomments the two lines the installation left commented, and
+migration `0006-multilib`, which uncomments the two lines the installation left commented, and
 leaves a `pacman.conf` whose user changed them; its database then comes with the next check of the
 service (or `pacman -Sy`).
 
