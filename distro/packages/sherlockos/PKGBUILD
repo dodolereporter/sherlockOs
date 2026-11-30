@@ -395,6 +395,11 @@ package_sherlockos-installer() {
     "$pkgdir/usr/share/applications/sherlockos-installer.desktop"
   install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
     "$pkgdir/etc/xdg/autostart/sherlockos-installer.desktop"
+  # The recipe of an installed system, shared with distro/disk/build.sh (ADR 0055): the engine
+  # runs it around pacstrap, with the files it puts.
+  install -Dm755 distro/disk/sherlockos-install-recipe \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-install-recipe"
+  distro/disk/recipe-files.sh "$pkgdir/usr/share/sherlockos/install-recipe/files"
   # The automated installation of the bench (docs/installer.md), in a virtual machine given a
   # plan only; enabled here, so that the system the key installs never has it.
   install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \

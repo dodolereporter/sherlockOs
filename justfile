@@ -254,6 +254,10 @@ test-keyring:
 test-publish:
     distro/arch/container.sh distro/packages/tests/test-publish.sh
 
+# Tests the recipe shared by the disk's build and the installer, on a root of files (docs/disk.md)
+test-recipe:
+    distro/disk/tests/test-recipe.sh
+
 # Tests the tags of the version releases, then release.sh against a fake GitHub (docs/releases.md)
 test-release:
     distro/packages/tests/test-release-tag.sh
@@ -287,6 +291,7 @@ check-scripts:
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
+    shellcheck -x distro/disk/build.sh distro/disk/sherlockos-install-recipe distro/disk/recipe-files.sh distro/disk/tests/*.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
