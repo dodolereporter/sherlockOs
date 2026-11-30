@@ -50,6 +50,12 @@ cat >"$root/bin/systemd-run" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ROOT/notified"
 STUB
+# sherlockos-pacnew: the files of $root/review left for the user.
+cat >"$root/bin/fake-pacnew" <<'STUB'
+#!/usr/bin/env bash
+sed 's/^/review /' "$FAKE_ROOT/review" 2>/dev/null || true
+STUB
+export SHERLOCKOS_UPDATE_PACNEW="$root/bin/fake-pacnew"
 # fwupdmgr: its calls logged; the updates of $root/firmware.json, none (status 2) without it.
 cat >"$root/bin/fwupdmgr" <<'STUB'
 #!/usr/bin/env bash
@@ -122,6 +128,7 @@ check "pacman's databases are those of the plan" \
 check "the state says it" test "$(state result)" == installed
 check "no restart needed" test "$(state restart)" == no
 check "the user is told, in the session" test "$(told installed)" == 1
+check "no .pacnew to compare" test "$(state pacnew)" == 0
 check "fwupd asked: no new firmware" test "$(state firmware)" == 0
 printf '%s' '{"Devices":[{"Name":"System Firmware","Version":"1.0","Releases":[{"Version":"1.2"}]},{"Name":"Touchpad","Version":"3"}]}' \
     >"$root/firmware.json"
@@ -137,7 +144,11 @@ check "downloads" test -f "$root/cache/sherlockos-hello-1.2-1-any.pkg.tar.zst"
 check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
 check "the state says it is ready" test "$(state result)" == ready
 check "the user is told it is ready" test "$(told ready)" == 1
+echo /etc/nanorc >"$root/review"
 check "asked by the user, it installs" test "$(status run --now)" == 0
+check "a .pacnew to compare: the state counts it" test "$(state pacnew)" == 1
+check "and lists it" grep -qx /etc/nanorc /var/lib/sherlockos-update/pacnew
+check "the user is told" test "$(told pacnew)" == 1
 check "a new firmware: the state counts it" test "$(state firmware)" == 1
 check "and names it" grep -qx 'System Firmware: 1.0 -> 1.2' /var/lib/sherlockos-update/firmware
 check "the user is told" test "$(told firmware)" == 1
@@ -158,6 +169,7 @@ check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
 check "the user is asked to restart" test "$(told restart)" == 1
+check "the same .pacnew is not told again" test "$(told pacnew)" == 1
 check "the same firmware is not told again" test "$(told firmware)" == 1
 check "and never installed" not grep -qE '^(update|install|upgrade)' "$root/fwupd"
 

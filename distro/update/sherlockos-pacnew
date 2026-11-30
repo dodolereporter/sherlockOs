@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# The configuration files an update left beside the installed ones as .pacnew (lot S-25,
+# docs/updates.md). pacman writes a .pacnew when a file of /etc it would update was changed on the
+# machine: it never overwrites it.
+#
+#   sherlockos-pacnew merge PLAN    PLAN: "name old new" lines of the update (sherlockos-update)
+#
+# For the files of our packages (the group sherlockos): the same content, the .pacnew is removed;
+# the file as the package installed it before, the new one replaces it; changed here, the change
+# and the new version are merged with diff3 when they touch different lines, the file of before
+# kept in the backup folder. Anything else is left as it is, and printed as `review <path>`: the
+# user decides. Every step is said on the standard output.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_PACNEW_ETC      where the .pacnew are looked for, /etc by default
+#   SHERLOCKOS_PACNEW_CACHE    pacman's package cache, from pacman-conf by default
+#   SHERLOCKOS_PACNEW_BACKUP   the files of before a merge, /var/lib/sherlockos-update/pacnew-backup
+set -euo pipefail
+umask 022
+export LC_ALL=C
+
+etc="${SHERLOCKOS_PACNEW_ETC:-/etc}"
+cache="${SHERLOCKOS_PACNEW_CACHE:-$(pacman-conf CacheDir 2>/dev/null | head -n 1)}"
+cache="${cache:-/var/cache/pacman/pkg}"
+backup="${SHERLOCKOS_PACNEW_BACKUP:-/var/lib/sherlockos-update/pacnew-backup}"
+
+[[ $# -eq 2 && "$1" == merge && -f "$2" ]] || { printf 'usage: sherlockos-pacnew merge PLAN\n' >&2; exit 2; }
+plan="$2"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mapfile -t ours < <(pacman -Qqg sherlockos 2>/dev/null || true)
+
+say() {
+    printf 'pacnew: %s\n' "$*"
+}
+is_ours() {
+    local package
+    for package in "${ours[@]}"; do
+        [[ "$package" == "$1" ]] && return 0
+    done
+    return 1
+}
+# base PACKAGE FILE: the file as the version of PACKAGE before the update installed it, from the
+# package left in the cache, into $work/base; fails when it is not there.
+base() {
+    local version archive
+    version="$(awk -v name="$1" '$1 == name { print $2 }' "$plan")"
+    [[ -n "$version" ]] || return 1
+    for archive in "$cache/$1-$version"-*.pkg.tar.*; do
+        [[ "$archive" != *.sig && -f "$archive" ]] || continue
+        bsdtar -xOf "$archive" "${2#/}" >"$work/base" 2>/dev/null && return 0
+    done
+    return 1
+}
+keep_before() {
+    mkdir -p "$backup$(dirname "$1")"
+    cp -a "$1" "$backup$1"
+}
+
+while IFS= read -r -d '' new; do
+    file="${new%.pacnew}"
+    if [[ -f "$file" ]] && cmp -s "$file" "$new"; then
+        rm -f "$new"
+        say "$file: the new version is the one installed"
+        continue
+    fi
+    owner="$(pacman -Qqo "$file" 2>/dev/null || true)"
+    if [[ -z "$owner" ]] || ! is_ours "$owner" || [[ ! -f "$file" ]] || ! base "$owner" "$file"; then
+        say "$file: left for the user to compare (${owner:-no package})"
+        printf 'review %s\n' "$file"
+        continue
+    fi
+    if cmp -s "$file" "$work/base"; then
+        keep_before "$file"
+        mv -f "$new" "$file"
+        say "$file: not changed here, replaced by the version of $owner"
+    elif diff3 -m "$file" "$work/base" "$new" >"$work/merged"; then
+        keep_before "$file"
+        cat "$work/merged" >"$file"
+        rm -f "$new"
+        say "$file: the change made here and the version of $owner merged"
+    else
+        say "$file: the change made here and the version of $owner touch the same lines"
+        printf 'review %s\n' "$file"
+    fi
+done < <(find "$etc" -xdev -name '*.pacnew' -type f -print0 2>/dev/null | sort -z)
