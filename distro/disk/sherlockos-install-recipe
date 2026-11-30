@@ -7,10 +7,12 @@
 #   sherlockos-install-recipe [--files DIR] prepare ROOT
 #       before pacstrap: the initramfs's settings, so that the kernels' is never built for this
 #       machine (no autodetect)
-#   sherlockos-install-recipe [--files DIR] configure ROOT ARCH_DATE
+#   sherlockos-install-recipe [--files DIR] configure ROOT ARCH_DATE [MIGRATION]
 #       after pacstrap: the system's files, pacman reading [sherlockos] first and Arch's archive
 #       at ARCH_DATE (YYYY/MM/DD), snapper and grub-btrfs, the kernel's command line, root locked,
-#       the locales, every migration marked applied, the units enabled
+#       the locales, the migrations marked applied, the units enabled. With MIGRATION (NNNN, the
+#       last one this recipe knows), only those up to it: the packages installed may be newer
+#       than the recipe, and bring migrations it does not make (ADR 0055)
 #
 # Not done here, as it is the machine's: the file systems and /etc/fstab, the initramfs, GRUB, the
 # language, the keyboard, the host name and the account.
@@ -29,7 +31,7 @@ fail() {
     exit 1
 }
 usage() {
-    fail "usage: sherlockos-install-recipe [--files DIR] prepare ROOT | configure ROOT ARCH_DATE"
+    fail "usage: sherlockos-install-recipe [--files DIR] prepare ROOT | configure ROOT ARCH_DATE [MIGRATION]"
 }
 
 if [[ "${1:-}" == --files ]]; then
@@ -50,8 +52,9 @@ prepare() {
 }
 
 configure() {
-    [[ $# -eq 1 ]] || usage
-    local date="$1" mirrors
+    [[ $# -eq 1 || $# -eq 2 ]] || usage
+    local date="$1" through="${2:-}" mirrors
+    [[ -z "$through" || "$through" =~ ^[0-9]{4}$ ]] || fail "a migration is numbered NNNN, not $through"
     [[ "$date" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] || fail "the date of Arch's archive is YYYY/MM/DD, not $date"
     [[ -f "$root/etc/pacman.conf" && -x "$root/usr/bin/bash" ]] ||
         fail "$root holds no system: pacstrap first"
@@ -100,8 +103,11 @@ configure() {
     # installer asks for the user's account, an administrator through sudo.
     arch-chroot "$root" passwd -l root
     arch-chroot "$root" locale-gen
-    # A new system: every migration it ships is applied already (docs/updates.md).
-    if [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" ]]; then
+    # A new system: every migration it ships is applied already (docs/updates.md), or, made from
+    # newer packages than the recipe, those the recipe knows.
+    if [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" && -n "$through" ]]; then
+        arch-chroot "$root" /usr/lib/sherlockos/sherlockos-migrate baseline --through "$through"
+    elif [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" ]]; then
         arch-chroot "$root" /usr/lib/sherlockos/sherlockos-migrate baseline
     fi
     arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer \

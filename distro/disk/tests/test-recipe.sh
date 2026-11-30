@@ -90,6 +90,11 @@ for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migra
     check "runs in the system: $command" grep -qxF "$command" "$work/chroot.log"
 done
 
+: >"$work/chroot.log"
+check "configure refuses a migration that is not NNNN" bash -c '! "$@"' _ "${recipe[@]}" configure "$root" 2026/11/27 12
+check "configure with the last migration the recipe knows" "${recipe[@]}" configure "$root" 2026/11/27 0002
+check "  marks those up to it only" grep -qxF '/usr/lib/sherlockos/sherlockos-migrate baseline --through 0002' "$work/chroot.log"
+
 if [[ "$failures" -gt 0 ]]; then
     printf 'test-recipe: %d failure(s)\n' "$failures"
     exit 1

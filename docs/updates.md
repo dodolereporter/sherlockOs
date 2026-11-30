@@ -201,6 +201,7 @@ installs them in `/usr/lib/sherlockos/migrations`. `sherlockos-migrate`:
 | `sherlockos-migrate status` | `applied=NNNN`, then `pending=NNNN-name` for each one to apply |
 | `sherlockos-migrate run` | Applies those, in the order of their numbers, each once; stops at the first that fails |
 | `sherlockos-migrate baseline` | Marks every migration present as applied: a new system has nothing to migrate |
+| `sherlockos-migrate baseline --through NNNN` | Marks those up to NNNN only: a system the install key's recipe made, from newer packages (ADR 0055) |
 
 - **Once each, in order.** `/var/lib/sherlockos/migration` holds the number of the last one
   applied, written after each success; a system without it applies them all. Two migrations of
@@ -215,7 +216,10 @@ installs them in `/usr/lib/sherlockos/migrations`. `sherlockos-migrate`:
   restart it proposes. Migrations left by a `pacman -Syu` made by hand are applied at the next run,
   between a snapshot before and one after, once nothing waits (battery, game).
 - **A new system.** The installer runs `sherlockos-migrate baseline` in the installed system, and
-  `distro/disk/build.sh` in the disk it builds.
+  `distro/disk/build.sh` in the disk it builds. Installed from the network (ADR 0055), the key may
+  be older than the packages it installs: its recipe marks applied those up to the last one it
+  knows (`baseline --through`, the number in `/usr/share/sherlockos/install-recipe/migration`),
+  and the engine then runs the others (`sherlockos-migrate run`), as an update would.
 
 **A migration that fails** stops the migrations (the next ones are not applied, its name is kept in
 `/var/lib/sherlockos/migration-failed`). The update then goes back to the snapshot taken before

@@ -6,6 +6,7 @@ pub mod disks;
 pub mod plan;
 pub mod probe;
 pub mod run;
+pub mod source;
 pub mod steps;
 
 pub use plan::{Plan, PlanError};
