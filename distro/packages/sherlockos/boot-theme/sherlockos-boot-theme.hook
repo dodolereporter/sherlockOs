@@ -1,11 +1,10 @@
-# Puts the GRUB theme on the EFI partition again when it, GRUB or os-prober change (lot S-19).
+# Puts the GRUB theme on the EFI partition again when it or GRUB change (lot S-19).
 [Trigger]
 Type = Package
 Operation = Install
 Operation = Upgrade
 Target = sherlockos-boot-theme
 Target = grub
-Target = os-prober
 
 [Action]
 Description = Installing the GRUB theme of SherlockOS...

@@ -41,6 +41,6 @@ submenu '2026-11-28 12:00:00 | single | boot-test' --unrestricted {
     }
 }
 CFG
-mcopy -o -i "$esp" "$temp/settings.cfg" "$temp/other-systems.cfg" ::/grub/sherlockos/
-mcopy -o -i "$esp" "$temp/grub-btrfs.cfg" ::/grub/
+mcopy -o -i "$esp" "$temp/settings.cfg" ::/grub/sherlockos/
+mcopy -o -i "$esp" "$temp/grub-btrfs.cfg" "$temp/other-systems.cfg" ::/grub/
 printf 'disk-variant: %s at %s, with a Windows entry and a snapshot\n' "$copy" "$size"

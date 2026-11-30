@@ -20,10 +20,16 @@
 #   BOOT_NETWORK   1: a virtio network card behind QEMU's user network (DHCP, DNS, outside
 #                  access through the host); none by default
 #   BOOT_MARKER    the line waited for, BOOT-OK by default (INSTALL-OK for distro/tests/install.sh)
+#   BOOT_FAIL_MARKER  a line that ends the wait at once, as a failure (INSTALL-FAILED); none by
+#                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
+#   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
+#                  made from OVMF's when missing; a throwaway copy by default
+#   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
+#                  "end ret" to start the last entry of GRUB's menu)
 #   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
 #                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
 #   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
@@ -117,8 +123,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The UEFI variables must be writable: work on a throwaway copy.
-cp "$ovmf_vars" "$temp/vars.fd"
+# The UEFI variables must be writable: a throwaway copy, or the file kept between boots.
+vars="$temp/vars.fd"
+if [[ -n "${BOOT_VARS:-}" ]]; then
+    vars="$BOOT_VARS"
+    [[ -f "$vars" ]] || cp "$ovmf_vars" "$vars"
+else
+    cp "$ovmf_vars" "$vars"
+fi
 
 # shellcheck source=distro/tests/qemu-cpu.sh
 . "$here/qemu-cpu.sh"
@@ -136,7 +148,7 @@ fi
 qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
-    -drive "if=pflash,format=raw,unit=1,file=$temp/vars.fd" \
+    -drive "if=pflash,format=raw,unit=1,file=$vars" \
     -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
     -vga std -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
@@ -159,6 +171,7 @@ marker_seen() {
 }
 
 result=""
+keys_sent=0
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
@@ -179,6 +192,13 @@ while [[ -z "$result" ]]; do
         else
             result="QEMU stopped (code $qemu_code) without writing $marker"
         fi
+    elif [[ -n "${BOOT_FAIL_MARKER:-}" ]] && grep -qa -- "^$BOOT_FAIL_MARKER" "$log"; then
+        result="$BOOT_FAIL_MARKER written"
+    elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
+        keys_sent=1
+        # shellcheck disable=SC2086 # one argument per key.
+        python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
+        printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
     elif ((SECONDS - start >= timeout)); then
         if [[ "$capture_only" == 1 ]]; then
             result=captured
