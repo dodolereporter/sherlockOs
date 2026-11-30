@@ -3702,7 +3702,12 @@ dependencies = [
 name = "sherlock-app"
 version = "2027.0.0"
 dependencies = [
+ "iced",
+ "iced_exwlshell",
  "serde_json",
+ "sherlock-conversations",
+ "sherlock-ui",
+ "tracing",
 ]
 
 [[package]]

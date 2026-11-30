@@ -8,8 +8,17 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Shell toolkit (ADR 0014): `thread-pool` runs the calls to the conversations' service off the
+# interface thread. The version Control Room pins.
+iced = { version = "=0.14.0", default-features = false, features = ["thread-pool"] }
+# Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Control Room's. Same version.
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+sherlock-ui = { path = "../sherlock-ui" }
+# The conversations, their service and its client (workspace crate, ADR 0058).
+sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
 # The events of a conversation: the version the workspace pins.
 serde_json = "=1.0.154"
+tracing = "=0.1.44"
 
 [lints]
 workspace = true
