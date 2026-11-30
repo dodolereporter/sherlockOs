@@ -1,6 +1,8 @@
 # ADR 0059: Secure Boot with the machine's own keys, and the disk unlocked by the TPM2
 
-- Status: proposed
+- Status: accepted (by the author, 2026-11-30: GRUB with its OpenPGP check, systemd-boot with
+  UKIs only if the CI shows that chain too fragile, said first; PCR 7 only, without a PIN, a PIN
+  as a choice later; the disk's question in the system's language)
 - Date: 2026-11-30
 - Lot: S-31 (decisions of the author, 2026-11-30: Secure Boot of level 1 with `sbctl`, and the
   encrypted disk unlocked by the TPM2 as BitLocker does, both in the second beta)
@@ -114,7 +116,7 @@ What that change breaks, and how it is replaced:
 | Today (busybox) | With the systemd initramfs |
 | --- | --- |
 | `grub-btrfs-overlayfs`: a snapshot started read-only with a layer in memory | systemd's own `systemd.volatile=overlay`, added to the snapshots' entries (`GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS`) |
-| `sherlockos-crypt-prompt`: the question in French | `systemd-cryptsetup` asks in English (« Please enter passphrase for disk… »). A small password agent of ours in the initramfs, in place of `systemd-ask-password-plymouth` for the disk, asks plymouth the French question and answers through `systemd-reply-password` |
+| `sherlockos-crypt-prompt`: the question in the system's language | `systemd-cryptsetup` asks in English only (« Please enter passphrase for disk… »). A small password agent of ours in the initramfs, in place of `systemd-ask-password-plymouth` for the disk, asks plymouth the question in the system's language (English by default, French when chosen) and answers through `systemd-reply-password` |
 | `/run/sherlockos-crypt-prompt` (lot S-31) | The initramfs's journal, kept by `systemd-journald` |
 | `cryptdevice=` | `rd.luks.name=`; a migration changes `/etc/kernel/cmdline` |
 
@@ -165,6 +167,14 @@ Microsoft's keys) and `swtpm` (`-tpmdev emulator`, `tpm-crb`). The bench gains:
    busybox, its migration.
 4. The TPM2 token, its page, the CI with `swtpm`.
 5. The installer.
+
+### The language
+
+SherlockOS is in English by default, like every system; French is chosen at the installation and
+in Control Room (decision of the author, 2026-11-30). Everything of the boot follows the system's
+language, English when none is chosen: the disk's question (the agent above, and
+`sherlockos-crypt-prompt` on the rescue entry), GRUB's messages and entries (`set lang` of
+`theme.cfg`), the splash.
 
 ## Consequences
 
