@@ -11,9 +11,8 @@ iso_application="SherlockOS install key"
 iso_version="${SHERLOCKOS_VERSION:-0.0.0}"
 install_dir="sherlock"
 buildmodes=('iso')
-# UEFI only (ADR 0001); systemd-boot is archiso's loader for the key. The loader of an installed
-# system is decided by S-11.
-bootmodes=('uefi.systemd-boot')
+# UEFI only (ADR 0001); GRUB in SherlockOS's theme, as on an installed system (grub/grub.cfg).
+bootmodes=('uefi.grub')
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')

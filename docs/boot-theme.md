@@ -60,7 +60,17 @@ never a black screen.
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 
 A pacman hook runs `sherlockos-boot-theme` when the package or `grub` change. It does
-nothing where `/efi/grub` does not exist (the install key, which boots with systemd-boot).
+nothing where `/efi/grub` does not exist (the install key, whose menu is made by its build).
+
+## The install key's menu
+
+The key boots GRUB too (archiso's `uefi.grub` boot mode, ADR 0055), with the same theme:
+`distro/image/build.sh` takes it from this run's `sherlockos-boot-theme` and puts it beside the
+key's menu, `distro/image/profile/grub/grub.cfg` (`/boot/grub/sherlockos` on the key), with GRUB's
+French messages. GRUB's binary is archiso's, with every module inside: the menu loads those it
+needs, then reads the theme from the key. The key does not know the screen: the 2x theme is tried
+first, then 1x, then the compact one. Its entries: « Installer SherlockOS », « Démarrage de
+secours (noyau LTS) » while the key has two kernels, « Réglages du firmware »; 5 s, always shown.
 
 ## The wordmark
 

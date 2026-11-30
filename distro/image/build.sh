@@ -32,7 +32,7 @@ give_back() {
 }
 trap give_back EXIT
 
-arch_setup archiso git
+arch_setup archiso git grub
 
 # The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, in our
 # repository: Arch's kernel never gets in first (ADR 0042). The CI's repository has it already.
@@ -59,6 +59,19 @@ generation="$(grep -v '^#' "$repo/distro/image/installer-key" | grep -m 1 -E '^[
 printf '%s\n' "$generation" |
     install -D -m 644 /dev/stdin "$work/profile/airootfs/usr/share/sherlockos/installer-key"
 printf 'image: a key of generation %s\n' "$generation"
+
+# The boot menu's theme, from this repository's sherlockos-boot-theme, beside GRUB's menu on the
+# key (profile/grub/grub.cfg, docs/boot-theme.md), with GRUB's messages in French.
+theme_package=("$packages"/sherlockos-boot-theme-[0-9]*.pkg.tar.zst)
+[[ -f "${theme_package[0]}" ]] || fail "no sherlockos-boot-theme in distro/output/repo"
+install -d "$work/theme"
+bsdtar -xf "${theme_package[0]}" -C "$work/theme" usr/share/sherlockos/boot-theme
+cp -r "$work/theme/usr/share/sherlockos/boot-theme" "$work/profile/grub/sherlockos"
+[[ -f "$work/profile/grub/sherlockos/theme.cfg" && -f "$work/profile/grub/sherlockos/1x/theme.txt" ]] ||
+    fail "the boot theme of ${theme_package[0]##*/} is not whole"
+if [[ -f /usr/share/locale/fr/LC_MESSAGES/grub.mo ]]; then
+    install -D -m 644 /usr/share/locale/fr/LC_MESSAGES/grub.mo "$work/profile/grub/locale/fr.mo"
+fi
 
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.
@@ -111,16 +124,16 @@ for module in nvidia-open nvidia-open-lts; do
     grep -E "^$module " "$pkglist" || fail "$module is not in the image"
 done
 
-# For the boot test of the fallback kernel, the second boot entry, started by QEMU without
-# systemd-boot, as for the disk: its kernel, its initramfs, and the command line of its entry as
-# mkarchiso wrote it (with the key's folder and the UUID its initramfs searches for).
+# For the boot test of the fallback kernel, the second boot entry, started by QEMU without GRUB,
+# as for the disk: its kernel, its initramfs, and the command line of its entry as mkarchiso wrote
+# it (with the key's folder and the UUID its initramfs searches for).
 lts="$(find "$work/build" -name vmlinuz-linux-lts -print -quit)"
 [[ -n "$lts" && -f "${lts%/*}/initramfs-linux-lts.img" ]] || fail "mkarchiso left no linux-lts to start"
-entry="$(find "$work/build" -path '*/loader/entries/02-sherlockos-fallback.conf' -print -quit)"
-[[ -n "$entry" ]] || fail "mkarchiso wrote no entry for the fallback kernel"
+menu="$(find "$work/build" -maxdepth 2 -path '*/grub/grub.cfg' -print -quit)"
+[[ -n "$menu" ]] || fail "mkarchiso wrote no GRUB menu"
 install -d "$output/fallback"
 cp "$lts" "${lts%/*}/initramfs-linux-lts.img" "$output/fallback/"
-sed -n 's/^options *//p' "$entry" >"$output/fallback/cmdline"
+sed -n 's|^ *linux [^ ]*/vmlinuz-linux-lts *||p' "$menu" >"$output/fallback/cmdline"
 grep -q 'archisosearchuuid=[0-9]' "$output/fallback/cmdline" ||
     fail "the fallback kernel's command line has no UUID: $(cat "$output/fallback/cmdline")"
 

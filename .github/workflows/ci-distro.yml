@@ -469,13 +469,15 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
+      # The key boots from its EFI partition like a USB stick; its GRUB menu, in SherlockOS's
+      # theme, waits 5 s: the screenshots show it (ADR 0055, docs/boot-theme.md).
       - name: just test-boot the image
         env:
           BOOT_TIMEOUT: "240"
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-sherlockos
           BOOT_NETWORK: "1"
+          BOOT_CAPTURES: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
 
       # The key's fallback kernel, its second boot entry (linux-lts and nvidia-open-lts), started
@@ -509,6 +511,7 @@ jobs:
           name: image-boot
           path: |
             distro/tests/output/boot-sherlockos*/screenshot.png
+            distro/tests/output/boot-sherlockos*/capture-*.png
             distro/tests/output/boot-sherlockos*/serial.log
           if-no-files-found: warn
           retention-days: 3
