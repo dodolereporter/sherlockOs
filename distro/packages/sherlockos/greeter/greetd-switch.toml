@@ -1,0 +1,10 @@
+# greetd's configuration for the second login screens (ADR 0056, lot D-24m), read by
+# sherlockos-greetd@<console>.service, whose --vt gives the console: our login screen as on
+# console 1, in its --switch mode, as Arch's greetd user.
+[terminal]
+# Replaced by --vt; greetd wants it in the file all the same.
+vt = "next"
+
+[default_session]
+command = "/usr/lib/sherlockos/compositor --greeter -- /usr/lib/sherlockos/sherlockos-greeter --switch"
+user = "greeter"

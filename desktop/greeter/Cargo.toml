@@ -10,6 +10,11 @@ publish.workspace = true
 name = "sherlockos-greeter"
 path = "src/main.rs"
 
+# Switching user: a second login screen on a free console (ADR 0056).
+[[bin]]
+name = "sherlockos-switch-user"
+path = "src/switch_user.rs"
+
 [dependencies]
 # Toolkit of the shell (ADR 0014), with the features of the lock screen, whose look it shares.
 iced = { version = "=0.14.0", default-features = false, features = [
