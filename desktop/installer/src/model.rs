@@ -29,11 +29,11 @@ impl Page {
         Page::Done,
     ];
 
-    /// The page after this one, `Network` left out when the machine is already online.
-    pub fn next(self, online: bool) -> Option<Page> {
+    /// The page after this one, `Network` left out when a cable already links the machine.
+    pub fn next(self, link: Link) -> Option<Page> {
         let index = Page::ALL.iter().position(|p| *p == self)?;
         let next = *Page::ALL.get(index + 1)?;
-        if next == Page::Network && online {
+        if next == Page::Network && link == Link::Wired {
             Some(Page::Disk)
         } else {
             Some(next)
@@ -41,13 +41,13 @@ impl Page {
     }
 
     /// The page before this one; none once the installation started.
-    pub fn back(self, online: bool) -> Option<Page> {
+    pub fn back(self, link: Link) -> Option<Page> {
         if self >= Page::Installing || self == Page::Welcome {
             return None;
         }
         let index = Page::ALL.iter().position(|p| *p == self)?;
         let back = *Page::ALL.get(index.checked_sub(1)?)?;
-        if back == Page::Network && online {
+        if back == Page::Network && link == Link::Wired {
             Some(Page::Keyboard)
         } else {
             Some(back)
@@ -55,9 +55,53 @@ impl Page {
     }
 }
 
+/// How the machine reaches the network, as NetworkManager says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Link {
+    #[default]
+    Offline,
+    /// A cable, or any link that is not Wi-Fi (a phone shared over USB): the network page is
+    /// left out.
+    Wired,
+    Wireless,
+}
+
+/// NetworkManager's `NM_STATE_CONNECTED_SITE`: a default route, the Internet perhaps behind it.
+const CONNECTED_SITE: u32 = 60;
+
+impl Link {
+    /// From NetworkManager's `State` and `PrimaryConnectionType`.
+    pub fn from_manager(state: u32, primary: &str) -> Link {
+        match (state >= CONNECTED_SITE, primary) {
+            (false, _) => Link::Offline,
+            (true, "802-11-wireless") => Link::Wireless,
+            (true, _) => Link::Wired,
+        }
+    }
+
+    pub fn online(self) -> bool {
+        self != Link::Offline
+    }
+}
+
+/// The installation needs the network: false while the key carries the system, true once it
+/// installs from the network (ADR 0055, proposed). « Continuer sans réseau » then goes.
+pub const NETWORK_REQUIRED: bool = false;
+
+/// Whether the network page may be left forward, by « Suivant ».
+pub fn leave_network(link: Link, required: bool) -> Result<(), Problem> {
+    if required && !link.online() {
+        Err(Problem::NoNetwork)
+    } else {
+        Ok(())
+    }
+}
+
 /// Why a page cannot be left yet; the window says it under the field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
+    /// The installation needs the network, and there is none (`NETWORK_REQUIRED`).
+    NoNetwork,
     NoDisk,
     DiskTooSmall,
     NoFullName,
@@ -261,14 +305,34 @@ mod tests {
     }
 
     #[test]
-    fn the_network_page_is_skipped_when_online() {
-        assert_eq!(Page::Keyboard.next(true), Some(Page::Disk));
-        assert_eq!(Page::Keyboard.next(false), Some(Page::Network));
-        assert_eq!(Page::Disk.back(true), Some(Page::Keyboard));
-        assert_eq!(Page::Disk.back(false), Some(Page::Network));
-        assert_eq!(Page::Installing.back(false), None);
-        assert_eq!(Page::Welcome.back(false), None);
-        assert_eq!(Page::Done.next(false), None);
+    fn the_network_page_is_skipped_by_cable_only() {
+        assert_eq!(Page::Keyboard.next(Link::Wired), Some(Page::Disk));
+        assert_eq!(Page::Keyboard.next(Link::Offline), Some(Page::Network));
+        // On Wi-Fi the page stays, to change the network.
+        assert_eq!(Page::Keyboard.next(Link::Wireless), Some(Page::Network));
+        assert_eq!(Page::Disk.back(Link::Wired), Some(Page::Keyboard));
+        assert_eq!(Page::Disk.back(Link::Offline), Some(Page::Network));
+        assert_eq!(Page::Installing.back(Link::Offline), None);
+        assert_eq!(Page::Welcome.back(Link::Offline), None);
+        assert_eq!(Page::Done.next(Link::Offline), None);
+    }
+
+    #[test]
+    fn the_link_comes_from_networkmanager() {
+        assert_eq!(Link::from_manager(20, ""), Link::Offline);
+        // Local only: no way out, offline for the installation.
+        assert_eq!(Link::from_manager(50, "802-3-ethernet"), Link::Offline);
+        assert_eq!(Link::from_manager(70, "802-3-ethernet"), Link::Wired);
+        assert_eq!(Link::from_manager(60, "802-11-wireless"), Link::Wireless);
+        assert_eq!(Link::from_manager(70, "gsm"), Link::Wired);
+    }
+
+    #[test]
+    fn the_network_is_needed_only_once_required() {
+        assert_eq!(leave_network(Link::Offline, false), Ok(()));
+        assert_eq!(leave_network(Link::Offline, true), Err(Problem::NoNetwork));
+        assert_eq!(leave_network(Link::Wireless, true), Ok(()));
+        assert_eq!(leave_network(Link::Wired, true), Ok(()));
     }
 
     #[test]

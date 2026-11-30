@@ -14,9 +14,12 @@ mod tests {
     use install_engine::Step;
     use install_engine::disks::{Disk, Kind, Partition};
     use installer::app::{self, Installer, Message};
-    use installer::model::Page;
-    use installer::system::Event;
+    use installer::model::{Link, Page};
+    use installer::network::{JoinProblem, Net};
+    use installer::system::{Event, NetState};
     use sherlock_ui::{color, i18n, theme};
+    use system_services::Problem;
+    use system_services::network::{Network, Outcome, Security, Wifi};
 
     const GIB: u64 = 1 << 30;
 
@@ -55,6 +58,37 @@ mod tests {
                 partitions: Vec::new(),
             },
         ]
+    }
+
+    /// Wi-Fi networks around, every one made up: the strongest first, as NetworkManager's
+    /// list is read.
+    fn wifi() -> Wifi {
+        let network = |ssid: &str, strength, security| Network {
+            ssid: ssid.into(),
+            strength,
+            security,
+            active: false,
+            saved: false,
+            path: format!("/ap/{strength}"),
+        };
+        Wifi {
+            enabled: true,
+            hardware_off: false,
+            device: Some("/dev/wifi".into()),
+            networks: vec![
+                network("Box-Exemple", 88, Security::Psk),
+                network("Cafe-du-Coin", 64, Security::Open),
+                network("Atelier-Test", 40, Security::Sae),
+                network("Entreprise-Demo", 20, Security::Other),
+            ],
+        }
+    }
+
+    fn offline_with(wifi: Wifi) -> Message {
+        Message::Net(Net::Read(Ok(NetState {
+            link: Link::Offline,
+            wifi,
+        })))
     }
 
     /// The blurred wallpapers of the lock screen behind the card, as on the key.
@@ -121,11 +155,12 @@ mod tests {
     }
 
     fn installer() -> Installer {
-        let mut installer = Installer::new(disks(), 10 * GIB, false);
+        let mut installer = Installer::new(disks(), 10 * GIB, Link::Offline);
         show_pictures(&mut installer);
         if let Some(stills) = stills() {
             let _ = installer.update(Message::Stills(stills));
         }
+        let _ = installer.update(offline_with(wifi()));
         let _ = installer.update(Message::Disk(0));
         let _ = installer.update(Message::FullName("Alex Martin".into()));
         let _ = installer.update(Message::Password("motdepasse".into()));
@@ -244,11 +279,101 @@ mod tests {
         i18n::set_thread_language(None);
     }
 
+    /// The Wi-Fi: a network picked asks its password, a wrong one is said, a short one never
+    /// sent, an enterprise network refused; joined, the page goes on; a cable lets it go on too.
+    /// With the network required (ADR 0055), « Continuer sans réseau » is gone.
+    #[test]
+    fn the_wifi_page() {
+        i18n::set_thread_language(Some(i18n::Language::French));
+        let mut installer = installer();
+        installer.show(Page::Network);
+        assert!(installer.can_go_forward());
+        let networks = wifi().networks;
+        let _ = installer.update(Message::Net(Net::Pick(networks[0].clone())));
+        assert_eq!(installer.net().picked.as_ref(), Some(&networks[0]));
+        let _ = installer.update(Message::Net(Net::Password("court".into())));
+        let _ = installer.update(Message::Net(Net::Join));
+        assert_eq!(installer.net().problem, Some(JoinProblem::ShortPassword));
+        assert_eq!(installer.net().joining, None);
+        let _ = installer.update(Message::Net(Net::Password("mauvais-mot".into())));
+        let _ = installer.update(Message::Net(Net::Join));
+        assert_eq!(installer.net().joining.as_deref(), Some("Box-Exemple"));
+        snapshot(&installer, (1920.0, 1080.0), "network-joining-fr-dark");
+        let _ = installer.update(Message::Net(Net::Joined(
+            Some(networks[0].clone()),
+            Ok(Outcome::WrongPassword),
+        )));
+        assert_eq!(installer.net().problem, Some(JoinProblem::WrongPassword));
+        assert!(installer.net().picked.is_some());
+        let _ = installer.update(Message::Net(Net::Reveal));
+        snapshot(
+            &installer,
+            (1920.0, 1080.0),
+            "network-wrong-password-fr-dark",
+        );
+        let _ = installer.update(Message::Net(Net::Pick(networks[3].clone())));
+        assert_eq!(installer.net().problem, Some(JoinProblem::Enterprise));
+        // A hidden network, by its name; polkit saying no is said too.
+        let _ = installer.update(Message::Net(Net::Hidden));
+        let _ = installer.update(Message::Net(Net::HiddenName("Reseau-Cache".into())));
+        snapshot(&installer, (1920.0, 1080.0), "network-hidden-fr-dark");
+        let _ = installer.update(Message::Net(Net::Join));
+        assert_eq!(installer.net().joining.as_deref(), Some("Reseau-Cache"));
+        let _ = installer.update(Message::Net(Net::Joined(
+            None,
+            Err(Problem::Refused("polkit".into())),
+        )));
+        assert_eq!(installer.net().problem, Some(JoinProblem::Refused));
+        // Joined: the list says so, « Suivant » goes on.
+        let mut joined = wifi();
+        joined.networks[0].active = true;
+        let _ = installer.update(Message::Net(Net::Joined(
+            Some(networks[0].clone()),
+            Ok(Outcome::Joined),
+        )));
+        assert_eq!(installer.net().problem, None);
+        let _ = installer.update(Message::Net(Net::Read(Ok(NetState {
+            link: Link::Wireless,
+            wifi: joined,
+        }))));
+        snapshot(&installer, (1920.0, 1080.0), "network-joined-fr-dark");
+        let _ = installer.update(Message::Next);
+        assert_eq!(installer.page(), Page::Disk);
+        // Back on it: the Wi-Fi page stays reachable to change the network.
+        let _ = installer.update(Message::Back);
+        assert_eq!(installer.page(), Page::Network);
+        // Required: offline, « Suivant » does not act and nothing skips it.
+        installer.require_network(true);
+        let _ = installer.update(offline_with(wifi()));
+        assert!(!installer.can_go_forward());
+        let _ = installer.update(Message::Next);
+        assert_eq!(installer.page(), Page::Network);
+        snapshot(&installer, (1920.0, 1080.0), "network-required-fr-dark");
+        // A cable: the page may be left, and is skipped from then on.
+        let _ = installer.update(Message::Net(Net::Read(Ok(NetState {
+            link: Link::Wired,
+            wifi: wifi(),
+        }))));
+        assert!(installer.can_go_forward());
+        let _ = installer.update(Message::Back);
+        let _ = installer.update(Message::Next);
+        assert_eq!(installer.page(), Page::Disk);
+        // NetworkManager absent, and no Wi-Fi card: the page says to plug a cable.
+        installer.show(Page::Network);
+        let _ = installer.update(Message::Net(Net::Read(Err(Problem::Absent("nm".into())))));
+        snapshot(
+            &installer,
+            (1366.0, 768.0),
+            "network-unavailable-fr-dark-1366x768",
+        );
+        i18n::set_thread_language(None);
+    }
+
     /// A small laptop's screen, and a page that refuses to be left.
     #[test]
     fn small_screen_and_problems() {
         i18n::set_thread_language(Some(i18n::Language::French));
-        let mut installer = Installer::new(disks(), 10 * GIB, true);
+        let mut installer = Installer::new(disks(), 10 * GIB, Link::Wired);
         show_pictures(&mut installer);
         if let Some(stills) = stills() {
             let _ = installer.update(Message::Stills(stills));

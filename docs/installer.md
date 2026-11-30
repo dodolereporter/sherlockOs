@@ -31,12 +31,19 @@ step applies at once.
 | --- | --- |
 | Welcome | The language: French or English |
 | Keyboard | The layout (`KEYBOARDS`), with a field to try it |
-| Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
+| Network | Left out when a cable (or any link but Wi-Fi) reaches the network. The Wi-Fi networks around, strongest first, with their signal and a padlock when protected; one picked asks its password (hidden, or shown by the eye), unless it is open or saved; « Réseau masqué… » joins one by its name; a wrong password, a short one (under 8 characters, never sent), an enterprise network, polkit's refusal and a time out each have their sentence. Read again every 3 s while shown, a new scan every 15 s. « Continuer sans réseau » while the key carries the system (`NETWORK_REQUIRED`, ADR 0055) |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
 | Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
 | Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
 | Installing | The engine's steps, each with its name, and the progress of the copy |
 | Done | The button that restarts |
+
+The network goes through NetworkManager on the system bus, with the calls of the bar and Control
+Room (`system_services::network`): `RequestScan`, `AddAndActivateConnection` (or the saved
+connection), followed to its end. The key's account needs polkit's yes for
+`org.freedesktop.NetworkManager.network-control`, `settings.modify.system`, `wifi.scan` and
+`enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
+account of ADR 0055 must keep these four.
 
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
