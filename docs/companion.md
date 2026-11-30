@@ -11,7 +11,7 @@ The mascot (`sherlock_3d::Sherlock3d`, in 3D on the GPU, its still picture in so
 bubble of `presence::COMPANION` (112), the glass and the border of the panels, near the lower
 right corner of the screen, above the windows (layer `top`), never taking the keyboard. His
 mood follows Sherlock's single state (`sherlock-state`, see `docs/sherlockd.md`), as the panel
-and the head do:
+(lot A-24e) and the head do, by the same mapping (`Mood::from(State)` in `sherlock-3d`):
 
 | State | Mood |
 | --- | --- |

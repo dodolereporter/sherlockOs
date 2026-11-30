@@ -301,7 +301,7 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | A-22a to A-22c | Useful alerts only: full disk, failed unit, worn battery, security updates; set in Control Room's Sherlock page | Done |
 | A-23 | Local memory: a file of the user's, a fact kept with a consent on its exact sentence (ADR 0041) | Done |
 | A-24a, A-24b | Sherlock's single state, published by `sherlockd`; his head in the bar shows it | In review (#491, #492) |
-| A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | Planned |
+| A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | The companion (A-24d) done; the panel following the state (A-24e) in review |
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), apt, games, the showcase scenarios | Planned |
 | - | Sandboxes and notifications MCP servers | Planned |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | In review |
