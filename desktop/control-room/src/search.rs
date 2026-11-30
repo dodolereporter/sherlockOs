@@ -28,12 +28,13 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Updates,
     Sherlock,
     About,
 }
 
 impl Page {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -48,6 +49,7 @@ impl Page {
         Self::Clipboard,
         Self::Accessibility,
         Self::DefaultApps,
+        Self::Updates,
         Self::Sherlock,
         Self::About,
     ];
@@ -68,6 +70,7 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD.get(),
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Updates => t::UPDATES.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -90,6 +93,7 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -112,6 +116,7 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Updates => "updates",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -137,6 +142,7 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
+            Self::Updates => Icon::Restart,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::SystemDisk,
         }
@@ -226,10 +232,12 @@ pub enum Setting {
     Memory,
     Graphics,
     Disk,
+    UpdateStatus,
+    Snapshot,
 }
 
 impl Setting {
-    pub const ALL: [Self; 87] = [
+    pub const ALL: [Self; 89] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -317,6 +325,8 @@ impl Setting {
         Self::Memory,
         Self::Graphics,
         Self::Disk,
+        Self::UpdateStatus,
+        Self::Snapshot,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -435,6 +445,8 @@ impl Setting {
             Self::Memory => (About, t::MEMORY_SIZE.get(), t::MACHINE_WORDS.get()),
             Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
             Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
+            Self::UpdateStatus => (Updates, t::UPDATE_STATUS.get(), t::UPDATES_WORDS.get()),
+            Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
         }
     }
 
@@ -481,7 +493,8 @@ impl Setting {
             | Page::Bluetooth
             | Page::Network
             | Page::DefaultApps
-            | Page::About => {
+            | Page::About
+            | Page::Updates => {
                 return None;
             }
         };

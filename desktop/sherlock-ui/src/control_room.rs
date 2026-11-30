@@ -818,6 +818,65 @@ pub mod texts {
     pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
     pub const APPS_WORDS: Tr = Tr("cr-apps-words");
 
+    // « Mises à jour » (lot D-26k).
+    pub const UPDATES: Tr = Tr("cr-updates");
+    pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");
+    pub const UPDATES_LOADING: Tr = Tr("cr-updates-loading");
+    pub const UPDATE_STATUS: Tr = Tr("cr-update-status");
+    pub const UPDATE_NEVER_CHECKED: Tr = Tr("cr-update-never-checked");
+    pub const UPDATE_NEVER_CHECKED_HELP: Tr = Tr("cr-update-never-checked-help");
+    pub const UPDATE_NO_RELEASE: Tr = Tr("cr-update-no-release");
+    pub const UPDATE_NO_RELEASE_HELP: Tr = Tr("cr-update-no-release-help");
+    pub const UPDATE_UP_TO_DATE: Tr = Tr("cr-update-up-to-date");
+    pub const UPDATE_UP_TO_DATE_HELP: Tr = Tr("cr-update-up-to-date-help");
+    pub const UPDATE_MANUAL_HELP: Tr = Tr("cr-update-manual-help");
+    pub const UPDATE_READY_HELP: Tr = Tr("cr-update-ready-help");
+    pub const UPDATE_WAITING_BATTERY: Tr = Tr("cr-update-waiting-battery");
+    pub const UPDATE_WAITING_GAME: Tr = Tr("cr-update-waiting-game");
+    pub const UPDATE_WAITING_SCREEN: Tr = Tr("cr-update-waiting-screen");
+    pub const UPDATE_HELD: Tr = Tr("cr-update-held");
+    pub const UPDATE_HELD_HELP: Tr = Tr("cr-update-held-help");
+    pub const UPDATE_RESTART: Tr = Tr("cr-update-restart");
+    pub const UPDATE_RESTART_HELP: Tr = Tr("cr-update-restart-help");
+    pub const UPDATE_PROBLEMS: Tr = Tr("cr-update-problems");
+    pub const UPDATE_PROBLEMS_HELP: Tr = Tr("cr-update-problems-help");
+    pub const UPDATE_ROLLED_BACK: Tr = Tr("cr-update-rolled-back");
+    pub const UPDATE_ROLLED_BACK_HELP: Tr = Tr("cr-update-rolled-back-help");
+    pub const UPDATE_ERROR: Tr = Tr("cr-update-error");
+    pub const UPDATE_ERROR_HELP: Tr = Tr("cr-update-error-help");
+    pub const UPDATE_CHECKING: Tr = Tr("cr-update-checking");
+    pub const UPDATE_INSTALLING: Tr = Tr("cr-update-installing");
+    pub const UPDATE_INSTALLING_HELP: Tr = Tr("cr-update-installing-help");
+    pub const UPDATE_START_REFUSED: Tr = Tr("cr-update-start-refused");
+    pub const CHECK_NOW: Tr = Tr("cr-check-now");
+    pub const INSTALL_NOW: Tr = Tr("cr-install-now");
+    pub const RESTART_NOW: Tr = Tr("cr-restart-now");
+    pub const BACK_CARD: Tr = Tr("cr-back-card");
+    pub const SNAPSHOT: Tr = Tr("cr-snapshot");
+    pub const SNAPSHOT_HELP: Tr = Tr("cr-snapshot-help");
+    pub const UPDATES_WORDS: Tr = Tr("cr-updates-words");
+    pub const SNAPSHOT_WORDS: Tr = Tr("cr-snapshot-words");
+
+    /// « 3 mises à jour disponibles ».
+    pub fn updates_available(count: u32) -> String {
+        crate::t!("cr-update-available", count = count)
+    }
+
+    /// « Elles s'installent toutes seules à 03:00, ou maintenant si tu veux. »
+    pub fn update_auto_help(minutes: u32) -> String {
+        crate::t!("cr-update-auto-help", time = hour(minutes))
+    }
+
+    /// « Dernière vérification : aujourd'hui, 03:00 ».
+    pub fn last_check(when: &str) -> String {
+        crate::t!("cr-update-last-check", when = when)
+    }
+
+    /// The number of a snapshot: « n° 42 ».
+    pub fn snapshot_number(number: u32) -> String {
+        crate::t!("cr-snapshot-number", number = number)
+    }
+
     /// Hour of the day as the menus show it: « 07:30 ».
     pub fn hour(minutes: u32) -> String {
         crate::i18n::Region::current().clock((minutes / 60 % 24) as u8, (minutes % 60) as u8)

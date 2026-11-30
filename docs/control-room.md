@@ -155,7 +155,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -303,6 +303,34 @@ page opens (`src/about.rs`), each part left out when it cannot be read.
 | Wide, light | ![About, light](control-room/about-wide-light.png) |
 | Narrow, dark | ![About, narrow](control-room/about-narrow-dark.png) |
 | In English | ![About, English](control-room/about-en-wide-light.png) |
+### Updates (D-26k)
+
+« Mises à jour » shows and drives what `sherlockos-update` does (`docs/updates.md`), read as the
+page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updates.rs`):
+
+- **The head** says the state in a sentence: « Ton système est à jour », « 3 mises à jour
+  disponibles » (when they install by themselves, or what they wait for: the mains, the end of a
+  game, of a video or a presentation), « Une mise à jour attend son pilote » (a kernel held
+  without its NVIDIA module), « Redémarrage nécessaire », « Installée, avec un problème »,
+  « Mise à jour annulée », « La dernière mise à jour a échoué »; then « Dernière vérification ».
+  Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
+  sherlockos-update-check.service`), « Installer maintenant » when there is something to install
+  (`sherlockos-update-now.service`), « Redémarrer » when a restart is asked (`systemctl
+  reboot`). polkit's rule of the package lets the active user start the two units, without a
+  password; « Rechercher » and « Installer » then say « Recherche de mises à jour… » or
+  « Installation en cours… » until the state says how it ended. A restart asked from another
+  boot (`boot` of the state) is done, and no longer shown.
+- **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
+  from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
+  (`docs/updates.md`, « Going back »): the page does not do it.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Updates](control-room/updates-wide-dark.png) |
+| Wide, light | ![Updates, light](control-room/updates-wide-light.png) |
+| Narrow, light | ![Updates, narrow](control-room/updates-narrow-light.png) |
+| In English | ![Updates, English](control-room/updates-en-wide-light.png) |
+| A restart asked | ![Updates, restart](control-room/updates-restart-wide-dark.png) |
 
 ### Language and region (I-07)
 
@@ -380,7 +408,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
-| `updates` | What « Mises à jour » will show and change (lots D-26g, D-26k1): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`, each ended once the state says so; a restart asked from another boot left out; what a waiting update waits for | yes (`View::update`) |
+| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1, D-26k2): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for | yes (`View::update`) |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
@@ -423,6 +451,10 @@ configuration:
 - « À propos » on a machine laid out as `/etc`, `/proc` and `/sys`: the version and its name,
   the model, the processor, the memory, the cards named by `pci.ids`, the kernel; the release
   notes opened with the default browser;
+- the updates page with fake `systemctl` and `pkexec` that log what they are asked: the state
+  read, the head's sentence and buttons for each result, « Installer maintenant » started once
+  and shown until the state ends, « Redémarrer », a refusal of polkit said; a restart asked from
+  another boot left out;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;
