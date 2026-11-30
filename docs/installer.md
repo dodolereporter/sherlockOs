@@ -42,6 +42,14 @@ The password is hashed by `openssl passwd -6` (on its standard input) before the
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
 a file.
 
+**What runs while the window waits.** Sherlock's animation redraws the window 30 times a second,
+on the GPU only: drawn on the processor (tiny-skia, or Vulkan on lavapipe), the stage shows his
+stills, rendered once. A page's slide asks a frame of the screen for about 0.4 s, then nothing.
+The disks (`lsblk`) and the network are read once at the start, the network again when its page
+comes, each on a thread of its own; the password is hashed off the interface's thread too.
+`cargo test -p installer --test frames -- --nocapture` prints what a frame of each page costs in
+software.
+
 `cargo test -p installer --test render` draws every page in French and English, dark and light,
 at 1920 × 1080, and three states at 1366 × 768, into `target/tmp/installer/`.
 
