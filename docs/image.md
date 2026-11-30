@@ -28,9 +28,10 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
-| Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
-| Boot | GRUB from the EFI partition (archiso's `uefi.grub`), in SherlockOS's theme (`docs/boot-theme.md`), 5 s menu: « Installer SherlockOS » (`linux`), « Démarrage de secours (noyau LTS) » (`linux-lts`, ADR 0042), « Réglages du firmware »; archiso's initramfs, the root file system in squashfs (zstd) |
+| Packages | The installer alone (ADR 0055, `distro/image/profile/packages.x86_64`): Arch's `base`, `linux` (one kernel, of the kernel set), `mkinitcpio`, `mkinitcpio-archiso`, the microcode, NetworkManager, polkit, Mesa with the Vulkan drivers of AMD and Intel and lavapipe, the fonts of sherlock-ui and Noto; ours: `sherlockos-compositor`, `sherlockos-installer` (and the engine's tools it depends on), `sherlockos-mascot`, `sherlockos-keyring`, `sherlockos-release`. Never the desktop, `linux-lts` nor NVIDIA's driver: on an NVIDIA-only machine, the window runs on the firmware's framebuffer in software |
+| Hardware | The firmware `sherlockos-hardware` lists (all its `linux-firmware-*`, read from that package by `build.sh`: graphics, Wi-Fi, wired), and its `sherlockos-hardware-packages`, which names the packages the installer downloads with the system (NVIDIA's modules); not its services |
+| Size | One file under 2 GiB (`sherlockos-<version>-x86_64-net.iso`): `build.sh` refuses a larger key |
+| Boot | GRUB from the EFI partition (archiso's `uefi.grub`), in SherlockOS's theme (`docs/boot-theme.md`), 5 s menu: « Installer SherlockOS » (`linux`, the key's one kernel), « Réglages du firmware »; archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
@@ -92,10 +93,7 @@ own:
 3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-5. boots the ISO again with its fallback kernel, « Démarrage de secours » (`linux-lts`), started by
-   QEMU with the command line of that entry (`distro/output/image/fallback/`, written by
-   `build.sh`): the boot marker tries the NVIDIA module of each kernel (`docs/kernels.md`);
-6. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
+5. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with
 `SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of

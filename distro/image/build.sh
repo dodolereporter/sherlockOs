@@ -4,9 +4,8 @@
 # (distro/arch/container.sh --privileged, as root). Called by `just image` and by the CI.
 # How to use it: docs/image.md.
 #
-# Writes distro/output/image/sherlockos-<version>-x86_64.iso, an ISO that is also a disk image, and
-# for the boot test of the fallback kernel: fallback/vmlinuz-linux-lts, initramfs-linux-lts.img and
-# cmdline.
+# Writes distro/output/image/sherlockos-<version>-x86_64-net.iso, an ISO that is also a disk image,
+# of one file under 2 GiB (ADR 0055).
 set -euo pipefail
 
 repo=/repo
@@ -59,6 +58,27 @@ generation="$(grep -v '^#' "$repo/distro/image/installer-key" | grep -m 1 -E '^[
 printf '%s\n' "$generation" |
     install -D -m 644 /dev/stdin "$work/profile/airootfs/usr/share/sherlockos/installer-key"
 printf 'image: a key of generation %s\n' "$generation"
+
+# What the key takes of sherlockos-hardware without its services (ADR 0055): the firmware of the
+# graphics, Wi-Fi and wired cards it lists, so that the network comes up under the key, and the
+# script that names this machine's packages, which the installer downloads with the system.
+hardware=("$packages"/sherlockos-hardware-[0-9]*.pkg.tar.zst)
+[[ -f "${hardware[0]}" ]] || fail "no sherlockos-hardware in distro/output/repo"
+bsdtar -xOf "${hardware[0]}" .PKGINFO | sed -n 's/^depend = \(linux-firmware-[a-z0-9-]*\).*/\1/p' |
+    sort -u >"$work/firmware"
+[[ -s "$work/firmware" ]] || fail "sherlockos-hardware lists no firmware"
+{
+    printf '# The firmware of sherlockos-hardware (image/build.sh).\n'
+    cat "$work/firmware"
+} >>"$work/profile/packages.x86_64"
+install -d "$work/hardware"
+bsdtar -xf "${hardware[0]}" -C "$work/hardware" usr/bin/sherlockos-hardware-packages
+install -D -m 755 "$work/hardware/usr/bin/sherlockos-hardware-packages" \
+    "$work/profile/airootfs/usr/bin/sherlockos-hardware-packages"
+printf 'image: the firmware of %s\n' "$(tr '\n' ' ' <"$work/firmware")"
+# The picture of the lock, behind the installer (the compositor's curtain, docs/lock.md).
+install -D -m 644 -t "$work/profile/airootfs/usr/share/sherlockos/lock" \
+    "$repo/assets/lock/lock-dark.jpg" "$repo/assets/lock/lock-light.jpg"
 
 # The boot menu's theme, from this repository's sherlockos-boot-theme, beside GRUB's menu on the
 # key (profile/grub/grub.cfg, docs/boot-theme.md), with GRUB's messages in French.
@@ -115,27 +135,21 @@ fi
 rm -rf "$output"
 mkarchiso -v -w "$work/build" -o "$output" "$work/profile"
 
-# Our packages must be in the image, at the version of the repository.
+# Our packages must be in the image, at the version of the repository, and never NVIDIA's
+# driver, which the key does not load (ADR 0055).
 pkglist="$(find "$work/build" -name 'pkglist.x86_64.txt' -print -quit)"
 [[ -n "$pkglist" ]] || fail "mkarchiso wrote no package list"
-grep -E '^(sherlockos-|sherlockd )' "$pkglist" || fail "none of our packages is in the image"
-# And the NVIDIA modules of both kernels, which the boot marker tries with each (docs/kernels.md).
-for module in nvidia-open nvidia-open-lts; do
-    grep -E "^$module " "$pkglist" || fail "$module is not in the image"
-done
+grep -E '^sherlockos-(compositor|installer) ' "$pkglist" || fail "the installer is not in the image"
+! grep -E '^(nvidia-open|nvidia-open-lts|nvidia-utils|linux-lts|sherlockos-desktop) ' "$pkglist" ||
+    fail "the key holds packages ADR 0055 leaves out"
 
-# For the boot test of the fallback kernel, the second boot entry, started by QEMU without GRUB,
-# as for the disk: its kernel, its initramfs, and the command line of its entry as mkarchiso wrote
-# it (with the key's folder and the UUID its initramfs searches for).
-lts="$(find "$work/build" -name vmlinuz-linux-lts -print -quit)"
-[[ -n "$lts" && -f "${lts%/*}/initramfs-linux-lts.img" ]] || fail "mkarchiso left no linux-lts to start"
-menu="$(find "$work/build" -maxdepth 2 -path '*/grub/grub.cfg' -print -quit)"
-[[ -n "$menu" ]] || fail "mkarchiso wrote no GRUB menu"
-install -d "$output/fallback"
-cp "$lts" "${lts%/*}/initramfs-linux-lts.img" "$output/fallback/"
-sed -n 's|^ *linux [^ ]*/vmlinuz-linux-lts *||p' "$menu" >"$output/fallback/cmdline"
-grep -q 'archisosearchuuid=[0-9]' "$output/fallback/cmdline" ||
-    fail "the fallback kernel's command line has no UUID: $(cat "$output/fallback/cmdline")"
+# One file under 2 GiB, which a release publishes whole (docs/releases.md).
+iso=("$output"/*.iso)
+[[ ${#iso[@]} -eq 1 && -f "${iso[0]}" ]] || fail "mkarchiso wrote no ISO"
+size="$(stat -c %s "${iso[0]}")"
+[[ "$size" -lt $((2 << 30)) ]] || fail "the key is $size bytes: 2 GiB or more, which no release holds"
+mv "${iso[0]}" "${iso[0]%.iso}-net.iso"
+printf 'image: the key is %s bytes (%s MiB)\n' "$size" "$((size >> 20))"
 
 rm -rf "$work"
 printf 'image: written in distro/output/image:\n'

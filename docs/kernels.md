@@ -32,7 +32,7 @@ of the repositories anyway.
 
 | System | Kernels | NVIDIA modules and libraries |
 | --- | --- | --- |
-| The install key | Both, from the set | Both modules and `nvidia-utils`: the key's own session uses an NVIDIA card |
+| The install key | `linux`, from the set | None: the key never loads NVIDIA's driver; the installer downloads the modules with the system when the card is there (ADR 0055) |
 | An installed system, any machine | Both, from the set | None |
 | An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, proposed by `sherlockos-hardware-packages` (`docs/hardware.md`), which bring `nvidia-utils` |
 

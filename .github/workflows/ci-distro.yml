@@ -480,17 +480,6 @@ jobs:
           BOOT_CAPTURES: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
 
-      # The key's fallback kernel, its second boot entry (linux-lts and nvidia-open-lts), started
-      # by QEMU with the command line of its entry: the module of each kernel is tried (ADR 0042).
-      - name: just test-boot the image, fallback kernel
-        env:
-          BOOT_TIMEOUT: "240"
-          BOOT_MEMORY: "2048"
-          BOOT_OUTPUT: distro/tests/output/boot-sherlockos-lts
-          BOOT_KERNEL: distro/output/image/fallback/vmlinuz-linux-lts
-          BOOT_INITRD: distro/output/image/fallback/initramfs-linux-lts.img
-        run: BOOT_APPEND="$(cat distro/output/image/fallback/cmdline)" just test-boot "$(ls distro/output/image/*.iso)"
-
       - name: Upload the serial logs and the screenshots of the disk
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

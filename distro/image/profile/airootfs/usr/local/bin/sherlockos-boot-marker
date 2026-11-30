@@ -33,6 +33,11 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
 
+# The install key (ADR 0055) holds the installer alone: what belongs to the desktop is checked on an
+# installed system only.
+key=0
+[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || key=1
+
 # The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
 # laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
 # amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
@@ -47,6 +52,8 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
 	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
 	'/usr/lib/firmware/intel/sof*'; do
+	# The key has the firmware of the network and graphics cards, not the sound's.
+	case "$key:$pattern" in 1:*/intel/sof*) continue ;; esac
 	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
 	set -- $pattern
 	if [ -e "$1" ]; then
@@ -56,10 +63,12 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 		hardware=0
 	fi
 done
-for unit in bluetooth.service power-profiles-daemon.service; do
-	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
-done
-[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+if [ "$key" = 0 ]; then
+	for unit in bluetooth.service power-profiles-daemon.service; do
+		[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+	done
+	[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+fi
 pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
 printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
 	"$(systemctl is-active power-profiles-daemon.service)" \
@@ -307,44 +316,47 @@ done
 printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
 [ -z "$pam_missing" ] || ok=0
 
-# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
-# unit starts, and gives it back when it stops.
-scheduler() {
-	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
-		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
-}
-systemctl start sherlockos-game-scheduler.service
-on=""
-for _ in $(seq 20); do
-	on=$(scheduler)
-	case "$on" in "enabled lavd"*) break ;; esac
-	sleep 1
-done
-systemctl stop sherlockos-game-scheduler.service
-off=""
-for _ in $(seq 20); do
-	off=$(scheduler)
-	case "$off" in disabled*) break ;; esac
-	sleep 1
-done
-printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
-case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
-case "$off" in disabled*) ;; *) ok=0 ;; esac
+# On an installed system only, the key having neither (ADR 0055).
+if [ "$key" = 0 ]; then
+	# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
+	# unit starts, and gives it back when it stops.
+	scheduler() {
+		printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
+			"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
+	}
+	systemctl start sherlockos-game-scheduler.service
+	on=""
+	for _ in $(seq 20); do
+		on=$(scheduler)
+		case "$on" in "enabled lavd"*) break ;; esac
+		sleep 1
+	done
+	systemctl stop sherlockos-game-scheduler.service
+	off=""
+	for _ in $(seq 20); do
+		off=$(scheduler)
+		case "$off" in disabled*) break ;; esac
+		sleep 1
+	done
+	printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+	case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+	case "$off" in disabled*) ;; *) ok=0 ;; esac
 
-# The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
-# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
-missing=""
-for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
-	command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
-done
-flathub=no
-flatpak remotes --system --columns=name 2>/dev/null | grep -qx flathub && flathub=yes
-printing=$(systemctl is-active cups.socket 2>/dev/null)
-printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: %s\n' \
-	"${missing:- none}" "$flathub" "$printing" >"$serial"
-[ -z "$missing" ] || ok=0
-[ "$flathub" = yes ] || ok=0
-[ "$printing" = active ] || ok=0
+	# The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
+	# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
+	missing=""
+	for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
+		command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
+	done
+	flathub=no
+	flatpak remotes --system --columns=name 2>/dev/null | grep -qx flathub && flathub=yes
+	printing=$(systemctl is-active cups.socket 2>/dev/null)
+	printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: %s\n' \
+		"${missing:- none}" "$flathub" "$printing" >"$serial"
+	[ -z "$missing" ] || ok=0
+	[ "$flathub" = yes ] || ok=0
+	[ "$printing" = active ] || ok=0
+fi
 
 # Every application of the menu starts (Q-105): the program its desktop entry runs is found in
 # the PATH the session has, or by its full path. Control Room's entry ran a program that was not
