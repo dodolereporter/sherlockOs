@@ -221,6 +221,7 @@ mod tests {
         let _ = installer.update(Message::Mode(DiskMode::Beside));
         let _ = installer.update(Message::Probed(Ok(probe(WindowsState::Ready))));
         assert!(installer.choices.windows.is_some());
+        assert!(installer.can_go_forward());
         snapshot(&installer, (1920.0, 1080.0), "disk-beside-fr-dark");
         installer.show(Page::Summary);
         snapshot(&installer, (1920.0, 1080.0), "summary-beside-fr-dark");
@@ -232,6 +233,8 @@ mod tests {
             installer.show(Page::Disk);
             let _ = installer.update(Message::Probed(Ok(probe(state))));
             assert!(installer.choices.windows.is_none());
+            // Nothing to choose: « Suivant » does not act.
+            assert!(!installer.can_go_forward());
             snapshot(
                 &installer,
                 (1920.0, 1080.0),
