@@ -88,6 +88,19 @@ grep -q '^\[sherlockos\]$' "$work/profile/pacman.conf" || fail "pacman.conf lost
 # of the next image, never further.
 install -D -m 644 /etc/pacman.d/mirrorlist "$work/profile/airootfs/etc/pacman.d/mirrorlist"
 
+# As distro/disk/build.sh: our packages come from this repository only, not from a file of the
+# same name in the shared package cache, built and signed by another run; and a repository signed
+# on main is read with the project's key known here (TrustAll trusts a known key, never an unknown
+# one). A development build of a pull request has no signatures.
+for package in "$packages"/*.pkg.tar.*; do
+    rm -f "/var/cache/pacman/pkg/${package##*/}" "/var/cache/pacman/pkg/${package##*/}.sig"
+done
+trusted="$(sed -n 's/^\([0-9A-F]\{40\}\):4:$/\1/p' "$repo/distro/packages/sherlockos-keyring/sherlockos-trusted" | head -n 1)"
+if ! pacman-key --add "$repo/distro/packages/sherlockos-keyring/sherlockos.key" >/dev/null 2>&1 ||
+    ! pacman-key --lsign-key "$trusted" >/dev/null 2>&1; then
+    fail "the project's key cannot be trusted for the build"
+fi
+
 rm -rf "$output"
 mkarchiso -v -w "$work/build" -o "$output" "$work/profile"
 

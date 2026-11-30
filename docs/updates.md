@@ -249,6 +249,38 @@ by `notify-send` and our notification daemon:
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
 
+## The upgrade test
+
+From the first beta on, a system installed from any preview must reach the next ones by its
+updates (lot S-25). The job `upgrade` of `.github/workflows/ci-distro.yml` (`just test-upgrade
+<iso> [previous iso]`, `distro/tests/upgrade.sh`) checks it on every run of `CI distro`, before
+anything is published:
+
+1. **The reference**: this run's key installs a new system (`distro/tests/install.sh`), which
+   boots once more with `distro/tests/upgrade/guest-state.sh` given to its boot marker through
+   QEMU's fw_cfg (`BOOT_FW_CFG_SCRIPT`, `docs/boot-tests.md`): its state, one line each.
+2. **The system under test**: the install key of the last preview published (releases
+   `v<version>-beta.<n>` and `-rc.<n>`, lot S-24, whole, compressed or in parts, its `SHA256SUMS`
+   checked with its signature by the project key; `distro/tests/upgrade/previous.sh`), installed
+   the same way. Without a preview yet, the new system of step 1 itself.
+3. **The update**: `distro/tests/upgrade/prepare.sh` (Arch container) puts this run's repository
+   on a drive, signed again by a throwaway key and laid out as GitHub serves a release, behind an
+   index of that key. The system boots with that drive and `guest-upgrade.sh`, which trusts the
+   key and runs the real `sherlockos-update run --now` against that index (Arch's packages come
+   from the archive, at this run's date): packages, migrations. Its writes are kept
+   (`BOOT_PERSIST`).
+4. **The restart**, through the system's own boot menu, to its boot marker, then its state.
+5. **The comparison**: the lines of both states must be the same, but for the patterns of
+   `distro/tests/upgrade/expected-differences`: the packages and their versions, the units
+   enabled and active, the subvolumes and the default one, `fstab` (UUIDs left out), the kernel's
+   command line, the initramfs's `HOOKS`, `os-release`, the last migration applied, the files of
+   the EFI partition, whether GRUB's modules there are those of the `grub` installed, and its
+   menu. A difference fails the job, and `publish` with it. The differences, the states and the
+   serial logs are in the `upgrade` artifact.
+
+The preview's own boot marker runs the scripts: a preview older than this test cannot be the
+system under test. Before the first beta, nothing is promised (ADR 0052).
+
 ## Moving Arch's date
 
 Arch's packages come from the Arch Linux Archive at the date of `distro/arch/snapshot`, the one
