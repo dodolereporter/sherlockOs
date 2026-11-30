@@ -706,6 +706,7 @@ dependencies = [
  "image",
  "libc",
  "mime-apps",
+ "rustix 1.1.6",
  "settings-files",
  "sherlock-memory",
  "sherlock-ui",
