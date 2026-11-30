@@ -144,6 +144,97 @@ mod tests {
         }
     }
 
+    /// The icon of the theme a file of type `mime` shows: the first of its names (its own, the
+    /// types it derives from, its generic family) the theme holds, an alias taken to its icon.
+    fn theme_icon(db: &mime_apps::MimeDb, mime: &str) -> Option<&'static str> {
+        db.icon_names(mime).iter().find_map(|name| {
+            CONTEXTS
+                .iter()
+                .flat_map(|c| c.icons.iter().copied())
+                .find(|icon| icon == name)
+                .or_else(|| {
+                    sherlockos::ALIASES
+                        .iter()
+                        .find(|(alias, _)| alias == name)
+                        .map(|(_, icon)| *icon)
+                })
+        })
+    }
+
+    /// Lot E-20b: the author's fifth lot. Each type takes its own icon rather than `unknown` or
+    /// the blank sheet of `text/plain`, by its type and, when the machine has shared-mime-info,
+    /// by its file's name.
+    #[test]
+    fn the_fifth_lot_types_find_their_icons() {
+        let system = Path::new("/usr/share");
+        let empty = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-data");
+        let dirs = mime_apps::Dirs {
+            config_home: empty.clone(),
+            config_dirs: Vec::new(),
+            data_home: empty,
+            data_dirs: vec![system.to_path_buf()],
+        };
+        let db = mime_apps::MimeDb::load(&dirs);
+        let disk = "application-x-qemu-disk";
+        let pgp = "application-pgp-encrypted";
+        let contact = "x-office-address-book";
+        let types = [
+            ("application/x-qemu-disk", disk),
+            ("application/x-virtualbox-vmdk", disk),
+            ("application/x-vmdk-disk", disk),
+            ("application/x-virtualbox-vdi", disk),
+            ("application/x-virtualbox-vhdx", disk),
+            ("application/x-apple-diskimage", disk),
+            ("application/x-bittorrent", "application-x-bittorrent"),
+            ("application/pgp-encrypted", pgp),
+            ("application/pgp", pgp),
+            ("text/vcard", contact),
+            ("text/x-vcard", contact),
+            ("message/rfc822", "message-rfc822"),
+            ("application/epub+zip", "application-epub+zip"),
+        ];
+        for (mime, icon) in types {
+            assert_eq!(theme_icon(&db, mime), Some(icon), "{mime}");
+        }
+        // `.gpg` and `.pgp` are also keys and signatures for shared-mime-info: by type only.
+        let files = [
+            ("debian.qcow2", disk),
+            ("windows.vmdk", disk),
+            ("windows.vdi", disk),
+            ("outil.dmg", disk),
+            ("archlinux.torrent", "application-x-bittorrent"),
+            ("contact.vcf", contact),
+            ("message.eml", "message-rfc822"),
+            ("livre.epub", "application-epub+zip"),
+        ];
+        if system.join("mime/globs2").is_file() {
+            for (file, icon) in files {
+                let mime = db.type_of(Path::new(file), false);
+                assert_eq!(theme_icon(&db, &mime), Some(icon), "{file}: {mime}");
+            }
+        }
+    }
+
+    /// Lot E-20b: the reductions of sherlock-ui's picture icons, built into it, are the ones the
+    /// pipeline makes from their sources today.
+    #[test]
+    fn the_picture_icons_are_reduced_from_their_sources() {
+        let folder =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sherlock-ui/icons/interface");
+        let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("interface");
+        let _ = std::fs::remove_dir_all(&out);
+        let made = make::interface_icons(&folder, &out).unwrap();
+        assert_eq!(made, ["warning", "information", "dock"]);
+        for name in made {
+            for side in sherlock_ui::icon::PICTURE_SIDES {
+                let file = format!("{side}/{name}.png");
+                let same = std::fs::read(folder.join(&file)).unwrap()
+                    == std::fs::read(out.join(&file)).unwrap();
+                assert!(same, "{file}: just icons-interface");
+            }
+        }
+    }
+
     #[test]
     fn the_sources_have_the_pixels_of_the_manifest() {
         let recorded = std::fs::read_to_string(sources().join(make::MANIFEST)).unwrap();

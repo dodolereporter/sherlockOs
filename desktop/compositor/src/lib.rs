@@ -23,6 +23,7 @@ pub mod displays;
 pub mod dmabuf;
 mod dnd;
 mod dnd_x11;
+pub mod dock_previews;
 pub mod edid;
 pub mod focus;
 pub mod fullscreen;
@@ -69,6 +70,7 @@ pub mod stats;
 pub mod syncobj;
 pub mod theme;
 pub mod touchpad;
+pub mod trace;
 pub mod triggers;
 pub mod udev;
 pub mod waiting_clock;
@@ -250,6 +252,8 @@ pub struct State {
     nested: bool,
     /// The compositor of the login screen (`--greeter`, `greeter.rs`).
     greeter: bool,
+    /// Its first seconds, followed in the journal (lot D-24i, `trace.rs`).
+    trace: Option<trace::Trace>,
     /// The bar and the dock arriving once the session opens (`arrival.rs`).
     arrival: arrival::Arrival,
     /// Switches to another console (Ctrl + Alt + Fn), in a real session.
@@ -299,6 +303,8 @@ pub struct State {
     themes: theme::Themes,
     /// Mission Control (lot D-33).
     overview: mission_control::Overview,
+    /// The previews of the windows above a dock icon (lot D-50).
+    previews: dock_previews::Previews,
     /// Opening and closing of the windows (lot D-34).
     window_anims: window_anim::WindowAnims,
     /// The shell's menus and panels closing (lot UI-06).
@@ -471,6 +477,7 @@ impl State {
             intercepted_keys: Vec::new(),
             nested: false,
             greeter: false,
+            trace: None,
             arrival: arrival::Arrival::default(),
             switch_vt: None,
             log_sync: log_sync::LogSync::new(
@@ -497,6 +504,7 @@ impl State {
             decorations: decorations::Decorations::new(&dh),
             themes: theme::Themes::default(),
             overview: mission_control::Overview::default(),
+            previews: dock_previews::Previews::default(),
             window_anims: window_anim::WindowAnims::default(),
             popup_anims: popup_anim::PopupAnims::default(),
             media_keys: None,

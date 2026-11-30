@@ -34,6 +34,7 @@ members = [
     "desktop/system-services",
     "desktop/toolkit-theme",
     "desktop/visual-check",
+    "sherlock/sherlock-conversations",
     "sherlock/sherlock-memory",
     "sherlock/sherlock-state",
     "sherlock/sherlockd",

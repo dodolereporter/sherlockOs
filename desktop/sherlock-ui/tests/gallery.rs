@@ -72,7 +72,7 @@ fn the_gallery_renders_headless_in_both_themes() {
 #[test]
 fn each_component_renders_in_both_themes() {
     type Sample = fn() -> iced::Element<'static, Message>;
-    let samples: [(&str, Sample); 14] = [
+    let samples: [(&str, Sample); 15] = [
         ("buttons", || {
             let act = Some(Message::Action("bouton"));
             row![
@@ -80,6 +80,16 @@ fn each_component_renders_in_both_themes() {
                 ui::secondary_button("Voir les logs", act.clone()),
                 ui::danger_button("Vider", act),
                 ui::primary_button("Désactivé", None),
+            ]
+            .spacing(metrics::GAP_INLINE)
+            .into()
+        }),
+        // Lot E-20b: the author's picture icons, tinted as the lines.
+        ("pictures", || {
+            column![
+                ui::warning("Windows passera à 180 Go : enregistre ton travail avant."),
+                ui::nav_item(Icon::Dock, "Dock", None, false, None),
+                ui::nav_item(Icon::Information, "À propos", None, true, None),
             ]
             .spacing(metrics::GAP_INLINE)
             .into()

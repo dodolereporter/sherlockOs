@@ -324,6 +324,10 @@ pub trait Control: Send + Sync {
     /// minimize animation: the windows of the first place that owns them. Replaces the
     /// previous places, and applies to the windows that come later.
     fn place(&self, _places: Vec<Place>) {}
+
+    /// Hides the launcher if it is shown (lot D-51): a press on the dock while it is open, as
+    /// a click on the Dock closes Spotlight. Not a window: the launcher's own service.
+    fn hide_launcher(&self) {}
 }
 
 /// Acts through the shell protocol while its source runs, through the wlroots one otherwise.
@@ -355,6 +359,10 @@ impl Control for Auto {
         if let Some(shell) = crate::shell::control() {
             shell.place(places);
         }
+    }
+
+    fn hide_launcher(&self) {
+        crate::launch::hide_launcher();
     }
 }
 
@@ -413,6 +421,8 @@ pub struct Recorder {
     /// probe list it owns.
     places: Arc<Mutex<Vec<Vec<Placed>>>>,
     probe: Vec<String>,
+    /// How many times the launcher was asked to hide.
+    launcher_hidden: Arc<Mutex<usize>>,
 }
 
 /// A place as `Recorder` keeps it.
@@ -451,6 +461,13 @@ impl Recorder {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    pub fn launcher_hidden(&self) -> usize {
+        *self
+            .launcher_hidden
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn places(&self) -> Vec<Vec<Placed>> {
@@ -496,6 +513,13 @@ impl Control for Recorder {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(placed);
+    }
+
+    fn hide_launcher(&self) {
+        *self
+            .launcher_hidden
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) += 1;
     }
 }
 

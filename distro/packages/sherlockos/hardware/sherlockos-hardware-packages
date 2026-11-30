@@ -1,23 +1,46 @@
 #!/bin/sh
 # Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
-# its firmware's description of itself and its PCI devices (lot S-23a, docs/hardware.md). They are
-# proposed, never installed by this script. SHERLOCKOS_SYS stands for /sys in its test.
+# its firmware's description of itself and its PCI devices (lots S-23a, S-23b, docs/hardware.md).
+# The installer installs them from the key; on a system installed without them, they are proposed,
+# never installed by this script. SHERLOCKOS_SYS stands for /sys in its test.
+#
+#   sherlockos-hardware-packages            what this machine needs
+#   sherlockos-hardware-packages --all      every package it may name, on any machine
+#   sherlockos-hardware-packages --missing  what this machine needs, not installed, that pacman's
+#                                           databases have
 sys=${SHERLOCKOS_SYS:-/sys}
 
-vendor=$(cat "$sys/class/dmi/id/sys_vendor" 2>/dev/null)
-case "$vendor" in
-"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
-esac
-
-# An NVIDIA graphics card (PCI vendor 10de, display class 03): the modules of the kernel set for
-# both kernels, which bring NVIDIA's libraries (ADR 0042, docs/kernels.md).
-for device in "$sys"/bus/pci/devices/*; do
-	[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
-	case "$(cat "$device/class" 2>/dev/null)" in
-	0x03*)
-		echo nvidia-open
-		echo nvidia-open-lts
-		break
-		;;
+needed() {
+	vendor=$(cat "$sys/class/dmi/id/sys_vendor" 2>/dev/null)
+	case "$vendor" in
+	"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
 	esac
-done
+
+	# An NVIDIA graphics card (PCI vendor 10de, display class 03): the modules of the kernel set
+	# for both kernels, which bring NVIDIA's libraries (ADR 0042, docs/kernels.md).
+	for device in "$sys"/bus/pci/devices/*; do
+		[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
+		case "$(cat "$device/class" 2>/dev/null)" in
+		0x03*)
+			echo nvidia-open
+			echo nvidia-open-lts
+			break
+			;;
+		esac
+	done
+}
+
+case "${1:-}" in
+"") needed ;;
+--all) printf '%s\n' sherlockos-hw-asus nvidia-open nvidia-open-lts ;;
+--missing)
+	needed | while read -r package; do
+		pacman -Q "$package" >/dev/null 2>&1 && continue
+		pacman -Si "$package" >/dev/null 2>&1 && echo "$package"
+	done
+	;;
+*)
+	echo "usage: sherlockos-hardware-packages [--all | --missing]" >&2
+	exit 2
+	;;
+esac
