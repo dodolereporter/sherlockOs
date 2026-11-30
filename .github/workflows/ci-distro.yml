@@ -182,6 +182,21 @@ jobs:
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
+      # Arch's packages at the date of distro/arch/snapshot, which main's `image` keeps in the cache
+      # (lot Q-142): GitHub's machines no longer download them from the archive at each run. The
+      # author's machines keep their own (ARCH_CACHE, ci-host.sh). pacman still checks each package
+      # against Arch's keys, and the builds never take our own packages from this cache.
+      - name: Restore Arch's packages
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ../sherlockos-arch-cache/pacman
+          key: arch-packages-${{ hashFiles('distro/arch/snapshot') }}
+
+      - name: Read Arch's packages from there
+        if: runner.environment == 'github-hosted'
+        run: echo "ARCH_CACHE=$(realpath -m "$GITHUB_WORKSPACE/../sherlockos-arch-cache")" >>"$GITHUB_ENV"
+
       - name: just packages
         run: just packages
 
@@ -219,8 +234,40 @@ jobs:
         with:
           tool: just@1.59.0
 
+      # The kernel set of main, for a pull request that changes neither it nor the Arch container
+      # (lot Q-142): main always builds it, publishes only what it built and checked, and keeps it in
+      # the cache; a pull request never publishes.
+      - name: Cache key of the kernel set
+        id: kernels-key
+        run: echo "key=kernels-${{ hashFiles('distro/kernels/**', 'distro/packages/nvidia-open/**', 'distro/arch/**') }}" >>"$GITHUB_OUTPUT"
+
+      - name: Restore main's kernel set
+        if: github.event_name == 'pull_request'
+        id: kernels-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: distro/output/kernels
+          key: ${{ steps.kernels-key.outputs.key }}
+
       - name: just kernels
+        if: steps.kernels-cache.outputs.cache-hit != 'true'
         run: just kernels
+
+      - name: Is the kernel set in the cache
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: kernels-saved
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: distro/output/kernels
+          key: ${{ steps.kernels-key.outputs.key }}
+          lookup-only: true
+
+      - name: Keep the kernel set for the pull requests
+        if: steps.kernels-saved.outcome == 'success' && steps.kernels-saved.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: distro/output/kernels
+          key: ${{ steps.kernels-key.outputs.key }}
 
       - name: Upload the kernel set
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -379,6 +426,21 @@ jobs:
           name: ${{ needs.repository.outputs.artifact }}
           path: distro/output/repo
 
+      # Arch's packages at the date of distro/arch/snapshot, which main's `image` keeps in the cache
+      # (lot Q-142): GitHub's machines no longer download them from the archive at each run. The
+      # author's machines keep their own (ARCH_CACHE, ci-host.sh). pacman still checks each package
+      # against Arch's keys, and the builds never take our own packages from this cache.
+      - name: Restore Arch's packages
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ../sherlockos-arch-cache/pacman
+          key: arch-packages-${{ hashFiles('distro/arch/snapshot') }}
+
+      - name: Read Arch's packages from there
+        if: runner.environment == 'github-hosted'
+        run: echo "ARCH_CACHE=$(realpath -m "$GITHUB_WORKSPACE/../sherlockos-arch-cache")" >>"$GITHUB_ENV"
+
       - name: just disk
         run: just disk
 
@@ -511,6 +573,53 @@ jobs:
             distro/tests/output/boot-sherlockos*/serial.log
           if-no-files-found: warn
           retention-days: 3
+
+      # Main keeps Arch's packages that the disk and the key read, for the pull requests (lot
+      # Q-142): once per date of the archive, from whichever machine ran this job. Only Arch's
+      # packages go: those of our repository (distro/output/repo, the kernel set included) are
+      # left out, and the pull requests' builds take ours from their own repository anyway.
+      - name: Is there a cache of Arch's packages at this date
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: arch-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ../sherlockos-arch-cache/pacman
+          key: arch-packages-${{ hashFiles('distro/arch/snapshot') }}
+          lookup-only: true
+
+      - name: Gather Arch's packages for the cache
+        if: steps.arch-cache.outcome == 'success' && steps.arch-cache.outputs.cache-hit != 'true'
+        run: |
+          source="$(realpath -m "${ARCH_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/sherlockos/arch}/pacman")"
+          target="$(realpath -m ../sherlockos-arch-cache/pacman)"
+          mkdir -p "$target"
+          shopt -s nullglob
+          for file in "$source"/*.pkg.tar.*; do
+            name="${file##*/}"
+            [[ "$name" != *.part ]] || continue
+            [[ ! -e "distro/output/repo/$name" && ! -e "distro/output/repo/${name%.sig}" ]] || continue
+            [[ "$source" == "$target" ]] && continue
+            ln -f "$file" "$target/$name" 2>/dev/null || cp -f "$file" "$target/$name"
+          done
+          # On GitHub's machines the cache is the target itself: our packages are taken out of it.
+          for file in "$target"/*; do
+            name="${file##*/}"
+            if [[ -e "distro/output/repo/$name" || -e "distro/output/repo/${name%.sig}" ]]; then
+              rm -f "$file"
+            fi
+          done
+          echo "$(find "$target" -type f | wc -l) files, $(du -sh "$target" | cut -f1) for the cache"
+
+      - name: Save Arch's packages
+        if: steps.arch-cache.outcome == 'success' && steps.arch-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ../sherlockos-arch-cache/pacman
+          key: arch-packages-${{ hashFiles('distro/arch/snapshot') }}
+
+      - name: Remove the copy of Arch's packages
+        if: always() && runner.environment == 'self-hosted'
+        run: rm -rf ../sherlockos-arch-cache
 
       # Even on failure: the job's outputs, Docker and the caches bounded.
       - name: Clean the machine

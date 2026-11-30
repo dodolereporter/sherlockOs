@@ -187,6 +187,36 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 - **Maximum duration.** 30 minutes per job (15 for the single job before Q-24). Beyond that, the
   run is stopped and counts as a failure.
 
+## The caches of the distribution
+
+The GitHub Actions cache of the repository holds 10 GB; the oldest entry read goes first. Since lot
+Q-142, `ci-distro.yml` keeps two things there besides the Cargo caches of `checks` and `verify`, and
+only `main` writes them: a pull request reads `main`'s entries and never writes one that another
+pull request or `main` could read (GitHub's own rule for the caches of a branch).
+
+| Entry | Key | Written by | Read by | What it saves |
+| --- | --- | --- | --- | --- |
+| `arch-packages-<hash>` | `distro/arch/snapshot`: Arch's packages at that date never change | `image` on `main`, once per date | `packages` and `image` on GitHub's machines | The disk downloaded 1.6 GiB from `archive.archlinux.org`, about 16 of the 29 minutes of `image`, and the key 360 MiB more; `packages` 220 MiB |
+| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
+
+Nothing is published from a cache. `main` always builds its kernel set and downloads what its own
+machines miss: the repository it signs and publishes holds only what that run built, checked and
+booted (`docs/publishing.md`). The entry of Arch's packages holds Arch's packages only: those of our
+repository, the kernel set's included, are left out when it is written, and the disk's and the
+key's builds remove any file of our repository's names from pacman's cache before they install
+(`distro/disk/build.sh`, `distro/image/build.sh`). pacman checks every package it installs from
+the cache against Arch's keys, as it does a download.
+
+The author's machines keep their own caches (`ARCH_CACHE`, below): they do not restore these
+entries. When `main`'s `image` runs on one of them, it copies Arch's packages from its cache into
+`../sherlockos-arch-cache/pacman` and uploads them once per date of the archive (a few minutes,
+once a week when the date moves). The path is relative to the workspace on purpose: the cache's
+version includes it, and it must be the same on every machine.
+
+The bench's build image (`builder-<hash>`) is saved by `ci-boot.yml` on `main` only when it runs on
+GitHub's machines, which it no longer does since lot Q-80: the jobs that miss it build it again, in
+about 35 seconds.
+
 ## The author's machines
 
 Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
