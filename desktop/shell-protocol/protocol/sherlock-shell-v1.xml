@@ -31,10 +31,11 @@
     Version 4 adds show_windows, for App Expose. Version 5 adds the attention state of a window.
     Version 6 adds kill, to force an application to quit. Version 7 adds the keyboard layouts:
     the keyboard_layouts event and the set_keyboard_layout request. Version 8 adds the gtk_menu
-    event of a window, the menu bar of a GTK application.
+    event of a window, the menu bar of a GTK application. Version 9 adds the previews of the
+    windows above a dock icon: the show_previews and hide_previews requests.
   </description>
 
-  <interface name="sherlock_shell_manager_v1" version="8">
+  <interface name="sherlock_shell_manager_v1" version="9">
     <description summary="list of the windows and state of the screens">
       Once bound, the compositor sends a toplevel event for every window that shows content,
       with its properties, then an output event for every screen, then done. After that, it
@@ -152,6 +153,41 @@
       <arg name="index" type="uint" summary="index in the list of keyboard_layouts"/>
     </request>
 
+    <request name="show_previews" since="9">
+      <description summary="the previews of some windows above a dock icon">
+        Shows, above the rectangle of an icon of the dock, a strip with a live miniature and
+        the title of each of these windows, by the ids of their id events, in this order: the
+        windows of one application, as the dock groups them. The compositor draws the strip in
+        front of everything, keeps it on the screen, and closes it by itself when the pointer
+        has stayed off both the rectangle and the strip for a short time, on Escape, on a click
+        anywhere else, or when a window is chosen. A click on a miniature activates its window,
+        as the activate request of a toplevel does, its workspace becoming the active one at
+        once. The window of the miniature under the pointer is put forward while the pointer
+        stays on it, without being activated.
+
+        output names the screen of the icon, and x, y, width and height its rectangle as the
+        dock draws it, relative to that screen. With keyboard set to 1, the strip opens with
+        its first miniature selected and takes the arrows, Enter, Space and Escape until it
+        closes, whatever has the keyboard: the dock opens it this way from its own keyboard
+        navigation. Unknown ids are ignored; with no window left, or an unknown screen, the
+        request closes the strip. A strip already shown is replaced.
+      </description>
+      <arg name="windows" type="array" summary="window ids, 32-bit values in the machine's byte order"/>
+      <arg name="output" type="string" summary="wl_output name of the screen of the icon"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="keyboard" type="uint" summary="1 when opened from the keyboard, 0 otherwise"/>
+    </request>
+
+    <request name="hide_previews" since="9">
+      <description summary="close the previews">
+        Closes the strip of show_previews, if one is shown: the pointer went to another icon,
+        or the icon was clicked.
+      </description>
+    </request>
+
     <event name="done">
       <description summary="end of a batch of changes">
         Every event since the previous done (or since the bind) forms one consistent state of
@@ -160,7 +196,7 @@
     </event>
   </interface>
 
-  <interface name="sherlock_shell_toplevel_v1" version="8">
+  <interface name="sherlock_shell_toplevel_v1" version="9">
     <description summary="a window">
       One window, Wayland or X11. Its events come in any order between two done events of the
       manager. The id comes first, once. A window on a workspace that is not active keeps its

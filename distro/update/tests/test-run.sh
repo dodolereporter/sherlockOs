@@ -168,6 +168,7 @@ check "with snapshots: the kernel and its module" test "$(status run --now)" == 
 check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
+check "asked from this boot" test "$(state boot)" == "$(cat /proc/sys/kernel/random/boot_id)"
 check "the user is asked to restart" test "$(told restart)" == 1
 check "the same .pacnew is not told again" test "$(told pacnew)" == 1
 check "the same firmware is not told again" test "$(told firmware)" == 1

@@ -730,6 +730,31 @@ fn the_downloads_stack_opens_its_grid() {
     }
 }
 
+/// Lot D-52: clicks on the stack one after the other, quick or not: the first opens its
+/// content, the next folds it back, the one after opens it again; a click no longer opens it
+/// over itself, its unfolding started again.
+#[test]
+fn clicks_on_the_stack_open_and_close_its_content_in_turn() {
+    let mut dock = sample();
+    let _ = dock.update(Message::Surface(Id::unique()));
+    let _ = dock.update(Message::Trash(false));
+    let _ = dock.update(Message::Stack(Some(downloads(6))));
+    let _ = dock.tick(Duration::from_secs(5));
+    let index = dock.items.len() - 2;
+    let _ = dock.press_icon(index);
+    assert!(dock.menu_open(), "the first click opens it");
+    unfolded(&mut dock);
+    let _ = dock.press_icon(index);
+    let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    assert!(!dock.menu_open(), "the second click folds it back");
+    let _ = dock.press_icon(index);
+    assert!(dock.menu_open(), "the third opens it again");
+    // Two quick clicks, the second while it still unfolds: closed all the same.
+    let _ = dock.press_icon(index);
+    let _ = dock.tick(dock.now() + Duration::from_secs(1));
+    assert!(!dock.menu_open(), "a click while it unfolds closes it");
+}
+
 /// Lot D-21l: on a screen too narrow for its icons, the dock shrinks them and its surface stays
 /// inside the screen, 8 from each end; on 1920 it keeps its size. `dock-fitted-1920`,
 /// `dock-fitted-520`.

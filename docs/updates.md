@@ -17,7 +17,8 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | `distro/update/sherlockos-update-notify` | `/usr/lib/sherlockos/sherlockos-update-notify` | The notifications, run as the user |
 | `distro/update/sherlockos-update.service`, `.timer` | `/usr/lib/systemd/system/` | The scheduled run, every quarter of an hour, enabled by the package |
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
-| `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run asked |
+| `distro/update/sherlockos-update-check.service` | `/usr/lib/systemd/system/` | The check asked by the user, « Rechercher des mises à jour » of Control Room |
+| `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run and the check asked |
 | `distro/update/org.sherlockos.update.policy` | `/usr/share/polkit-1/actions/` | The action of pkexec for the settings: the administrator's password, kept a few minutes |
 | `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room, kept on upgrade |
 | `distro/update/update.schema.json` | `/usr/share/sherlockos/update.schema.json` | Their keys, values and defaults |
@@ -254,9 +255,12 @@ time set in Control Room needs no change of the timer. The service runs in the b
 pacman never reaches in practice. During the transaction it holds a logind inhibitor that blocks
 shutdown and sleep (« Mise à jour en cours »).
 
-`sherlockos-update-now.service` runs `run --now`. polkit lets the user of the active local
-session start it, and nothing else: it is the button « Installer » of the notification, and the
-one of Control Room to come (`systemctl start sherlockos-update-now.service`, or
+`sherlockos-update-now.service` runs `run --now`: the button « Installer » of the notification,
+and « Installer maintenant » of Control Room's « Mises à jour » (lot D-26k).
+`sherlockos-update-check.service` runs `check` (statuses 10, 20, 30 and 75 are answers, not
+failures): « Rechercher des mises à jour » of that page, which writes the state and downloads
+nothing into pacman's cache. polkit lets the user of the active local session start these two,
+and nothing else of the updates (`systemctl start --no-block <unit>`, as Control Room does, or
 `org.freedesktop.systemd1.Manager.StartUnit` on D-Bus).
 
 The journal: `journalctl -u sherlockos-update -u sherlockos-update-now`; pacman's own log is
@@ -361,6 +365,7 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `available` | Packages to update |
 | `installed` | Packages installed by the last update |
 | `restart` | `yes` when the last update needs a restart |
+| `boot` | The boot (`/proc/sys/kernel/random/boot_id`) the restart was asked from, written with `restart`: once the machine has restarted, Control Room no longer asks for it |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
 | `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
@@ -413,8 +418,11 @@ result kept; nothing on battery, in mode `notify` without the user, or before th
 `test-check.sh` also checks that a system that read no index yet stops at status 30.
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
+`test-run.sh` also checks that a restart asked names the boot it is asked from; `test-package.sh`
+that systemd accepts `sherlockos-update-check.service`.
 
 ## Not done yet
 
-- The page of Control Room (mode, time, battery, the state, « Installer maintenant »): its writer
-  of the settings is there (lot D-26f), the page comes next.
+- The page of Control Room (lot D-26k): its model is there (`desktop/control-room/src/updates.rs`:
+  the settings, the state, the check, the installation and the restart asked), the page comes
+  next.

@@ -126,8 +126,9 @@ impl Places {
         .collect()
     }
 
-    /// Why `path`, canonical, may not be a folder of Sherlock's, if it may not.
-    fn forbidden(&self, path: &Path) -> Option<String> {
+    /// Why `path`, canonical, may not be a folder of Sherlock's, if it may not; for a file the
+    /// user attached (lot A-28f), whether it lies in a place of secrets.
+    pub fn forbidden(&self, path: &Path) -> Option<String> {
         if path == Path::new("/") {
             return Some(String::from("la racine contient des secrets"));
         }
