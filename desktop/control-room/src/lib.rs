@@ -24,6 +24,7 @@ pub mod settings;
 pub mod shell;
 pub mod sound;
 pub mod thumbnails;
+pub mod updates;
 mod view;
 
 #[cfg(test)]
