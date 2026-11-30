@@ -2298,6 +2298,14 @@ the author's Debian), never from inside another graphical session: when `DISPLAY
 `WAYLAND_DISPLAY` is set, it refuses to start and suggests `--nested`. Inside Plasma it would
 take the seat's screens and input devices from it.
 
+The login screen starts `sherlockos-session` without a login shell, so the script sets up what a
+shell's profile would (lot Q-105, with I-07 and Q-23): `~/.local/bin` first in `PATH` when it
+exists, where Claude Code installs itself and where Sherlock finds `claude`; the language from
+`$XDG_CONFIG_HOME/locale.conf`; the Flatpak folders in `XDG_DATA_DIRS`; then
+`xdg-user-dirs-update`, which creates the user's folders, named in that language (Desktop,
+Documents, Downloads… in English), and writes `user-dirs.dirs`, read by Evidence, the dock and captures. It never
+renames a folder the user already has.
+
 How it works (`src/udev.rs`):
 
 - **Session.** Smithay's `LibSeatSession` (libseat, with logind or seatd behind it) opens the
