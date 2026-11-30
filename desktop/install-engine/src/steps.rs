@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{Layout, Plan, Shrink};
+use crate::plan::{Language, Layout, Plan, Shrink};
 
 /// Size of the EFI partition made when the disk is erased: GRUB, and room for the firmware
 /// updates of fwupd.
@@ -622,6 +622,29 @@ pub fn x11_keyboard(layout: &str, variant: &str) -> String {
     text
 }
 
+/// grub-btrfs's configuration with the name of its submenu in the system's language: the
+/// image's is English, the default; the other lines kept.
+pub fn grub_btrfs_config(current: &str, language: Language) -> String {
+    let name = match language {
+        Language::En => "Snapshots",
+        // Shown in the menu, in French (check-language: allow-next-line)
+        Language::Fr => "Instantanés",
+    };
+    current
+        .lines()
+        .map(|line| {
+            if line
+                .trim_start_matches('#')
+                .starts_with("GRUB_BTRFS_SUBMENUNAME=")
+            {
+                format!("GRUB_BTRFS_SUBMENUNAME=\"{name}\"\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect()
+}
+
 /// `/etc/vconsole.conf` with its `KEYMAP` set, the other lines (the font) kept.
 pub fn vconsole(current: &str, keymap: &str) -> String {
     let mut out: String = current
@@ -635,6 +658,18 @@ pub fn vconsole(current: &str, keymap: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// grub-btrfs's submenu in the system's language: « Snapshots », « Instantanés ».
+    #[test]
+    fn the_snapshots_submenu_speaks_the_system_language() {
+        let image = "#GRUB_BTRFS_TITLE_FORMAT=(\"date\")\nGRUB_BTRFS_SUBMENUNAME=\"Snapshots\"\nGRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n";
+        let fr = grub_btrfs_config(image, Language::Fr);
+        // check-language: allow-next-line
+        assert!(fr.contains("GRUB_BTRFS_SUBMENUNAME=\"Instantanés\"\n"));
+        assert!(fr.contains("GRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n"));
+        assert!(fr.starts_with("#GRUB_BTRFS_TITLE_FORMAT"));
+        assert_eq!(grub_btrfs_config(&fr, Language::En), image);
+    }
+
     use super::*;
 
     #[test]

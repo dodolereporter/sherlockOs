@@ -113,11 +113,11 @@ printf '# Arch at the date this system was built from, until the first index.\nS
     "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" >"$mirrors.d/0/arch"
 ln -sfn sherlockos-mirrors.d/0 "$mirrors"
 
-# snapper's configuration of /, from its default template; grub-btrfs names its submenu.
+# snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
+# system's language, English by default (the installer writes the user's, steps.rs).
 sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
     >"$root/etc/snapper/configs/root"
-# Shown in the menu, in French (check-language: allow-next-line)
-sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantanés"/' \
+sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Snapshots"/' \
     -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
     -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
     "$root/etc/default/grub-btrfs/config"

@@ -879,6 +879,14 @@ impl Runner<'_> {
             "/etc/X11/xorg.conf.d/00-keyboard.conf",
             &steps::x11_keyboard(keyboard.xkb_layout, keyboard.xkb_variant),
         )?;
+        // grub-btrfs's submenu in the system's language (the image's is English).
+        let grub_btrfs = "/etc/default/grub-btrfs/config";
+        if let Ok(text) = fs::read_to_string(self.target(grub_btrfs)) {
+            self.write(
+                grub_btrfs,
+                &steps::grub_btrfs_config(&text, system.language),
+            )?;
+        }
         let localtime = self.target("/etc/localtime");
         let _ = fs::remove_file(&localtime);
         std::os::unix::fs::symlink(&zone, &localtime).map_err(io_error(localtime.display()))?;
