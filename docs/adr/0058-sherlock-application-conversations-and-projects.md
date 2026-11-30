@@ -1,6 +1,6 @@
 # ADR 0058: Sherlock's application, its conversations and projects kept by a service of the session
 
-- Status: proposed
+- Status: accepted (by the author, 2026-11-30)
 - Date: 2026-11-30
 - Lot: A-28a
 
@@ -232,6 +232,14 @@ click asks the launcher's service for its panel (`sherlock`) instead of starting
 | A-28f | Attached files |
 | A-28g | Projects |
 | A-28h | The launcher's panel on the service, the hand-over both ways; the dock's click; the session and the package |
+
+### 11. The author's answers (2026-11-30)
+
+- Sending a request with the chip is consent enough to read that file, outside the allowed
+  folders too, for that one file; the places of secrets stay refused.
+- The encryption of the disk (LUKS) is enough: no encryption of Sherlock's own.
+- The launcher's questions go into the history, marked « lanceur ».
+- The automatic purge is off by default, offered at 30, 90 or 365 days.
 
 ## Consequences
 
