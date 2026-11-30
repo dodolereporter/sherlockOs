@@ -241,4 +241,55 @@ mod tests {
         let (app, _) = App::new(None, Some(Asked::Attach("/home/camille/a.txt".into())));
         assert_eq!(app.attached, ["/home/camille/a.txt"]);
     }
+
+    /// Lot A-28g: the projects in the list, one chosen with its welcome, then its settings
+    /// with its memory's facts; a conversation of the launcher marked.
+    #[test]
+    fn projects_show_in_the_list_and_their_settings() {
+        use sherlock_app::project::Edit;
+        use sherlock_conversations::Summary;
+        use sherlock_conversations::projects::Project;
+        let (mut app, _) = App::new(None, None);
+        let id = Id::new().unwrap().as_str().to_owned();
+        let project = Project {
+            id: id.clone(),
+            name: "Site de Camille".into(),
+            folder: Some("/home/camille/Code/site".into()),
+            instructions: "Utilise pnpm.\nCite les fichiers que tu lis.".into(),
+            created: 0,
+        };
+        let summary = |title: &str, project: Option<&str>, source| Summary {
+            id: Id::new().unwrap().as_str().to_owned(),
+            title: title.into(),
+            created: 0,
+            updated: 0,
+            project: project.map(str::to_owned),
+            source,
+        };
+        let _ = app.update(Message::Listed(Ok(vec![
+            summary("Corriger le menu", Some(&id), Source::App),
+            summary("Quelle heure à Tokyo ?", None, Source::Launcher),
+        ])));
+        let _ = app.update(Message::Project(Edit::Listed(Ok(vec![project]))));
+        assert!(found(&app, "PROJETS") && found(&app, "Nouveau projet"));
+        assert!(found(&app, "lanceur"), "a launcher's question is marked");
+        let _ = app.update(Message::Project(Edit::Pick(Some(id.clone()))));
+        assert!(found(&app, "Toutes les conversations"));
+        assert!(found(&app, "Réglages du projet"));
+        assert!(!found(&app, "Quelle heure à Tokyo ?"));
+        capture(&app, "sherlock-app-project");
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("app-project-window");
+        let _ = std::fs::remove_dir_all(&dir);
+        app.root = Some(dir.clone());
+        let memory = app.memory_of(&id).unwrap();
+        sherlock_memory::remember(&memory, "Le site se déploie le vendredi.").unwrap();
+        let _ = app.update(Message::Project(Edit::Open(Some(id.clone()))));
+        assert!(found(&app, "MÉMOIRE DU PROJET"));
+        assert!(found(&app, "Le site se déploie le vendredi."));
+        assert!(found(&app, "Supprimer le projet"));
+        capture(&app, "sherlock-app-project-settings");
+        let _ = app.update(Message::Project(Edit::Delete));
+        assert!(found(&app, "Les garder hors projet"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

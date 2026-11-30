@@ -3736,6 +3736,7 @@ dependencies = [
  "iced_test",
  "serde_json",
  "sherlock-conversations",
+ "sherlock-memory",
  "sherlock-ui",
  "tracing",
  "tracing-subscriber",

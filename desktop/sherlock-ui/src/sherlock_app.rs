@@ -49,6 +49,11 @@ pub const STEP_RADIUS: f32 = 12.0;
 pub const STEP_LINE_GAP: f32 = 3.0;
 /// The tool's name under a step.
 pub const TOOL_SIZE: f32 = 11.5;
+/// A project's settings (lot A-28g): their width at most, and the instructions' height.
+pub const SETTINGS_MAX_WIDTH: f32 = 640.0;
+pub const INSTRUCTIONS_HEIGHT: f32 = 160.0;
+/// The dropdown that moves a conversation into a project.
+pub const PLACE_WIDTH: f32 = 180.0;
 
 /// « 4 étapes »: the count of a plan's steps.
 pub fn plan_count(count: usize) -> String {
@@ -98,6 +103,31 @@ pub mod text {
     /// The files attached above the field (lot A-28f), and the button that takes one off.
     pub const ATTACHED: Tr = Tr("sherlock-app-attached");
     pub const REMOVE: Tr = Tr("sherlock-app-remove");
+    /// Projects (lot A-28g): the list's section, a project's settings, a conversation moved,
+    /// and the mark of a conversation started in the launcher.
+    pub const PROJECTS: Tr = Tr("sherlock-app-projects");
+    pub const NEW_PROJECT: Tr = Tr("sherlock-app-new-project");
+    pub const ALL_CONVERSATIONS: Tr = Tr("sherlock-app-all-conversations");
+    pub const PROJECT_LINE: Tr = Tr("sherlock-app-project-line");
+    pub const PROJECT_SETTINGS: Tr = Tr("sherlock-app-project-settings");
+    pub const PROJECT_NAME: Tr = Tr("sherlock-app-project-name");
+    pub const PROJECT_FOLDER_LABEL: Tr = Tr("sherlock-app-project-folder-label");
+    pub const PROJECT_FOLDER: Tr = Tr("sherlock-app-project-folder");
+    pub const PROJECT_FOLDER_LINE: Tr = Tr("sherlock-app-project-folder-line");
+    pub const PROJECT_INSTRUCTIONS: Tr = Tr("sherlock-app-project-instructions");
+    pub const PROJECT_INSTRUCTIONS_LINE: Tr = Tr("sherlock-app-project-instructions-line");
+    pub const PROJECT_MEMORY: Tr = Tr("sherlock-app-project-memory");
+    pub const PROJECT_MEMORY_EMPTY: Tr = Tr("sherlock-app-project-memory-empty");
+    pub const FORGET: Tr = Tr("sherlock-app-forget");
+    pub const PROJECT_SAVE: Tr = Tr("sherlock-app-project-save");
+    pub const PROJECT_CANCEL: Tr = Tr("sherlock-app-project-cancel");
+    pub const PROJECT_DELETE: Tr = Tr("sherlock-app-project-delete");
+    pub const PROJECT_DELETE_LINE: Tr = Tr("sherlock-app-project-delete-line");
+    pub const PROJECT_DELETE_ALL: Tr = Tr("sherlock-app-project-delete-all");
+    pub const PROJECT_DELETE_KEEP: Tr = Tr("sherlock-app-project-delete-keep");
+    pub const PROJECT_INVALID: Tr = Tr("sherlock-app-project-invalid");
+    pub const NO_PROJECT: Tr = Tr("sherlock-app-no-project");
+    pub const FROM_LAUNCHER: Tr = Tr("sherlock-app-from-launcher");
 }
 
 #[cfg(feature = "iced")]
@@ -173,6 +203,30 @@ mod styles {
                 text_color: Some(text.into()),
                 ..container::Style::default()
             }
+        }
+    }
+
+    /// A project's instructions: written as in a text field.
+    pub fn editor(
+        theme: &Theme,
+        status: iced::widget::text_editor::Status,
+    ) -> iced::widget::text_editor::Style {
+        use iced::widget::{text_editor, text_input};
+        let status = match status {
+            text_editor::Status::Active => text_input::Status::Active,
+            text_editor::Status::Hovered => text_input::Status::Hovered,
+            text_editor::Status::Focused { is_hovered } => {
+                text_input::Status::Focused { is_hovered }
+            }
+            text_editor::Status::Disabled => text_input::Status::Disabled,
+        };
+        let field = theme::text_field(theme, status);
+        text_editor::Style {
+            background: field.background,
+            border: field.border,
+            placeholder: field.placeholder,
+            value: field.value,
+            selection: field.selection,
         }
     }
 

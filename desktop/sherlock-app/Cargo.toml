@@ -16,6 +16,9 @@ iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["m
 sherlock-ui = { path = "../sherlock-ui" }
 # The conversations, their service and its client (workspace crate, ADR 0058).
 sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
+# A project's memory, read and changed in its settings as Control Room does the general one
+# (workspace crate, lot A-28g).
+sherlock-memory = { path = "../../sherlock/sherlock-memory" }
 # The events of a conversation: the version the workspace pins.
 serde_json = "=1.0.154"
 tracing = "=0.1.44"

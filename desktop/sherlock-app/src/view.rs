@@ -11,8 +11,8 @@ use sherlock_ui::sherlock_app::{self as look, text as t};
 use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, WindowAction};
+use crate::project::Edit;
 use crate::thread::{Failure, Part, Planned, Step, Thread};
-use sherlock_conversations::Summary;
 
 /// The field's id, for the focus; the search's; the new name's.
 pub const FIELD: &str = "request";
@@ -91,11 +91,13 @@ impl App {
             SEARCH,
             width,
         );
-        let shown: Vec<(&Summary, Option<&str>)> = match &self.hits {
-            Some(hits) => hits.iter().map(|(s, e)| (s, e.as_deref())).collect(),
-            None => self.list.iter().map(|s| (s, None)).collect(),
-        };
+        let shown = self.shown();
         let mut list = Column::new().spacing(metrics::GAP_TIGHT);
+        list = list.push(self.projects_section());
+        let section = self
+            .picked()
+            .map_or_else(|| t::CONVERSATIONS.get().to_owned(), |p| p.name.clone());
+        list = list.push(ui::nav_section(&section));
         if shown.is_empty() {
             let empty = match self.hits {
                 Some(_) => t::NOTHING_FOUND,
@@ -114,10 +116,13 @@ impl App {
                 summary.title.clone()
             };
             let id = sherlock_conversations::Id::parse(&summary.id);
+            // A question of the launcher, kept in the history (the author's answer, ADR 0058).
+            let mark = (summary.source == sherlock_conversations::Source::Launcher)
+                .then(|| t::FROM_LAUNCHER.get().to_owned());
             list = list.push(ui::nav_item_with(
                 Space::new().width(0),
                 title,
-                None,
+                mark,
                 active,
                 id.map(Message::Open),
             ));
@@ -130,7 +135,7 @@ impl App {
             }
         }
         let list = sherlock_ui::scroll::scroll(list).height(Length::Fill);
-        let side = column![new, search, ui::nav_section(t::CONVERSATIONS.get()), list]
+        let side = column![new, search, list]
             .spacing(metrics::GAP_TIGHT)
             .padding(look::SIDEBAR_PADDING);
         container(side)
@@ -169,6 +174,13 @@ impl App {
                 ui::ellipsis(title)
                     .font(typography::UI_SEMIBOLD)
                     .width(Length::Fill),
+                // Into a project, or out of any (lot A-28g).
+                ui::dropdown(
+                    self.places(),
+                    self.place(),
+                    |place| Message::Project(Edit::Move(place)),
+                    look::PLACE_WIDTH,
+                ),
                 ui::secondary_button(t::RENAME.get(), Some(Message::Rename)),
                 ui::danger_button(t::DELETE.get(), Some(Message::Delete)),
             ]
@@ -184,29 +196,49 @@ impl App {
             .into()
     }
 
-    /// The conversation open, or the welcome, and the field.
+    /// The conversation open, or the welcome, and the field; or a project's settings.
     fn conversation(&self) -> Element<'_, Message> {
-        let content: Element<'_, Message> = if self.open.is_none() {
-            let welcome = column![
-                text(t::WELCOME.get())
-                    .font(typography::TITLE)
-                    .size(look::WELCOME_SIZE),
-                ui::description(t::WELCOME_LINE.get()),
-            ]
-            .spacing(metrics::GAP_TIGHT)
-            .align_x(Alignment::Center);
-            container(welcome).center(Length::Fill).into()
-        } else {
-            let parts = thread(&self.thread);
-            let parts = container(parts)
-                .max_width(look::THREAD_MAX_WIDTH)
-                .padding(look::THREAD_PADDING);
-            sherlock_ui::scroll::scroll(container(parts).center_x(Length::Fill))
-                .anchor_bottom()
-                .height(Length::Fill)
+        if let Some(settings) = &self.settings {
+            return container(self.project_settings(settings))
                 .width(Length::Fill)
-                .into()
-        };
+                .height(Length::Fill)
+                .style(look::thread)
+                .into();
+        }
+        let content: Element<'_, Message> =
+            if let (None, Some(project)) = (&self.open, self.picked()) {
+                let open = Message::Project(Edit::Open(Some(project.id.clone())));
+                let welcome = column![
+                    text(project.name.clone())
+                        .font(typography::TITLE)
+                        .size(look::WELCOME_SIZE),
+                    ui::description(t::PROJECT_LINE.get()),
+                    ui::secondary_button(t::PROJECT_SETTINGS.get(), Some(open)),
+                ]
+                .spacing(metrics::GAP_TIGHT)
+                .align_x(Alignment::Center);
+                container(welcome).center(Length::Fill).into()
+            } else if self.open.is_none() {
+                let welcome = column![
+                    text(t::WELCOME.get())
+                        .font(typography::TITLE)
+                        .size(look::WELCOME_SIZE),
+                    ui::description(t::WELCOME_LINE.get()),
+                ]
+                .spacing(metrics::GAP_TIGHT)
+                .align_x(Alignment::Center);
+                container(welcome).center(Length::Fill).into()
+            } else {
+                let parts = thread(&self.thread);
+                let parts = container(parts)
+                    .max_width(look::THREAD_MAX_WIDTH)
+                    .padding(look::THREAD_PADDING);
+                sherlock_ui::scroll::scroll(container(parts).center_x(Length::Fill))
+                    .anchor_bottom()
+                    .height(Length::Fill)
+                    .width(Length::Fill)
+                    .into()
+            };
         let mut side = Column::new().height(Length::Fill);
         if self.open.is_some() {
             side = side.push(self.header());
@@ -413,5 +445,132 @@ fn failure_text(failure: Failure) -> &'static str {
         Failure::Other => steps::FAILED_ANSWER.get(),
         Failure::Stopped => t::STOPPED.get(),
         Failure::Interrupted => t::INTERRUPTED.get(),
+    }
+}
+
+impl App {
+    /// « Projets »: each project, chosen by a click (a second click shows every
+    /// conversation again), then « Nouveau projet » (lot A-28g).
+    fn projects_section(&self) -> Element<'_, Message> {
+        let mut section = column![ui::nav_section(t::PROJECTS.get())].spacing(metrics::GAP_TIGHT);
+        if self.project.is_some() {
+            section = section.push(ui::nav_item_with(
+                Space::new().width(0),
+                t::ALL_CONVERSATIONS.get(),
+                None,
+                false,
+                Some(Message::Project(Edit::Pick(None))),
+            ));
+        }
+        for project in &self.projects {
+            let active = self.project.as_ref() == Some(&project.id);
+            let pick = (!active).then(|| project.id.clone());
+            section = section.push(ui::nav_item_owned(
+                sherlock_ui::icon::Icon::Folder,
+                project.name.clone(),
+                None,
+                active,
+                Some(Message::Project(Edit::Pick(pick))),
+            ));
+        }
+        section
+            .push(ui::nav_item_with(
+                Space::new().width(0),
+                t::NEW_PROJECT.get(),
+                None,
+                false,
+                Some(Message::Project(Edit::Open(None))),
+            ))
+            .into()
+    }
+
+    /// A project's settings: its name, its folder, its instructions, the facts of its memory;
+    /// « Garder », « Annuler », « Supprimer le projet » and the question of its conversations.
+    fn project_settings<'a>(
+        &'a self,
+        settings: &'a crate::project::Settings,
+    ) -> Element<'a, Message> {
+        fn name(value: String) -> Message {
+            Message::Project(Edit::Name(value))
+        }
+        fn folder(value: String) -> Message {
+            Message::Project(Edit::Folder(value))
+        }
+        let mut form = column![
+            text(t::PROJECT_SETTINGS.get())
+                .font(typography::TITLE)
+                .size(look::WELCOME_SIZE),
+            ui::section_label(t::PROJECT_NAME.get()),
+            ui::text_field(t::PROJECT_NAME.get(), &settings.name, Some(name)),
+            ui::section_label(t::PROJECT_FOLDER_LABEL.get()),
+            ui::text_field(t::PROJECT_FOLDER.get(), &settings.folder, Some(folder)),
+            ui::description(t::PROJECT_FOLDER_LINE.get()),
+            ui::section_label(t::PROJECT_INSTRUCTIONS.get()),
+            iced::widget::text_editor(&settings.instructions)
+                .on_action(|action| Message::Project(Edit::Instructions(action)))
+                .height(look::INSTRUCTIONS_HEIGHT)
+                .style(look::editor),
+            ui::description(t::PROJECT_INSTRUCTIONS_LINE.get()),
+        ]
+        .spacing(metrics::GAP_TIGHT);
+        if settings.id.is_some() {
+            form = form.push(ui::section_label(t::PROJECT_MEMORY.get()));
+            if settings.facts.is_empty() {
+                form = form.push(ui::description(t::PROJECT_MEMORY_EMPTY.get()));
+            }
+            for (index, fact) in settings.facts.iter().enumerate() {
+                let forget = Message::Project(Edit::Forget(index));
+                form = form.push(
+                    row![
+                        ui::body(fact.clone()).width(Length::Fill),
+                        ui::secondary_button(t::FORGET.get(), Some(forget)),
+                    ]
+                    .spacing(metrics::GAP_ICON)
+                    .align_y(Alignment::Center),
+                );
+            }
+        }
+        if settings.invalid {
+            form = form.push(ui::description(t::PROJECT_INVALID.get()));
+        }
+        let save = (!settings.name.trim().is_empty()).then_some(Message::Project(Edit::Save));
+        let mut actions = row![
+            ui::primary_button(t::PROJECT_SAVE.get(), save),
+            ui::secondary_button(
+                t::PROJECT_CANCEL.get(),
+                Some(Message::Project(Edit::Cancel))
+            ),
+            space::horizontal(),
+        ]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center);
+        if settings.id.is_some() && !settings.confirm_delete {
+            let delete = Message::Project(Edit::Delete);
+            actions = actions.push(ui::danger_button(t::PROJECT_DELETE.get(), Some(delete)));
+        }
+        form = form.push(actions);
+        if settings.confirm_delete {
+            form = form.push(
+                row![
+                    ui::description(t::PROJECT_DELETE_LINE.get()).width(Length::Fill),
+                    ui::danger_button(
+                        t::PROJECT_DELETE_ALL.get(),
+                        Some(Message::Project(Edit::ConfirmDelete(true)))
+                    ),
+                    ui::secondary_button(
+                        t::PROJECT_DELETE_KEEP.get(),
+                        Some(Message::Project(Edit::ConfirmDelete(false)))
+                    ),
+                ]
+                .spacing(metrics::GAP_ICON)
+                .align_y(Alignment::Center),
+            );
+        }
+        let form = container(form)
+            .max_width(look::SETTINGS_MAX_WIDTH)
+            .padding(look::THREAD_PADDING);
+        sherlock_ui::scroll::scroll(container(form).center_x(Length::Fill))
+            .height(Length::Fill)
+            .into()
     }
 }

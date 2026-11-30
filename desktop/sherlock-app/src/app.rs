@@ -11,6 +11,7 @@ use sherlock_ui::sherlock_app::text as t;
 
 use crate::conversations::{self, Followed};
 use crate::instance::{self, Asked};
+use crate::project::{Edit, Settings};
 use crate::thread::Thread;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +58,8 @@ pub enum Message {
     Window(WindowAction),
     WindowClosed(window::Id),
     Instance(Asked),
+    /// The projects (lot A-28g).
+    Project(Edit),
 }
 
 /// The application.
@@ -80,6 +83,12 @@ pub struct App {
     pub confirm_delete: bool,
     /// The files attached to the next request (lot A-28f): they stay with the conversation.
     pub attached: Vec<String>,
+    /// The projects (lot A-28g), the one chosen in the list, and the settings being written.
+    pub projects: Vec<sherlock_conversations::projects::Project>,
+    pub project: Option<String>,
+    pub settings: Option<Settings>,
+    /// Sherlock's data folder, where the projects' memories are.
+    pub root: Option<std::path::PathBuf>,
     /// The window opened on Wayland.
     main: Option<window::Id>,
 }
@@ -119,6 +128,10 @@ impl App {
             renaming: None,
             confirm_delete: false,
             attached: Vec::new(),
+            projects: Vec::new(),
+            project: None,
+            settings: None,
+            root: sherlock_conversations::default_root(),
             main: None,
         };
         let opened = match asked {
@@ -127,7 +140,8 @@ impl App {
             _ => Task::none(),
         };
         let listed = app_list(&app);
-        (app, Task::batch([listed, opened]))
+        let projects = app.list_projects();
+        (app, Task::batch([listed, projects, opened]))
     }
 
     /// Opens the window on Wayland (`shell::run`).
@@ -155,7 +169,7 @@ impl App {
     }
 
     /// Calls the service off the interface thread; `done` makes the message of its result.
-    fn call<T: Send + 'static>(
+    pub(crate) fn call<T: Send + 'static>(
         &self,
         call: impl Fn(&Client) -> Result<T, ClientError> + Send + 'static,
         done: impl Fn(Result<T, String>) -> Message + Send + 'static,
@@ -174,6 +188,7 @@ impl App {
             Message::Listed(Ok(list)) => self.list = list,
             Message::Listed(Err(why)) => self.notice = Some(notice(&why)),
             Message::Open(id) => {
+                self.settings = None;
                 if self.open.as_ref() != Some(&id) {
                     self.renaming = None;
                     self.confirm_delete = false;
@@ -185,6 +200,7 @@ impl App {
                 }
             }
             Message::New => {
+                self.settings = None;
                 self.attached.clear();
                 self.renaming = None;
                 self.confirm_delete = false;
@@ -298,6 +314,7 @@ impl App {
                     self.attached.push(path);
                 }
             }
+            Message::Project(edit) => return self.edit(edit),
             Message::Remove(index) => {
                 if index < self.attached.len() {
                     self.attached.remove(index);
@@ -330,8 +347,12 @@ impl App {
         self.sending = true;
         match self.open.clone() {
             Some(id) => self.ask(id, text),
+            // In the project chosen in the list, if one is.
             None => self.call(
-                |c| c.create(Source::App, None),
+                {
+                    let project = self.project.clone();
+                    move |c| c.create(Source::App, project.as_deref())
+                },
                 move |made| Message::Created(made, text.clone()),
             ),
         }
@@ -386,8 +407,24 @@ fn app_list(app: &App) -> Task<Message> {
 }
 
 impl App {
+    /// The conversations the list shows: those found, or all of them; only the project's
+    /// when one is chosen. Each with the line found, if any.
+    pub fn shown(&self) -> Vec<(&Summary, Option<&str>)> {
+        let all: Vec<(&Summary, Option<&str>)> = match &self.hits {
+            Some(hits) => hits.iter().map(|(s, e)| (s, e.as_deref())).collect(),
+            None => self.list.iter().map(|s| (s, None)).collect(),
+        };
+        match &self.project {
+            Some(project) => all
+                .into_iter()
+                .filter(|(s, _)| s.project.as_ref() == Some(project))
+                .collect(),
+            None => all,
+        }
+    }
+
     /// Reads the list again, and the search with it.
-    fn refresh(&mut self) -> Task<Message> {
+    pub(crate) fn refresh(&mut self) -> Task<Message> {
         let search = match self.query.trim().is_empty() {
             true => Task::none(),
             false => self.update(Message::Search(self.query.clone())),

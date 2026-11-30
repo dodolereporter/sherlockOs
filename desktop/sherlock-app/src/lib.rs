@@ -7,6 +7,7 @@ pub mod conversations;
 pub mod instance;
 pub mod markdown;
 pub mod outside;
+pub mod project;
 pub mod shell;
 pub mod thread;
 pub mod view;

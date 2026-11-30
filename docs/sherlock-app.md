@@ -4,7 +4,7 @@
 a window of their own, kept by the conversations' service of the session
 (`docs/sherlock-conversations.md`). It comes in several lots: A-28d1a lays the conversation as
 the window will show it, and the application's sizes, styles and texts; A-28d1b its state on
-the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; A-28d3 searches the list, renames and deletes; A-28e shows the plan as on the Sherlock board; A-28f attaches files; the search, the plan,
+the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; A-28d3 searches the list, renames and deletes; A-28e shows the plan as on the Sherlock board; A-28f attaches files; A-28g its projects; the search, the plan,
 attached files, projects and the hand-over from the launcher follow.
 
 ## The window (lot A-28d1c)
@@ -55,6 +55,32 @@ it. It shows as a chip above the field, by its name, with a button « Retirer »
   read again with each request, so that Sherlock sees them as they are now.
 - Not yet: a file dropped on the window itself (the drop needs the data device, as Evidence and
   the dock speak it), and pictures read as pictures (sherlockd gives their metadata only).
+
+## Projects (lot A-28g)
+
+A project (ADR 0058, section 5) has a name, an optional folder, the instructions the user writes
+for it and a memory of its own; the conversations' service keeps them
+(`docs/sherlock-conversations.md`, « Projects »), sherlockd uses them (`docs/sherlockd.md`,
+« A conversation's project »).
+
+- **« Projets »**, in the list under the search: each project by its name, then « Nouveau
+  projet ». A click chooses one: the list shows only its conversations, under its name, and
+  « Nouvelle conversation » makes one in it; « Toutes les conversations », or a second click,
+  shows every conversation again. Chosen with nothing open, the window shows its name, what its
+  conversations get, and « Réglages du projet ».
+- **Its settings** take the conversation's place: its name, its folder (« Sherlock pourra lire
+  ce dossier… »), its instructions in a text editor (« Seules celles que tu écris ici
+  comptent »), the facts of its memory, each with « Oublier », then « Garder », « Annuler » and
+  « Supprimer le projet ». Fields the service refuses (a name of more than one line, a folder
+  relative, `/` or the home folder, instructions over 8 KiB) say so under the form.
+- **Its memory** is the file sherlockd's memory server writes (`projects/<id>/memoire.md` under
+  Sherlock's data folder): read when the settings open, a fact forgotten written back at once,
+  as Control Room's memory page does for the general memory (`sherlock-memory`).
+- **Deleting it** asks about its conversations: « Les supprimer aussi » or « Les garder hors
+  projet »; its memory goes with it.
+- **A conversation moves** by the dropdown of its header: « Aucun projet » or a project.
+- **A question of the launcher** (source `launcher`) is marked « lanceur » in the list (the
+  author's answer in ADR 0058).
 
 ## The plan, as on the Sherlock board (lot A-28e)
 
@@ -164,4 +190,8 @@ of an answer and of words being written, parsed once, the code block's « Copier
 `sherlock-app-markdown`. With A-28d3: the list searched through a real service (only the
 answer to the query typed counts, the field emptied brings the list back), the conversation
 renamed, deleted once confirmed; capture `sherlock-app-search`. With A-28f: chips shown, each once, four at most, taken off,
-back with the conversation; capture `sherlock-app-attached`.
+back with the conversation; capture `sherlock-app-attached`. With A-28g: a project kept from its
+settings through a real service, chosen (only its conversations listed), its memory's facts read
+and forgotten, a conversation moved into it, the project removed with its conversations; the
+list's section, the launcher's mark and the settings drawn; captures `sherlock-app-project` and
+`sherlock-app-project-settings`.
