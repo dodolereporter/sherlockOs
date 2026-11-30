@@ -58,6 +58,15 @@ which only a click or its own focus presses; Escape goes back wherever « Retour
 Escape in a field leaves the field). The slider beside Windows is the mouse's only; its advised
 size is already chosen. `cargo test -p installer --test keyboard` walks every page.
 
+**What runs while the window waits.** Sherlock's animation redraws the window 30 times a second,
+on the GPU only: drawn on the processor (tiny-skia, or Vulkan on lavapipe), the stage shows his
+stills, rendered once. A page's slide asks a frame of the screen for about 0.4 s, then nothing.
+The disks (`lsblk`) are read once at the start, on a thread of their own; NetworkManager once at
+the start, then every 3 s while the network page only is shown, over D-Bus, off the interface's
+thread; the password is hashed off the interface's thread too.
+`cargo test -p installer --test frames -- --nocapture` prints what a frame of each page costs in
+software.
+
 `cargo test -p installer --test render` draws every page in French and English, dark and light,
 at 1920 × 1080, and three states at 1366 × 768, into `target/tmp/installer/`.
 
