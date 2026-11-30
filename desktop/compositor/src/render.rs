@@ -734,6 +734,18 @@ fn screen_items(
         &[Layer::Overlay],
         |_, _| Some(Point::default()),
     );
+    // The windows shown, the front one first; Mission Control draws its own (lot D-33).
+    let shown = match state.overview.shown(now) {
+        true => Vec::new(),
+        false => shown_windows(state, output, now),
+    };
+    // Their menus (xdg_popup) in front of the bar and the dock, under the overlay layer (the
+    // lock, the critical notifications), as on GNOME, KDE and macOS (lot D-24k): a context
+    // menu opened near the dock shows over it. The menus of the anchored surfaces stay with
+    // their surface.
+    for (window, visual, _) in &shown {
+        push_popups(&mut items, window, *visual, view);
+    }
     // A fullscreen window covers the top layer, but for the edge the pointer brought back,
     // which slides in front (lot D-21e).
     let fullscreen = state.fullscreen_on(output);
@@ -777,29 +789,11 @@ fn screen_items(
     animating |= window_anim::push_closing(&mut items, state, (output, view), now);
     // The buttons of a title bar, hovered or pressed (lot C-01).
     animating |= state.decorations_animating(now);
-    for window in state.space.elements().rev().filter(|_| overview.is_none()) {
-        // Minimized, or on a workspace out of view.
-        let Some(shift) = state.workspace_shift(window, now) else {
-            continue;
-        };
-        // Restored, it is drawn by its effect, in front.
-        if state.minimize_progress(window, now).is_some() {
-            continue;
-        }
-        // The shadow stays on the window's own screen: a maximized window does not cast it
-        // on the next one. While sliding, the window itself does not reach the next screen.
-        let own = state.window_output(window).as_ref() == Some(output);
-        let Some(mut visual) = state
-            .window_visual(window, now)
-            .filter(|_| own || shift == 0.0)
-        else {
-            continue;
-        };
-        visual.rect.loc.x += shift;
+    for (window, visual, own) in &shown {
         animating |= window_data(window).motion.borrow().is_animating();
         animating |= popups_appearing(window);
         let bar = state.decoration_bar_at(window, now);
-        push_window(&mut items, (window, bar), visual, view, own);
+        push_window_alone(&mut items, (window, bar), *visual, view, *own);
         if behind && fullscreen.as_ref() == Some(window) {
             animating |= push_layers(
                 &mut items,
@@ -862,6 +856,34 @@ fn screen_items(
         });
     }
     (items, animating)
+}
+
+/// The windows shown on `output`, the front one first, where they are drawn now, and whether
+/// it is their own screen (the one of their shadow).
+fn shown_windows(state: &State, output: &Output, now: Duration) -> Vec<(Window, Visual, bool)> {
+    let mut shown = Vec::new();
+    for window in state.space.elements().rev() {
+        // Minimized, or on a workspace out of view.
+        let Some(shift) = state.workspace_shift(window, now) else {
+            continue;
+        };
+        // Restored, it is drawn by its effect, in front.
+        if state.minimize_progress(window, now).is_some() {
+            continue;
+        }
+        // The shadow stays on the window's own screen: a maximized window does not cast it
+        // on the next one. While sliding, the window itself does not reach the next screen.
+        let own = state.window_output(window).as_ref() == Some(output);
+        let Some(mut visual) = state
+            .window_visual(window, now)
+            .filter(|_| own || shift == 0.0)
+        else {
+            continue;
+        };
+        visual.rect.loc.x += shift;
+        shown.push((window.clone(), visual, own));
+    }
+    shown
 }
 
 /// Anchored surfaces of `layers`, the front one first, each with its menus in front: those
@@ -1033,7 +1055,44 @@ fn push_surface(items: &mut Vec<Item>, surface: &WlSurface, at: Placement<'_>, p
     }
 }
 
+/// `window` with its menus in front of it: the effects that draw a window alone (the genie,
+/// the closing). The desktop draws the menus apart, in front of the bar and the dock.
 pub(crate) fn push_window(
+    items: &mut Vec<Item>,
+    (window, bar): (&Window, Option<Bar>),
+    visual: Visual,
+    view: &View,
+    shadow: bool,
+) {
+    let empty = view.rect(visual.rect).size.is_empty() || window.geometry().size.is_empty();
+    if !empty {
+        push_popups(items, window, visual, view);
+    }
+    push_window_alone(items, (window, bar), visual, view, shadow);
+}
+
+/// The menus of `window` (xdg_popup), front first, without clipping or scaling. They appear
+/// with a short fade, without moving (lot C-01).
+fn push_popups(items: &mut Vec<Item>, window: &Window, visual: Visual, view: &View) {
+    let Some(surface) = window.wl_surface() else {
+        return;
+    };
+    if is_override_redirect(window) {
+        return;
+    }
+    for (popup, offset) in PopupManager::popups_for_surface(&surface) {
+        let at = Placement {
+            view,
+            loc: visual.rect.loc + (offset - popup.geometry().loc).to_f64(),
+            alpha: visual.opacity * popup_alpha(popup.wl_surface()).0,
+        };
+        push_surface(items, popup.wl_surface(), at, false);
+    }
+}
+
+/// `window` without its menus, which the desktop draws in front of the bar and the dock
+/// (`push_popups`).
+fn push_window_alone(
     items: &mut Vec<Item>,
     (window, bar): (&Window, Option<Bar>),
     visual: Visual,
@@ -1057,16 +1116,6 @@ pub(crate) fn push_window(
         };
         push_surface(items, surface, at, false);
         return;
-    }
-    // Menus go in front, without clipping or scaling. They appear with a short fade, without
-    // moving (lot C-01).
-    for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let at = Placement {
-            view,
-            loc: visual.rect.loc + (offset - popup.geometry().loc).to_f64(),
-            alpha: visual.opacity * popup_alpha(popup.wl_surface()).0,
-        };
-        push_surface(items, popup.wl_surface(), at, false);
     }
     // A maximized or fullscreen window has no corners, border or shadow: they shrink and fade
     // on a spring as it gets there, and come back as it leaves (`Visual::decoration`).

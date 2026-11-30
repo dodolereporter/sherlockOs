@@ -736,11 +736,13 @@ impl State {
     }
 
     /// What is under the pointer at `pos`. The band of a window comes before the windows it
-    /// covers, not before those above it. Overlay and top anchored
-    /// surfaces come before the windows, bottom and background ones after. A fullscreen
-    /// window covers the top layer, unless its edge brought it back (lot D-21e).
+    /// covers, not before those above it. Overlay anchored surfaces come first, then the menus
+    /// of the windows, drawn in front of the bar and the dock (lot D-24k), then top anchored
+    /// surfaces, before the windows; bottom and background ones after. A fullscreen window
+    /// covers the top layer, unless its edge brought it back (lot D-21e).
     pub(crate) fn hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
         self.layer_hit(pos, &[Layer::Overlay])
+            .or_else(|| self.popup_hit(pos))
             .or_else(|| self.top_hit(pos, true))
             .or_else(|| self.window_hit(pos))
             .or_else(|| self.top_hit(pos, false))
@@ -753,7 +755,10 @@ impl State {
     /// surfaces (notification bubbles, the companion) keep their presses: the gesture never
     /// reaches a window they hide (lot Q-35).
     fn gesture_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
-        if let Some(hit) = self.layer_hit(pos, &[Layer::Overlay]) {
+        if let Some(hit) = self
+            .layer_hit(pos, &[Layer::Overlay])
+            .or_else(|| self.popup_hit(pos))
+        {
             return Some(hit);
         }
         match self.top_hit(pos, true) {
@@ -764,6 +769,36 @@ impl State {
             }
             top => self.window_hit(pos).or(top).or_else(|| self.hit(pos)),
         }
+    }
+
+    /// The menu of a window (xdg_popup) under `pos`, the front window's first: drawn in front
+    /// of the top layer, it takes the pointer there (lot D-24k).
+    fn popup_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
+        let now = self.now();
+        let shown = |w: &&Window| {
+            self.is_visible(w)
+                && self.minimize_progress(w, now).is_none()
+                && !is_override_redirect(w)
+        };
+        for window in self.space.elements().rev().filter(shown) {
+            let Some(loc) = self
+                .space
+                .element_location(window)
+                .map(|l| l - window.geometry().loc)
+            else {
+                continue;
+            };
+            if let Some((surface, origin)) =
+                window.surface_under(pos - loc.to_f64(), WindowSurfaceType::POPUP)
+            {
+                return Some(Hit::Surface(
+                    window.clone(),
+                    surface,
+                    (origin + loc).to_f64(),
+                ));
+            }
+        }
+        None
     }
 
     fn window_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
