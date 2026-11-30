@@ -422,6 +422,7 @@ impl State {
             return false;
         }
         tracing::debug!("mission control opens");
+        self.hide_previews();
         self.overview.open = true;
         self.dismiss_popups();
         self.hover_decoration(None);

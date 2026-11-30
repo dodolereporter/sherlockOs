@@ -96,6 +96,16 @@ pub enum Part {
     Frozen,
     /// The blur behind a glass surface (lot D-37).
     Blur,
+    /// The previews above a dock icon (lot D-50): the dim behind the window put forward, the
+    /// strip's glass, blur and shadow, and of a card its background, title and « × ».
+    PreviewsDim,
+    PreviewsPanel,
+    PreviewsBlur,
+    PreviewsShadow,
+    PreviewsCard,
+    PreviewsTitle,
+    PreviewsClose,
+    PreviewsFrame,
 }
 
 /// Identity of an element drawn by the compositor: its part, and the window it belongs to, by
