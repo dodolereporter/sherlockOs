@@ -550,7 +550,10 @@ mod tests {
             .map(|line| line.split_whitespace().collect())
             .collect();
         assert!(rules.iter().all(|rule| rule[0] == "auth"), "{rules:?}");
-        assert!(rules.contains(&vec!["auth", "include", "common-auth"]));
+        // Arch's stack: Debian's common-auth does not exist there, and PAM refused every password,
+        // the right one too, on the author's installed beta 1 (lot Q-106).
+        assert!(rules.contains(&vec!["auth", "include", "system-auth"]));
+        assert!(!rules.iter().flatten().any(|word| *word == "common-auth"));
         let faildelay = rules.iter().position(|rule| rule[2] == "pam_faildelay.so");
         assert!(faildelay.is_some_and(|i| rules[i][1] == "optional"));
         for rule in &rules {

@@ -112,9 +112,10 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
 ## Password and PAM
 
 - PAM only, never a check of our own, nothing stored (ADR 0023). The service is
-  `sherlockos-lock` (`desktop/lock/pam/sherlockos-lock`, lot D-25l: `common-auth` with
+  `sherlockos-lock` (`desktop/lock/pam/sherlockos-lock`, lot D-25l: Arch's `system-auth` with
   pam_faildelay at 3 s, not `login`'s stack, whose pam_nologin refused the right password once
-  `/run/nologin` existed, five minutes before a `shutdown +N`), for the user of the session only, read from the password database (`getpwuid_r`),
+  `/run/nologin` existed, five minutes before a `shutdown +N`; until lot Q-106 it included Debian's
+  `common-auth`, which Arch does not have, and every password was refused), for the user of the session only, read from the password database (`getpwuid_r`),
   not from `$USER`. Without `/etc/pam.d/sherlockos-lock`, PAM uses its `other` service, which
   refuses every password on Debian: `sherlockos-session` writes a warning in the session log,
   and `just install-session` prints the `sudo install` line, which the author runs.
@@ -139,10 +140,9 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   the screen. The memory of the program is closed to the user's other processes (lot D-25k).
 - **Tries** (lot D-25n, `src/throttle.rs`). pam_faillock does not count them for the lock
   screen, for two reasons:
-  - it is not in the stack: our service includes Debian's `common-auth`, which does not call
-    it;
-  - it could not count them if it were: the lock screen runs as the user, and pam_faillock keeps
-    its counters in `/var/run/faillock`, which only root may write.
+  - Arch's `system-auth`, which our service includes, calls it, but it cannot count them: the
+    lock screen runs as the user, and pam_faillock keeps its counters in `/var/run/faillock`,
+    which only root may write, so its `preauth` and `authfail` let the try through.
   So the lock counts the wrong passwords itself. The first 5 in a row are free; then each new
   one makes the next try wait, 30 s, then twice as long each time, 5 minutes at most: the user
   is never shut out of their session for good. While it waits, a try is answered
@@ -158,8 +158,8 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   unavailable: the spinner stops, the field comes back with « Vérification impossible. Réessaie. ».
   One check at a time (lot D-25m): until the thread of the check that hangs ends, a new try is
   answered at once with « Vérification encore en cours. Réessaie dans un instant. », its
-  password wiped without reaching PAM, so that threads stuck in PAM never pile up. A module waiting for a daemon (`pam_winbind`, in Debian's
-  `common-auth` when Samba's winbind is installed) or for the network can no longer leave the
+  password wiped without reaching PAM, so that threads stuck in PAM never pile up. A module waiting for a daemon (`pam_winbind`, in `system-auth`
+  when Samba's winbind is set up) or for the network can no longer leave the
   lock screen in its spinner for good. The session log says « authentication: checking » at each
   try.
 - **The log of the input** (lot D-25g), without anything typed: « input on the lock at rest »
