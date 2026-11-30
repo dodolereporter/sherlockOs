@@ -540,6 +540,21 @@ cr-update-installing = Installation en cours…
 cr-update-installing-help = Tu peux continuer à travailler : tu seras prévenu à la fin.
 cr-update-last-check = Dernière vérification : { $when }
 cr-update-start-refused = Refusé : la demande n’a pas pu être lancée.
+cr-history = Historique
+cr-history-empty = Rien d’installé pour l’instant.
+cr-history-upgraded = { $count ->
+    [one] Un paquet mis à jour
+   *[other] { $count } paquets mis à jour
+}
+cr-history-installed = { $count ->
+    [one] un ajouté
+   *[other] { $count } ajoutés
+}
+cr-history-removed = { $count ->
+    [one] un retiré
+   *[other] { $count } retirés
+}
+cr-history-words = historique journal installé installées pacman précédentes date quand
 cr-coming-card = Ce qui arrive
 cr-security-fixes = Sécurité
 cr-security-badge = Important

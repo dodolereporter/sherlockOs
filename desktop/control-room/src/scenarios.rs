@@ -1820,6 +1820,7 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
         progress: tmp.0.join("progress"),
         proc: PathBuf::from("/proc"),
         boot_id: tmp.0.join("boot_id"),
+        pacman_log: tmp.0.join("pacman.log"),
         pkexec: pkexec.clone().into_os_string(),
         helper: "/usr/lib/sherlockos/sherlockos-update-settings".into(),
         systemctl: systemctl.clone().into_os_string(),
@@ -1958,6 +1959,14 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
             "openssl AVG-2847 High arbitrary code execution\n",
         ),
         ("firmware", "System Firmware: 1.20 -> 1.22\n"),
+        (
+            "pacman.log",
+            "[2026-11-28T03:04:00+0100] [ALPM] transaction started\n\
+             [2026-11-28T03:04:01+0100] [ALPM] upgraded sherlockos-desktop (2026.11.0-1 -> 2027.0.0-1)\n\
+             [2026-11-28T03:04:02+0100] [ALPM] upgraded mesa (1:25.2.0-1 -> 1:25.2.1-1)\n\
+             [2026-11-28T03:04:03+0100] [ALPM] installed sherlockos-hw-asus (2027.0.0-1)\n\
+             [2026-11-28T03:04:09+0100] [ALPM] transaction completed\n",
+        ),
     ] {
         fs::write(tmp.0.join(file), text).expect(file);
     }
@@ -1972,6 +1981,7 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
         .expect("state");
     assert_eq!(status.plan.iter().filter(|p| p.ours).count(), 1);
     assert_eq!(status.advisories[0].id, "AVG-2847");
+    assert_eq!(status.history[0].upgraded.len(), 2);
     assert_eq!(
         crate::search::search("faille")[0].setting,
         Setting::SecurityFixes

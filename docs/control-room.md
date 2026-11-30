@@ -343,6 +343,10 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 - **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
   from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
   (`docs/updates.md`, « Going back »): the page does not do it.
+- **« Historique »** (lot D-26k5): the last five transactions of pacman, the latest first, read
+  from the last 256 KiB of `/var/log/pacman.log` (readable by everyone): when, how many packages
+  updated, added or removed, and the first five. A transaction never completed, or that changed
+  nothing, is left out.
 
 | Captures | |
 | --- | --- |
@@ -429,7 +433,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
-| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k4): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered | yes (`View::update`) |
+| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k5): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log | yes (`View::update`) |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
@@ -476,7 +480,7 @@ configuration:
   read, the head's sentence and buttons for each result, « Installer maintenant » started once
   and shown until the state ends, « Redémarrer », a refusal of polkit said; a restart asked from
   another boot left out; a run under way shown at its step, without buttons; what is coming,
-  by kind, the security fixes first; a setting through
+  by kind, the security fixes first; the history read from a pacman log; a setting through
   `pkexec`, one at a time, a refusal under its row;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the

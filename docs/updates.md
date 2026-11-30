@@ -445,5 +445,5 @@ that systemd accepts `sherlockos-update-check.service`.
 
 ## Not done yet
 
-- On Control Room's « Mises à jour » (lot D-26k): the drivers to install, the firmware installed
-  with the user's consent, Flatpak's applications, and the history.
+- On Control Room's « Mises à jour » (lot D-26k): the drivers to install (after S-23b), the
+  firmware installed with the user's consent, Flatpak's applications.

@@ -13,8 +13,8 @@ use sherlock_ui::{color, metrics, typography};
 use crate::app::{App, Hour, Message, Percent, percents};
 use crate::search::Setting;
 use crate::updates::{
-    Action, Mode, Msg, Outcome, Pair, Planned, Refusal, Settings, Severity, Status, Step, Wait,
-    same_kind,
+    Action, Mode, Msg, Outcome, Pair, Planned, Refusal, Settings, Severity, Status, Step,
+    Transaction, Wait, same_kind,
 };
 
 /// The hours the menu offers: every half hour, and `current` if it falls between two.
@@ -181,14 +181,39 @@ fn severity(severity: Severity) -> &'static str {
     }
 }
 
-/// When the state was last written, as a listing says it.
-fn checked(status: Option<&Status>) -> Option<String> {
-    let when = crate::updates::local(status?.checked?)?;
+/// What a transaction changed: its counts, then its first packages.
+fn changed(t: &Transaction) -> String {
+    let mut counts = Vec::new();
+    if !t.upgraded.is_empty() {
+        counts.push(t::history_upgraded(t.upgraded.len()));
+    }
+    if !t.installed.is_empty() {
+        counts.push(t::history_installed(t.installed.len()));
+    }
+    if !t.removed.is_empty() {
+        counts.push(t::history_removed(t.removed.len()));
+    }
+    let upgraded = t
+        .upgraded
+        .iter()
+        .map(|(n, old, new)| t::package_line(n, old, new));
+    let others = t.installed.iter().chain(&t.removed).cloned();
+    let lines: Vec<String> = upgraded.chain(others).collect();
+    listed(counts.join(", "), lines.into_iter())
+}
+
+/// Now, on the local clock.
+fn now() -> Option<sherlock_ui::texts::LocalTime> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-    let now = crate::updates::local(now).unwrap_or(when);
-    Some(sherlock_ui::texts::short_date(when, now))
+    crate::updates::local(now)
+}
+
+/// When the state was last written, as a listing says it.
+fn checked(status: Option<&Status>) -> Option<String> {
+    let when = crate::updates::local(status?.checked?)?;
+    Some(sherlock_ui::texts::short_date(when, now().unwrap_or(when)))
 }
 
 impl App {
@@ -211,6 +236,7 @@ impl App {
             let row = self.row(Setting::Snapshot, width, help, value.into(), false);
             cards.push(self.card(Some(t::BACK_CARD.get()), vec![row]));
         }
+        cards.push(self.history(status.map_or(&[][..], |s| &s.history)));
         cards
     }
 
@@ -258,6 +284,31 @@ impl App {
             .map(|row| container(row).padding([cr::LIST_ROW_PADDING, 0.0]).into())
             .collect::<Vec<_>>();
         (!rows.is_empty()).then(|| self.card(Some(t::COMING_CARD.get()), rows))
+    }
+
+    /// The last transactions of pacman, the latest first: when, and what they changed.
+    fn history(&self, transactions: &[Transaction]) -> Element<'_, Message> {
+        let mut rows: Vec<Element<'_, Message>> = transactions
+            .iter()
+            .map(|transaction| {
+                let when = sherlock_ui::texts::full_date(transaction.when);
+                let entry = column![
+                    ui::body(when).font(typography::UI_MEDIUM),
+                    ui::body(changed(transaction))
+                        .size(typography::SMALL_SIZE)
+                        .color(color::palette().text_secondary),
+                ]
+                .width(Length::Fill);
+                container(entry).padding([cr::LIST_ROW_PADDING, 0.0]).into()
+            })
+            .collect();
+        if rows.is_empty() {
+            rows.push(ui::description(t::HISTORY_EMPTY).into());
+        }
+        let card = self.card(Some(t::HISTORY.get()), rows);
+        container(card)
+            .id(crate::scroll::row(Setting::History))
+            .into()
     }
 
     /// The state in a sentence, when it was checked, and what can be done.

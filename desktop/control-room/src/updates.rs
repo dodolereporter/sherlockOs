@@ -25,6 +25,8 @@ pub struct Paths {
     pub proc: PathBuf,
     /// The identifier of this boot: a restart asked from another boot is done.
     pub boot_id: PathBuf,
+    /// pacman's own log, where the history is read.
+    pub pacman_log: PathBuf,
     pub pkexec: OsString,
     pub helper: OsString,
     pub systemctl: OsString,
@@ -38,6 +40,7 @@ impl Default for Paths {
             progress: PathBuf::from("/var/lib/sherlockos-update/progress"),
             proc: PathBuf::from("/proc"),
             boot_id: PathBuf::from("/proc/sys/kernel/random/boot_id"),
+            pacman_log: PathBuf::from("/var/log/pacman.log"),
             pkexec: OsString::from("pkexec"),
             helper: OsString::from("/usr/lib/sherlockos/sherlockos-update-settings"),
             systemctl: OsString::from("systemctl"),
@@ -338,6 +341,109 @@ pub struct Status {
     /// The devices with a new firmware, as fwupd names them (`firmware`): never installed by
     /// the service.
     pub firmware: Vec<String>,
+    /// The last transactions of pacman, the latest first.
+    pub history: Vec<Transaction>,
+}
+
+/// A transaction of pacman, as its log tells it: when it started, what it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transaction {
+    /// On the clock of the machine then, as the log writes it.
+    pub when: LocalTime,
+    /// `name old new`.
+    pub upgraded: Vec<(String, String, String)>,
+    pub installed: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// The end of pacman's log read: its last transactions are there.
+pub const PACMAN_LOG_TAIL: u64 = 256 * 1024;
+/// The transactions kept, the latest.
+pub const HISTORY: usize = 5;
+
+/// The transactions of `log` that changed something, the latest first, `HISTORY` at most.
+/// `[2026-11-30T03:05:12+0100] [ALPM] upgraded openssl (3.4.0-1 -> 3.4.1-1)`, between
+/// `transaction started` and `transaction completed`; one never completed is left out.
+pub fn parse_history(log: &str) -> Vec<Transaction> {
+    let mut done = Vec::new();
+    let mut open: Option<Transaction> = None;
+    for line in log.lines() {
+        let Some((when, rest)) = line
+            .strip_prefix('[')
+            .and_then(|l| l.split_once("] [ALPM] "))
+        else {
+            continue;
+        };
+        match rest.trim_end() {
+            "transaction started" => {
+                open = log_time(when).map(|when| Transaction {
+                    when,
+                    upgraded: Vec::new(),
+                    installed: Vec::new(),
+                    removed: Vec::new(),
+                });
+            }
+            "transaction completed" => {
+                if let Some(t) = open.take()
+                    && !(t.upgraded.is_empty() && t.installed.is_empty() && t.removed.is_empty())
+                {
+                    done.push(t);
+                }
+            }
+            change => {
+                let Some(t) = &mut open else { continue };
+                let Some((verb, what)) = change.split_once(' ') else {
+                    continue;
+                };
+                let Some((name, versions)) = what.split_once(" (") else {
+                    continue;
+                };
+                let versions = versions.trim_end_matches(')');
+                match verb {
+                    "upgraded" | "downgraded" => {
+                        if let Some((old, new)) = versions.split_once(" -> ") {
+                            t.upgraded.push((name.into(), old.into(), new.into()));
+                        }
+                    }
+                    "installed" => t.installed.push(name.into()),
+                    "removed" => t.removed.push(name.into()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    done.into_iter().rev().take(HISTORY).collect()
+}
+
+/// `2026-11-30T03:05:12+0100`, on the clock it was written with.
+fn log_time(text: &str) -> Option<LocalTime> {
+    let (date, time) = text.split_once('T')?;
+    let mut date = date.split('-').map(str::parse::<u16>);
+    let mut time = time.get(..8)?.split(':').map(str::parse::<u8>);
+    Some(LocalTime {
+        year: i32::from(date.next()?.ok()?),
+        month: u8::try_from(date.next()?.ok()?).ok()?,
+        day: u8::try_from(date.next()?.ok()?).ok()?,
+        hour: time.next()?.ok()?,
+        minute: time.next()?.ok()?,
+        second: time.next()?.ok()?,
+    })
+}
+
+/// The last `max` bytes of `path`, from the first whole line.
+fn read_tail(path: &std::path::Path, max: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let from = size.saturating_sub(max);
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(max).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    match from {
+        0 => Some(text),
+        _ => text.split_once('\n').map(|(_, rest)| rest.to_owned()),
+    }
 }
 
 /// A package the update brings.
@@ -588,6 +694,10 @@ pub fn read(paths: &Paths) -> (Settings, Option<Status>) {
         // « name: version -> new version », the arrow as the page writes it.
         status.firmware = devices.map(|l| l.replace(" -> ", " → ")).collect();
     }
+    if let Some(status) = &mut status {
+        let log = read_tail(&paths.pacman_log, PACMAN_LOG_TAIL).unwrap_or_default();
+        status.history = parse_history(&log);
+    }
     let step = text(&paths.progress).and_then(|t| parse_progress(&t, &paths.proc));
     if step.is_some() {
         status.get_or_insert_with(Status::default).step = step;
@@ -743,6 +853,7 @@ mod tests {
             state: dir.join("state"),
             boot_id: dir.join("boot_id"),
             progress: dir.join("progress"),
+            pacman_log: dir.join("pacman.log"),
             ..Paths::default()
         };
         std::fs::write(&paths.state, "result=installed\nrestart=yes\nboot=1234\n").expect("state");
@@ -839,5 +950,49 @@ mod tests {
         assert_eq!(advisories[0].id, "AVG-2847");
         assert_eq!(advisories[0].severity, Severity::Critical);
         assert_eq!(advisories[1].severity, Severity::Low);
+    }
+
+    #[test]
+    fn the_history_is_read_from_pacman_s_log_the_latest_first() {
+        let log = "\
+[2026-11-28T10:00:00+0100] [PACMAN] Running 'pacman -S foo'
+[2026-11-28T10:00:01+0100] [ALPM] transaction started
+[2026-11-28T10:00:02+0100] [ALPM] installed foo (1.0-1)
+[2026-11-28T10:00:03+0100] [ALPM] transaction completed
+[2026-11-29T09:00:00+0100] [ALPM] transaction started
+[2026-11-29T09:00:01+0100] [ALPM] transaction completed
+[2026-11-30T03:05:12+0100] [ALPM] transaction started
+[2026-11-30T03:05:13+0100] [ALPM] upgraded openssl (3.4.0-1 -> 3.4.1-1)
+[2026-11-30T03:05:14+0100] [ALPM] removed bar (2.0-1)
+[2026-11-30T03:05:15+0100] [ALPM] downgraded baz (2-1 -> 1-1)
+[2026-11-30T03:05:16+0100] [ALPM-SCRIPTLET] upgraded nothing (1 -> 2)
+[2026-11-30T03:05:20+0100] [ALPM] transaction completed
+[2026-11-30T04:00:00+0100] [ALPM] transaction started
+[2026-11-30T04:00:01+0100] [ALPM] upgraded cut (1-1 -> 2-1)
+";
+        let history = parse_history(log);
+        assert_eq!(
+            history.len(),
+            2,
+            "the empty one and the one never completed left out"
+        );
+        let last = &history[0];
+        assert_eq!(
+            (last.when.day, last.when.hour, last.when.minute),
+            (30, 3, 5)
+        );
+        assert_eq!(last.upgraded.len(), 2);
+        assert_eq!(last.upgraded[0].0, "openssl");
+        assert_eq!(last.removed, ["bar"]);
+        assert_eq!(history[1].installed, ["foo"]);
+
+        let dir = std::env::temp_dir().join(format!("control-room-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join("pacman.log");
+        std::fs::write(&path, log).expect("log");
+        let tail = read_tail(&path, 100).expect("tail");
+        assert!(tail.len() < 100 && tail.starts_with('['), "{tail}");
+        assert_eq!(read_tail(&path, 1 << 20).as_deref(), Some(log));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

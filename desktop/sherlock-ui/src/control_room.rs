@@ -856,6 +856,9 @@ pub mod texts {
     pub const UPDATE_INSTALLING: Tr = Tr("cr-update-installing");
     pub const UPDATE_INSTALLING_HELP: Tr = Tr("cr-update-installing-help");
     pub const UPDATE_START_REFUSED: Tr = Tr("cr-update-start-refused");
+    pub const HISTORY: Tr = Tr("cr-history");
+    pub const HISTORY_EMPTY: Tr = Tr("cr-history-empty");
+    pub const HISTORY_WORDS: Tr = Tr("cr-history-words");
     pub const COMING_CARD: Tr = Tr("cr-coming-card");
     pub const SECURITY_FIXES: Tr = Tr("cr-security-fixes");
     pub const SECURITY_BADGE: Tr = Tr("cr-security-badge");
@@ -941,6 +944,19 @@ pub mod texts {
     /// « openssl 3.4.0-1 → 3.4.1-1 ».
     pub fn package_line(name: &str, old: &str, new: &str) -> String {
         crate::t!("cr-package-line", name = name, old = old, new = new)
+    }
+
+    /// « 12 paquets mis à jour », « un ajouté », « 2 retirés ».
+    pub fn history_upgraded(count: usize) -> String {
+        crate::t!("cr-history-upgraded", count = count)
+    }
+
+    pub fn history_installed(count: usize) -> String {
+        crate::t!("cr-history-installed", count = count)
+    }
+
+    pub fn history_removed(count: usize) -> String {
+        crate::t!("cr-history-removed", count = count)
     }
 
     /// « et 12 autres ».

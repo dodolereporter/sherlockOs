@@ -242,10 +242,11 @@ pub enum Setting {
     UpdateBattery,
     UpdateQuiet,
     Snapshot,
+    History,
 }
 
 impl Setting {
-    pub const ALL: [Self; 97] = [
+    pub const ALL: [Self; 98] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -343,6 +344,7 @@ impl Setting {
         Self::UpdateBattery,
         Self::UpdateQuiet,
         Self::Snapshot,
+        Self::History,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -487,6 +489,7 @@ impl Setting {
                 t::UPDATE_SETTINGS_WORDS.get(),
             ),
             Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
+            Self::History => (Updates, t::HISTORY.get(), t::HISTORY_WORDS.get()),
         }
     }
 
