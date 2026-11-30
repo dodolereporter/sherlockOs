@@ -131,6 +131,34 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
             .find(|e| e["event"] == "request")
             .unwrap();
         assert_eq!(last["attachments"], json!(["/home/camille/notes.txt"]));
+        // Its name kept, never its content; a file that cannot be read, no fingerprint.
+        assert_eq!(last["files"][0]["name"], "notes.txt");
+        assert!(last["files"][0]["sha256"].is_null());
+        let notes = dir.join("notes.txt");
+        std::fs::write(&notes, "abc").unwrap();
+        let attached = vec![notes.display().to_string()];
+        client.ask_with(&id, "Et maintenant ?", &attached).unwrap();
+        let stored = until(&client, &id, "live");
+        let last = stored
+            .iter()
+            .rev()
+            .find(|e| e["event"] == "request")
+            .unwrap();
+        assert_eq!(
+            (
+                last["files"][0]["size"].as_u64(),
+                last["files"][0]["sha256"].as_str()
+            ),
+            (
+                Some(3),
+                Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            )
+        );
+        let text = std::fs::read_to_string(
+            dir.join(format!("data/sherlock/conversations/{}.jsonl", id.as_str())),
+        )
+        .unwrap();
+        assert!(!text.contains("\"abc\""), "never the content");
         let hits = client.search("FRONT").unwrap();
         assert_eq!(hits.len(), 1);
         client.rename(&id, "Le conteneur").unwrap();

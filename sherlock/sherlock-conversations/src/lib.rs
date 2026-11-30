@@ -5,6 +5,7 @@
 //! session that runs the requests and is the store's only writer, and its client.
 
 pub mod client;
+pub mod fingerprint;
 mod fold;
 pub mod projects;
 pub mod service;

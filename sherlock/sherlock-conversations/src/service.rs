@@ -276,13 +276,15 @@ impl Service {
     }
 
     /// Starts the request `text` in conversation `id`, with the files the user attached
-    /// (lot A-28f): their paths go to sherlockd, which reads them; the store keeps the paths
-    /// and their names, never their content.
+    /// (lot A-28f): their paths go to sherlockd, which reads them; the store keeps their
+    /// paths, names, sizes and SHA-256 (`fingerprint`), never their content.
     fn ask(&self, id: &Id, text: &str, attached: &[String]) -> Result<Value, &'static str> {
         let text = text.trim();
         if text.is_empty() || text.len() > MAX_TEXT {
             return Err("invalid");
         }
+        // Their fingerprints, before the lock: hashing a file never holds the other clients.
+        let files: Vec<Value> = attached.iter().map(|p| crate::fingerprint::of(p)).collect();
         let mut state = self.state();
         if state.running.contains_key(id) || state.running.len() >= MAX_RUNNING {
             return Err("busy");
@@ -291,6 +293,7 @@ impl Service {
         let mut request = json!({ "event": "request", "text": text });
         if !attached.is_empty() {
             request["attachments"] = json!(attached);
+            request["files"] = json!(files);
         }
         // Stored first: a full or newer conversation takes no more requests.
         self.store

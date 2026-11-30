@@ -22,7 +22,8 @@ Under Sherlock's data folder, `$XDG_DATA_HOME/sherlock` (`~/.local/share/sherloc
 - **The title** is the first request on one line, cut to 120 bytes, until the user renames the
   conversation. A rename and a move are events of the file, so the list can always be made
   again from the files.
-- **The index** is written whole: a new file, then renamed over the old one. Missing,
+- **The index** is written whole: a new file, then renamed over the old one, under a lock
+  of the store's, so that a rename and a request's end written from two threads keep both. Missing,
   unreadable or of another version, it is rebuilt from the files. Only a request, an end, a
   rename or a move writes it.
 - **Folders 0700, files 0600**, never opened through a link (a link planted in place of a
@@ -82,7 +83,11 @@ without `answer` nor `failed` stores `failed` (`failed`); a sherlockd that does 
 **Attached files** (lot A-28f): `ask` takes `attachments`, absolute paths of 4096 bytes at
 most without control characters, four at most; anything else is left out. They go to
 `sherlockd --ask`, which reads them, and are kept with the request's event, never their
-content.
+content: `attachments` (the paths) and `files`, each `{"path", "name", "size", "sha256"}`
+(`fingerprint::of`, ADR 0058), which says which version of the file went with the request. The
+file is opened without following a link and without waiting, a regular file only, hashed up to
+64 MiB, before the service's lock; a link, a folder, a file gone or unreadable gives `null`
+size and fingerprint, a larger one its size only.
 
 **Following** is what lets the launcher hand a running request over to the application: the
 stored events and the registration of the follower happen under one lock, so nothing is lost
