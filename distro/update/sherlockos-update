@@ -264,6 +264,41 @@ due() {
 }
 mark_run() {
     date +%s >"$state/last-run"
+    flatpak_due=yes
+}
+
+# The Flatpak applications, of the system and of each user, in the same window as the system: after
+# it, when the run installs (mode auto, or asked by the user) and nothing waits (battery, game,
+# presentation). Their output goes to the journal; a failure is said in the state, never fails the
+# update of the system.
+flatpak_due=no
+update_flatpaks() {
+    local when="$1" reason code user home result=updated
+    [[ "$flatpak_due" == yes ]] && command -v flatpak >/dev/null || return 0
+    [[ "$when" == --now || "${setting[mode]}" == auto ]] || return 0
+    reason="$(wait_reason)"
+    if [[ -n "$reason" ]]; then
+        log "flatpak: waiting: $reason"
+        return 0
+    fi
+    code=0
+    timeout 1h flatpak update --system --noninteractive --assumeyes 2>&1 | sed 's/^/flatpak (system): /' ||
+        code=$?
+    [[ "$code" == 0 ]] || { log "warning: flatpak (system) failed: $code"; result=failed; }
+    # Each user with applications of their own, as that user.
+    while IFS=: read -r user _ uid _ _ home _; do
+        [[ "$uid" -ge 1000 && "$uid" -lt 60000 && -d "$home/.local/share/flatpak" ]] || continue
+        code=0
+        timeout 1h runuser -u "$user" -- env HOME="$home" flatpak update --user --noninteractive --assumeyes 2>&1 |
+            sed "s/^/flatpak ($user): /" || code=$?
+        [[ "$code" == 0 ]] || { log "warning: flatpak ($user) failed: $code"; result=failed; }
+    done < <(getent passwd)
+    # Beside the result of the system, which it does not replace.
+    {
+        grep -v '^flatpak=' "$state/state" 2>/dev/null || true
+        printf 'flatpak=%s\n' "$result"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
 }
 
 # Why the update must wait, or nothing: on battery under the least charge, or during a game or a
@@ -597,6 +632,7 @@ case "$1" in
     run)
         [[ "${2:-}" =~ ^--(scheduled|now)$ ]] || { log "usage: sherlockos-update run --scheduled | --now"; exit 2; }
         run "$2"
+        update_flatpaks "$2"
         ;;
     *)
         log "unknown command: $1"
