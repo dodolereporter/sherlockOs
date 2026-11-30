@@ -30,7 +30,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | --- | --- |
 | Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
-| Boot | GRUB from the EFI partition (archiso's `uefi.grub`), in SherlockOS's theme (`docs/boot-theme.md`), 5 s menu: « Installer SherlockOS » (`linux`), « Démarrage de secours (noyau LTS) » (`linux-lts`, ADR 0042), « Réglages du firmware »; archiso's initramfs, the root file system in squashfs (zstd) |
+| Boot | GRUB from the EFI partition (archiso's `uefi.grub`), in SherlockOS's theme (`docs/boot-theme.md`), 5 s menu in English: « Install SherlockOS » (`linux`), « Fallback boot (LTS kernel) » (`linux-lts`, ADR 0042), « Firmware settings »; archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | English by default, `en_US.UTF-8` (and `fr_FR.UTF-8` generated), Paris time; the installer writes the user's choice |
 | Keyboard | US by default: `us` on the console, `us` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`); the installer writes the user's choice |
@@ -93,7 +93,7 @@ own:
 3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-5. boots the ISO again with its fallback kernel, « Démarrage de secours » (`linux-lts`), started by
+5. boots the ISO again with its fallback kernel, « Fallback boot » (`linux-lts`), started by
    QEMU with the command line of that entry (`distro/output/image/fallback/`, written by
    `build.sh`): the boot marker tries the NVIDIA module of each kernel (`docs/kernels.md`);
 6. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
