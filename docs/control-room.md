@@ -77,6 +77,9 @@ back read by the compositor; another application's text comes into the field (Ct
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
 D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page.
 
+Each page has its line icon in the sidebar (`search::Page::icon`); « Dock » and « À propos » take
+the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `docs/sherlock-ui.md`).
+
 | Page | Setting | File | Read by |
 | --- | --- | --- | --- |
 | « Écrans » | Arrangement (dragged), resolution, refresh, scale (100 to 200 %), rotation, main screen, on or off | `$XDG_CONFIG_HOME/sherlockos/displays.conf`, per screen (EDID), written by the compositor | Compositor, through `wlr-output-management` (ADR 0025) |

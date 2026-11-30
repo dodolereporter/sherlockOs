@@ -1386,17 +1386,33 @@ Each frame is redrawn in full with Smithay's GLES renderer (`GlesRenderer`), in 
 single thread. `render::Scene` compiles three programs at startup and lays out the elements from
 front to back, as Smithay expects them:
 
-1. anchored surfaces of the overlay layer, then those of the top layer, each with its menus in
-   front; on a screen with a fullscreen window, the top layer goes just behind that window,
-   unless an edge brought it back (see "Fullscreen covers the bar and the dock");
-2. the windows during their minimize effect (lots D-19 and Q-14), under the bar and the dock;
-3. the snap preview: translucent green rounded rectangle, 2 px green border;
-4. for each window, from the topmost to the lowest: its menus (`xdg_popup`, neither clipped nor
-   scaled), its border, its title bar if the compositor draws it, its clipped content, its
-   shadow; while Mission Control is shown, its own items instead (see "Mission Control");
-5. anchored surfaces of the bottom and background layers;
-6. the wallpaper, or without one the three background discs (see "Wallpapers");
-7. the desktop color, which fills the rest.
+1. anchored surfaces of the overlay layer (the lock, the critical notifications), each with
+   its menus in front;
+2. the menus of the windows (`xdg_popup`, neither clipped nor scaled), those of the topmost
+   window first: in front of the bar and the dock, as on GNOME, KDE and macOS, so that a
+   context menu opened near the dock shows over it (lot D-24k);
+3. anchored surfaces of the top layer, each with its menus in front; on a screen with a
+   fullscreen window, the top layer goes just behind that window, unless an edge brought it
+   back (see "Fullscreen covers the bar and the dock");
+4. the windows during their minimize effect (lots D-19 and Q-14), under the bar and the dock,
+   with their menus;
+5. the snap preview: translucent green rounded rectangle, 2 px green border;
+6. for each window, from the topmost to the lowest: its border, its title bar if the
+   compositor draws it, its clipped content, its shadow; while Mission Control is shown, its
+   own items instead (see "Mission Control"), and no menu of a window;
+7. anchored surfaces of the bottom and background layers;
+8. the wallpaper, or without one the three background discs (see "Wallpapers");
+9. the desktop color, which fills the rest.
+
+**The pointer follows the same order (lot D-24k).** What is under it (`State::hit`): the overlay
+layer, then the menus of the windows, then the top layer, then the windows. Before this lot the
+dock was drawn in front of a window's menu and took its clicks: the author's report, « le dock
+est devant le menu contextuel au clic droit d'Evidence ». X11 menus (override-redirect windows)
+still stack with the windows, under the dock. Test (`tests/window_menus.rs`): a dock along the
+bottom, a window, its menu reaching across the dock: drawn in front of it (the order of the
+items, and the menu's color over the dock on a capture by Mesa's software renderer,
+`target/tmp/window-menus/menu-over-dock.png`), the right click where they cross reaching the
+menu, the dock still under the pointer beside it; both failing before the lot.
 
 **Screens and scale (lot D-12).** Each screen has its own list of elements, built in pixels of
 the frame by its `View`: its area of the space, its slice of the frame, its scale. Rectangles are
@@ -2864,6 +2880,22 @@ times a second on the reference laptop's screen. Now:
   window that opens therefore redraws the whole screen, an animated dock its own rectangle.
 - **Frame callbacks.** Clients get theirs when their frame goes to the screen, or at the
   estimated blank when nothing was shown; hidden windows once a second, by a timer of their own.
+- **A commit applied later is a change (lot D-24j).** A commit that waits for its GPU work
+  (explicit synchronization, see "Explicit synchronization and direct scan-out") is applied when
+  that work is done, from another source of the loop than the one reading the clients. Before
+  this lot only reading the clients moved the epoch: the frame of such a commit was built when
+  its request was read, before its buffer and its frame callback were current, and nothing drew
+  again once they were. The client, which waits for that callback before its next image, stayed
+  still until an input drew a frame. On the reference laptop (RADV, which uses explicit
+  synchronization when offered) the login screen showed for an instant and froze until the
+  mouse moved; QEMU offers no explicit synchronization and never showed it. Every commit
+  applied now moves the epoch (`CompositorHandler::commit`), whenever it is applied. The lock
+  screen and the launcher, also Vulkan clients, had the same defect; the lock's owed callbacks
+  of lot I-05c were one of its faces (that safety net stays).
+  Tests (`tests/deferred_commit.rs`, the screen played by the real session's `Pacing`): a
+  commit held by a blocker, as the acquire point holds it, gets no frame callback while held,
+  then, once released from a source of its own, a frame and its callback with no other change
+  (failing before the fix); a client asking for a frame without drawing gets it.
 
 ## Keyboard
 

@@ -53,7 +53,13 @@ pub struct Input {
     pub history: Vec<(String, String)>,
     /// The conversation's session in the journal (A-20e), when the panel gives a valid one.
     pub session: Option<String>,
+    /// Files the user attached (lot A-28f): absolute paths, `attachments::MAX_ATTACHMENTS` at
+    /// most, read by sherlockd before the request.
+    pub attachments: Vec<std::path::PathBuf>,
 }
+
+/// Bytes of an attached file's path at most.
+const MAX_PATH: usize = 4096;
 
 impl Input {
     /// Reads the input: the JSON object, or the whole text as the request. `None` when it is
@@ -88,12 +94,23 @@ impl Input {
                     session: session
                         .filter(|s| crate::broker::valid_session(s))
                         .map(str::to_owned),
+                    attachments: object
+                        .get("attachments")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .filter(|p| p.len() <= MAX_PATH && p.starts_with('/'))
+                        .take(crate::attachments::MAX_ATTACHMENTS)
+                        .map(std::path::PathBuf::from)
+                        .collect(),
                 }
             }
             _ => Self {
                 request: text.to_owned(),
                 history: Vec::new(),
                 session: None,
+                attachments: Vec::new(),
             },
         };
         (!input.request.is_empty()).then_some(input)
@@ -476,6 +493,7 @@ mod tests {
                 request: "Hello".into(),
                 history: vec![("a".into(), "b".into())],
                 session: Some("c0ffee-1".into()),
+                attachments: Vec::new(),
             })
         );
         // A session that is not a plain name is left aside: the request keeps one of its own.

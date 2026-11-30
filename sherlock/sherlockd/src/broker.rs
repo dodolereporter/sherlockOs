@@ -482,6 +482,9 @@ pub fn new_session() -> String {
     )
 }
 
+/// The name a file attached by the user takes in the journal (lot A-28f).
+pub const ATTACHED_TOOL: &str = "fichier_joint";
+
 impl Journal {
     /// No journal: a read still runs; an action is refused (nothing to record it in).
     pub fn none() -> Self {
@@ -556,6 +559,21 @@ impl Journal {
             line["step"] = json!(step);
         }
         self.write(line)
+    }
+
+    /// A file the user attached to a request, read by sherlockd itself before it (lot A-28f,
+    /// ADR 0058): no consent asked, the user's gesture is the consent, but it is noted as a
+    /// read of the user's, so that « Tout ce que Sherlock fait est noté » stays true.
+    pub fn attached(&mut self, shown: &str, size: u64, read: bool) -> io::Result<()> {
+        self.write(json!({
+            "time": seconds(),
+            "id": 0,
+            "tool": ATTACHED_TOOL,
+            "level": "lecture",
+            "arguments": json!({ "chemin": shown, "octets": size }).to_string(),
+            "decision": if read { "granted" } else { "denied" },
+            "origin": "user",
+        }))
     }
 
     /// A plan, the user's answer, and which steps it covers (A-21).

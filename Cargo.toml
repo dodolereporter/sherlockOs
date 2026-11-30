@@ -29,6 +29,7 @@ members = [
     "desktop/portal",
     "desktop/settings-files",
     "desktop/sherlock-3d",
+    "desktop/sherlock-app",
     "desktop/sherlock-ui",
     "desktop/shell-protocol",
     "desktop/system-services",

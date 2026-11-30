@@ -1,10 +1,12 @@
 //! Sherlock's conversations (ADR 0058): what the application, the launcher and the service of
 //! the session share. Lot A-28b lays the store, plain files of the user under
 //! `$XDG_DATA_HOME/sherlock`: one file per conversation, one event per line, appended; an index
-//! of the list, rebuilt from the files when it is lost. The service that runs the requests and
-//! is the store's only writer comes next.
+//! of the list, rebuilt from the files when it is lost. Lot A-28b2 adds the service of the
+//! session that runs the requests and is the store's only writer, and its client.
 
+pub mod client;
 mod fold;
+pub mod service;
 pub mod store;
 
 pub use store::{Hit, Source, Store, StoreError, Summary};
