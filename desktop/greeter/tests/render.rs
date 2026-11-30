@@ -11,7 +11,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use greeter::app::{Greeter, Login, Message, Remember, Step};
+    use greeter::app::{Greeter, Login, Message, Remember, Stage, Step, back_button};
     use greeter::login::{Outcome, Report};
     use greeter::memory::Memory;
     use greeter::sessions::Session;
@@ -27,9 +27,10 @@ mod tests {
     /// A fake password, never the author's.
     const FAKE: &str = "pas-le-vrai-mot-de-passe";
 
-    /// greetd that accepts `FAKE` for any user, and remembers who asked for which session.
+    /// greetd that accepts `FAKE` for any user, and remembers who asked for which session, with
+    /// which password (fake ones only).
     #[derive(Default)]
-    struct FakeGreetd(Mutex<Vec<(String, String)>>);
+    struct FakeGreetd(Mutex<Vec<(String, String, String)>>);
 
     impl Login for FakeGreetd {
         fn log_in(
@@ -38,10 +39,11 @@ mod tests {
             password: Secret,
             session: &Session,
         ) -> Result<Report, String> {
-            self.0
-                .lock()
-                .unwrap()
-                .push((user.to_owned(), session.id.clone()));
+            self.0.lock().unwrap().push((
+                user.to_owned(),
+                session.id.clone(),
+                password.as_str().to_owned(),
+            ));
             let outcome = match password.as_str() == FAKE {
                 true => Outcome::Started,
                 false => Outcome::Refused,
@@ -283,6 +285,18 @@ mod tests {
         assert_eq!(saved.last_user.as_deref(), Some("invite"));
         assert_eq!(saved.session("invite"), Some("sherlockos"));
         // The screen asked greetd on a thread of its own, for that user and session.
+        assert_eq!(
+            asked(&s),
+            [(
+                "invite".to_owned(),
+                "sherlockos".to_owned(),
+                FAKE.to_owned()
+            )]
+        );
+    }
+
+    /// What greetd was asked, once the thread of the login asked it.
+    fn asked(s: &Screen) -> Vec<(String, String, String)> {
         let asked = || s.greetd.0.lock().unwrap().clone();
         for _ in 0..200 {
             if !asked().is_empty() {
@@ -290,7 +304,260 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(asked(), [("invite".to_owned(), "sherlockos".to_owned())]);
+        asked()
+    }
+
+    fn key(s: &mut Screen, step: Step) {
+        let _ = s.greeter.update(Message::Key(Some(step)));
+    }
+
+    /// In the password field, Escape empties it first; on an empty field, it goes back to the
+    /// choice of the user: the pills have the keyboard, the arrows choose, Enter takes one and
+    /// gives the keyboard to its password (the author's report: once in the password field, no
+    /// way back to the users).
+    #[test]
+    fn escape_on_an_empty_password_goes_back_to_the_users() {
+        let mut s = screen((1920.0, 1080.0));
+        assert_eq!(s.greeter.stage(), Stage::Password);
+        let _ = s.greeter.update(Message::Typed(Secret::new("abc".into())));
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.password_len(), 0, "the first Escape empties");
+        assert_eq!(s.greeter.stage(), Stage::Password);
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.stage(), Stage::Users, "the second one goes back");
+        assert_eq!(s.greeter.selected(), 1, "on the same user");
+        // The arrows go through the pills, the keyboard staying on them, « Autre… » included.
+        key(&mut s, Step::Right);
+        assert_eq!((s.greeter.selected(), s.greeter.stage()), (2, Stage::Users));
+        key(&mut s, Step::Right);
+        assert_eq!((s.greeter.selected(), s.greeter.stage()), (3, Stage::Users));
+        key(&mut s, Step::Left);
+        // Enter on the pill that has the keyboard (`Focusable`): its password.
+        let _ = s.greeter.update(Message::Select(2));
+        assert_eq!(
+            (s.greeter.selected(), s.greeter.stage()),
+            (2, Stage::Password)
+        );
+        // A click anywhere gives the keyboard back to the field of the stage.
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.stage(), Stage::Users);
+        let _ = s.greeter.update(Message::Pressed(s.primary));
+        assert_eq!(s.greeter.stage(), Stage::Users);
+    }
+
+    /// « Autre… »: the name typed, then the password; Escape there empties it, then goes back
+    /// to the name, kept; Escape in the name goes back to the pills. A click on the screen
+    /// never takes the keyboard from the name to the password.
+    #[test]
+    fn other_goes_back_from_the_password_to_its_name() {
+        let mut s = screen((1920.0, 1080.0));
+        let _ = s.greeter.update(Message::Select(3));
+        assert_eq!(s.greeter.stage(), Stage::Name);
+        let _ = s.greeter.update(Message::OtherName("marie".into()));
+        let _ = s.greeter.update(Message::Pressed(s.primary));
+        assert_eq!(s.greeter.stage(), Stage::Name, "a click keeps the name");
+        // Enter in the name: its password.
+        let _ = s.greeter.update(Message::Submit);
+        assert_eq!(s.greeter.stage(), Stage::Password);
+        assert!(!matches!(s.greeter.phase(), Phase::Checking(_)));
+        let _ = s.greeter.update(Message::Typed(Secret::new("abc".into())));
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.password_len(), 0);
+        assert_eq!(s.greeter.stage(), Stage::Password);
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.stage(), Stage::Name);
+        assert_eq!(s.greeter.other_name(), "marie", "the name is kept");
+        key(&mut s, Step::Escape);
+        assert_eq!((s.greeter.selected(), s.greeter.stage()), (3, Stage::Users));
+        assert_eq!(s.greeter.other_name(), "marie");
+    }
+
+    /// The pills stay clickable while a password is typed: another user empties it, and a
+    /// password typed for one is never sent for the other.
+    #[test]
+    fn a_pill_clicked_while_typing_changes_the_user_and_empties_the_password() {
+        let mut s = screen((1920.0, 1080.0));
+        let _ = s
+            .greeter
+            .update(Message::Typed(Secret::new("pour-invite".into())));
+        let mut ui = Simulator::with_size(
+            lock::settings(),
+            (1920.0, 1080.0),
+            s.greeter.view(s.primary),
+        );
+        let _ = ui.click("camille").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            messages.iter().any(|m| matches!(m, Message::Select(2))),
+            "{messages:?}"
+        );
+        for message in messages {
+            let _ = s.greeter.update(message);
+        }
+        assert_eq!(s.greeter.selected(), 2);
+        assert_eq!(s.greeter.password_len(), 0);
+        assert_eq!(s.greeter.stage(), Stage::Password);
+        let _ = s.greeter.update(Message::Submit);
+        assert_eq!(s.greeter.phase(), Phase::Typing, "nothing to send");
+        let _ = s.greeter.update(Message::Typed(Secret::new(FAKE.into())));
+        let _ = s.greeter.update(Message::Submit);
+        assert_eq!(
+            asked(&s),
+            [(
+                "camille".to_owned(),
+                "sherlockos".to_owned(),
+                FAKE.to_owned()
+            )]
+        );
+    }
+
+    /// « Autre… »: a password typed for one name is emptied when the name changes.
+    #[test]
+    fn a_password_typed_for_another_name_is_emptied() {
+        let mut s = screen((1920.0, 1080.0));
+        let _ = s.greeter.update(Message::Select(3));
+        let _ = s.greeter.update(Message::OtherName("marie".into()));
+        let _ = s.greeter.update(Message::Submit);
+        let _ = s
+            .greeter
+            .update(Message::Typed(Secret::new("pour-marie".into())));
+        // A click in the name field, and the name changes.
+        let _ = s.greeter.update(Message::OtherName("mario".into()));
+        assert_eq!(s.greeter.password_len(), 0);
+        assert_eq!(s.greeter.stage(), Stage::Name);
+        // The pill of « Autre… » clicked from its password: back to the name.
+        let _ = s.greeter.update(Message::Submit);
+        let _ = s.greeter.update(Message::Typed(Secret::new("x".into())));
+        let _ = s.greeter.update(Message::Select(3));
+        assert_eq!(s.greeter.stage(), Stage::Name);
+        assert_eq!(s.greeter.password_len(), 0);
+    }
+
+    fn simulator(greeter: &Greeter, id: window::Id) -> Simulator<'_, Message> {
+        Simulator::with_size(lock::settings(), (1920.0, 1080.0), greeter.view(id))
+    }
+
+    /// Beside the name, while the password has the keyboard and another user may be chosen:
+    /// the button back to the pills, found by its id (Tab reaches it: `Focusable`), and a click
+    /// on it goes back. Hidden once the pills have the keyboard, the room kept.
+    #[test]
+    fn the_back_button_goes_back_to_the_users() {
+        let mut s = screen((1920.0, 1080.0));
+        let _ = s.greeter.update(Message::Typed(Secret::new("abc".into())));
+        let mut ui = simulator(&s.greeter, s.primary);
+        let _ = ui.click(back_button()).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            messages.iter().any(|m| matches!(m, Message::Back)),
+            "{messages:?}"
+        );
+        for message in messages {
+            let _ = s.greeter.update(message);
+        }
+        assert_eq!(s.greeter.stage(), Stage::Users);
+        assert_eq!(s.greeter.password_len(), 0, "never kept for another user");
+        assert!(
+            simulator(&s.greeter, s.primary)
+                .find(back_button())
+                .is_err()
+        );
+        // « Autre… », in its password: back to its name.
+        let _ = s.greeter.update(Message::Select(3));
+        let _ = s.greeter.update(Message::OtherName("marie".into()));
+        let _ = s.greeter.update(Message::Submit);
+        assert!(simulator(&s.greeter, s.primary).find(back_button()).is_ok());
+        let _ = s.greeter.update(Message::Back);
+        assert_eq!(s.greeter.stage(), Stage::Name);
+        assert_eq!(s.greeter.other_name(), "marie");
+    }
+
+    /// What has the keyboard is always in the view, where the focus operation finds it: the
+    /// pill of the selected user (its only stop), the name, the password.
+    #[test]
+    fn the_keyboard_goes_to_a_widget_of_the_view() {
+        let mut s = screen((1920.0, 1080.0));
+        let mut stages = Vec::new();
+        let steps: [fn(&mut Screen); 5] = [
+            |_| {},
+            |s| key(s, Step::Escape),
+            |s| key(s, Step::Right),
+            |s| key(s, Step::Right),
+            |s| key(s, Step::Tab { back: false }),
+        ];
+        for step in steps {
+            step(&mut s);
+            let target = s.greeter.focus_target();
+            assert!(
+                simulator(&s.greeter, s.primary)
+                    .find(target.clone())
+                    .is_ok(),
+                "{target:?}"
+            );
+            stages.push(s.greeter.stage());
+        }
+        // Tab from the pills takes the user; here « Autre… »: its name.
+        assert_eq!(
+            stages,
+            [
+                Stage::Password,
+                Stage::Users,
+                Stage::Users,
+                Stage::Users,
+                Stage::Name
+            ]
+        );
+        // Tab from the name goes on to the password.
+        let _ = s.greeter.update(Message::OtherName("marie".into()));
+        key(&mut s, Step::Tab { back: false });
+        assert_eq!(s.greeter.stage(), Stage::Password);
+    }
+
+    /// A click on a field that has not the keyboard gives it the keyboard through the stage:
+    /// the password while the pills have it, the name of « Autre… » from its password.
+    #[test]
+    fn a_click_on_the_other_field_takes_the_keyboard() {
+        let mut s = screen((1920.0, 1080.0));
+        key(&mut s, Step::Escape);
+        assert_eq!(s.greeter.stage(), Stage::Users);
+        let mut ui = simulator(&s.greeter, s.primary);
+        let _ = ui.click(greeter::app::password_field()).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            let _ = s.greeter.update(message);
+        }
+        assert_eq!(s.greeter.stage(), Stage::Password);
+
+        let _ = s.greeter.update(Message::Select(3));
+        let _ = s.greeter.update(Message::OtherName("marie".into()));
+        let _ = s.greeter.update(Message::Submit);
+        let mut ui = simulator(&s.greeter, s.primary);
+        let _ = ui.click(greeter::app::name_field()).unwrap();
+        for message in ui.into_messages().collect::<Vec<_>>() {
+            let _ = s.greeter.update(message);
+        }
+        assert_eq!(s.greeter.stage(), Stage::Name);
+    }
+
+    /// No user in the list: « Autre… » is the only choice, its password goes back to its name.
+    #[test]
+    fn without_users_the_password_goes_back_to_the_name() {
+        let mut greeter = Greeter::new(
+            Vec::new(),
+            vec![session("sherlockos", "SherlockOS")],
+            Memory::default(),
+            Arc::new(FakeGreetd::default()),
+            Arc::new(FakeMemory::default()),
+            Arc::new(FakeRunner::default()),
+        );
+        assert_eq!(greeter.stage(), Stage::Name);
+        let _ = greeter.update(Message::OtherName("marie".into()));
+        let _ = greeter.update(Message::Submit);
+        assert_eq!(greeter.stage(), Stage::Password);
+        let _ = greeter.update(Message::Key(Some(Step::Escape)));
+        assert_eq!(greeter.stage(), Stage::Name);
+        // No pills to go back to: Escape in the name stays there.
+        let _ = greeter.update(Message::Key(Some(Step::Escape)));
+        assert_eq!(greeter.stage(), Stage::Name);
     }
 
     /// A single user: only their name under the bubble, and the arrows never reach « Autre… ».
@@ -314,6 +581,15 @@ mod tests {
         let mut ui = Simulator::with_size(lock::settings(), (1920.0, 1080.0), greeter.view(id));
         assert!(ui.find("Alex").is_ok());
         assert!(ui.find(sherlock_ui::greeter::OTHER.get()).is_err());
+        drop(ui);
+        // Nothing to go back to (lot D-24h): no button, and Escape only empties the field.
+        let _ = greeter.update(Message::Typed(Secret::new("abc".into())));
+        assert!(simulator(&greeter, id).find(back_button()).is_err());
+        for _ in 0..2 {
+            let _ = greeter.update(Message::Key(Some(Step::Escape)));
+            assert_eq!(greeter.stage(), Stage::Password);
+        }
+        assert_eq!(greeter.password_len(), 0);
     }
 
     /// `step` gives the keyboard to the field again.
@@ -567,6 +843,68 @@ mod tests {
             );
         }
         color::set_active(color::Theme::Dark);
+    }
+
+    /// The way back to the users (lot D-24h), in French and English, dark and light, at
+    /// 1920 × 1080: the password typed with the button beside the name, its label shown under
+    /// the pointer (`back-password-…`); the pills with the keyboard, the selected one ringed
+    /// (`back-users-…`); « Autre… » in its password, the button beside the name
+    /// (`back-other-…`).
+    #[test]
+    #[ignore = "screenshots for the review: cargo test -p greeter --test render -- --ignored back"]
+    fn back_to_the_users_in_both_languages_and_themes() {
+        use sherlock_ui::i18n::{self, Language};
+        let size = (1920.0, 1080.0);
+        let mut written = Vec::new();
+        for (language, code) in [(Language::French, "fr"), (Language::English, "en")] {
+            i18n::set_thread_language(Some(language));
+            for (theme_now, name) in [(color::Theme::Dark, "dark"), (color::Theme::Light, "light")]
+            {
+                color::set_active(theme_now);
+                let tag = format!("{code}-{name}");
+                let mut s = screen_with(size, true);
+                let _ = s.greeter.update(Message::Typed(Secret::new("abc".into())));
+                later(&mut s, 5);
+                // The pointer on the button: its label.
+                let mut ui =
+                    Simulator::with_size(lock::settings(), size, s.greeter.view(s.primary));
+                let target = ui.find(back_button()).unwrap();
+                let center = iced_test::selector::Bounded::visible_bounds(&target)
+                    .unwrap()
+                    .center();
+                ui.point_at(center);
+                let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+                    position: center,
+                })]);
+                let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("greeter");
+                std::fs::create_dir_all(&dir).unwrap();
+                let name = format!("back-password-{tag}");
+                let _ = std::fs::remove_file(dir.join(format!("{name}-tiny-skia.png")));
+                let hovered = ui.snapshot(&theme::theme()).unwrap();
+                assert!(
+                    hovered
+                        .matches_image(dir.join(format!("{name}.png")))
+                        .unwrap()
+                );
+                written.push(dir.join(format!("{name}-tiny-skia.png")));
+                drop(ui);
+
+                key(&mut s, Step::Escape);
+                key(&mut s, Step::Escape);
+                later(&mut s, 8);
+                let id = s.primary;
+                written.push(snapshot(&s.greeter, id, size, &format!("back-users-{tag}")));
+
+                let _ = s.greeter.update(Message::Select(3));
+                let _ = s.greeter.update(Message::OtherName("marie".into()));
+                let _ = s.greeter.update(Message::Submit);
+                later(&mut s, 11);
+                written.push(snapshot(&s.greeter, id, size, &format!("back-other-{tag}")));
+            }
+        }
+        i18n::set_thread_language(None);
+        color::set_active(color::Theme::Dark);
+        assert_eq!(written.len(), 2 * 2 * 3);
     }
 
     /// Every state, both themes, both sizes: 24 screenshots for the review, too slow for the

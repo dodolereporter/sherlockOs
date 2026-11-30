@@ -133,7 +133,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-24g | The desktop revealed: the wallpaper zooms back under the blurred curtain, the windows reappear one by one | Done |
 | Q-61, Q-62 | The keyboard and the form on the screen that shows it, the form follows the pointer's screen | Done |
 | D-49 | Reopen the last session's applications | In review |
-| - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`) | Planned |
+| - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`, ADR 0056, proposed) | Planned |
 
 ### Bar and notifications
 
@@ -375,6 +375,7 @@ repository, the update service and the desktop's packages are in review.
 | - | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
+| - | One install key per release, from the network, in one file: the installer alone in kiosk mode (ADR 0055, proposed); the Wi-Fi page first | Planned |
 
 ## Beyond the first beta
 

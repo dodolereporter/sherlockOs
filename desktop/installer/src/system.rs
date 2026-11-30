@@ -1,14 +1,20 @@
 //! What the window asks of the machine, each time through a program of the system and never a
-//! shell: the disks (`lsblk`), the network (`nmcli`), the password hashed (`openssl passwd`), the
-//! engine run as root (`pkexec sherlockos-install run -`), the restart.
+//! shell: the disks (`lsblk`), the password hashed (`openssl passwd`), the engine run as root
+//! (`pkexec sherlockos-install run -`), the restart; and the network through NetworkManager on
+//! the system bus, with the calls the bar and Control Room make (`system_services::network`).
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use iced::futures::channel::mpsc;
 use install_engine::disks::{self, Disk};
 use install_engine::{Plan, Step};
 use serde::Deserialize;
+use system_services::network::{self as nm, Credentials, Network, Outcome, Wifi};
+use system_services::{Problem, bus};
+
+use crate::model::Link;
 
 /// The engine, as the package installs it.
 pub const ENGINE: &str = "/usr/lib/sherlockos/sherlockos-install";
@@ -133,18 +139,92 @@ pub fn stills(
     )
 }
 
-/// Whether NetworkManager says the machine is online.
-pub fn online() -> bool {
-    Command::new("nmcli")
-        .args(["-t", "-f", "STATE", "general"])
-        .stdin(Stdio::null())
-        .output()
-        .map(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .trim_start()
-                .starts_with("connected")
-        })
-        .unwrap_or(false)
+/// What the network page shows: how the machine is linked, and the Wi-Fi around.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetState {
+    pub link: Link,
+    pub wifi: Wifi,
+}
+
+/// How often the network page reads NetworkManager again while it is shown: the networks
+/// around change, and a cable may be plugged in.
+pub const NETWORK_READ_EVERY: Duration = Duration::from_secs(3);
+
+/// Reads the link and the Wi-Fi from NetworkManager on the system bus, after asking the Wi-Fi
+/// device for a new scan when `scan` (the scan's answer comes later, in a next read).
+pub async fn network(scan: bool) -> Result<NetState, Problem> {
+    let bus = bus::system().await?;
+    let state: u32 = bus::get(&bus, nm::SERVICE, nm::PATH, nm::MANAGER, "State").await?;
+    let primary: String = bus::get(
+        &bus,
+        nm::SERVICE,
+        nm::PATH,
+        nm::MANAGER,
+        "PrimaryConnectionType",
+    )
+    .await?;
+    let mut wifi = nm::read(&bus).await?;
+    if let (true, Some(device)) = (scan && wifi.enabled, wifi.device.clone()) {
+        // Refused when a scan is under way already: nothing to say.
+        if let Err(problem) = nm::scan(&bus, &device).await {
+            tracing::debug!(%problem, "no new scan");
+        } else {
+            wifi = nm::read(&bus).await?;
+        }
+    }
+    Ok(NetState {
+        link: Link::from_manager(state, &primary),
+        wifi,
+    })
+}
+
+/// Switches the Wi-Fi on.
+pub async fn enable_wifi() -> Result<(), Problem> {
+    nm::enable(&bus::system_for_actions().await?, true).await
+}
+
+/// Joins a network of the list, with its saved connection or `password` (`nm::join`); polkit
+/// lets the key's account do it (`docs/installer.md`).
+pub async fn join(
+    device: String,
+    network: Network,
+    password: Option<String>,
+) -> Result<Outcome, Problem> {
+    let bus = bus::system_for_actions().await?;
+    nm::join(&bus, &device, &network, password.as_deref()).await
+}
+
+/// Joins a hidden network by its name: open without a password, WPA with one.
+pub async fn join_hidden(
+    device: String,
+    ssid: String,
+    password: String,
+) -> Result<Outcome, Problem> {
+    let bus = bus::system_for_actions().await?;
+    let credentials = match password.is_empty() {
+        true => Credentials::None,
+        false => Credentials::Password(password),
+    };
+    nm::join_with(&bus, &device, &ssid, None, &credentials).await
+}
+
+/// A unit every `NETWORK_READ_EVERY`, on a thread that ends once nobody listens.
+pub fn ticks(_: &()) -> impl iced::futures::Stream<Item = ()> + use<> {
+    let (sender, receiver) = mpsc::unbounded();
+    let started = std::thread::Builder::new()
+        .name("network-ticks".into())
+        .spawn(move || {
+            while !sender.is_closed() {
+                std::thread::sleep(NETWORK_READ_EVERY);
+                if sender.unbounded_send(()).is_err() {
+                    return;
+                }
+            }
+        });
+    if let Err(err) = started {
+        tracing::warn!("network-ticks: {err}");
+    }
+    receiver
 }
 
 /// The size of the system's image the key carries, to tell which disks are large enough.
@@ -289,6 +369,33 @@ pub fn is_laptop() -> bool {
     portable || battery
 }
 
+/// The machine's model as its firmware names it, for the computer's name: its family
+/// (« ROG Strix G17 »), else its product; empty when the firmware says nothing usable.
+pub fn machine_model() -> String {
+    let read = |name: &str| {
+        std::fs::read_to_string(format!("/sys/class/dmi/id/{name}")).unwrap_or_default()
+    };
+    usable_model(&read("product_family"))
+        .or_else(|| usable_model(&read("product_name")))
+        .unwrap_or_default()
+}
+
+/// A model, unless it is one of the firmware's placeholders.
+pub fn usable_model(text: &str) -> Option<String> {
+    const PLACEHOLDERS: [&str; 6] = [
+        "to be filled",
+        "system product name",
+        "default string",
+        "not applicable",
+        "none",
+        "o.e.m.",
+    ];
+    let text = text.trim();
+    let lower = text.to_lowercase();
+    let placeholder = PLACEHOLDERS.iter().any(|p| lower.contains(p));
+    (!text.is_empty() && !placeholder).then(|| text.to_owned())
+}
+
 /// The password as GRUB's superuser checks it, by `grub-mkpasswd-pbkdf2`, the password on its
 /// standard input only (lot S-19). `None` when the tool is missing or says nothing usable.
 pub fn grub_hash(password: &str) -> Option<String> {
@@ -326,6 +433,17 @@ pub fn restart() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_firmwares_placeholders_are_no_model() {
+        assert_eq!(
+            usable_model(" ROG Strix G17\n").as_deref(),
+            Some("ROG Strix G17")
+        );
+        assert_eq!(usable_model("To Be Filled By O.E.M."), None);
+        assert_eq!(usable_model("System Product Name"), None);
+        assert_eq!(usable_model(""), None);
+    }
 
     #[test]
     fn the_engines_events_are_read() {
