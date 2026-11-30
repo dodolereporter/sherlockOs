@@ -306,8 +306,8 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | The companion (A-24d) done; the panel following the state (A-24e) in review |
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), apt, games, the showcase scenarios | Planned |
 | - | Sandboxes and notifications MCP servers | Planned |
-| A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | In review |
-| - | Control Room's page to see, change and erase Sherlock's memory | Planned |
+| A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
+| A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
 
 ## J5 and J6: our own base
 
