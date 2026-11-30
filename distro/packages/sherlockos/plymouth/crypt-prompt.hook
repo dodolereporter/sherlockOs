@@ -5,6 +5,8 @@
 # language (written by the install hook) in place of encrypt's English one; everything else goes
 # to plymouth as it is.
 
+# Written by the install hook into the initramfs.
+# shellcheck source=/dev/null
 [ -r /etc/sherlockos-crypt-prompt ] && . /etc/sherlockos-crypt-prompt
 
 plymouth() {

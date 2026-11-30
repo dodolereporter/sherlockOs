@@ -18,7 +18,7 @@ for case in "fr_FR.UTF-8:Mot de passe du disque chiffré" "en_US.UTF-8:Password 
     printf 'LANG=%s\n' "${case%%:*}" >"$root/locale.conf"
     (
         add_runscript() { :; }
-        BUILDROOT="$root/build" SHERLOCKOS_LOCALE_CONF="$root/locale.conf"
+        export BUILDROOT="$root/build" SHERLOCKOS_LOCALE_CONF="$root/locale.conf"
         # shellcheck source=distro/packages/sherlockos/plymouth/crypt-prompt.install
         . "$here/../crypt-prompt.install"
         build
