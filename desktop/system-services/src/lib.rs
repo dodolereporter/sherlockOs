@@ -1,7 +1,8 @@
 //! The system services behind the quick settings of the bar and the media keys of the
 //! compositor (lot D-35): the sound of the default output and of the microphone (`pactl`, or
 //! `wpctl`), the screen brightness (logind), the keyboard backlight (UPower, or logind), the
-//! media players (MPRIS), and Wi-Fi (NetworkManager), shared with Control Room. Every write goes
+//! media players (MPRIS), and Wi-Fi (NetworkManager), shared with Control Room, which also reads
+//! the battery and the energy profiles (lot D-32). Every write goes
 //! to the service that owns the setting, which asks polkit where its policy wants it. Nothing
 //! runs as root, nothing uses `sudo`, nothing writes into sysfs.
 //!
@@ -10,6 +11,7 @@
 
 pub mod audio;
 pub mod backlight;
+pub mod battery;
 pub mod bluetooth;
 pub mod bus;
 pub mod keyboard;
@@ -17,6 +19,7 @@ pub mod mpris;
 pub mod names;
 pub mod network;
 pub mod notify;
+pub mod power;
 pub mod secret;
 pub mod time;
 pub mod watch;

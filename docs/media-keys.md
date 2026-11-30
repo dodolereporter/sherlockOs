@@ -26,7 +26,7 @@ under Plasma): the compositor never changes the sound of the session it runs in.
 
 | File | Role |
 | --- | --- |
-| `desktop/system-services` | The services, shared with the quick settings of the bar: `audio` (`pactl`, `wpctl`), `backlight` (sysfs read, logind write), `keyboard` (UPower, else logind), `mpris`, and their errors (`Problem`) |
+| `desktop/system-services` | The services, shared with the quick settings of the bar: `audio` (`pactl`, `wpctl`), `backlight` (sysfs read, logind write), `keyboard` (UPower, else logind), `mpris`, and their errors (`Problem`); for Control Room's « Énergie » page (lot D-32a), `battery` (sysfs read: the charge, the state, the health from `energy_full` over `energy_full_design`, the cycles) and `power` (power-profiles-daemon, moved out of the bar) |
 | `desktop/compositor/src/media_keys.rs` | The keys: which keysym is which, the worker thread, the repeat |
 | `desktop/compositor/src/osd.rs` | The on-screen display: its state, its springs, its drawing |
 | `desktop/sherlock-ui/src/osd.rs` | Its sizes, colors, springs and texts; the icons `Microphone`, `MicrophoneMuted`, `Brightness` and `KeyboardBrightness` |

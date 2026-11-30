@@ -1,12 +1,14 @@
 //! Energy profiles through power-profiles-daemon on the system bus, under its current name
 //! (`org.freedesktop.UPower.PowerProfiles`) or its first one (`net.hadess.PowerProfiles`).
+//! Shared by the bar's quick settings and Control Room's « Énergie » page (lot D-32).
 
 use std::collections::HashMap;
 
 use zbus::Connection;
 use zbus::zvariant::{OwnedValue, Value};
 
-use super::{Problem, Result, get, set};
+use crate::bus::{get, set};
+use crate::{Problem, Result};
 
 /// The two names of the service, the current one first: name, object, interface.
 pub const NAMES: [(&str, &str, &str); 2] = [
