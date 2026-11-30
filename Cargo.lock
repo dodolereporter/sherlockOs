@@ -314,6 +314,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "autostart"
 version = "2027.0.0"
 dependencies = [
+ "desktop-config",
  "mime-apps",
  "sherlock-ui",
  "tracing",
@@ -977,6 +978,7 @@ name = "dock"
 version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock-config",
  "evidence",
  "iced",

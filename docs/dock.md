@@ -705,6 +705,11 @@ compositor written with `wayland-server`: two windows, one active, then the clic
 on them (the one behind brought forward, the active one minimized), then « Quitter », which the
 compositor receives and the watching connection sees go.
 
+**The applications of the session** (lot D-49). At each change of the windows, the dock hands
+the desktop ids of the applications that have one to `session::Recorder`, a thread that writes
+them to `~/.local/state/sherlockos/last-session` once they have stayed the same for 5 s:
+`sherlockos-autostart` starts them again at the next login (see `docs/autostart.md`).
+
 Still missing: **game mode**, a way for the dock to know it, so that it hides (see below).
 
 ## Trash (D-21j)

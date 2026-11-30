@@ -109,6 +109,10 @@ pub enum Skip {
     Terminal,
     /// Not an application with a command.
     Invalid,
+    /// An application of the last session that is no longer installed (lot D-49).
+    Gone,
+    /// An application of the last session that the autostart folders start anyway.
+    Autostarted,
 }
 
 /// The `.desktop` files of the autostart folders, the user's first: a name seen once hides the
@@ -246,6 +250,50 @@ pub fn decide(context: &Context, id: &str, path: &Path) -> Result<Launch, Skip> 
         working_dir: app.working_dir,
         delay,
     })
+}
+
+/// The applications of the last session to start again (lot D-49): each desktop id of `apps`
+/// (without `.desktop`, as the dock writes them, `desktop_config::session`) still installed in
+/// the `applications` folders, at once, in their order. One that is gone, hidden, needs a
+/// terminal, is one the session runs itself (`EXCLUDED`), or that `autostarted` (the file names
+/// the autostart folders start) names, is left out with why.
+pub fn reopen_plan(
+    context: &Context,
+    apps: &[String],
+    autostarted: &[String],
+) -> Vec<(String, Result<Launch, Skip>)> {
+    if apps.is_empty() {
+        return Vec::new();
+    }
+    let installed = mime_apps::read_applications(&context.dirs, &[]);
+    apps.iter()
+        .map(|stem| {
+            let id = format!("{stem}.desktop");
+            let decision = if autostarted.contains(&id) {
+                Err(Skip::Autostarted)
+            } else {
+                match installed.iter().find(|app| app.id == id) {
+                    None => Err(Skip::Gone),
+                    Some(app) if app.terminal => Err(Skip::Terminal),
+                    Some(app) => app.command(&[]).ok_or(Skip::Invalid).and_then(|(p, args)| {
+                        if EXCLUDED.contains(&stem.as_str())
+                            || EXCLUDED.contains(&program_name(&p).as_str())
+                        {
+                            return Err(Skip::Excluded);
+                        }
+                        Ok(Launch {
+                            id: id.clone(),
+                            program: p,
+                            args,
+                            working_dir: app.working_dir.clone(),
+                            delay: Duration::ZERO,
+                        })
+                    }),
+                }
+            };
+            (id, decision)
+        })
+        .collect()
 }
 
 /// Every autostart entry, with what to do with it, the soonest first.
@@ -415,5 +463,65 @@ mod tests {
         assert_eq!(decided(&plan, "broken.desktop"), Err(Skip::Invalid));
         // The soonest first.
         assert_eq!(plan.last().unwrap().0, "huge.desktop");
+    }
+
+    /// Lot D-49: the applications of the last session start again, at once and in their
+    /// order; one uninstalled since, one that needs a terminal, or one that the autostart
+    /// folders start anyway, does not.
+    #[test]
+    fn the_last_session_s_applications_start_again_unless_gone() {
+        let t = Temp::new("reopen");
+        t.write(
+            "data/applications/org.example.Editor.desktop",
+            &entry("editor %F", ""),
+        );
+        t.write(
+            "data/applications/files.desktop",
+            &entry("files", "Path=/tmp\n"),
+        );
+        t.write(
+            "data/applications/top.desktop",
+            &entry("top", "Terminal=true\n"),
+        );
+        t.write("data/applications/chat.desktop", &entry("chat", ""));
+        t.write(
+            "data/applications/nm-applet.desktop",
+            &entry("nm-applet", ""),
+        );
+        let apps: Vec<String> = [
+            "org.example.Editor",
+            "gone",
+            "files",
+            "top",
+            "chat",
+            "nm-applet",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        let plan = reopen_plan(&t.context(), &apps, &["chat.desktop".into()]);
+        let ids: Vec<&str> = plan.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "org.example.Editor.desktop",
+                "gone.desktop",
+                "files.desktop",
+                "top.desktop",
+                "chat.desktop",
+                "nm-applet.desktop"
+            ]
+        );
+        let editor = decided(&plan, "org.example.Editor.desktop").unwrap();
+        assert_eq!(editor.program, OsString::from("editor"));
+        assert!(editor.args.is_empty(), "no file given");
+        assert_eq!(editor.delay, Duration::ZERO);
+        let files = decided(&plan, "files.desktop").unwrap();
+        assert_eq!(files.working_dir, Some(PathBuf::from("/tmp")));
+        assert_eq!(decided(&plan, "gone.desktop"), Err(Skip::Gone));
+        assert_eq!(decided(&plan, "top.desktop"), Err(Skip::Terminal));
+        assert_eq!(decided(&plan, "chat.desktop"), Err(Skip::Autostarted));
+        assert_eq!(decided(&plan, "nm-applet.desktop"), Err(Skip::Excluded));
+        assert!(reopen_plan(&t.context(), &[], &[]).is_empty());
     }
 }

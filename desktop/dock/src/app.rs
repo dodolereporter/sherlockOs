@@ -224,6 +224,8 @@ pub struct Dock {
     /// The screen of each surface, reported by `screens`.
     outputs: HashMap<Id, Option<Screen>>,
     screens: Option<ShellReceiver>,
+    /// Keeps the applications with a window for the next login (lot D-49).
+    session: Option<crate::session::Recorder>,
     sent: Sent,
     /// The icons last placed on their screen (`Control::place`).
     placed: Vec<IconPlace>,
@@ -286,6 +288,7 @@ impl Dock {
             hide: Hide::new(sources_auto_hide),
             outputs: HashMap::new(),
             screens: None,
+            session: None,
             sent: Sent::default(),
             placed: Vec::new(),
             saver: crate::save::Saver::default(),
@@ -295,6 +298,28 @@ impl Dock {
         };
         dock.rebuild(false);
         dock
+    }
+
+    /// The dock, keeping the applications with a window in `recorder` (lot D-49).
+    pub fn with_session(mut self, recorder: crate::session::Recorder) -> Self {
+        self.session = Some(recorder);
+        self.record_session();
+        self
+    }
+
+    /// Hands the desktop ids of the applications that have a window, in the order of the
+    /// dock, to the recorder of the session (lot D-49). An open application without a desktop
+    /// entry cannot be started again: it is left out.
+    fn record_session(&self) {
+        let (Some(recorder), Some(windows)) = (&self.session, &self.windows) else {
+            return;
+        };
+        let open = |item: &Item| windows.list.iter().any(|w| item.owns(&w.app_id));
+        let apps = self.items.iter().filter(|item| open(item));
+        recorder.record(
+            apps.filter_map(|i| i.entry().map(|e| e.id.clone()))
+                .collect(),
+        );
     }
 
     /// The dock, told of the screen of its surface by `screens`.
@@ -879,6 +904,8 @@ impl Dock {
                 self.windows = Some(windows);
                 self.windows_came();
                 let refreshed = self.refresh_as(self.geometry, !first);
+                // Once the icons of the open applications are there.
+                self.record_session();
                 return Task::batch([refreshed, self.follow_windows()]);
             }
             Message::Gesture(gesture) => return self.gesture(gesture),
