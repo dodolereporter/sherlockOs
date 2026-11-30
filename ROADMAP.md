@@ -230,7 +230,7 @@ on the desktop, is still to be checked on the reference laptop.
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
 | D-26l | « Dock »: size, magnification, hiding and edge moved from « Apparence », Sherlock and the downloads stack, how it opens, shows and sorts | Done |
 | D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
-| D-26k1, D-26k2 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the snapshot to go back to; settings, progress, what is coming and history to come | In progress |
+| D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26 | Bar, containers, games and graphics card, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons

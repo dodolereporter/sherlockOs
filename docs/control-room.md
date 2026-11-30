@@ -98,6 +98,7 @@ the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `doc
 | « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | the launcher as its panel opens, the companion, the bar within 250 ms |
 | « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), security updates, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
 | « Sherlock », « Mémoire » | Sherlock's memory (lot A-23b): each fact read, changed in place (`sherlock_memory::sentence`'s rules: one line, 180 bytes, nothing hidden, no Markdown mark at its start, the reason shown otherwise) or forgotten, and « Tout oublier », pressed twice; read again each time the page opens, read and written off the interface thread; each change made on the file as it is when written, by the fact's text, so that a fact Sherlock kept meanwhile stays (lot A-23c) | `$XDG_STATE_HOME/sherlock/memoire.md` (`sherlock-memory`) | sherlockd's memory server (A-23) |
+| « Mises à jour » | The mode of the automatic updates (« Installer », « Me prévenir », « Jamais »), their time (half-hour steps) and the least battery they install on (lot D-26k3) | `/etc/sherlockos/update.conf` (`mode`, `time`, `min_battery`), through `pkexec sherlockos-update-settings` | `sherlockos-update` (S-19) |
 | « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | Every program that opens a file or a link |
 
 A file is only written once a setting changes: until then, the programs keep their own
@@ -319,13 +320,42 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
   Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
   sherlockos-update-check.service`), « Installer maintenant » when there is something to install
   (`sherlockos-update-now.service`), « Redémarrer » when a restart is asked (`systemctl
-  reboot`). polkit's rule of the package lets the active user start the two units, without a
-  password; « Rechercher » and « Installer » then say « Recherche de mises à jour… » or
+  reboot`). polkit's rule of the package lets the active user start the two units **without a
+  password**, as the notification's « Installer » does: the author's choice, since only the
+  project's signed updates are installed that way; the settings keep pkexec and the
+  administrator's password; « Rechercher » and « Installer » then say « Recherche de mises à jour… » or
   « Installation en cours… » until the state says how it ended. A restart asked from another
-  boot (`boot` of the state) is done, and no longer shown.
+  boot (`boot` of the state) is done, and no longer shown. A run under way, asked here or
+  started by the timer, shows its step and a bar instead of the buttons: « Étape 4 sur 7 :
+  installation des paquets » (check, download, snapshot, packages, migrations, checks,
+  applications), read from `/var/lib/sherlockos-update/progress` while the process that wrote
+  it runs (`/proc/<pid>`).
+- **« Ce qui arrive »** (lot D-26k4), while an update waits: « Sécurité » first, marked
+  « Important », the advisories of Arch's security tracker it fixes (package, severity, `AVG-…`);
+  « SherlockOS », the packages of `[sherlockos]`; « Arch Linux », the others; each with its
+  first five lines (`name old → new`) and how many more. « Firmwares » lists what fwupd offers,
+  never installed by the service. Read from `plan`, `ours`, `security` and `firmware` beside
+  the state (`docs/updates.md`). Lot D-26k6 adds: « Pilotes », what
+  `sherlockos-hardware-packages --missing` names (lot S-23b), installed with « Installer » through
+  `pkexec /usr/lib/sherlockos/sherlockos-hardware-install` (the administrator's password; status 3,
+  a kernel would come with them, says to install the system's updates first); the firmware's
+  « Installer… », which only arms: it says what happens (the machine's own at the next start,
+  plugged in) and becomes « Confirmer l'installation », and only that second press runs
+  `fwupdmgr update --assume-yes --no-reboot-check` (fwupd asks polkit); « Applications », those of
+  Flatpak with a new version (`flatpak remote-ls --updates --app`), updated with the system. The
+  drivers and the applications are read as the page opens and after an installation, not every
+  5 s.
+- **« Réglages »** (lot D-26k3): the mode, the time and the battery, written through `pkexec`
+  (polkit asks the administrator's password, kept a few minutes); one change at a time, a
+  refusal said under its row. « Sans te déranger » says when the service never installs: during a
+  game, a video or a presentation, on battery under the least charge.
 - **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
   from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
   (`docs/updates.md`, « Going back »): the page does not do it.
+- **« Historique »** (lot D-26k5): the last five transactions of pacman, the latest first, read
+  from the last 256 KiB of `/var/log/pacman.log` (readable by everyone): when, how many packages
+  updated, added or removed, and the first five. A transaction never completed, or that changed
+  nothing, is left out.
 
 | Captures | |
 | --- | --- |
@@ -334,6 +364,8 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 | Narrow, light | ![Updates, narrow](control-room/updates-narrow-light.png) |
 | In English | ![Updates, English](control-room/updates-en-wide-light.png) |
 | A restart asked | ![Updates, restart](control-room/updates-restart-wide-dark.png) |
+| A run under way | ![Updates, progress](control-room/updates-progress-wide-dark.png) |
+| Drivers, firmware armed, applications | ![Updates, firmware](control-room/updates-firmware-wide-dark.png) |
 
 ### Language and region (I-07)
 
@@ -411,7 +443,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
-| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1, D-26k2): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for | yes (`View::update`) |
+| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
@@ -457,7 +489,11 @@ configuration:
 - the updates page with fake `systemctl` and `pkexec` that log what they are asked: the state
   read, the head's sentence and buttons for each result, « Installer maintenant » started once
   and shown until the state ends, « Redémarrer », a refusal of polkit said; a restart asked from
-  another boot left out;
+  another boot left out; a run under way shown at its step, without buttons; what is coming,
+  by kind, the security fixes first; the history read from a pacman log; fake
+  `sherlockos-hardware-packages`, `fwupdmgr` and `flatpak`: the drivers listed and installed
+  through `pkexec`, the firmware installed only at the second press; a setting through
+  `pkexec`, one at a time, a refusal under its row;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;
