@@ -1,4 +1,4 @@
 # Date of the Arch Linux Archive that every package and image build reads (ADR 0040):
 # https://archive.archlinux.org/repos/<this date>/. Move it forward in a pull request of its own;
 # the CI rebuilds the packages and the image, and boots it. See docs/packages.md.
-2026/11/27
+2026/11/29
