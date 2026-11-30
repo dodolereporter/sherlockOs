@@ -64,6 +64,10 @@ if [[ -f "$disk_image" ]]; then
     dd if="$disk_image" of="$system" bs=4M iflag=skip_bytes,count_bytes skip=$((start * 512)) \
         count=$((sectors * 512)) conv=sparse status=none
     printf 'image: the installer carries the system of %s (%s bytes)\n' "$disk_image" "$((sectors * 512))"
+    # And the drivers it adds on a machine that needs them, without a network (lot S-23b).
+    [[ -f "${disk_image%/*}/drivers/nvidia-open.list" ]] || fail "no drivers beside $disk_image: just disk again"
+    cp -r "${disk_image%/*}/drivers" "${system%/*}/drivers"
+    printf 'image: the installer carries the drivers %s\n' "$(du -sh "${system%/*}/drivers" | cut -f1)"
 else
     printf 'image: no disk in distro/output/disk (just disk first): the installer has nothing to write\n'
 fi

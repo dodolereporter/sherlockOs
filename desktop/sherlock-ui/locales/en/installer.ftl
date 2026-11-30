@@ -111,6 +111,7 @@ installer-step-mount = Opening the new system
 installer-step-configure = Language, keyboard and time zone
 installer-step-account = Creating your account
 installer-step-keyring = Security keys of the updates
+installer-step-drivers = Your machine's drivers
 installer-step-initramfs = Preparing the system's startup
 installer-step-bootloader = Installing the startup menu
 installer-step-finish = Finishing

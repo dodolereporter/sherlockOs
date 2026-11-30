@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pilotes de ta machine
+Comment=Propose les pilotes dont ta machine a besoin
+Exec=/usr/lib/sherlockos/sherlockos-hardware-offer
+NoDisplay=true
+X-GNOME-Autostart-Delay=30

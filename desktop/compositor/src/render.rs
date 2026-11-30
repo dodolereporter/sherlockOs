@@ -716,6 +716,8 @@ fn screen_items(
     animating |= crate::consent::push_items(&mut items, state, (output, view));
     // The projection chooser, Super + P (lot D-39).
     animating |= crate::projection::push_items(&mut items, state, (output, view), now);
+    // The previews of the windows above a dock icon (lot D-50).
+    animating |= crate::dock_previews::push_items(&mut items, state, (output, view), now);
     // The area of a screenshot being chosen, then the on-screen display of the media keys, in
     // front of everything (lot D-35).
     // The rings of the clicks shown, in front of everything (lot C-01).
@@ -773,11 +775,22 @@ fn screen_items(
     // Mission Control draws the windows of its own (lot D-33).
     let overview = mission_control::push_items(&mut items, state, (output, view), now);
     animating |= overview.unwrap_or(false);
+    // The window of the preview under the pointer, in front of the others (lot D-50).
+    let peek = state
+        .peek(now)
+        .filter(|_| overview.is_none())
+        .map(|(w, _)| w.clone());
+    if peek.is_some() {
+        animating |= crate::dock_previews::push_peek(&mut items, state, (output, view), now);
+    }
     // Windows closing (lot D-34): their last image, in front of the others.
     animating |= window_anim::push_closing(&mut items, state, (output, view), now);
     // The buttons of a title bar, hovered or pressed (lot C-01).
     animating |= state.decorations_animating(now);
     for window in state.space.elements().rev().filter(|_| overview.is_none()) {
+        if peek.as_ref() == Some(window) {
+            continue;
+        }
         // Minimized, or on a workspace out of view.
         let Some(shift) = state.workspace_shift(window, now) else {
             continue;

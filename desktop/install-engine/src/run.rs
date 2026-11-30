@@ -30,6 +30,8 @@ pub struct Paths {
     pub target: PathBuf,
     /// The journal of the installation, copied into the installed system at the end.
     pub journal: PathBuf,
+    /// The drivers' packages and their lists, made by `distro/disk/drivers.sh` (lot S-23b).
+    pub drivers: PathBuf,
 }
 
 impl Default for Paths {
@@ -38,6 +40,7 @@ impl Default for Paths {
             system_image: PathBuf::from("/usr/share/sherlockos/installer/system.img"),
             target: PathBuf::from("/run/sherlockos-install/target"),
             journal: PathBuf::from("/var/log/sherlockos-install.log"),
+            drivers: PathBuf::from("/usr/share/sherlockos/installer/drivers"),
         }
     }
 }
@@ -353,6 +356,7 @@ impl Runner<'_> {
                 ])
                 .map(drop)
             }
+            Step::Drivers => self.drivers(),
             Step::Initramfs => {
                 // linux's initramfs for this machine, the rescue kernel's for any (lot S-31).
                 self.write(
@@ -898,6 +902,60 @@ impl Runner<'_> {
         // that its updates apply only those that come after (docs/updates.md).
         if self.target(MIGRATE).is_file() {
             self.chroot(&[MIGRATE, "baseline"])?;
+        }
+        Ok(())
+    }
+
+    /// What `sherlockos-hardware-packages` names for this machine, installed from the key's
+    /// packages, put in the system's cache as if downloaded. A machine that needs nothing (QEMU, a
+    /// machine without an NVIDIA card or a known maker) gets nothing. Never a reason to stop: a
+    /// system without them starts on its other chip, and proposes them at its first session.
+    fn drivers(&mut self) -> Result<(), RunError> {
+        let named = self
+            .command("sherlockos-hardware-packages", &[])
+            .unwrap_or_else(|err| {
+                self.note(&format!("!! the machine's drivers are not known: {err}"));
+                String::new()
+            });
+        let folder = self.paths.drivers.clone();
+        let lists = |package: &str| fs::read_to_string(folder.join(format!("{package}.list"))).ok();
+        let (files, missing) = steps::driver_files(&named, lists);
+        if !missing.is_empty() {
+            self.note(&format!(
+                "!! no package on the key for {}",
+                missing.join(", ")
+            ));
+        }
+        if files.is_empty() {
+            self.note("no driver to install for this machine");
+            return Ok(());
+        }
+        let cache = self.target("/var/cache/pacman/pkg");
+        fs::create_dir_all(&cache).map_err(io_error(cache.display()))?;
+        // No snapshot of snap-pac in a system not yet started: nothing to go back to.
+        let mut args = vec![
+            "env",
+            "SNAP_PAC_SKIP=y",
+            "pacman",
+            "-U",
+            "--noconfirm",
+            "--needed",
+        ];
+        let inner: Vec<String> = files
+            .iter()
+            .map(|f| format!("/var/cache/pacman/pkg/{f}"))
+            .collect();
+        for file in &files {
+            for name in [file.clone(), format!("{file}.sig")] {
+                let from = self.paths.drivers.join(&name);
+                if from.is_file() {
+                    fs::copy(&from, cache.join(&name)).map_err(io_error(from.display()))?;
+                }
+            }
+        }
+        args.extend(inner.iter().map(String::as_str));
+        if let Err(err) = self.chroot(&args) {
+            self.note(&format!("!! the drivers are not installed: {err}"));
         }
         Ok(())
     }

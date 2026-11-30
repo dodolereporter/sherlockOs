@@ -3,6 +3,13 @@
 //! An icon is only an SVG path. The frame (grid, stroke, rounding) is shared and comes from
 //! the tokens; the color is given at display time. To add one: a variant, its path drawn on
 //! the 24 grid, and an entry in `Icon::ALL`.
+//!
+//! A few are pictures the author drew rather than paths (lot E-20b): `Warning`, `Information`,
+//! `Dock`. Their source is `icons/interface/<name>.png`, 1024 pixels on a transparent ground,
+//! as he drew it; `icon-sizes interface` (`just icons-interface`) reduces it to each side of
+//! `PICTURE_SIDES`, as the icon theme's sizes are made, into `icons/interface/<side>/`. Their
+//! document holds the reduction as a PNG, and the display tints it as it tints a path: its
+//! colour is replaced, its alpha kept.
 
 use crate::metrics;
 
@@ -98,11 +105,45 @@ pub enum Icon {
     Inspector,
     /// A globe: the languages and regions (lot I-07).
     Globe,
+    /// Pictures of the author (lot E-20b): a triangle and its exclamation mark, the warnings;
+    /// an « i » in a circle, the About page; a dock bar with three icons, the Dock page.
+    Warning,
+    Information,
+    Dock,
+}
+
+/// The sides, in pixels, of the reductions of the picture icons: twice the small, the usual
+/// and the grid's size, so that each is drawn at its side at scale 2 and halved at scale 1.
+pub const PICTURE_SIDES: [u32; 3] = [24, 32, 48];
+
+/// The reduction of the picture `name` at `side`, committed beside its source.
+macro_rules! picture {
+    ($name:literal, $side:literal) => {
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/icons/interface/",
+            $side,
+            "/",
+            $name,
+            ".png"
+        ))
+    };
+}
+
+/// The three reductions of the picture `name`, in the order of `PICTURE_SIDES`.
+macro_rules! pictures {
+    ($name:literal) => {
+        [
+            picture!($name, "24").as_slice(),
+            picture!($name, "32").as_slice(),
+            picture!($name, "48").as_slice(),
+        ]
+    };
 }
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 57] = [
+    pub const ALL: [Self; 60] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -160,7 +201,41 @@ impl Icon {
         Self::Keyboard,
         Self::Inspector,
         Self::Globe,
+        Self::Warning,
+        Self::Information,
+        Self::Dock,
     ];
+
+    /// The name of a picture icon, that of its source `icons/interface/<name>.png`; `None` for
+    /// a path.
+    pub const fn picture_name(self) -> Option<&'static str> {
+        match self {
+            Self::Warning => Some("warning"),
+            Self::Information => Some("information"),
+            Self::Dock => Some("dock"),
+            _ => None,
+        }
+    }
+
+    /// The PNG of a picture icon, at each side of `PICTURE_SIDES`.
+    pub fn pictures(self) -> Option<[&'static [u8]; 3]> {
+        match self {
+            Self::Warning => Some(pictures!("warning")),
+            Self::Information => Some(pictures!("information")),
+            Self::Dock => Some(pictures!("dock")),
+            _ => None,
+        }
+    }
+
+    /// The side of `PICTURE_SIDES` a picture drawn `size` logical pixels wide takes: the
+    /// smallest at least twice as wide, else the largest.
+    pub fn picture_side(size: f32) -> u32 {
+        let wanted = (size * 2.0).ceil();
+        PICTURE_SIDES
+            .into_iter()
+            .find(|&side| side as f32 >= wanted)
+            .unwrap_or(PICTURE_SIDES[PICTURE_SIDES.len() - 1])
+    }
 
     /// Path on the 24 grid. All come from the mock-ups, except the cross and the two sort
     /// arrows. The device icons are drawn for Evidence, on the same grid and stroke, except
@@ -169,6 +244,8 @@ impl Icon {
     /// the media keys: those follow the stroke of the others.
     pub const fn path(self) -> &'static str {
         match self {
+            // Pictures: drawn by `svg_at` only.
+            Self::Warning | Self::Information | Self::Dock => "",
             Self::Chevron => "M9 6l6 6-6 6",
             Self::Check => "M5 12.5l4.5 4.5L19 7.5",
             Self::Search => "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20",
@@ -280,8 +357,26 @@ impl Icon {
         }
     }
 
-    /// Full SVG document, stroked in black: the display recolors it.
+    /// Full SVG document, stroked in black: the display recolors it. A picture icon holds its
+    /// reduction for the usual size (`metrics::ICON_SIZE`).
     pub fn svg(self) -> String {
+        self.svg_at(metrics::ICON_SIZE)
+    }
+
+    /// `svg` for an icon drawn `size` logical pixels wide: a picture icon holds the reduction of
+    /// `picture_side(size)`, filling the grid; a path is the same at every size.
+    pub fn svg_at(self, size: f32) -> String {
+        if let Some(pictures) = self.pictures() {
+            let side = Self::picture_side(size);
+            let at = PICTURE_SIDES.iter().position(|&s| s == side).unwrap_or(0);
+            return format!(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {grid} {grid}\">\
+                 <image width=\"{grid}\" height=\"{grid}\" href=\"data:image/png;base64,{png}\"/>\
+                 </svg>",
+                grid = metrics::ICON_GRID,
+                png = crate::dock::base64(pictures[at]),
+            );
+        }
         format!(
             "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {grid} {grid}\" fill=\"none\" \
              stroke=\"#000\" stroke-width=\"{stroke}\" stroke-linecap=\"round\" \
@@ -599,6 +694,36 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Lot E-20b: each picture icon has its reductions, square PNGs of their side, and its
+    /// document holds the one for its size.
+    #[test]
+    fn the_picture_icons_hold_their_reductions() {
+        let pictures: Vec<Icon> = Icon::ALL
+            .into_iter()
+            .filter(|i| i.pictures().is_some())
+            .collect();
+        assert_eq!(pictures, [Icon::Warning, Icon::Information, Icon::Dock]);
+        for icon in pictures {
+            assert!(icon.picture_name().is_some() && icon.path().is_empty());
+            for (png, side) in icon.pictures().into_iter().flatten().zip(PICTURE_SIDES) {
+                assert_eq!(&png[1..4], b"PNG", "{icon:?}");
+                let width = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+                let height = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+                assert_eq!((width, height), (side, side), "{icon:?} at {side}");
+            }
+            let small = icon.svg_at(metrics::ICON_SIZE_TINY);
+            let usual = icon.svg();
+            assert!(usual.contains("<image") && usual.contains("data:image/png;base64,"));
+            assert!(small.len() < usual.len() && usual.len() < icon.svg_at(24.0).len());
+        }
+        assert_eq!(
+            [12.0, 14.0, 16.0, 20.0, 24.0, 40.0].map(Icon::picture_side),
+            [24, 32, 32, 48, 48, 48]
+        );
+        assert!(Icon::Check.picture_name().is_none() && Icon::Check.pictures().is_none());
+        assert_eq!(Icon::Check.svg_at(40.0), Icon::Check.svg());
     }
 
     #[test]
