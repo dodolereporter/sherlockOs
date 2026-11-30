@@ -29,6 +29,8 @@ check "pacman accepts the signed database" pacman -Sy --noconfirm
 # A cache of its own: the runner's shared pacman cache may hold a sherlockos-keyring of the same
 # name built by another run, which pacman would take and refuse (its checksum differs).
 fresh_cache="$(mktemp -d)"
+# As pacman's own cache: its downloads run as an unprivileged user, who must reach the folder.
+chmod 755 "$fresh_cache"
 check "and installs sherlockos-keyring from it, its signature checked" \
     pacman -S --noconfirm --cachedir "$fresh_cache" sherlockos-keyring
 rm -rf "$fresh_cache"
