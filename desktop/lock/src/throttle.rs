@@ -1,7 +1,7 @@
 //! The failed tries counted (lot D-25n), since pam_faillock cannot count them for the lock
 //! screen: it runs as the user, and pam_faillock keeps its counters in `/var/run/faillock`,
 //! which only root may write (its `preauth` and `authfail` cannot open them and let the try
-//! through); and Debian's `common-auth` does not call it. See "Tries" in `docs/lock.md`.
+//! through), so Arch's `system-auth`, which calls it, does not count the lock screen's tries. See "Tries" in `docs/lock.md`.
 //!
 //! `FREE_TRIES` wrong passwords in a row, then each new one makes the next try wait, twice as
 //! long each time, from `FIRST_WAIT` to `LONGEST_WAIT` at most: never for good, the user is never
