@@ -108,3 +108,20 @@ it. GRUB's modules and menu move to the EFI partition (`/efi/grub`), where a rol
 the menu names the default subvolume's path for the kernels, written by `sherlockos-grub-config`,
 which runs again after each rollback. The kernels stay in `/boot` of the subvolume, with their
 modules.
+
+## Amendment (lot J-10, 2026-11-30): who gets the modules, who signs the copies
+
+- **The modules only on a machine with an NVIDIA card.** The install key carries both kernels,
+  both modules and `nvidia-utils`, so that its own session uses an NVIDIA card and so that the CI
+  boots each kernel with its module. The disk the installer writes has the kernels of the set
+  without their modules: `sherlockos-hardware-packages` proposes `nvidia-open` and
+  `nvidia-open-lts` when the machine has an NVIDIA graphics card (lot S-23a), and a machine with
+  AMD or Intel graphics alone never gets them. The exact dependency and the hold of
+  `sherlockos-update` above apply wherever the modules are installed.
+- **Signed by the project's key.** Arch's packages of the set are still copied unchanged, and
+  their Arch signature is checked when the CI downloads them; in `[sherlockos]` they are signed by
+  the project's key like every other package, since `publish.sh` (ADR 0045) publishes nothing
+  signed by another key.
+- **The kernel test of the key.** Besides the disk's two boots, the key is booted with `linux`
+  through its menu and with `linux-lts` started by QEMU, as the module check needs a system that
+  has the modules (`docs/kernels.md`).

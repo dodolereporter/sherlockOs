@@ -11,6 +11,7 @@ disk comes with the installer (S-21).
 | Command | What it does |
 | --- | --- |
 | `just packages` | Builds our packages first, in `distro/output/repo/` |
+| `just kernels` | Builds the kernel set, in `distro/output/kernels/` (`docs/kernels.md`); `just image` adds it to the repository |
 | `just image` | Builds the key in `distro/output/image/sherlockos-<version>-x86_64.iso` |
 | `just test-boot distro/output/image/<file>.iso` | Boots it in the QEMU bench (`docs/boot-tests.md`) |
 
@@ -27,7 +28,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
+| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
@@ -66,26 +67,33 @@ image, then writes on `ttyS0`:
   15 s to draw, so that the screenshot the bench takes at `BOOT-OK` shows it; greetd's log when
   it is not;
 - the state of NetworkManager and of the devices, when the machine has a network card;
+- the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
+  its version magic and the kernel's log of its load (`docs/kernels.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
   `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
-  `wheel`, NetworkManager is `connected` when there is a card, and the login screen is up.
+  `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
+built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, and the
+login screen is up.
 
 The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
 A line ending is written first, in case a login prompt of the serial port is waiting on its line.
 
 ## In the CI
 
-The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a machine of its
+The job `image` of `.github/workflows/ci-distro.yml` runs after `repository`, on a machine of its
 own:
 
-1. downloads the repository built by `packages`;
+1. downloads the repository of `repository`: our packages and the kernel set;
 2. runs `just disk`, restores the build image of the bench from the cache of `ci-boot.yml`, and
    boots the disk with each of its kernels (`docs/disk.md`); the key's installer carries this disk's
    system, built once for both since lot Q-94;
 3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
 4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-5. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
+5. boots the ISO again with its fallback kernel, « Démarrage de secours » (`linux-lts`), started by
+   QEMU with the command line of that entry (`distro/output/image/fallback/`, written by
+   `build.sh`): the boot marker tries the NVIDIA module of each kernel (`docs/kernels.md`);
+6. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with
 `SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of

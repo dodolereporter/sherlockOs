@@ -50,9 +50,11 @@ official actions, `actions/cache` and `actions/upload-artifact`, pinned by diges
 A pull request is green only if `checks`, `verify` and `test-boot` all are.
 
 Our packages and the `[sherlockos]` pacman repository are built by a third workflow,
-`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`; then its job
-`image` builds and boots the disk of an installed system and the install key (`docs/disk.md`,
-`docs/image.md`), and `install` installs from that key (`docs/installer.md`). It is heavy, so it
+`.github/workflows/ci-distro.yml`, job `packages`, described in `docs/packages.md`, beside its job
+`kernels`, which builds the kernel set (`docs/kernels.md`); its job `repository` puts both
+together and signs them on `main`; then its job `image` builds and boots the disk of an installed
+system and the install key (`docs/disk.md`, `docs/image.md`), and `install` installs from that
+key (`docs/installer.md`). It is heavy, so it
 only runs on a pull request that changes what the packages and the images are made of, on the
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
@@ -189,7 +191,8 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
 and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
-they install their libraries with `sudo apt-get`.
+they install their libraries with `sudo apt-get`; so do `kernels` and `repository` of
+`ci-distro.yml`, which keep nothing on a runner (no cargo target) and start no virtual machine.
 
 | Event | Machine of a heavy job |
 | --- | --- |

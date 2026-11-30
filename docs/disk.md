@@ -9,6 +9,7 @@ btrfs in subvolumes, snapper and grub-btrfs (lot S-11).
 | Command | What it does |
 | --- | --- |
 | `just packages` | Builds our packages first, in `distro/output/repo/` |
+| `just kernels` | Builds the kernel set (`docs/kernels.md`); `just disk` adds it to the repository |
 | `just disk` | Builds `distro/output/disk/sherlockos.img`, and the fallback kernel's files for its test |
 | `BOOT_MEMORY=2048 BOOT_TIMEOUT=240 just test-boot distro/output/disk/sherlockos.img` | Boots it through GRUB |
 
@@ -37,7 +38,7 @@ written.
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
 | Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
-| Kernels | Arch's `linux` and `linux-lts`, in `/boot` of `@`: a snapshot holds the kernel that goes with its modules |
+| Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
@@ -104,6 +105,5 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 
 ## Not done yet
 
-- The NVIDIA modules of both kernels and the kernel set (J-10, ADR 0042).
 - The other systems and the hidden menu, tried on a real machine (`docs/boot-theme.md`).
 - A real `snapper rollback` then a reboot: the bench boots once; tried by the lot of the updates.

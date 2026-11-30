@@ -22,9 +22,17 @@ for nouveau. A machine that needs another one gets it from Arch: `pacman -S linu
 (the firmware above, microcode, sound, Bluetooth); the packages of a maker are downloaded when
 the machine needs them, after the user agrees, as Windows Update does for drivers. Their list
 comes from `sherlockos-hardware-packages`, which reads the machine's description of itself
-(`/sys/class/dmi/id/sys_vendor`): `sherlockos-hw-asus` on an ASUS machine. Lot S-23b turns that
-list into a notification and an install through pacman, never in silence; the NVIDIA modules of
-the kernel set will be proposed the same way when an NVIDIA card is present.
+(`/sys/class/dmi/id/sys_vendor`) and its PCI devices: `sherlockos-hw-asus` on an ASUS machine;
+`nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both kernels, which
+bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA is there (PCI vendor
+`10de`, display class `03`; not its sound chip, class `04`). A machine with AMD or Intel graphics
+alone is never offered them, and no installed system has them otherwise: the disk the installer
+writes has the kernels without their NVIDIA modules. NVIDIA's open modules drive the cards from
+Turing on (GTX 16, RTX 20 and later). Lot S-23b turns that list into a notification and an install
+through pacman, never in silence; until then, `sudo pacman -S $(sherlockos-hardware-packages)`
+installs it. `distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh` (`just
+test-update`) tries it against fake `/sys` folders: QEMU, an AMD machine, the reference laptop,
+an NVIDIA desktop, an NVIDIA sound chip alone.
 
 ## The author's laptops
 
@@ -67,8 +75,8 @@ The boot marker (`docs/image.md`) checks what a virtual machine can show: `amd-u
 (`amdgpu/gc_11_0_1_*` and `amdgpu/renoir_*`, MT7922 and MT7921 Wi-Fi and Bluetooth,
 `cirrus/cs35l41*`, `rtl_nic/rtl8168*`, `intel/sof*`); `bluetooth` and `power-profiles-daemon`
 enabled, `power-profiles-daemon` running; `sherlockos-hw-asus` not installed, and what
-`sherlockos-hardware-packages` proposes for the machine (nothing in QEMU). That a chip actually
-works is only seen on the machine.
+`sherlockos-hardware-packages` proposes for the machine (nothing in QEMU, and never the NVIDIA
+modules without an NVIDIA card). That a chip actually works is only seen on the machine.
 
 ## Systems installed before
 
@@ -76,3 +84,5 @@ The packages reach them as dependencies of `sherlockos-desktop`. What the instal
 reaches them by the migration `0001-hardware` (`docs/updates.md`): the `microcode` hook added to
 `/etc/mkinitcpio.conf.d/sherlockos.conf`, then the initramfs of both kernels built again;
 `bluetooth.service` and `power-profiles-daemon.service` enabled, unless the user masked them.
+The NVIDIA modules (lot J-10) need no migration: `sherlockos-hardware-packages` comes with the
+update of `sherlockos-hardware`, and proposes them to such a system as to a new one.

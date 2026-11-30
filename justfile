@@ -250,6 +250,7 @@ test-release:
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
+    distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
@@ -267,6 +268,8 @@ check-scripts:
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
+    shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
@@ -275,6 +278,10 @@ check-scripts:
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
+
+# Builds the kernel set (Arch's kernels and NVIDIA libraries at the versions of distro/kernels/set, our NVIDIA modules for both kernels) in the Arch container: distro/output/kernels (docs/kernels.md)
+kernels:
+    distro/arch/container.sh distro/kernels/build.sh
 
 # The translations' keys missing in each language, and those no code names (ADR 0047).
 i18n-missing:

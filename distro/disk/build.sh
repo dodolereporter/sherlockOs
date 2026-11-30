@@ -38,6 +38,10 @@ trap give_back EXIT
 
 arch_setup arch-install-scripts btrfs-progs dosfstools mtools grub util-linux
 
+# The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, in our
+# repository: Arch's kernel never gets in first (ADR 0042). The CI's repository has it already.
+"$repo/distro/kernels/merge.sh"
+
 # Our packages come from this repository only. The shared package cache may hold a file of the same
 # name built and signed by another run (sherlockos-keyring keeps its version from one build to the
 # next): pacman would take it, with its signature, instead of this repository's.
