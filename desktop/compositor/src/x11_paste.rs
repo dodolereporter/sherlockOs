@@ -12,6 +12,9 @@
 //! client's pipe written without blocking, each piece within `PATIENCE`, the whole within
 //! `LONGEST`. A client that asks for pastes and never reads them makes them fail in turn,
 //! and each one ends with its thread, its connection and its window.
+//!
+//! The clipboard history reads an X11 copy here too, text included (`read_for_history`): it asks
+//! the owner for all its targets first, to see the marks of a secret that smithay drops.
 
 use std::{
     io,
@@ -35,7 +38,8 @@ use x11rb::{
     protocol::{
         Event,
         xproto::{
-            Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, Property, WindowClass,
+            Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, Property, Window,
+            WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -150,17 +154,78 @@ fn read_in_thread(display: u32, selection: &'static str, mime_type: String, fd: 
     }
 }
 
-fn transfer(display: u32, selection: &str, mime_type: &str, fd: OwnedFd) -> Result<(), Error> {
-    // Written without blocking, with a delay (`Pipe::write_all`).
-    rustix::fs::fcntl_getfl(&fd)
-        .and_then(|flags| rustix::fs::fcntl_setfl(&fd, flags | rustix::fs::OFlags::NONBLOCK))
-        .map_err(io::Error::from)?;
-    let mut pipe = Pipe {
-        fd,
-        written: 0,
-        deadline: Instant::now() + LONGEST,
-        patience: PATIENCE,
+/// Reads the CLIPBOARD of an X11 application as `mime_type` into `fd`, in a thread, for the
+/// clipboard history (lot D-42e): unless one of its targets marks a secret
+/// (`handlers::is_secret`). smithay passes on only the targets whose name has a `/`, so
+/// `x-kde-passwordManagerHint` and the nspasteboard types never reach `State::selection_set`
+/// from X11: the targets are asked here again, whole. A secret is not read, `fd` closed.
+pub(crate) fn read_for_history(display: u32, mime_type: &str, fd: OwnedFd) {
+    let Some(place) = Place::take() else {
+        tracing::debug!("X11 clipboard not read for the history: too many at once");
+        return;
     };
+    // The atoms smithay maps the two text types to.
+    let target = match mime_type {
+        "text/plain;charset=utf-8" => "UTF8_STRING",
+        "text/plain" => "TEXT",
+        other => other,
+    }
+    .to_owned();
+    let spawned = thread::Builder::new()
+        .name("x11-history".into())
+        .spawn(move || {
+            let _place = place;
+            let read = targets(display, "CLIPBOARD").and_then(|names| {
+                if crate::handlers::is_secret(&names) {
+                    tracing::debug!("X11 clipboard marked secret: not read for the history");
+                    return Ok(());
+                }
+                transfer(display, "CLIPBOARD", &target, fd)
+            });
+            if let Err(err) = read {
+                tracing::debug!("X11 clipboard not read for the history: {err}");
+            }
+        });
+    if let Err(err) = spawned {
+        tracing::warn!("X11 clipboard not read for the history: {err}");
+    }
+}
+
+/// The names of every target the owner of `selection` offers.
+fn targets(display: u32, selection: &str) -> Result<Vec<String>, Error> {
+    let (conn, window) = open(display)?;
+    let atom = |name: &str| -> Result<Atom, Error> {
+        Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
+    };
+    let (selection, targets) = (atom(selection)?, atom("TARGETS")?);
+    let property = atom("_SHERLOCKOS_PASTE")?;
+    conn.convert_selection(window, selection, targets, property, CURRENT_TIME)?;
+    conn.flush()?;
+    let notified = next_event(&conn, |event| match event {
+        Event::SelectionNotify(n) => Some(n.property),
+        _ => None,
+    })?;
+    if notified == NONE {
+        return Err(Error::Refused);
+    }
+    let any = AtomEnum::ANY;
+    let reply = conn
+        .get_property(true, window, property, any, 0, 4096)?
+        .reply()?;
+    let atoms: Vec<Atom> = reply.value32().into_iter().flatten().collect();
+    // Every name asked at once, then read.
+    let cookies = atoms
+        .iter()
+        .map(|a| conn.get_atom_name(*a))
+        .collect::<Result<Vec<_>, _>>()?;
+    cookies
+        .into_iter()
+        .map(|c| Ok(String::from_utf8_lossy(&c.reply()?.name).into_owned()))
+        .collect()
+}
+
+/// A connection to XWayland, and a window of its own to receive selections on.
+fn open(display: u32) -> Result<(RustConnection, Window), Error> {
     let (conn, screen) = RustConnection::connect(Some(&format!(":{display}")))?;
     let root = conn.setup().roots[screen].root;
     let window = conn.generate_id()?;
@@ -180,6 +245,21 @@ fn transfer(display: u32, selection: &str, mime_type: &str, fd: OwnedFd) -> Resu
         COPY_FROM_PARENT,
         &aux,
     )?;
+    Ok((conn, window))
+}
+
+fn transfer(display: u32, selection: &str, mime_type: &str, fd: OwnedFd) -> Result<(), Error> {
+    // Written without blocking, with a delay (`Pipe::write_all`).
+    rustix::fs::fcntl_getfl(&fd)
+        .and_then(|flags| rustix::fs::fcntl_setfl(&fd, flags | rustix::fs::OFlags::NONBLOCK))
+        .map_err(io::Error::from)?;
+    let mut pipe = Pipe {
+        fd,
+        written: 0,
+        deadline: Instant::now() + LONGEST,
+        patience: PATIENCE,
+    };
+    let (conn, window) = open(display)?;
     let name = selection;
     let atom = |name: &str| -> Result<Atom, Error> {
         Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)

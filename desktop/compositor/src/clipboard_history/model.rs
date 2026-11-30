@@ -7,6 +7,8 @@ use std::{
     sync::Arc,
 };
 
+use super::read::is_password_manager;
+
 /// Items kept at most, pinned ones included.
 pub const MAX_ENTRIES: usize = 50;
 
@@ -175,8 +177,11 @@ impl History {
 
     /// Adds what was just copied, from `app` at `time`. The same content already there goes
     /// back to the top instead, and keeps its id and its pin. Returns its id, or `None` when
-    /// nothing unpinned could make room for it.
+    /// nothing unpinned could make room for it, or when `app` is a password manager.
     pub fn push(&mut self, content: Content, app: String, time: u64) -> Option<u32> {
+        if is_password_manager(&app) {
+            return None;
+        }
         if let Some(at) = self.entries.iter().position(|e| e.content.same(&content)) {
             let mut entry = self.entries.remove(at);
             entry.app = app;
@@ -203,10 +208,15 @@ impl History {
         self.get(id).map(|e| e.id)
     }
 
-    /// An item restored from disk, as it was, at the end: older than what is there.
-    pub fn restore(&mut self, content: Content, app: String, time: u64, pinned: bool) {
+    /// An item restored from disk, as it was, at the end: older than what is there. Not one of
+    /// a password manager: kept by a version that did not know it as one yet, it is dropped,
+    /// and the file written again without it. Returns whether it was refused as such.
+    pub fn restore(&mut self, content: Content, app: String, time: u64, pinned: bool) -> bool {
+        if is_password_manager(&app) {
+            return true;
+        }
         if self.entries.iter().any(|e| e.content.same(&content)) {
-            return;
+            return false;
         }
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1).max(1);
@@ -219,6 +229,7 @@ impl History {
         });
         self.updated(id);
         self.trim();
+        false
     }
 
     /// Moves item `id` to the top, copied again now.
@@ -328,6 +339,22 @@ mod tests {
         let top = &history.entries()[0];
         assert_eq!((top.app.as_str(), top.time), ("firefox", 3));
         assert_eq!(history.take_changes().updated, [first]);
+    }
+
+    #[test]
+    fn nothing_of_a_password_manager_is_ever_held() {
+        let mut history = History::default();
+        let manager = "org.keepassxc.KeePassXC";
+        assert_eq!(history.push(text("hunter2"), manager.into(), 1), None);
+        // Kept on disk by a version that did not know it: refused, and said so.
+        assert!(history.restore(text("hunter2"), manager.into(), 1, true));
+        assert!(!history.restore(text("a"), "kate".into(), 1, false));
+        assert_eq!(previews(&history), ["a"]);
+        // Copied again from the manager, a text already there stays as it was.
+        history.take_changes();
+        assert_eq!(history.push(text("a"), manager.into(), 2), None);
+        assert_eq!(history.entries()[0].app, "kate");
+        assert_eq!(history.take_changes(), Changes::default());
     }
 
     #[test]
