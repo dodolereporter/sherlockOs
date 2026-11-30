@@ -4,3 +4,6 @@
 #
 # Services the timers start now and then, running or not at the time of the comparison.
 ^active (archlinux-keyring-wkd-sync|logrotate|man-db|shadow|snapper-cleanup|snapper-timeline|systemd-tmpfiles-clean|sherlockos-update)\.service$
+# The services of the first boot after /usr changed (ConditionNeedsUpdate=): active on a new
+# installation's first boot, on an updated system only when its update changed /usr.
+^active (ldconfig|systemd-journal-catalog-update|systemd-sysusers|systemd-update-done|systemd-hwdb-update)\.service$
