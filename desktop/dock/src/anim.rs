@@ -31,6 +31,9 @@ pub struct Track {
     pub dot: Fade,
     /// The dot is green, the application in front. Kept while the dot fades out.
     pub dot_active: bool,
+    /// How many dots: one per window, `dock::DOTS_MAX` at most (lot D-48). Kept while the
+    /// dots fade out.
+    pub dots: usize,
 }
 
 impl Track {
@@ -47,14 +50,18 @@ impl Track {
             depth: still(0.0),
             dot: Fade::new(0.0, 0.0, Duration::ZERO, Duration::ZERO),
             dot_active: false,
+            dots: 0,
         }
     }
 
-    /// The dot shows (`open`) or goes from `now`, faded with `dock::DOT_FADE`; at once without
-    /// `animate`. Its color follows `active` at once while it shows.
-    pub fn show_dot(&mut self, now: Duration, open: bool, active: bool, animate: bool) {
+    /// The dots of `windows` show, or go from `now` when there is none, faded with
+    /// `dock::DOT_FADE`; at once without `animate`. Their color and their count follow at once
+    /// while they show.
+    pub fn show_dot(&mut self, now: Duration, windows: usize, active: bool, animate: bool) {
+        let open = windows > 0;
         if open {
             self.dot_active = active;
+            self.dots = windows.min(dock::DOTS_MAX);
         }
         let target = if open { 1.0 } else { 0.0 };
         if !animate {
@@ -456,19 +463,19 @@ mod tests {
     #[test]
     fn the_dot_fades_in_and_out() {
         let mut track = Track::settled(52.0);
-        track.show_dot(ms(0), true, true, true);
+        track.show_dot(ms(0), 2, true, true);
         assert_eq!(track.dot.value(ms(0)), 0.0);
         assert!(track.dot_active);
         assert_eq!(track.dot.value(dock::DOT_FADE), 1.0);
         assert!(!track.is_done(ms(10)) && track.is_done(dock::DOT_FADE));
         // The last window closes: it fades out, green until gone.
-        track.show_dot(ms(500), false, false, true);
+        track.show_dot(ms(500), 0, false, true);
         assert!(track.dot_active);
         assert!(track.dot.value(ms(520)) > 0.0);
         assert_eq!(track.dot.value(ms(500) + dock::DOT_FADE), 0.0);
         // At startup, in place at once.
         let mut still = Track::settled(52.0);
-        still.show_dot(ms(0), true, false, false);
+        still.show_dot(ms(0), 5, false, false);
         assert_eq!(still.dot.value(ms(0)), 1.0);
     }
 }

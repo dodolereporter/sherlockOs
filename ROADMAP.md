@@ -159,7 +159,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-21f | The gap below the dock is part of it (Fitts's law) | Done |
 | D-21h | Sherlock moves and leaves the dock like any pinned application, the dock's own menu | Done |
 | D-21i | The dock's menu has its options, Hide and Force quit | Done |
-| - | App Expose with minimized windows and other workspaces; one dot per window, three at most | Planned |
+| D-48 | App Expose with minimized windows and other workspaces; one dot per window, three at most | In review |
 | D-21j, D-21k, D-21k2a to D-21k2d | The trash and the downloads stack at the end of the dock, as macOS's: menu, stack icon, fan, grid or list, drag out of the stack | Done |
 | D-21l, D-21m | Icons shrink when they do not fit, a click on Sherlock opens the launcher | Done |
 | Q-60, Q-69, Q-73 | The dock's saver, theme icons for the trash and the stack, the downloads as a fan whatever their count | Done |

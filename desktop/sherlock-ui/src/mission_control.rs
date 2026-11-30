@@ -19,6 +19,11 @@ pub const GAP: f32 = 24.0;
 /// Largest scale of a window in the grid: even alone, it shrinks a little, so that the view
 /// reads as a view.
 pub const MAX_SCALE: f64 = 0.8;
+/// App Expose (lot D-48): the minimized windows of the application, in a row along the bottom
+/// of the view, as macOS shows them; the height of that row, title below included, and the
+/// largest scale of a window in it.
+pub const MINIMIZED_ROW: f32 = 160.0;
+pub const MINIMIZED_MAX_SCALE: f64 = 0.25;
 /// Border of the accent color around the window under the pointer, outside its frame.
 pub const HIGHLIGHT_WIDTH: f32 = 3.0;
 /// Title under each window: its gap to the window, its height, its side padding and radius.

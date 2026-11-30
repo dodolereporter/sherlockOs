@@ -613,20 +613,24 @@ impl Layout {
             .map(|(index, _)| index)
     }
 
-    /// The dot of an open application, between its icon and the screen edge.
-    pub fn dot(&self, index: usize) -> Option<Rectangle> {
-        let icon = self.icons.get(index)?;
+    /// The `count` dots of an open application, one per window (lot D-48), between its icon
+    /// and the screen edge: centered under the icon, side by side along the dock.
+    pub fn dots(&self, index: usize, count: usize) -> Vec<Rectangle> {
+        let Some(icon) = self.icons.get(index) else {
+            return Vec::new();
+        };
+        let count = count.clamp(1, dock::DOTS_MAX);
         let depth = self.geometry.inset() - dock::DOT_OFFSET;
         let (along, side) = self.along_of(*icon);
-        let start = along + (side - dock::DOT) / 2.0;
-        Some(to_surface(
-            &self.geometry,
-            self.surface,
-            start,
-            depth,
-            dock::DOT,
-            dock::DOT,
-        ))
+        let row = count as f32 * dock::DOT + (count - 1) as f32 * dock::DOT_GAP;
+        let first = along + (side - row) / 2.0;
+        (0..count)
+            .map(|i| {
+                let start = first + i as f32 * (dock::DOT + dock::DOT_GAP);
+                let (w, h) = (dock::DOT, dock::DOT);
+                to_surface(&self.geometry, self.surface, start, depth, w, h)
+            })
+            .collect()
     }
 
     /// Where the label of icon `index` goes: the middle of the icon along the dock, at the
@@ -929,8 +933,16 @@ mod tests {
         assert_eq!(label.y, grown.icons[3].center_y());
         assert!(label.x > grown.icons[3].x + grown.icons[3].width);
         // The dot between the icon and the edge.
-        let dot = grown.dot(3).expect("dot");
+        let dot = grown.dots(3, 1)[0];
         assert_eq!((dot.x, dot.width), (4.0, 5.0));
+        // Three dots for five windows, one under the other along the left edge, 3 apart,
+        // centered on the icon.
+        let dots = grown.dots(3, 5);
+        assert_eq!(dots.len(), 3);
+        assert!(dots.iter().all(|d| d.x == 4.0));
+        assert_eq!(dots[1].y - dots[0].y, dock::DOT + dock::DOT_GAP);
+        let middle = dots[1].y + dock::DOT / 2.0;
+        assert!((middle - grown.icons[3].center_y()).abs() < 0.01);
     }
 
     #[test]

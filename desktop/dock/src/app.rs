@@ -571,14 +571,14 @@ impl Dock {
         }
     }
 
-    /// Each icon's dot shows while its application has a window, green in front; it fades in
-    /// and out with `animate`, otherwise it is in place at once.
+    /// Each icon's dots show while its application has a window, one per window up to three,
+    /// green in front; they fade in and out with `animate`, otherwise they are in place at once.
     fn show_dots(&mut self, animate: bool) {
         let now = self.now;
         for index in 0..self.items.len() {
             let (count, active) = self.open_windows(index).unwrap_or((0, false));
             if let Some(track) = self.tracks.get_mut(index) {
-                track.show_dot(now, count > 0, active, animate);
+                track.show_dot(now, count, active, animate);
             }
         }
     }
@@ -1571,21 +1571,17 @@ impl Dock {
             act: item.is_some_and(|i| i.entry().is_some() || matches!(i.kind, Kind::Window(_)))
                 && self.controllable(),
             expose: self.windows.as_ref().is_some_and(|w| w.expose)
-                && self.windows_of(index).iter().any(|w| !w.minimized),
+                && !self.windows_of(index).is_empty(),
             autostart: entry.map(|e| self.autostart.contains(&e.id)),
             evidence: entry.is_some(),
             force: self.windows.as_ref().is_some_and(|w| w.force),
         }
     }
 
-    /// App Expose on the windows of icon `index` that are not minimized.
+    /// App Expose on the windows of icon `index`: those of every workspace, the minimized ones
+    /// in a row at the bottom of the view (lot D-48).
     pub fn expose(&mut self, index: usize) {
-        let ids: Vec<u64> = self
-            .windows_of(index)
-            .iter()
-            .filter(|w| !w.minimized)
-            .map(|w| w.id)
-            .collect();
+        let ids: Vec<u64> = self.windows_of(index).iter().map(|w| w.id).collect();
         if !ids.is_empty() && self.windows.as_ref().is_some_and(|w| w.expose) {
             self.sources.control.show_windows(&ids);
         }
@@ -1632,6 +1628,11 @@ impl Dock {
         self.tracks
             .get(index)
             .map_or(0.0, |t| t.dot.value(self.now))
+    }
+
+    /// How many dots icon `index` shows: one per window, three at most (lot D-48).
+    pub fn dots(&self, index: usize) -> usize {
+        self.tracks.get(index).map_or(0, |t| t.dots)
     }
 
     /// The windows of icon `index`, the least recent first; none while they are unknown.
