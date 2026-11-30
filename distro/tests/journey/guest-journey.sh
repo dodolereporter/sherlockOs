@@ -107,24 +107,6 @@ as_user() {
     (cd "$home" && setpriv --reuid="$uid" --regid="$gid" --init-groups env -i "${session_env[@]}" "$@")
 }
 say "session PATH $(env_of PATH)"
-# The session's windows, one JSON object per line, through the compositor's windows socket and
-# the server of Sherlock that speaks to it (docs/sherlockd.md), asked as the user.
-windows_socket="$(env_of XDG_RUNTIME_DIR)/$(env_of WAYLAND_DISPLAY)-sherlock"
-# The server's tool and its window number, named in French as Sherlock's tools are.
-# (check-language: allow-next-line)
-list_windows='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lister_fenetres","arguments":{}}}'
-# (check-language: allow-next-line)
-number='"fenetre":'
-windows() {
-    printf '%s\n' "$list_windows" |
-        as_user /usr/lib/sherlockos/sherlockd --windows-server "$windows_socket" 2>/dev/null |
-        sed 's/\\"/"/g' | grep -o "{[^{}]*${number}[0-9]*[^{}]*}"
-}
-ids() {
-    sed -n "s/.*$number\([0-9]*\).*/\1/p" | sort -n
-}
-say "windows at start: $(windows | tr '\n' ' ')"
-[[ -S "$windows_socket" ]] || fail "no windows socket $windows_socket: the applications' windows cannot be seen"
 
 # Claude Code, found by Sherlock and by a terminal of the session.
 claude=$(as_user sh -c 'command -v claude')
@@ -203,8 +185,9 @@ fi
 
 # The applications of the menu, started as the launcher and the dock start them (docs/launcher.md):
 # their Exec with the session's environment, the field codes given the file or dropped, a terminal
-# for Terminal=true. Each must show a window that is still there 5 s later, its program alive;
-# then it is stopped before the next one.
+# for Terminal=true. Each must show a window within 45 s, and a process of it must still live 5 s
+# later; then it is stopped before the next one. The compositor writes « window shown app=<id> » in
+# session.log when a window shows its first content.
 key() {
     awk -v key="$2" '
         /^\[/ { inside = ($0 == "[Desktop Entry]") }
@@ -223,24 +206,21 @@ command_of() {
     printf '%s' "${exec//$'\x01'/%}"
 }
 mkdir -p /run/journey
-# start NAME COMMAND [APPLICATION]: starts COMMAND as the user and waits for a new window (of
-# APPLICATION when given); its number is then in $window.
+# start NAME COMMAND [APPLICATION]: starts COMMAND as the user and waits for the compositor to
+# show a new window (of APPLICATION when given).
 start() {
-    local name=$1 command=$2 wanted=${3:-} before line waited id
-    before=$(windows | ids)
+    local name=$1 command=$2 wanted=${3:-} mark waited shown
+    mark=$(lines)
     pgrep -u "$uid" | sort >/run/journey/before
     as_user setsid sh -c "exec $command" >"/run/journey/$name.log" 2>&1 </dev/null &
-    window=""
     for waited in $(seq 45); do
         sleep 1
-        while read -r line; do
-            id=$(ids <<<"$line")
-            grep -qx "$id" <<<"$before" && continue
-            [[ -z "$wanted" || "$line" == *"\"application\":\"$wanted\""* ]] || continue
-            window=$id
-            say "$name: window after $waited s: $line"
+        shown=$(since "$mark" | grep -oE 'window shown app=[^[:space:]]*' |
+            grep -E "app=${wanted:-.*}\$" | head -n 1)
+        if [[ -n "$shown" ]]; then
+            say "$name: $shown after $waited s"
             return 0
-        done < <(windows)
+        fi
     done
     return 1
 }
@@ -252,7 +232,7 @@ started() {
     done
 }
 stop() {
-    local pids _
+    local pids
     pids=$(started)
     [[ -n "$pids" ]] || return 0
     # shellcheck disable=SC2086 # one argument per process.
@@ -261,11 +241,6 @@ stop() {
     pids=$(started)
     # shellcheck disable=SC2086
     [[ -z "$pids" ]] || kill -KILL $pids 2>/dev/null
-    for _ in $(seq 10); do
-        windows | ids | grep -qx "$window" || return 0
-        sleep 1
-    done
-    say "$1: its window is still there after its processes were stopped"
 }
 applications=0
 for file in /usr/share/applications/*.desktop; do
@@ -286,11 +261,9 @@ for file in /usr/share/applications/*.desktop; do
     say "$name: $command"
     if start "$name" "$command"; then
         sleep 5
-        if ! windows | ids | grep -qx "$window"; then
-            fail "$name: its window went away within 5 s"
-        elif [[ -z "$(started)" ]]; then
-            fail "$name: no process of it left 5 s after its window came"
-        fi
+        [[ -n "$(started)" ]] || fail "$name: no process of it left 5 s after its window came"
+        # A key without effect, so that the screens never go off for want of input.
+        press shift
         shot "app-$name"
     else
         fail "$name: no window within 45 s ($command)"

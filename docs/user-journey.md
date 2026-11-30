@@ -46,10 +46,10 @@ In order, each step reported on the serial port as `journey: …`:
 5. **Every application of the menu**: each `/usr/share/applications/*.desktop` of type
    Application, without `NoDisplay` nor `Hidden`, whose `TryExec` is found, started as the launcher
    and the dock start it: its `Exec` with the session's environment, the field codes dropped,
-   `kitty -e` before it for `Terminal=true`. A new window must show within 45 s, still be there 5 s
-   later, with a process of it alive; then its processes are stopped before the next one. The
-   windows are read from the compositor's windows socket, through `sherlockd --windows-server`
-   asked as the user (`docs/sherlockd.md`).
+   `kitty -e` before it for `Terminal=true`. A new window must show within 45 s, and a process of
+   it must still live 5 s later; then its processes are stopped before the next one. The
+   compositor writes `window shown app=<id>` (or `X11 window shown app=<class>`) in `session.log`
+   when a window shows its first content: the test waits for that line.
 6. **Evidence on Documents**: Evidence's `Exec` given the documents folder, as the launcher gives
    a folder; its inotify watch (`/proc/<pid>/fdinfo`) must be on that folder, not on the home
    folder it falls back to.
@@ -70,7 +70,7 @@ These bugs were found by hand on the installed beta 1; each fails a step:
 | Control Room's entry ran `control-room`, not in the `PATH` (#688) | 5: `sh: exec: control-room: not found`, no window |
 | The session's `PATH` without `~/.local/bin` (#688) | 3: `claude` not found |
 | No user folders (#688) | 3: no `user-dirs.dirs`; 6: no documents folder |
-| The lock screen showed the login name (#694) | 4: `journey-lock-refused.png` shows `bench` (read on the screenshot) |
+| The lock screen showed the login name (#694) | 4: `journey-lock-refused.png` would show `bench`; it is read on the screenshot, not by the test |
 
 ## What it leaves behind
 
