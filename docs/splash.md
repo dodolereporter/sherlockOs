@@ -32,7 +32,7 @@ archiso's hooks as it is.
 The theme uses plymouth's own `two-step` plugin, whose firmware background reads
 `/sys/firmware/acpi/bgrt` (`status`, `xoffset`, `yoffset`, the image) and draws the image where
 the firmware put it, on black as the firmware does (`UseFirmwareBackground` in every mode). Our
-logo is its `watermark.png`, centred at 63 % of the height, clear of a firmware logo centred on the screen (OVMF's is); the bar is its throbber, at 74 %; the
+logo is its `watermark.png`, centred at 72 % of the height, clear of a firmware logo centred on the screen (OVMF's is) with room between them: the author's laptop's logo (480 × 270 at 1920 × 1080) ends at 62.5 %, and at 63 % ours touched it (lot Q-111); the bar is its throbber, at 82 %; the
 password's field takes the bar's place. A plymouth script cannot read the firmware's logo, which
 is why the theme is not a script.
 
