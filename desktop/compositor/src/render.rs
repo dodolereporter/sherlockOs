@@ -754,8 +754,12 @@ fn screen_items(
     // lock, the critical notifications), as on GNOME, KDE and macOS (lot D-24k): a context
     // menu opened near the dock shows over it. The menus of the anchored surfaces stay with
     // their surface.
+    // X11 menus and tooltips (override-redirect windows) go there too.
     for (window, visual, _) in &shown {
-        push_popups(&mut items, window, *visual, view);
+        match is_override_redirect(window) {
+            true => push_window_alone(&mut items, (window, None), *visual, view, false),
+            false => push_popups(&mut items, window, *visual, view),
+        }
     }
     // A fullscreen window covers the top layer, but for the edge the pointer brought back,
     // which slides in front (lot D-21e).
@@ -804,7 +808,7 @@ fn screen_items(
     animating |= window_anim::push_closing(&mut items, state, (output, view), now);
     // The buttons of a title bar, hovered or pressed (lot C-01).
     animating |= state.decorations_animating(now);
-    for (window, visual, own) in &shown {
+    for (window, visual, own) in shown.iter().filter(|(w, ..)| !is_override_redirect(w)) {
         animating |= window_data(window).motion.borrow().is_animating();
         animating |= popups_appearing(window);
         let bar = state.decoration_bar_at(window, now);

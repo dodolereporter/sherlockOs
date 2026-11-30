@@ -1389,9 +1389,10 @@ front to back, as Smithay expects them:
 
 1. anchored surfaces of the overlay layer (the lock, the critical notifications), each with
    its menus in front;
-2. the menus of the windows (`xdg_popup`, neither clipped nor scaled), those of the topmost
-   window first: in front of the bar and the dock, as on GNOME, KDE and macOS, so that a
-   context menu opened near the dock shows over it (lot D-24k);
+2. the menus of the windows (`xdg_popup`, neither clipped nor scaled) and the X11 menus and
+   tooltips (override-redirect windows, lot D-24l), those of the topmost window first: in
+   front of the bar and the dock, as on GNOME, KDE and macOS, so that a context menu opened
+   near the dock shows over it (lot D-24k);
 3. anchored surfaces of the top layer, each with its menus in front; on a screen with a
    fullscreen window, the top layer goes just behind that window, unless an edge brought it
    back (see "Fullscreen covers the bar and the dock");
@@ -1409,11 +1410,23 @@ front to back, as Smithay expects them:
 layer, then the menus of the windows, then the top layer, then the windows. Before this lot the
 dock was drawn in front of a window's menu and took its clicks: the author's report, « le dock
 est devant le menu contextuel au clic droit d'Evidence ». X11 menus (override-redirect windows)
-still stack with the windows, under the dock. Test (`tests/window_menus.rs`): a dock along the
+go with them since lot D-24l. Test (`tests/window_menus.rs`): a dock along the
 bottom, a window, its menu reaching across the dock: drawn in front of it (the order of the
 items, and the menu's color over the dock on a capture by Mesa's software renderer,
 `target/tmp/window-menus/menu-over-dock.png`), the right click where they cross reaching the
 menu, the dock still under the pointer beside it; both failing before the lot.
+`tests/x11_menus.rs` does the same with an X11 menu (an x11rb client on XWayland) across a
+dock: drawn in front of it, and the click reaching the X11 menu, which says it got it.
+
+**A window's menu stays on its screen (lot D-24l).** A menu of a window is placed by its
+positioner inside the window's screen (`get_unconstrained_geometry`, at its creation and at
+each `reposition`): flipped, slid or resized as the client allows, as the menus of the bar
+already were (`layer.rs`). Before, it was placed where it asked, and a menu opened near the
+bottom or the right edge left the screen. A menu that allows no adjustment stays where it
+asked, as the protocol wants. Test (`tests/window_menus.rs`): a window of 1300 × 800 on a
+screen of 1440 × 900, a menu of 300 × 300 asked for at its bottom right corner, going right
+and down: flipped above and on the left of the corner, or slid against the edges of the
+screen, always whole on the screen (failing before the lot); allowed nothing, it stays out.
 
 **Screens and scale (lot D-12).** Each screen has its own list of elements, built in pixels of
 the frame by its `View`: its area of the space, its slice of the frame, its scale. Rectangles are
