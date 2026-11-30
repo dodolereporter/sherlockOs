@@ -52,7 +52,9 @@ In order, each step reported on the serial port as `journey: …`:
    be answered `authentication: authentication refused` (not `PAM unavailable`), the right one must
    unlock (`session unlocked`). The screenshot `journey-lock-refused.png` shows the name above the
    field: the full name, « Camille Martin ».
-6. **Every application of the menu**: each `/usr/share/applications/*.desktop` of type
+6. **Every application of the menu**: the entries read as the launcher reads them (the
+   `applications` folder of each data folder of the session, the user's first, then
+   `/usr/share/sherlockos` before `/usr/share`; the first entry of an id kept), of type
    Application, without `NoDisplay` nor `Hidden`, whose `TryExec` is found, started as the launcher
    and the dock start it: its `Exec` with the session's environment, the field codes dropped,
    `kitty -e` before it for `Terminal=true`. A new window must show within 45 s, and a process of
@@ -83,6 +85,11 @@ These bugs were found by hand on the installed beta 1; each fails a step:
 | No user folders (#688) | 4: no `user-dirs.dirs`; 7: no documents folder |
 | The login screen's time and form gone until the mouse moves (seen on a real machine, not in QEMU) | 2: the screens before any input miss their bright pixels |
 | The lock screen showed the login name (#694) | 5: `journey-lock-refused.png` would show `bench`; it is read on the screenshot, not by the test |
+
+The first run on a system with every fix found two more: `qv4l2` and `qvidcap`, webcam test
+tools of v4l-utils (pulled by mpv's ffmpeg), were in the menu; the first cannot start
+(`libQt6Core5Compat.so.6` missing), the second shows nothing without a camera.
+`sherlockos-desktop` now hides them (`NoDisplay` entries in `/usr/share/sherlockos/applications`).
 
 ## What it leaves behind
 

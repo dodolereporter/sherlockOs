@@ -246,8 +246,20 @@ stop() {
     # shellcheck disable=SC2086
     [[ -z "$pids" ]] || kill -KILL $pids 2>/dev/null
 }
+# The menu's entries as the launcher reads them (mime-apps): the applications folder of each data
+# folder of the session, the user's first, the first entry of an id kept.
 applications=0
-for file in /usr/share/applications/*.desktop; do
+declare -A seen=()
+entries=()
+IFS=: read -ra folders <<<"$(env_of XDG_DATA_HOME):$home/.local/share:$(env_of XDG_DATA_DIRS)"
+for folder in "${folders[@]}"; do
+    for file in "$folder"/applications/*.desktop; do
+        [[ -n "$folder" && -f "$file" && -z "${seen[${file##*/}]:-}" ]] || continue
+        seen[${file##*/}]=1
+        entries+=("$file")
+    done
+done
+for file in "${entries[@]}"; do
     [[ "$(key "$file" Type)" == Application ]] || continue
     [[ "$(key "$file" NoDisplay)" == true || "$(key "$file" Hidden)" == true ]] && continue
     exec=$(key "$file" Exec)
@@ -280,7 +292,7 @@ say "$applications applications in the menu"
 for program in compositor bar dock; do
     pgrep -u "$uid" -x "$program" >/dev/null || fail "the session's $program stopped while the applications ran"
 done
-((applications > 0)) || fail "no application in /usr/share/applications"
+((applications > 0)) || fail "no application in the menu"
 
 # Evidence on Documents, given as the launcher gives a folder to it: the folder it watches is
 # that one (inotify, docs/evidence.md), not the home folder it falls back to.
