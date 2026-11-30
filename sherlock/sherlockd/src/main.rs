@@ -332,7 +332,7 @@ async fn servers(
         Ok(client) => servers.add(client).await.context("memory tools")?,
         Err(error) => tracing::warn!(%error, "no memory server"),
     }
-    // The notifications (A-27): read freely, one sent with a consent.
+    // The notifications (A-27): read and sent, each with a consent.
     let config = ServerConfig::new("notifications", &exe, &["--notifications-server"])
         .timeout(Duration::from_secs(10))
         .ours();

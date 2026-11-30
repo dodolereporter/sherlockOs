@@ -762,7 +762,9 @@ setting Control Room shows, by the same functions.
 `sherlockd --notifications-server` is one of Sherlock's own servers, started by `servers()`, on
 the desktop's notification daemon (`docs/notifications.md`) over the session bus.
 
-- **Reading** is a read, free and journaled: the daemon's history (`List` of
+- **Reading** is at the action level, although it changes nothing: notifications hold one-time
+  codes and private messages, so the broker asks the user each time (or the plan the user
+  accepted covers the call) and journals it. It gives the daemon's history (`List` of
   `org.sherlockos.Notifications.History`, the bar's centre's), newest first, 20 by default and
   100 at most, filtered by application if asked. Each entry gives the application, the title,
   the text, whether it is still on screen, whether it is critical, and how long ago it came, as
@@ -778,15 +780,15 @@ the desktop's notification daemon (`docs/notifications.md`) over the session bus
 
 | Tool | Level |
 | --- | --- |
-| `lire_notifications` (`nombre`, `application`) | read |
+| `lire_notifications` (`nombre`, `application`) | action: asked each time |
 | `envoyer_notification` (`titre`, `texte`) | action: the window shows both whole |
 
 Tests: `src/notifications_server.rs` (a text sent is one plain line, its markup escaped, the
 longest call shown whole; the history as data, a secret masked; the arguments checked before
 the bus) and `tests/notifications_server.rs` (a real process in front of a fake daemon on a
-private bus: the history read without asking, as data, filtered, journaled; a notification
-sent as « Sherlock » without any button after a consent on its exact text, Do not disturb said;
-hostile texts never sent; refused, nothing sent).
+private bus: the history read with a consent each time, at the action level, as data,
+filtered, journaled; a notification sent as « Sherlock » without any button after a consent on
+its exact text, Do not disturb said; hostile texts never sent; refused, nothing read nor sent).
 
 ## The watchers (lot A-22)
 

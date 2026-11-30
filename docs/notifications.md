@@ -387,6 +387,6 @@ both themes (`notifications-i18n-*`).
 
 ## Sherlock (lot A-27)
 
-Sherlock reads the history through `List`, freely, and sends a notification as « Sherlock »
-through `Notify`, only after the user's consent on its exact title and text
+Sherlock reads the history through `List` and sends a notification as « Sherlock » through
+`Notify`, each only with the user's consent (for a notification, on its exact title and text)
 (`docs/sherlockd.md`, « The notifications server »; ADR 0054).

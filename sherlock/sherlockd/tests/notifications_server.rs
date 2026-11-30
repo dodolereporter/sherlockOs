@@ -1,8 +1,8 @@
 //! Lot A-27: Sherlock's notifications server as a real process behind the consent broker, in
 //! front of a fake notification daemon on a private bus (its own `dbus-daemon`, never the
-//! session's): the history read freely, as data, a secret masked; a notification sent only with
-//! a consent on its exact title and text, as « Sherlock », without any button; refused, nothing
-//! sent; hostile texts never sent.
+//! session's): the history read only with a consent each time, as data, a secret masked; a
+//! notification sent only with a consent on its exact title and text, as « Sherlock », without
+//! any button; refused, nothing read nor sent; hostile texts never sent.
 
 // In a test module: the helpers may unwrap like the tests (clippy.toml).
 #[cfg(test)]
@@ -217,8 +217,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_history_is_read_freely_as_data() {
-        let mut setup = setup("read", Decision::Denied, false).await;
+    async fn the_history_is_read_with_a_consent_each_time_as_data() {
+        let mut setup = setup("read", Decision::Granted, false).await;
         let read = setup
             .servers
             .call("lire_notifications", json!({}))
@@ -238,7 +238,10 @@ mod tests {
             .await
             .unwrap();
         assert!(one.text.contains("Copie terminée") && !one.text.contains("Banque"));
-        assert!(setup.asked.lock().unwrap().is_empty(), "a read asks nobody");
+        // Asked each time, at the action level: codes and private messages lie there.
+        let asked = setup.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2);
+        assert!(asked.iter().all(|r| r.level == Level::Action));
         let journal = std::fs::read_to_string(setup.dir.join("journal.jsonl")).unwrap();
         assert_eq!(
             journal.matches("lire_notifications").count(),
@@ -289,8 +292,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refused_nothing_is_sent() {
+    async fn refused_nothing_is_read_nor_sent() {
         let mut setup = setup("refused", Decision::Denied, false).await;
+        let read = setup.servers.call("lire_notifications", json!({})).await;
+        assert!(matches!(read, Err(McpError::Refused { .. })), "{read:?}");
         let refused = setup
             .servers
             .call(

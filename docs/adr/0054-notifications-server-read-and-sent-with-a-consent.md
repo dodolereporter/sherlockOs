@@ -1,4 +1,4 @@
-# ADR 0054: The notifications server: read freely, a notification sent as Sherlock with a consent
+# ADR 0054: The notifications server: read and sent with a consent each time, as Sherlock
 
 - Status: proposed
 - Date: 2026-11-30
@@ -19,10 +19,12 @@ ton mot de passe dans… », or pass for another application, or ask for a click
 
 ## Decision
 
-- **Reading is a read** (ADR 0015): free and journaled, like a service's journal or a file of
-  the allowed folders. It is what the user's own bubbles showed. The texts go to the model as
-  data, one line of JSON after a sentence that says so, every hidden character escaped, what
-  looks like a secret masked (`token=…`, `password: …`).
+- **Reading is at the action level**, although it changes nothing (the author's decision, as
+  for the clipboard, ADR 0053): notifications hold one-time codes and private messages. The
+  broker asks the user each time, refused by default, or the plan the user accepted covers
+  the call (ADR 0031 amended); the decision and the outcome are journaled. The texts go to the
+  model as data, one line of JSON after a sentence that says so, every hidden character
+  escaped, what looks like a secret masked (`token=…`, `password: …`).
 - **Sending is an action**: the broker asks the user, refused by default, and the window shows
   the exact title and text. Always as « Sherlock », with his icon, no button, the daemon's
   default time; one line each (60 and 140 characters), no hidden character, the markup's
@@ -35,14 +37,14 @@ ton mot de passe dans… », or pass for another application, or ask for a click
 
 - A notification of Sherlock's never reaches the screen without the user having read it first,
   word for word, in the consent window.
-- Reading puts the recent notifications in what the model reads (a cloud model for now, ADR
-  0016) without asking. A one-time code in the form `code: 123456` is masked, but a bare number
-  in a sentence is not.
+- No notification reaches the model (a cloud model for now, ADR 0016) without a consent for
+  that call or for the plan that named it. Once granted, a one-time code in the form
+  `code: 123456` is masked, but a bare number in a sentence is not.
 - With Do not disturb on, the notification waits in the centre, and the model is told so.
 
 ## What would change our mind
 
-- If the author wants each read asked too (as the clipboard's, ADR 0053), the tool's annotation
-  changes to the action level, one line.
+- If a consent at each read proves tiring, the plan's consent already covers a read the user
+  asked for; an « always for this tool » choice would need its own ADR.
 - An action button on Sherlock's notifications (« Ouvrir Sherlock ») would need its own lot: a
   click must not run anything the user did not consent to.
