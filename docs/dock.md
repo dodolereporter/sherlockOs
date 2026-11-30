@@ -764,13 +764,19 @@ Applications view (D-41d, below).
 ## Downloads stack (D-21k)
 
 Before the trash stands the downloads folder, as a stack (`stack.rs`): `XDG_DOWNLOAD_DIR` of
-`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Its icon is the
+`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Without either
+when the dock starts (the session's `xdg-user-dirs-update` may make them just after), the
+folder is looked for again every 5 s and the stack shows once it is there; a folder removed
+takes the stack away until it comes back (lot D-52). Its icon is the
 theme's `folder-download` (see above), else `dock::stack_icon`. A thread finds the folder and follows it
 with inotify (`trash::follow`, shared with the trash), reading its 16 newest items among its
 first 4,096 entries, hidden ones left out; the dock is rebuilt only when the folder itself
 changes, not its content.
 
-- A click opens its grid over it, as a menu unfolds: four to a row, the newest first, each with
+- A click opens its content over it, as a menu unfolds, and a click on the icon while it is
+  open folds it back: clicks open and close it in turn, even quick ones while it unfolds (lot
+  D-52; it used to open again over itself, its unfolding started over). The grid: four to a
+  row, the newest first, each with
   Evidence's picture for its kind and its name, which ends with « … » when too long; a hover
   veil and a press on each. A click opens the item with its default application (`mime-apps`,
   on a thread), a folder in Evidence; « Ouvrir dans Evidence » opens the downloads folder.

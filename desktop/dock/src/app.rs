@@ -1731,15 +1731,18 @@ impl Dock {
         self.windows.as_ref().is_some_and(|w| w.controllable)
     }
 
-    /// A click on icon `index`: brings its windows forward (`windows::click`), minimizes them
-    /// when they already are, or starts the application.
-    /// A click on icon `index`: the grid of a stack opens (lot D-21k), anything else `click`s.
+    /// A click on icon `index`: the content of a stack opens (lot D-21k), or folds back when it
+    /// is open (lot D-52: a click opens, the next closes); anything else `click`s.
     pub fn press_icon(&mut self, index: usize) -> Task<Message> {
-        if self
-            .items
-            .get(index)
-            .is_some_and(|i| matches!(i.kind, Kind::Stack(_)))
-        {
+        if let Some(item) = (self.items.get(index)).filter(|i| matches!(i.kind, Kind::Stack(_))) {
+            let target = Some(item.target());
+            let open = self
+                .menu
+                .as_ref()
+                .filter(|m| m.target == target && m.stack.is_some());
+            if open.is_some_and(|m| !m.unfold.closing()) {
+                return self.close_menu();
+            }
             return self.open_grid(index);
         }
         self.click(index);
