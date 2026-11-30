@@ -351,11 +351,20 @@ done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
 
-# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
-# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+# What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
+# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
+# window up, the account's password emptied: no login stands between the key and the installer.
+# They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
+	what="the key's session with the installer"
+else
+	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
+	what="login screen"
+fi
 greeter=0
-for _ in $(seq 60); do
-	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+for _ in $(seq 90); do
+	if shown_by; then
 		greeter=1
 		break
 	fi
@@ -363,9 +372,14 @@ for _ in $(seq 60); do
 done
 if [ "$greeter" = 1 ]; then
 	sleep 15
-	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+	shown_by || greeter=0
 fi
-printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
+	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
+	[ "$password" = NP ] || ok=0
+fi
 if [ "$greeter" = 0 ]; then
 	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
 	ok=0
