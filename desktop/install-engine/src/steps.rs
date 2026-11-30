@@ -1152,15 +1152,17 @@ mod tests {
             .join("../../distro/packages/sherlockos/hardware/sherlockos-hardware-packages");
         let root =
             std::env::temp_dir().join(format!("install-engine-drivers-{}", std::process::id()));
-        let machine = |name: &str, vendor: &str, devices: &[(&str, &str)]| {
+        // Each device: its vendor, class and device ID (an RTX 3060 is 2520, lot S-32).
+        let machine = |name: &str, vendor: &str, devices: &[(&str, &str, &str)]| {
             let sys = root.join(name);
             std::fs::create_dir_all(sys.join("class/dmi/id")).unwrap();
             std::fs::write(sys.join("class/dmi/id/sys_vendor"), format!("{vendor}\n")).unwrap();
-            for (number, (id, class)) in devices.iter().enumerate() {
+            for (number, (id, class, model)) in devices.iter().enumerate() {
                 let device = sys.join(format!("bus/pci/devices/0000:0{number}:00.0"));
                 std::fs::create_dir_all(&device).unwrap();
                 std::fs::write(device.join("vendor"), format!("{id}\n")).unwrap();
                 std::fs::write(device.join("class"), format!("{class}\n")).unwrap();
+                std::fs::write(device.join("device"), format!("{model}\n")).unwrap();
             }
             let out = std::process::Command::new("sh")
                 .arg(&script)
@@ -1172,15 +1174,18 @@ mod tests {
             driver_files(&String::from_utf8(out.stdout).unwrap(), lists).0
         };
         let reference = [
-            ("0x1002", "0x030000"),
-            ("0x10de", "0x030200"),
-            ("0x10de", "0x040300"),
+            ("0x1002", "0x030000", "0x1636"),
+            ("0x10de", "0x030200", "0x2520"),
+            ("0x10de", "0x040300", "0x228e"),
         ];
         let files = machine("g713im", "ASUSTeK COMPUTER INC.", &reference);
         let qemu = machine(
             "qemu",
             "QEMU",
-            &[("0x8086", "0x060000"), ("0x1234", "0x030000")],
+            &[
+                ("0x8086", "0x060000", "0x29c0"),
+                ("0x1234", "0x030000", "0x1111"),
+            ],
         );
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(

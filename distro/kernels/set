@@ -1,7 +1,9 @@
 # The kernel set of [sherlockos] (ADR 0042): Arch's kernels and NVIDIA's user-space libraries at
-# these versions, copied unchanged, and our NVIDIA modules built for these two kernels. They move
-# together, in a pull request of their own; the CI publishes them only if the images boot with
-# each kernel and the module loads (docs/kernels.md). Versions as pacman writes them.
+# these versions, copied unchanged, and our NVIDIA modules and Broadcom's wl driver (Arch's
+# broadcom-wl-dkms at its version here) built for these two kernels. They move together, in a
+# pull request of their own; the CI publishes them only if the images boot with each kernel and
+# the module loads (docs/kernels.md). Versions as pacman writes them.
 linux=7.3.6.arch1-1
 linux_lts=6.18.65-1
 nvidia=620.73.04-1
+broadcom_wl=6.30.223.271-50
