@@ -34,6 +34,8 @@ EXCLUDED = (
     "distro/tests/check-language.py",
     # The French translation of the README, for visitors; README.md is the reference.
     "README.fr.md",
+    # The presentation of each release, for the people who install it (docs/releases.md).
+    "docs/releases/",
 )
 
 # Data, not development text.

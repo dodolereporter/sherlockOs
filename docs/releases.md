@@ -35,6 +35,14 @@ for a prerelease.
 The codename comes from `distro/packages/sherlockos/release/codenames`, the file `os-release` is
 made from.
 
+## The notes
+
+The notes of a release start with its presentation, when the commit has one:
+`docs/releases/<version>.md`, named after the tag without its `v` (`2027.0.0-beta.1.md`). It says,
+in French for its readers, what is new, how to install and what is known not to work; `@TAG@` and
+`@REPO@` become the tag and the repository, for links and pictures at this release. Then come how
+to check the ISO, and the pull requests merged since the version before, folded.
+
 ## Cutting a release
 
 1. Check that **CI distro** passed on the head of `main` with every job green, the job `publish`
