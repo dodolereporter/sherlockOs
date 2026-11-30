@@ -342,6 +342,7 @@ repository, the update service and the desktop's packages are in review.
 | S-23b | The machine's drivers (NVIDIA's modules, ASUS's tools) installed by the installer from the key; proposed in the session to a system installed without them | In review |
 | S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | Done |
 | S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION` 2027.0.0, `os-release` « 2027.0.0 (Lisbon) » | Done |
+| S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | In review |
 | - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
 
 ## J7 and J8: NVIDIA, Steam and game mode

@@ -1,0 +1,78 @@
+# Broadcom's wl driver for the two kernels of the kernel set (ADR 0042, lot S-32): the Wi-Fi cards
+# no driver of the kernel runs with the firmware we ship (BCM4360, BCM4352, BCM43142, BCM4331,
+# BCM4321/4322, BCM4311/4312, BCM43227/43228). docs/hardware.md lists them.
+#
+# Built by distro/kernels/build.sh, which installs the headers of both kernels and Broadcom's
+# sources as Arch patches them for its kernels (Arch's broadcom-wl-dkms) at the versions of
+# distro/kernels/set, and passes those versions here. As nvidia-open beside it: each package
+# depends on the exact version of its kernel; dkms runs here only, never on a machine.
+#
+# Broadcom's license allows its binary to be redistributed; Arch shipped the same build as
+# broadcom-wl in [extra] for years.
+
+pkgbase=sherlockos-broadcom-wl
+pkgname=(broadcom-wl broadcom-wl-lts)
+_linux="${SHERLOCKOS_LINUX:-0-1}"
+_linux_lts="${SHERLOCKOS_LINUX_LTS:-0-1}"
+_wl="${SHERLOCKOS_BROADCOM_WL:-0-1}"
+# Broadcom's version, then both kernels': a kernel that moves alone gives a newer package, built
+# for it, which pacman installs with it. pkgrel is Arch's for its sources.
+_dkms_version="${_wl%-*}"
+pkgver="${_dkms_version}_${_linux//-/.}_${_linux_lts//-/.}"
+pkgrel="${_wl##*-}"
+pkgdesc='Broadcom 802.11 Linux STA wireless driver, for the kernels of SherlockOS'
+arch=('x86_64')
+url='https://www.broadcom.com/support/download-search?pg=Wireless+Embedded+Solutions+and+RF+Components&pf=Legacy+Wireless&pa=Driver'
+license=('custom')
+makedepends=(dkms "broadcom-wl-dkms=$_wl" "linux-headers=$_linux"
+  "linux-lts-headers=$_linux_lts")
+options=(!strip !debug)
+groups=('sherlockos-kernels')
+
+# The release of the kernel whose headers a package installed, as /usr/lib/modules names it.
+_release() {
+  pacman -Qlq "$1" | sed -n 's|^/usr/lib/modules/\([^/]*\)/build/$|\1|p' | head -n 1
+}
+
+build() {
+  local headers release
+  for headers in linux-headers linux-lts-headers; do
+    release="$(_release "$headers")"
+    [[ -n "$release" ]] || return 1
+    fakeroot dkms build --dkmstree "$srcdir" -m "broadcom-wl/$_dkms_version" -k "$release"
+    # No machine of the CI has such a card to load it on: the module must at least name the
+    # kernel it was built for.
+    modinfo -F vermagic "$srcdir/broadcom-wl/$_dkms_version/$release/$CARCH/module/"wl.ko* |
+      grep -q "^$release " || return 1
+  done
+}
+
+# Installs the module built for the kernel of the given headers, as the given package.
+_package_for() {
+  local release
+  release="$(_release "$1")"
+  install -Dt "$pkgdir/usr/lib/modules/$release/extramodules" -m644 \
+    "$srcdir/broadcom-wl/$_dkms_version/$release/$CARCH/module/"wl.ko*
+  find "$pkgdir" -name '*.ko' -exec zstd --quiet --rm -19 {} +
+  install -Dm644 /usr/share/licenses/broadcom-wl-dkms/LICENSE \
+    "$pkgdir/usr/share/licenses/$2/LICENSE"
+}
+
+package_broadcom-wl() {
+  pkgdesc='Broadcom 802.11 Linux STA wireless driver, for the linux kernel of SherlockOS'
+  depends=("linux=$_linux")
+  conflicts=(broadcom-wl-dkms)
+  # The drivers that would take the card before wl, as Arch's broadcom-wl-dkms keeps them out.
+  # Only machines that need wl get this package (sherlockos-hardware-packages).
+  install -Dm644 /usr/lib/modprobe.d/broadcom-wl-dkms.conf \
+    "$pkgdir/usr/lib/modprobe.d/broadcom-wl.conf"
+  _package_for linux-headers broadcom-wl
+}
+
+package_broadcom-wl-lts() {
+  pkgdesc='Broadcom 802.11 Linux STA wireless driver, for the linux-lts kernel of SherlockOS'
+  # broadcom-wl brings the list of the drivers kept out, for both kernels.
+  depends=("linux-lts=$_linux_lts" "broadcom-wl=$pkgver-$pkgrel")
+  conflicts=(broadcom-wl-dkms)
+  _package_for linux-lts-headers broadcom-wl-lts
+}
