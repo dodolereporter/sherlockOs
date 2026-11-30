@@ -100,7 +100,9 @@ pub fn operations_from(plan: &Plan, payload: Payload) -> Vec<Operation> {
     let mut network = Vec::with_capacity(list.len() + 1);
     for op in list {
         match op.step {
-            Step::Identity | Step::Mount => {}
+            // The drivers come with the system's packages, from the network: pacstrap installs
+            // what sherlockos-hardware-packages names (run.rs, install_packages).
+            Step::Identity | Step::Mount | Step::Drivers => {}
             Step::WriteSystem => {
                 network.push(Operation {
                     step: Step::Mount,
