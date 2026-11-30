@@ -161,11 +161,13 @@ pub struct Installer {
 
 impl Installer {
     pub fn new(disks: Vec<Disk>, minimum: u64, link: Link) -> Self {
+        let language = match i18n::language() {
+            i18n::Language::French => Language::Fr,
+            i18n::Language::English => Language::En,
+        };
         let choices = Choices {
-            language: match i18n::language() {
-                i18n::Language::English => Language::En,
-                _ => Language::Fr,
-            },
+            language,
+            keyboard: model::keyboard_for(language).to_owned(),
             ..Choices::default()
         };
         Self {
@@ -347,12 +349,18 @@ impl Installer {
             Message::Net(change) => return self.net.update(change),
             Message::Language(language) => {
                 self.choices.language = language;
+                if !self.choices.keyboard_edited {
+                    self.choices.keyboard = model::keyboard_for(language).to_owned();
+                }
                 i18n::set_language(match language {
                     Language::Fr => i18n::Language::French,
                     Language::En => i18n::Language::English,
                 });
             }
-            Message::Keyboard(id) => self.choices.keyboard = id.to_owned(),
+            Message::Keyboard(id) => {
+                self.choices.keyboard = id.to_owned();
+                self.choices.keyboard_edited = true;
+            }
             Message::Disk(index) => {
                 self.choices.disk = self.disks.get(index).cloned();
                 self.choices.mode = DiskMode::Erase;
@@ -1467,5 +1475,20 @@ mod tests {
             start < middle && middle < end && end <= 1.0,
             "{start} {middle} {end}"
         );
+    }
+
+    /// The keyboard follows the language until one is picked (English, then US by default).
+    #[test]
+    fn the_keyboard_follows_the_language_until_picked() {
+        let mut installer = Installer::new(Vec::new(), 0, Link::Offline);
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "fr");
+        let _ = installer.update(Message::Language(Language::En));
+        assert_eq!(installer.choices.keyboard, "us");
+        let _ = installer.update(Message::Keyboard("de"));
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "de");
+        // The process's language as it was, the tests' French.
+        i18n::set_language(i18n::Language::French);
     }
 }
