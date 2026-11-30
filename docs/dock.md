@@ -505,10 +505,15 @@ gets its own process group (a Ctrl+C on the dock's group spares it), no death si
 thread reaps it. A test checks that `;` in a command is not run by a shell. `gtk-launch` was not
 used: our OS will not ship GTK for it.
 
-Sherlock has no window to open yet (A-19): a click on it opens the launcher, as Super + Space
-does, where the question is asked to Sherlock (lot D-21m). The dock starts `launcher` beside the
-session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the compositor does; started again
-while open, the launcher closes.
+Sherlock has no application yet (ADR 0058): a click on it opens Sherlock's panel in the
+launcher (lot D-21m), through the launcher's resident service (lot D-21o, `launch::open_sherlock`):
+`sherlock` on `$XDG_RUNTIME_DIR/launcher.sock`, on a thread, the panel as it was left; a second
+click closes it. Until D-21o each click started a new `launcher`, which handed `toggle` to the
+service and left: the search showed instead of Sherlock, and two clicks close together
+cancelled each other (three processes in a second in the author's log of 30/11, nothing
+shown). Only when no service answers (another session, a launcher run on its own) does the dock
+start `launcher`, beside the session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the
+compositor does.
 
 **Over the launcher** (lot D-51). The launcher's surface covers the screen, above the dock;
 the compositor keeps the dock in front of it for the pointer (see "Anchored surfaces" in
