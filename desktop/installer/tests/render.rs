@@ -162,6 +162,7 @@ mod tests {
         }
         let _ = installer.update(offline_with(wifi()));
         let _ = installer.update(Message::Disk(0));
+        let _ = installer.update(Message::Model("Portable Exemple 15_PE15".into()));
         let _ = installer.update(Message::FullName("Alex Martin".into()));
         let _ = installer.update(Message::Password("motdepasse".into()));
         let _ = installer.update(Message::Confirm("motdepasse".into()));
@@ -386,6 +387,15 @@ mod tests {
             (1366.0, 768.0),
             "account-problem-fr-dark-1366x768",
         );
+        // The computer's name proposed, then one that is no host name.
+        let _ = installer.update(Message::FullName("Zoé".into()));
+        let _ = installer.update(Message::Password("motdepasse".into()));
+        let _ = installer.update(Message::Confirm("motdepasse".into()));
+        assert_eq!(installer.choices.hostname, "zoe-sherlockos");
+        let _ = installer.update(Message::Hostname("PC de Zoé".into()));
+        let _ = installer.update(Message::Next);
+        assert_eq!(installer.page(), Page::Account);
+        snapshot(&installer, (1920.0, 1080.0), "account-bad-hostname-fr-dark");
         installer.show(Page::Disk);
         let _ = installer.update(Message::Disk(0));
         snapshot(&installer, (1366.0, 768.0), "disk-fr-dark-1366x768");
