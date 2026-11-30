@@ -5,6 +5,7 @@
 #   sherlockos-update check            follows the signed index, plans, checks the kernels
 #   sherlockos-update run --scheduled  from the timer: at the time of the settings, as their mode says
 #   sherlockos-update run --now        asked by the user: installs now, whatever the mode and time
+#   sherlockos-update module ...       the modules of ADR 0060: sherlockos-update-modules
 #
 # Exit status of check: 0 up to date, 10 an update is ready, 20 held back (a kernel without its
 # NVIDIA module), 30 no release followed yet (no index read since the install), 75 busy (another
@@ -20,6 +21,7 @@
 #   SHERLOCKOS_UPDATE_SNAPSHOTS snapper's snapshots, /.snapshots by default
 #   SHERLOCKOS_UPDATE_PACNEW    the .pacnew handler, /usr/lib/sherlockos/sherlockos-pacnew
 #   SHERLOCKOS_UPDATE_SECURITY  Arch's security advisories, https://security.archlinux.org/all.json
+#   SHERLOCKOS_UPDATE_MODULES   the modules' functions, /usr/lib/sherlockos/sherlockos-update-modules
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -685,7 +687,14 @@ run() {
     install_plan
 }
 
-[[ $# -ge 1 ]] || { log "usage: sherlockos-update check | run --scheduled | run --now"; exit 2; }
+[[ $# -ge 1 ]] || { log "usage: sherlockos-update check | run --scheduled | run --now | module ..."; exit 2; }
+# The modules (ADR 0060): their functions live beside this script, and say who may run what.
+if [[ "$1" == module ]]; then
+    # shellcheck source=distro/update/sherlockos-update-modules
+    . "${SHERLOCKOS_UPDATE_MODULES:-/usr/lib/sherlockos/sherlockos-update-modules}"
+    module_main "${@:2}"
+    exit 0
+fi
 [[ "$(id -u)" == 0 ]] || { log "sherlockos-update runs as root"; exit 2; }
 read_settings
 mkdir -p "$state"

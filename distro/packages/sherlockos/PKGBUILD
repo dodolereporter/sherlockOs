@@ -395,6 +395,10 @@ package_sherlockos-base() {
     # package brings the Flathub remote) to install the rest.
     firefox kitty flatpak
   )
+  # The modules' descriptions, which sherlockos-update's `module` command, the installer and Control
+  # Room read (docs/modules.md).
+  cd "sherlockos-$pkgver"
+  install -D -m 644 -t "$pkgdir/usr/share/sherlockos/modules" distro/modules/*.conf
 }
 
 package_sherlockos-module-office() {

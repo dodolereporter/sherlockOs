@@ -1,0 +1,349 @@
+# shellcheck shell=bash
+# The modules of SherlockOS (ADR 0060, docs/modules.md), added and removed on an installed system:
+# sourced by sherlockos-update for its `module` command, whose functions it uses (the lock, the
+# index, the plan, the kernel guard, the snapshots, the migrations, the .pacnew, the state).
+#
+#   sherlockos-update module list               each module and option: installed or absent
+#   sherlockos-update module plan add|remove ID what would change, as any user, nothing done
+#   sherlockos-update module add|remove ID      as root: what sherlockos-module@.service runs
+#   sherlockos-update module unit VERB-ID       the same, from the unit's instance name
+#
+# An addition is the whole upgrade and the module in one transaction, on the databases of the
+# plan: never a partial upgrade. A removal is `pacman -Rs` of the module's meta-package: the
+# dependencies it alone brought go, the data stays. The progress and the result go to
+# $state/module, one key=value per line, for Control Room.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_MODULES          the modules' descriptions, /usr/share/sherlockos/modules by default
+
+modules_dir="${SHERLOCKOS_MODULES:-/usr/share/sherlockos/modules}"
+id_pattern='^[a-z][a-z0-9-]*$'
+# The modules' names, in the snapshots' descriptions the boot menu shows: interface text, in French.
+# check-language: allow-next-line
+declare -A module_titles=([office]=Bureautique [gaming]=Jeux [development]=Développement [creation]=Création
+    [office-wps]="WPS Office")
+
+# The value of KEY in the description of ID, or nothing.
+module_value() {
+    sed -n "s/^$2=//p" "$modules_dir/$1.conf" 2>/dev/null | tail -n 1
+}
+module_known() {
+    [[ "$1" =~ $id_pattern && -f "$modules_dir/$1.conf" ]]
+}
+# An option (WPS Office) names its module and comes from Flathub; a module has its meta-package.
+module_parent() {
+    module_value "$1" module
+}
+module_installed() {
+    local app
+    app="$(module_value "$1" flatpak)"
+    if [[ -n "$app" ]]; then
+        flatpak info --system "$app" >/dev/null 2>&1
+    else
+        pacman -Q "$(module_value "$1" package)" >/dev/null 2>&1
+    fi
+}
+
+# The packages of a module's transaction: its meta-package, and NVIDIA's 32-bit libraries with
+# Gaming when NVIDIA's driver is installed (they depend on the machine: ADR 0060).
+module_targets() {
+    local extra
+    printf '%s\n' "$(module_value "$1" package)"
+    for extra in $(module_value "$1" nvidia); do
+        if pacman -Q nvidia-utils >/dev/null 2>&1; then
+            printf '%s\n' "$extra"
+        fi
+    done
+}
+
+# $state/module, replaced whole: what is asked, where it is, how it ended.
+module_record() {
+    mkdir -p "$state"
+    {
+        printf 'changed=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf '%s\n' "$@"
+    } >"$state/module.new"
+    mv -f "$state/module.new" "$state/module"
+}
+module_fail() {
+    module_record "action=$module_action" "id=$module_id" result=failed "reason=$*"
+    module_done=yes
+    printf 'error: %s\n' "$*" >&2
+    exit 1
+}
+# A run that stops elsewhere (a migration sent back to the snapshot, a fail of sherlockos-update)
+# is said failed too.
+module_action=""
+module_id=""
+module_done=no
+module_exit() {
+    if [[ -n "$module_id" && "$module_done" == no ]]; then
+        module_record "action=$module_action" "id=$module_id" result=failed \
+            "reason=stopped, see journalctl -u sherlockos-module@$module_action-$module_id"
+    fi
+}
+
+module_list() {
+    local file id parent state_of
+    for file in "$modules_dir"/*.conf; do
+        [[ -f "$file" ]] || continue
+        id="$(basename "$file" .conf)"
+        [[ "$id" =~ $id_pattern ]] || continue
+        state_of=absent
+        module_installed "$id" && state_of=installed
+        parent="$(module_parent "$id")"
+        printf '%s %s%s\n' "$id" "$state_of" "${parent:+ option-of=$parent}"
+    done
+}
+
+# What an addition or a removal would change, as any user: the packages pacman prints, on the
+# databases of the last check for an addition (the root's run follows the index again before it
+# installs), the units, the data kept. Nothing is locked nor changed.
+module_plan() {
+    local verb="$1" id="$2" parent app unit kept targets=()
+    mapfile -t targets < <(module_targets "$id")
+    parent="$(module_parent "$id")"
+    app="$(module_value "$id" flatpak)"
+    printf 'module=%s\naction=%s\n' "$id" "$verb"
+    if [[ "$verb" == add ]]; then
+        if module_installed "$id"; then
+            printf 'installed=yes\n'
+            return 0
+        fi
+        if [[ -n "$app" ]]; then
+            [[ -z "$parent" ]] || module_installed "$parent" || module_plan add "$parent" | grep -v -E '^(module|action)='
+            printf 'flatpak %s\n' "$app"
+            return 0
+        fi
+        [[ -d "$state/db/sync" ]] || { printf 'error: no check made yet\n' >&2; return 1; }
+        pacman -Sup --dbpath "$state/db" --noconfirm --print-format 'install %n %v %s' "${targets[@]}"
+        for unit in $(module_value "$id" start); do
+            printf 'start %s\n' "$unit"
+        done
+    else
+        if ! module_installed "$id"; then
+            printf 'installed=no\n'
+            return 0
+        fi
+        if [[ -n "$app" ]]; then
+            printf 'flatpak %s\n' "$app"
+            return 0
+        fi
+        mapfile -t targets < <(module_removed "$id")
+        pacman -Rsp --noconfirm --print-format 'remove %n %v' "${targets[@]}"
+        for unit in $(module_value "$id" stop); do
+            printf 'stop %s\n' "$unit"
+        done
+        for app in $(module_options_installed "$id"); do
+            printf 'flatpak %s\n' "$app"
+        done
+    fi
+    for kept in $(module_value "$id" keep); do
+        printf 'keep %s\n' "$kept"
+    done
+}
+
+# The packages a removal names: the meta-package, and the NVIDIA libraries it brought.
+module_removed() {
+    local extra
+    printf '%s\n' "$(module_value "$1" package)"
+    for extra in $(module_value "$1" nvidia); do
+        if pacman -Q "$extra" >/dev/null 2>&1; then
+            printf '%s\n' "$extra"
+        fi
+    done
+}
+# The Flatpak applications of the options of a module that are installed.
+module_options_installed() {
+    local file id
+    for file in "$modules_dir"/*.conf; do
+        id="$(basename "$file" .conf)"
+        [[ "$(module_parent "$id")" == "$1" ]] || continue
+        module_installed "$id" && module_value "$id" flatpak
+    done
+    return 0
+}
+
+# The databases of the plan, each renamed into place, as install_plan does.
+module_sync_databases() {
+    local sync
+    for sync in "$state"/db/sync/*.db "$state"/db/sync/*.db.sig; do
+        [[ -f "$sync" ]] || continue
+        cp -f "$sync" "/var/lib/pacman/sync/.$(basename "$sync").new"
+        mv -f "/var/lib/pacman/sync/.$(basename "$sync").new" "/var/lib/pacman/sync/$(basename "$sync")"
+    done
+}
+
+# An option: its Flathub application, its module added first when it is not there.
+module_add_option() {
+    local id="$1" parent app
+    parent="$(module_parent "$id")"
+    app="$(module_value "$id" flatpak)"
+    if [[ -n "$parent" ]] && ! module_installed "$parent"; then
+        module_add_packages "$parent"
+    fi
+    module_record "action=add" "id=$id" result=running step=flatpak
+    timeout 1h flatpak install --system --noninteractive --assumeyes flathub "$app" ||
+        module_fail "$app could not be installed from Flathub"
+}
+
+# A module: the upgrade and the module in one transaction, between two snapshots, then its
+# migrations, its units started.
+module_add_packages() {
+    local id="$1" status=0 count pre keyrings restart=no unit extra targets=()
+    module_record "action=add" "id=$id" result=running step=check
+    check || status=$?
+    case "$status" in
+        0 | 10) ;;
+        20) module_fail "an update is held back (a kernel without its NVIDIA modules): the module waits for it" ;;
+        30) module_fail "no release followed yet: the module can be added once the system has read an index" ;;
+        *) module_fail "the check failed ($status)" ;;
+    esac
+    mapfile -t targets < <(module_targets "$id")
+    count="$(wc -l <"$state/plan")"
+    module_record "action=add" "id=$id" result=running step=download
+    pacman -Swu --dbpath "$state/db" --noconfirm "${targets[@]}" >/dev/null ||
+        module_fail "the packages cannot be downloaded"
+    if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
+        module_fail "no snapshot can be taken (snapper, configuration root): nothing installed"
+    fi
+    # check-language: allow-next-line
+    pre="$(snapshot --type pre --description "Avant l'ajout du module ${module_titles[$id]:-$id}")" ||
+        module_fail "the snapshot before failed: nothing installed"
+    module_record "action=add" "id=$id" result=running step=install "snapshot=$pre"
+    module_sync_databases
+    mapfile -t keyrings < <(awk '$1 ~ /-keyring$/ { print $1 }' "$state/plan")
+    if [[ ${#keyrings[@]} -gt 0 ]]; then
+        SNAP_PAC_SKIP=y pacman -S --noconfirm --needed "${keyrings[@]}" ||
+            module_fail "the keyrings could not be updated: see snapshot $pre"
+    fi
+    SNAP_PAC_SKIP=y pacman -Su --noconfirm --needed "${targets[@]}" ||
+        module_fail "pacman failed: the system can go back to snapshot $pre"
+    # NVIDIA's libraries go with the module when it is removed.
+    for extra in "${targets[@]:1}"; do
+        pacman -D --asdeps "$extra" >/dev/null || true
+    done
+    apply_migrations "$pre"
+    handle_pacnew
+    for unit in $(module_value "$id" start); do
+        systemctl start "$unit" || log "warning: $unit could not be started"
+    done
+    if [[ "$migrated" == yes ]] || awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages"; then
+        restart=yes
+    fi
+    # check-language: allow-next-line
+    snapshot --type post --pre-number "$pre" --description "Après l'ajout du module ${module_titles[$id]:-$id}" \
+        >/dev/null || log "warning: the snapshot after failed"
+    # The system was updated with it: the updates' state says so.
+    if [[ "$count" -gt 0 ]]; then
+        record result=installed "installed=$count" "restart=$restart" "snapshot=$pre" available=0
+    fi
+    module_restart="$restart"
+    module_snapshot="$pre"
+}
+
+module_add() {
+    local id="$1"
+    module_restart=no
+    module_snapshot=""
+    if module_installed "$id"; then
+        module_record "action=add" "id=$id" result=done installed=yes
+        module_done=yes
+        return 0
+    fi
+    take_lock
+    if [[ -n "$(module_value "$id" flatpak)" ]]; then
+        module_add_option "$id"
+    else
+        module_add_packages "$id"
+    fi
+    module_record "action=add" "id=$id" result=done "restart=$module_restart" "snapshot=$module_snapshot"
+    module_done=yes
+    log "module $id added"
+}
+
+# A removal: its units stopped, its options' applications, then the meta-package and what it alone
+# brought, between two snapshots. Never -c, never -n: nothing another package needs, and a
+# configuration file changed here stays as a .pacsave. The data stays.
+module_remove() {
+    local id="$1" app pre unit targets=()
+    if ! module_installed "$id"; then
+        module_record "action=remove" "id=$id" result=done installed=no
+        module_done=yes
+        return 0
+    fi
+    take_lock
+    app="$(module_value "$id" flatpak)"
+    if [[ -n "$app" ]]; then
+        module_record "action=remove" "id=$id" result=running step=flatpak
+        flatpak uninstall --system --noninteractive --assumeyes "$app" ||
+            module_fail "$app could not be removed"
+        module_record "action=remove" "id=$id" result=done
+        module_done=yes
+        return 0
+    fi
+    if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
+        module_fail "no snapshot can be taken (snapper, configuration root): nothing removed"
+    fi
+    # check-language: allow-next-line
+    pre="$(snapshot --type pre --description "Avant le retrait du module ${module_titles[$id]:-$id}")" ||
+        module_fail "the snapshot before failed: nothing removed"
+    module_record "action=remove" "id=$id" result=running step=remove "snapshot=$pre"
+    for unit in $(module_value "$id" stop); do
+        systemctl stop "$unit" 2>/dev/null || true
+    done
+    for app in $(module_options_installed "$id"); do
+        flatpak uninstall --system --noninteractive --assumeyes "$app" ||
+            log "warning: $app could not be removed"
+    done
+    mapfile -t targets < <(module_removed "$id")
+    SNAP_PAC_SKIP=y pacman -Rs --noconfirm "${targets[@]}" ||
+        module_fail "pacman failed: nothing removed, see snapshot $pre"
+    # check-language: allow-next-line
+    snapshot --type post --pre-number "$pre" --description "Après le retrait du module ${module_titles[$id]:-$id}" \
+        >/dev/null || log "warning: the snapshot after failed"
+    module_record "action=remove" "id=$id" result=done "snapshot=$pre"
+    module_done=yes
+    log "module $id removed"
+}
+
+module_usage() {
+    log "usage: sherlockos-update module list | plan add|remove ID | add|remove ID | unit add-ID|remove-ID"
+    exit 2
+}
+
+module_main() {
+    local verb id
+    case "${1:-}" in
+        list)
+            [[ $# -eq 1 ]] || module_usage
+            module_list
+            return
+            ;;
+        plan)
+            [[ $# -eq 3 && "$2" =~ ^(add|remove)$ ]] || module_usage
+            module_known "$3" || { log "unknown module: $3"; exit 2; }
+            module_plan "$2" "$3"
+            return
+            ;;
+        add | remove)
+            [[ $# -eq 2 ]] || module_usage
+            verb="$1"
+            id="$2"
+            ;;
+        unit)
+            [[ $# -eq 2 && "$2" =~ ^(add|remove)-(.+)$ ]] || module_usage
+            verb="${BASH_REMATCH[1]}"
+            id="${BASH_REMATCH[2]}"
+            ;;
+        *) module_usage ;;
+    esac
+    module_known "$id" || { log "unknown module: $id"; exit 2; }
+    [[ "$(id -u)" == 0 ]] || { log "sherlockos-update module $verb runs as root"; exit 2; }
+    read_settings
+    mkdir -p "$state"
+    module_action="$verb"
+    module_id="$id"
+    trap module_exit EXIT
+    "module_$verb" "$id"
+}

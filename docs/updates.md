@@ -19,6 +19,9 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
 | `distro/update/sherlockos-update-check.service` | `/usr/lib/systemd/system/` | The check asked by the user, « Rechercher des mises à jour » of Control Room |
 | `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run and the check asked |
+| `distro/update/sherlockos-update-modules` | `/usr/lib/sherlockos/sherlockos-update-modules` | The modules' functions, sourced by `sherlockos-update module` (`docs/modules.md`) |
+| `distro/update/sherlockos-module@.service` | `/usr/lib/systemd/system/` | A module added or removed, `add-<id>` or `remove-<id>` |
+| `distro/update/50-sherlockos-module.rules` | `/usr/share/polkit-1/rules.d/` | Starting it asks the administrator's password, kept a few minutes |
 | `distro/update/org.sherlockos.update.policy` | `/usr/share/polkit-1/actions/` | The action of pkexec for the settings: the administrator's password, kept a few minutes |
 | `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room, kept on upgrade |
 | `distro/update/update.schema.json` | `/usr/share/sherlockos/update.schema.json` | Their keys, values and defaults |
@@ -234,6 +237,9 @@ installs them in `/usr/lib/sherlockos/migrations`. `sherlockos-migrate`:
 - **Once each, in order.** `/var/lib/sherlockos/migration` holds the number of the last one
   applied, written after each success; a system without it applies them all. Two migrations of
   one number are refused, and nothing runs.
+- **Of a module.** A migration whose first lines say `# module: <id>` runs only where
+  `sherlockos-module-<id>` is installed; elsewhere it is marked applied and said skipped. A module
+  added later reaches the same state through its own packages (ADR 0060, `docs/modules.md`).
 - **Idempotent.** A migration runs as root from `/`, nothing on its standard input,
   `SHERLOCKOS_MIGRATION` set to its name, 30 minutes at most. It must give the same result when
   it runs again (after a failure, or on a system installed before the migrations existed): it

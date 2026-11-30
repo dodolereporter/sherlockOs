@@ -78,4 +78,26 @@ rm "$SHERLOCKOS_MIGRATIONS/0012-twin"
 echo 12 >"$root/state/migration"
 check "a state that is not a number of four digits: refused" not "$migrate" run
 check "an unknown command: refused" not "$migrate" apply
+
+# Migrations of a module (ADR 0060): run only where the module's meta-package is installed, marked
+# applied elsewhere. pacman stood in for, with the module Office installed.
+echo 0012 >"$root/state/migration"
+mkdir -p "$root/bin"
+printf '#!/bin/sh
+[ "$1" = -Q ] && [ "$2" = sherlockos-module-office ]
+' >"$root/bin/pacman"
+chmod 755 "$root/bin/pacman"
+migration 0014-gaming
+sed -i '1a # module: gaming' "$SHERLOCKOS_MIGRATIONS/0014-gaming"
+migration 0015-office
+sed -i '1a # module: office' "$SHERLOCKOS_MIGRATIONS/0015-office"
+migration 0016-every-system
+: >"$root/ran"
+PATH="$root/bin:$PATH" "$migrate" run >"$root/out"
+check "a module's migration runs where the module is installed, the others everywhere" \
+    test "$(ran)" == "0015-office 0016-every-system "
+check "one of a module not installed is marked applied" test "$(cat "$root/state/migration")" == 0016
+check "and said skipped" grep -q '0014-gaming: skipped: module gaming not installed' "$root/out"
+PATH="$root/bin:$PATH" "$migrate" run >/dev/null
+check "the module added later: it is not run then" test "$(ran)" == "0015-office 0016-every-system "
 checks_end

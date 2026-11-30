@@ -20,8 +20,62 @@ Control Room's and Sherlock's come with the next lots (below).
 - Nothing of the base, nor of `sherlockos-desktop`, comes from `[multilib]`: Arch's `[multilib]`
   is on in every system (lot S-16), but an update of a system installed before resolves its
   packages before the migration that turns it on.
-- WPS Office, an option of Office from Flathub, is not a package: it comes with the lot that adds
-  modules (ADR 0060).
+- WPS Office, an option of Office from Flathub, is not a package (below).
+
+## Adding and removing a module
+
+One path for Control Room and Sherlock, in `sherlockos-update` (its functions in
+`sherlockos-update-modules`):
+
+| Command | Who | What it does |
+| --- | --- | --- |
+| `sherlockos-update module list` | Anyone | Each module and option, `installed` or `absent` |
+| `sherlockos-update module plan add\|remove <id>` | Anyone | What would change: `install` and `remove` lines from pacman (an addition on the databases of the last check, the upgrade waiting included), the units started or stopped, the Flathub application, the data kept; nothing is locked nor changed |
+| `sherlockos-update module add\|remove <id>` | root | What the unit runs |
+
+Control Room and Sherlock start `sherlockos-module@add-<id>.service` or `@remove-<id>` through
+systemd's D-Bus API (`StartUnit`); polkit asks the administrator's password, kept a few minutes
+(`50-sherlockos-module.rules`). The run is the system's: closing the window never stops pacman.
+It takes the updates' lock: one transaction at a time.
+
+- **Adding** follows the index and makes the plan as `check` does, then refuses while an update is
+  held back (a kernel without its NVIDIA modules) or before a first index; downloads; takes a
+  snapshot « Avant l'ajout du module … »; puts the plan's databases in place and runs **the whole
+  upgrade and the module in one transaction** (`pacman -Su --needed sherlockos-module-<id>`):
+  never a partial upgrade. Then the migrations and the `.pacnew` as an update, the module's units
+  started (`start=`), a snapshot after. On a machine with NVIDIA's driver, Gaming takes
+  `lib32-nvidia-utils` in the same transaction, marked a dependency. When the system was updated
+  with it, the updates' state says so.
+- **Removing** takes a snapshot « Avant le retrait du module … », stops the module's units
+  (`stop=`), removes the Flathub applications of its options, then `pacman -Rs` of the
+  meta-package (and NVIDIA's 32-bit libraries with Gaming): what it alone brought, as
+  dependencies, goes; never `-c` nor `-n`, so nothing another package needs, nor a configuration
+  file changed here (kept as `.pacsave`). The data stays (`keep=`): Docker's images and volumes,
+  the Steam library.
+- **WPS Office** (`office-wps`), an option of Office: `flatpak install --system` from Flathub once
+  Office is there (added first if not), removed alone or with Office. Proprietary, not tested by
+  the CI.
+
+`/var/lib/sherlockos-update/module`, one `key=value` per line, for Control Room: `changed`,
+`action` (`add`, `remove`), `id`, `result` (`running`, `done`, `failed`), `step` (`check`,
+`download`, `install`, `remove`, `flatpak`) while it runs, `snapshot`, `restart=yes` when the
+upgrade made with it asks one, `reason` of a failure. The journal:
+`journalctl -u 'sherlockos-module@*'`.
+
+## The descriptions
+
+`distro/modules/<id>.conf`, installed in `/usr/share/sherlockos/modules` by `sherlockos-base`, one
+`key=value` per line:
+
+| Key | Value |
+| --- | --- |
+| `package` | The meta-package of a module |
+| `module`, `flatpak` | For an option: its module, its Flathub application |
+| `default` | Checked in the installer: `yes`, `no`, `dedicated-card` |
+| `commands` | The programs it brings, for Sherlock's offers |
+| `start`, `stop` | Units started once it is added, stopped before it is removed |
+| `nvidia` | Packages added with it when NVIDIA's driver is there |
+| `keep` | What stays when it is removed, said in its plan |
 
 ## The systems installed before the modules
 
@@ -54,11 +108,12 @@ the systems installed before, so that the upgrade test compares like with like
 | --- | --- |
 | `distro/packages/check-modules.sh` | Run by `just packages` after the repository: `pacman -Sp` on an empty system of the base alone, the base with each module, every module, with `[multilib]`; of `sherlockos-desktop` and of the base without it. A dependency that does not resolve fails the build |
 | `distro/update/tests/test-migration-modules.sh` | The migration, pacman stood in for: the four packages kept and explicit, `sherlockos-desktop` removed alone, twice; a package missing; the old `sherlockos-desktop` and a new system left (`just test-update`) |
+| `distro/update/tests/test-modules.sh` | The modules' functions, the rest of `sherlockos-update`, pacman, snapper, systemctl and flatpak stood in for: the list, the plans, an addition in the upgrade's transaction between two snapshots, refused while held or before an index, NVIDIA's libraries with Gaming, a removal with its units and options, WPS Office with its module, a failure in the state |
+| `distro/update/tests/test-migrate.sh` | Also a module's migration run where it is installed, skipped elsewhere |
 | The boot marker (`docs/image.md`) | `sherlockos-base` installed, `sherlockos-desktop` gone, the modules named; the game scheduler, Office's programs and the printing socket, Docker, each checked when it is installed |
 
 ## Next
 
-In order (ADR 0060): `sherlockos-migrate`'s module header and `sherlockos-update module` with its
-unit and polkit rule; the installer's page « Modules » and the engine's `pacstrap` of the modules;
+In order (ADR 0060): the installer's page « Modules » and the engine's `pacstrap` of the modules;
 Control Room's page « Modules »; the CI's installs of the base alone and of every module, and the
 module added then removed; Sherlock's module tools and offers.
