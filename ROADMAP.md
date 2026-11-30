@@ -375,7 +375,7 @@ repository, the update service and the desktop's packages are in review.
 | - | Boot menu theme | Planned |
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
-| - | Two install keys per release: a network one in one file, an offline one that carries the system once (ADR 0055, proposed) | Planned |
+| - | One install key per release, from the network, in one file: the installer alone in kiosk mode (ADR 0055, proposed); the Wi-Fi page first | Planned |
 
 ## Beyond the first beta
 
