@@ -316,6 +316,9 @@ package_sherlockos-plymouth() {
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
   # The encrypted disk's question in the system's language (lot S-21h).
+  # The initramfs built again when the theme changes alone (lot Q-111).
+  install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-splash-initramfs.hook"
   install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.install \
     "$pkgdir/usr/lib/initcpio/install/sherlockos-crypt-prompt"
   install -Dm644 distro/packages/sherlockos/plymouth/crypt-prompt.hook \

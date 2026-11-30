@@ -39,6 +39,7 @@ is why the theme is not a script.
 | File | What it is |
 | --- | --- |
 | `distro/packages/sherlockos/plymouth/sherlockos.plymouth` | The theme: places, colours, the firmware background |
+| `distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook` | pacman hook: the initramfs built again (`mkinitcpio -P`) when the theme's files change and nothing else would rebuild it (lot Q-111) |
 | `distro/packages/sherlockos/plymouth/watermark.png` | SherlockOS's wordmark (`assets/logo/sherlockos-wordmark.png`, `docs/boot-theme.md`) reduced to 320 px wide |
 | `distro/packages/sherlockos/plymouth/render.sh` | The bar's 60 frames, the field, its dot and its lock, rendered at the build with `rsvg-convert` |
 | `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |
