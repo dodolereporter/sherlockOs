@@ -259,4 +259,42 @@ mod tests {
         assert!(shows(&s, "Back to your session"));
         sherlock_ui::i18n::set_thread_language(None);
     }
+
+    /// Powering off from this screen while sessions are open (ADR 0056 amended, lot D-24r): the
+    /// warning and an administrator's password in place of the pill; Escape goes back; once
+    /// accepted, the screen leaves, logind already stopping the machine.
+    #[test]
+    fn powering_off_here_asks_an_administrator() {
+        use lock::admin::Message as Admin;
+        let mut s = screen(None);
+        let _ = s
+            .greeter
+            .update(Message::AdminNeeded(Machine::PowerOff, true));
+        assert!(s.greeter.admin().is_some());
+        assert_eq!(s.greeter.focus_target(), lock::admin::field());
+        assert!(shows(
+            &s,
+            "D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur travail."
+        ));
+        assert!(!shows(&s, "Revenir à ta session"));
+        snapshot(&s, "admin-power-off");
+        let _ = s
+            .greeter
+            .update(Message::Key(Some(greeter::app::Step::Escape)));
+        assert!(s.greeter.admin().is_none());
+        assert!(shows(&s, "Revenir à ta session"));
+        let _ = s
+            .greeter
+            .update(Message::AdminNeeded(Machine::PowerOff, true));
+        let _ = s
+            .greeter
+            .update(Message::Admin(Admin::Typed(Secret::new("x".into()))));
+        let _ = s.greeter.update(Message::Admin(Admin::Submit));
+        let _ = s.greeter.update(Message::Admin(Admin::Done(Ok(()))));
+        assert!(s.greeter.admin().is_none());
+        assert_eq!(
+            s.greeter.departure().map(|d| d.machine),
+            Some(Machine::PowerOff)
+        );
+    }
 }

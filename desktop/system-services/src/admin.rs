@@ -53,6 +53,11 @@ impl Leave {
     }
 }
 
+/// The system bus, where logind and polkit are.
+pub fn system() -> Result<Connection> {
+    Ok(Connection::system()?)
+}
+
 /// Whether logind lets this process power off or restart: `yes`, or `challenge` when it wants
 /// an administrator's password (other people's sessions open), `no`, `na`.
 pub fn can(bus: &Connection, leave: Leave) -> Result<String> {

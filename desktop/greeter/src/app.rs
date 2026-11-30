@@ -117,6 +117,10 @@ pub enum Message {
     Typed(Secret),
     Submit,
     LoggedIn(Result<Report, String>),
+    /// Whether logind wants an administrator's password to do that (ADR 0056 amended).
+    AdminNeeded(Machine, bool),
+    /// The form of the administrator's password.
+    Admin(lock::admin::Message),
     /// Back to the open session of the selected user (`--switch`, ADR 0056).
     Resume,
     /// How it ended, with the sessions open now.
@@ -237,6 +241,10 @@ pub struct Greeter {
     /// Written once someone logs in on this console: the screen started again then knows that
     /// the session ended (`crate::switch_ended`).
     marker: Option<PathBuf>,
+    /// logind and polkit, asked before a power off or a restart; `None`: never asked.
+    admin_check: Option<Arc<dyn lock::admin::Admin>>,
+    /// The administrator's password asked, other sessions being open.
+    admin: Option<lock::admin::Form>,
 }
 
 impl Greeter {
@@ -304,6 +312,8 @@ impl Greeter {
             seat: None,
             open: HashMap::new(),
             marker: None,
+            admin_check: None,
+            admin: None,
         };
         greeter.session = greeter.remembered_session();
         greeter.take_remembered_region();
@@ -319,6 +329,18 @@ impl Greeter {
         self.seat = Some(seat);
         self.marker = marker;
         self
+    }
+
+    /// A power off or a restart asks logind first whether it wants an administrator's password
+    /// (other sessions open, ADR 0056 amended).
+    pub fn with_admin(mut self, admin: Arc<dyn lock::admin::Admin>) -> Self {
+        self.admin_check = Some(admin);
+        self
+    }
+
+    /// The form of the administrator's password shows.
+    pub fn admin(&self) -> Option<&lock::admin::Form> {
+        self.admin.as_ref()
     }
 
     /// The session open of the selected user, if any.
@@ -609,6 +631,9 @@ impl Greeter {
     /// The id of what has the keyboard: the pill of the selected user, the name or the
     /// password.
     pub fn focus_target(&self) -> iced::widget::Id {
+        if self.admin.is_some() {
+            return lock::admin::field();
+        }
         match self.stage {
             Stage::Users => user_pill(self.selected),
             Stage::Name => name_field(),
@@ -832,6 +857,11 @@ impl Greeter {
                         self.region_menu = false;
                         return self.focus();
                     }
+                    // Back from the administrator's password.
+                    Some(Step::Escape) if self.admin.as_ref().is_some_and(|a| !a.checking()) => {
+                        self.admin = None;
+                        return self.focus();
+                    }
                     // Escape empties the password first; on an empty one, it goes back to the
                     // choice of the user; from the name of « Autre… », back to the pills.
                     Some(Step::Escape)
@@ -927,9 +957,15 @@ impl Greeter {
             Message::Machine(machine) => {
                 if self.armed.click(machine, Instant::now()) {
                     if lock::machine::departs(machine) {
-                        // Sherlock waves, the screen fades to black, then the command.
-                        tracing::info!(verb = machine.verb(), "machine command, after the wave");
-                        self.departure = Some(Departure::new(machine, self.elapsed()));
+                        if let Some(check) = self.admin_check.clone() {
+                            // Other sessions open: an administrator's password first.
+                            return lock::in_background(
+                                "logind",
+                                move || Some(check.needed(machine)),
+                                move |needed| needed.map(|n| Message::AdminNeeded(machine, n)),
+                            );
+                        }
+                        return self.update(Message::AdminNeeded(machine, false));
                     } else {
                         tracing::info!(verb = machine.verb(), "machine command");
                         self.runner.run(machine);
@@ -937,6 +973,22 @@ impl Greeter {
                 }
                 return self.focus();
             }
+            Message::AdminNeeded(_, _) if self.departure.is_some() => {}
+            Message::AdminNeeded(machine, false) => {
+                // Sherlock waves, the screen fades to black, then the command.
+                tracing::info!(verb = machine.verb(), "machine command, after the wave");
+                self.departure = Some(Departure::new(machine, self.elapsed()));
+            }
+            Message::AdminNeeded(machine, true) => {
+                tracing::info!(
+                    verb = machine.verb(),
+                    "other sessions open: an administrator?"
+                );
+                self.end_entrance();
+                self.admin = Some(lock::admin::Form::new(machine));
+                return self.focus();
+            }
+            Message::Admin(message) => return self.admin_message(message),
             Message::Status(status) => self.status = Some(status),
             Message::GiveUp => {
                 if self.departure.is_some_and(|d| d.given_up(self.elapsed())) {
@@ -1043,6 +1095,38 @@ impl Greeter {
         Task::perform(receiver, |result| {
             Message::LoggedIn(result.unwrap_or_else(|_| Err("no answer".into())))
         })
+    }
+
+    /// A message of the form of the administrator's password.
+    fn admin_message(&mut self, message: lock::admin::Message) -> Task<Message> {
+        use lock::admin::{Effect, Message as Admin};
+        let Some(form) = self.admin.as_mut() else {
+            return Task::none();
+        };
+        match form.update(message) {
+            Effect::None => self.focus(),
+            Effect::Leave(machine, password) => {
+                let Some(check) = self.admin_check.clone() else {
+                    return Task::none();
+                };
+                lock::in_background(
+                    "polkit",
+                    move || Some(check.leave(machine, password)),
+                    |done| done.map(|d| Message::Admin(Admin::Done(d))),
+                )
+            }
+            Effect::Close => {
+                self.admin = None;
+                self.focus()
+            }
+            Effect::Departed(machine) => {
+                self.admin = None;
+                tracing::info!(verb = machine.verb(), "the administrator allowed it");
+                let departure = Departure::new(machine, self.elapsed()).already_run();
+                self.departure = Some(departure);
+                Task::none()
+            }
+        }
     }
 
     /// Back to the open session of the selected user: logind activates it, on a thread of its
@@ -1222,15 +1306,26 @@ impl Greeter {
                 .push(rise(self.bubble(size, &colors), presence(1)))
                 .push(Space::new().height(screen::BUBBLE_GAP))
                 .push(rise(self.identity(&colors), presence(2)))
-                .push(Space::new().height(screen::NAME_GAP))
-                .push(rise(self.pill(&colors), presence(3)))
-                .push(Space::new().height(screen::HINT_GAP))
-                .push(self.hint(&colors))
-                .push(Space::new().height(ui::SESSION_GAP))
-                .push(rise(self.sessions(&colors), presence(4)))
-                .push(Space::new().height(screen::machine_gap(height)))
-                .push(rise(self.machines(&colors), presence(5)))
-                .push(Space::new().height(screen::bottom(height)));
+                .push(Space::new().height(screen::NAME_GAP));
+            page = match &self.admin {
+                // Other sessions open: the warning and the administrator's password, in place
+                // of the pill, the sessions and the buttons (ADR 0056 amended).
+                Some(admin) => {
+                    let spinner = spinner(self.elapsed(), colors.text);
+                    let form = admin.view(&colors, presence(3), spinner, Message::Admin);
+                    page.push(rise(form, presence(3)))
+                        .push(Space::new().height(screen::machine_gap(height)))
+                }
+                None => page
+                    .push(rise(self.pill(&colors), presence(3)))
+                    .push(Space::new().height(screen::HINT_GAP))
+                    .push(self.hint(&colors))
+                    .push(Space::new().height(ui::SESSION_GAP))
+                    .push(rise(self.sessions(&colors), presence(4)))
+                    .push(Space::new().height(screen::machine_gap(height)))
+                    .push(rise(self.machines(&colors), presence(5))),
+            }
+            .push(Space::new().height(screen::bottom(height)));
         }
         // The pictures, faded in over the compositor's own; never a plain background.
         let opacity = self.background_at.map_or(1.0, |at| {

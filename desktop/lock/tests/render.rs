@@ -960,4 +960,84 @@ mod tests {
         snapshot(&s.lock, s.primary, size, "switch-user-en");
         sherlock_ui::i18n::set_thread_language(None);
     }
+
+    /// Powering off with other sessions open (ADR 0056 amended, lot D-24r): the warning and the
+    /// administrator's password in place of the pill; a refusal says so; Escape goes back; the
+    /// password accepted, the screen leaves without running the command again (logind stops the
+    /// machine).
+    #[test]
+    fn powering_off_with_other_sessions_asks_an_administrator() {
+        let size = (1920.0, 1080.0);
+        let mut s = screen(size);
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::PowerOff, true));
+        assert!(s.lock.admin().is_some());
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur travail."
+        ));
+        snapshot(&s.lock, s.primary, size, "admin-power-off");
+        let admin = |m| Message::Admin(lock::admin::Message::Typed(Secret::new(m)));
+        let _ = s.lock.update(admin("x".into()));
+        let _ = s.lock.update(Message::Admin(lock::admin::Message::Submit));
+        assert!(s.lock.admin().unwrap().checking());
+        let refused = Err(lock::admin::Refused::Wrong);
+        let _ = s
+            .lock
+            .update(Message::Admin(lock::admin::Message::Done(refused)));
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Mot de passe refusé : il faut celui d'un administrateur."
+        ));
+        snapshot(&s.lock, s.primary, size, "admin-refused");
+        // Escape: back to the session's password, nothing left of the other one.
+        key(&mut s, Key::Escape, "\u{1b}");
+        assert!(s.lock.admin().is_none());
+        assert!(s.lock.form_shown());
+        // Accepted: Sherlock waves, the screen goes black, and the command does not run again.
+        let _ = s.lock.update(Message::AdminNeeded(Machine::PowerOff, true));
+        let _ = s.lock.update(admin("x".into()));
+        let _ = s.lock.update(Message::Admin(lock::admin::Message::Submit));
+        let _ = s
+            .lock
+            .update(Message::Admin(lock::admin::Message::Done(Ok(()))));
+        assert!(s.lock.admin().is_none());
+        assert_eq!(s.lock.mood(), Mood::Wave);
+        s.lock.set_now(Instant::now() + Duration::from_secs(30));
+        let _ = s
+            .lock
+            .update(Message::Frame(Instant::now() + Duration::from_secs(30)));
+        assert!(
+            s.runner.0.lock().unwrap().is_empty(),
+            "logind already stops it"
+        );
+    }
+
+    /// Without other sessions, logind needs nothing: the power off goes as before.
+    #[test]
+    fn powering_off_alone_needs_no_administrator() {
+        let mut s = screen((1920.0, 1080.0));
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::Reboot, false));
+        assert!(s.lock.admin().is_none());
+        assert_eq!(s.lock.departure().map(|d| d.machine), Some(Machine::Reboot));
+    }
+
+    /// The warning in English.
+    #[test]
+    fn the_administrators_form_speaks_english() {
+        sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::English));
+        let mut s = screen((1920.0, 1080.0));
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::Reboot, true));
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Other sessions are open. Restarting will close them without saving their work."
+        ));
+        assert!(shows(&s.lock, s.primary, "Cancel"));
+        sherlock_ui::i18n::set_thread_language(None);
+    }
 }

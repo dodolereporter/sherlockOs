@@ -260,7 +260,8 @@ systemctl status 'sherlockos-greetd@*'
   active session do it without a password; `50-sherlockos-multiple-sessions.rules` makes
   `power-off-multiple-sessions` and `reboot-multiple-sessions` ask an administrator's password
   (`AUTH_ADMIN_KEEP`), sleep left as it is. In the desktop, the session's polkit agent asks it.
-  The lock screen and this screen ask it themselves (their form comes with the next lot), then
+  The lock screen and this screen ask it themselves (lot D-24r, `lock::admin`, the
+  same form on both; « Éteindre » and « Redémarrer » on this screen as on the lock), then
   hand it to `system_services::admin`: `can` reads logind's `CanPowerOff` or `CanReboot`
   (`challenge` with other sessions open); `leave_as_admin` serves a polkit agent on the
   process's own connection (`/org/sherlockos/AdminAgent`), registers it for this process only
@@ -382,6 +383,10 @@ gives the password back, a refusal says so; the pill in English. Capture
 `switch-open-session.png`. `tests/switch_user.rs` also runs `switch_ended` against the fake
 logind and systemd: nothing without the marker; with it, the first console's session activated
 and this console's unit stopped.
+
+`tests/switch_mode.rs` also powers off from a second console (lot D-24r): the warning and the
+administrator's password in place of the pill, Escape back to the way back to the session, the
+password accepted and the screen leaving (capture `admin-power-off.png`).
 
 `desktop/system-services/tests/admin.rs` (lot D-24q) runs `system_services::admin` against a
 fake polkit, a fake logind (which asks the registered agent, as polkit does, with two
