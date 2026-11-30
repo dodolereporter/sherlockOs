@@ -116,9 +116,10 @@ sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instanta
 # The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
 printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
 
-# root without a password, as on the install key: this image is for the bench; the installer
-# (S-21) asks for the user's account.
-arch-chroot "$root" passwd -d root
+# root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
+# locked root), so that the boot menu's lock is not undone from there (lot S-19). The installer
+# (S-21) asks for the user's account, an administrator through sudo.
+arch-chroot "$root" passwd -l root
 arch-chroot "$root" locale-gen
 arch-chroot "$root" mkinitcpio -P
 # A new system: every migration it ships is applied already (docs/updates.md).
@@ -151,6 +152,10 @@ cp -r "$root/usr/lib/grub/x86_64-efi" "$work/esp/grub/"
 "$repo/distro/packages/sherlockos/boot/sherlockos-grub-config" --root-uuid "$root_uuid" --subvol @ \
     --template "$repo/distro/packages/sherlockos/boot/grub.cfg.in" --cmdline "$root/etc/kernel/cmdline" \
     "$work/esp/grub/grub.cfg"
+# Its theme beside it, at scale 1 on the bench's 1920 by 1080 screen (lot S-19). The installer
+# lets sherlockos-boot-theme read the machine's screen.
+"$root/usr/bin/sherlockos-boot-theme" --root "$root" --grub-dir "$work/esp/grub" --scale 1 \
+    --gfxmode 1920x1080,auto --no-probe
 # shellcheck disable=SC2016 # $root and $prefix are GRUB's variables.
 printf 'search --no-floppy --fs-uuid --set=root %s\nset prefix=($root)/grub\nconfigfile $prefix/grub.cfg\n' \
     "$esp_uuid" >"$work/early.cfg"
