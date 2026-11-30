@@ -67,6 +67,13 @@ BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_M
     BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
 
+# From the mirror, the key brought its installer up to date first (ADR 0055).
+if [[ -n "${INSTALL_MIRROR:-}" ]] &&
+    ! grep -q 'the installer was brought up to date from the mirror' "$output/key/serial.log"; then
+    printf "install: FAILED, the key installed without bringing its installer up to date from the mirror\n"
+    exit 1
+fi
+
 if [[ -z "${INSTALL_DISK:-}" ]]; then
     printf 'install: the installed disk boots alone\n'
     keys=()

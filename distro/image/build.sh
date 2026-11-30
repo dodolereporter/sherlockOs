@@ -53,6 +53,12 @@ cp -a "$repo/distro/image/profile" "$work/profile"
 
 # The key carries no image of the system: its installer downloads it from our signed repository
 # and Arch's archive, at the date the CI tested (ADR 0055, docs/installer.md).
+# Its generation, which the installers of the repository it may update to must not exceed.
+generation="$(grep -v '^#' "$repo/distro/image/installer-key" | grep -m 1 -E '^[0-9]+$')" ||
+    fail "distro/image/installer-key holds no generation"
+printf '%s\n' "$generation" |
+    install -D -m 644 /dev/stdin "$work/profile/airootfs/usr/share/sherlockos/installer-key"
+printf 'image: a key of generation %s\n' "$generation"
 
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.

@@ -136,6 +136,39 @@ are read: `index_url`, `releases_url`, `archive_url` (https or file), `keyring` 
 `trust_key` with `trust_fingerprint`, a key pacman trusts for this installation only. A setting not
 known is refused.
 
+### The key updates its installer (ADR 0055)
+
+A key is written once and kept: before the installer starts, `sherlockos-installer-update.service`
+(package `sherlockos-installer`, before `display-manager.service` and the bench's
+`sherlockos-install-auto.service`) runs `/usr/lib/sherlockos/sherlockos-installer-update`:
+
+1. it waits for NetworkManager's first connection, 10 s at most, then reads the signed index as
+   the engine does (`source.conf` too);
+2. when the index's `installer_key` is greater than the key's generation
+   (`/usr/share/sherlockos/installer-key`, from `distro/image/installer-key`), the key keeps its
+   own installer: a newer key exists;
+3. else, with a keyring of its own (ours, and the bench's throwaway key) and our repository alone,
+   never Arch's, it compares the release's `sherlockos-installer` with the key's (`vercmp`): newer,
+   it is downloaded, then installed into the key's running system, in memory; the same or older,
+   nothing changes;
+4. 30 s at most (the download first, the installation only with 5 s left, so that the unit's own
+   limit of 45 s never stops pacman half way); whatever happens, the installer starts after it.
+
+Its state, for the window: `/run/sherlockos-installer-update.state`, `result=` `updated`,
+`current`, `newer-key`, `offline` or `failed`, a `reason=` and the `version=` that will run.
+
+**The generation.** `distro/image/installer-key` holds a number, written into each key by
+`image/build.sh` and into each index by `publish.sh` (`installer_key=`). Raise it in the pull
+request that makes `sherlockos-installer` need something a key of the generation before does not
+have (a library, a tool, a firmware): older keys then keep their installer.
+
+The bench's mirror holds this run's `sherlockos-installer` one release newer (`pkgrel` + 1, a mark
+`/usr/share/sherlockos/installer-bench-update` beside its files): `sherlockos-install-auto` runs the
+update from the mirror first, and `install.sh` fails when the key did not bring its installer up to
+date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
+tries the rest against a fake repository: an older installer never installed, one asking for a
+newer key left, an index of another key or none.
+
 ### Beside Windows (ADR 0049, proposed)
 
 | Step | What it does | Destroys data |
@@ -279,6 +312,9 @@ and screenshots are in the `install` artifact, kept 3 days. The test account is 
 `sherlock`: on the bench's disk only.
 
 ## Not done yet
+
+- The window saying that a newer key exists (`result=newer-key`), and offering to start again on
+  the newer installer once the Wi-Fi is joined.
 
 - The Wi-Fi networks listed on the network page (the window says to plug a cable for now).
 - The key's session started by itself (the `live` account): until then the window is started

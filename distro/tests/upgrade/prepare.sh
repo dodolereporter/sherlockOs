@@ -33,9 +33,26 @@ make_key "$work"
 drive="$work/drive"
 install -d "$drive/$tag" "$drive/repo-current" "$output"
 cp "$packages"/*.pkg.tar.zst "$drive/$tag/"
+# The key's installer, one release newer: the bench checks that the key brings itself up to date
+# from the repository before it installs (ADR 0055). The same files, a mark beside them.
+installer=("$drive/$tag"/sherlockos-installer-[0-9]*.pkg.tar.zst)
+if [[ -f "${installer[0]}" ]]; then
+    newer="$work/newer"
+    install -d "$newer"
+    bsdtar -xpf "${installer[0]}" -C "$newer"
+    version="$(sed -n 's/^pkgver = //p' "$newer/.PKGINFO")"
+    version="${version%-*}-$((${version##*-} + 1))"
+    sed -i "s/^pkgver = .*/pkgver = $version/" "$newer/.PKGINFO"
+    install -D -m 644 /dev/null "$newer/usr/share/sherlockos/installer-bench-update"
+    rm "${installer[0]}"
+    mapfile -t members < <(cd "$newer" && find . -mindepth 1 -maxdepth 1 ! -name .PKGINFO -printf '%f\n' | sort)
+    (cd "$newer" && bsdtar --zstd -cf "$drive/$tag/sherlockos-installer-$version-x86_64.pkg.tar.zst" .PKGINFO "${members[@]}")
+    printf 'upgrade: the drive holds the installer %s, one release newer than the key'"'"'s\n' "$version"
+fi
 sign_repo "$drive/$tag" >/dev/null
-printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\n' "$(date -u +%Y%m%d%H%M%S)" "$tag" \
-    "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" |
+printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\ninstaller_key=%s\n' "$(date -u +%Y%m%d%H%M%S)" "$tag" \
+    "$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD)" "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" \
+    "$(grep -v '^#' "$repo/distro/image/installer-key" | head -n 1)" |
     gpg --batch --yes --clearsign --local-user "$KEY_ID!" --output "$drive/repo-current/sherlockos-index.asc"
 # For pacman-key (armored, and the primary key to sign locally) and for gpgv (a keyring).
 cp "$KEY_PUBLIC" "$drive/test.asc"

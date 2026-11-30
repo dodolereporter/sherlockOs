@@ -34,6 +34,12 @@ trust_key=$mirror/test.asc
 trust_fingerprint=$(cat "$mirror/test.fpr")
 EOF
 	printf '\nsherlockos-install: the bench mirror is on the drive sherlockos-test\n' >"$serial"
+	# The key brings its installer up to date from the mirror, as it does at its start from the
+	# Internet (sherlockos-installer-update.service): the run below is the newer one's.
+	SHERLOCKOS_INSTALLER_LIMIT=120 /usr/lib/sherlockos/sherlockos-installer-update >"$serial" 2>&1
+	if [ -e /usr/share/sherlockos/installer-bench-update ]; then
+		printf 'sherlockos-install: the installer was brought up to date from the mirror\n' >"$serial"
+	fi
 fi
 
 printf '\nsherlockos-install: a plan is given, the installation starts\n' >"$serial"

@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# The install key updates its installer (ADR 0055, docs/installer.md): before the installer
+# starts, the signed index of the repository is read and, when its release has a newer
+# sherlockos-installer that this key can run, that package is installed into the key's running
+# system, whose root is in memory: nothing is written on the key itself. Never blocking: no
+# network, an index or a download that fails, or the time limit of the unit, and the key's own
+# installer starts; the reason is in the journal and in the state file.
+#
+#   sherlockos-installer-update          as root
+#
+# A release's installer runs on a key whose generation (/usr/share/sherlockos/installer-key,
+# distro/image/installer-key) is at least the index's `installer_key`: an older key keeps its own
+# installer, and the window says that a newer key exists. Only our repository is read, never
+# Arch's: a newer installer needing more than the key has cannot be installed.
+#
+# State, for the window: /run/sherlockos-installer-update.state, `result=` updated, current,
+# newer-key, offline or failed, and `version=` the installer that will run.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_SOURCE_CONF       the source's settings, /run/sherlockos-install/source.conf
+#   SHERLOCKOS_INSTALLER_KEY     the key's generation, /usr/share/sherlockos/installer-key
+#   SHERLOCKOS_INSTALLER_ROOT    the system updated, / by default
+#   SHERLOCKOS_INSTALLER_STATE   the state file
+#   SHERLOCKOS_INSTALLER_WORK    the working folder, /run/sherlockos-installer-update
+#   SHERLOCKOS_INSTALLER_WAIT    seconds waited for the network, 10 by default
+#   SHERLOCKOS_INSTALLER_LIMIT   seconds the whole may take, 30 by default
+set -uo pipefail
+export LC_ALL=C
+
+conf="${SHERLOCKOS_SOURCE_CONF:-/run/sherlockos-install/source.conf}"
+generation_file="${SHERLOCKOS_INSTALLER_KEY:-/usr/share/sherlockos/installer-key}"
+root="${SHERLOCKOS_INSTALLER_ROOT:-/}"
+state="${SHERLOCKOS_INSTALLER_STATE:-/run/sherlockos-installer-update.state}"
+work="${SHERLOCKOS_INSTALLER_WORK:-/run/sherlockos-installer-update}"
+package=sherlockos-installer
+# Past this, nothing more is tried: the package is downloaded first, and installed only when
+# there is time left, so that the unit's own limit never stops pacman half way.
+limit="${SHERLOCKOS_INSTALLER_LIMIT:-30}"
+left() {
+    printf '%s' "$((limit - SECONDS))"
+}
+
+declare -A setting=(
+    [index_url]=https://github.com/sherlock-kernel/packages/releases/download/repo-current/sherlockos-index.asc
+    [releases_url]=https://github.com/sherlock-kernel/packages/releases/download
+    [keyring]=/usr/share/pacman/keyrings/sherlockos.gpg
+    [trust_key]=""
+    [trust_fingerprint]=""
+)
+
+say() {
+    printf 'installer-update: %s\n' "$*"
+}
+# finish RESULT WHY: says it, writes the state, and leaves; always with success, so that the
+# installer starts whatever happened.
+finish() {
+    say "$2"
+    {
+        printf 'result=%s\nreason=%s\n' "$1" "$2"
+        printf 'version=%s\n' "$(pacman --root "$root" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
+    } >"$state.new" && mv -f "$state.new" "$state"
+    exit 0
+}
+
+# The settings the engine reads too (docs/installer.md), those this needs; read, never sourced.
+if [[ -f "$conf" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^[[:space:]]*([a-z_]+)[[:space:]]*=[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]] || continue
+        key="${BASH_REMATCH[1]}"
+        value="${BASH_REMATCH[2]}"
+        case "$key" in
+            index_url | releases_url)
+                [[ "$value" =~ ^(https://|file:///) ]] || finish failed "$conf: $key is not https or file"
+                setting[$key]="${value%/}"
+                ;;
+            keyring | trust_key | trust_fingerprint) setting[$key]="$value" ;;
+        esac
+    done <"$conf"
+fi
+
+generation="$(grep -v '^#' "$generation_file" 2>/dev/null | grep -m 1 -E '^[0-9]+$')"
+[[ -n "$generation" ]] || finish failed "this key does not say its generation ($generation_file)"
+
+# The network, as NetworkManager brings it up at the start, a few seconds at most.
+if command -v nm-online >/dev/null && [[ "${setting[index_url]}" == https://* ]]; then
+    nm-online -q -s -t "${SHERLOCKOS_INSTALLER_WAIT:-10}" || finish offline "no network yet: the key's own installer"
+fi
+
+rm -rf "$work"
+mkdir -p "$work/cache" "$work/gnupg"
+curl -fsSL --proto '=https,file' --proto-redir '=https' --max-redirs 5 --max-time 15 \
+    --max-filesize 16384 -o "$work/index.asc" "${setting[index_url]}" ||
+    finish offline "no index to read: the key's own installer"
+gpgv --quiet --keyring "${setting[keyring]}" --output "$work/index" "$work/index.asc" 2>/dev/null ||
+    finish failed "the index is not signed by the project's key: the key's own installer"
+grep -qx 'format=1' "$work/index" || finish failed "the index is not one this key reads"
+tag="$(sed -n 's/^tag=//p' "$work/index" | head -n 1)"
+[[ "$tag" =~ ^repo-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]] || finish failed "the index names no release"
+# An index written before the generations existed asks for the first one.
+wanted="$(sed -n 's/^installer_key=//p' "$work/index" | head -n 1)"
+[[ -n "$wanted" ]] || wanted=1
+[[ "$wanted" =~ ^[0-9]+$ ]] || finish failed "the index's installer_key is not a number"
+if [[ "$wanted" -gt "$generation" ]]; then
+    finish newer-key "the installer of $tag needs a key of generation $wanted, this one is $generation: a newer key exists"
+fi
+
+# pacman's keyring for this alone, with our key (and the bench's throwaway one, from its settings).
+gpgdir="$work/gnupg"
+{
+    pacman-key --gpgdir "$gpgdir" --init &&
+        if [[ -f /usr/share/pacman/keyrings/sherlockos.gpg ]]; then
+            pacman-key --gpgdir "$gpgdir" --populate sherlockos
+        fi &&
+        if [[ -n "${setting[trust_key]}" && -n "${setting[trust_fingerprint]}" ]]; then
+            pacman-key --gpgdir "$gpgdir" --add "${setting[trust_key]}" &&
+                pacman-key --gpgdir "$gpgdir" --lsign-key "${setting[trust_fingerprint]}"
+        fi
+} >/dev/null 2>&1 || finish failed "pacman's keyring cannot be made"
+printf '[options]\nArchitecture = auto\nGPGDir = %s\nCacheDir = %s\nSigLevel = Required DatabaseRequired\n\n[sherlockos]\nServer = %s/%s\n' \
+    "$gpgdir" "$work/cache" "${setting[releases_url]}" "$tag" >"$work/pacman.conf"
+pacman=(pacman --config "$work/pacman.conf" --root "$root" --dbpath "$root/var/lib/pacman" --noconfirm)
+
+"${pacman[@]}" -Sy >/dev/null 2>&1 || finish offline "the release $tag cannot be read: the key's own installer"
+installed="$(pacman --root "$root" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
+offered="$("${pacman[@]}" -Sp --print-format '%v' "$package" 2>/dev/null | tail -n 1)"
+[[ -n "$offered" ]] || finish failed "$tag has no $package"
+if [[ -n "$installed" && "$(vercmp "$offered" "$installed")" -le 0 ]]; then
+    gpgconf --homedir "$gpgdir" --kill all 2>/dev/null
+    finish current "the key's installer, $installed, is the newest ($tag has $offered)"
+fi
+[[ "$(left)" -ge 5 ]] || finish offline "no time left to download $package $offered: the key's own installer"
+timeout "$(left)" "${pacman[@]}" -Sw "$package" >"$work/pacman.log" 2>&1 ||
+    finish offline "$package $offered cannot be downloaded in time: the key's own installer"
+[[ "$(left)" -ge 5 ]] || finish offline "no time left to install $package $offered: the key's own installer"
+"${pacman[@]}" -S "$package" >>"$work/pacman.log" 2>&1
+code=$?
+gpgconf --homedir "$gpgdir" --kill all 2>/dev/null
+rm -rf "$work/cache"
+if [[ "$code" -ne 0 ]]; then
+    sed 's/^/installer-update: pacman: /' "$work/pacman.log"
+    finish failed "$package $offered cannot be installed on this key: the key's own installer"
+fi
+finish updated "$package $installed replaced by $offered, of $tag"

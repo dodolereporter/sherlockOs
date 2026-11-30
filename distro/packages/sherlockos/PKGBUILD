@@ -388,7 +388,7 @@ package_sherlockos-installer() {
   depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
     ntfs-3g ntfsprogs os-prober cryptsetup e2fsprogs
     polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa sherlockos-mascot
-    curl gnupg sherlockos-keyring)
+    curl gnupg pacman sherlockos-keyring)
   cd "sherlockos-$pkgver"
   _install_programs sherlockos-install sherlockos-installer
   # The window opens by itself in the key's session, and stays in the applications.
@@ -408,6 +408,11 @@ package_sherlockos-installer() {
   last="$(find distro/update/migrations -maxdepth 1 -name '[0-9][0-9][0-9][0-9]-*' -printf '%f\n' |
     sort | tail -n 1)"
   printf '%s\n' "${last:0:4}" >"$pkgdir/usr/share/sherlockos/install-recipe/migration"
+  # The key brings its installer up to date before it starts (ADR 0055); enabled here too.
+  install -Dm755 distro/packages/sherlockos/installer/sherlockos-installer-update \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-installer-update"
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer-update.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-installer-update.service"
   # The automated installation of the bench (docs/installer.md), in a virtual machine given a
   # plan only; enabled here, so that the system the key installs never has it.
   install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \
@@ -417,6 +422,8 @@ package_sherlockos-installer() {
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../sherlockos-install-auto.service \
     "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-install-auto.service"
+  ln -s ../sherlockos-installer-update.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-installer-update.service"
 }
 
 package_sherlockos-hardware() {

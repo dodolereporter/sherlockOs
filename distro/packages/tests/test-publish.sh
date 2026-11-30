@@ -73,6 +73,8 @@ check "but not the .tar.zst copies of the database" \
 check "the signed index points at it" test "$(index_field tag)" == "repo-$day-1"
 check "with the date of the Arch Linux Archive tested" \
     test "$(index_field arch_snapshot)" == "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
+check "and the generation of key its installer runs on" \
+    test "$(index_field installer_key)" == "$(grep -v '^#' "$repo/distro/image/installer-key" | head -n 1)"
 first_serial="$(index_field serial)"
 
 # Releases of versions (release.sh, docs/releases.md), published or left as a draft: never removed.
