@@ -31,10 +31,19 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let projects = match sherlock_conversations::projects::Projects::open(&root) {
+        Ok(projects) => projects,
+        Err(error) => {
+            tracing::error!(%error, "the projects cannot be opened");
+            return ExitCode::FAILURE;
+        }
+    };
     match service::listen(&runtime) {
         Ok(Some(listening)) => {
             tracing::info!("conversations' service listening");
-            Service::new(store, service::sherlockd()).serve(&listening.listener);
+            Service::new(store, service::sherlockd())
+                .with_projects(projects)
+                .serve(&listening.listener);
             ExitCode::FAILURE
         }
         Ok(None) => {

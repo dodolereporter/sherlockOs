@@ -44,7 +44,7 @@ fn launcher(language: Language) -> Launcher {
     let sources = launcher::arrange(apps(language), Files::ready(home, Catalog::default()), Ask);
     Launcher::new(sources, spawn)
         .with_screen((1920.0, 1080.0))
-        .with_sherlockd("/nonexistent/sherlockd".into())
+        .with_conversations(None)
 }
 
 fn settled(launcher: &mut Launcher) {
