@@ -2864,6 +2864,22 @@ times a second on the reference laptop's screen. Now:
   window that opens therefore redraws the whole screen, an animated dock its own rectangle.
 - **Frame callbacks.** Clients get theirs when their frame goes to the screen, or at the
   estimated blank when nothing was shown; hidden windows once a second, by a timer of their own.
+- **A commit applied later is a change (lot D-24j).** A commit that waits for its GPU work
+  (explicit synchronization, see "Explicit synchronization and direct scan-out") is applied when
+  that work is done, from another source of the loop than the one reading the clients. Before
+  this lot only reading the clients moved the epoch: the frame of such a commit was built when
+  its request was read, before its buffer and its frame callback were current, and nothing drew
+  again once they were. The client, which waits for that callback before its next image, stayed
+  still until an input drew a frame. On the reference laptop (RADV, which uses explicit
+  synchronization when offered) the login screen showed for an instant and froze until the
+  mouse moved; QEMU offers no explicit synchronization and never showed it. Every commit
+  applied now moves the epoch (`CompositorHandler::commit`), whenever it is applied. The lock
+  screen and the launcher, also Vulkan clients, had the same defect; the lock's owed callbacks
+  of lot I-05c were one of its faces (that safety net stays).
+  Tests (`tests/deferred_commit.rs`, the screen played by the real session's `Pacing`): a
+  commit held by a blocker, as the acquire point holds it, gets no frame callback while held,
+  then, once released from a source of its own, a frame and its callback with no other change
+  (failing before the fix); a client asking for a frame without drawing gets it.
 
 ## Keyboard
 
