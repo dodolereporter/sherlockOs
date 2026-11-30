@@ -8,6 +8,13 @@ set -euo pipefail
 # shellcheck source=distro/update/tests/setup.sh
 . /repo/distro/update/tests/setup.sh
 
+# As a system just installed: a mirrorlist of ours without a server, before any index is read.
+install -d /etc/pacman.d/sherlockos-mirrors.d/0
+echo '# No release followed yet.' >/etc/pacman.d/sherlockos-mirrors.d/0/sherlockos
+ln -sfn sherlockos-mirrors.d/0 /etc/pacman.d/sherlockos-mirrors
+check "no index to read yet: no release followed" test "$(status)" == 30
+check "and says so" grep -q 'no release of \[sherlockos\] followed yet' "$root/out"
+check "the state says it" test "$(state result)" == no-release
 release repo-2026.01.01-1 sherlockos-hello-1.0 linux-1.0 nvidia-open-1.0
 index repo-2026.01.01-1
 check "a first check is up to date" test "$(status)" == 0
@@ -16,6 +23,7 @@ check "it follows the index into the mirrorlist" test "$(server)" == repo-2026.0
 check "and Arch's at the date the CI tested" grep -qxF \
     "Server = https://archive.archlinux.org/repos/$snapshot_date/\$repo/os/\$arch" /etc/pacman.d/sherlockos-mirrors/arch
 check "both through one link" test -L /etc/pacman.d/sherlockos-mirrors
+check "the folder of the install is gone" test ! -e /etc/pacman.d/sherlockos-mirrors.d/0
 check "a time out of bounds in the settings is said and ignored" grep -q 'time=25:00 ignored' "$root/out"
 pacman -Sy --noconfirm sherlockos-hello linux nvidia-open >/dev/null
 sync_db="$(sha256sum /var/lib/pacman/sync/sherlockos.db)"
