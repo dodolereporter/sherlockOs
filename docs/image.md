@@ -28,7 +28,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
+| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; our packages through `sherlockos-base`, which also brings the graphics stack, PipeWire and the portals; the modules Office and Development, and the game scheduler (`docs/packages.md`, `docs/modules.md`) |
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
@@ -73,6 +73,9 @@ image, then writes on `ttyS0`:
 - the state of NetworkManager and of the devices, when the machine has a network card;
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
+- the base and the modules (`docs/modules.md`): `sherlockos-base` installed, `sherlockos-desktop`
+  gone, the modules named; the game scheduler, and Office's programs with the printing socket,
+  checked when they are installed;
 - Docker, when it is installed (the module Development, ADR 0060): the daemon, cgroups v2,
   Compose and Buildx, a container without network made from the system's `cat`, the
   administrators in the group `docker`; and always where its data is (`docs/containers.md`);

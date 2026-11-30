@@ -133,5 +133,8 @@ printf '%s\n' "Development build of commit $commit, not signed: never publish it
 for package in "$output"/*.pkg.tar.zst; do
     namcap "$package" || true
 done
+# The base and the modules resolve, each alone and together; the transition without [multilib]
+# (ADR 0060).
+"$repo/distro/packages/check-modules.sh" "$output"
 printf 'packages: repository in distro/output/repo:\n'
 ls -l "$output"

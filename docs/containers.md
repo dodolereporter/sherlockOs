@@ -6,9 +6,9 @@ Lab, the sandboxes (ADR 0010) and Sherlock's containers server (ADR 0034) use th
 ## What is installed
 
 The `sherlockos-containers` package brings Arch's packages as they are, and three files of its
-own. It belongs to the module Development (ADR 0060): until the modules' packages are there (lot
-S-30a), it is a dependency of `sherlockos-desktop`, so that systems installed before get it at
-their next update; they keep it, as the transition of ADR 0060 keeps Development for them. The
+own. It belongs to the module Development (ADR 0060, `docs/modules.md`), through
+`sherlockos-module-development`; the systems installed before the modules keep it, as the
+transition of ADR 0060 keeps Development for them. The
 subvolumes `@docker` and `@containerd` are part of every system, Docker installed or not: a module
 added later never touches `/etc/fstab`, and a module removed leaves Docker's data where it was.
 
@@ -30,8 +30,8 @@ container. It is given to the administrators only, who already are root through 
 
 ## Systems installed before
 
-The packages come as dependencies of `sherlockos-desktop`; the group is given by the unit at the
-next boot. The migration `0009-containers` (`docs/updates.md`) makes the subvolumes `@docker` and
+The packages come with the module Development, which `sherlockos-desktop` pulls at their update
+(`docs/modules.md`); the group is given by the unit at the next boot. The migration `0009-containers` (`docs/updates.md`) makes the subvolumes `@docker` and
 `@containerd`, adds their lines to `/etc/fstab` after the others, as a new installation has them,
 and mounts them; what Docker wrote before (a system updated by hand, then started) is moved into
 them, Docker stopped meanwhile. A folder `/etc/fstab` already mounts, or a root that is not
