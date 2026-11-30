@@ -45,8 +45,8 @@ tests beside them do not slow those services down. A test that keeps a global of
 those tests still take a lock, as before.
 
 The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
-`.github/workflows/ci-boot.yml`, job `boot-bench`, described in `docs/boot-tests.md`, behind the
-required check `test-boot`. It adds two
+`.github/workflows/ci-boot.yml`, a single job since lot Q-141, the required check `test-boot`,
+described in `docs/boot-tests.md`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `checks`, `verify` and `test-boot` all are.
 
@@ -119,28 +119,32 @@ still picture that the lock screen and `sherlock-3d` build in, the mascot's lice
 builds the images. A pull request that only changes the docs or `ci-rust.yml` runs none of them;
 one that changes Evidence builds the packages and the images, but does not run the boot bench.
 
-- On `main`, every Monday and by hand, `changes` says yes to everything: `main` builds the image
-  and publishes. `ci-distro.yml` still runs on `main` only for the commits that change the first
-  list (its `push` paths, which the script's self-test checks against its list).
-- A skipped job shows as skipped, never as waiting. The required check `test-boot` is a light job
-  after `boot-bench`, always reported: green when the bench passed or was skipped because the pull
-  request does not change it, red when the bench failed or was cancelled. `checks` and `verify`
-  run on every pull request, as before.
-- When `changes` cannot tell (no merge commit) or fails, the heavy jobs run: one too many, never
-  one missing.
-
-What the required check `test-boot` says, from the result of `boot-bench`:
-
-| `boot-bench` | `test-boot` |
-| --- | --- |
-| Success | Green |
-| Failure, or over its time limit | Red |
-| Cancelled | Red |
-| Skipped, `changes` having said `boot=false` on a pull request | Green: nothing to boot |
-| Skipped any other way (the run cancelled before it started; on main or by hand it never skips) | Red |
+- On `main`, every Monday and by hand, `changes.sh` says yes to everything: `main` builds the
+  image and publishes. `ci-distro.yml` still runs on `main` only for the commits that change what
+  the packages and the images are made of, and `ci-boot.yml` only for those that change the bench
+  (their `push` paths, which the script's self-test checks against its lists): the disk and the
+  key of every other commit boot through the same bench in the job `image`.
+- A skipped job shows as skipped, never as waiting. `checks` and `verify` run on every pull
+  request, as before.
+- When `changes.sh` cannot tell (no merge commit), the heavy jobs run: one too many, never one
+  missing. When its self-test fails, the job that ran it fails.
 - A new path that the packages or the bench read goes into the lists of `changes.sh`, and into
-  the `push` paths of `ci-distro.yml` for the first one; `changes.sh --self-test` runs first in
-  each `changes` job.
+  the `push` paths of `ci-distro.yml` or `ci-boot.yml`; `changes.sh --self-test` runs before each
+  use.
+
+**The required check `test-boot`** is the whole of `ci-boot.yml` since lot Q-141: one job, where
+three (`changes`, `boot-bench`, then `test-boot` to report) took three machines from the queue for
+every pull request. Its first steps run `changes.sh`; when the pull request does not change the
+bench, the step « Nothing to boot » says so and every step of the bench shows as skipped in the
+log, and the check is green in a few seconds on GitHub's machines.
+
+| What happens | `test-boot` |
+| --- | --- |
+| The pull request changes the bench, which boots | Green |
+| The pull request does not change the bench | Green: « Nothing to boot », the bench's steps skipped |
+| The bench fails, or the job goes over its time limit | Red |
+| The job is cancelled (a newer push) | Cancelled; the newer run reports |
+| `changes.sh --self-test` fails | Red |
 
 ## How it sets up
 
@@ -190,14 +194,14 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 ## The author's machines
 
 Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
-and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
+and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `test-boot` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
 they install their libraries with `sudo apt-get`; so do `kernels` and `repository` of
 `ci-distro.yml`, which keep nothing on a runner (no cargo target) and start no virtual machine.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`boot-bench`, `image`, `install`) too |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `install`) too |
 | Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never outside code on the author's machines |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
@@ -231,7 +235,7 @@ on all eight. If a boot fails on one of them again, its log names the runner. Ru
 
 **Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
 a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
-work (30 minutes for `boot-bench`, 75 for `image`, 60 for `install`, 90 for `packages`), so that a job
+work (30 minutes for `test-boot`, 75 for `image`, 60 for `install`, 90 for `packages`), so that a job
 queued behind others on the four laptop runners no longer times out before it starts.
 
 **Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
@@ -439,9 +443,8 @@ In the pull request, the `CI Rust / checks`, `CI Rust / verify` or `CI boot / te
 turns red. The
 "Details" link opens the log: the last recipe started by `just` is the one that failed, and its
 output gives the file and line at fault. Fix it, run the same recipe locally (`just verify`, or
-`just test-boot` and `just test-bench`), push. For `test-boot`, the log of the bench is in the job
-`CI boot / boot-bench`, and the `boot-screenshots` artifact keeps the screenshot and the serial
-log.
+`just test-boot` and `just test-bench`), push. For `test-boot`, the log of the bench is in its own
+steps, and the `boot-screenshots` artifact keeps the screenshot and the serial log.
 
 Never disable a lint or a test to get the CI to pass.
 
