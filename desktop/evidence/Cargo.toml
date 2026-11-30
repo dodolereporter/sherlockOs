@@ -35,6 +35,9 @@ icon-theme = { path = "../icon-theme" }
 sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # The theme of the appearance file, followed live (workspace crate).
 appearance-config = { path = "../appearance-config" }
+# The desktop's state folder, where its log goes beside the session's (lot E-21; workspace
+# crate, as for the dock and the launcher).
+desktop-config = { path = "../desktop-config" }
 # UDisks2 on the system D-Bus: disks, USB keys, cards, mount, unmount, eject. Pure Rust, no
 # libdbus. Only its default pair of features is kept, named explicitly: the blocking API (the
 # watcher runs on its own thread) and its own small async-io executor (no tokio).

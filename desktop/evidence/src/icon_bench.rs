@@ -2,7 +2,8 @@
 //! of a real session. `EVIDENCE_ICON_BENCH` names a data folder holding `mime/` and `icons/`
 //! (SherlockOS, Adwaita, breeze, hicolor); the user's theme is breeze, as Plasma writes it in
 //! GTK's settings. `EVIDENCE_ICON_BENCH_OUT`, when set, receives a capture of a folder of common
-//! and rare types. Ignored by default:
+//! and rare types, or of the files `EVIDENCE_ICON_BENCH_NAMES` names (comma-separated, lot
+//! E-20b). Ignored by default:
 //! `EVIDENCE_ICON_BENCH=… cargo test -p evidence --lib icon_bench -- --ignored --nocapture`.
 
 use std::borrow::Cow;
@@ -116,8 +117,16 @@ fn measure_type_icons() {
     let tmp = TempDir::new("icon-bench-capture");
     let folder = tmp.path().join("dossier");
     fs::create_dir_all(&folder).expect("folder");
-    for ext in EXTENSIONS.iter().step_by(2) {
-        fs::write(folder.join(format!("fichier.{ext}")), "").expect("file");
+    let names: Vec<String> = match std::env::var("EVIDENCE_ICON_BENCH_NAMES") {
+        Ok(names) => names.split(',').map(String::from).collect(),
+        Err(_) => EXTENSIONS
+            .iter()
+            .step_by(2)
+            .map(|ext| format!("fichier.{ext}"))
+            .collect(),
+    };
+    for name in names {
+        fs::write(folder.join(name), "").expect("file");
     }
     let mut app = session(&tmp, &data, folder);
     let task = app.update(Message::SetView(ViewMode::Icons));

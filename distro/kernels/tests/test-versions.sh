@@ -4,6 +4,7 @@
 # gets a newer version, so that pacman installs the module built for the new kernel with it; and
 # it still depends on the exact versions it was built for. `just test-update`, and the `scripts`
 # job of the CI.
+# shellcheck disable=SC2030,SC2031 # Each version is read in a subshell of its own, on purpose.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -33,7 +34,9 @@ newer() {
     fi
 }
 
-for recipe in nvidia-open; do
+# The recipes of distro/packages the kernel set builds.
+recipes=(nvidia-open)
+for recipe in "${recipes[@]}"; do
     newer "$recipe" "linux moves alone" 7.3.6.arch1-1 6.18.65-1 620.73.04-1 \
         7.3.7.arch1-1 6.18.65-1 620.73.04-1
     newer "$recipe" "linux-lts moves alone" 7.3.6.arch1-1 6.18.65-1 620.73.04-1 \
@@ -64,7 +67,7 @@ deps="$(
     export SHERLOCKOS_LINUX=7.3.6.arch1-1 SHERLOCKOS_LINUX_LTS=6.18.65-1 SHERLOCKOS_NVIDIA=620.73.04-1
     # shellcheck source=/dev/null
     . "$repo/distro/packages/nvidia-open/PKGBUILD"
-    # shellcheck disable=SC2154 # Set by the package's function.
+    # shellcheck disable=SC2154,SC2317 # Set by the package's function, which calls it.
     _package_for() { printf '%s %s\n' "$2" "${depends[*]}"; }
     package_nvidia-open
     package_nvidia-open-lts

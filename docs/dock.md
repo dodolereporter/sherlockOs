@@ -505,10 +505,26 @@ gets its own process group (a Ctrl+C on the dock's group spares it), no death si
 thread reaps it. A test checks that `;` in a command is not run by a shell. `gtk-launch` was not
 used: our OS will not ship GTK for it.
 
-Sherlock has no window to open yet (A-19): a click on it opens the launcher, as Super + Space
-does, where the question is asked to Sherlock (lot D-21m). The dock starts `launcher` beside the
-session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the compositor does; started again
-while open, the launcher closes.
+Sherlock has no application yet (ADR 0058): a click on it opens Sherlock's panel in the
+launcher (lot D-21m), through the launcher's resident service (lot D-21o, `launch::open_sherlock`):
+`sherlock` on `$XDG_RUNTIME_DIR/launcher.sock`, on a thread, the panel as it was left; a second
+click closes it. Until D-21o each click started a new `launcher`, which handed `toggle` to the
+service and left: the search showed instead of Sherlock, and two clicks close together
+cancelled each other (three processes in a second in the author's log of 30/11, nothing
+shown). Only when no service answers (another session, a launcher run on its own) does the dock
+start `launcher`, beside the session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the
+compositor does.
+
+**Over the launcher** (lot D-51). The launcher's surface covers the screen, above the dock;
+the compositor keeps the dock in front of it for the pointer (see "Anchored surfaces" in
+`docs/compositor.md`), so the icons magnify and their label shows while the launcher is open.
+A press on the dock asks the launcher's service to hide (`launch::hide_launcher`: `hide` on
+`$XDG_RUNTIME_DIR/launcher.sock`, on a thread, nothing without a service), and the click then
+acts as usual: the application comes forward or starts, as under Spotlight. A left press on
+Sherlock asks nothing: its click opens or closes the launcher by itself. The request goes
+through `windows::Control::hide_launcher`, which the tests record
+(`a_press_on_the_dock_hides_the_launcher_but_not_a_click_on_sherlock`, `tests/sherlock.rs`).
+The applications view does not let the dock through yet.
 
 **The « Applications » button** (D-41) comes first, on the left as on macOS: nine squares on a
 slate tile, drawn by `sherlock_ui::dock::applications_icon` in the style of the application
@@ -753,13 +769,19 @@ Applications view (D-41d, below).
 ## Downloads stack (D-21k)
 
 Before the trash stands the downloads folder, as a stack (`stack.rs`): `XDG_DOWNLOAD_DIR` of
-`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Its icon is the
+`user-dirs.dirs` (`$HOME` itself refused), else `~/Downloads`, when it exists. Without either
+when the dock starts (the session's `xdg-user-dirs-update` may make them just after), the
+folder is looked for again every 5 s and the stack shows once it is there; a folder removed
+takes the stack away until it comes back (lot D-52). Its icon is the
 theme's `folder-download` (see above), else `dock::stack_icon`. A thread finds the folder and follows it
 with inotify (`trash::follow`, shared with the trash), reading its 16 newest items among its
 first 4,096 entries, hidden ones left out; the dock is rebuilt only when the folder itself
 changes, not its content.
 
-- A click opens its grid over it, as a menu unfolds: four to a row, the newest first, each with
+- A click opens its content over it, as a menu unfolds, and a click on the icon while it is
+  open folds it back: clicks open and close it in turn, even quick ones while it unfolds (lot
+  D-52; it used to open again over itself, its unfolding started over). The grid: four to a
+  row, the newest first, each with
   Evidence's picture for its kind and its name, which ends with « … » when too long; a hover
   veil and a press on each. A click opens the item with its default application (`mime-apps`,
   on a thread), a folder in Evidence; « Ouvrir dans Evidence » opens the downloads folder.

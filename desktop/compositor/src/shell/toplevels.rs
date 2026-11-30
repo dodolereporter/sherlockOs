@@ -19,8 +19,9 @@ use crate::State;
 /// Version of the global. Version 2 adds the `snapped` state of a screen, version 3 the global
 /// menu, version 4 `show_windows` for App Expose, version 5 the `attention` state of a window
 /// (lot Q-52), version 6 `kill` (lot D-21i), version 7 the keyboard layouts (lot I-02d), version
-/// 8 the menu bar of GTK applications (lot D-36e).
-const VERSION: u32 = 8;
+/// 8 the menu bar of GTK applications (lot D-36e), version 9 the previews of the windows above a
+/// dock icon (lot D-50).
+const VERSION: u32 = 9;
 
 /// First version with the menu bar of GTK applications.
 const GTK_MENU_SINCE: u32 = 8;
@@ -282,6 +283,22 @@ impl Dispatch<SherlockShellManagerV1, ()> for State {
                 tracing::debug!(?ids, "app expose asked by the shell");
                 state.show_windows(ids);
             }
+            Request::ShowPreviews {
+                windows,
+                output,
+                x,
+                y,
+                width,
+                height,
+                keyboard,
+            } => {
+                let (ids, _) = windows.as_chunks::<4>();
+                let ids: Vec<u32> = ids.iter().map(|c| u32::from_ne_bytes(*c)).collect();
+                let icon = Rectangle::new((x, y).into(), (width.max(0), height.max(0)).into());
+                tracing::debug!(?ids, output, ?icon, "previews asked by the shell");
+                state.show_previews(ids, &output, icon, keyboard != 0);
+            }
+            Request::HidePreviews => state.hide_previews(),
             Request::SetKeyboardLayout { index } => {
                 tracing::debug!(index, "keyboard layout asked by the shell");
                 state.set_keyboard_layout(index);

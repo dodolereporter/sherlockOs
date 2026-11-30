@@ -45,7 +45,8 @@ check "the policy is well-formed XML" xmllint --noout /usr/share/polkit-1/action
 check "the settings are kept on upgrade" grep -q 'etc/sherlockos/update.conf' <(pacman -Qii sherlockos-update)
 check "the timer is enabled by the package" \
     test "$(readlink /usr/lib/systemd/system/timers.target.wants/sherlockos-update.timer)" == ../sherlockos-update.timer
-for unit in sherlockos-update.service sherlockos-update-now.service sherlockos-update.timer; do
+for unit in sherlockos-update.service sherlockos-update-now.service sherlockos-update-check.service \
+    sherlockos-update.timer; do
     check "systemd accepts $unit" systemd-analyze verify "/usr/lib/systemd/system/$unit"
 done
 # Read, then refused as a command: the settings are read, nothing runs.

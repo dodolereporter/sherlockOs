@@ -57,6 +57,8 @@ pub struct Sherlock3d {
     cut: Cut,
     background: Option<Color>,
     paused: bool,
+    /// Time between two frames: `FRAME` at most, longer to spare the surface (lot P-03).
+    pace: Duration,
     width: Length,
     height: Length,
 }
@@ -74,6 +76,7 @@ impl Sherlock3d {
             cut: Cut::Circle { radius: 1.0 },
             background: None,
             paused: false,
+            pace: FRAME,
             width: Length::Fill,
             height: Length::Fill,
         }
@@ -129,6 +132,13 @@ impl Sherlock3d {
         self
     }
 
+    /// Time between two frames, `FRAME` at least: each frame draws the whole surface the
+    /// mascot is on, so a panel at rest asks for fewer (lot P-03).
+    pub fn pace(mut self, pace: Duration) -> Self {
+        self.pace = pace.max(FRAME);
+        self
+    }
+
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
         self
@@ -164,6 +174,7 @@ impl<'a, Message: 'a> From<Sherlock3d> for Element<'a, Message> {
                     cut: mascot.cut,
                     background: mascot.background.map_or([0.0; 4], |c| [c.r, c.g, c.b, c.a]),
                     paused: mascot.paused,
+                    pace: mascot.pace,
                 })
                 .width(mascot.width)
                 .height(mascot.height),
@@ -389,6 +400,7 @@ struct Scene {
     cut: Cut,
     background: [f32; 4],
     paused: bool,
+    pace: Duration,
 }
 
 /// What the widget keeps between frames.
@@ -470,7 +482,7 @@ impl<Message> shader::Program<Message> for Scene {
         }
         animator.advance(dt);
         state.last = Some(*now);
-        Some(shader::Action::request_redraw_at(*now + FRAME))
+        Some(shader::Action::request_redraw_at(*now + self.pace))
     }
 
     fn draw(&self, state: &State, _cursor: mouse::Cursor, _bounds: Rectangle) -> Primitive {

@@ -1,14 +1,17 @@
-//! The « Mises à jour » page's view of `sherlockos-update` (lot D-26g, `docs/updates.md`): its
-//! settings in `/etc/sherlockos/update.conf`, read with the rules the script reads them with
+//! The « Mises à jour » page's view of `sherlockos-update` (lots D-26g, D-26k, `docs/updates.md`):
+//! its settings in `/etc/sherlockos/update.conf`, read with the rules the script reads them with
 //! and changed through `pkexec sherlockos-update-settings` (polkit asks the administrator's
-//! password); the state it leaves in `/var/lib/sherlockos-update/state`; « Installer
-//! maintenant », the unit `sherlockos-update-now.service` started through systemd (its polkit
-//! rule lets the active user). Every read, write and call runs off the interface thread.
+//! password); the state it leaves in `/var/lib/sherlockos-update/state`; « Rechercher » and
+//! « Installer maintenant », the units `sherlockos-update-check.service` and
+//! `sherlockos-update-now.service` started through `systemctl` (their polkit rule lets the
+//! active user); « Redémarrer », `systemctl reboot`. Every read, write and call runs off the
+//! interface thread.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
+use iced::Task;
 use sherlock_ui::texts::LocalTime;
 
 /// Where the settings and the state are, and the programs that change them.
@@ -16,8 +19,11 @@ use sherlock_ui::texts::LocalTime;
 pub struct Paths {
     pub conf: PathBuf,
     pub state: PathBuf,
+    /// The identifier of this boot: a restart asked from another boot is done.
+    pub boot_id: PathBuf,
     pub pkexec: OsString,
     pub helper: OsString,
+    pub systemctl: OsString,
 }
 
 impl Default for Paths {
@@ -25,21 +31,50 @@ impl Default for Paths {
         Self {
             conf: PathBuf::from("/etc/sherlockos/update.conf"),
             state: PathBuf::from("/var/lib/sherlockos-update/state"),
+            boot_id: PathBuf::from("/proc/sys/kernel/random/boot_id"),
             pkexec: OsString::from("pkexec"),
             helper: OsString::from("/usr/lib/sherlockos/sherlockos-update-settings"),
+            systemctl: OsString::from("systemctl"),
         }
     }
 }
 
+/// What the page asks of the service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// « Rechercher des mises à jour »: `sherlockos-update check`.
+    Check,
+    /// « Installer maintenant »: `sherlockos-update run --now`.
+    Install,
+}
+
+impl Action {
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Check => CHECK_UNIT,
+            Self::Install => NOW_UNIT,
+        }
+    }
+}
+
+/// An action started: the time of the state then, to see when it is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Started {
+    pub action: Action,
+    pub before: Option<i64>,
+}
+
 /// What the page shows: the settings and the state read, the change on its way to pkexec, the
-/// last one refused, and whether « Installer maintenant » started the update.
+/// last one refused, the action under way and what was refused of the service or the restart.
 #[derive(Debug, Default)]
 pub struct View {
     pub paths: Paths,
     pub read: Option<(Settings, Option<Status>)>,
     pub writing: Option<Pair>,
     pub refused: Option<(Pair, Refusal)>,
-    pub started: Option<bool>,
+    pub started: Option<Started>,
+    /// systemd or polkit refused the last action or the restart.
+    pub start_refused: bool,
 }
 
 /// The page's messages.
@@ -50,8 +85,99 @@ pub enum Msg {
     Read(Box<(Settings, Option<Status>)>),
     Set(Pair),
     Written(Pair, Result<(), Refusal>),
-    InstallNow,
-    Started(bool),
+    Start(Action),
+    Started(Action, bool),
+    Restart,
+    Restarted(bool),
+}
+
+impl View {
+    pub fn update(&mut self, message: Msg) -> Task<Msg> {
+        match message {
+            // A change on its way shows itself once written.
+            Msg::Tick if self.writing.is_none() => {
+                let paths = self.paths.clone();
+                return Task::perform(async move { read(&paths) }, |read| {
+                    Msg::Read(Box::new(read))
+                });
+            }
+            Msg::Tick => {}
+            Msg::Read(read) => {
+                if self.writing.is_some() {
+                    return Task::none();
+                }
+                if let Some(started) = self.started
+                    && done(started, read.1.as_ref())
+                {
+                    self.started = None;
+                }
+                self.read = Some(*read);
+            }
+            Msg::Set(pair) => {
+                if self.writing.is_some() {
+                    return Task::none();
+                }
+                if let Some((settings, _)) = &mut self.read {
+                    pair.apply(settings);
+                }
+                self.writing = Some(pair);
+                self.refused = None;
+                let paths = self.paths.clone();
+                return Task::perform(async move { write(&paths, pair) }, move |done| {
+                    Msg::Written(pair, done)
+                });
+            }
+            Msg::Written(pair, done) => {
+                self.writing = None;
+                self.refused = done.err().map(|refusal| (pair, refusal));
+                return self.update(Msg::Tick);
+            }
+            Msg::Start(action) => {
+                if self.started.is_some() {
+                    return Task::none();
+                }
+                let before = self.read.as_ref().and_then(|(_, s)| s.as_ref()?.checked);
+                self.started = Some(Started { action, before });
+                self.start_refused = false;
+                let paths = self.paths.clone();
+                return Task::perform(async move { start(&paths, action) }, move |ok| {
+                    Msg::Started(action, ok)
+                });
+            }
+            Msg::Started(_, ok) => {
+                if !ok {
+                    self.started = None;
+                    self.start_refused = true;
+                }
+                return self.update(Msg::Tick);
+            }
+            Msg::Restart => {
+                self.start_refused = false;
+                let paths = self.paths.clone();
+                return Task::perform(async move { restart(&paths) }, Msg::Restarted);
+            }
+            Msg::Restarted(ok) => self.start_refused = !ok,
+        }
+        Task::none()
+    }
+}
+
+/// Whether `started` is over, by the state read since: a check once the state was written
+/// again; an installation once it says how it ended (it first writes what it found).
+pub fn done(started: Started, status: Option<&Status>) -> bool {
+    let Some(status) = status else {
+        return false;
+    };
+    if status.checked == started.before {
+        return false;
+    }
+    match started.action {
+        Action::Check => true,
+        Action::Install => !matches!(
+            status.outcome,
+            Some(Outcome::Available | Outcome::Ready) | None
+        ),
+    }
 }
 
 /// The kind of a change, to say a refusal under its own row.
@@ -61,6 +187,8 @@ pub fn same_kind(a: Pair, b: Pair) -> bool {
 
 /// The unit « Installer maintenant » starts.
 pub const NOW_UNIT: &str = "sherlockos-update-now.service";
+/// The unit « Rechercher des mises à jour » starts.
+pub const CHECK_UNIT: &str = "sherlockos-update-check.service";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -191,6 +319,33 @@ pub struct Status {
     pub restart: bool,
     /// The snapshot taken before the last update.
     pub snapshot: Option<u32>,
+    /// Why it is held, waiting or failed, as the script says it (English, for the journal).
+    pub reason: Option<String>,
+    /// The boot the restart was asked from.
+    pub boot: Option<String>,
+}
+
+/// What an update waits for (`reason` of `waiting`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    Battery,
+    Game,
+    Screen,
+}
+
+impl Status {
+    pub fn waits_for(&self) -> Option<Wait> {
+        let reason = self.reason.as_deref()?;
+        if reason.starts_with("on battery") {
+            Some(Wait::Battery)
+        } else if reason.ends_with("is running") {
+            Some(Wait::Game)
+        } else if reason.contains("screen awake") {
+            Some(Wait::Screen)
+        } else {
+            None
+        }
+    }
 }
 
 pub fn parse_state(text: &str) -> Status {
@@ -215,6 +370,8 @@ pub fn parse_state(text: &str) -> Status {
             "available" => status.available = value.parse().unwrap_or(0),
             "restart" => status.restart = value == "yes",
             "snapshot" => status.snapshot = value.parse().ok(),
+            "reason" => status.reason = Some(value.to_owned()),
+            "boot" => status.boot = Some(value.trim().to_owned()),
             _ => {}
         }
     }
@@ -263,13 +420,21 @@ pub fn local(epoch: i64) -> Option<LocalTime> {
     })
 }
 
-/// The settings and the state as they are on the disk; the state `None` before any run.
+/// The settings and the state as they are on the disk; the state `None` before any run. A
+/// restart asked from another boot is done: the state says none.
 pub fn read(paths: &Paths) -> (Settings, Option<Status>) {
     let text = |path: &PathBuf| mime_apps::read_bounded(path, mime_apps::MAX_SETTINGS_SIZE).ok();
     let settings = text(&paths.conf)
         .map(|t| parse_settings(&t))
         .unwrap_or_default();
-    (settings, text(&paths.state).map(|t| parse_state(&t)))
+    let mut status = text(&paths.state).map(|t| parse_state(&t));
+    if let Some(status) = &mut status
+        && let Some(asked) = &status.boot
+        && text(&paths.boot_id).is_some_and(|now| now.trim() != asked)
+    {
+        status.restart = false;
+    }
+    (settings, status)
 }
 
 /// Why a change was not made.
@@ -286,8 +451,8 @@ pub fn write(paths: &Paths, pair: Pair) -> Result<(), Refusal> {
     let status = Command::new(&paths.pkexec)
         .arg(&paths.helper)
         .arg(pair.arg())
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
         .status()
         .map_err(|error| {
             tracing::warn!(%error, "pkexec did not start");
@@ -303,18 +468,33 @@ pub fn write(paths: &Paths, pair: Pair) -> Result<(), Refusal> {
     }
 }
 
-/// Starts the update now: `sherlockos-update-now.service`, through systemd on the system bus.
-pub async fn install_now() -> system_services::Result<()> {
-    let bus = system_services::bus::system_for_actions().await?;
-    bus.call_method(
-        Some("org.freedesktop.systemd1"),
-        "/org/freedesktop/systemd1",
-        Some("org.freedesktop.systemd1.Manager"),
-        "StartUnit",
-        &(NOW_UNIT, "replace"),
-    )
-    .await?;
-    Ok(())
+/// Starts the unit of `action`, without waiting for it: polkit lets the active user.
+pub fn start(paths: &Paths, action: Action) -> bool {
+    systemctl(paths, &["start", "--no-block", action.unit()])
+}
+
+/// Restarts the machine, as the notification's « Redémarrer » does.
+pub fn restart(paths: &Paths) -> bool {
+    systemctl(paths, &["reboot"])
+}
+
+fn systemctl(paths: &Paths, args: &[&str]) -> bool {
+    let status = Command::new(&paths.systemctl)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status();
+    match status {
+        Ok(status) if status.success() => true,
+        Ok(status) => {
+            tracing::warn!(?args, code = ?status.code(), "systemctl refused");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(%error, "systemctl did not start");
+            false
+        }
+    }
 }
 
 #[cfg(test)]
@@ -359,5 +539,98 @@ mod tests {
         assert_eq!(status.checked, Some(1_796_007_612));
         assert_eq!(utc("2026-11-30 03:00:12"), None);
         assert_eq!(parse_state("result=what\n").outcome, Some(Outcome::Error));
+    }
+
+    #[test]
+    fn an_action_is_over_once_the_state_says_how_it_ended() {
+        let state = |text: &str| parse_state(text);
+        let before = state("result=available\navailable=3\nchecked=2026-11-30T03:00:12Z\n");
+        let check = Started {
+            action: Action::Check,
+            before: before.checked,
+        };
+        assert!(!done(check, Some(&before)), "not written again yet");
+        assert!(!done(check, None));
+        let found = state("result=available\navailable=4\nchecked=2026-11-30T03:05:00Z\n");
+        assert!(done(check, Some(&found)));
+        // An installation first writes what it found, then how it ended.
+        let install = Started {
+            action: Action::Install,
+            before: before.checked,
+        };
+        assert!(!done(install, Some(&found)));
+        let installed = state("result=installed\nrestart=no\nchecked=2026-11-30T03:09:00Z\n");
+        assert!(done(install, Some(&installed)));
+    }
+
+    #[test]
+    fn what_a_waiting_update_waits_for_and_a_restart_from_another_boot() {
+        let waits = |reason: &str| parse_state(&format!("result=waiting\nreason={reason}\n"));
+        assert_eq!(waits("on battery at 12 %").waits_for(), Some(Wait::Battery));
+        assert_eq!(waits("reaper is running").waits_for(), Some(Wait::Game));
+        let screen = waits("a program keeps the screen awake").waits_for();
+        assert_eq!(screen, Some(Wait::Screen));
+        assert_eq!(waits("anything else").waits_for(), None);
+
+        let dir = std::env::temp_dir().join(format!("control-room-updates-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let paths = Paths {
+            conf: dir.join("update.conf"),
+            state: dir.join("state"),
+            boot_id: dir.join("boot_id"),
+            ..Paths::default()
+        };
+        std::fs::write(&paths.state, "result=installed\nrestart=yes\nboot=1234\n").expect("state");
+        std::fs::write(&paths.boot_id, "1234\n").expect("boot");
+        assert!(read(&paths).1.is_some_and(|s| s.restart), "this boot");
+        std::fs::write(&paths.boot_id, "5678\n").expect("boot");
+        assert!(
+            read(&paths).1.is_some_and(|s| !s.restart),
+            "restarted since"
+        );
+        // A state written before the boot was kept: the restart is still asked.
+        std::fs::write(&paths.state, "result=installed\nrestart=yes\n").expect("state");
+        assert!(read(&paths).1.is_some_and(|s| s.restart));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_service_is_asked_through_systemctl_one_action_at_a_time() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("control-room-start-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let fake = dir.join("systemctl");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s ' \"$@\" >>'{0}.log'\nexit \"$(cat '{0}.code' 2>/dev/null || echo 0)\"\n",
+            fake.display()
+        );
+        std::fs::write(&fake, script).expect("fake systemctl");
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let mut view = View {
+            paths: Paths {
+                systemctl: fake.clone().into_os_string(),
+                state: dir.join("state"),
+                ..Paths::default()
+            },
+            ..View::default()
+        };
+        let _ = view.update(Msg::Start(Action::Install));
+        let _ = view.update(Msg::Start(Action::Check));
+        let started = view.started.map(|s| s.action);
+        assert_eq!(started, Some(Action::Install), "one at a time");
+        assert!(start(&view.paths, Action::Install) && restart(&view.paths));
+        let log = std::fs::read_to_string(dir.join("systemctl.log")).expect("asked");
+        assert_eq!(
+            log,
+            "start --no-block sherlockos-update-now.service reboot "
+        );
+        // polkit refused: nothing under way, the refusal said.
+        std::fs::write(dir.join("systemctl.code"), "1").expect("code");
+        let refused = start(&view.paths, Action::Install);
+        let _ = view.update(Msg::Started(Action::Install, refused));
+        assert!(view.started.is_none() && view.start_refused);
+        let _ = view.update(Msg::Restarted(restart(&view.paths)));
+        assert!(view.start_refused);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

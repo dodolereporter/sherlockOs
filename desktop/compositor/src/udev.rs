@@ -38,7 +38,10 @@ use smithay::{
             exporter::gbm::GbmFramebufferExporter,
         },
         egl::{EGLContext, EGLDisplay},
-        input::{Event, InputEvent, KeyState, PointerMotionEvent},
+        input::{
+            ButtonState, Event, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent,
+            PointerMotionEvent,
+        },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{
             ImportDma,
@@ -75,6 +78,7 @@ use crate::{
     perf,
     render::{Scene, SceneElement},
     scanout::{self, Scanout, Why},
+    trace::{Input, TRACE_EVERY},
     wallpaper::{Textures, Wallpaper},
 };
 use smithay::wayland::drm_syncobj::supports_syncobj_eventfd;
@@ -177,6 +181,8 @@ struct Head {
     /// the card is given up, so that it does not stay awake for a black screen (lot D-16).
     misses: u32,
     shown: bool,
+    /// Its first frame came to the screen, at a vertical blank (said in the log, lot D-24i).
+    presented: bool,
     /// What this screen did since the last report, for the log (lot Q-68).
     tally: Tally,
     /// What its frames were last, for the log (lot D-15).
@@ -590,7 +596,8 @@ pub fn init(
         )));
     }
     let handle = event_loop.handle();
-    let mut sources = insert_sources(&handle, &backend, notifier, drm_events, udev)?;
+    let greeter = state.is_greeter();
+    let mut sources = insert_sources(&handle, &backend, notifier, drm_events, udev, greeter)?;
     // A screen already plugged into another card at start (lot D-16).
     let others: Vec<Dev> = backend.borrow().known.keys().copied().collect();
     for card in others {
@@ -705,6 +712,7 @@ fn insert_sources(
     notifier: smithay::backend::session::libseat::LibSeatSessionNotifier,
     drm_events: smithay::backend::drm::DrmDeviceNotifier,
     udev: UdevBackend,
+    state_is_greeter: bool,
 ) -> Result<Vec<RegistrationToken>, Error> {
     let b = backend.clone();
     let session = handle.insert_source(notifier, move |event, _, state| {
@@ -747,19 +755,34 @@ fn insert_sources(
         b.borrow_mut().report();
         TimeoutAction::ToDuration(TALLY_EVERY)
     });
+    // The first seconds of the login screen, in the journal (lot D-24i).
+    let mut sources = Vec::new();
+    if state_is_greeter {
+        let b = backend.clone();
+        let trace =
+            handle.insert_source(
+                Timer::from_duration(TRACE_EVERY),
+                move |_, _, state| match b.borrow_mut().trace(state) {
+                    true => TimeoutAction::ToDuration(TRACE_EVERY),
+                    false => TimeoutAction::Drop,
+                },
+            );
+        sources.push(trace.map_err(|e| e.error)?);
+    }
     // Windows out of view get their frame callbacks even when no screen draws.
     let interval = HIDDEN_FRAME_INTERVAL;
     let timer = handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
         send_hidden_frames(state);
         TimeoutAction::ToDuration(interval)
     });
-    Ok(vec![
+    sources.extend([
         session.map_err(|e| e.error)?,
         drm?,
         udev.map_err(|e| e.error)?,
         timer.map_err(|e| e.error)?,
         tally.map_err(|e| e.error)?,
-    ])
+    ]);
+    Ok(sources)
 }
 
 /// The vertical blanks of the card `card`, in the loop: each one ends the frame of its screen.
@@ -836,6 +859,19 @@ fn watch_input(
 }
 
 fn input_event(event: InputEvent<LibinputInputBackend>, state: &mut State) {
+    // The first seconds of the login screen (lot D-24i): what came, never which key.
+    match &event {
+        InputEvent::Keyboard { event } if event.state() == KeyState::Pressed => {
+            state.trace_input(Input::Key);
+        }
+        InputEvent::PointerMotion { .. } | InputEvent::PointerMotionAbsolute { .. } => {
+            state.trace_input(Input::Motion);
+        }
+        InputEvent::PointerButton { event } if event.state() == ButtonState::Pressed => {
+            state.trace_input(Input::Button);
+        }
+        _ => {}
+    }
     match event {
         // Touchpads take the touchpad setting (lot D-31).
         InputEvent::DeviceAdded { device } => state.input_device_added(device),
@@ -1220,6 +1256,7 @@ impl Backend {
             dark: false,
             misses: 0,
             shown: false,
+            presented: false,
             tally: Tally::default(),
             scanout: Scanout::Composed(Why::NoFullscreen),
         };
@@ -1341,6 +1378,13 @@ impl Backend {
                 tracing::warn!("DRM: {err}");
             }
             head.pacing.presented();
+            if !std::mem::replace(&mut head.presented, true) {
+                tracing::info!(
+                    screen = head.output.name(),
+                    at_ms = state.now().as_millis() as u64,
+                    "first frame shown"
+                );
+            }
             head.tally.shown += 1;
             head.tally.waiting = None;
             head.tally.stall_logged = false;
@@ -1363,6 +1407,7 @@ impl Backend {
         }
         head.pacing.presented();
         let output = head.output.clone();
+        state.trace_frames(&output);
         state.send_frames(&output);
         self.render(state, crtc);
     }
@@ -1405,6 +1450,43 @@ impl Backend {
             head.tally.waiting = t.waiting;
             head.tally.stall_logged = t.stall_logged;
         }
+    }
+
+    /// The first seconds of the login screen, each second (lot D-24i, `trace.rs`): each
+    /// screen's frames, then what the clients and the input did. Returns whether it goes on.
+    fn trace(&mut self, state: &mut State) -> bool {
+        let Some(counts) = state.take_trace() else {
+            return false;
+        };
+        for head in self.heads.values_mut() {
+            let t = std::mem::take(&mut head.tally);
+            tracing::info!(
+                screen = head.output.name(),
+                queued = t.queued,
+                shown = t.shown,
+                empty = t.empty,
+                failed = t.failed,
+                elements = t.elements,
+                phase = ?head.pacing.phase(),
+                off = head.off,
+                dark = head.dark,
+                "frames in the last second"
+            );
+            head.tally.waiting = t.waiting;
+            head.tally.stall_logged = t.stall_logged;
+        }
+        tracing::info!(
+            at_ms = state.now().as_millis() as u64,
+            active = self.session.is_active(),
+            commits = counts.commits,
+            deferred = counts.deferred,
+            callbacks = counts.callbacks,
+            keys = counts.keys,
+            motions = counts.motions,
+            buttons = counts.buttons,
+            "the login screen in the last second"
+        );
+        true
     }
 
     fn render_all(&mut self, state: &mut State) {
@@ -1557,6 +1639,14 @@ impl Backend {
                     head.tally.waiting = Some(Instant::now());
                     head.lock_queued = locked;
                     state.light_frame(started.elapsed());
+                    if !head.shown {
+                        tracing::info!(
+                            screen = head.output.name(),
+                            at_ms = now.as_millis() as u64,
+                            elements = elements.len(),
+                            "first frame queued"
+                        );
+                    }
                     head.shown = true;
                     // A new picture: the screen captures waiting for one are due (lot D-28b).
                     state.screen_changed(&head.output);
@@ -1615,6 +1705,7 @@ impl Backend {
             tracing::info!(animation = animating, "measure: {period}");
         }
         if shown {
+            state.trace_frames(&output);
             state.send_frames(&output);
         } else {
             self.estimate(crtc, period);

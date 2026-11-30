@@ -5,9 +5,11 @@
 //! - `model`: the pages and the choices, and the plan they make, without the toolkit;
 //! - `network`: the network page, the Wi-Fi joined through NetworkManager;
 //! - `system`: what the window asks the machine (disks, network, the engine through `pkexec`);
+//! - `keys`: the window at the keyboard (Tab, Enter, Escape);
 //! - `app`: the window.
 
 pub mod app;
+pub mod keys;
 pub mod model;
 pub mod network;
 pub mod system;

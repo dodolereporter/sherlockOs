@@ -60,7 +60,7 @@ A few choices:
 | `BOOT_MARKER` | `BOOT-OK` | The line waited for: `INSTALL-OK` for the installation test (`docs/installer.md`) |
 | `BOOT_DRIVE` | none | A second disk after the image, written by the system (the installer's target) and kept |
 | `BOOT_FW_CFG` | none | A file the system reads as `opt/org.sherlockos/install-plan` through QEMU's fw_cfg |
-| `BOOT_FW_CFG_SCRIPT` | none | A script the boot marker of an installed system runs as root before `BOOT-OK`, given as `opt/org.sherlockos/test-script` through fw_cfg; it must succeed (the upgrade test, `docs/updates.md`) |
+| `BOOT_FW_CFG_SCRIPT` | none | A script the boot marker of an installed system runs as root before `BOOT-OK`, given as `opt/org.sherlockos/test-script` through fw_cfg; it must succeed (the upgrade test, `docs/updates.md`; the sleep test of the disk, `docs/laptop.md`) |
 | `BOOT_PERSIST` | `0` | `1`: the system's writes go to the image instead of a throwaway layer |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
 
