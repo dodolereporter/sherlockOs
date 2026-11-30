@@ -33,9 +33,9 @@ for path in etc/locale.gen etc/vconsole.conf etc/sudoers.d/10-wheel usr/local/bi
     check "the files hold $path" test -e "$files/$path"
 done
 check "the files keep the links of the units" test -L "$files/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
-for path in etc/shadow etc/greetd/sherlockos.toml etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
-    etc/sudoers.d/49-sherlockos-live usr/share/polkit-1/rules.d/49-sherlockos-live.rules \
-    etc/sysusers.d/sherlockos-live.conf etc/systemd/system/sherlockos-live-password.service; do
+for path in etc/shadow etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
+    usr/share/polkit-1/rules.d/49-sherlockos-live.rules etc/sysusers.d/sherlockos-live.conf \
+    etc/systemd/system/display-manager.service; do
     check "the files leave out the key's $path" test ! -e "$files/$path"
 done
 

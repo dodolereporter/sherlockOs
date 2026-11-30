@@ -94,11 +94,15 @@ for setting in 'LANG=fr_FR.UTF-8' 'VC Keymap: fr' 'X11 Layout: fr'; do
 	printf '%s\n' "$locale" | grep -q "$setting" || ok=0
 done
 
-# The key's account, an administrator, when the image has one.
+# The key's account, when the image has one: a technical account, never an administrator, without
+# a shell nor a password (ADR 0055).
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	groups=$(id -nG live 2>/dev/null)
-	printf 'sherlockos: account live, groups %s\n' "$groups" >"$serial"
-	case " $groups " in *" wheel "*) ;; *) ok=0 ;; esac
+	shell=$(getent passwd live | cut -d : -f 7)
+	printf 'sherlockos: account live, groups %s, shell %s\n' "$groups" "$shell" >"$serial"
+	case " $groups " in *" wheel "*) ok=0 ;; esac
+	[ "$shell" = /usr/bin/nologin ] || ok=0
+	[ ! -e /etc/sudoers.d/49-sherlockos-live ] || ok=0
 fi
 
 # NetworkManager brings the wired network up by itself, when the machine has one.
@@ -365,12 +369,12 @@ printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- 
 [ -z "$unrunnable" ] || ok=0
 
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
-# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
-# window up, the account's password emptied: no login stands between the key and the installer.
+# greeter as greetd's user. On the key, no greetd: its kiosk, the installer's window alone as
+# `live` (sherlockos-installer-kiosk.service, ADR 0055): no login stands before the installer.
 # They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
-	what="the key's session with the installer"
+	what="the key's kiosk with the installer"
 else
 	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
 	what="login screen"
@@ -389,12 +393,15 @@ if [ "$greeter" = 1 ]; then
 fi
 printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	# No password to log in with: locked, as sysusers made it.
 	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
 	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
-	[ "$password" = NP ] || ok=0
+	[ "$password" = L ] || ok=0
 fi
 if [ "$greeter" = 0 ]; then
-	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	unit=greetd
+	[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || unit=sherlockos-installer-kiosk
+	journalctl -b -u "$unit" --no-pager -n 40 2>&1 | sed "s/^/sherlockos: $unit: /" >"$serial"
 	ok=0
 fi
 

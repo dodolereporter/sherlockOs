@@ -36,8 +36,8 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
 | Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
-| Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
-| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; its session opened at once by greetd (`/etc/greetd/sherlockos.toml` of the key, `[initial_session]`) and its password emptied before greetd starts (`sherlockos-live-password.service`), so that the installer comes up without a login and the lock screen takes an empty password (lot S-28); the disk of an installed system has neither; `root` without a password, as on Arch's own key; nothing listens on the network |
+| Screen | No login nor desktop: `sherlockos-installer-kiosk.service` (`display-manager.service`) shows the installer alone, in the compositor's kiosk mode, as `live` on the first console (ADR 0055, `docs/installer.md`) |
+| Accounts | `live` (« SherlockOS »), a technical account on the key only: no password, `nologin` as its shell, not in `wheel`; polkit lets it start the installer's engine and its update, join a network, power off and restart, nothing else (`49-sherlockos-live.rules`); the disk of an installed system has none; `root` without a password, as on Arch's own key, on the text consoles only; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
 | pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
 
@@ -62,16 +62,18 @@ image, then writes on `ttyS0`:
   packages;
 - the Vulkan drivers and the sans-serif font: lavapipe and RADV must be there, the font must be Noto;
 - the language and the keyboard as `localectl status` gives them;
-- the groups of the `live` account, on the key;
-- whether the login screen is up: `sherlockos-greeter` running as greetd's `greeter` user, then
-  15 s to draw, so that the screenshot the bench takes at `BOOT-OK` shows it; greetd's log when
-  it is not;
+- the groups and the shell of the `live` account, on the key: never `wheel`, `nologin`, no sudo
+  rule, its password locked;
+- whether the screen is up: on an installed system the login screen, `sherlockos-greeter` running
+  as greetd's `greeter` user; on the key the installer, as `live`, in the kiosk; then 15 s to
+  draw, so that the screenshot the bench takes at `BOOT-OK` shows it; the unit's log when it is
+  not;
 - the state of NetworkManager and of the devices, when the machine has a network card;
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
-  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
-  `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
+  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is not an
+  administrator, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
 built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, and the
 login screen is up.
 

@@ -15,21 +15,17 @@ key="$here/../image/profile/airootfs"
 [[ -d "$key" && -d "$here/rootfs" ]] || { printf 'recipe-files: run from the repository\n' >&2; exit 1; }
 
 # The key's own: archiso's initramfs, the journal in memory, the pacman hooks of its build, its
-# /etc/shadow (the installed system keeps the one of pacstrap), its `live` account and its session
-# opened without a login (S-28: the installed system has greetd's file of the package, the login
-# screen).
+# /etc/shadow (the installed system keeps the one of pacstrap), its `live` account and its kiosk
+# (ADR 0055: the installed system's display manager is greetd, which the recipe enables).
 key_only=(
     etc/shadow
-    etc/greetd/sherlockos.toml
     etc/mkinitcpio.conf.d/archiso.conf
     etc/pacman.d/hooks
     etc/systemd/journald.conf.d/volatile-storage.conf
     etc/sysusers.d/sherlockos-live.conf
     etc/tmpfiles.d/sherlockos-live.conf
-    etc/sudoers.d/49-sherlockos-live
     usr/share/polkit-1/rules.d/49-sherlockos-live.rules
-    etc/systemd/system/sherlockos-live-password.service
-    etc/systemd/system/multi-user.target.wants/sherlockos-live-password.service
+    etc/systemd/system/display-manager.service
 )
 
 rm -rf "$out"

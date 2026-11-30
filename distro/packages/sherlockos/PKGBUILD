@@ -388,14 +388,15 @@ package_sherlockos-installer() {
   depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
     ntfs-3g ntfsprogs os-prober cryptsetup e2fsprogs
     polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa sherlockos-mascot
-    curl gnupg pacman sherlockos-keyring)
+    curl gnupg pacman sherlockos-keyring sherlockos-compositor)
   cd "sherlockos-$pkgver"
   _install_programs sherlockos-install sherlockos-installer
-  # The window opens by itself in the key's session, and stays in the applications.
+  # The key's screen: the window alone in the compositor's kiosk mode (ADR 0055); the key's
+  # display-manager.service links to it.
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer-kiosk.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-installer-kiosk.service"
   install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
     "$pkgdir/usr/share/applications/sherlockos-installer.desktop"
-  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
-    "$pkgdir/etc/xdg/autostart/sherlockos-installer.desktop"
   # The recipe of an installed system, shared with distro/disk/build.sh (ADR 0055): the engine
   # runs it around pacstrap, with the files it puts.
   install -Dm755 distro/disk/sherlockos-install-recipe \

@@ -1,6 +1,26 @@
-// The key's account has no password to type: polkit lets it administer without one (key only).
+// The install key's account (ADR 0055) may, without a password: start the installer's engine and
+// the update of the installer, join a network through NetworkManager, power off and restart.
+// Nothing else: every other action is polkit's default, which asks for an administrator the key
+// does not have (key only).
 polkit.addRule(function (action, subject) {
-    if (subject.user == "live") {
+    if (subject.user != "live") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.id == "org.freedesktop.policykit.exec") {
+        var program = action.lookup("program");
+        if (program == "/usr/lib/sherlockos/sherlockos-install" ||
+            program == "/usr/lib/sherlockos/sherlockos-installer-update") {
+            return polkit.Result.YES;
+        }
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
         return polkit.Result.YES;
     }
+    var power = ["org.freedesktop.login1.power-off", "org.freedesktop.login1.power-off-multiple-sessions",
+        "org.freedesktop.login1.reboot", "org.freedesktop.login1.reboot-multiple-sessions"];
+    if (power.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
 });

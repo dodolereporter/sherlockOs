@@ -14,8 +14,10 @@ and LUKS, come next.
 
 ## The window
 
-It opens by itself in the key's session (`/etc/xdg/autostart/sherlockos-installer.desktop`, the
-package being on the key only), full screen, laid out as the first start of Windows 11 in
+It is the key's screen (ADR 0055): `sherlockos-installer-kiosk.service`, the key's
+`display-manager.service`, starts `compositor --kiosk -- sherlockos-installer` as the key's
+account `live` on the first console, without greetd nor a login, and starts it again if it stops
+(`docs/compositor.md`). The window is full screen, laid out as the first start of Windows 11 in
 SherlockOS's identity: one large card of glass over the lock screen's picture, blurred and
 darkened; on its left a stage where Sherlock stands, animated as on the lock screen
 (`sherlock-3d`, whole body; his still picture in software), with a sentence for each step and a
@@ -42,8 +44,9 @@ The network goes through NetworkManager on the system bus, with the calls of the
 Room (`system_services::network`): `RequestScan`, `AddAndActivateConnection` (or the saved
 connection), followed to its end. The key's account needs polkit's yes for
 `org.freedesktop.NetworkManager.network-control`, `settings.modify.system`, `wifi.scan` and
-`enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
-account of ADR 0055 must keep these four.
+`enable-disable-wifi`: `49-sherlockos-live.rules` gives `live` NetworkManager's actions, `pkexec`
+of the engine and of the installer's update, and powering off and restarting; nothing else.
+`live` has no password, `/usr/bin/nologin` as its shell, and is not in `wheel` (ADR 0055).
 
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
@@ -317,7 +320,5 @@ and screenshots are in the `install` artifact, kept 3 days. The test account is 
   the newer installer once the Wi-Fi is joined.
 
 - The Wi-Fi networks listed on the network page (the window says to plug a cable for now).
-- The key's session started by itself (the `live` account): until then the window is started
-  from the applications.
 - Beside an existing system: Windows found, NTFS shrunk (its own ADR), or free space; LUKS.
 - The real machines: ASUS ROG Strix G17 G713IM, ASUS Zephyrus G14 (2024).
