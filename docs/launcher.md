@@ -270,7 +270,9 @@ grows to its height (560 at most, less on a short screen), the query is the firs
   Sherlock's texts as they come, « Le plan de Sherlock » with each step (its number, the tool,
   its arguments ending with « … », the state as the board says it: « Attend ton accord »,
   « Libre », « Avec ton accord », « … · fait », « Refusée », « Erreur »), then the answer, or why
-  there is none. « Sherlock réfléchit… » while it runs. Each part fades in and rises by 8 as
+  there is none. Claude Code streams its last message, then gives it again as the result: the
+  texts the answer repeats (the last one, or the last few together) are dropped, so that it is
+  said once (lot Q-112). « Sherlock réfléchit… » while it runs. Each part fades in and rises by 8 as
   it comes, over 220 ms (lot A-19c, `sherlock::shown`): frames are asked for only that long.
 - **The plan announced first** (lot A-19e): when sherlockd hands the plan Sherlock announced
   before acting (its `plan` event), « Le plan de Sherlock » lists its steps as on the board:
