@@ -76,22 +76,27 @@ pub struct Progress {
     /// Of the step under way, when it says so (the copy of the system).
     pub fraction: f64,
     pub failed: Option<String>,
+    /// The index of the system's step, once it started.
+    pub system_at: Option<usize>,
 }
 
 impl Progress {
-    /// Of the whole installation, from 0 to 1: the copy of the system weighs half of it.
+    /// Of the whole installation, from 0 to 1: the system's step (the copy of the image, or the
+    /// download and installation of its packages) weighs as much as all the others together.
     pub fn overall(&self) -> f32 {
         if self.count == 0 {
             return 0.0;
         }
-        let steps = self.count as f64 + 1.0;
-        let copy = if self.step == Some(Step::WriteSystem) {
-            self.fraction
+        let weight = self.count as f64;
+        let total = (self.count - 1) as f64 + weight;
+        let past = matches!(self.system_at, Some(at) if self.index > at);
+        let before = self.index as f64 + if past { weight - 1.0 } else { 0.0 };
+        let current = if self.step == Some(Step::WriteSystem) {
+            self.fraction * weight
         } else {
             0.0
         };
-        let weight = |i: usize| if i > 3 { i as f64 + 1.0 } else { i as f64 };
-        ((weight(self.index) + copy) / steps).clamp(0.0, 1.0) as f32
+        ((before + current) / total).clamp(0.0, 1.0) as f32
     }
 }
 
@@ -426,6 +431,9 @@ impl Installer {
                 self.progress.index = index;
                 self.progress.count = count;
                 self.progress.fraction = 0.0;
+                if step == Step::WriteSystem {
+                    self.progress.system_at = Some(index);
+                }
             }
             Event::Progress { fraction, .. } => self.progress.fraction = fraction,
             Event::Done => self.go(Page::Done),
@@ -1330,6 +1338,7 @@ fn keyboard_key(id: &str) -> &'static str {
 fn step_key(step: Step) -> &'static str {
     match step {
         Step::Check => "installer-step-check",
+        Step::Index => "installer-step-index",
         Step::Shrink => "installer-step-shrink",
         Step::Partition => "installer-step-partition",
         Step::Encrypt => "installer-step-encrypt",
@@ -1394,15 +1403,26 @@ mod tests {
         };
         let start = progress.overall();
         progress.step = Some(Step::WriteSystem);
-        progress.index = 3;
+        progress.index = 5;
+        progress.system_at = Some(5);
+        let before = progress.overall();
         progress.fraction = 0.5;
         let middle = progress.overall();
+        progress.fraction = 1.0;
+        let copied = progress.overall();
+        progress.step = Some(Step::Configure);
+        progress.index = 6;
+        progress.fraction = 0.0;
+        let after = progress.overall();
         progress.step = Some(Step::Finish);
         progress.index = 11;
         let end = progress.overall();
         assert!(
-            start < middle && middle < end && end <= 1.0,
-            "{start} {middle} {end}"
+            start < before && before < middle && middle < copied && copied <= after,
+            "{start} {before} {middle} {copied} {after}"
         );
+        assert!(after < end && end <= 1.0, "{after} {end}");
+        // The system's step is half of the bar.
+        assert!((f64::from(copied - before) - 12.0 / 23.0).abs() < 1e-5);
     }
 }

@@ -15,7 +15,8 @@ use serde::Serialize;
 use crate::{
     disks::{self, Kind},
     plan::{Layout, Plan, Shrink},
-    steps::{self, Step, Table, WindowsState},
+    source::{self, Index, Source},
+    steps::{self, Payload, Step, Table, WindowsState},
 };
 
 /// The program of the migrations, in the installed system (package `sherlockos-update`).
@@ -30,6 +31,12 @@ pub struct Paths {
     pub target: PathBuf,
     /// The journal of the installation, copied into the installed system at the end.
     pub journal: PathBuf,
+    /// Without an image (ADR 0055): where the index and the packages are read, the recipe and
+    /// its data, and a folder of the key's for the index, pacman's configuration and keyring.
+    pub source_conf: PathBuf,
+    pub recipe: PathBuf,
+    pub recipe_data: PathBuf,
+    pub work: PathBuf,
 }
 
 impl Default for Paths {
@@ -38,6 +45,29 @@ impl Default for Paths {
             system_image: PathBuf::from("/usr/share/sherlockos/installer/system.img"),
             target: PathBuf::from("/run/sherlockos-install/target"),
             journal: PathBuf::from("/var/log/sherlockos-install.log"),
+            source_conf: PathBuf::from(source::SOURCE_CONF),
+            recipe: PathBuf::from(source::RECIPE),
+            recipe_data: PathBuf::from(source::RECIPE_DATA),
+            work: PathBuf::from("/run/sherlockos-install/network"),
+        }
+    }
+}
+
+impl Paths {
+    /// The key's image when it carries one, else the network.
+    pub fn payload(&self) -> Payload {
+        if self.system_image.is_file() {
+            Payload::Image
+        } else {
+            Payload::Network
+        }
+    }
+
+    /// The room the system takes: its image, or what its packages take installed.
+    pub fn system_bytes(&self) -> u64 {
+        match self.payload() {
+            Payload::Image => fs::metadata(&self.system_image).map_or(0, |m| m.len()),
+            Payload::Network => source::SYSTEM_BYTES,
         }
     }
 }
@@ -89,6 +119,7 @@ struct Runner<'a> {
     journal: File,
     events: &'a mut dyn Write,
     step: Step,
+    payload: Payload,
 }
 
 /// Installs SherlockOS as the plan says. Events go to `events`.
@@ -107,8 +138,10 @@ pub fn install(plan: &Plan, paths: &Paths, events: &mut dyn Write) -> Result<(),
         journal,
         events,
         step: Step::Check,
+        payload: paths.payload(),
     };
-    let operations = steps::operations(plan);
+    runner.note(&format!("== installed from {:?}", runner.payload));
+    let operations = steps::operations_from(plan, runner.payload);
     let count = operations.len();
     let mut state = State::default();
     for (index, operation) in operations.iter().enumerate() {
@@ -134,6 +167,7 @@ pub fn install(plan: &Plan, paths: &Paths, events: &mut dyn Write) -> Result<(),
             if state.luks.is_some() {
                 let _ = runner.command("cryptsetup", &["close", steps::LUKS_NAME]);
             }
+            runner.stop_keyring_agents();
             return Err(err);
         }
     }
@@ -160,6 +194,8 @@ struct State {
     root_uuid: String,
     efi_uuid: String,
     mounted: bool,
+    /// From the network: what the signed index names.
+    index: Option<Index>,
 }
 
 impl Runner<'_> {
@@ -286,6 +322,7 @@ impl Runner<'_> {
     fn run_step(&mut self, step: Step, state: &mut State) -> Result<(), RunError> {
         match step {
             Step::Check => self.check(state),
+            Step::Index => self.index(state),
             Step::Shrink => self.shrink(state),
             Step::Partition if self.beside().is_some() => self.add_partition(state),
             Step::Partition => {
@@ -314,6 +351,7 @@ impl Runner<'_> {
                     .map(drop)
             }
             Step::Encrypt => self.encrypt(state),
+            Step::WriteSystem if self.payload == Payload::Network => self.install_packages(),
             Step::WriteSystem => self.write_system(state),
             Step::Identity => {
                 let root = state.root.clone();
@@ -331,8 +369,12 @@ impl Runner<'_> {
                     .to_owned();
                 Ok(())
             }
+            Step::Mount if self.payload == Payload::Network => self.make_filesystem(state),
             Step::Mount => self.mount(state),
             Step::Configure => {
+                if self.payload == Payload::Network {
+                    self.recipe(state)?;
+                }
                 self.configure()?;
                 if state.luks.is_some() {
                     self.configure_luks(state)?;
@@ -359,6 +401,7 @@ impl Runner<'_> {
                 let copy = self.target("/var/log/sherlockos-install.log");
                 self.note("== the journal ends here, copied into the installed system");
                 fs::copy(&self.paths.journal, &copy).map_err(io_error(copy.display()))?;
+                self.stop_keyring_agents();
                 self.command("sync", &[])?;
                 let target = self.paths.target.display().to_string();
                 self.command("umount", &["-R", &target])?;
@@ -373,9 +416,12 @@ impl Runner<'_> {
 
     fn check(&mut self, state: &mut State) -> Result<(), RunError> {
         let image = &self.paths.system_image;
-        state.image_bytes = fs::metadata(image)
-            .map_err(|_| RunError::Refused(format!("no system image at {}", image.display())))?
-            .len();
+        state.image_bytes = match self.payload {
+            Payload::Network => source::SYSTEM_BYTES,
+            Payload::Image => fs::metadata(image)
+                .map_err(|_| RunError::Refused(format!("no system image at {}", image.display())))?
+                .len(),
+        };
         let device = self.device().to_path_buf();
         let size = block_size(&device)?;
         let needed = steps::minimum_disk(state.image_bytes);
@@ -852,6 +898,268 @@ impl Runner<'_> {
         Ok(())
     }
 
+    fn work(&self, name: &str) -> PathBuf {
+        self.paths.work.join(name)
+    }
+
+    /// The signed index, checked as `sherlockos-update` checks it, then pacman's keyring of the
+    /// installation: the key's keyrings (Arch's and ours), and the bench's throwaway key when its
+    /// settings name one (ADR 0055). Nothing is written on the disk yet.
+    fn index(&mut self, state: &mut State) -> Result<(), RunError> {
+        let source = Source::load(&self.paths.source_conf).map_err(RunError::Refused)?;
+        let work = self.paths.work.clone();
+        let _ = fs::remove_dir_all(&work);
+        fs::create_dir_all(&work).map_err(io_error(work.display()))?;
+        let signed = self.work("sherlockos-index.asc").display().to_string();
+        let index = self.work("sherlockos-index").display().to_string();
+        self.command(
+            "curl",
+            &[
+                "-fsSL",
+                "--proto",
+                "=https,file",
+                "--proto-redir",
+                "=https",
+                "--max-redirs",
+                "5",
+                "--max-time",
+                "60",
+                "--max-filesize",
+                "16384",
+                "--retry",
+                "2",
+                "-o",
+                &signed,
+                &source.index_url,
+            ],
+        )
+        .map_err(|err| RunError::Refused(format!("the index cannot be downloaded: {err}")))?;
+        let keyring = source.keyring.display().to_string();
+        self.command(
+            "gpgv",
+            &[
+                "--quiet",
+                "--keyring",
+                &keyring,
+                "--output",
+                &index,
+                &signed,
+            ],
+        )
+        .map_err(|_| {
+            RunError::Refused("the index is not signed by the project's key".to_owned())
+        })?;
+        let text = fs::read_to_string(&index).map_err(io_error(&index))?;
+        let read = source::parse_index(&text).map_err(RunError::Refused)?;
+        self.note(&format!(
+            "index {}: release {}, Arch of {}",
+            read.serial, read.tag, read.arch_snapshot
+        ));
+        let gpgdir = self.work("gnupg");
+        let gpg = gpgdir.display().to_string();
+        self.command("pacman-key", &["--gpgdir", &gpg, "--init"])?;
+        self.command("pacman-key", &["--gpgdir", &gpg, "--populate"])?;
+        if let Some((key, fingerprint)) = &source.trust {
+            let key = key.display().to_string();
+            self.command("pacman-key", &["--gpgdir", &gpg, "--add", &key])?;
+            self.command(
+                "pacman-key",
+                &["--gpgdir", &gpg, "--lsign-key", fingerprint],
+            )?;
+        }
+        let conf = self.work("pacman.conf");
+        fs::write(&conf, source::pacman_conf(&source, &read, &gpgdir))
+            .map_err(io_error(conf.display()))?;
+        state.index = Some(read);
+        Ok(())
+    }
+
+    /// gpg's agents of the installation's keyring would outlive it.
+    fn stop_keyring_agents(&mut self) {
+        let gpgdir = self.work("gnupg");
+        if gpgdir.is_dir() {
+            let gpg = gpgdir.display().to_string();
+            let _ = self.command("gpgconf", &["--homedir", &gpg, "--kill", "all"]);
+        }
+    }
+
+    /// btrfs and its subvolumes, as `distro/disk/build.sh` makes them (`docs/disk.md`): `@` the
+    /// default one, mounted on the target with the others and the EFI partition.
+    fn make_filesystem(&mut self, state: &mut State) -> Result<(), RunError> {
+        let root = state.root.clone();
+        let efi = state.efi.clone();
+        self.command("mkfs.btrfs", &["-q", "-f", "-L", "sherlockos", &root])?;
+        let top = self.paths.target.with_extension("top");
+        let top_shown = top.display().to_string();
+        fs::create_dir_all(&top).map_err(io_error(&top_shown))?;
+        self.command("mount", &[&root, &top_shown])?;
+        let made = (|| {
+            let at = |name: &str| top.join(name).display().to_string();
+            self.command("btrfs", &["subvolume", "create", &at("@")])?;
+            for (subvolume, _) in source::SUBVOLUMES {
+                self.command("btrfs", &["subvolume", "create", &at(subvolume)])?;
+            }
+            self.command("btrfs", &["subvolume", "set-default", &at("@")])
+        })();
+        self.command("umount", &[&top_shown])?;
+        made?;
+        state.root_uuid = self
+            .command("blkid", &["-s", "UUID", "-o", "value", &root])?
+            .trim()
+            .to_owned();
+        state.efi_uuid = self
+            .command("blkid", &["-s", "UUID", "-o", "value", &efi])?
+            .trim()
+            .to_owned();
+        let target = self.paths.target.display().to_string();
+        fs::create_dir_all(&self.paths.target).map_err(io_error(&target))?;
+        // `/` without subvol=: the default subvolume, as the installed fstab mounts it.
+        self.command("mount", &["-o", source::BTRFS_OPTIONS, &root, &target])?;
+        state.mounted = true;
+        for (subvolume, path) in source::SUBVOLUMES {
+            let at = self.target(path).display().to_string();
+            fs::create_dir_all(&at).map_err(io_error(&at))?;
+            let options = format!("{},subvol=/{subvolume}", source::BTRFS_OPTIONS);
+            self.command("mount", &["-o", &options, &root, &at])?;
+        }
+        let at = self.target("/efi").display().to_string();
+        fs::create_dir_all(&at).map_err(io_error(&at))?;
+        self.command("mount", &["-t", "vfat", "-o", "umask=0077", &efi, &at])
+            .map(drop)
+    }
+
+    /// The disk's packages, and those of this machine's hardware (NVIDIA's modules), from the
+    /// index's release and Arch's archive at its date, in one transaction of `pacstrap`; the
+    /// recipe's initramfs settings put first. The packages downloaded are not kept.
+    fn install_packages(&mut self) -> Result<(), RunError> {
+        let target = self.paths.target.display().to_string();
+        let files = self.paths.recipe_data.join("files").display().to_string();
+        let recipe = self.paths.recipe.display().to_string();
+        self.command(&recipe, &["--files", &files, "prepare", &target])?;
+        let list_path = self.paths.recipe_data.join("packages.x86_64");
+        let list = fs::read_to_string(&list_path).map_err(io_error(list_path.display()))?;
+        let mut packages = source::package_list(&list);
+        // The packages this machine needs beyond the common ones (docs/hardware.md).
+        if let Ok((true, said)) = self.ask("sherlockos-hardware-packages", &[]) {
+            packages.extend(source::package_list(&said));
+        }
+        let conf = self.work("pacman.conf").display().to_string();
+        let mut args = vec!["-C", conf.as_str(), "-G", "-M", target.as_str()];
+        args.extend(packages.iter().map(String::as_str));
+        let cache = self.target("/var/cache/pacman/pkg");
+        self.pacstrap(&args, &cache)?;
+        // The packages' files, about 1.6 GiB: the cache of the installed system starts empty.
+        if let Ok(entries) = fs::read_dir(&cache) {
+            for entry in entries.flatten() {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        Ok(())
+    }
+
+    /// Runs pacstrap, its progress read from what pacman says and from the bytes in its cache.
+    fn pacstrap(&mut self, args: &[&str], cache: &Path) -> Result<(), RunError> {
+        let shown = format!("pacstrap {}", args.join(" "));
+        self.note(&format!("$ {shown}"));
+        let mut child = Command::new("pacstrap")
+            .args(args)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(io_error(&shown))?;
+        let (sender, lines) = std::sync::mpsc::channel::<String>();
+        let readers: Vec<_> = [
+            child
+                .stdout
+                .take()
+                .map(|o| Box::new(o) as Box<dyn Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|e| Box::new(e) as Box<dyn Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|stream| {
+            let sender = sender.clone();
+            std::thread::spawn(move || {
+                for line in io::BufRead::lines(io::BufReader::new(stream)).map_while(Result::ok) {
+                    if sender.send(line).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+        .collect();
+        drop(sender);
+        let (mut total, mut installed, mut last) = (0u64, None, String::new());
+        let mut shown_fraction = -1.0;
+        loop {
+            match lines.recv_timeout(Duration::from_secs(1)) {
+                Ok(line) => {
+                    let _ = writeln!(self.journal, "{line}");
+                    total = source::download_size(&line).unwrap_or(total);
+                    installed = source::installing(&line).or(installed);
+                    if !line.trim().is_empty() {
+                        last = line;
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+            let fraction = source::packages_fraction(folder_bytes(cache), total, installed);
+            if fraction - shown_fraction >= 0.005 {
+                shown_fraction = fraction;
+                self.emit(&Event::Progress {
+                    step: Step::WriteSystem,
+                    fraction,
+                });
+            }
+        }
+        for reader in readers {
+            let _ = reader.join();
+        }
+        let status = child.wait().map_err(io_error(&shown))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(RunError::Command(shown, format!("{status} {last}")))
+        }
+    }
+
+    /// The recipe shared with `distro/disk/build.sh` (ADR 0055): the system's files and
+    /// settings, the migrations it knows marked applied; then this disk's fstab.
+    fn recipe(&mut self, state: &State) -> Result<(), RunError> {
+        let index = state
+            .index
+            .clone()
+            .ok_or_else(|| RunError::Refused("no index read".to_owned()))?;
+        let target = self.paths.target.display().to_string();
+        let files = self.paths.recipe_data.join("files").display().to_string();
+        let recipe = self.paths.recipe.display().to_string();
+        let through = fs::read_to_string(self.paths.recipe_data.join("migration"))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        let mut args = vec![
+            "--files",
+            files.as_str(),
+            "configure",
+            target.as_str(),
+            index.arch_snapshot.as_str(),
+        ];
+        if through.len() == 4 && through.chars().all(|c| c.is_ascii_digit()) {
+            args.push(through.as_str());
+        }
+        self.command(&recipe, &args)?;
+        self.write(
+            "/etc/fstab",
+            &source::fstab(&state.root_uuid, &state.efi_uuid),
+        )
+    }
+
     fn configure(&mut self) -> Result<(), RunError> {
         let system = &self.plan.system;
         let keyboard = self
@@ -887,9 +1195,15 @@ impl Runner<'_> {
         let target = self.paths.target.display().to_string();
         self.command("systemd-machine-id-setup", &["--root", &target])?;
         // A new system has nothing to migrate: every migration it ships is marked applied, so
-        // that its updates apply only those that come after (docs/updates.md).
+        // that its updates apply only those that come after (docs/updates.md). From the network,
+        // the recipe marked those it knows; the newer ones the packages bring run now, as an
+        // update would run them (ADR 0055).
         if self.target(MIGRATE).is_file() {
-            self.chroot(&[MIGRATE, "baseline"])?;
+            let command = match self.payload {
+                Payload::Image => "baseline",
+                Payload::Network => "run",
+            };
+            self.chroot(&[MIGRATE, command])?;
         }
         Ok(())
     }
@@ -1022,6 +1336,22 @@ fn find_ignoring_case(path: &Path) -> bool {
         }
     }
     here.is_file()
+}
+
+/// The bytes of a folder's files, and of those of its folders: pacman downloads into a folder of
+/// its cache before it moves each file.
+fn folder_bytes(folder: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match entry.file_type() {
+            Ok(kind) if kind.is_dir() => folder_bytes(&entry.path()),
+            Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
 }
 
 /// The size of a block device, in bytes.

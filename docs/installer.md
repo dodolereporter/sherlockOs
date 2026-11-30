@@ -115,6 +115,27 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted | |
 
+### From the network (ADR 0055)
+
+A key without a system image (`/usr/share/sherlockos/installer/system.img`) installs from our
+signed repository and Arch's archive, at the date the CI tested. The steps change so:
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `index` | After `check`, before anything is written: the signed index downloaded (`curl`, https or file only, 16 KiB at most) and checked as `sherlockos-update check` checks it (`gpgv` with the key of `sherlockos-keyring`, `format=1`, a serial, a tag `repo-YYYY.MM.DD-N`, a date); pacman's keyring of the installation made in `/run/sherlockos-install/network/gnupg` from the key's keyrings (Arch's and ours); a `pacman.conf` for `pacstrap`: the index's release of `[sherlockos]` first, then Arch's archive at its date, packages and our database signed | |
+| `mount` | btrfs on SherlockOS's partition (in its LUKS container when encrypted), the subvolumes `@` (the default one), `@home`, `@log`, `@cache`, `@snapshots`, mounted as `/etc/fstab` will list them, the EFI partition on `/efi` | yes (erased disk) |
+| `write-system` | The recipe's `prepare`, then one `pacstrap` of the disk's list (`/usr/share/sherlockos/install-recipe/packages.x86_64`) and of the packages `sherlockos-hardware-packages` names for this machine (NVIDIA's modules); the progress is the bytes downloaded, then the packages installed; the downloaded files are removed from the installed system's cache | |
+| `configure` | First the recipe shared with `distro/disk/build.sh` (`docs/disk.md`): `configure` with the index's date and the last migration the key knows; then `/etc/fstab`; then as above, but the migrations newer than the key's are run (`sherlockos-migrate run`) instead of marked | |
+
+There is no `write-system` of an image, and no `identity`: btrfs is new. The window says
+« Installation du système » for `write-system` and « Lecture du dépôt signé de SherlockOS » for
+`index`.
+
+`/run/sherlockos-install/source.conf`, when it exists (the bench's mirror), changes where things
+are read: `index_url`, `releases_url`, `archive_url` (https or file), `keyring` (gpgv's), and
+`trust_key` with `trust_fingerprint`, a key pacman trusts for this installation only. A setting not
+known is refused.
+
 ### Beside Windows (ADR 0049, proposed)
 
 | Step | What it does | Destroys data |
