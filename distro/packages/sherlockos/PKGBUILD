@@ -187,7 +187,7 @@ package_sherlockos-portal() {
 
 package_sherlockos-themes() {
   pkgdesc='Icon and cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
-  depends=(libgcc glibc)
+  depends=(libgcc glibc gsettings-desktop-schemas)
   cd "sherlockos-$pkgver"
   _install_programs toolkit-theme
   # The cursor themes, their aliases kept as links.
@@ -197,6 +197,10 @@ package_sherlockos-themes() {
   # The icon theme, which the session's programs look in first (lot UI-13), made by build()
   # (lot UI-13d: its sizes are not committed).
   cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
+  # The window buttons of the programs that draw their own title bar (lot Q-143), compiled by
+  # glib2's pacman hook.
+  install -Dm644 desktop/toolkit-theme/session/90_sherlockos.gschema.override \
+    "$pkgdir/usr/share/glib-2.0/schemas/90_sherlockos.gschema.override"
 }
 
 package_sherlockos-release() {
