@@ -14,9 +14,9 @@ fn main() -> std::process::ExitCode {
     unsafe { renderer.apply() };
     // The start log counts from here.
     startup::begin();
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+    // Its own log beside the session's: started from the dock, its standard error goes
+    // nowhere (lot E-21).
+    evidence::log_file::init();
     tracing::info!(?renderer, "renderer");
     // The session's language and regional formats (ADR 0047).
     sherlock_ui::i18n::init();

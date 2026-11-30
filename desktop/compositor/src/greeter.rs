@@ -37,6 +37,8 @@ impl State {
         // Nothing to lock: the inactivity only turns the screens off, and its veil comes before
         // that alone.
         self.set_idle_lock(None);
+        // Its first seconds go to the journal (lot D-24i).
+        self.trace = Some(crate::trace::Trace::default());
         tracing::info!("login screen: one program, fullscreen, no shortcut of the desktop");
     }
 

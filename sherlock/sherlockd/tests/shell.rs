@@ -146,4 +146,34 @@ mod tests {
         assert_eq!(events[2]["plan"], 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Lot A-28c: `--ask` asks for the partial messages, and the words come as `delta` events
+    /// before the text they make up.
+    #[test]
+    fn the_words_come_as_they_are_written() {
+        let dir = folder("partial");
+        fake_claude_with(&dir, "tests/transcripts/partial.jsonl", 1);
+        // The fake writes its arguments: the flag is asked for.
+        let args = dir.join("args");
+        let script = std::fs::read_to_string(dir.join("bin/claude")).unwrap();
+        let script = script.replacen(
+            "cat > /dev/null",
+            &format!("printf '%s' \"$*\" > '{}'\ncat > /dev/null", args.display()),
+            1,
+        );
+        std::fs::write(dir.join("bin/claude"), script).unwrap();
+        let path = format!("{}:/usr/bin:/bin", dir.join("bin").display());
+        let events = ask(&dir, &path, "La capitale ?");
+        let kinds: Vec<&str> = events.iter().filter_map(|e| e["event"].as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["started", "delta", "delta", "text", "answer"],
+            "{events:#?}"
+        );
+        assert_eq!(events[1]["text"], "Paris, ");
+        assert_eq!(events[3]["text"], "Paris, bien sûr.");
+        let args = std::fs::read_to_string(&args).unwrap();
+        assert!(args.contains("--include-partial-messages"), "{args}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

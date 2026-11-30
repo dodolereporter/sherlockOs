@@ -450,6 +450,8 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
         // The plan announced first, for the shell's panel (lot A-19e).
         let system = format!("{} {}", system(), sherlockd::shell::PLAN_INSTRUCTIONS);
         let mut config = ClaudeCodeConfig::new(&exe()?, &system);
+        // The words as they are written, for the application and the launcher (lot A-28c).
+        config.partial = true;
         if let Some(path) =
             CompositorWindow::of_session().and_then(|w| w.path().to_str().map(String::from))
         {
@@ -491,14 +493,16 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
         };
         emit(vec![json!({ "event": "started" })]);
         let shown = events.clone();
+        let mut each = |message: &sherlockd::model::Message| {
+            let lines = shown
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .message(message);
+            emit(lines);
+        };
+        let mut delta = |text: &str| emit(vec![json!({ "event": "delta", "text": text })]);
         let answer = claude
-            .ask_with(&input.request, &mut |message| {
-                let lines = shown
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .message(message);
-                emit(lines);
-            })
+            .ask_streaming(&input.request, &mut each, &mut delta)
             .await;
         journal.abort();
         let last = match answer {

@@ -31,7 +31,7 @@ kernel_log() {
 # their maker's own class (ff), which programs often drive themselves (fingerprint readers).
 unbound() {
 	for device in "$sys"/bus/pci/devices/*; do
-		[ -e "$device/vendor" ] && [ ! -e "$device/driver" ] || continue
+		if [ ! -e "$device/vendor" ] || [ -e "$device/driver" ]; then continue; fi
 		class=$(value "$device/class")
 		case "$class" in
 		0x01* | 0x02* | 0x03* | 0x04* | 0x0c03* | 0x0d* | 0x0805*) ;;
@@ -43,7 +43,7 @@ unbound() {
 			"${vendor#0x}" "${id#0x}"
 	done
 	for interface in "$sys"/bus/usb/devices/*:*; do
-		[ -e "$interface/bInterfaceClass" ] && [ ! -e "$interface/driver" ] || continue
+		if [ ! -e "$interface/bInterfaceClass" ] || [ -e "$interface/driver" ]; then continue; fi
 		class=$(value "$interface/bInterfaceClass")
 		case "$class" in 01 | 02 | 08 | 0a | 0e | e0) ;; *) continue ;; esac
 		device=${interface%:*}

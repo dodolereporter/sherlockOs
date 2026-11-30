@@ -200,9 +200,31 @@ pub fn section_label<'a>(content: &str) -> Text<'a> {
 }
 
 /// The SVG document of an icon, built once and for all: a view that draws hundreds of them
-/// rebuilds neither the string nor its hash.
-fn handle(glyph: Icon) -> svg::Handle {
+/// rebuilds neither the string nor its hash. A picture icon has one per reduction (lot E-20b).
+fn handle(glyph: Icon, size: f32) -> svg::Handle {
     static HANDLES: std::sync::OnceLock<Vec<svg::Handle>> = std::sync::OnceLock::new();
+    static PICTURES: std::sync::OnceLock<Vec<(Icon, u32, svg::Handle)>> =
+        std::sync::OnceLock::new();
+    if glyph.pictures().is_some() {
+        let side = Icon::picture_side(size);
+        let all = PICTURES.get_or_init(|| {
+            Icon::ALL
+                .into_iter()
+                .filter(|i| i.pictures().is_some())
+                .flat_map(|i| {
+                    crate::icon::PICTURE_SIDES.map(|s| {
+                        let document = i.svg_at(s as f32 / 2.0).into_bytes();
+                        (i, s, svg::Handle::from_memory(document))
+                    })
+                })
+                .collect()
+        });
+        return all
+            .iter()
+            .find(|(i, s, _)| *i == glyph && *s == side)
+            .map(|(_, _, h)| h.clone())
+            .unwrap_or_else(|| svg::Handle::from_memory(glyph.svg_at(size).into_bytes()));
+    }
     let all = HANDLES.get_or_init(|| {
         Icon::ALL
             .iter()
@@ -219,7 +241,7 @@ fn handle(glyph: Icon) -> svg::Handle {
 
 /// Line icon, in the given color. It fades with what is around it (`color::icon_opacity`).
 pub fn icon<'a>(icon: Icon, size: f32, tint: Color) -> Svg<'a> {
-    svg(handle(icon))
+    svg(handle(icon, size))
         .width(size)
         .height(size)
         .opacity(color::icon_opacity(tint))
@@ -997,6 +1019,19 @@ pub fn status<'a, Message: 'a>(
         line = line.push(body(value).color(tint));
     }
     line.into()
+}
+
+/// A warning (lot E-20b): the author's triangle, then the line, both in the salmon of a text,
+/// darker on the light theme, as the warnings of the installer and of the settings.
+pub fn warning<'a, Message: 'a>(line: impl text::IntoFragment<'a>) -> Element<'a, Message> {
+    let tint = color::palette().salmon_text;
+    row![
+        icon(Icon::Warning, metrics::ICON_SIZE, tint),
+        body(line).color(tint)
+    ]
+    .spacing(metrics::GAP_ICON)
+    .align_y(Alignment::Center)
+    .into()
 }
 
 /// A live icon of the bar (`icon::wifi_svg`, `sound_svg`, `bluetooth_svg`): it fades from one
