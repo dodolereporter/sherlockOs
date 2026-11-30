@@ -3685,6 +3685,7 @@ dependencies = [
  "iced_renderer",
  "iced_test",
  "image",
+ "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
  "tracing",

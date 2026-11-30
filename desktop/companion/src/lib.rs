@@ -35,15 +35,9 @@ pub use place::Place;
 /// The layer-shell namespace: the compositor's rules name the companion by it.
 pub const NAMESPACE: &str = "sherlockos-companion";
 
-/// What the companion shows of each state of Sherlock.
+/// What the companion shows of each state of Sherlock: the panel's mood too (lot A-24e).
 pub fn mood(state: State) -> Mood {
-    match state {
-        State::Rest | State::Listening => Mood::Idle,
-        State::Thinking => Mood::Think,
-        State::WaitingConsent | State::Alert => Mood::Peek,
-        State::Success => Mood::Success,
-        State::Failure => Mood::Sorry,
-    }
+    Mood::from(state)
 }
 
 /// The side of its surface: the bubble and its room.
