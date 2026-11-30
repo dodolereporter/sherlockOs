@@ -34,7 +34,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
-| Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
+| Network | `systemd-networkd-wait-online.service` masked: the key enables it but runs NetworkManager, and Docker's `network-online.target` would wait two minutes for it, then fail (lot S-18). NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
 | Docker | As on an installed system (`docs/containers.md`): the daemon started, `live` in the group `docker`; its data in memory, `tmpfs` on `/var/lib/docker` and `/var/lib/containerd` (the key's `/etc/fstab`) |
 | Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |

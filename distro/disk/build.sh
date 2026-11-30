@@ -87,6 +87,8 @@ rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
 rm -rf "$root/etc/sysusers.d/sherlockos-live.conf" "$root/etc/tmpfiles.d/sherlockos-live.conf" \
     "$root/etc/sudoers.d/49-sherlockos-live" \
     "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules"
+# Nor the key's mask of systemd-networkd-wait-online: an installed system does not enable it.
+rm -f "$root/etc/systemd/system/systemd-networkd-wait-online.service"
 chmod 750 "$root/etc/sudoers.d"
 chmod 440 "$root/etc/sudoers.d/10-wheel"
 install -m 400 "$work/shadow" "$root/etc/shadow"
