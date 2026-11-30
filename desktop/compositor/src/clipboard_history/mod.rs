@@ -5,8 +5,11 @@
 //! history (`model.rs`) lives in memory; `clipboard.conf` turns it off.
 //!
 //! Never kept: anything while the session is locked, a secret a password manager copies
-//! (`x-kde-passwordManagerHint`, the nspasteboard types, or the application itself), the
-//! primary selection (every text selected), what the history itself puts back.
+//! (`x-kde-passwordManagerHint`, the nspasteboard types, from Wayland and X11 alike, or the
+//! application itself), the primary selection (every text selected), what the history itself
+//! puts back. The history itself refuses an item of a password manager (`History::push`,
+//! `History::restore`): one kept on disk before its application was known as one never
+//! shows again, in the panel nor to Sherlock.
 
 mod disk;
 mod model;
@@ -314,15 +317,20 @@ impl State {
         let fd = std::os::fd::OwnedFd::from(writer);
         // As a Wayland client would read it: the owner client, X11 or the compositor's own.
         let held = current_data_device_selection_userdata(&self.seat).map(|d| d.clone());
-        match held {
-            None => {
+        match (held, self.x_display) {
+            // An X11 application's: read by the compositor, which sees every target of the
+            // owner, the marks of a secret included (`x11_paste::read_for_history`).
+            (Some(None), Some(display)) => {
+                crate::x11_paste::read_for_history(display, mime, fd);
+            }
+            (None, _) => {
                 if let Err(err) = request_data_device_client_selection(&self.seat, mime.into(), fd)
                 {
                     tracing::debug!("clipboard history: selection gone: {err}");
                     return;
                 }
             }
-            Some(data) => {
+            (Some(data), _) => {
                 let seat = self.seat.clone();
                 SelectionHandler::send_selection(
                     self,
@@ -374,8 +382,14 @@ impl State {
             return;
         }
         tracing::info!(items = items.len(), "clipboard history read from disk");
+        let mut refused = false;
         for (content, app, time, pinned) in items {
-            self.clipboard.history.restore(content, app, time, pinned);
+            refused |= self.clipboard.history.restore(content, app, time, pinned);
+        }
+        if refused {
+            // The file loses what came from a password manager, even if nothing else changed.
+            tracing::info!("clipboard history: items of a password manager dropped");
+            self.save_clipboard();
         }
         self.clipboard_changed();
     }
