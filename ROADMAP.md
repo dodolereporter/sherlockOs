@@ -308,6 +308,7 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | - | Sandboxes and notifications MCP servers | Planned |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
 | A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
+| A-28 | Sherlock's application: conversations kept and searched, attached files, projects, the hand-over from the launcher (ADR 0058, proposed) | Planned |
 
 ## J5 and J6: our own base
 
