@@ -3704,10 +3704,12 @@ version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "serde_json",
  "sherlock-conversations",
  "sherlock-ui",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

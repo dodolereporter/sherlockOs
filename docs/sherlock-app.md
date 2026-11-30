@@ -4,8 +4,39 @@
 a window of their own, kept by the conversations' service of the session
 (`docs/sherlock-conversations.md`). It comes in several lots: A-28d1a lays the conversation as
 the window will show it, and the application's sizes, styles and texts; A-28d1b its state on
-the service, and one application at a time; the window itself, Markdown, the search, the plan,
+the service, and one application at a time; A-28d1c its window; Markdown, the search, the plan,
 attached files, projects and the hand-over from the launcher follow.
+
+## The window (lot A-28d1c)
+
+An `xdg_toplevel` window made by `iced_exwlshell`, as Control Room's (ADR 0029), app id
+`sherlock-app`, 1100 by 720 at first. It draws its own title bar: Sherlock's icon, « Sherlock »,
+the title of the conversation open, the three window buttons; a drag moves it, a double click
+maximizes it. Its desktop file comes with lot A-28h, with the session and the package: the
+theme's rule wants its icon named after it (`sherlock-app`), an icon asked of the author;
+Sherlock's current icon stands in meanwhile.
+
+| Part | What it shows |
+| --- | --- |
+| The list, on the left (260) | « Nouvelle conversation », then the conversations, the most recent first, each by its title; the one open is marked. Empty: « Aucune conversation pour l'instant. » |
+| The conversation, on the right | The requests in a soft accent bubble on the right, Sherlock's texts, his plan (each step's title, tool and description), each call of a tool with the state the consent broker gave it (the launcher's words: « Attend ton accord », « Libre · fait »…), the answer, or why there is none. 760 wide at most, centered, scrolled to its end |
+| Nothing open | « Demande à Sherlock » and its line, as on the Sherlock board |
+| The field, at the bottom | « Ta demande »; Enter or « Envoyer » sends it, in the conversation open or in a new one made for it. While a request runs, « Arrêter » takes the place of « Envoyer » |
+
+- **The words as they are written**: the `delta` events of a request (lot A-28c) show at the end
+  of the conversation while a text is written; the text takes their place once it ends.
+  « Sherlock réfléchit… » shows while a request runs and nothing is being written.
+- **The answer once**: Claude Code gives its last texts, then the same words as the answer;
+  the texts the answer repeats go (as lot Q-112 does in the launcher).
+- **« Arrêter »** asks the service to stop the request: its whole process group goes, and the
+  conversation says « Arrêté. ». A request the service lost (the session restarted) says
+  « Interrompu avant la fin. ».
+- **What went wrong** shows under the field: the service not found, three requests already
+  running, a conversation too long, or written by a newer version.
+- Ctrl + N opens a new conversation.
+
+The consent window stays the compositor's: the application only shows what the broker decided,
+it never answers a consent.
 
 ## A conversation, from its events
 
@@ -52,10 +83,19 @@ wrong last. Every call to the service (list, create, ask, stop) runs off the int
 the texts (`desktop/sherlock-ui/locales/{fr,en}/sherlock-app.ftl`). The states of a step and the
 reasons without an answer are the launcher's texts (`sherlock_ui::launcher::sherlock`).
 
+## Running it
+
+```sh
+cargo run -p sherlock-conversations -- --serve &   # the session starts it
+cargo run -p sherlock-app
+```
+
 ## Tests
 
 `cargo test -p sherlock-app`: `thread` (the words while written then the text, the steps
 following the broker, a lost request said, only the texts the answer repeats dropped),
 `instance` (the lines and the arguments), and `tests/app.rs` on a real service answered by a
 fake `sherlockd`: a conversation followed whole; the field sent once, waiting while a request
-runs, the service's word said.
+runs, the service's word said. `tests/window.rs`, drawn without a screen: the welcome; a request
+running with its plan, its steps and its words, « Arrêter », then « Arrêté. ». Captures:
+`target/tmp/sherlock-app-empty` and `sherlock-app-running`.
