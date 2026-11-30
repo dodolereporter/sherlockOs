@@ -92,17 +92,17 @@ impl Dock {
                     .style(dock::ring(icon.width));
                 layers.push(place(ring, icon.x - pad, icon.y - pad));
             }
-            // One dot for an open application, however many windows it has, as on macOS; it
-            // fades in and out with the application's first and last window.
+            // One dot per window of the application, three at most (lot D-48); they fade in
+            // and out with the application's first and last window.
             let shown = track.dot.value(now) * opacity;
-            if shown > 0.0
-                && let Some(dot) = layout.dot(index)
-            {
-                let mark = container(space())
-                    .width(dot.width)
-                    .height(dot.height)
-                    .style(dock::dot(track.dot_active, shown));
-                layers.push(place(mark, dot.x, dot.y));
+            if shown > 0.0 {
+                for dot in layout.dots(index, track.dots) {
+                    let mark = container(space())
+                        .width(dot.width)
+                        .height(dot.height)
+                        .style(dock::dot(track.dot_active, shown));
+                    layers.push(place(mark, dot.x, dot.y));
+                }
             }
         }
         layers.extend(on_top);

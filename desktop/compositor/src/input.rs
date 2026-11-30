@@ -749,14 +749,17 @@ impl State {
 
     /// What a press with the gesture key reaches at `pos`: the window under the top bar or
     /// the dock themselves, the way back for a window lost there. The overlay layer (lock
-    /// screen), and the panels and menus of the top layer (the popups of the bar), keep their
-    /// presses.
+    /// screen), the panels and menus of the top layer (the popups of the bar), and its other
+    /// surfaces (notification bubbles, the companion) keep their presses: the gesture never
+    /// reaches a window they hide (lot Q-35).
     fn gesture_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
         if let Some(hit) = self.layer_hit(pos, &[Layer::Overlay]) {
             return Some(hit);
         }
         match self.top_hit(pos, true) {
-            Some(Hit::Layer(main, surface, origin)) if main != surface => {
+            Some(Hit::Layer(main, surface, origin))
+                if main != surface || !self.is_edge_strip(&main) =>
+            {
                 Some(Hit::Layer(main, surface, origin))
             }
             top => self.window_hit(pos).or(top).or_else(|| self.hit(pos)),
@@ -1274,6 +1277,48 @@ impl State {
         {
             self.set_keyboard_focus(None);
         }
+    }
+
+    /// A still pointer follows what is under it (lot Q-35): a window that opens, closes,
+    /// rises or moves under it takes the pointer, and the one it now hides loses it. Without
+    /// this, the pointer kept the surface it had at its last motion, and the next click went
+    /// there: to an X11 window hidden behind a menu or a dialog opened under the pointer, for
+    /// instance, invisible but clickable. Not an input: neither the screens nor the timer of
+    /// inactivity see it. Nothing changes during a gesture, a drag, a held button or a view
+    /// that keeps the pointer for itself.
+    pub(crate) fn follow_still_pointer(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let location = pointer.current_location();
+        let keeps = self.is_locked()
+            || pointer.is_grabbed()
+            || self.gesture_active()
+            || self.dragging()
+            || self.consent_shown()
+            || self.projection_open()
+            || self.picking_area()
+            || self.overview_open()
+            || self.over_thumbnail(location);
+        if keeps {
+            return;
+        }
+        let under = match self.hit(location) {
+            Some(Hit::Surface(_, surface, origin) | Hit::Layer(_, surface, origin)) => {
+                Some((surface, origin))
+            }
+            _ => None,
+        };
+        if under.as_ref().map(|(surface, _)| surface) == pointer.current_focus().as_ref() {
+            return;
+        }
+        let event = MotionEvent {
+            location,
+            serial: SERIAL_COUNTER.next_serial(),
+            time: self.start_time.elapsed().as_millis() as u32,
+        };
+        pointer.motion(self, under, &event);
+        pointer.frame(self);
     }
 
     /// A button (code from linux/input-event-codes.h) is pressed or released.

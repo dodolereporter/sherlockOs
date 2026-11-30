@@ -282,6 +282,17 @@ impl State {
         })
     }
 
+    /// The anchored surface is the bar or the dock, the strips along the edges of the screen
+    /// that a window can slide under (namespaces of `arrival::Part`). Layer-shell is offered on
+    /// the shell socket only (lot D-46): no other client can take these names.
+    pub(crate) fn is_edge_strip(&self, surface: &WlSurface) -> bool {
+        self.space.outputs().any(|output| {
+            layer_map_for_output(output)
+                .layer_for_surface(surface, WindowSurfaceType::TOPLEVEL)
+                .is_some_and(|layer| crate::arrival::Part::of(layer.namespace()).is_some())
+        })
+    }
+
     /// A click on an anchored surface, `hit` being the surface under the pointer: it gets the
     /// keyboard if it accepts it, unless another one keeps it. A click in one of its menus
     /// gives the keyboard to that menu (lot Q-51): a client such as the bar reads the keys of

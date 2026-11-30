@@ -270,6 +270,16 @@ mod tests {
         }));
         installer.show(Page::Installing);
         snapshot(&installer, (1366.0, 768.0), "failed-fr-dark-1366x768");
+        let _ = installer.update(Message::Engine(Event::RecoveryKey {
+            key: "123456-234567-345678-456789-567890-678901-789012-890123".into(),
+        }));
+        assert!(installer.recovery().is_some());
+        installer.show(Page::Done);
+        snapshot(
+            &installer,
+            (1366.0, 768.0),
+            "done-recovery-fr-dark-1366x768",
+        );
         i18n::set_thread_language(None);
     }
 }

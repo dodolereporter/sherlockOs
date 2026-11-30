@@ -77,6 +77,21 @@ pub enum Mood {
     Think,
 }
 
+impl From<sherlock_state::State> for Mood {
+    /// What every presence shows of Sherlock's state (lot A-24): the panel's mascot and the
+    /// companion alike.
+    fn from(state: sherlock_state::State) -> Self {
+        use sherlock_state::State;
+        match state {
+            State::Rest | State::Listening => Self::Idle,
+            State::Thinking => Self::Think,
+            State::WaitingConsent | State::Alert => Self::Peek,
+            State::Success => Self::Success,
+            State::Failure => Self::Sorry,
+        }
+    }
+}
+
 impl Mood {
     /// The body actions of the mood, in order: every one but the last plays once.
     fn plan(self) -> &'static [&'static str] {

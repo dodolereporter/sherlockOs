@@ -19,6 +19,10 @@ pub const MARGIN_BOTTOM: f32 = 8.0;
 /// bottom (`bottom: -9px` on the board).
 pub const DOT: f32 = 5.0;
 pub const DOT_OFFSET: f32 = 9.0;
+/// One dot per window of the application, three at most (lot D-48), this far apart, edge to
+/// edge: three dots and their two gaps (21) stay inside the narrowest icon.
+pub const DOTS_MAX: usize = 3;
+pub const DOT_GAP: f32 = 3.0;
 /// Label next to the hovered icon: gap past the tallest magnified icon (the board puts it 108
 /// above the bar bottom, 7 past an icon of 52 × 1.7 on the padding of 13), vertical and
 /// horizontal padding, radius, text size.

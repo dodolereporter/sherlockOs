@@ -102,6 +102,8 @@ pub enum Message {
     Mascot(Mascot),
     /// `panel` of `sherlock.conf`, read as the panel opens (lot A-24c).
     PanelMascot(bool),
+    /// Sherlock's single state, followed while his mascot shows in the panel (lot A-24e).
+    Published(sherlock_state::State),
     /// The journal shown, or the conversation again (lot A-19d); all its entries or the
     /// conversation's; its entries, read on the pool.
     ShowJournal,
@@ -240,6 +242,8 @@ pub struct Launcher {
     /// each time the panel opens. None in the tests: shown.
     pub presences: Option<std::path::PathBuf>,
     pub panel_mascot: bool,
+    /// Sherlock's state as last read, while the panel follows it (lot A-24e).
+    pub published: sherlock_state::State,
     /// The journal's entries while it shows, newest first, and whether all show.
     pub journal: Option<Vec<crate::journal::Entry>>,
     pub journal_all: bool,
@@ -287,6 +291,7 @@ impl Launcher {
             mascot: None,
             presences: None,
             panel_mascot: true,
+            published: sherlock_state::State::Rest,
             journal: None,
             journal_all: false,
             journal_path: crate::journal::path(),
@@ -568,11 +573,22 @@ impl Launcher {
             .map_or_else(Subscription::none, |events| {
                 events.listen().filter_map(on_screen)
             });
+        // Sherlock's state, only while his mascot shows in the panel (lot A-24e).
+        let published = match &self.state {
+            Some(path) if self.sherlock && self.panel_mascot => {
+                Subscription::run_with(path.clone(), |path: &std::path::PathBuf| {
+                    crate::sherlock::follow_state(path)
+                })
+                .map(Message::Published)
+            }
+            _ => Subscription::none(),
+        };
         Subscription::batch([
             event::listen_with(on_event),
             frames,
             service,
             screens,
+            published,
             Subscription::run(crate::appearance).map(Message::Theme),
             sherlock_ui::raster::drawn().map(|()| Message::IconDrawn),
         ])
@@ -627,6 +643,10 @@ impl Launcher {
             Message::PanelMascot(shown) => {
                 self.panel_mascot = shown;
                 return self.load_mascot();
+            }
+            Message::Published(state) => {
+                self.published = state;
+                return Task::none();
             }
             Message::Request(request) => {
                 self.request = request;
@@ -1041,6 +1061,8 @@ impl Launcher {
     /// one. Sherlock's model is read on the pool the first time.
     fn open_sherlock(&mut self, request: &str) -> Task<Message> {
         self.sherlock = true;
+        // The state is read again as the panel follows it: nothing of a former opening shows.
+        self.published = sherlock_state::State::Rest;
         self.menu = None;
         let now = self.clock();
         self.drawn.retarget(now, f64::from(self.height()));
@@ -1176,6 +1198,7 @@ impl Launcher {
                 &self.conversation,
                 self.panel_mascot
                     .then(|| self.mascot.as_ref().and_then(|m| m.0.clone())),
+                self.published,
                 self.now,
                 crate::sherlock::Field {
                     text: &self.request,

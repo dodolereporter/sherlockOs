@@ -4,8 +4,12 @@
 # Run it after a rollback, before rebooting. docs/disk.md.
 #
 #   sherlockos-grub-config [output]                      reads the running system
-#   sherlockos-grub-config --root-uuid U --subvol S [--template T] [--cmdline C]
-#                          [--password-file P] [output]  for an image being built
+#   sherlockos-grub-config --root-uuid U --subvol S [--boot-uuid B] [--template T] [--cmdline C]
+#                          [--password-file P] [output]  for an image being built, or installed
+#
+# An encrypted system (ADR 0050) has a clear /boot of its own, which GRUB reads instead of the
+# container: B is its UUID, given, or read when /boot is a mount point of the running system. The
+# kernels are then at its top.
 #
 # The kernel's command line is /etc/kernel/cmdline (systemd's convention): `rw` and what the
 # machine needs, never `rootflags=subvol=`, so that the kernel mounts the default subvolume.
@@ -20,6 +24,7 @@ password_file=/etc/sherlockos/grub-password
 output=/efi/grub/grub.cfg
 root_uuid=""
 subvol=""
+boot_uuid=""
 
 fail() {
     printf 'sherlockos-grub-config: %s\n' "$*" >&2
@@ -30,6 +35,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --root-uuid) root_uuid="${2:?}"; shift ;;
         --subvol) subvol="${2:?}"; shift ;;
+        --boot-uuid) boot_uuid="${2:?}"; shift ;;
         --template) template="${2:?}"; shift ;;
         --cmdline) cmdline_file="${2:?}"; shift ;;
         --password-file) password_file="${2:?}"; shift ;;
@@ -42,6 +48,9 @@ done
 if [[ -z "$root_uuid" ]]; then
     [[ "$(findmnt -n -o FSTYPE /)" == btrfs ]] || fail "/ is not on btrfs"
     root_uuid="$(findmnt -n -o UUID /)"
+    if [[ -z "$boot_uuid" ]] && mountpoint -q /boot; then
+        boot_uuid="$(findmnt -n -o UUID /boot)"
+    fi
 fi
 if [[ -z "$subvol" ]]; then
     # "ID 256 gen 42 top level 5 path @": the path, relative to the top of the file system.
@@ -62,7 +71,17 @@ if [[ -f "$password_file" ]]; then
     password="password_pbkdf2 sherlockos $hash"
 fi
 
+# Where GRUB finds the kernels: /boot of the default subvolume, or the top of a clear /boot.
+if [[ -n "$boot_uuid" ]]; then
+    [[ "$boot_uuid" =~ ^[0-9a-fA-F-]{8,36}$ ]] || fail "not a file system UUID: $boot_uuid"
+    boot=""
+else
+    boot_uuid="$root_uuid"
+    boot="/$subvol/boot"
+fi
+
 install -d "$(dirname "$output")"
 sed -e "s|@ROOT_UUID@|$root_uuid|g" -e "s|@SUBVOL@|$subvol|g" -e "s|@KERNEL_PARAMS@|$params|g" \
-    -e "s|@PASSWORD@|$password|" "$template" >"$output.new"
+    -e "s|@PASSWORD@|$password|" -e "s|@BOOT_UUID@|$boot_uuid|g" -e "s|@BOOT@|$boot|g" \
+    "$template" >"$output.new"
 mv "$output.new" "$output"

@@ -1141,12 +1141,15 @@ mod tests {
         // SAFETY: the context was just made and is used by this renderer alone.
         let mut renderer = unsafe { GlesRenderer::new(context) }.unwrap();
         let scene = Scene::new(&mut renderer).unwrap();
+        // The last one is App Expose (lot D-48): two windows minimized in the row at the bottom,
+        // one on the second workspace in the grid.
         let cases = [
-            ((1440, 900), Theme::Dark, "dark"),
-            ((1440, 900), Theme::Light, "light"),
-            ((1920, 1080), Theme::Dark, "1920-dark"),
+            ((1440, 900), Theme::Dark, "dark", false),
+            ((1440, 900), Theme::Light, "light", false),
+            ((1920, 1080), Theme::Dark, "1920-dark", false),
+            ((1440, 900), Theme::Dark, "app-expose-dark", true),
         ];
-        for ((w, h), theme, name) in cases {
+        for ((w, h), theme, name, expose) in cases {
             color::set_active(theme);
             let p = theme.palette();
             let mut harness = Harness::start(&[(w, h)]);
@@ -1162,7 +1165,24 @@ mod tests {
                 .map(|(title, size, fill, at)| harness.open(title, *size, *fill, *at))
                 .collect();
             harness.sync();
-            harness.state.open_overview();
+            if expose {
+                harness.state.set_workspace_count(2);
+                let second = harness.state.workspaces().id_at(1).unwrap().to_owned();
+                let inquiry = harness.window("Inquiry — ~/sherlockOs");
+                harness.state.move_to_workspace(&inquiry, &second);
+                for title in ["Control Room", "Konsole"] {
+                    let window = harness.window(title);
+                    harness.state.minimize(&window);
+                }
+                harness.state.focus(Some(harness.window("Firefox")));
+                harness.state.toggle_app_expose();
+                assert_eq!(
+                    harness.state.overview_tiles(&harness.output(0), None).len(),
+                    5
+                );
+            } else {
+                harness.state.open_overview();
+            }
             let hover = harness.slot("Firefox");
             harness.state.pointer_motion(hover, 50);
             let (mut ids, mut textures) = (Ids::default(), wallpaper::Textures::default());

@@ -50,6 +50,8 @@ pub enum Message {
     Mode(DiskMode),
     /// Windows read by `sherlockos-install probe`.
     Probed(Result<Probe, String>),
+    /// Encrypt SherlockOS's partition, or not.
+    Encrypt(bool),
     /// The slider of Windows' size, from its least to its most, 0 to 100.
     WindowsShare(u8),
     Next,
@@ -127,6 +129,8 @@ pub struct Installer {
     /// The problem shown under the page, once « Continuer » was pressed.
     problem: Option<Problem>,
     typed: String,
+    /// The encrypted disk's recovery key, shown on the last page only.
+    recovery: Option<String>,
     /// Windows as the engine read it, beside Windows.
     probe: Option<Result<Probe, String>>,
     mascot: Option<Mascot>,
@@ -157,6 +161,7 @@ impl Installer {
             progress: Progress::default(),
             problem: None,
             typed: String::new(),
+            recovery: None,
             probe: None,
             mascot: None,
             stills: Vec::new(),
@@ -172,7 +177,8 @@ impl Installer {
     /// interface's thread.
     pub fn boot() -> (Self, Task<Message>) {
         let minimum = install_engine::steps::minimum_disk(system::image_bytes());
-        let installer = Self::new(Vec::new(), minimum, false);
+        let mut installer = Self::new(Vec::new(), minimum, false);
+        installer.choices.encrypt = system::is_laptop();
         let disks =
             lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
         let online = lock::in_background(
@@ -205,6 +211,11 @@ impl Installer {
 
     pub fn page(&self) -> Page {
         self.page
+    }
+
+    /// The recovery key the engine gave, for the tests.
+    pub fn recovery(&self) -> Option<&str> {
+        self.recovery.as_deref()
     }
 
     /// Shows a page at once, its arrival done: the screenshots of the tests.
@@ -308,6 +319,7 @@ impl Installer {
                     );
                 }
             }
+            Message::Encrypt(encrypt) => self.choices.encrypt = encrypt,
             Message::Probed(probe) => {
                 self.probe = Some(probe);
                 self.choices.windows = None;
@@ -361,7 +373,8 @@ impl Installer {
                 return Task::none();
             }
         };
-        let Some(plan) = self.choices.plan(hash) else {
+        let grub = system::grub_hash(&self.choices.password);
+        let Some(plan) = self.choices.plan(hash, grub) else {
             return Task::none();
         };
         self.go(Page::Installing);
@@ -378,6 +391,7 @@ impl Installer {
             }
             Event::Progress { fraction, .. } => self.progress.fraction = fraction,
             Event::Done => self.go(Page::Done),
+            Event::RecoveryKey { key } => self.recovery = Some(key),
             Event::Failed { message, .. } | Event::Stopped(message) => {
                 self.progress.failed = Some(message);
             }
@@ -582,7 +596,7 @@ impl Installer {
             Page::Account => self.account(),
             Page::Summary => self.summary(),
             Page::Installing => self.installing(),
-            Page::Done => Space::new().into(),
+            Page::Done => self.done(),
         };
         let mut page = column![head, body].spacing(ui::CONTENT_GAP);
         if let Some(problem) = self.problem {
@@ -727,6 +741,28 @@ impl Installer {
                 page = page.push(before_after(disk, windows.as_ref()));
             }
         }
+        // Encryption, ticked by default on a laptop (ADR 0050).
+        let palette = color::palette();
+        page = page.push(
+            column![
+                component::checkbox(
+                    Tr("installer-encrypt").get(),
+                    self.choices.encrypt,
+                    Some(Message::Encrypt),
+                ),
+                text(
+                    Tr(if self.choices.encrypt {
+                        "installer-encrypt-on"
+                    } else {
+                        "installer-encrypt-why"
+                    })
+                    .get()
+                )
+                .size(ui::LEGEND_SIZE)
+                .color(palette.text_secondary),
+            ]
+            .spacing(ui::TEXT_GAP / 2.0),
+        );
         page.into()
     }
 
@@ -873,6 +909,16 @@ impl Installer {
                 line("installer-summary-language", language.to_owned()),
                 line("installer-summary-keyboard", keyboard.to_owned()),
                 line("installer-summary-account", account),
+                line(
+                    "installer-summary-encryption",
+                    Tr(if self.choices.encrypt {
+                        "installer-summary-encrypted"
+                    } else {
+                        "installer-summary-not-encrypted"
+                    })
+                    .get()
+                    .to_owned(),
+                ),
             ]
             .spacing(ui::TEXT_GAP),
         ]
@@ -903,6 +949,34 @@ impl Installer {
 
     /// At the bottom right, as on Windows' first start: « Retour », « Passer » when the step
     /// may be skipped, then the step's own answer.
+    /// The last page: the recovery key of an encrypted disk, once, to write down.
+    fn done(&self) -> Element<'_, Message> {
+        let Some(key) = &self.recovery else {
+            return Space::new().into();
+        };
+        let palette = color::palette();
+        container(
+            column![
+                text(Tr("installer-recovery-title").get()).color(palette.text_on_cream),
+                text(key.clone())
+                    .font(typography::CODE)
+                    .size(ui::RECOVERY_KEY_SIZE)
+                    .color(palette.text_on_cream),
+                text(Tr("installer-recovery-text").get())
+                    .size(ui::LEGEND_SIZE)
+                    .color(palette.text_on_cream),
+            ]
+            .spacing(ui::TEXT_GAP),
+        )
+        .padding(ui::SAYING_PADDING)
+        .style(|_| container::Style {
+            background: Some(Background::Color(color::palette().cream.into())),
+            border: Border::default().rounded(ui::CHOICE_RADIUS),
+            ..container::Style::default()
+        })
+        .into()
+    }
+
     fn buttons(&self) -> Element<'_, Message> {
         let mut buttons = row![Space::new().width(Length::Fill)]
             .spacing(ui::BUTTON_GAP)
@@ -1179,6 +1253,7 @@ fn step_key(step: Step) -> &'static str {
         Step::Check => "installer-step-check",
         Step::Shrink => "installer-step-shrink",
         Step::Partition => "installer-step-partition",
+        Step::Encrypt => "installer-step-encrypt",
         Step::FormatEfi => "installer-step-format-efi",
         Step::WriteSystem => "installer-step-write-system",
         Step::Identity => "installer-step-identity",

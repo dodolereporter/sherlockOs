@@ -300,19 +300,62 @@ impl Conversation {
     }
 }
 
+/// What the panel's mascot shows (lot A-24e): Sherlock's single state, published by sherlockd,
+/// the launcher and the watchers, when it says more than rest or listening (thinking, waiting
+/// for a consent, an alert, done, failed); else the conversation's own mood, which also holds
+/// when the state cannot be read (the tests, a session without `XDG_RUNTIME_DIR`).
+pub fn panel_mood(
+    published: sherlock_state::State,
+    conversation: sherlock_3d::Mood,
+) -> sherlock_3d::Mood {
+    match published {
+        sherlock_state::State::Rest | sherlock_state::State::Listening => conversation,
+        state => sherlock_3d::Mood::from(state),
+    }
+}
+
+/// Sherlock's state at `path`, at once and at each change, from a thread of its own, for as
+/// long as the panel follows it (lot A-24e): the thread ends once the subscription is gone.
+pub fn follow_state(
+    path: &std::path::Path,
+) -> impl iced::futures::Stream<Item = sherlock_state::State> + use<> {
+    let (sender, receiver) = mpsc::unbounded();
+    let path = path.to_path_buf();
+    let spawned = std::thread::Builder::new()
+        .name("panel-state".into())
+        .spawn(move || {
+            let mut last = None;
+            while !sender.is_closed() {
+                let now = sherlock_state::read(&path);
+                if last != Some(now) {
+                    if sender.unbounded_send(now).is_err() {
+                        return;
+                    }
+                    last = Some(now);
+                }
+                std::thread::sleep(sherlock_state::PACE);
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "the panel does not follow Sherlock's state");
+    }
+    receiver
+}
+
 impl Drop for Conversation {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-/// The panel, `width` wide: Sherlock in his bubble and the title, the conversation (scrolled to
-/// its end), the field of the next request. `field` names the field, for the focus. `mascot`
-/// is `None` when Sherlock does not show in his panel (`panel = off`, lot A-24c): the title
-/// alone then.
+/// The panel, `width` wide: Sherlock in his bubble (his mood from `published`, lot A-24e) and
+/// the title, the conversation (scrolled to its end), the field of the next request. `field`
+/// names the field, for the focus. `mascot` is `None` when Sherlock does not show in his panel
+/// (`panel = off`, lot A-24c): the title alone then.
 pub fn view<'a, M: Clone + 'a>(
     conversation: &'a Conversation,
     mascot: Option<Option<std::sync::Arc<sherlock_3d::Model>>>,
+    published: sherlock_state::State,
     now: Duration,
     field: Field<'a, M>,
     journal: Journal<'a, M>,
@@ -326,10 +369,12 @@ pub fn view<'a, M: Clone + 'a>(
     let bubble = mascot.map(|model| {
         container(
             sherlock_3d::Sherlock3d::new(model)
-                .mood(conversation.mood(now))
+                .mood(panel_mood(published, conversation.mood(now)))
                 // He follows the pointer over the panel's surface (lot M-01).
                 .follow_pointer(true)
                 .head_follows(!sherlock_ui::motion::reduced())
+                // « Réduire les animations »: he holds still, as the companion does.
+                .paused(sherlock_ui::motion::reduced())
                 .width(tokens::BUBBLE)
                 .height(tokens::BUBBLE),
         )
@@ -608,6 +653,38 @@ mod tests {
             ..Exchange::default()
         });
         conversation
+    }
+
+    /// Lot A-24e: the panel's mascot shows Sherlock's single state, the consent asked included,
+    /// and the conversation's own mood when the state says only rest or listening.
+    #[test]
+    fn the_panel_shows_sherlock_s_state_then_its_conversation() {
+        use sherlock_state::State;
+        assert_eq!(panel_mood(State::WaitingConsent, Mood::Think), Mood::Peek);
+        assert_eq!(panel_mood(State::Alert, Mood::Idle), Mood::Peek);
+        assert_eq!(panel_mood(State::Thinking, Mood::Idle), Mood::Think);
+        assert_eq!(panel_mood(State::Success, Mood::Idle), Mood::Success);
+        assert_eq!(panel_mood(State::Failure, Mood::Idle), Mood::Sorry);
+        assert_eq!(panel_mood(State::Listening, Mood::Sorry), Mood::Sorry);
+        assert_eq!(panel_mood(State::Rest, Mood::Think), Mood::Think);
+    }
+
+    #[test]
+    fn the_panel_follows_the_state_file_at_once_and_at_each_change() {
+        use iced::futures::StreamExt as _;
+        use sherlock_state::State;
+        let dir = std::env::temp_dir().join(format!("launcher-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("sherlock/state");
+        sherlock_state::publish(&path, State::Thinking).unwrap();
+        let mut states = Box::pin(follow_state(&path));
+        let first = iced::futures::executor::block_on(states.next());
+        assert_eq!(first, Some(State::Thinking));
+        sherlock_state::publish(&path, State::WaitingConsent).unwrap();
+        let then = iced::futures::executor::block_on(states.next());
+        assert_eq!(then, Some(State::WaitingConsent));
+        drop(states);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

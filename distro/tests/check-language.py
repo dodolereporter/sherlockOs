@@ -122,6 +122,7 @@ INTERFACE_NAMES = {
     "filtre", "texte", "paquet", "paquets", "plan", "empreinte", "depot",
     "lister_lanceurs", "lister_jeux", "etat_graphique", "journal_proton", "lancer_jeu",
     "lanceur", "jeu", "nom",
+    "envoyer_notification", "titre",
 }
 
 # Marker for a French name kept on purpose in a script or configuration file, such as a former

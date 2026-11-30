@@ -13,10 +13,12 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | `distro/update/sherlockos-migrate` | `/usr/lib/sherlockos/sherlockos-migrate` | The migrations' runner |
 | `distro/update/migrations/NNNN-name` | `/usr/lib/sherlockos/migrations/` | The migrations |
 | `distro/update/sherlockos-pacnew` | `/usr/lib/sherlockos/sherlockos-pacnew` | The `.pacnew` left by an update |
+| `distro/update/sherlockos-update-settings` | `/usr/lib/sherlockos/sherlockos-update-settings` | Changes `mode`, `time` and `min_battery`, run by Control Room through pkexec |
 | `distro/update/sherlockos-update-notify` | `/usr/lib/sherlockos/sherlockos-update-notify` | The notifications, run as the user |
 | `distro/update/sherlockos-update.service`, `.timer` | `/usr/lib/systemd/system/` | The scheduled run, every quarter of an hour, enabled by the package |
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
 | `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run asked |
+| `distro/update/org.sherlockos.update.policy` | `/usr/share/polkit-1/actions/` | The action of pkexec for the settings: the administrator's password, kept a few minutes |
 | `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room, kept on upgrade |
 | `distro/update/update.schema.json` | `/usr/share/sherlockos/update.schema.json` | Their keys, values and defaults |
 | `distro/packages/sherlockos-update/PKGBUILD` | | The package, built by `build-any.sh` in `just packages`, in the `sherlockos` group |
@@ -36,8 +38,16 @@ never run; a line that is not valid is ignored and said in the journal, and the 
 | `releases_url` | `https://` (or `file://`) | the releases of `sherlock-kernel/packages`: `https://github.com/sherlock-kernel/packages/releases/download` | No |
 | `archive_url` | `https://` (or `file://`) | `https://archive.archlinux.org/repos` | No |
 
-The page of Control Room comes later; it writes this file through the settings server, from the
-schema.
+The file belongs to root. Control Room's page writes it with
+`pkexec /usr/lib/sherlockos/sherlockos-update-settings mode=notify time=04:30 min_battery=30`
+(lot D-26f): polkit asks the administrator's password through the session's agent, kept a few
+minutes (`auth_admin_keep`, action `org.sherlockos.update.settings`), and pkexec runs nothing else
+for it. The script takes one to three of `mode`, `time` and `min_battery`, each checked by the
+rules `sherlockos-update` reads them with; the addresses never change from there. It replaces the
+last line of each key (the one that counts), or adds one at the end, keeps every other line and
+comment, and replaces the file whole in one rename, 0644 as the package installs it. A pair that
+is not valid refuses the whole call, status 2, and nothing is written. pkexec clears the
+environment: `SHERLOCKOS_UPDATE_CONF`, for the tests, cannot move the file written.
 
 The two addresses live in the script and the schema, both of the package `sherlockos-update`:
 neither the installation nor the package writes them into `update.conf`. When the repository moved
@@ -378,6 +388,10 @@ migration or a reason, the migrations added well numbered and executable.
 `test-run.sh` also runs migrations after the packages: one that fails, the system sent back to
 the snapshot before with its state, the user asked to restart, the release not tried again by the
 timer; then, at the next release, the migration left applied between two snapshots.
+`test-settings.sh`, on any machine: `sherlockos-update-settings` on a throwaway `update.conf`, each
+key in its line, the comments kept, a key added, a value, a key or an address refused leaving the
+file as it was, what it writes valid by `sherlockos-update`'s rules; `test-package.sh` checks the
+policy installed, well formed, naming that program.
 `test-migrate.sh`, on any machine: the order, once each, the journal, a failure that stops the next
 ones, a new system marked applied, a file that is not a migration, two of one number.
 `test-run.sh` also asks a stand-in of `fwupdmgr`: no new firmware, then one, counted, named and
@@ -395,4 +409,5 @@ nothing for the same or an older day, refused when the archive lacks a repositor
 
 ## Not done yet
 
-- The page of Control Room (mode, time, battery, the state, « Installer maintenant »).
+- The page of Control Room (mode, time, battery, the state, « Installer maintenant »): its writer
+  of the settings is there (lot D-26f), the page comes next.

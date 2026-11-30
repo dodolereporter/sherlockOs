@@ -5,6 +5,7 @@
 use std::ops::Range;
 
 use sherlock_ui::control_room::texts as t;
+use sherlock_ui::dock::text as dock;
 use sherlock_ui::icon::Icon;
 
 use crate::apps::Kind;
@@ -18,6 +19,7 @@ pub enum Page {
     Bluetooth,
     Network,
     Appearance,
+    Dock,
     Keyboard,
     Language,
     Touchpad,
@@ -30,12 +32,13 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
         Self::Network,
         Self::Appearance,
+        Self::Dock,
         Self::Keyboard,
         Self::Language,
         Self::Touchpad,
@@ -54,6 +57,7 @@ impl Page {
             Self::Bluetooth => t::BLUETOOTH.get(),
             Self::Network => t::NETWORK.get(),
             Self::Appearance => t::APPEARANCE.get(),
+            Self::Dock => t::DOCK.get(),
             Self::Keyboard => t::KEYBOARD.get(),
             Self::Language => t::LANGUAGE_PAGE.get(),
             Self::Touchpad => t::TOUCHPAD.get(),
@@ -74,6 +78,7 @@ impl Page {
             Self::Bluetooth => t::BLUETOOTH_ABOUT.get(),
             Self::Network => t::NETWORK_ABOUT.get(),
             Self::Appearance => t::APPEARANCE_ABOUT.get(),
+            Self::Dock => t::DOCK_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
             Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
             Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
@@ -94,6 +99,7 @@ impl Page {
             Self::Bluetooth => "bluetooth",
             Self::Network => "network",
             Self::Appearance => "appearance",
+            Self::Dock => "dock",
             Self::Keyboard => "keyboard",
             Self::Language => "language",
             Self::Touchpad => "touchpad",
@@ -117,6 +123,7 @@ impl Page {
             Self::Bluetooth => Icon::Bluetooth,
             Self::Network => Icon::Network,
             Self::Appearance => Icon::Image,
+            Self::Dock => Icon::Gallery,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -154,6 +161,11 @@ pub enum Setting {
     MagnificationFactor,
     AutoHide,
     Position,
+    DockSherlock,
+    StackShown,
+    StackView,
+    StackDisplay,
+    StackSort,
     RightClick,
     TapToClick,
     NaturalScroll,
@@ -206,7 +218,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 77] = [
+    pub const ALL: [Self; 82] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -228,6 +240,11 @@ impl Setting {
         Self::MagnificationFactor,
         Self::AutoHide,
         Self::Position,
+        Self::DockSherlock,
+        Self::StackShown,
+        Self::StackView,
+        Self::StackDisplay,
+        Self::StackSort,
         Self::RightClick,
         Self::TapToClick,
         Self::NaturalScroll,
@@ -310,15 +327,16 @@ impl Setting {
             Self::DarkFrom => (Appearance, t::DARK_FROM.get(), t::HOURS_WORDS.get()),
             Self::Wallpaper => (Appearance, t::WALLPAPER.get(), t::WALLPAPER_WORDS.get()),
             Self::FollowTheme => (Appearance, t::FOLLOW_THEME.get(), t::WALLPAPER_WORDS.get()),
-            Self::DockSize => (Appearance, t::DOCK_SIZE_SEARCH.get(), t::DOCK_WORDS.get()),
-            Self::Magnification => (Appearance, t::MAGNIFICATION.get(), t::DOCK_WORDS.get()),
-            Self::MagnificationFactor => (
-                Appearance,
-                t::MAGNIFICATION_SEARCH.get(),
-                t::DOCK_WORDS.get(),
-            ),
-            Self::AutoHide => (Appearance, t::AUTO_HIDE_SEARCH.get(), t::DOCK_WORDS.get()),
-            Self::Position => (Appearance, t::POSITION_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::DockSize => (Dock, t::DOCK_SIZE_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::Magnification => (Dock, t::MAGNIFICATION.get(), t::DOCK_WORDS.get()),
+            Self::MagnificationFactor => (Dock, t::MAGNIFICATION_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::AutoHide => (Dock, t::AUTO_HIDE_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::Position => (Dock, t::POSITION_SEARCH.get(), t::DOCK_WORDS.get()),
+            Self::DockSherlock => (Dock, dock::SHOW_SHERLOCK.get(), t::DOCK_WORDS.get()),
+            Self::StackShown => (Dock, dock::SHOW_DOWNLOADS.get(), t::STACK_WORDS.get()),
+            Self::StackView => (Dock, dock::VIEW_AS.get(), t::STACK_WORDS.get()),
+            Self::StackDisplay => (Dock, dock::DISPLAY_AS.get(), t::STACK_WORDS.get()),
+            Self::StackSort => (Dock, dock::SORT_BY.get(), t::STACK_WORDS.get()),
             Self::RightClick => (Touchpad, t::RIGHT_CLICK.get(), t::CLICK_WORDS.get()),
             Self::TapToClick => (Touchpad, t::TAP_TO_CLICK.get(), t::CLICK_WORDS.get()),
             Self::NaturalScroll => (Touchpad, t::NATURAL_SCROLL.get(), t::SCROLL_WORDS.get()),
@@ -409,9 +427,9 @@ impl Setting {
         let file = match self.page() {
             Page::Appearance => match self {
                 Self::Theme | Self::LightFrom | Self::DarkFrom => File::Appearance,
-                Self::Wallpaper | Self::FollowTheme => File::Wallpaper,
-                _ => File::Dock,
+                _ => File::Wallpaper,
             },
+            Page::Dock => File::Dock,
             Page::Touchpad => match self {
                 Self::ShowClicks => File::Pointer,
                 _ => File::Touchpad,

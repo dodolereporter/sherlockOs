@@ -6,7 +6,7 @@ cr-no-result = Aucun réglage ne correspond.
 cr-show-sidebar = Afficher les sections
 cr-locked-file = Ce fichier de réglages ne peut pas être modifié.
 cr-appearance = Apparence
-cr-appearance-about = Le thème, le fond d'écran et le dock.
+cr-appearance-about = Le thème et le fond d'écran.
 cr-touchpad = Pavé tactile et souris
 cr-touchpad-about = Comment tes doigts cliquent, glissent et défilent.
 cr-bluetooth = Bluetooth
@@ -428,6 +428,16 @@ cr-keyboards-words = clavier claviers disposition azerty qwerty langue ajouter
 cr-time-zone-words = heure fuseau horaire pays ville
 cr-region-help = Les heures, les nombres et le premier jour de la semaine.
 
+# « Dock » (lot D-26l).
+cr-dock-about = Sa taille, sa place et ce qu’il garde.
+cr-in-the-dock = Dans le Dock
+cr-dock-sherlock-help = Au milieu des applications ; un clic ouvre le lanceur.
+cr-stack-shown-help = La pile du dossier Téléchargements, au bout du Dock.
+cr-downloads-stack = Pile des téléchargements
+cr-stack-view-help = Ce qui s’ouvre quand tu cliques sur la pile.
+cr-stack-display-help = Ses derniers fichiers empilés, ou l’icône du dossier.
+cr-stack-sort-help = L’ordre de ses fichiers.
+cr-stack-words = téléchargements pile dossier éventail grille liste trier
 # « À propos » (lot D-26e).
 cr-about = À propos
 cr-about-about = Ta version de SherlockOS et ce qu’il y a dans ton ordinateur.

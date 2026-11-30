@@ -11,7 +11,9 @@ arch=('any')
 url='https://github.com/sherlock-kernel/SherlockOS'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
-depends=(bash coreutils curl diffutils gnupg jq libarchive libnotify pacman procps-ng snapper systemd util-linux)
+# polkit: pkexec, through which Control Room changes the settings (sherlockos-update-settings).
+depends=(bash coreutils curl diffutils gnupg jq libarchive libnotify pacman polkit procps-ng snapper systemd
+  util-linux)
 optdepends=('flatpak: its applications updated with the system'
             'fwupd: new firmware said, never installed without the user')
 backup=('etc/sherlockos/update.conf')
@@ -25,24 +27,26 @@ done
 source=(
   sherlockos-update
   sherlockos-update-notify
+  sherlockos-update-settings
   sherlockos-migrate
   sherlockos-pacnew
   sherlockos-update.service
   sherlockos-update-now.service
   sherlockos-update.timer
   50-sherlockos-update.rules
+  org.sherlockos.update.policy
   update.conf
   update.schema.json
   "${_migrations[@]}"
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 for _file in "${_migrations[@]}"; do
   sha256sums+=(SKIP)
 done
 
 package() {
   install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify \
-    sherlockos-migrate sherlockos-pacnew
+    sherlockos-update-settings sherlockos-migrate sherlockos-pacnew
   install -d "$pkgdir/usr/lib/sherlockos/migrations"
   local migration
   for migration in "${_migrations[@]}"; do
@@ -55,6 +59,9 @@ package() {
   ln -s ../sherlockos-update.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
   install -D -m 644 50-sherlockos-update.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-update.rules"
+  # Control Room's settings of the updates, through pkexec: the administrator's password.
+  install -D -m 644 org.sherlockos.update.policy \
+    "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.update.policy"
   install -D -m 644 update.conf "$pkgdir/etc/sherlockos/update.conf"
   install -D -m 644 update.schema.json "$pkgdir/usr/share/sherlockos/update.schema.json"
 }

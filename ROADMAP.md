@@ -132,7 +132,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-24f | Session command quoted for greetd, bounded waits | Done (#247) |
 | D-24g | The desktop revealed: the wallpaper zooms back under the blurred curtain, the windows reappear one by one | Done |
 | Q-61, Q-62 | The keyboard and the form on the screen that shows it, the form follows the pointer's screen | Done |
-| - | Reopen the last session's applications | Planned |
+| D-49 | Reopen the last session's applications | In review |
 | - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`) | Planned |
 
 ### Bar and notifications
@@ -159,7 +159,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-21f | The gap below the dock is part of it (Fitts's law) | Done |
 | D-21h | Sherlock moves and leaves the dock like any pinned application, the dock's own menu | Done |
 | D-21i | The dock's menu has its options, Hide and Force quit | Done |
-| - | App Expose with minimized windows and other workspaces; one dot per window, three at most | Planned |
+| D-48 | App Expose with minimized windows and other workspaces; one dot per window, three at most | In review |
 | D-21j, D-21k, D-21k2a to D-21k2d | The trash and the downloads stack at the end of the dock, as macOS's: menu, stack icon, fan, grid or list, drag out of the stack | Done |
 | D-21l, D-21m | Icons shrink when they do not fit, a click on Sherlock opens the launcher | Done |
 | Q-60, Q-69, Q-73 | The dock's saver, theme icons for the trash and the stack, the downloads as a fan whatever their count | Done |
@@ -195,7 +195,7 @@ on the desktop, is still to be checked on the reference laptop.
 | Q-52 to Q-52d | An application brings its window forward (`xdg-activation-v1`, `_NET_ACTIVE_WINDOW`), else asks for attention; launches carry the click's token | Done |
 | Q-57, Q-58, Q-63, Q-65 | Popups: the room around a menu kept clear, menus closing on a click elsewhere, one Wayland connection per application, a popup going away keeps the bar | Done |
 | UI-14a, UI-14b | Continuous corners, in the compositor and in every component | Done |
-| Q-35 | Check and fix: invisible but clickable X11 windows, Super+click through the top layer | Planned |
+| Q-35 | Check and fix: invisible but clickable X11 windows (a still pointer follows the windows), Super+click through the top layer (bar and dock only) | In review |
 | - | Text input method and accent input beyond dead keys | Open question |
 | - | GlobalShortcuts portal (push-to-talk) and key forwarding to XWayland applications | Planned (with J-16) |
 
@@ -227,8 +227,9 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26d, D-26i, D-26j | Changes made elsewhere followed, files off the interface thread, search that scrolls to the setting | Done |
 | D-26n1 to D-26n3, D-26o1, D-26o2 | Network and Bluetooth pages, shared with the bar through `system-services` | Done |
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
+| D-26l | « Dock »: size, magnification, hiding and edge moved from « Apparence », Sherlock and the downloads stack, how it opens, shows and sorts | Done |
 | D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
-| D-26 | Dock and bar, containers, games and graphics card, updates, users (Sherlock's page: A-22c) | Planned |
+| D-26 | Bar, containers, games and graphics card, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons
 
@@ -302,10 +303,10 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | A-22a to A-22c | Useful alerts only: full disk, failed unit, worn battery, security updates; set in Control Room's Sherlock page | Done |
 | A-23 | Local memory: a file of the user's, a fact kept with a consent on its exact sentence (ADR 0041) | Done |
 | A-24a, A-24b | Sherlock's single state, published by `sherlockd`; his head in the bar shows it | In review (#491, #492) |
-| A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | Planned |
+| A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | The companion (A-24d) done; the panel following the state (A-24e) in review |
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), apt, games, the showcase scenarios | Planned |
 | - | Sandboxes and notifications MCP servers | Planned |
-| - | Sherlock searches the clipboard history, with consent | Planned |
+| A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | In review |
 | - | Control Room's page to see, change and erase Sherlock's memory | Planned |
 
 ## J5 and J6: our own base
