@@ -420,6 +420,6 @@ that systemd accepts `sherlockos-update-check.service`.
 
 ## Not done yet
 
-- The page of Control Room (lot D-26k): its model is there (`desktop/control-room/src/updates.rs`:
-  the settings, the state, the check, the installation and the restart asked), the page comes
-  next.
+- On Control Room's « Mises à jour » (lot D-26k): the mode, the time and the battery (written by
+  `sherlockos-update-settings`, lot D-26f), the progress of a run, what each update brings, and
+  the history.

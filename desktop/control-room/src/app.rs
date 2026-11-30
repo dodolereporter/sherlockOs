@@ -493,6 +493,9 @@ pub enum Message {
     /// « À propos »: the system and the machine read (lot D-26e); its link to the release notes.
     About(Box<crate::about::About>),
     OpenReleaseNotes,
+    /// « Mises à jour » (lot D-26k): the settings and the state read, a change, an action of
+    /// the service asked.
+    Updates(crate::updates::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -586,6 +589,8 @@ pub struct App {
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
     pub(crate) about_roots: crate::about::Roots,
+    /// What `sherlockos-update` is set to and did (lot D-26k).
+    pub(crate) updates: crate::updates::View,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -679,6 +684,7 @@ impl App {
             energy: crate::energy::Energy::default(),
             about: None,
             about_roots: crate::about::Roots::default(),
+            updates: crate::updates::View::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -728,9 +734,16 @@ impl App {
             false => Task::none(),
         };
         let energy = energy.map(Message::Energy);
+        let updates = match app.page == Page::Updates {
+            true => app.updates.update(crate::updates::Msg::Tick),
+            false => Task::none(),
+        };
+        let updates = updates.map(Message::Updates);
         (
             app,
-            Task::batch([load, audio, catalog, bluetooth, network, about, energy]),
+            Task::batch([
+                load, audio, catalog, bluetooth, network, about, energy, updates,
+            ]),
         )
     }
 
@@ -857,12 +870,18 @@ impl App {
                 .map(|()| Message::Energy(crate::energy::Msg::Tick)),
             false => Subscription::none(),
         };
+        // The settings and the state of the updates, read again while their page is open.
+        let updates = match self.page == Page::Updates {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Updates(crate::updates::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
             frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
-            asked, closed,
+            updates, asked, closed,
         ])
     }
 
@@ -913,6 +932,9 @@ impl App {
             }
             Message::Energy(message) => {
                 return self.energy.update(message).map(Message::Energy);
+            }
+            Message::Updates(message) => {
+                return self.updates.update(message).map(Message::Updates);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1227,6 +1249,12 @@ impl App {
                 self.sidebar.show(now, false);
                 let tick = crate::energy::Msg::Tick;
                 return self.energy.update(tick).map(Message::Energy);
+            }
+            // The settings and the state of the updates, read as the page opens (lot D-26k).
+            if page == Page::Updates {
+                self.sidebar.show(now, false);
+                let tick = crate::updates::Msg::Tick;
+                return self.updates.update(tick).map(Message::Updates);
             }
         }
         self.sidebar.show(now, false);

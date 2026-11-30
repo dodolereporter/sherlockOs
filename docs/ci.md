@@ -108,16 +108,31 @@ heavy workflows starts with a light job, `changes`, on GitHub's machines: it run
 (`git diff --no-renames --name-only`, no third-party action) and says what the pull request
 touches.
 
+Since lot Q-140, the real tests of the distribution (the packages, the kernels, the install key,
+the installation, the upgrade, the publication) run on `main`, and a pull request runs them only
+when it changes the distribution itself: its recipes, its boot (GRUB, the initramfs, the
+encryption, Plymouth), its migrations, its installation, or what builds them. A pull request that
+only changes the desktop, Sherlock or the docs gets `checks`, `verify` and `test-boot`: about ten
+minutes instead of one and a half to three hours, and six jobs instead of fourteen (`changes` twice,
+`test-boot` and the migrations' `check` among them, under a minute each).
+
 | Workflow | Its heavy jobs run when the pull request changes |
 | --- | --- |
-| `ci-distro.yml`: `scripts`, `packages`, `image`, `install` | `distro/`, `desktop/`, `sherlock/`, `third_party/`, `assets/`, `TRADEMARKS.md`, `docs/design/images/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, `VERSION`, `justfile`, `ci-distro.yml`, `.github/scripts/` |
-| `ci-boot.yml`: `boot-bench` | `distro/builder/`, `distro/tests/`, `justfile`, `ci-boot.yml`, `.github/scripts/` |
+| `ci-distro.yml`: `scripts`, `packages`, `kernels`, `repository`, `image`, `install`, `upgrade` | `distro/`, `desktop/installer/`, `desktop/install-engine/`, `assets/`, `third_party/`, `TRADEMARKS.md`, `rust-toolchain.toml`, `.cargo/`, `VERSION`, `justfile`, `ci-distro.yml`, `.github/scripts/` |
+| `ci-boot.yml`: the bench steps of `test-boot` | `distro/builder/`, `distro/tests/`, `justfile`, `ci-boot.yml`, `.github/scripts/` |
 
-The first list is what the recipe ships or builds from (`distro/packages/sherlockos/PKGBUILD`: the
-workspace's crates, the vendored ones, the cursors, wallpapers and icons of `assets/`, Sherlock's
-still picture that the lock screen and `sherlock-3d` build in, the mascot's license), and what
-builds the images. A pull request that only changes the docs or `ci-rust.yml` runs none of them;
-one that changes Evidence builds the packages and the images, but does not run the boot bench.
+The first list is `full_paths` of `changes.sh`. What it leaves out is compiled and tested by
+`checks` and `verify` on every pull request: the rest of `desktop/` and `sherlock/`, `Cargo.toml`
+and `Cargo.lock`, `docs/` (`docs/design/images/` included: Rust builds it in), the Markdown files
+at the root. Those changes reach the packages, the key and the installed system on `main`, whose
+run builds, boots, installs and upgrades everything before it publishes: a failure there is
+`main`'s, and the next pull request fixes it. The user's journey of lot Q-110, which runs in
+`install`, therefore checks a change of the desktop on `main` only.
+
+`changes.sh` keeps a second list, `distro_paths`, wider: what the packages and the images are made
+of, the `push` paths of `ci-distro.yml` on `main` (a commit of `main` that only changes the docs
+builds nothing). Its self-test checks that each path of the first list is in the second, and the
+second in the workflow.
 
 - On `main`, every Monday and by hand, `changes.sh` says yes to everything: `main` builds the
   image and publishes. `ci-distro.yml` still runs on `main` only for the commits that change what
@@ -202,7 +217,7 @@ they install their libraries with `sudo apt-get`; so do `kernels` and `repositor
 | Event | Machine of a heavy job |
 | --- | --- |
 | Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `install`) too |
-| Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never outside code on the author's machines |
+| Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never a pull request's code on the author's machines (`upgrade` included since lot Q-140) |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
 A fork's pull request can change the workflows themselves, so the routing alone does not protect

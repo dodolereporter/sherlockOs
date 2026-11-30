@@ -8,29 +8,69 @@ try on the machine: the install key is booted on the author's laptop to check ea
 
 | Package | Content |
 | --- | --- |
-| `sherlockos-hardware` | `amd-ucode` and `intel-ucode` (loaded first, from the initramfs: `microcode` hook); the firmware of Arch's split packages `linux-firmware-amd`, `-amdgpu`, `-radeon`, `-intel`, `-mediatek`, `-realtek`, `-atheros`, `-broadcom`, `-cirrus`; `sof-firmware` and `alsa-ucm-conf` (sound); `bluez` and `bluez-utils` (Bluetooth, service enabled); `power-profiles-daemon` (enabled); `fwupd` (firmware updates, started when asked); `sherlockos-hardware-packages` |
+| `sherlockos-hardware` | `amd-ucode` and `intel-ucode` (loaded first, from the initramfs: `microcode` hook); the firmware of Arch's split packages `linux-firmware-amd`, `-amdgpu`, `-radeon`, `-intel`, `-mediatek`, `-realtek`, `-atheros`, `-broadcom`, `-cirrus`, `-ti`, `-other`; `sof-firmware` and `alsa-ucm-conf` (sound); `bluez` and `bluez-utils` (Bluetooth, service enabled); `power-profiles-daemon` (enabled); `fwupd` (firmware updates, started when asked); `sherlockos-hardware-packages` |
 | `sherlockos-hw-asus` | Proposed on ASUS machines, not in the image: Arch's `asusctl` (keyboard light, fans, charge limit, profiles; its daemon is started by its own udev rule on ASUS machines) and our `supergfxctl` 5.2.7 (graphics modes; MPL-2.0, built from asus-linux.org's sources at that version, `distro/packages/supergfxctl`), its daemon enabled by the package, with a condition that skips it outside an ASUS machine |
 
 **Why the split firmware packages.** The whole `linux-firmware` is about 830 MiB, mostly the
 firmware of server network cards (Mellanox, Marvell, QLogic, Netronome) and of phone and
-embedded chips (`linux-firmware-qcom`, 210 MiB). The packages above, about 300 MiB, cover the
-graphics, Wi-Fi, Bluetooth, wired network and sound chips of laptops and desktops. NVIDIA cards
-take their GSP firmware from `nvidia-utils` (ADR 0042), not from `linux-firmware-nvidia`, which is
-for nouveau. A machine that needs another one gets it from Arch: `pacman -S linux-firmware-<maker>`.
+embedded chips (`linux-firmware-qcom`, 210 MiB). The packages above, about 330 MiB, cover the
+graphics, Wi-Fi, Bluetooth, wired network and sound chips of laptops and desktops; `-ti` (6 MiB)
+and `-other` (22 MiB) since lot S-32, for the speaker amplifiers of many recent laptops (TI's
+TAS2781, Awinic's AW88399), Creative's sound cards, the AIC8800 and Redpine Wi-Fi keys and NXP's
+Bluetooth. NVIDIA cards take their GSP firmware from `nvidia-utils` (ADR 0042).
+
+**What Arch has and the image does not carry**, at the date of `distro/arch/snapshot`:
+
+| Package | Size | For | On SherlockOS |
+| --- | --- | --- | --- |
+| `linux-firmware-nvidia` | 104 MiB | nouveau, NVIDIA cards before Turing | Proposed to those cards (below) |
+| `linux-firmware-marvell` | 82 MiB | Marvell's Wi-Fi (`mwifiex`, `mwl8k`, `libertas`: Surface Pro 3 to 7, Surface Book and Laptop 1 and 2), and its server chips | Proposed to Marvell's Wi-Fi on PCI (vendor `11ab` or `1b4b`, class `0280`) or USB (vendor `1286`) |
+| `linux-firmware-qcom` | 219 MiB | Snapdragon machines (ARM) | Not proposed: outside the target |
+| `-mellanox`, `-nfp`, `-qlogic`, `-liquidio` | | Server network cards | Not proposed |
+| `alsa-firmware` | 3 MiB | Old PCI sound cards (Echo, Digigram) | Not proposed |
+
+A machine that needs another one gets it from Arch: `pacman -S linux-firmware-<maker>`.
+
+**NVIDIA's cards before Turing.** NVIDIA's open modules, the only NVIDIA modules Arch has at the
+date of the snapshot (`nvidia-open` 620), drive Turing and later (GTX 16, RTX 20 and later, MX450
+and later): their PCI device IDs start at `1e00`. Since NVIDIA's driver 590 (December 2025), Arch
+no longer has the closed modules: Maxwell, Pascal and Volta cards (GTX 750 to GTX 1080 Ti, MX110
+to MX350, Titan V) need the 580 branch, Kepler the 470 one, both only in the AUR
+(`nvidia-580xx-dkms`, `nvidia-470xx-dkms`), with their own libraries, which `nvidia-utils` 620
+excludes. SherlockOS does not carry them: they would be a second NVIDIA set to build for both
+kernels and keep with them, for cards NVIDIA itself stopped. Those cards run on the kernel's
+`nouveau` and Mesa, as on any Arch without NVIDIA's driver: nothing to install for the screen (not
+tried on such a card by the CI, which has none); `sherlockos-hardware-packages` proposes
+`linux-firmware-nvidia`, which nouveau needs to accelerate Maxwell 2, Pascal and Volta. A machine
+with an older card and a newer one gets NVIDIA's modules for the newer. What would change this:
+users of such cards asking for the gaming performance of NVIDIA's driver; the 580 branch would
+then be built in the kernel set (`docs/kernels.md`) as `nvidia-open` is.
+
+**Broadcom's wl.** A few Broadcom Wi-Fi cards run only with Broadcom's closed `wl` driver: BCM4360
+and BCM4352 (MacBooks of 2013 to 2015, some Dell and HP laptops), BCM43142, BCM4331, BCM4321/4322,
+BCM4311/4312, BCM43227/43228 (PCI vendor `14e4`, devices `4311`, `4312`, `4315`, `4328` to
+`432d`, `4331`, `4358`, `4359`, `4360`, `4365`, `43a0`, `43b1`). Arch only has its sources
+(`broadcom-wl-dkms`); SherlockOS builds no module on a machine, so the kernel set builds it for
+both kernels, as NVIDIA's (`broadcom-wl` and `broadcom-wl-lts`, `docs/kernels.md`), and
+`sherlockos-hardware-packages` proposes them to those cards only. `broadcom-wl` keeps the open
+drivers that would take the card first (`b43`, `bcma`, `ssb`, `brcmsmac`, `brcmfmac`) out, as
+Arch's package does: the other Broadcom cards, which `brcmfmac` and `brcmsmac` run with
+`linux-firmware-broadcom`, never get it.
 
 **What belongs to a maker is proposed, not shipped.** The image carries what most machines need
 (the firmware above, microcode, sound, Bluetooth); the packages of a maker are downloaded when
 the machine needs them, after the user agrees, as Windows Update does for drivers. Their list
 comes from `sherlockos-hardware-packages`, which reads the machine's description of itself
-(`/sys/class/dmi/id/sys_vendor`) and its PCI devices: `sherlockos-hw-asus` on an ASUS machine;
-`nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both kernels, which
-bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA is there (PCI vendor
-`10de`, display class `03`; not its sound chip, class `04`). A machine with AMD or Intel graphics
-alone is never given them: the system image has the kernels without their NVIDIA modules.
-NVIDIA's open modules drive the cards from Turing on (GTX 16, RTX 20 and later).
+(`/sys/class/dmi/id/sys_vendor`) and its PCI and USB devices: `sherlockos-hw-asus` on an ASUS
+machine; `nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both
+kernels, which bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA from
+Turing on is there (PCI vendor `10de`, display class `03`, device `1e00` or above; not its sound
+chip, class `04`), `linux-firmware-nvidia` for an older one; `broadcom-wl` and `broadcom-wl-lts`,
+`linux-firmware-marvell` for the Wi-Fi cards above. A machine with AMD or Intel graphics alone is
+never given NVIDIA's modules: the system image has the kernels without them.
 `distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh` (`just test-update`) tries
-the list against fake `/sys` folders: QEMU, an AMD machine, the reference laptop, an NVIDIA
-desktop, an NVIDIA sound chip alone.
+the list against fake `/sys` folders: QEMU, an AMD machine, the reference laptop, NVIDIA desktops
+of each generation, an NVIDIA sound chip alone, Broadcom's and Marvell's cards.
 
 ## The drivers of the machine (lot S-23b)
 
@@ -47,8 +87,9 @@ the system starts on its other chip, and the notification below proposes them.
 
 **On a system installed without them** (from the first beta, or a card added since):
 `sherlockos-hardware-offer`, started with the session (`/etc/xdg/autostart`, never on the key),
-says « Des pilotes sont disponibles pour ta machine », naming the NVIDIA driver or ASUS's tools,
-with « Installer » and « Plus tard ». « Plus tard » stays silent until the list changes
+says « Des pilotes sont disponibles pour ta machine », naming the NVIDIA driver, nouveau's
+firmware, Broadcom's driver, Marvell's firmware or ASUS's tools, with « Installer » and « Plus
+tard ». « Plus tard » stays silent until the list changes
 (`~/.local/state/sherlockos/hardware-offered`). « Installer » runs
 `pkexec /usr/lib/sherlockos/sherlockos-hardware-install`: an administrator's password (polkit
 action `org.sherlockos.hardware.install`), then `pacman -S --needed` of the list it reads again
