@@ -329,6 +329,28 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 [ "$flathub" = yes ] || ok=0
 [ "$printing" = active ] || ok=0
 
+# Every application of the menu starts (Q-105): the program its desktop entry runs is found in
+# the PATH the session has, or by its full path. Control Room's entry ran a program that was not
+# in the PATH, and nothing saw it before the author clicked on it.
+unrunnable=""
+for entry in /usr/share/applications/*.desktop; do
+	[ -f "$entry" ] || continue
+	program=$(sed -n 's/^Exec=//p' "$entry" | head -n 1)
+	# shellcheck disable=SC2086 # split into words on purpose, as a desktop entry is
+	set -- $program
+	while [ "$#" -gt 0 ] && { [ "$1" = env ] || case "$1" in *=*) true ;; *) false ;; esac; }; do
+		shift
+	done
+	[ "$#" -gt 0 ] || continue
+	case "$1" in
+	/*) [ -x "$1" ] || unrunnable="$unrunnable ${entry##*/}" ;;
+	*) PATH=/usr/local/bin:/usr/bin command -v "$1" >/dev/null 2>&1 ||
+		unrunnable="$unrunnable ${entry##*/}" ;;
+	esac
+done
+printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
+[ -z "$unrunnable" ] || ok=0
+
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
 # greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
 # window up, the account's password emptied: no login stands between the key and the installer.

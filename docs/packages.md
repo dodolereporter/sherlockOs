@@ -26,9 +26,9 @@ them all.
 | Package | Content |
 | --- | --- |
 | `sherlockos-compositor` | `compositor`, and the `ptrace_scope` setting (`/usr/lib/sysctl.d`) |
-| `sherlockos-shell` | `sherlockos-session` and its entry for the login screen, bar, dock, launcher, applications view, clipboard panel, notifications, lock screen and its PAM service, autostart, application icons, lock pictures, portal setting |
+| `sherlockos-shell` | `sherlockos-session` and its entry for the login screen, bar, dock, launcher, applications view, clipboard panel, notifications, lock screen and its PAM service, autostart, application icons, lock pictures, portal setting; depends on `xdg-user-dirs`, with which the session creates the user's folders in its language (Q-105) |
 | `sherlockos-evidence` | Evidence, linked into `/usr/bin`, and its desktop entry |
-| `sherlockos-control-room` | Control Room and its desktop entry |
+| `sherlockos-control-room` | Control Room, linked into `/usr/bin` as `control-room`, which its desktop entry runs (Q-105), and that entry |
 | `sherlockos-portal` | `sherlock-portal`, its portal file and its D-Bus service |
 | `sherlockos-themes` | The icon theme (`/usr/share/icons/SherlockOS`), the cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
 | `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
