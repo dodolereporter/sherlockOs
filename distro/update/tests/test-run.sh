@@ -50,6 +50,15 @@ cat >"$root/bin/systemd-run" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ROOT/notified"
 STUB
+# fwupdmgr: its calls logged; the updates of $root/firmware.json, none (status 2) without it.
+cat >"$root/bin/fwupdmgr" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_ROOT/fwupd"
+case "$1" in
+    refresh) exit 2 ;;
+    get-updates) [[ -f "$FAKE_ROOT/firmware.json" ]] || exit 2; cat "$FAKE_ROOT/firmware.json" ;;
+esac
+STUB
 cp /usr/bin/sleep "$root/bin/gamescope"
 chmod +x "$root/bin/"*
 export PATH="$root/bin:$PATH" FAKE_ROOT="$root"
@@ -67,6 +76,9 @@ power 1 80
 install -d "/usr/lib/modules/$(uname -r)"
 version() {
     pacman -Q "$1" | awk '{ print $2 }'
+}
+not() {
+    ! "$@" >/dev/null 2>&1
 }
 # told KIND: how many notifications of that kind user1 was sent.
 told() {
@@ -110,6 +122,9 @@ check "pacman's databases are those of the plan" \
 check "the state says it" test "$(state result)" == installed
 check "no restart needed" test "$(state restart)" == no
 check "the user is told, in the session" test "$(told installed)" == 1
+check "fwupd asked: no new firmware" test "$(state firmware)" == 0
+printf '%s' '{"Devices":[{"Name":"System Firmware","Version":"1.0","Releases":[{"Version":"1.2"}]},{"Name":"Touchpad","Version":"3"}]}' \
+    >"$root/firmware.json"
 check "a second scheduled run the same day does nothing" test "$(status run --scheduled)" == 0
 check "and says so" grep -q 'not yet' "$root/out"
 
@@ -123,6 +138,9 @@ check "but does not install" test "$(version sherlockos-hello)" == 1.1-1
 check "the state says it is ready" test "$(state result)" == ready
 check "the user is told it is ready" test "$(told ready)" == 1
 check "asked by the user, it installs" test "$(status run --now)" == 0
+check "a new firmware: the state counts it" test "$(state firmware)" == 1
+check "and names it" grep -qx 'System Firmware: 1.0 -> 1.2' /var/lib/sherlockos-update/firmware
+check "the user is told" test "$(told firmware)" == 1
 check "1.2 is installed" test "$(version sherlockos-hello)" == 1.2-1
 check "a unit failed after: the state says it" test "$(state result)" == problems
 check "and names it" grep -q 'broken.service failed' /var/lib/sherlockos-update/state
@@ -140,6 +158,8 @@ check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
 check "the user is asked to restart" test "$(told restart)" == 1
+check "the same firmware is not told again" test "$(told firmware)" == 1
+check "and never installed" not grep -qE '^(update|install|upgrade)' "$root/fwupd"
 
 release repo-2026.01.05-1 sherlockos-hello-1.2 linux-1.2 nvidia-open-1.1
 index repo-2026.01.05-1
