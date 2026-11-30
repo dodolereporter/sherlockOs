@@ -30,9 +30,10 @@
 #                  made from OVMF's when missing; a throwaway copy by default
 #   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
 #                  "end ret" to start the last entry of GRUB's menu)
-#   BOOT_SERIAL_INPUT  a line typed on the serial port once BOOT_SERIAL_INPUT_AFTER is in its
-#                  log (the passphrase of an encrypted disk, asked by the initramfs on the
-#                  serial console); the port is then a pair of pipes rather than a file
+#   BOOT_KEYS_DELAY  seconds waited after BOOT_KEYS_AFTER before pressing them; 0 by default
+#   BOOT_KEYS_EVERY  seconds after which the keys are pressed again, until the marker (the
+#                  passphrase of an encrypted disk, typed in the splash, which may not listen yet);
+#                  once by default
 #   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
 #                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
 #   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
@@ -146,14 +147,6 @@ else
     printf 'boot: no KVM, QEMU emulates the processor (slower)\n'
 fi
 
-# The serial port: a file, or pipes when something is to be typed on it.
-serial=(-chardev "file,id=serial,path=$log")
-if [[ -n "${BOOT_SERIAL_INPUT:-}" ]]; then
-    mkfifo "$temp/serial.in" "$temp/serial.out"
-    serial=(-chardev "pipe,id=serial,path=$temp/serial")
-    cat "$temp/serial.out" >>"$log" &
-fi
-
 # snapshot=on: the writes of the booted system do not touch the tested image (unless BOOT_PERSIST).
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
@@ -162,7 +155,7 @@ qemu-system-x86_64 \
     -drive "if=pflash,format=raw,unit=1,file=$vars" \
     -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
     -vga std -display none \
-    "${serial[@]}" -serial chardev:serial \
+    -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
     "${direct[@]}" "${network[@]}" \
     -no-reboot &
@@ -182,8 +175,7 @@ marker_seen() {
 }
 
 result=""
-keys_sent=0
-typed=0
+keys_at=""
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
@@ -206,15 +198,18 @@ while [[ -z "$result" ]]; do
         fi
     elif [[ -n "${BOOT_FAIL_MARKER:-}" ]] && grep -qa -- "^$BOOT_FAIL_MARKER" "$log"; then
         result="$BOOT_FAIL_MARKER written"
-    elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
-        keys_sent=1
+    elif [[ -n "${BOOT_KEYS:-}" && -z "$keys_at" ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
+        # The time the keys are first pressed; then again every BOOT_KEYS_EVERY seconds.
+        keys_at=$((SECONDS + ${BOOT_KEYS_DELAY:-0}))
+    elif [[ -n "$keys_at" && "$keys_at" != done ]] && ((SECONDS >= keys_at)); then
         # shellcheck disable=SC2086 # one argument per key.
         python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
-        printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
-    elif [[ -n "${BOOT_SERIAL_INPUT:-}" && "$typed" == 0 ]] && grep -qa -- "${BOOT_SERIAL_INPUT_AFTER:-passphrase}" "$log"; then
-        typed=1
-        printf '%s\n' "$BOOT_SERIAL_INPUT" >"$temp/serial.in"
-        printf 'boot: a line typed on the serial port\n'
+        printf 'boot: keys pressed after %s s\n' "$((SECONDS - start))"
+        if [[ -n "${BOOT_KEYS_EVERY:-}" ]]; then
+            keys_at=$((SECONDS + BOOT_KEYS_EVERY))
+        else
+            keys_at=done
+        fi
     elif ((SECONDS - start >= timeout)); then
         if [[ "$capture_only" == 1 ]]; then
             result=captured

@@ -228,8 +228,11 @@ twice with the firmware's variables kept: SherlockOS from its firmware entry to 
 Windows' entry of GRUB's menu, which shows since there is another system (the keys End, Up and
 Enter, pressed through QMP: « Réglages du firmware » comes last) to WINDOWS-OK.
 
-`just test-install-encrypted <iso>` installs `encrypted.json` and types its passphrase on the
-serial port when the initramfs asks it (`BOOT_SERIAL_INPUT`).
+`just test-install-encrypted <iso>` installs `encrypted.json`, then boots the disk: GRUB reads
+the kernels on the clear `/boot`, and the splash asks the passphrase (it does not ask on the
+serial port). The bench types it on the keyboard through QMP, as an AZERTY keyboard types it,
+25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
+`BOOT_KEYS_EVERY`).
 
 The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
