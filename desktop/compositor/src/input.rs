@@ -791,15 +791,12 @@ impl State {
         }
     }
 
-    /// The menu of a window (xdg_popup) under `pos`, the front window's first: drawn in front
-    /// of the top layer, it takes the pointer there (lot D-24k).
+    /// The menu of a window (xdg_popup) or the X11 menu (override-redirect window) under
+    /// `pos`, the front one first: drawn in front of the top layer, they take the pointer there
+    /// (lots D-24k, D-24l).
     fn popup_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
         let now = self.now();
-        let shown = |w: &&Window| {
-            self.is_visible(w)
-                && self.minimize_progress(w, now).is_none()
-                && !is_override_redirect(w)
-        };
+        let shown = |w: &&Window| self.is_visible(w) && self.minimize_progress(w, now).is_none();
         for window in self.space.elements().rev().filter(shown) {
             let Some(loc) = self
                 .space
@@ -808,9 +805,11 @@ impl State {
             else {
                 continue;
             };
-            if let Some((surface, origin)) =
-                window.surface_under(pos - loc.to_f64(), WindowSurfaceType::POPUP)
-            {
+            let kind = match is_override_redirect(window) {
+                true => WindowSurfaceType::ALL,
+                false => WindowSurfaceType::POPUP,
+            };
+            if let Some((surface, origin)) = window.surface_under(pos - loc.to_f64(), kind) {
                 return Some(Hit::Surface(
                     window.clone(),
                     surface,
