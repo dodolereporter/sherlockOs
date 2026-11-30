@@ -124,7 +124,7 @@ impl Page {
             Self::Network => Icon::Network,
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
-            Self::Dock => Icon::Gallery,
+            Self::Dock => Icon::Dock,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
