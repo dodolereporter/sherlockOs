@@ -135,6 +135,8 @@ enum Shortcut {
     Projection,
     /// A key while the projection chooser is open (lot D-39).
     ProjectionKey(Keysym),
+    /// A key the previews above a dock icon take (lot D-50).
+    PreviewsKey(Keysym),
     /// Space: starts the launcher, or closes it (lot C-01).
     Launcher,
     /// Comma: opens Control Room, as Cmd + , opens the settings on macOS (lot Q-31).
@@ -935,6 +937,12 @@ impl State {
                 state.intercepted_keys.push(key);
                 return FilterResult::Intercept(Some(Shortcut::CancelDrag));
             }
+            // The previews above a dock icon: Escape, and the arrows when opened from the
+            // keyboard (lot D-50).
+            if state.previews_take_key(sym) {
+                state.intercepted_keys.push(key);
+                return FilterResult::Intercept(Some(Shortcut::PreviewsKey(sym)));
+            }
             if state.overview_open() && sym == Keysym::Escape {
                 state.intercepted_keys.push(key);
                 return FilterResult::Intercept(Some(Shortcut::CloseOverview));
@@ -1036,6 +1044,10 @@ impl State {
             }
             Shortcut::ProjectionKey(sym) => {
                 self.projection_key(sym);
+                return;
+            }
+            Shortcut::PreviewsKey(sym) => {
+                self.previews_key(sym);
                 return;
             }
             Shortcut::ToggleOverview => {
@@ -1254,6 +1266,9 @@ impl State {
             // Mission Control: no client has the pointer (lot D-33).
             self.overview_motion(location);
             None
+        } else if self.previews_motion(location) {
+            // The previews above a dock icon (lot D-50).
+            None
         } else if self.over_thumbnail(location) {
             // The thumbnail of a screenshot (lot D-35e).
             self.thumbnail_motion(location);
@@ -1427,6 +1442,14 @@ impl State {
             pointer.button(self, &event);
             pointer.frame(self);
             self.thumbnail_button(state == ButtonState::Pressed, location);
+            return;
+        }
+        // The previews above a dock icon: a click on them goes to no client, one elsewhere
+        // closes them and goes through (lot D-50).
+        let pressed = state == ButtonState::Pressed;
+        if self.previews_shown() && self.previews_button(button == BTN_LEFT, pressed, location) {
+            pointer.button(self, &event);
+            pointer.frame(self);
             return;
         }
         if self.overview_open() {

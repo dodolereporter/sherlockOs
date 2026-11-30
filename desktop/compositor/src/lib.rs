@@ -23,6 +23,7 @@ pub mod displays;
 pub mod dmabuf;
 mod dnd;
 mod dnd_x11;
+pub mod dock_previews;
 pub mod edid;
 pub mod focus;
 pub mod fullscreen;
@@ -299,6 +300,8 @@ pub struct State {
     themes: theme::Themes,
     /// Mission Control (lot D-33).
     overview: mission_control::Overview,
+    /// The previews of the windows above a dock icon (lot D-50).
+    previews: dock_previews::Previews,
     /// Opening and closing of the windows (lot D-34).
     window_anims: window_anim::WindowAnims,
     /// The shell's menus and panels closing (lot UI-06).
@@ -497,6 +500,7 @@ impl State {
             decorations: decorations::Decorations::new(&dh),
             themes: theme::Themes::default(),
             overview: mission_control::Overview::default(),
+            previews: dock_previews::Previews::default(),
             window_anims: window_anim::WindowAnims::default(),
             popup_anims: popup_anim::PopupAnims::default(),
             media_keys: None,
