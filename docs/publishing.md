@@ -99,6 +99,13 @@ also builds and boots the disk) and `install`:
 5. removes the dated releases beyond the `REPO_KEEP_RELEASES` last ones (5 by default, a variable
    of the repository), never the one the index names.
 
+Then `check-published.sh` reads the publication back as an installed system does, over the
+network: the index at the default `index_url` of `sherlockos-update` (read from the script itself),
+over https with GitHub's redirections, signed by the project's key, naming the release just made;
+then that release's `sherlockos.db` and its signature. A publication an installed system could not
+follow turns `main` red. Before lot Q-100 nothing checked this path: the tests read their index by
+`file://`, and `sherlockos-update` did not follow GitHub's redirections (fixed in lot Q-99).
+
 A run stopped at any point leaves the clients on a complete release: before step 4 the index
 still names the previous one; during it, the index is missing for a moment and clients keep their
 release.
