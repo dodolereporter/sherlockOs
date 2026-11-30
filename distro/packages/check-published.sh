@@ -33,19 +33,32 @@ trap 'rm -rf "$work"' EXIT
 gpg --batch --quiet --dearmor --output "$work/keyring.gpg" \
     "$repo/distro/packages/sherlockos-keyring/sherlockos.key"
 
-# As sherlockos-update fetches: https only, redirections followed, a few attempts.
+# As sherlockos-update fetches: https only, redirections followed. An asset just uploaded may
+# answer 404 for a while (GitHub's storage catching up): up to five minutes of attempts.
 fetch() {
     curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 5 --max-time 120 \
-        --retry 5 --retry-delay 10 --retry-all-errors -o "$2" "$1"
+        --retry 20 --retry-delay 15 --retry-all-errors -o "$2" "$1"
 }
 
-fetch "$index_url" "$work/index.asc" || fail "the index cannot be downloaded from $index_url"
-[[ -s "$work/index.asc" ]] || fail "the index downloaded from $index_url is empty"
-gpgv --quiet --keyring "$work/keyring.gpg" --output "$work/index" "$work/index.asc" 2>/dev/null ||
-    fail "the index at $index_url is not signed by the project's key"
-serial="$(sed -n 's/^serial=\([0-9]\{14\}\)$/\1/p' "$work/index" | head -n 1)"
-tag="$(sed -n 's/^tag=\(repo-[0-9.]*-[0-9]*\)$/\1/p' "$work/index" | head -n 1)"
-[[ -n "$serial" && -n "$tag" ]] || fail "the index has no serial or no tag"
+# The index just replaced may still be served as it was for a few minutes (GitHub's storage): read
+# it again until it names the release just published, for up to ten minutes.
+read_index() {
+    fetch "$index_url" "$work/index.asc" || fail "the index cannot be downloaded from $index_url"
+    [[ -s "$work/index.asc" ]] || fail "the index downloaded from $index_url is empty"
+    gpgv --quiet --keyring "$work/keyring.gpg" --output "$work/index" "$work/index.asc" 2>/dev/null ||
+        fail "the index at $index_url is not signed by the project's key"
+    serial="$(sed -n 's/^serial=\([0-9]\{14\}\)$/\1/p' "$work/index" | head -n 1)"
+    tag="$(sed -n 's/^tag=\(repo-[0-9.]*-[0-9]*\)$/\1/p' "$work/index" | head -n 1)"
+    [[ -n "$serial" && -n "$tag" ]] || fail "the index has no serial or no tag"
+}
+read_index
+attempt=1
+while [[ -n "$expected" && "$tag" != "$expected" && "$attempt" -lt 40 ]]; do
+    say "the index still names $tag, not $expected: read again in 15 s"
+    sleep 15
+    read_index
+    attempt=$((attempt + 1))
+done
 say "the index, signed, serial $serial, names $tag"
 if [[ -n "$expected" && "$tag" != "$expected" ]]; then
     fail "the index names $tag, not the release just published, $expected"

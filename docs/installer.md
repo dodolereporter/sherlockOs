@@ -80,6 +80,9 @@ sherlockos-install run -                # the plan on the standard input (the wi
 | `account.user` | A user name for `useradd`, not a system account's |
 | `account.password_hash` | The password hashed by crypt(5), yescrypt (`$y$`) or SHA-512 (`$6$`) |
 
+| `encryption` | Optional: `{ "passphrase" }`, SherlockOS's partition in a LUKS2 container (ADR 0050, proposed); the window gives the account's password |
+| `account.grub_password_hash` | Optional: the password for GRUB's superuser, from `grub-mkpasswd-pbkdf2`, written to `/etc/sherlockos/grub-password` (0600) where `sherlockos-grub-config` reads it (lot S-19) |
+
 A field the engine does not know is refused, as is a plan of another version.
 
 ### The events
@@ -123,6 +126,23 @@ only `--force` is the read after SherlockOS's own shrink.
 
 **For the user:** at the first start of Windows after the installation, Windows checks its disk
 (chkdsk) once. This is normal: the shrink marks the volume for that check.
+
+### Encrypted (ADR 0050, proposed)
+
+`partition` adds a clear `/boot` (ext4, 1 GiB) before SherlockOS's partition; the step `encrypt`
+makes that partition a LUKS2 container (Argon2id, AES-XTS) and opens it as
+`/dev/mapper/sherlockos`, the passphrase on the standard input only; the system is written
+inside. `configure` moves the image's `/boot` onto its partition (and `/etc/fstab`), adds the
+`encrypt` hook before `filesystems` (`/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf`) and
+`cryptdevice=UUID=…:sherlockos` to `/etc/kernel/cmdline`; `bootloader` gives
+`sherlockos-grub-config` the clear `/boot` (`--boot-uuid`), so that the menu reads the kernels at
+its top, GRUB being unable to open the container. The initramfs asks the passphrase, in the
+splash once Plymouth's hook is there. A recovery key (eight groups of six digits) goes into a
+second slot and is given once to the window (`{"event":"recovery-key"}`), which shows it on the
+last page; it is never in the journal.
+
+When the account's password changes, Control Room is to offer changing the disk's too: the two
+are separate slots (ADR 0050).
 
 ## What an installation writes, and how it changes later
 
@@ -177,8 +197,9 @@ machine):
 | `bootloader`, beside Windows | `/efi/grub/other-systems.cfg`: an entry for each system `os-prober` found | never (a system added later: run `os-prober` again) |
 | `bootloader`, beside Windows | `/etc/sherlockos/grub-not-fallback`: the fallback path is Windows' | never |
 
-The layout with LUKS (S-21g) adds its items here: `/etc/crypttab`, the `encrypt` hook, GRUB's
-password.
+| `partition`, `encrypt`, encrypted | The clear `/boot` (ext4), the LUKS2 container, its recovery key in a second slot | never |
+| `configure`, encrypted | `/boot` in `/etc/fstab`, `/etc/mkinitcpio.conf.d/zz-sherlockos-luks.conf`, `cryptdevice=` in `/etc/kernel/cmdline` | migration |
+| `configure` | GRUB's password hash in `/etc/sherlockos/grub-password`, when the plan gives one | never |
 
 ## The system image
 
@@ -207,7 +228,13 @@ twice with the firmware's variables kept: SherlockOS from its firmware entry to 
 Windows' entry of GRUB's menu, which shows since there is another system (the keys End, Up and
 Enter, pressed through QMP: « Réglages du firmware » comes last) to WINDOWS-OK.
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs both. The serial logs
+`just test-install-encrypted <iso>` installs `encrypted.json`, then boots the disk: GRUB reads
+the kernels on the clear `/boot`, and the splash asks the passphrase (it does not ask on the
+serial port). The bench types it on the keyboard through QMP, as an AZERTY keyboard types it,
+25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
+`BOOT_KEYS_EVERY`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 

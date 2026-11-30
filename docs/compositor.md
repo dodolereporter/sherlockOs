@@ -3460,7 +3460,8 @@ rectangle (`Item::Squashed`); the line and the dot are shapes.
   - When the lid closes: the session locks and the screens go off; the lid opened brings them
     back.
   - After `screen-off-minutes` without input (`~/.config/sherlockos/power.conf`, 10 by default,
-    0 for never; `desktop_config::power`, read again when it changes): without sleeping.
+    0 for never; `desktop_config::power`, read again when it changes, written by Control Room's
+    « Énergie » page from lot D-32 on, which keeps its other lines): without sleeping.
   - **Super + Shift + Escape**: the session locks and the screens go off at once (the gesture
     key is Alt in nested mode). Chosen over Shift + the lock key, which a laptop may not have; it
     works while locked too.

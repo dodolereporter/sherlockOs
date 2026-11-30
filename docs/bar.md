@@ -759,7 +759,8 @@ The control centre, after the right column of the Panels board: three tiles (« 
 « Ne pas déranger »), the volume slider with the chevron of the sound's page, the brightness
 slider, the energy choices, then the user and the session buttons (`quick.rs`, services in
 `system/`; sound, brightnesses and their watchers in the `system-services` crate, shared with the
-media keys of the compositor). Since Q-72 the volume row no longer names the output under it,
+media keys of the compositor; the energy profiles there too since lot D-32a, `system_services::power`,
+shared with Control Room). Since Q-72 the volume row no longer names the output under it,
 and the keyboard backlight has no slider here: its keys and Control Room set it.
 
 ![The control centre](../desktop/bar/screenshots/control-centre-q72.png)

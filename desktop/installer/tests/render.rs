@@ -200,6 +200,50 @@ mod tests {
         i18n::set_thread_language(None);
     }
 
+    /// Beside Windows: the slider at the advised size, then each refusal of the engine's probe.
+    #[test]
+    fn beside_windows() {
+        use install_engine::probe::{Probe, Windows};
+        use install_engine::steps::WindowsState;
+        use installer::model::DiskMode;
+        i18n::set_thread_language(Some(i18n::Language::French));
+        let probe = |state| Probe {
+            device: PathBuf::from("/dev/nvme0n1"),
+            windows: vec![Windows {
+                partition: PathBuf::from("/dev/nvme0n1p3"),
+                bytes: 600 * GIB,
+                state,
+                minimum: (state == WindowsState::Ready).then_some(180 * GIB),
+            }],
+        };
+        let mut installer = installer();
+        installer.show(Page::Disk);
+        let _ = installer.update(Message::Mode(DiskMode::Beside));
+        let _ = installer.update(Message::Probed(Ok(probe(WindowsState::Ready))));
+        assert!(installer.choices.windows.is_some());
+        assert!(installer.can_go_forward());
+        snapshot(&installer, (1920.0, 1080.0), "disk-beside-fr-dark");
+        installer.show(Page::Summary);
+        snapshot(&installer, (1920.0, 1080.0), "summary-beside-fr-dark");
+        for (state, name) in [
+            (WindowsState::Hibernated, "hibernated"),
+            (WindowsState::BitLocker, "bitlocker"),
+            (WindowsState::Unclean, "unclean"),
+        ] {
+            installer.show(Page::Disk);
+            let _ = installer.update(Message::Probed(Ok(probe(state))));
+            assert!(installer.choices.windows.is_none());
+            // Nothing to choose: « Suivant » does not act.
+            assert!(!installer.can_go_forward());
+            snapshot(
+                &installer,
+                (1920.0, 1080.0),
+                &format!("disk-beside-{name}-fr-dark"),
+            );
+        }
+        i18n::set_thread_language(None);
+    }
+
     /// A small laptop's screen, and a page that refuses to be left.
     #[test]
     fn small_screen_and_problems() {
@@ -226,6 +270,16 @@ mod tests {
         }));
         installer.show(Page::Installing);
         snapshot(&installer, (1366.0, 768.0), "failed-fr-dark-1366x768");
+        let _ = installer.update(Message::Engine(Event::RecoveryKey {
+            key: "123456-234567-345678-456789-567890-678901-789012-890123".into(),
+        }));
+        assert!(installer.recovery().is_some());
+        installer.show(Page::Done);
+        snapshot(
+            &installer,
+            (1366.0, 768.0),
+            "done-recovery-fr-dark-1366x768",
+        );
         i18n::set_thread_language(None);
     }
 }

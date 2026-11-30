@@ -16,10 +16,33 @@
 #   INSTALL_DISK       a disk image to install on (windows-disk.sh): it is left as it is, the
 #                      test writing on a copy-on-write layer; a blank disk by default
 #   INSTALL_DISK_SIZE  size of the blank disk, 24G by default
+#   INSTALL_PASSPHRASE the passphrase of an encrypted plan (ADR 0050), typed on the keyboard in
+#                      the splash that asks it (lowercase letters and -, on the AZERTY keyboard
+#                      of the plans)
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# QEMU's keys for a text typed on a French AZERTY keyboard: QEMU names the keys where they are on
+# a QWERTY one.
+azerty_keys() {
+    local text="$1" i char keys=()
+    for ((i = 0; i < ${#text}; i++)); do
+        char="${text:i:1}"
+        case "$char" in
+            a) keys+=(q) ;;
+            q) keys+=(a) ;;
+            z) keys+=(w) ;;
+            w) keys+=(z) ;;
+            m) keys+=(semicolon) ;;
+            [b-y]) keys+=("$char") ;;
+            -) keys+=(6) ;;
+            *) printf 'install: the bench types lowercase letters and - only\n' >&2; exit 2 ;;
+        esac
+    done
+    printf '%s ret' "${keys[*]}"
+}
 
 [[ $# -ge 1 && $# -le 2 ]] || { printf 'install: usage: install.sh <iso> [plan]\n' >&2; exit 2; }
 iso="$1"
@@ -42,7 +65,14 @@ BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_F
 
 if [[ -z "${INSTALL_DISK:-}" ]]; then
     printf 'install: the installed disk boots alone\n'
-    BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
+    keys=()
+    if [[ -n "${INSTALL_PASSPHRASE:-}" ]]; then
+        # The splash asks the passphrase: typed once GRUB's menu has gone and the initramfs runs,
+        # and again until the system is up, the splash perhaps not listening yet.
+        keys=(BOOT_KEYS="$(azerty_keys "$INSTALL_PASSPHRASE")" BOOT_KEYS_AFTER="GNU GRUB"
+            BOOT_KEYS_DELAY=25 BOOT_KEYS_EVERY=20)
+    fi
+    env "${keys[@]}" BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
     exit 0
 fi
 

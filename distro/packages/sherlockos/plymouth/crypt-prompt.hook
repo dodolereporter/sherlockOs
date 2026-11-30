@@ -1,0 +1,26 @@
+#!/usr/bin/ash
+# mkinitcpio's run hook sherlockos-crypt-prompt (lot S-21h, docs/splash.md). The init sources
+# every hook in one shell before it runs them: the function plymouth defined here is then the one
+# Arch's encrypt hook calls. For `ask-for-password` it puts the question of the installed system's
+# language (written by the install hook) in place of encrypt's English one; everything else goes
+# to plymouth as it is.
+
+# Written by the install hook into the initramfs.
+# shellcheck source=/dev/null
+[ -r /etc/sherlockos-crypt-prompt ] && . /etc/sherlockos-crypt-prompt
+
+plymouth() {
+    if [ "$1" = ask-for-password ] && [ -n "${SHERLOCKOS_CRYPT_PROMPT:-}" ]; then
+        local count=$# argument
+        while [ "$count" -gt 0 ]; do
+            argument=$1
+            shift
+            count=$((count - 1))
+            case "$argument" in
+                --prompt=*) argument="--prompt=$SHERLOCKOS_CRYPT_PROMPT" ;;
+            esac
+            set -- "$@" "$argument"
+        done
+    fi
+    command plymouth "$@"
+}

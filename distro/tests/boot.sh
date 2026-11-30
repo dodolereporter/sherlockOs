@@ -30,6 +30,10 @@
 #                  made from OVMF's when missing; a throwaway copy by default
 #   BOOT_KEYS      keys pressed once BOOT_KEYS_AFTER is in the serial log (QEMU's names, as
 #                  "end ret" to start the last entry of GRUB's menu)
+#   BOOT_KEYS_DELAY  seconds waited after BOOT_KEYS_AFTER before pressing them; 0 by default
+#   BOOT_KEYS_EVERY  seconds after which the keys are pressed again, until the marker (the
+#                  passphrase of an encrypted disk, typed in the splash, which may not listen yet);
+#                  once by default
 #   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
 #                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
 #   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
@@ -171,7 +175,7 @@ marker_seen() {
 }
 
 result=""
-keys_sent=0
+keys_at=""
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
@@ -194,11 +198,18 @@ while [[ -z "$result" ]]; do
         fi
     elif [[ -n "${BOOT_FAIL_MARKER:-}" ]] && grep -qa -- "^$BOOT_FAIL_MARKER" "$log"; then
         result="$BOOT_FAIL_MARKER written"
-    elif [[ -n "${BOOT_KEYS:-}" && "$keys_sent" == 0 ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
-        keys_sent=1
+    elif [[ -n "${BOOT_KEYS:-}" && -z "$keys_at" ]] && grep -qa -- "${BOOT_KEYS_AFTER:-GNU GRUB}" "$log"; then
+        # The time the keys are first pressed; then again every BOOT_KEYS_EVERY seconds.
+        keys_at=$((SECONDS + ${BOOT_KEYS_DELAY:-0}))
+    elif [[ -n "$keys_at" && "$keys_at" != done ]] && ((SECONDS >= keys_at)); then
         # shellcheck disable=SC2086 # one argument per key.
         python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $BOOT_KEYS || true
-        printf 'boot: keys %s pressed\n' "$BOOT_KEYS"
+        printf 'boot: keys pressed after %s s\n' "$((SECONDS - start))"
+        if [[ -n "${BOOT_KEYS_EVERY:-}" ]]; then
+            keys_at=$((SECONDS + BOOT_KEYS_EVERY))
+        else
+            keys_at=done
+        fi
     elif ((SECONDS - start >= timeout)); then
         if [[ "$capture_only" == 1 ]]; then
             result=captured

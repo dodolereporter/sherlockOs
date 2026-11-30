@@ -77,8 +77,17 @@ others), takes `plymouth` out of `HOOKS` and puts it back right after `udev` or 
 expected order is therefore, for the installer:
 
 ```
-HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block encrypt filesystems grub-btrfs-overlayfs)
+HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs)
 ```
+
+Arch's `encrypt` hook asks in English (« A password is required to access the sherlockos
+volume »). The same drop-in puts `sherlockos-crypt-prompt` right before it (lot S-21h): its install
+hook writes the question in the system's language, read from `LANG` in `/etc/locale.conf` when the
+initramfs is built (« Mot de passe du disque chiffré », else « Password of the encrypted disk »);
+its run hook, sourced by the init in the same shell as `encrypt`, defines a function `plymouth`
+that puts that question in place of encrypt's in `ask-for-password` and passes everything else
+to plymouth (`command plymouth`). Arch's hook stays Arch's own. Tested by
+`distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh` (`just test-update`).
 
 The installer may write `HOOKS` with or without `plymouth`; it must not put `encrypt` before
 `udev`. The boot marker checks the order on the disk, the order with `encrypt` added, and prints

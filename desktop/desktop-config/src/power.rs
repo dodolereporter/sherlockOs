@@ -1,6 +1,6 @@
 //! The power setting, `<config dir>/power.conf`: after how long without input the compositor
 //! turns the screens off (lot D-38), without sleeping. The compositor reads it at start and
-//! again when it changes; Control Room will write it.
+//! again when it changes; Control Room's « Énergie » page writes it (lot D-32).
 //!
 //! ```text
 //! # Minutes without input before the screens go off; 0: never (10 by default).
@@ -55,36 +55,44 @@ impl Config {
     }
 
     /// Reads `key = value` lines; `#` starts a comment line. Unknown keys and values are
-    /// refused, so that a typo does not go unnoticed.
+    /// refused, so that a typo does not go unnoticed: the error of the first one is returned.
     pub fn parse(text: &str) -> Result<Self, Error> {
+        let (config, mut problems) = Self::parse_lenient(text);
+        match problems.is_empty() {
+            true => Ok(config),
+            false => Err(problems.remove(0)),
+        }
+    }
+
+    /// Reads what can be read: each line that cannot is left at its default and listed.
+    pub fn parse_lenient(text: &str) -> (Self, Vec<Error>) {
         let mut config = Self::default();
-        for (i, line) in text.lines().enumerate() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let error = |reason: String| Error::Line {
-                line: i + 1,
-                reason,
-            };
-            let (key, value) = line
-                .split_once('=')
-                .ok_or_else(|| error("expected key = value".into()))?;
-            let value = value.trim();
-            match key.trim() {
+        let mut problems = Vec::new();
+        for (line, pair) in crate::conf::pairs(text) {
+            let taken = pair.and_then(|(key, value)| match key {
                 "screen-off-minutes" => {
                     config.screen_off_minutes = value
                         .parse()
                         .ok()
                         .filter(|m| *m <= MAX_MINUTES)
-                        .ok_or_else(|| {
-                            error(format!("expected 0 to {MAX_MINUTES}, not {value:?}"))
-                        })?;
+                        .ok_or_else(|| format!("expected 0 to {MAX_MINUTES}, not {value:?}"))?;
+                    Ok(())
                 }
-                key => return Err(error(format!("unknown key {key:?}"))),
+                key => Err(format!("unknown key {key:?}")),
+            });
+            if let Err(reason) = taken {
+                problems.push(Error::Line { line, reason });
             }
         }
-        Ok(config)
+        (config, problems)
+    }
+
+    /// `text`, the file as it is, with the delay set again if it changed; everything else
+    /// stays (see `touchpad::Config::write_into`). Control Room writes the file so.
+    pub fn write_into(&self, text: &str) -> String {
+        let (read, _) = Self::parse_lenient(text);
+        let value = |c: &Self| [("screen-off-minutes", c.screen_off_minutes.to_string())];
+        crate::conf::update(text, &value(self), &value(&read))
     }
 
     /// Reads the settings file. A missing file is the default setting.
@@ -137,5 +145,24 @@ mod tests {
             config_file(var),
             Some(PathBuf::from("/cfg/sherlockos/power.conf"))
         );
+    }
+
+    #[test]
+    fn what_control_room_writes_reads_back_and_keeps_the_rest() {
+        let config = Config {
+            screen_off_minutes: 30,
+        };
+        assert_eq!(
+            config.write_into("# mine\nscreen-off-minutes = 10\nfuture = 1\n"),
+            "# mine\nscreen-off-minutes = 30\nfuture = 1\n"
+        );
+        assert_eq!(Config::default().write_into("# mine\n"), "# mine\n");
+        // A wrong line is left aside, the others count.
+        let (read, problems) = Config::parse_lenient("screen-off-minutes = 0\nfuture = 1\n");
+        assert_eq!((read.screen_off(), problems.len()), (None, 1));
+        for screen_off_minutes in [0, 1, 15, MAX_MINUTES] {
+            let config = Config { screen_off_minutes };
+            assert_eq!(Config::parse(&config.write_into("")).unwrap(), config);
+        }
     }
 }

@@ -50,6 +50,9 @@ pub const LEGEND_DOT: f32 = 9.0;
 pub const LEGEND_GAP: f32 = 14.0;
 pub const LEGEND_SIZE: f32 = 12.0;
 
+/// The recovery key of an encrypted disk, on the last page.
+pub const RECOVERY_KEY_SIZE: f32 = 20.0;
+
 /// The labels of the summary's lines.
 pub const SUMMARY_LABEL_WIDTH: f32 = 150.0;
 

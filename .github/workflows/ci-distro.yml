@@ -39,10 +39,12 @@ on:
 permissions:
   contents: read
 
-# A new commit cancels the run in progress, on main too: only the last repository matters.
+# A pull request's run gives way to its newer push. A run of main goes to its end, publication
+# included: cancelled by each merge, main would never publish while merges follow each other. The
+# next run of main waits its turn (GitHub keeps only the newest one waiting), as in ci-boot.yml.
 concurrency:
   group: ci-distro-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Whether a pull request changes the distribution: `distro=false` skips every job below, which
@@ -512,6 +514,10 @@ jobs:
       # Beside a fake Windows (ADR 0049): NTFS shrunk, then both systems started from GRUB.
       - name: just test-install-beside
         run: just test-install-beside "$(ls distro/output/image/*.iso)"
+
+      # Encrypted (ADR 0050): the passphrase typed on the serial port when the initramfs asks it.
+      - name: just test-install-encrypted
+        run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
 
       - name: Upload the serial logs and the screenshots
         if: always()
