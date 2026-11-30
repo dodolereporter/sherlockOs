@@ -20,6 +20,12 @@ BOOT_APPEND="$(cat distro/output/disk/cmdline)" BOOT_MEMORY=2048 BOOT_TIMEOUT=24
 just test-boot distro/output/disk/sherlockos.img
 ```
 
+Our packages come from `distro/output/repo` only: files of the same name in the shared package cache
+(a `sherlockos-keyring` built and signed by another run) are removed first, and the project's key is
+trusted in the build container, so that a repository signed on main is checked; a development build
+has no signatures, which the build's `SigLevel = Optional TrustAll` allows. The disk's own
+`pacman.conf`, which requires them, is written after `pacstrap`.
+
 `just disk` runs in the privileged Arch container (`docs/packages.md`), and mounts nothing: the
 EFI partition is written with mtools, btrfs with `mkfs.btrfs --rootdir`, the partition table with
 `sfdisk`, all into files. The image is sparse: its size is that of the disk, its blocks only those
@@ -36,6 +42,7 @@ written.
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
+| Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, both repositories through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
 | The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
 
 ## Rollback: the default subvolume (lot S-11c)
@@ -81,7 +88,9 @@ modules on the partition are those of the `grub` installed.
 The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume and
 `@` the default one, that neither the command line nor `/etc/fstab` names a subvolume for `/`,
 that `sherlockos-grub-config` writes exactly the menu of `/efi/grub/grub.cfg`, that snapper takes
-a snapshot, and that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`).
+a snapshot, that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`), that pacman
+reads `[sherlockos]` before `[core]`, that the timer of the updates runs and that
+`sherlockos-update check` answers (`docs/updates.md`).
 `BOOT-OK` only comes when all of them pass, and the kernel's release is written before it, so that
 the log says which kernel booted.
 
