@@ -19,8 +19,14 @@ const READ_LIMIT: u64 = 16 * 1024;
 /// Width of a tab in the preview.
 const TAB: &str = "    ";
 /// Longest a preview may take: a slow disk or a stuck mount gives up rather than holding a
-/// thread of the pool.
-const TIMEOUT: Duration = Duration::from_secs(2);
+/// thread of the pool. The tests give a minute (lot Q-78): what they check is what the preview
+/// shows, and that a read that never ends is given up, never how fast the machine is; a loaded
+/// test machine took more than two seconds to decode a picture of four pixels.
+const TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(60)
+} else {
+    Duration::from_secs(2)
+};
 
 /// What the preview panel shows.
 #[derive(Debug, Clone)]
@@ -36,11 +42,19 @@ pub enum Preview {
 /// Runs `work` on its own thread and waits at most `TIMEOUT` for it. A read that never
 /// returns (a dead network mount) is left behind instead of blocking the caller.
 fn with_timeout<T: Send + 'static>(work: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    with_patience(work, TIMEOUT)
+}
+
+/// `with_timeout`, waiting at most `patience`.
+fn with_patience<T: Send + 'static>(
+    work: impl FnOnce() -> Option<T> + Send + 'static,
+    patience: Duration,
+) -> Option<T> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(work());
     });
-    receiver.recv_timeout(TIMEOUT).ok().flatten()
+    receiver.recv_timeout(patience).ok().flatten()
 }
 
 /// Opens a file for the preview only if it is a regular file. `O_NONBLOCK`: even if it was
@@ -80,7 +94,8 @@ const MAX_IMAGE_ALLOC: u64 = 192 * 1024 * 1024;
 /// its next read, so that images run through with the arrows never pile up in memory.
 static LATEST_IMAGE: AtomicU64 = AtomicU64::new(0);
 
-/// A file read that fails once its decode is superseded or given up.
+/// A file read that fails once its decode is superseded or given up. Not with `Interrupted`:
+/// readers retry that one (`read_exact`, `io::copy`), and the decode spun on its thread forever.
 struct Cancellable<R> {
     inner: R,
     ticket: u64,
@@ -92,7 +107,7 @@ impl<R: Read> Read for Cancellable<R> {
         if self.given_up.load(Ordering::Relaxed)
             || LATEST_IMAGE.load(Ordering::Relaxed) != self.ticket
         {
-            return Err(std::io::ErrorKind::Interrupted.into());
+            return Err(std::io::Error::other("decode superseded"));
         }
         self.inner.read(buf)
     }
@@ -431,6 +446,14 @@ mod tests {
     use super::*;
     use crate::testing::TempDir;
 
+    /// Taken by every test that decodes an image: a decode stops once another one is asked
+    /// for (`LATEST_IMAGE`), as in the preview, so two tests decoding at once cut each other.
+    static DECODES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn decoding() -> std::sync::MutexGuard<'static, ()> {
+        DECODES.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn entry(path: PathBuf) -> Entry {
         Entry::read(&path, false).expect("item")
     }
@@ -513,6 +536,7 @@ mod tests {
 
     #[test]
     fn a_picture_too_large_is_never_decoded() {
+        let _decoding = decoding();
         assert!(image_fits(6000, 4000));
         assert!(!image_fits(12_000, 12_000));
         assert!(!image_fits(MAX_IMAGE_SIDE + 1, 10));
@@ -540,6 +564,7 @@ mod tests {
 
     #[test]
     fn a_binary_an_image_and_a_folder_get_their_preview() {
+        let _decoding = decoding();
         let tmp = TempDir::new("preview-others");
         let binary = tmp.path().join("programme");
         std::fs::write(&binary, [0x7f, b'E', b'L', b'F', 0, 1]).expect("write");
@@ -562,6 +587,51 @@ mod tests {
         text.extend("é".as_bytes());
         std::fs::write(&cut, text).expect("write");
         assert!(matches!(load(&entry(cut)), Preview::Text(_)));
+    }
+
+    /// A decode given up, or superseded by the next image, stops at its next read instead of
+    /// retrying it (lot Q-91).
+    #[test]
+    fn a_decode_given_up_stops_at_its_next_read() {
+        let tmp = TempDir::new("given-up");
+        let path = tmp.path().join("photo.png");
+        image::RgbaImage::from_pixel(4, 2, image::Rgba([1, 2, 3, 255]))
+            .save(&path)
+            .expect("png");
+        let file = std::fs::File::open(&path).expect("open");
+        let reader = Cancellable {
+            inner: file,
+            ticket: LATEST_IMAGE.load(Ordering::Relaxed),
+            given_up: Arc::new(AtomicBool::new(true)),
+        };
+        let failed = with_patience(
+            move || {
+                let guessed =
+                    image::ImageReader::new(std::io::BufReader::new(reader)).with_guessed_format();
+                Some(match guessed {
+                    Ok(reader) => reader.decode().is_err(),
+                    Err(_) => true,
+                })
+            },
+            TIMEOUT,
+        );
+        assert_eq!(failed, Some(true));
+    }
+
+    /// A read that never ends is given up: the caller gets nothing and goes on. Returning at
+    /// all is the proof; no duration of the machine is measured.
+    #[test]
+    fn a_read_that_never_ends_is_given_up() {
+        let (_keep, never) = mpsc::channel::<()>();
+        let stuck = with_patience(
+            move || {
+                let _ = never.recv();
+                Some(())
+            },
+            Duration::from_millis(50),
+        );
+        assert!(stuck.is_none());
+        assert_eq!(with_patience(|| Some(1), TIMEOUT), Some(1));
     }
 
     #[test]

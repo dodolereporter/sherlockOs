@@ -1,0 +1,220 @@
+# The installer
+
+The installer puts SherlockOS on a disk from the install key (lot S-21, ADR 0048, proposed). It
+has two parts:
+
+- **the engine**, `sherlockos-install` (`desktop/install-engine`, package `sherlockos-installer`):
+  runs a plan of installation, as root, with or without a window;
+- **the window**, `sherlockos-installer` (`desktop/installer`, same package): the pages
+  language, keyboard, network, disk, account, summary, installation, end; it builds the plan and
+  starts the engine with `pkexec`.
+
+For now the disk is erased whole, without encryption. The disk beside Windows or in free space,
+and LUKS, come next.
+
+## The window
+
+It opens by itself in the key's session (`/etc/xdg/autostart/sherlockos-installer.desktop`, the
+package being on the key only), full screen, laid out as the first start of Windows 11 in
+SherlockOS's identity: one large card of glass over the lock screen's picture, blurred and
+darkened; on its left a stage where Sherlock stands, animated as on the lock screen
+(`sherlock-3d`, whole body; his still picture in software), with a sentence for each step and a
+mood (he waves, looks at the list, thinks while installing, rejoices at the end, is sorry on an
+error); his eyes and head follow the pointer elsewhere (lot M-01); on its right the step's question as a title, its large choices (squircle cards, a check
+once chosen), and the buttons at the bottom right: « Retour », « Passer » when the step may be
+skipped, and the step's answer (« Oui », « Suivant », « Installer », « Redémarrer »). A question
+slides in on a spring. Its sizes are in `sherlock_ui::installer`, its texts in
+`desktop/sherlock-ui/locales/{fr,en}/installer.ftl` (ADR 0047): the language chosen on the first
+step applies at once.
+
+| Page | What it asks |
+| --- | --- |
+| Welcome | The language: French or English |
+| Keyboard | The layout (`KEYBOARDS`), with a field to try it |
+| Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
+| Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
+| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
+| Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
+| Installing | The engine's steps, each with its name, and the progress of the copy |
+| Done | The button that restarts |
+
+The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
+the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
+a file.
+
+`cargo test -p installer --test render` draws every page in French and English, dark and light,
+at 1920 × 1080, and three states at 1366 × 768, into `target/tmp/installer/`.
+
+## The engine
+
+```sh
+sherlockos-install check plan.json      # the steps, as JSON: nothing is written
+sherlockos-install run plan.json        # installs; events on the standard output
+sherlockos-install run -                # the plan on the standard input (the window's way)
+```
+
+`--system <image>` names another system image than the key's
+(`/usr/share/sherlockos/installer/system.img`). The journal of an installation is
+`/var/log/sherlockos-install.log`, then `/var/log/sherlockos-install.log` of the installed system.
+
+### The plan
+
+```json
+{
+  "version": 1,
+  "target": { "device": "/dev/nvme0n1", "layout": { "kind": "erase" } },
+  "system": { "language": "fr", "keyboard": "fr", "timezone": "Europe/Paris", "hostname": "sherlockos" },
+  "account": { "user": "…", "full_name": "…", "password_hash": "$y$…" }
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `target.device` | A whole disk under `/dev` |
+| `target.layout.kind` | `erase`: a new GPT table, EFI (512 MiB) then SherlockOS on the rest; `beside`: in the largest free space, after `shrink` (ADR 0049) |
+| `target.layout.shrink` | With `beside`: `{ "partition", "bytes" }`, Windows' NTFS partition of the same disk and its new size (16 GiB at least), or `null` |
+| `system.language` | `fr` or `en` (`fr_FR.UTF-8`, `en_US.UTF-8`) |
+| `system.keyboard` | `fr`, `us`, `gb`, `de`, `be`, `ch-fr`, `es`, `it` (`KEYBOARDS` in `plan.rs`) |
+| `system.timezone` | A name of the tz database, checked in the installed system |
+| `system.hostname` | Lower case letters, digits and `-`, 63 at most |
+| `account.user` | A user name for `useradd`, not a system account's |
+| `account.password_hash` | The password hashed by crypt(5), yescrypt (`$y$`) or SHA-512 (`$6$`) |
+
+A field the engine does not know is refused, as is a plan of another version.
+
+### The events
+
+One JSON object per line: `{"event":"step","step":"write-system","index":3,"count":12,"detail":"…"}`,
+`{"event":"progress","step":"write-system","fraction":0.42}`, `{"event":"done"}`, or
+`{"event":"failed","step":"…","message":"…"}`. The window shows its own text for each step.
+
+### The steps of an erased disk
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `check` | The system image is there, the disk large enough (the image, EFI, 4 GiB free), nothing of it mounted | |
+| `partition` | `wipefs`, then a new GPT table with `sfdisk` | yes |
+| `format-efi` | FAT32 on the EFI partition | yes |
+| `write-system` | The system image (btrfs, `docs/disk.md`) written on the second partition | yes |
+| `identity` | A new UUID for btrfs (`btrfstune -U`), the EFI partition's read | |
+| `mount` | The subvolumes as the image's fstab lists them, btrfs grown to the partition, the new UUIDs in fstab and GRUB's menu | |
+| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id, every migration marked applied (`docs/updates.md`) | |
+| `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
+| `keyring` | pacman's keyring made on the machine | |
+| `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
+| `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
+| `finish` | The journal copied, everything unmounted | |
+
+### Beside Windows (ADR 0049, proposed)
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `check` | Also: the firmware's variables writable; the disk's EFI partition (lsblk's partitions put back under their disk by PKNAME, as it lists them flat without NAME; its type read from the table with `sfdisk --json`, and file systems with `blkid --probe`, when udev has not probed the disk yet), shared if it has 64 MiB free; BitLocker refused; `ntfsfix --no-action` refuses a hibernated volume (fast startup) or one to be checked, saying what to do in Windows; `ntfsresize --no-action` at the size asked; room for the image and 4 GiB | |
+| `shrink` | `ntfsresize --size`, then `sfdisk -N` to the size rounded up to 1 MiB (the start stays), then `ntfsresize --info --force` (the shrink marks the volume for Windows' check at its next start) | yes |
+| `partition` | In the largest free space: SherlockOS's own EFI partition first when Windows' is too full, then SherlockOS | |
+| `bootloader` | The firmware's entry only: the fallback path stays Windows', marked in `/etc/sherlockos/grub-not-fallback` so that `sherlockos-grub-install` never writes it; each system `os-prober` finds on an EFI partition, and Windows' boot manager on the shared one in any case, gets an entry in `/efi/grub/other-systems.cfg`, which the menu reads last and `sherlockos-grub-config` never rewrites | |
+
+The other steps are those of an erased disk.
+
+Windows is refused, before anything is written, when it is hibernated, uses fast startup, is
+marked for a check of its disk, or is encrypted by BitLocker: it must be shut down fully, fast
+startup turned off (`ntfsfix --no-action`, then the dry run of `ntfsresize`, never forced). The
+only `--force` is the read after SherlockOS's own shrink.
+
+**For the user:** at the first start of Windows after the installation, Windows checks its disk
+(chkdsk) once. This is normal: the shrink marks the volume for that check.
+
+## What an installation writes, and how it changes later
+
+From the first beta of 2027.0.0, an installed system reaches every later release by its updates
+(ADR 0052, proposed). Each item written outside a package is in one of three classes:
+
+- **package**: a package owns it, or a package's hook writes it again at each update;
+- **migration**: no package owns it; when the repository changes it, the pull request adds a
+  migration (`distro/update/migrations/`, `docs/updates.md`) for the systems installed before;
+- **never**: written once for this machine; an update may change its format through a
+  migration, never its value.
+
+The workflow Migrations refuses a pull request that changes the paths below without a migration or
+a line `no-migration: <why>` (`distro/update/check-migrations.sh`).
+
+**Written into the system image** by `distro/disk/build.sh` (the first installation of every
+machine):
+
+| Item | Where | Class |
+| --- | --- | --- |
+| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots` | btrfs | migration (one may be added; moving data needs care) |
+| `/etc/fstab` | `@` | migration |
+| `/etc/kernel/cmdline` | `@` | migration |
+| `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
+| `/etc/conf.d/snapper`, `/etc/snapper/configs/root` | `distro/disk/rootfs`, snapper's template | migration |
+| `/etc/default/grub-btrfs/config` (submenu, folders on `/efi/grub`) | edited in place; a `backup` file of `grub-btrfs` | migration |
+| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists) | edited in place; a `backup` file of `pacman` | migration |
+| `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
+| Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
+| The key's settings copied from `distro/image/profile/airootfs`: `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
+| `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, `/etc/hostname` | then rewritten by the installer | never (the user's choices) |
+| The locales generated, the initramfs of both kernels | `locale-gen`, `mkinitcpio -P` | package (pacman's hooks build them again) |
+| The migrations marked applied | `/var/lib/sherlockos/migration` | package (`sherlockos-migrate baseline`) |
+| GRUB on the EFI partition (`EFI/BOOT/BOOTX64.EFI`, `/grub`), its menu | `grub-mkimage`, `sherlockos-grub-config` | package (GRUB written again when `grub` or `sherlockos-boot` changes, lot S-25) |
+
+**Written by the engine** (`desktop/install-engine/src/run.rs`, `steps.rs`) on the machine:
+
+| Step | Item | Class |
+| --- | --- | --- |
+| `partition`, `format-efi` | The GPT table, its two partitions, FAT32 labelled `SHERLOCKOS` | never |
+| `identity` | btrfs's new UUID, read with the EFI partition's | never |
+| `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
+| `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id` | never |
+| `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
+| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
+| `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
+| `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
+| `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
+| `finish` | `/var/log/sherlockos-install.log` | never |
+
+| `bootloader`, beside Windows | `/efi/grub/other-systems.cfg`: an entry for each system `os-prober` found | never (a system added later: run `os-prober` again) |
+| `bootloader`, beside Windows | `/etc/sherlockos/grub-not-fallback`: the fallback path is Windows' | never |
+
+The layout with LUKS (S-21g) adds its items here: `/etc/crypttab`, the `encrypt` hook, GRUB's
+password.
+
+## The system image
+
+`just image` puts the « SherlockOS » partition of `distro/output/disk/sherlockos.img` into the key
+when the disk was built first: `just packages`, `just disk`, then `just image`. Without it the
+key boots, and the engine refuses to install (`no system image`).
+
+## The test
+
+```sh
+just test-install distro/output/image/<file>.iso
+```
+
+`distro/tests/install.sh` makes a blank disk of 24 GiB, boots the key in the bench with that disk
+as `/dev/vdb` and `distro/tests/install/erase.json` given through QEMU's fw_cfg
+(`opt/org.sherlockos/install-plan`). On the key, `sherlockos-install-auto.service` (in a virtual
+machine only, doing nothing without a plan) runs the engine and writes `INSTALL-OK` on the serial
+port. The installed disk then boots alone, and its boot marker writes `BOOT-OK`
+(`docs/image.md`). The bench passes the plan through `BOOT_DRIVE`, `BOOT_FW_CFG` and
+`BOOT_MARKER` (`docs/boot-tests.md`).
+
+`just test-install-beside <iso>` makes a fake Windows disk in the Arch container
+(`distro/tests/install/windows-disk.sh`: Windows' four partitions, an empty NTFS volume, a boot
+manager that writes WINDOWS-OK), installs with `beside.json` (NTFS shrunk to 16 GiB), then boots
+twice with the firmware's variables kept: SherlockOS from its firmware entry to `BOOT-OK`, then
+Windows' entry of GRUB's menu, which shows since there is another system (the keys End, Up and
+Enter, pressed through QMP: « Réglages du firmware » comes last) to WINDOWS-OK.
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs both. The serial logs
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
+`sherlock`: on the bench's disk only.
+
+## Not done yet
+
+- The Wi-Fi networks listed on the network page (the window says to plug a cable for now).
+- The key's session started by itself (the `live` account): until then the window is started
+  from the applications.
+- Beside an existing system: Windows found, NTFS shrunk (its own ADR), or free space; LUKS.
+- The real machines: ASUS ROG Strix G17 G713IM, ASUS Zephyrus G14 (2024).

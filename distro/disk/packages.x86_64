@@ -15,16 +15,14 @@ snapper
 snap-pac
 grub-btrfs
 inotify-tools
-# The kernel set of [sherlockos] (ADR 0042): the kernels above, their NVIDIA modules.
-nvidia-open
-nvidia-open-lts
-nvidia-utils
-# Ours, from the [sherlockos] repository built by the CI (docs/packages.md).
-sherlockd
-sherlockos-compositor
-sherlockos-control-room
-sherlockos-evidence
-sherlockos-portal
-sherlockos-shell
-sherlockos-themes
-sherlockos-wallpapers
+sherlockos-boot
+sherlockos-boot-theme
+sherlockos-plymouth
+# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the desktop, which
+# brings our programs and the graphics stack, the sound and the portals (lot S-14).
+sherlockos-desktop
+sherlockos-hardware
+# The updates (docs/updates.md): the service, its timer, and the key that signs our repository and
+# its index.
+sherlockos-update
+sherlockos-keyring

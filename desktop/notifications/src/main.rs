@@ -17,6 +17,8 @@ fn main() -> ExitCode {
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
         .init();
+    // The session's language and regional formats (ADR 0047), before anything is drawn.
+    sherlock_ui::i18n::init();
     tracing::info!(?renderer, "renderer");
     match notifications::run() {
         Ok(Outcome::Stopped) => ExitCode::SUCCESS,

@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 **Do not open a public issue.** Report it privately through GitHub:
-[Report a vulnerability](https://github.com/dodolereporter/sherlockOs/security/advisories/new)
+[Report a vulnerability](https://github.com/sherlock-kernel/SherlockOS/security/advisories/new)
 (the "Security" tab of the repository, then "Report a vulnerability").
 
 Say what is affected (component, commit), how to reproduce it, and what an attacker gains. The

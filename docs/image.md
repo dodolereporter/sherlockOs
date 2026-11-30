@@ -11,7 +11,7 @@ disk comes with the installer (S-21).
 | Command | What it does |
 | --- | --- |
 | `just packages` | Builds our packages first, in `distro/output/repo/` |
-| `just kernels` | Builds the kernel set, in `distro/output/kernels/` (`docs/kernels.md`) |
+| `just kernels` | Builds the kernel set, in `distro/output/kernels/` (`docs/kernels.md`); `just image` adds it to the repository |
 | `just image` | Builds the key in `distro/output/image/sherlockos-<version>-x86_64.iso` |
 | `just test-boot distro/output/image/<file>.iso` | Boots it in the QEMU bench (`docs/boot-tests.md`) |
 
@@ -28,14 +28,16 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`); all our packages |
+| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
+| Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
 | Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
 | Network | NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
-| Accounts | `live` (« SherlockOS »), logged in on the first console, in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
+| Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
+| Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; `root` without a password, as on Arch's own key; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
 | pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
 
@@ -55,30 +57,43 @@ boot (`systemctl is-system-running --wait`), lowers the kernel's console level l
 image, then writes on `ttyS0`:
 
 - `sherlockos: system <state>`, then the failed units, if any;
+- `sherlockos: os-release ID=sherlockos NAME="SherlockOS"` (required for `BOOT-OK`);
 - `sherlockos: kernel <release>`, then `sherlockos: package <name> <version>` for each of our
   packages;
+- the Vulkan drivers and the sans-serif font: lavapipe and RADV must be there, the font must be Noto;
 - the language and the keyboard as `localectl status` gives them;
 - the groups of the `live` account, on the key;
+- whether the login screen is up: `sherlockos-greeter` running as greetd's `greeter` user, then
+  15 s to draw, so that the screenshot the bench takes at `BOOT-OK` shows it; greetd's log when
+  it is not;
 - the state of NetworkManager and of the devices, when the machine has a network card;
+- the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
+  its version magic and the kernel's log of its load (`docs/kernels.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
   `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
-  `wheel`, and NetworkManager is `connected` when there is a card.
+  `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
+built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, and the
+login screen is up.
 
 The unit is of type `exec`, not `oneshot`: a oneshot unit would be part of the boot it waits for.
 A line ending is written first, in case a login prompt of the serial port is waiting on its line.
 
 ## In the CI
 
-The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a machine of its
+The job `image` of `.github/workflows/ci-distro.yml` runs after `repository`, on a machine of its
 own:
 
-1. downloads the packages built by `packages` and the kernel set built by `kernels`, and adds the
-   set to the repository (`distro/kernels/merge.sh`);
-2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
-3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
-   `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
+1. downloads the repository of `repository`: our packages and the kernel set;
+2. runs `just disk`, restores the build image of the bench from the cache of `ci-boot.yml`, and
+   boots the disk with each of its kernels (`docs/disk.md`); the key's installer carries this disk's
+   system, built once for both since lot Q-94;
+3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
+4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-4. uploads the serial log and the screenshot as `image-boot`, even on failure.
+5. boots the ISO again with its fallback kernel, « Démarrage de secours » (`linux-lts`), started by
+   QEMU with the command line of that entry (`distro/output/image/fallback/`, written by
+   `build.sh`): the boot marker tries the NVIDIA module of each kernel (`docs/kernels.md`);
+6. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with
 `SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of

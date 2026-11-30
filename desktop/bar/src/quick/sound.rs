@@ -1,7 +1,8 @@
 //! The outputs and the inputs of the sound in the control centre (D-20g), as the Sound module of
 //! macOS: the chevron of the volume row opens them, the output in use and the input in use
-//! checked, a click moving the sound to another (speakers, headphones, HDMI, Bluetooth), and the
-//! microphone's slider and mute switch. Everything goes through `pactl` on a thread of its own
+//! checked, a click moving the sound to another (speakers, headphones, HDMI, Bluetooth), the
+//! streams playing now with it (Q-72), the output's slider above its devices and the
+//! microphone's slider and mute switch above its own. Everything goes through `pactl` on a thread of its own
 //! (`blocking`), one call of the microphone's slider at a time, and the page follows the
 //! changes made elsewhere (`pactl subscribe`, `watch`).
 
@@ -83,8 +84,9 @@ impl Quick {
             }
         }
         let pactl = self.pactl.clone();
+        // The streams playing or recording now go along (Q-72).
         blocking(
-            move || pactl.set_default(device, &name),
+            move || pactl.set_default_moving(device, &name),
             |r| match r {
                 // The output and its volume, and the microphone, read again.
                 Ok(()) => Message::Changed(Service::Sound),
@@ -149,8 +151,12 @@ impl Quick {
     }
 
     pub(super) fn view_sound(&self) -> Element<'_, Message> {
-        let back = ui::icon_button(Icon::Back, words::BACK, Some(Message::ShowSound(false)));
-        let title = text(words::SOUND)
+        let back = ui::icon_button(
+            Icon::Back,
+            words::BACK.get(),
+            Some(Message::ShowSound(false)),
+        );
+        let title = text(words::SOUND.get())
             .font(typography::TITLE)
             .size(panels::TITLE_SIZE);
         let head = row![back, title, space::horizontal()]
@@ -158,26 +164,30 @@ impl Quick {
             .align_y(Alignment::Center);
         let Some(devices) = self.audio.ready() else {
             let line = match &self.audio {
-                Load::Failed(_) => words::NO_OUTPUT,
-                _ => words::LOADING,
+                Load::Failed(_) => words::NO_OUTPUT.get(),
+                _ => words::LOADING.get(),
             };
             return column![head, super::notice(line)]
                 .spacing(metrics::GAP_INLINE)
                 .height(Length::Fill)
                 .into();
         };
-        let mut rows: Vec<Element<'_, Message>> = vec![ui::section_label(words::OUTPUT).into()];
+        // The output's volume over its devices, the microphone's over its own (Q-72), as the
+        // Sound module of macOS.
+        let mut rows: Vec<Element<'_, Message>> = vec![
+            ui::section_label(words::OUTPUT.get()).into(),
+            self.volume_slider(),
+        ];
         rows.extend(list(&devices.outputs, &devices.output, Device::Output));
-        rows.push(ui::section_label(words::INPUT).into());
+        rows.push(ui::section_label(words::INPUT.get()).into());
         if devices.inputs.is_empty() {
-            rows.push(ui::description(words::NO_INPUT).into());
+            rows.push(ui::description(words::NO_INPUT.get()).into());
         }
-        rows.extend(list(&devices.inputs, &devices.input, Device::Microphone));
         if let Some(sound) = devices.microphone {
             let (glyph, label) = if sound.muted {
-                (Glyph::MicrophoneMuted, words::UNMUTE_MICROPHONE)
+                (Glyph::MicrophoneMuted, words::UNMUTE_MICROPHONE.get())
             } else {
-                (Glyph::Microphone, words::MUTE_MICROPHONE)
+                (Glyph::Microphone, words::MUTE_MICROPHONE.get())
             };
             let value = u8::try_from(sound.volume.min(100)).unwrap_or(100);
             rows.push(panels::held_slider_row(
@@ -187,6 +197,7 @@ impl Quick {
                 Some(Message::Release(Service::Microphone)),
             ));
         }
+        rows.extend(list(&devices.inputs, &devices.input, Device::Microphone));
         let body =
             scroll(Column::with_children(rows).spacing(metrics::GAP_TIGHT)).height(Length::Fill);
         let mut page = column![head, body]
@@ -201,7 +212,7 @@ impl Quick {
             );
         }
         page = page.push(super::settings_link(
-            words::SOUND_SETTINGS,
+            words::SOUND_SETTINGS.get(),
             Some(super::SOUND_PAGE),
         ));
         page.into()

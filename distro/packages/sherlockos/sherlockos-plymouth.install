@@ -1,0 +1,12 @@
+# SherlockOS's splash becomes plymouth's theme when the package is installed; an update leaves the
+# theme the user may have chosen since. The initramfs is built again by mkinitcpio's own hook,
+# which runs after this script (plymouth's files come in the same transaction the first time).
+post_install() {
+  plymouth-set-default-theme sherlockos
+}
+
+post_remove() {
+  if [ "$(plymouth-set-default-theme 2>/dev/null)" = sherlockos ]; then
+    plymouth-set-default-theme bgrt >/dev/null 2>&1 || true
+  fi
+}

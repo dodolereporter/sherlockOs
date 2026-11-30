@@ -27,6 +27,24 @@ Everything else was made for this project:
 | Design boards | `docs/design/` | The project's visual reference. The pictures of the mascot in them are reserved |
 | Shaders | `desktop/compositor/src/shaders/`, `desktop/sherlock-3d/src/*.wgsl` | Written for SherlockOS, under the license of the code |
 
+### Logos in the developer icons
+
+The developer's file icons of SherlockOS's theme (`assets/icons/source/`, lot UI-13e) were drawn
+by the author on the theme's blank sheet; some badges trace a project's logo, under that
+logo's license:
+
+| Logo | Icon | Author | License |
+| --- | --- | --- | --- |
+| The Go gopher | `text-x-go` | Renee French | Creative Commons Attribution 3.0 (CC BY 3.0) |
+| The Git logo | `text-x-gitignore` | Jason Long | Creative Commons Attribution 3.0 (CC BY 3.0) |
+| The Ruby logo | `application-x-ruby` | Yukihiro Matsumoto | Creative Commons Attribution-ShareAlike 2.5 (CC BY-SA 2.5) |
+| The CSS logo | `text-css` | the CSS logo's authors | Creative Commons Attribution 3.0 (CC BY 3.0) |
+| The WebAssembly logo | `application-wasm` | Carlos Baraza, for the WebAssembly project | CC0 1.0, public domain |
+
+The other names and marks the badges show (Java, Kotlin, Rust, Python, TypeScript, JavaScript,
+C#, PHP, Gradle, Maven, Vue, Svelte, Jupyter and the others) belong to their owners. They are
+used only to name the types of files these icons stand for, which they do not endorse.
+
 Not stored here: Sherlock's 3D model (`sherlock.glb`). `just mascot` downloads it from the
 repository `dodolereporter/sherlock` at a pinned revision and checks its SHA-256 (ADR 0024). It
 is reserved like the rest of the mascot.
@@ -67,7 +85,7 @@ cargo metadata --format-version 1 --locked \
   | python3 -c 'import json,sys; [print(p["name"], p["version"], p["license"]) for p in json.load(sys.stdin)["packages"] if p["source"]]'
 ```
 
-Every new dependency is justified in its pull request (`CLAUDE.md`, rule 6), license included.
+Every new dependency is justified in its pull request (`CONTRIBUTING.md`, rule 6), license included.
 
 ## System libraries and programs
 

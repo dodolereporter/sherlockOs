@@ -31,7 +31,7 @@ image with each kernel in the QEMU bench of Q-04. The kernel and its modules are
 without a version or symbol error (in QEMU, without an NVIDIA card, `modprobe nvidia` is
 expected to stop at "no NVIDIA device": the module was accepted by the kernel; a mismatch shows
 earlier, as `Invalid module format` or `Unknown symbol`). The real load on a card is tried on the
-author's laptop (rule 9 of `CLAUDE.md`). A machine never builds a module.
+author's laptop (rule 9 of `CONTRIBUTING.md`). A machine never builds a module.
 
 **The kernel set, locked in our repository.** The kernels, their headers, their NVIDIA modules
 and NVIDIA's user-space libraries move together, as one set whose versions are written in one
@@ -99,3 +99,29 @@ archiso keeps systemd-boot, archiso's own loader, with the same two kernels.
 - Arch drops `linux-lts`, or one of the kernels falls under 6.12.
 - grub-btrfs stops following GRUB or snapper, or booting a snapshot proves unreliable.
 - sched_ext proves worse than the kernel's own scheduler for games, measured by J-17.
+
+## Amendment (lot S-11c, 2026-11-28): rollback through the default subvolume
+
+So that `snapper rollback` works (asked by the lot of the updates), `/` is mounted from btrfs's
+**default** subvolume, `@` at install: neither `/etc/fstab` nor the kernel's command line names
+it. GRUB's modules and menu move to the EFI partition (`/efi/grub`), where a rollback leaves them;
+the menu names the default subvolume's path for the kernels, written by `sherlockos-grub-config`,
+which runs again after each rollback. The kernels stay in `/boot` of the subvolume, with their
+modules.
+
+## Amendment (lot J-10, 2026-11-30): who gets the modules, who signs the copies
+
+- **The modules only on a machine with an NVIDIA card.** The install key carries both kernels,
+  both modules and `nvidia-utils`, so that its own session uses an NVIDIA card and so that the CI
+  boots each kernel with its module. The disk the installer writes has the kernels of the set
+  without their modules: `sherlockos-hardware-packages` proposes `nvidia-open` and
+  `nvidia-open-lts` when the machine has an NVIDIA graphics card (lot S-23a), and a machine with
+  AMD or Intel graphics alone never gets them. The exact dependency and the hold of
+  `sherlockos-update` above apply wherever the modules are installed.
+- **Signed by the project's key.** Arch's packages of the set are still copied unchanged, and
+  their Arch signature is checked when the CI downloads them; in `[sherlockos]` they are signed by
+  the project's key like every other package, since `publish.sh` (ADR 0045) publishes nothing
+  signed by another key.
+- **The kernel test of the key.** Besides the disk's two boots, the key is booted with `linux`
+  through its menu and with `linux-lts` started by QEMU, as the module check needs a system that
+  has the modules (`docs/kernels.md`).

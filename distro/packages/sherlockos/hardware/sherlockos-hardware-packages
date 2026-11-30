@@ -1,0 +1,23 @@
+#!/bin/sh
+# Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
+# its firmware's description of itself and its PCI devices (lot S-23a, docs/hardware.md). They are
+# proposed, never installed by this script. SHERLOCKOS_SYS stands for /sys in its test.
+sys=${SHERLOCKOS_SYS:-/sys}
+
+vendor=$(cat "$sys/class/dmi/id/sys_vendor" 2>/dev/null)
+case "$vendor" in
+"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
+esac
+
+# An NVIDIA graphics card (PCI vendor 10de, display class 03): the modules of the kernel set for
+# both kernels, which bring NVIDIA's libraries (ADR 0042, docs/kernels.md).
+for device in "$sys"/bus/pci/devices/*; do
+	[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
+	case "$(cat "$device/class" 2>/dev/null)" in
+	0x03*)
+		echo nvidia-open
+		echo nvidia-open-lts
+		break
+		;;
+	esac
+done

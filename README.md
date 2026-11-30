@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-rust.yml"><img src="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-rust.yml/badge.svg?branch=main" alt="CI Rust"></a>
-  <a href="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-boot.yml"><img src="https://github.com/dodolereporter/sherlockOs/actions/workflows/ci-boot.yml/badge.svg?branch=main" alt="CI boot"></a>
+  <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml/badge.svg?branch=main" alt="CI Rust"></a>
+  <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml/badge.svg?branch=main" alt="CI boot"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later"></a>
 </p>
 
@@ -64,8 +64,8 @@ All taken from the programs of this repository, with made-up data.
     <td><img src="desktop/launcher/screenshots/launcher-results.png" alt="The launcher searching applications"><br><sub><b>Launcher</b>: fuzzy search, Super+Space</sub></td>
   </tr>
   <tr>
-    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Applications view, dark theme"><br><sub><b>Applications</b>: every installed application, in pages, F4</sub></td>
-    <td><img src="desktop/apps/screenshots/apps-light.png" alt="Applications view, light theme"><br><sub><b>Applications</b>, light theme</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Applications view, dark theme"><br><sub><b>Applications</b>: every installed application, by category, F4</sub></td>
+    <td><img src="desktop/apps/screenshots/apps-1920x1080-light.png" alt="Applications view, light theme"><br><sub><b>Applications</b>, light theme</sub></td>
   </tr>
   <tr>
     <td><img src="docs/evidence/evidence.png" alt="Evidence, the file manager"><br><sub><b>Evidence</b>, the file manager: git status per file, preview, context menu</sub></td>

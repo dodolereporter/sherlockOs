@@ -1,0 +1,68 @@
+#!/bin/bash
+# Writes the boot menu of SherlockOS, /efi/grub/grub.cfg (lot S-11c, ADR 0042), for the default
+# subvolume of the btrfs root: the subvolume / is mounted from, which `snapper rollback` changes.
+# Run it after a rollback, before rebooting. docs/disk.md.
+#
+#   sherlockos-grub-config [output]                      reads the running system
+#   sherlockos-grub-config --root-uuid U --subvol S [--template T] [--cmdline C]
+#                          [--password-file P] [output]  for an image being built
+#
+# The kernel's command line is /etc/kernel/cmdline (systemd's convention): `rw` and what the
+# machine needs, never `rootflags=subvol=`, so that the kernel mounts the default subvolume.
+# The administrator's password for GRUB is /etc/sherlockos/grub-password, root's only (0600): the
+# PBKDF2 hash grub-mkpasswd-pbkdf2 gives, written by the installer. Without it, nobody can edit an
+# entry nor open GRUB's console (lot S-19, docs/boot-theme.md).
+set -euo pipefail
+
+template=/usr/share/sherlockos/grub.cfg.in
+cmdline_file=/etc/kernel/cmdline
+password_file=/etc/sherlockos/grub-password
+output=/efi/grub/grub.cfg
+root_uuid=""
+subvol=""
+
+fail() {
+    printf 'sherlockos-grub-config: %s\n' "$*" >&2
+    exit 1
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --root-uuid) root_uuid="${2:?}"; shift ;;
+        --subvol) subvol="${2:?}"; shift ;;
+        --template) template="${2:?}"; shift ;;
+        --cmdline) cmdline_file="${2:?}"; shift ;;
+        --password-file) password_file="${2:?}"; shift ;;
+        -*) fail "unknown option: $1" ;;
+        *) output="$1" ;;
+    esac
+    shift
+done
+
+if [[ -z "$root_uuid" ]]; then
+    [[ "$(findmnt -n -o FSTYPE /)" == btrfs ]] || fail "/ is not on btrfs"
+    root_uuid="$(findmnt -n -o UUID /)"
+fi
+if [[ -z "$subvol" ]]; then
+    # "ID 256 gen 42 top level 5 path @": the path, relative to the top of the file system.
+    subvol="$(btrfs subvolume get-default / | sed -n 's/^ID [0-9]* gen [0-9]* top level [0-9]* path //p')"
+fi
+[[ "$root_uuid" =~ ^[0-9a-fA-F-]{36}$ ]] || fail "not a file system UUID: $root_uuid"
+[[ "$subvol" =~ ^[A-Za-z0-9@._/-]+$ && "$subvol" != *..* ]] || fail "unexpected default subvolume: $subvol"
+params="$(tr -s '\n' ' ' <"$cmdline_file" | sed 's/ *$//')"
+[[ "$params" != *subvol=* ]] || fail "$cmdline_file must not choose a subvolume: the default one is booted"
+[[ "$params" =~ ^[A-Za-z0-9_.,:=/\ +-]*$ ]] || fail "unexpected characters in $cmdline_file"
+
+password="# No password: editing and the console are disabled."
+if [[ -f "$password_file" ]]; then
+    [[ "$(stat -c %a "$password_file")" == 600 ]] || fail "$password_file must be root's only (0600)"
+    hash="$(tr -d '[:space:]' <"$password_file")"
+    [[ "$hash" =~ ^grub\.pbkdf2\.sha512\.[0-9]+\.[0-9A-F]+\.[0-9A-F]+$ ]] ||
+        fail "$password_file does not hold a hash of grub-mkpasswd-pbkdf2"
+    password="password_pbkdf2 sherlockos $hash"
+fi
+
+install -d "$(dirname "$output")"
+sed -e "s|@ROOT_UUID@|$root_uuid|g" -e "s|@SUBVOL@|$subvol|g" -e "s|@KERNEL_PARAMS@|$params|g" \
+    -e "s|@PASSWORD@|$password|" "$template" >"$output.new"
+mv "$output.new" "$output"

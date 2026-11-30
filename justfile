@@ -74,16 +74,20 @@ mascot output="":
 cursors output="target/cursors":
     cargo run --release -p cursor-theme --features render -- build assets/cursors {{ quote(output) }}
 
-# Makes SherlockOS's icon theme, assets/icons/sherlockos, from the 1024-pixel pictures of assets/icons/source (lot UI-13)
-icons source="assets/icons/source" output="assets/icons/sherlockos":
+# Makes SherlockOS's icon theme from the pictures of assets/icons/source (lot UI-13), in target/icons/sherlockos: it is not committed, the package makes it too (lot UI-13d)
+icons source="assets/icons/source" output="target/icons/sherlockos":
     cargo run --release -p icon-theme --features render --bin icon-sizes -- {{ quote(source) }} {{ quote(output) }}
+
+# Writes the SHA-256 of the pixels of every source of the icon theme (assets/icons/source/pixels.txt), after a source is added or changed; a test checks it
+icons-manifest source="assets/icons/source":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}
 
 # Builds the session (compositor, bar, dock) and the cursor themes, then prints the sudo commands that install them for the login screen, without running them
-install-session: cursors
+install-session: cursors icons
     cargo build --release -p compositor -p bar -p dock -p launcher -p clipboard-panel -p notifications -p evidence -p lock -p apps -p control-room -p autostart -p portal -p sherlockd
     desktop/compositor/session/install.sh "$PWD"
 
@@ -151,6 +155,11 @@ check-language *paths:
     python3 distro/tests/check-language.py {{ paths }}
 
 # Builds the image of the build container of the distribution
+# Our patches of a crate vendored in third_party/: diff -ru between the published crate of the
+# vendored version and our folder (lot Q-85, docs/third-party.md).
+third-party-diff crate:
+    python3 -I third_party/watch.py diff {{crate}}
+
 builder:
     distro/builder/builder.sh build
 
@@ -177,7 +186,26 @@ witness variant="ok":
 # Boots a UEFI disk image in QEMU and waits for BOOT-OK (without argument: the witness image, built first)
 test-boot image="distro/tests/output/witness.img":
     if [[ {{ quote(image) }} == distro/tests/output/witness.img ]]; then {{ quote(just_executable()) }} witness ok; fi
-    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" distro/tests/boot.sh {{ quote(image) }}
+    distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-90}" BOOT_MEMORY="${BOOT_MEMORY:-1024}" BOOT_OUTPUT="${BOOT_OUTPUT:-}" BOOT_KERNEL="${BOOT_KERNEL:-}" BOOT_INITRD="${BOOT_INITRD:-}" BOOT_APPEND="${BOOT_APPEND:-}" BOOT_NETWORK="${BOOT_NETWORK:-0}" BOOT_CPU="${BOOT_CPU:-}" BOOT_CAPTURES="${BOOT_CAPTURES:-0}" BOOT_CAPTURE_ONLY="${BOOT_CAPTURE_ONLY:-0}" distro/tests/boot.sh {{ quote(image) }}
+
+# The installation test in the build container, its settings from the environment (docs/installer.md).
+# Called by the recipes below rather than through just itself: the CI's just may be replaced on
+# the machine while a job runs, and the path of the running one then no longer exists.
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" distro/tests/install.sh'
+
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+test-install image plan="distro/tests/install/erase.json":
+    {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
+
+# Installs beside a fake Windows (ADR 0049): its disk made in the Arch container, then SherlockOS and Windows each started from GRUB (docs/installer.md)
+test-install-beside image:
+    distro/arch/container.sh distro/tests/install/windows-disk.sh
+    export INSTALL_DISK=distro/tests/output/install-beside/windows.img INSTALL_OUTPUT=distro/tests/output/install-beside; {{ install_test }} {{ quote(image) }} distro/tests/install/beside.json
+
+# Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
+test-upgrade image previous="":
+    distro/arch/container.sh distro/tests/upgrade/prepare.sh
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
@@ -187,6 +215,7 @@ test-bench:
 # Builds our packages and the [sherlockos] pacman repository from the last commit, in the Arch container: distro/output/repo, unsigned (docs/packages.md)
 packages:
     distro/arch/container.sh distro/packages/build.sh
+    distro/arch/container.sh distro/packages/build-any.sh
 
 # Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
 sign-packages:
@@ -196,6 +225,48 @@ sign-packages:
 image:
     distro/arch/container.sh --privileged distro/image/build.sh
 
+# Checks that pacman accepts distro/output/repo signed by the project's key, in the Arch container (docs/publishing.md)
+test-signed-repo:
+    distro/arch/container.sh distro/packages/tests/test-signed-repo.sh
+
+# Tests the sherlockos-keyring recipe with a throwaway key, in the Arch container (docs/publishing.md)
+test-keyring:
+    distro/arch/container.sh distro/packages/tests/test-keyring.sh
+
+# Tests the publication of the repository against a fake GitHub, in the Arch container (docs/publishing.md)
+test-publish:
+    distro/arch/container.sh distro/packages/tests/test-publish.sh
+
+# Tests the tags of the version releases, then release.sh against a fake GitHub (docs/releases.md)
+test-release:
+    distro/packages/tests/test-release-tag.sh
+    distro/packages/tests/test-release.sh
+
+# Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
+test-update:
+    distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    distro/update/tests/test-pacnew.sh
+    distro/arch/container.sh distro/update/tests/test-check.sh
+    distro/arch/container.sh distro/update/tests/test-run.sh
+    distro/arch/container.sh distro/update/tests/test-package.sh
+    distro/update/tests/test-advance.sh
+    distro/update/tests/test-check-migrations.sh
+    distro/update/tests/test-migrate.sh
+    distro/tests/upgrade/test-previous.sh
+
+# Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
+check-scripts:
+    shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
+    shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
+    shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
+    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages
+    shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
+    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
+    shellcheck distro/update/migrations/[0-9]*
+    shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
+
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:
     distro/arch/container.sh --privileged distro/disk/build.sh
@@ -203,3 +274,7 @@ disk:
 # Builds the kernel set (Arch's kernels and NVIDIA libraries at the versions of distro/kernels/set, our NVIDIA modules for both kernels) in the Arch container: distro/output/kernels (docs/kernels.md)
 kernels:
     distro/arch/container.sh distro/kernels/build.sh
+
+# The translations' keys missing in each language, and those no code names (ADR 0047).
+i18n-missing:
+    cargo test -q -p sherlock-ui --test i18n -- --ignored --nocapture missing_keys

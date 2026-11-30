@@ -6,8 +6,8 @@
 #
 # The session's programs go to /usr/lib/sherlockos (Arch packages never install into
 # /usr/local), their data to /usr/share/sherlockos: sherlockos-session finds both from its own
-# folder. The paths written in the code for /usr/local/libexec/sherlockos (greeter, compositor
-# tests) move with lot S-17.
+# folder; the session's entry and the portal's D-Bus service name /usr/lib/sherlockos (lot S-17;
+# `just install-session` rewrites them for /usr/local).
 
 pkgbase=sherlockos
 pkgname=(
@@ -19,57 +19,89 @@ pkgname=(
   sherlockos-themes
   sherlockos-wallpapers
   sherlockd
+  sherlockos-release
+  sherlockos-greeter
+  sherlockos-mascot
+  sherlockos-game-scheduler
+  sherlockos-boot
+  sherlockos-boot-theme
+  sherlockos-plymouth
+  sherlockos-desktop
+  sherlockos-installer
+  sherlockos-hardware
+  sherlockos-hw-asus
 )
-pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
+pkgver="${SHERLOCKOS_PKGVER:-0}"
 pkgrel=1
 pkgdesc='The desktop of SherlockOS'
 arch=('x86_64')
-url='https://github.com/dodolereporter/sherlockOs'
+url='https://github.com/sherlock-kernel/SherlockOS'
 license=('GPL-3.0-or-later')
 groups=('sherlockos')
-makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm)
+makedepends=(rust libxkbcommon wayland systemd-libs libinput seatd mesa libdrm
+  # The pictures and fonts of the GRUB theme and of the splash (sherlockos-boot-theme,
+  # sherlockos-plymouth).
+  librsvg grub freetype2 fontconfig inter-font ttf-jetbrains-mono)
 # No debug package, no LTO flags given to the C parts: the Rust profile decides.
 options=(!debug !lto)
-source=("sherlockos-$pkgver.tar.gz")
-sha256sums=('SKIP')
+# The mascot's model, from the author's repository at the revision and checksum of the justfile
+# (`mascot_revision`, `mascot_sha256`), which build.sh passes (ADR 0024).
+_mascot="${SHERLOCKOS_MASCOT_REVISION:-0}"
+source=("sherlockos-$pkgver.tar.gz"
+  "sherlock-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/sherlock.glb")
+sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
+noextract=("sherlock-$_mascot.glb")
+
+# Cargo's target folder: in the sources, or one kept from the builds before, outside them, when
+# build.sh is given one (the CI's runners, docs/packages.md).
+_target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 
 # The binaries of the workspace that the packages ship.
 _programs=(
-  compositor bar dock launcher apps clipboard-panel notifications lock autostart
-  evidence control-room portal sherlockd toolkit-theme
+  compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
+  evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
 )
 
 prepare() {
   cd "sherlockos-$pkgver"
+  # The sources dated now, not at the commit as git archive dates them: cargo judges the
+  # workspace's crates by their dates, and a kept target folder built after a commit would pass
+  # that commit's sources for up to date, and ship the binaries of the build before.
+  find . -exec touch -h {} +
   cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
   cd "sherlockos-$pkgver"
-  export CARGO_TARGET_DIR=target
+  export CARGO_TARGET_DIR="$_target"
+  # The data made below stays in the sources' target folder, whichever cargo builds in. The
+  # programs of a kept one go, so that a program no longer built is never shipped from before.
+  install -d target
+  find "$_target/release" -maxdepth 1 -type f -delete 2>/dev/null || true
+  # The boot theme and the splash first, as they take seconds where the workspace takes minutes.
+  distro/packages/sherlockos/boot-theme/render.sh target/boot-theme
+  distro/packages/sherlockos/plymouth/render.sh target/plymouth
   local package packages=()
   for package in "${_programs[@]}"; do
     packages+=(-p "$package")
   done
   cargo build --frozen --release "${packages[@]}"
-  # Data generated at build time: the cursor themes and the wallpaper variants.
+  # Data generated at build time: the cursor themes, the wallpaper variants and SherlockOS's
+  # icon theme (lot UI-13d: its sizes are not committed).
   cargo run --frozen --release -p cursor-theme --features render -- \
     build assets/cursors target/cursors
   cargo run --frozen --release -p desktop-config --features variants --bin wallpaper-variants -- \
     assets/wallpapers target/wallpapers
+  cargo run --frozen --release -p icon-theme --features render --bin icon-sizes -- \
+    assets/icons/source target/icons/sherlockos
 }
 
 # Installs programs of the release build into /usr/lib/sherlockos.
 _install_programs() {
   local program
   for program in "$@"; do
-    install -Dm755 "target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
+    install -Dm755 "$_target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
   done
-}
-
-# Moves a path of the developer install (just install-session) to the packaged one.
-_packaged_paths() {
-  sed -e 's|/usr/local/libexec/sherlockos|/usr/lib/sherlockos|g' "$1"
 }
 
 package_sherlockos-compositor() {
@@ -98,12 +130,12 @@ package_sherlockos-shell() {
   )
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
-  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard notifications \
-    sherlockos-lock sherlockos-autostart
+  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
+    notifications sherlockos-lock sherlockos-autostart
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
-  _packaged_paths desktop/compositor/session/sherlockos.desktop |
-    install -Dm644 /dev/stdin "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
+  install -Dm644 desktop/compositor/session/sherlockos.desktop \
+    "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
   install -Dm644 desktop/compositor/session/sherlockos-portals.conf \
     "$pkgdir/usr/share/sherlockos/xdg-desktop-portal/sherlockos-portals.conf"
   install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"
@@ -143,13 +175,12 @@ package_sherlockos-portal() {
   _install_programs sherlock-portal
   install -Dm644 desktop/portal/session/sherlockos.portal \
     "$pkgdir/usr/share/xdg-desktop-portal/portals/sherlockos.portal"
-  _packaged_paths desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service |
-    install -Dm644 /dev/stdin \
-      "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service"
+  install -Dm644 desktop/portal/session/org.freedesktop.impl.portal.desktop.sherlockos.service \
+    "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service"
 }
 
 package_sherlockos-themes() {
-  pkgdesc='Cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
+  pkgdesc='Icon and cursor themes of SherlockOS, and the tool that gives its colors to GTK and Qt'
   depends=(libgcc glibc)
   cd "sherlockos-$pkgver"
   _install_programs toolkit-theme
@@ -157,6 +188,36 @@ package_sherlockos-themes() {
   install -d "$pkgdir/usr/share/icons"
   cp -a --no-preserve=ownership target/cursors/sherlockos target/cursors/sherlockos-light \
     "$pkgdir/usr/share/icons/"
+  # The icon theme, which the session's programs look in first (lot UI-13), made by build()
+  # (lot UI-13d: its sizes are not committed).
+  cp -r --no-preserve=ownership target/icons/sherlockos "$pkgdir/usr/share/icons/SherlockOS"
+}
+
+package_sherlockos-release() {
+  pkgdesc='The name and the logo of SherlockOS: os-release, and the hook that keeps it'
+  arch=('any')
+  depends=(filesystem)
+  cd "sherlockos-$pkgver"
+  # Arch's filesystem package owns /usr/lib/os-release: ours is kept beside it, and the hook
+  # copies it over at each install or upgrade of either package.
+  # The version of VERSION and the codename of its major (ADR 0046): VERSION="2027.0.1 (Lisbon)",
+  # VERSION_ID=2027.0, VERSION_CODENAME=lisbon; BUILD_ID is the version of the packages.
+  . distro/packages/version.sh
+  local version="${SHERLOCKOS_VERSION:-0}" names name codename shown
+  names="$(version_codename "$version" distro/packages/sherlockos/release/codenames)"
+  name="${names%%$'\t'*}"
+  codename="${names#*$'\t'}"
+  shown="$version${name:+ ($name)}"
+  sed -e "s|@VERSION@|$shown|" -e "s|@VERSION_ID@|$(version_id "$version")|" \
+    -e "s|@CODENAME@|$codename|" -e "s|@BUILD_ID@|$pkgver|" -e '/^VERSION_CODENAME=$/d' \
+    distro/packages/sherlockos/release/os-release.in |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/sherlockos/os-release"
+  install -Dm644 distro/packages/sherlockos/release/sherlockos-release.hook \
+    "$pkgdir/usr/share/libalpm/hooks/sherlockos-release.hook"
+  install -Dm644 desktop/sherlock-ui/logo/logo-transparent.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/sherlockos.svg"
+  install -d "$pkgdir/usr/share/pixmaps"
+  ln -s ../icons/hicolor/scalable/apps/sherlockos.svg "$pkgdir/usr/share/pixmaps/sherlockos.svg"
 }
 
 package_sherlockos-wallpapers() {
@@ -174,4 +235,195 @@ package_sherlockd() {
   cd "sherlockos-$pkgver"
   # Where the launcher looks for it (SHERLOCKOS_BIN), beside the session's programs.
   _install_programs sherlockd
+}
+
+package_sherlockos-game-scheduler() {
+  pkgdesc='The scheduler of game mode: scx_lavd through sched_ext, started and stopped by game mode'
+  arch=('any')
+  depends=(scx-scheds polkit systemd)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/sherlockos-game-scheduler.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-game-scheduler.service"
+  install -Dm644 distro/packages/sherlockos/game-scheduler/50-sherlockos-game-scheduler.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-game-scheduler.rules"
+}
+
+package_sherlockos-boot() {
+  pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
+  arch=('any')
+  depends=(bash grub btrfs-progs util-linux efibootmgr)
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
+    "$pkgdir/usr/bin/sherlockos-grub-config"
+  install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
+    "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+  # GRUB written again on the EFI partition when grub changes (lot S-25).
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-install \
+    "$pkgdir/usr/bin/sherlockos-grub-install"
+  install -Dm644 distro/packages/sherlockos/boot/sherlockos-grub.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-grub.hook"
+}
+
+package_sherlockos-boot-theme() {
+  pkgdesc="SherlockOS's look in GRUB: its theme, the menu hidden after a good boot"
+  arch=('any')
+  # The logo is the project's, all rights reserved (TRADEMARKS.md).
+  license=('GPL-3.0-or-later' 'LicenseRef-SherlockOS-all-rights-reserved')
+  depends=(bash grub util-linux sherlockos-boot)
+  cd "sherlockos-$pkgver"
+  local dir=distro/packages/sherlockos/boot-theme
+  install -d "$pkgdir/usr/share/sherlockos"
+  cp -r target/boot-theme "$pkgdir/usr/share/sherlockos/boot-theme"
+  find "$pkgdir/usr/share/sherlockos/boot-theme" -type f -exec chmod 644 {} +
+  install -Dm755 "$dir/sherlockos-boot-theme" "$pkgdir/usr/bin/sherlockos-boot-theme"
+  install -Dm755 "$dir/sherlockos-boot-done" "$pkgdir/usr/lib/sherlockos/sherlockos-boot-done"
+  install -Dm644 "$dir/sherlockos-boot-done.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-boot-done.service"
+  # Part of every boot, as plymouth's own units are: enabled by the package.
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-boot-done.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-boot-done.service"
+  # The snapshots' entries boot without the password, as SherlockOS's own (docs/boot-theme.md).
+  install -Dm755 "$dir/sherlockos-grub-btrfs-unrestricted" \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted"
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/system" "$dir/sherlockos-grub-btrfs-unrestricted.path" \
+    "$dir/sherlockos-grub-btrfs-unrestricted.service"
+  ln -s ../sherlockos-grub-btrfs-unrestricted.path \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-grub-btrfs-unrestricted.path"
+  install -Dm644 "$dir/sherlockos-boot-theme.hook" \
+    "$pkgdir/usr/share/libalpm/hooks/sherlockos-boot-theme.hook"
+  install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-boot-theme/TRADEMARKS.md"
+}
+
+package_sherlockos-plymouth() {
+  pkgdesc="SherlockOS's splash: the maker's logo, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown"
+  arch=('any')
+  license=('GPL-3.0-or-later' 'LicenseRef-SherlockOS-all-rights-reserved')
+  depends=(plymouth)
+  install=sherlockos-plymouth.install
+  cd "sherlockos-$pkgver"
+  install -d "$pkgdir/usr/share/plymouth/themes"
+  cp -r target/plymouth "$pkgdir/usr/share/plymouth/themes/sherlockos"
+  find "$pkgdir/usr/share/plymouth/themes/sherlockos" -type f -exec chmod 644 {} +
+  # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
+  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  install -Dm644 distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf \
+    "$pkgdir/usr/lib/systemd/system/plymouth-quit.service.d/sherlockos.conf"
+  install -Dm644 TRADEMARKS.md "$pkgdir/usr/share/licenses/sherlockos-plymouth/TRADEMARKS.md"
+}
+
+package_sherlockos-desktop() {
+  pkgdesc='The desktop of SherlockOS, with the graphics stack, the sound and the portals it needs'
+  arch=('any')
+  # Ours, then Arch's (lot S-14): Mesa with the Vulkan drivers of AMD and Intel cards and
+  # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
+  # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
+  # the polkit agent the session starts; Noto for the applications, and the families of
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware and
+  # sherlockos-plymouth too (lots S-23a, S-20): a dependency reaches the systems already installed
+  # at their next update, a line of the images' package lists only the new ones.
+  depends=(
+    sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
+    sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
+    sherlockos-mascot sherlockos-game-scheduler sherlockos-hardware sherlockos-boot-theme
+    sherlockos-plymouth
+    mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
+    pipewire pipewire-pulse pipewire-alsa wireplumber
+    xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
+    noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+    # The everyday programs, existing ones packaged by Arch until ours exist (docs/plan.md, lot
+    # S-26): a browser, a terminal, Flatpak (Arch's package brings the Flathub remote) to install
+    # the rest, a text editor, a PDF and an image viewer, a player, and printing.
+    firefox kitty flatpak gnome-text-editor papers loupe mpv cups
+  )
+  # Printing listens from the first boot: the socket starts CUPS when an application prints.
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
+}
+
+package_sherlockos-greeter() {
+  pkgdesc='The login screen of SherlockOS, on greetd'
+  depends=(greetd sherlockos-compositor sherlockos-themes libgcc glibc wayland libxkbcommon
+    vulkan-icd-loader mesa)
+  optdepends=('sherlockos-mascot: Sherlock in 3D instead of his still picture')
+  # greetd needs a greeter: this one, instead of Arch's agreety.
+  provides=(greetd-greeter)
+  backup=(etc/greetd/sherlockos.toml)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlockos-greeter
+  install -Dm644 distro/packages/sherlockos/greeter/sherlockos.toml \
+    "$pkgdir/etc/greetd/sherlockos.toml"
+  install -Dm644 distro/packages/sherlockos/greeter/greetd-sherlockos.conf \
+    "$pkgdir/usr/lib/systemd/system/greetd.service.d/sherlockos.conf"
+  install -Dm644 distro/packages/sherlockos/greeter/sherlockos-greeter.tmpfiles \
+    "$pkgdir/usr/lib/tmpfiles.d/sherlockos-greeter.conf"
+}
+
+package_sherlockos-mascot() {
+  pkgdesc="Sherlock's 3D model, for the login and lock screens"
+  arch=('any')
+  # The model of the author's repository dodolereporter/sherlock: all rights reserved, outside the
+  # license of the code (TRADEMARKS.md, ADR 0024: the image installs it).
+  license=('LicenseRef-SherlockOS-all-rights-reserved')
+  install -Dm644 "$srcdir/sherlock-$_mascot.glb" "$pkgdir/usr/share/sherlockos/mascot/sherlock.glb"
+  install -Dm644 "$srcdir/sherlockos-$pkgver/TRADEMARKS.md" \
+    "$pkgdir/usr/share/licenses/sherlockos-mascot/TRADEMARKS.md"
+}
+
+package_sherlockos-installer() {
+  pkgdesc='The installer of SherlockOS: its window, and its engine, which writes the system on a disk (install key only)'
+  depends=(glibc libgcc util-linux dosfstools btrfs-progs arch-install-scripts grub efibootmgr
+    ntfs-3g ntfsprogs os-prober
+    polkit openssl networkmanager wayland libxkbcommon vulkan-icd-loader mesa sherlockos-mascot)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlockos-install sherlockos-installer
+  # The window opens by itself in the key's session, and stays in the applications.
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
+    "$pkgdir/usr/share/applications/sherlockos-installer.desktop"
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
+    "$pkgdir/etc/xdg/autostart/sherlockos-installer.desktop"
+  # The automated installation of the bench (docs/installer.md), in a virtual machine given a
+  # plan only; enabled here, so that the system the key installs never has it.
+  install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-install-auto"
+  install -Dm644 distro/packages/sherlockos/installer/sherlockos-install-auto.service \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-install-auto.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-install-auto.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-install-auto.service"
+}
+
+package_sherlockos-hardware() {
+  pkgdesc='Microcode, firmware, sound, Bluetooth, power profiles and firmware updates for real machines'
+  arch=('any')
+  # The microcode of both makers, loaded early from the initramfs (its microcode hook). Arch's
+  # firmware packages split by maker: those of the graphics, Wi-Fi, Bluetooth, network and sound
+  # chips of laptops and desktops (about 300 MiB), not the whole linux-firmware (about 830 MiB,
+  # mostly server network cards and phone chips). Those of nouveau are left out: NVIDIA cards
+  # take their GSP firmware from nvidia-utils (ADR 0042). docs/hardware.md.
+  depends=(
+    amd-ucode intel-ucode
+    linux-firmware-amd linux-firmware-amdgpu linux-firmware-radeon linux-firmware-intel
+    linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
+    linux-firmware-broadcom linux-firmware-cirrus
+    sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
+  )
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/hardware/sherlockos-hardware-packages \
+    "$pkgdir/usr/bin/sherlockos-hardware-packages"
+}
+
+package_sherlockos-hw-asus() {
+  pkgdesc='ASUS laptops: asusctl (keyboard light, fans, charge limit) and supergfxctl (graphics modes)'
+  arch=('any')
+  depends=(sherlockos-hardware asusctl supergfxctl)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/hardware/supergfxd-asus.conf \
+    "$pkgdir/usr/lib/systemd/system/supergfxd.service.d/sherlockos-asus.conf"
+  # supergfxd starts with the system once this package is installed (only proposed, on ASUS
+  # machines: docs/hardware.md).
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../supergfxd.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/supergfxd.service"
 }

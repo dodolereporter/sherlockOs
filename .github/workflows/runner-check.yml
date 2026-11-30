@@ -1,0 +1,93 @@
+# Shows what each kind of the author's runners has, for the routing of the heavy jobs (lot Q-80,
+# docs/ci.md): Docker, privileged containers, KVM, the workspace seen by Docker, processors,
+# memory, disk, tools, and whether OVMF starts under KVM as the boot bench starts it. By hand, and
+# on a pull request that changes this file. Changes nothing.
+name: Runner check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/runner-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.kind }} ${{ matrix.instance }})
+    # Never for a fork's pull request: these are the author's machines.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [laptop, docker]
+        # Four jobs of each kind, to reach most of the runners of each.
+        instance: [1, 2, 3, 4]
+    runs-on: [self-hosted, Linux, X64, "${{ matrix.kind }}"]
+    timeout-minutes: 20
+    env:
+      # The archlinux image of distro/arch/container.sh, the one the heavy jobs pull anyway.
+      IMAGE: docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Machine
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT), user $(id -un) $(id -Gn)"
+          echo "system: $(uname -srm); $(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME")"
+          echo "in a container: $([[ -f /.dockerenv ]] && echo yes || echo no)"
+          echo "processors: $(nproc)"
+          free -g | sed -n '1,2p'
+          echo "sudo without password: $(sudo -n true 2>/dev/null && echo yes || echo no)"
+          for folder in "$GITHUB_WORKSPACE" /tmp "${RUNNER_TOOL_CACHE:-$HOME}"; do
+            df -h --output=target,size,avail "$folder" | tail -n 1
+          done
+          env | grep '^SHERLOCKOS_CI_' || echo "no SHERLOCKOS_CI_ settings"
+
+      - name: Tools
+        run: |
+          for tool in bash git zstd tar curl flock pkill find just docker; do
+            printf '%-6s %s\n' "$tool" "$(command -v "$tool" >/dev/null && { "$tool" --version 2>&1 | head -n 1; } || echo MISSING)"
+          done
+          docker buildx version 2>&1 | head -n 1 || echo "buildx MISSING"
+
+      - name: KVM on the runner
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            ls -l /dev/kvm
+            [[ -r /dev/kvm && -w /dev/kvm ]] && echo "kvm: opened by $(id -un)" || echo "kvm: present, NOT opened by $(id -un)"
+          else
+            echo "kvm: NO /dev/kvm"
+          fi
+
+      # The firmware of the boot bench under KVM, with each processor model (lot Q-86): a runner
+      # where OVMF faults shows here, not in a pull request's disk boot. In the build container,
+      # built on the first run of the runner, kept by its Docker afterwards.
+      - name: OVMF under KVM, as the boot bench starts it
+        run: distro/builder/builder.sh run distro/tests/ovmf-check.sh
+
+      - name: Docker
+        run: |
+          docker info --format 'server {{.ServerVersion}}, {{.OperatingSystem}}, root {{.DockerRootDir}}, driver {{.Driver}}, cgroup {{.CgroupVersion}}, {{.NCPU}} processors, {{.MemTotal}} bytes' || { echo "docker: NOT reachable"; exit 0; }
+          echo "socket: ${DOCKER_HOST:-unix:///var/run/docker.sock}"
+          docker system df || true
+          docker pull --quiet "$IMAGE" >/dev/null && echo "pull: ok"
+
+      - name: Containers as the heavy jobs use them
+        run: |
+          echo "privileged, mount and loop devices:"
+          docker run --rm --privileged "$IMAGE" sh -c 'mount -t tmpfs none /mnt && echo "  mount: ok"; losetup -f >/dev/null && echo "  loop: ok" || echo "  loop: NO"' \
+            || echo "  privileged: NO"
+          echo "kvm given to a container:"
+          docker run --rm --device /dev/kvm "$IMAGE" sh -c 'test -c /dev/kvm && echo "  kvm: ok"' 2>/dev/null || echo "  kvm: NO"
+          # The scripts mount the repository into their containers: the daemon must see the
+          # workspace at the same path (a runner in a container needs it mounted there too).
+          probe="runner-check-$RANDOM"
+          echo "$probe" >"$GITHUB_WORKSPACE/$probe"
+          seen="$(docker run --rm --volume "$GITHUB_WORKSPACE:/repo" "$IMAGE" cat "/repo/$probe" 2>/dev/null || true)"
+          rm -f "$GITHUB_WORKSPACE/$probe"
+          [[ "$seen" == "$probe" ]] && echo "workspace seen by Docker: ok" || echo "workspace seen by Docker: NO (the daemon does not see $GITHUB_WORKSPACE)"

@@ -13,6 +13,8 @@ publish.workspace = true
 shell-protocol = { path = "../shell-protocol", features = ["client"] }
 # The theme of the appearance file, read once at start (workspace crate).
 appearance-config = { path = "../appearance-config" }
+# `sherlock.conf`: whether Sherlock shows in its panel (workspace crate, lot A-24c).
+desktop-config = { path = "../desktop-config" }
 # The same as the bar and the dock (docs/bar.md).
 iced = { version = "=0.14.0", default-features = false, features = [
     "advanced",
@@ -40,6 +42,8 @@ sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
 # (workspace crate); the events of `sherlockd --ask` are JSON lines: the version the workspace
 # already pins.
 sherlock-3d = { path = "../sherlock-3d" }
+# Sherlock's single state (lot A-24): `listening` while the panel waits for a request.
+sherlock-state = { path = "../../sherlock/sherlock-state" }
 serde_json = "=1.0.154"
 thiserror = "=2.0.21"
 tracing = "=0.1.44"

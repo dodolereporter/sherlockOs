@@ -430,7 +430,7 @@ mod tests {
             check_in_background(
                 Arc::new(Slow(pam)),
                 &busy,
-                "dodo".into(),
+                "camille".into(),
                 Secret::new("x".into()),
                 limit,
             )

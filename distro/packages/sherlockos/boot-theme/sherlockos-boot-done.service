@@ -1,0 +1,16 @@
+# Once the login screen is up, tells GRUB that the boot went well and looks for the other
+# systems (lot S-19). docs/boot-theme.md.
+[Unit]
+Description=Mark the boot of SherlockOS as successful for GRUB
+After=multi-user.target graphical.target greetd.service
+RequiresMountsFor=/efi
+ConditionPathExists=/efi/grub/grubenv
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sherlockos/sherlockos-boot-done
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

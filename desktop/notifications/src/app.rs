@@ -180,7 +180,7 @@ impl Glyph {
 
 fn app_name(note: &Notification) -> &str {
     if note.app_name.is_empty() {
-        ui::text::UNKNOWN_APP
+        ui::text::UNKNOWN_APP.get()
     } else {
         &note.app_name
     }
@@ -614,7 +614,9 @@ impl Notifications {
         let layers = self.bubbles.iter().map(|b| {
             let id = b.serial;
             let dx = at(&b.slide, now) + b.swipe;
-            let slid = float(bubble(b, now)).translate(move |_, _| Vector::new(dx, 0.0));
+            // The float draws it moved; the blur behind its glass follows it (lot D-42).
+            let placed = sherlock_ui::animated::reveal(bubble(b, now)).drawn_at(dx, 0.0);
+            let slid = float(placed).translate(move |_, _| Vector::new(dx, 0.0));
             // Keyed by the serial: a bubble that takes the place of another is measured anew.
             let measured = sensor(slid)
                 .key(id)
@@ -758,7 +760,7 @@ fn card(b: &Bubble) -> Element<'_, Message> {
         ));
     } else if b.expanded_leader {
         content = content.push(pile_button(
-            ui::text::SHOW_LESS.to_owned(),
+            ui::text::SHOW_LESS.get().to_owned(),
             Message::Expand(app.clone(), false),
         ));
     }

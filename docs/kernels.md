@@ -16,55 +16,80 @@ with them (lot J-10). No machine ever builds a module: there is no DKMS on Sherl
 
 The Arch packages come from `https://archive.archlinux.org/packages/`, which keeps every version,
 with their signature: `build.sh` checks each against Arch's keyring and keeps it beside the
-package. The `lib32-*` packages are carried for when `[multilib]` is enabled (S-16); the images do
-not install them yet.
+package in `distro/output/kernels/`. In the repository, like every package of `[sherlockos]`, they
+are signed by the project's key on `main` (`distro/packages/sign.sh`): `publish.sh` publishes
+nothing else, and an installed system checks them as it checks ours. The `lib32-*` packages are
+carried for when `[multilib]` is enabled (S-16); the images do not install them yet.
 
 Our modules (`distro/packages/nvidia-open/PKGBUILD`) are built as Arch builds its own: `dkms
 build` on NVIDIA's sources (Arch's `nvidia-open-dkms` at the same version), against the headers
 of each kernel, in the build container. Each package depends on the **exact** version of its
 kernel and of `nvidia-utils`. They carry no epoch (Arch's `nvidia-open-lts` has one): the CI's
-artifacts refuse a colon in a file's name, and ours win by the order of the repositories anyway.
+artifacts and GitHub's release assets refuse a colon in a file's name, and ours win by the order
+of the repositories anyway.
+
+## Which machine gets what
+
+| System | Kernels | NVIDIA modules and libraries |
+| --- | --- | --- |
+| The install key | Both, from the set | Both modules and `nvidia-utils`: the key's own session uses an NVIDIA card |
+| An installed system, any machine | Both, from the set | None |
+| An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, proposed by `sherlockos-hardware-packages` (`docs/hardware.md`), which bring `nvidia-utils` |
+
+The disk the installer writes (`docs/disk.md`) has no NVIDIA package: a machine with AMD or Intel
+graphics alone never gets one. `sherlockos-hardware-packages` proposes the modules when the
+machine has a PCI device of NVIDIA (vendor `10de`) of the display class (`03`); lot S-23b turns
+the proposal into a notification and an install after the user agrees.
 
 ## Why Arch's kernel never gets ahead
 
 1. `[sherlockos]` comes before `[core]` and `[extra]` in `pacman.conf`, and pacman takes a package
-   from the first repository that has it, whatever its version further down: while our
-   repository carries `linux`, `pacman -Syu` keeps ours, even when Arch's is newer.
+   from the first repository that has it, whatever its version further down: while our repository
+   carries `linux`, `pacman -Syu` keeps ours, even when Arch's is newer.
 2. `nvidia-open` depends on `linux=<version of the set>`: a different `linux`, installed by hand
    from `[core]` or with `pacman -U`, breaks that dependency, and pacman refuses the transaction.
+3. On a system with the modules, `sherlockos-update` holds the whole update back when a kernel
+   would arrive without the module built for it (`docs/updates.md`, status 20); on a system
+   without them, the kernels move alone, with the set.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `just kernels` | Downloads and checks the set, builds the modules: `distro/output/kernels/` |
-| `just image`, `just disk` | Add the set to `distro/output/repo` (`distro/kernels/merge.sh`), then build |
+| `just image`, `just disk` | Add the set to `distro/output/repo` (`distro/kernels/merge.sh`), then build; nothing to add when the repository has it already |
+
+`merge.sh` refuses a repository signed already: `repo-add` would drop the signature of its
+database. The set goes in first, then `sign.sh` signs everything.
 
 ## The test before publication
 
-In the CI (`.github/workflows/ci-distro.yml`), the job `kernels` builds the set; the jobs `image`
-and `disk` build the install key and the disk with it and boot them: the key and the disk with
-`linux` (through their menus), the disk with `linux-lts` (started by QEMU with the command line of
-« Démarrage de secours »). On each boot, the boot marker (`docs/image.md`) checks that the
-version magic of `nvidia` is the running kernel's, loads it with `modprobe`, and reads the
-kernel's log:
+In the CI (`.github/workflows/ci-distro.yml`), the job `kernels` builds the set beside `packages`;
+the job `repository` adds it to our packages and, on `main`, signs them all; the job `image`
+builds the disk and the install key from that repository and boots them: the disk with `linux`
+through GRUB and with `linux-lts`; the key with `linux` through its menu, then with `linux-lts`,
+started by QEMU with the command line of « Démarrage de secours ». On each boot of the key, the
+boot marker (`docs/image.md`) checks that the version magic of `nvidia` is the running kernel's,
+loads it with `modprobe`, and reads the kernel's log:
 
 - `Invalid module format`, `Unknown symbol` or `disagrees about version`: the module was built for
   another kernel, no `BOOT-OK`;
 - `nvidia: loading out-of-tree module` or a line of `NVRM`: the kernel accepted the module. In
-  QEMU, without an NVIDIA card, its start then stops at "no device", which is expected.
+  QEMU, without an NVIDIA card, its start then stops at "No NVIDIA GPU found", which is expected.
 
-Only when every boot passed does the job `repository` add the set to the repository it uploads
-(`docs/packages.md`). The real start of the module on a card is tried on the author's machine
-(rule 9 of `CLAUDE.md`).
+It also checks that `sherlockos-hardware-packages` does not propose the modules to the virtual
+machine, which has no NVIDIA card. The job `publish` publishes the repository only once every boot,
+the installation and the upgrade test passed (`docs/publishing.md`). The real start of the module
+on a card is not tried by the CI.
 
 ## Moving the set
 
 1. Read the new versions of `linux`, `linux-lts` and `nvidia-utils` in Arch
    (`https://archive.archlinux.org/packages/`).
 2. Change the three lines of `distro/kernels/set`, in a pull request of its own.
-3. The CI builds the modules and boots both kernels; once green, the author tries the card on his
-   machine, then merges.
+3. The CI builds the modules and boots both kernels; once green, it can be merged.
 
 The pinned date of `distro/arch/snapshot` moves apart: everything else follows the date, the set
-only follows this file.
+only follows this file. When the date moves past a newer `linux` than the set's, systems installed
+before the set reached them may keep that newer kernel (pacman does not go back by itself) until
+the set catches up: move the set with the date.

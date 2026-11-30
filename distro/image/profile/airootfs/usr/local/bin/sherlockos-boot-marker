@@ -1,11 +1,18 @@
 #!/bin/sh
-# Once the boot has ended, writes on the first serial port what the QEMU bench reads: the state of
-# the system, the kernel, our packages, the language, the account and the network, then the
-# BOOT-OK line, only if every unit started, our packages are installed, the system is in French
-# with an AZERTY keyboard, the key's account is an administrator and the network is up when the
-# machine has one, and the kernel accepts our NVIDIA module; on an installed system (root on
-# btrfs), also only if the root is the @ subvolume, snapper takes a snapshot and grub-btrfs lists
-# it (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/kernels.md).
+# Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
+# BOOT-OK line only if every check passed: every unit started; our packages are installed; the
+# system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
+# French and AZERTY; the key's account is an administrator; the network is up when the machine
+# has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
+# module built for it when the system has one, and a machine without an NVIDIA card is not offered
+# the modules; on an installed system (root on btrfs), the root is the @ subvolume and the default
+# one, the boot menu follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
+# initramfs, before the disk's password, pacman reads our repository and the update service
+# answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
+# there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
+# docs/kernels.md, docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md,
+# docs/updates.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -25,6 +32,60 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf 'sherlockos: kernel %s\n' "$(uname -r)"
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
+
+# The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
+# laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
+# amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
+# maker only proposed, never installed by the image.
+hardware=1
+# The microcode is inside the initramfs (its microcode hook): the packages say it is there.
+pacman -Q amd-ucode intel-ucode >/dev/null 2>&1 || hardware=0
+for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/renoir_*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7922_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin*' \
+	'/usr/lib/firmware/mediatek/WIFI_RAM_CODE_MT7961_1.bin*' \
+	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
+	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
+	'/usr/lib/firmware/intel/sof*'; do
+	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
+	set -- $pattern
+	if [ -e "$1" ]; then
+		printf 'sherlockos: firmware %s\n' "$pattern" >"$serial"
+	else
+		printf 'sherlockos: firmware missing: %s\n' "$pattern" >"$serial"
+		hardware=0
+	fi
+done
+for unit in bluetooth.service power-profiles-daemon.service; do
+	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+done
+[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
+printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
+	"$(systemctl is-active power-profiles-daemon.service)" \
+	"$(sherlockos-hardware-packages | tr '\n' ' ')" >"$serial"
+[ "$hardware" = 1 ] || ok=0
+
+# The system's name, from os-release (sherlockos-release).
+release=$(grep -E '^(ID|NAME)=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: os-release %s\n' "$release" >"$serial"
+[ "$release" = 'ID=sherlockos NAME="SherlockOS" ' ] || ok=0
+# Its version (ADR 0046): VERSION_ID is YEAR.MAJOR, the betas of 2027 are named Lisbon.
+version=$(grep -E '^VERSION(_ID|_CODENAME)?=' /etc/os-release | LC_ALL=C sort | tr '\n' ' ')
+printf 'sherlockos: version %s\n' "$version" >"$serial"
+printf '%s\n' "$version" | grep -qE '^VERSION="20[0-9]{2}\.[0-9.]+(-beta\.[0-9]+)? \(Lisbon\)" VERSION_CODENAME=lisbon VERSION_ID=20[0-9]{2}\.[0-9]+ $' || ok=0
+
+# The graphics stack (lot S-14): lavapipe, the Vulkan driver of a machine without a card for
+# it (QEMU), and the fonts.
+# The drivers are recognised by the library their ICD file loads, whatever Mesa names the file
+# (lvp_icd.json, lvp_icd.x86_64.json...).
+for library in libvulkan_lvp.so libvulkan_radeon.so; do
+	grep -qs "\"library_path\": *\"[^\"]*$library\"" /usr/share/vulkan/icd.d/*.json || ok=0
+done
+font=$(fc-match -f '%{family[0]}' sans-serif 2>&1)
+printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
+	"$(find /usr/share/vulkan/icd.d -name '*.json' -printf '%f ' 2>/dev/null)" "$font" >"$serial"
+case "$font" in Noto*) ;; *) ok=0 ;; esac
 
 # French and AZERTY by default, as systemd-localed reads them.
 locale=$(localectl status 2>&1)
@@ -53,13 +114,20 @@ if [ "$wired" = 1 ]; then
 	case "$network" in connected*) ;; *) ok=0 ;; esac
 fi
 
-# Our NVIDIA module, built for the running kernel (ADR 0042): its version magic is this kernel's,
-# and the kernel accepts it. In QEMU, without an NVIDIA card, its start then stops at "no
-# device"; a module built for another kernel is refused before ("Invalid module format",
-# "Unknown symbol", "disagrees about version").
-if pacman -Qq nvidia-open >/dev/null 2>&1; then
+# The NVIDIA module of the running kernel (ADR 0042, docs/kernels.md), when the system has it: the
+# key, for both kernels; an installed system, only on a machine with an NVIDIA card. Its version
+# magic is this kernel's, and the kernel accepts it: without a card (QEMU), its start then stops
+# at "No NVIDIA GPU found"; a module built for another kernel is refused before that ("Invalid
+# module format", "Unknown symbol", "disagrees about version").
+kernel=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null)
+case "$kernel" in
+linux) module=nvidia-open ;;
+linux-lts) module=nvidia-open-lts ;;
+*) module="" ;;
+esac
+if [ -n "$module" ] && pacman -Q "$module" >/dev/null 2>&1; then
 	vermagic=$(modinfo -F vermagic nvidia 2>&1)
-	printf 'sherlockos: nvidia module for %s\n' "$vermagic" >"$serial"
+	printf 'sherlockos: %s, nvidia module for %s\n' "$module" "$vermagic" >"$serial"
 	case "$vermagic" in "$(uname -r) "*) ;; *) ok=0 ;; esac
 	modprobe nvidia >/dev/null 2>&1 || true
 	log=$(dmesg | grep -E 'nvidia|NVRM')
@@ -71,12 +139,38 @@ if pacman -Qq nvidia-open >/dev/null 2>&1; then
 	else
 		ok=0
 	fi
+else
+	printf 'sherlockos: no NVIDIA module for the kernel of %s\n' "${kernel:-no package}" >"$serial"
+fi
+# The modules are proposed only to a machine with an NVIDIA graphics card (lot S-23a).
+nvidia_card=0
+for device in /sys/bus/pci/devices/*; do
+	[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
+	case "$(cat "$device/class" 2>/dev/null)" in 0x03*) nvidia_card=1 ;; esac
+done
+if [ "$nvidia_card" = 0 ] && sherlockos-hardware-packages | grep -q '^nvidia-open'; then
+	printf 'sherlockos: the NVIDIA modules are proposed to a machine without an NVIDIA card\n' >"$serial"
+	ok=0
 fi
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
-	printf 'sherlockos: root on btrfs, subvolume %s\n' "$root" >"$serial"
+	default=$(btrfs subvolume get-default / 2>&1)
+	printf 'sherlockos: root on btrfs, subvolume %s; default subvolume: %s; command line: %s\n' \
+		"$root" "$default" "$(cat /proc/cmdline)" >"$serial"
 	[ "$root" = /@ ] || ok=0
+	# Mounted as the default subvolume, which `snapper rollback` changes: never named on the
+	# command line nor in fstab (lot S-11c).
+	case "$default" in *" path @") ;; *) ok=0 ;; esac
+	grep -q 'subvol=' /proc/cmdline && ok=0
+	awk '$2 == "/" && $4 ~ /subvol=/ { found = 1 } END { exit !found }' /etc/fstab && ok=0
+	# The menu on the EFI partition is the one sherlockos-grub-config writes for this subvolume.
+	if sherlockos-grub-config /run/sherlockos-grub.cfg && cmp -s /run/sherlockos-grub.cfg /efi/grub/grub.cfg; then
+		printf 'sherlockos: the boot menu follows the default subvolume\n' >"$serial"
+	else
+		printf 'sherlockos: the boot menu differs from sherlockos-grub-config\n' >"$serial"
+		ok=0
+	fi
 	# A snapshot, then the boot menu's entries for the snapshots, as after a pacman transaction.
 	if snapper -c root create --description boot-test >"$serial" 2>&1; then
 		printf 'sherlockos: snapper took a snapshot\n' >"$serial"
@@ -84,11 +178,185 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 		printf 'sherlockos: snapper failed\n' >"$serial"
 		ok=0
 	fi
-	if /etc/grub.d/41_snapshots-btrfs >/dev/null 2>&1 && [ -s /boot/grub/grub-btrfs.cfg ]; then
+	if /etc/grub.d/41_snapshots-btrfs >/dev/null 2>&1 && [ -s /efi/grub/grub-btrfs.cfg ]; then
 		printf 'sherlockos: grub-btrfs wrote %s entries\n' \
-			"$(grep -c '^ *menuentry' /boot/grub/grub-btrfs.cfg)" >"$serial"
+			"$(grep -c '^ *menuentry' /efi/grub/grub-btrfs.cfg)" >"$serial"
 	else
 		printf 'sherlockos: grub-btrfs wrote no entry\n' >"$serial"
+		ok=0
+	fi
+	# The updates (lot S-25): pacman reads our repository first, through the mirrorlists of the
+	# update service; its timer runs; `sherlockos-update check` answers. Its index is one that
+	# cannot be read, so that the answer does not hang on the network: no release followed yet
+	# (30) on a system just installed, a plan (0, 10, 20) on one that already followed an index.
+	# A system updated by the upgrade test (distro/tests/upgrade.sh) follows the release of the
+	# test's drive: mounted again where it was, as its mirrors are reachable on a real machine.
+	if [ -e /dev/disk/by-label/sherlockos-test ] && ! mountpoint -q /run/sherlockos-upgrade; then
+		mkdir -p /run/sherlockos-upgrade
+		mount -o ro LABEL=sherlockos-test /run/sherlockos-upgrade ||
+			printf 'sherlockos: the test drive cannot be mounted\n' >"$serial"
+	fi
+	repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+	printf 'sherlockos: repositories %s; update timer %s\n' "$repositories" \
+		"$(systemctl is-active sherlockos-update.timer)" >"$serial"
+	case "$repositories" in "sherlockos core "*) ;; *) ok=0 ;; esac
+	systemctl is-active --quiet sherlockos-update.timer || ok=0
+	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
+	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
+	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
+	# the system speaks French, where gpg says « totale » for full.
+	if [ -d /etc/pacman.d/gnupg ]; then
+		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
+		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
+		[ "$trust" = full ] || [ "$trust" = ultimate ] || ok=0
+	fi
+	printf 'index_url=file:///nonexistent/sherlockos-index.asc\n' >/run/sherlockos-update-test.conf
+	SHERLOCKOS_UPDATE_CONF=/run/sherlockos-update-test.conf SHERLOCKOS_UPDATE_STATE=/run/sherlockos-update-test \
+		/usr/lib/sherlockos/sherlockos-update check >/run/sherlockos-update-test.out 2>&1
+	update=$?
+	sed 's/^/sherlockos: update check: /' /run/sherlockos-update-test.out >"$serial"
+	printf 'sherlockos: update check status %s\n' "$update" >"$serial"
+	case "$update" in 0 | 10 | 20 | 30) ;; *) ok=0 ;; esac
+fi
+
+# The boot menu's theme (lot S-19), on an installed system: on the EFI partition at its scale;
+# when GRUB booted this system (BOOT_IMAGE= on the command line), its « SherlockOS » entry gave
+# the quiet command line of the theme and wrote boot_success=0, then sherlockos-boot-done.service
+# wrote 1 for the next boot.
+# On the key, where GRUB is not on an EFI partition, the package is there (with the desktop) and
+# does nothing, as sherlockos-boot-theme says.
+if pacman -Q sherlockos-boot-theme >/dev/null 2>&1 && [ -d /efi/grub ]; then
+	scale=$(sed -n 's/^set sherlockos_scale=//p' /efi/grub/sherlockos/settings.cfg 2>/dev/null)
+	marked=$(cat /run/sherlockos-boot-done 2>/dev/null)
+	now=$(grub-editenv /efi/grub/grubenv list 2>/dev/null | sed -n 's/^boot_success=//p')
+	printf 'sherlockos: boot theme at scale %s, boot_success %s, now %s\n' \
+		"${scale:-none}" "${marked:-unmarked}" "${now:-none}" >"$serial"
+	[ -f "/efi/grub/sherlockos/${scale}x/theme.txt" ] || ok=0
+	[ "$now" = 1 ] || ok=0
+	if grep -q 'BOOT_IMAGE=' /proc/cmdline; then
+		grep -qw splash /proc/cmdline || ok=0
+		[ "$marked" = previous=0 ] || ok=0
+	fi
+fi
+
+# The splash (lot S-20), on an installed system: plymouth's theme is SherlockOS's, and it is in
+# the initramfs of linux. plymouth's boot log says that it ran (informative: the screenshots show
+# it). On the key, the package is there (with the desktop) and shows nothing: its initramfs is
+# archiso's, without plymouth, and its command line asks for no splash.
+if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
+	splash=$(plymouth-set-default-theme 2>&1)
+	inside=no
+	lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -q 'plymouth/themes/sherlockos/sherlockos.plymouth$' && inside=yes
+	printf 'sherlockos: splash theme %s, in the initramfs: %s, boot log: %s\n' "$splash" "$inside" \
+		"$([ -f /var/log/boot.log ] && echo yes || echo no)" >"$serial"
+	# The firmware's logo two-step keeps, when the firmware gives one (lot S-20).
+	printf 'sherlockos: firmware logo (BGRT): status %s, offset %s,%s\n' \
+		"$(cat /sys/firmware/acpi/bgrt/status 2>/dev/null || echo none)" \
+		"$(cat /sys/firmware/acpi/bgrt/xoffset 2>/dev/null)" "$(cat /sys/firmware/acpi/bgrt/yoffset 2>/dev/null)" >"$serial"
+	# plymouth right after udev in the initramfs, also once an installer adds encrypt; the encrypt
+	# hook asks through plymouth (docs/splash.md).
+	hooks=$(bash -c '. /etc/mkinitcpio.conf; for f in /etc/mkinitcpio.conf.d/*.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+	encrypted=$(bash -c 'HOOKS=(base udev block encrypt filesystems); . /etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf; echo "${HOOKS[*]}"' 2>&1)
+	asks=$(grep -c plymouth /usr/lib/initcpio/hooks/encrypt 2>/dev/null)
+	printf 'sherlockos: initramfs hooks %s; with encrypt: %s; encrypt asks through plymouth: %s\n' \
+		"$hooks" "$encrypted" "${asks:-0}" >"$serial"
+	case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	[ "$encrypted" = "base udev plymouth block encrypt filesystems" ] || ok=0
+	[ "$splash" = sherlockos ] || ok=0
+	[ "$inside" = yes ] || ok=0
+fi
+
+# The boot menu's lock (lot S-19): GRUB has a superuser, so that editing an entry or opening the
+# console asks for the password (or is impossible without one); every entry that boots a system
+# does so without it; root is locked and the rescue and emergency targets go through sulogin.
+if [ -f /efi/grub/grub.cfg ]; then
+	# The snapshots' entries grub-btrfs wrote above, let free by a path unit within seconds.
+	for _ in $(seq 15); do
+		open=$(cat /efi/grub/grub.cfg /efi/grub/sherlockos/*.cfg /efi/grub/grub-btrfs.cfg 2>/dev/null |
+			grep -E "^[[:space:]]*(menuentry|submenu) " | grep -v -- '--unrestricted' | grep -cv 'boot-firmware')
+		[ "$open" = 0 ] && break
+		sleep 1
+	done
+	root=$(passwd -S root 2>/dev/null | cut -d' ' -f2)
+	sulogin=$(systemctl cat rescue.service emergency.service 2>/dev/null | grep -c '^ExecStart=.*sulogin')
+	printf 'sherlockos: boot menu lock: superusers %s, %s restricted entries besides the firmware, root %s, sulogin in %s targets\n' \
+		"$(grep -c '^export superusers' /efi/grub/grub.cfg)" "$open" "${root:-unknown}" "$sulogin" >"$serial"
+	grep -q '^set superusers="sherlockos"' /efi/grub/grub.cfg || ok=0
+	grep -q '^export superusers' /efi/grub/grub.cfg || ok=0
+	[ "$open" = 0 ] || ok=0
+	[ "$root" = L ] || ok=0
+	[ "$sulogin" = 2 ] || ok=0
+fi
+
+# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
+# unit starts, and gives it back when it stops.
+scheduler() {
+	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
+		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
+}
+systemctl start sherlockos-game-scheduler.service
+on=""
+for _ in $(seq 20); do
+	on=$(scheduler)
+	case "$on" in "enabled lavd"*) break ;; esac
+	sleep 1
+done
+systemctl stop sherlockos-game-scheduler.service
+off=""
+for _ in $(seq 20); do
+	off=$(scheduler)
+	case "$off" in disabled*) break ;; esac
+	sleep 1
+done
+printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+case "$off" in disabled*) ;; *) ok=0 ;; esac
+
+# The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
+# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
+missing=""
+for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
+	command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
+done
+flathub=no
+flatpak remotes --system --columns=name 2>/dev/null | grep -qx flathub && flathub=yes
+printing=$(systemctl is-active cups.socket 2>/dev/null)
+printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: %s\n' \
+	"${missing:- none}" "$flathub" "$printing" >"$serial"
+[ -z "$missing" ] || ok=0
+[ "$flathub" = yes ] || ok=0
+[ "$printing" = active ] || ok=0
+
+# The login screen (lot S-17): greetd started our compositor and greeter as its user. They get
+# some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
+greeter=0
+for _ in $(seq 60); do
+	if pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; then
+		greeter=1
+		break
+	fi
+	sleep 1
+done
+if [ "$greeter" = 1 ]; then
+	sleep 15
+	pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null || greeter=0
+fi
+printf 'sherlockos: login screen %s\n' "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
+if [ "$greeter" = 0 ]; then
+	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	ok=0
+fi
+
+# A script the bench gives, run as root (the upgrade test, docs/updates.md): through QEMU's fw_cfg,
+# which only the hypervisor writes; nothing on a real machine. It must succeed.
+modprobe qemu_fw_cfg 2>/dev/null || true
+script=/sys/firmware/qemu_fw_cfg/by_name/opt/org.sherlockos/test-script/raw
+if [ -r "$script" ]; then
+	install -m 700 "$script" /run/sherlockos-test-script
+	if /run/sherlockos-test-script >"$serial" 2>&1; then
+		printf 'sherlockos: the test script passed\n' >"$serial"
+	else
+		printf 'sherlockos: the test script failed\n' >"$serial"
 		ok=0
 	fi
 fi

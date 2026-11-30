@@ -62,7 +62,7 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement privately, through
 the repository's private reporting form on GitHub:
-[Report a vulnerability](https://github.com/dodolereporter/sherlockOs/security/advisories/new)
+[Report a vulnerability](https://github.com/sherlock-kernel/SherlockOS/security/advisories/new)
 (the "Security" tab, then "Report a vulnerability"; start the title with
 "Conduct:"). Only the maintainers can read these reports.
 All complaints will be reviewed and investigated promptly and fairly.

@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# A stand-in for gh in the tests of publish.sh and release.sh: the releases of a repository kept
+# in a folder, $FAKE_GH_STATE. Only the calls these scripts make are understood. A published
+# release's assets are served under $FAKE_GH_STATE/download/<tag>, a draft's are not, as on
+# GitHub; its title, notes and flags are kept beside it. The tags are those of the published
+# releases and the lines of $FAKE_GH_STATE/tags; the runs of CI distro, their jobs and artifacts
+# are the files runs.json, jobs.json and artifacts.json, and the artifact's files are in artifact/.
+# While $FAKE_GH_STATE/empty exists, the repository has no commit, as sherlock-kernel/packages was
+# made: no release can be created until a file is put in it through the contents API.
+set -euo pipefail
+
+state="${FAKE_GH_STATE:?}"
+mkdir -p "$state/releases" "$state/download"
+printf '%s\n' "$*" >>"$state/calls"
+
+fail() {
+    printf 'fake-gh: %s\n' "$*" >&2
+    exit 1
+}
+
+# The positional arguments, without the options and their values.
+args=()
+draft=""
+flags=()
+title=""
+notes=""
+dir=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --repo | --target | --notes | --name | --method | -X | -f | -F | --field | --raw-field) shift 2 ;;
+        --title) title="$2"; shift 2 ;;
+        --notes-file) notes="$2"; shift 2 ;;
+        --dir) dir="$2"; shift 2 ;;
+        --draft | --draft=true) draft=true; shift ;;
+        --draft=false) draft=false; shift ;;
+        --prerelease | --latest | --latest=false) flags+=("$1"); shift ;;
+        --*) shift ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+set -- "${args[@]}"
+
+case "$1 ${2:-}" in
+    api\ *tags*)
+        { cat "$state/tags" 2>/dev/null || true; grep -lx false "$state"/draft-* 2>/dev/null |
+            sed 's|.*/draft-||'; } | jq -R . | jq -s 'map({name: .})'
+        ;;
+    api\ *workflows/ci-distro.yml/runs*) cat "$state/runs.json" ;;
+    api\ *actions/runs/*/jobs*) cat "$state/jobs.json" ;;
+    api\ *actions/runs/*/artifacts*) cat "$state/artifacts.json" ;;
+    "run download") mkdir -p "${dir:?}" && cp -r "$state/artifact/." "$dir/" ;;
+    api\ *commits*)
+        [[ ! -e "$state/empty" ]] || { printf 'gh: Git Repository is empty. (HTTP 409)\n' >&2; exit 1; }
+        printf '[{"sha":"0000000000000000000000000000000000000000"}]\n'
+        ;;
+    api\ *contents/*)
+        [[ -e "$state/empty" ]] || fail "the file exists: a sha is needed to replace it"
+        rm "$state/empty"
+        printf '{}\n'
+        ;;
+    api\ *)
+        printf '['
+        first=1
+        for release in "$state"/releases/*/; do
+            [[ -d "$release" ]] || continue
+            tag="$(basename "$release")"
+            [[ $first == 1 ]] || printf ','
+            first=0
+            printf '{"tag_name":"%s","draft":%s}' "$tag" "$(cat "$state/draft-$tag")"
+        done
+        printf ']\n'
+        ;;
+    "release view") [[ -d "$state/releases/$3" ]] ;;
+    "release create")
+        [[ ! -e "$state/empty" ]] || fail "HTTP 422: Repository is empty"
+        [[ ! -d "$state/releases/$3" ]] || fail "release $3 exists"
+        mkdir "$state/releases/$3"
+        printf '%s\n' "${draft:-false}" >"$state/draft-$3"
+        printf '%s\n' "$title" >"$state/title-$3"
+        printf '%s\n' "${flags[@]}" >"$state/flags-$3"
+        [[ -z "$notes" ]] || cp "$notes" "$state/notes-$3"
+        [[ "${draft:-false}" == true ]] || ln -s "../releases/$3" "$state/download/$3"
+        ;;
+    "release upload")
+        [[ -d "$state/releases/$3" ]] || fail "no release $3"
+        cp "${@:4}" "$state/releases/$3/"
+        ;;
+    "release edit")
+        [[ "$draft" == false ]] || fail "only --draft=false is understood"
+        printf 'false\n' >"$state/draft-$3"
+        ln -sfn "../releases/$3" "$state/download/$3"
+        ;;
+    "release delete")
+        rm -rf "$state/releases/$3" "$state/download/$3" "$state/draft-$3"
+        ;;
+    *) fail "not understood: $*" ;;
+esac

@@ -10,6 +10,8 @@
 //! `motion::POPUP_CLOSE_SCALE` and faded out over `motion::POPUP_CLOSE`, in front of its
 //! anchored surface. The ghost takes no input: the click that closed the menu reaches what is
 //! under it. A popup that already faded out by itself leaves a transparent image: nothing shows.
+//! The blur its glass asked for stays behind the image, shrunk and faded with it (lot D-42),
+//! and goes with it.
 //!
 //! The menus of applications are not concerned: they go at once (see "Opening and closing" in
 //! `docs/compositor.md`).
@@ -33,7 +35,7 @@ use crate::{
     damage::{Ids, Key, Part},
     genie,
     output::View,
-    render::{Item, Scene, SceneElement},
+    render::{self, Item, Scene, SceneElement},
     window_anim,
 };
 
@@ -50,6 +52,8 @@ struct Ghost {
     /// `None` without a renderer (the tests): nothing is drawn, the closing still runs.
     texture: Option<GlesTexture>,
     fade: motion::Fade,
+    /// The blur region of its glass, in the coordinates of `rect`, and the opacity of that blur.
+    blur: (Vec<Rectangle<i32, Logical>>, f32),
 }
 
 /// The shell popups closing, and the backend's way to keep their last image.
@@ -109,6 +113,10 @@ impl State {
         }
         let loc: Point<i32, Logical> = layer + offset - popup.geometry().loc;
         let scale = output.current_scale().fractional_scale();
+        let blur = (
+            crate::background_effect::region(&surface),
+            crate::background_effect::opacity(&surface),
+        );
         let mut snapshotter = self.popup_anims.snapshotter.take();
         let texture = snapshotter
             .as_mut()
@@ -128,6 +136,7 @@ impl State {
             rect: Rectangle::new(loc, size),
             texture,
             fade,
+            blur,
         });
         self.queue_redraw();
     }
@@ -197,6 +206,14 @@ pub(crate) fn push_closing(
             rect,
             alpha,
         });
+        let (region, opacity) = &ghost.blur;
+        if !region.is_empty() && alpha * opacity > 0.0 {
+            items.push(Item::Blur {
+                key: Key::of(Some(ghost.owner.clone()), Part::Blur),
+                rects: render::ghost_blur(view, ghost.rect, scale, region),
+                alpha: alpha * opacity,
+            });
+        }
     }
     running
 }

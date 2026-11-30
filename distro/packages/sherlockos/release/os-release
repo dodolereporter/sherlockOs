@@ -1,0 +1,9 @@
+NAME="SherlockOS"
+PRETTY_NAME="SherlockOS"
+ID=sherlockos
+ID_LIKE=arch
+BUILD_ID=rolling
+HOME_URL="https://github.com/sherlock-kernel/SherlockOS"
+DOCUMENTATION_URL="https://github.com/sherlock-kernel/SherlockOS/tree/main/docs"
+BUG_REPORT_URL="https://github.com/sherlock-kernel/SherlockOS/issues"
+LOGO=sherlockos

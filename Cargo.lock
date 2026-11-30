@@ -89,7 +89,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "appearance-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "libc",
  "mime-apps",
@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "apps"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "desktop-config",
  "dock",
@@ -312,7 +312,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "autostart"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "mime-apps",
  "sherlock-ui",
@@ -322,9 +322,10 @@ dependencies = [
 
 [[package]]
 name = "bar"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock-config",
  "iced",
  "iced_exwlshell",
@@ -338,6 +339,7 @@ dependencies = [
  "notifications",
  "notifications-config",
  "shell-protocol",
+ "sherlock-state",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
@@ -553,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-panel"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "iced",
  "iced_exwlshell",
@@ -632,8 +634,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "companion"
+version = "2027.0.0"
+dependencies = [
+ "desktop-config",
+ "iced",
+ "iced_exwlshell",
+ "iced_test",
+ "launcher",
+ "shell-protocol",
+ "sherlock-3d",
+ "sherlock-state",
+ "sherlock-ui",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "compositor"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "ab_glyph",
  "appearance-config",
@@ -675,7 +694,7 @@ dependencies = [
 
 [[package]]
 name = "control-room"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
@@ -688,6 +707,7 @@ dependencies = [
  "libc",
  "mime-apps",
  "settings-files",
+ "sherlock-memory",
  "sherlock-ui",
  "smithay",
  "system-services",
@@ -848,7 +868,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "cursor-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "resvg",
  "sherlock-ui",
@@ -897,7 +917,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "desktop-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
@@ -932,6 +952,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "displaydoc"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "dlib"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -942,10 +973,11 @@ dependencies = [
 
 [[package]]
 name = "dock"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "dock-config",
+ "evidence",
  "iced",
  "iced_exwlshell",
  "iced_test",
@@ -965,7 +997,7 @@ dependencies = [
 
 [[package]]
 name = "dock-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "mime-apps",
  "sherlock-ui",
@@ -1142,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "evidence"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "compositor",
@@ -1225,6 +1257,41 @@ name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
+
+[[package]]
+name = "fluent-bundle"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01203cb8918f5711e73891b347816d932046f95f54207710bda99beaeb423bf4"
+dependencies = [
+ "fluent-langneg",
+ "fluent-syntax",
+ "intl-memoizer",
+ "intl_pluralrules",
+ "rustc-hash 2.1.3",
+ "self_cell",
+ "smallvec",
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-langneg"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7eebbe59450baee8282d71676f3bfed5689aeab00b27545e83e5f14b1195e8b0"
+dependencies = [
+ "unic-langid",
+]
+
+[[package]]
+name = "fluent-syntax"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54f0d287c53ffd184d04d8677f590f4ac5379785529e5e08b1c8083acdd5c198"
+dependencies = [
+ "memchr",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "foldhash"
@@ -1588,8 +1655,9 @@ dependencies = [
 
 [[package]]
 name = "greeter"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
+ "desktop-config",
  "iced",
  "iced_exwlshell",
  "iced_test",
@@ -1782,6 +1850,7 @@ dependencies = [
  "log",
  "thiserror 2.0.21",
  "tracing",
+ "wayland-client",
  "window_clipboard",
 ]
 
@@ -1980,10 +2049,11 @@ dependencies = [
 
 [[package]]
 name = "icon-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "image",
  "mime-apps",
+ "sha2",
  "sherlock-ui",
 ]
 
@@ -2060,6 +2130,53 @@ name = "input-sys"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36eee07d8e02bd95bf52b2e642cf13d33701b94c6e4b04fbf1d1fb07e9cb19e7"
+
+[[package]]
+name = "install-engine"
+version = "2027.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "installer"
+version = "2027.0.0"
+dependencies = [
+ "iced",
+ "iced_test",
+ "install-engine",
+ "lock",
+ "serde",
+ "serde_json",
+ "sherlock-3d",
+ "sherlock-ui",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
+]
+
+[[package]]
+name = "intl-memoizer"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "310da2e345f5eb861e7a07ee182262e94975051db9e4223e909ba90f392f163f"
+dependencies = [
+ "type-map",
+ "unic-langid",
+]
+
+[[package]]
+name = "intl_pluralrules"
+version = "7.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "078ea7b7c29a2b4df841a7f6ac8775ff6074020c6776d48491ce2268e068f972"
+dependencies = [
+ "unic-langid",
+]
 
 [[package]]
 name = "io-lifetimes"
@@ -2205,9 +2322,10 @@ dependencies = [
 
 [[package]]
 name = "launcher"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock",
  "dock-config",
  "iced",
@@ -2220,6 +2338,7 @@ dependencies = [
  "serde_json",
  "shell-protocol",
  "sherlock-3d",
+ "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
  "tracing",
@@ -2337,7 +2456,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "lock"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "desktop-config",
@@ -2437,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "mime-apps"
-version = "0.0.0"
+version = "2027.0.0"
 
 [[package]]
 name = "miniz_oxide"
@@ -2559,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "notifications"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "iced",
@@ -2579,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "notifications-config"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "dock-config",
  "mime-apps",
@@ -3078,7 +3197,7 @@ dependencies = [
 
 [[package]]
 name = "portal"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "async-io",
@@ -3516,7 +3635,7 @@ dependencies = [
 
 [[package]]
 name = "settings-files"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "desktop-config",
@@ -3547,7 +3666,7 @@ dependencies = [
 
 [[package]]
 name = "shell-protocol"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "wayland-backend",
  "wayland-client",
@@ -3557,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "sherlock-3d"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -3574,28 +3693,38 @@ dependencies = [
 
 [[package]]
 name = "sherlock-memory"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
+name = "sherlock-state"
+version = "2027.0.0"
+
+[[package]]
 name = "sherlock-ui"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "fluent-bundle",
  "iced",
  "iced_exwlshell",
  "iced_renderer",
  "iced_runtime",
  "iced_test",
  "resvg",
+ "serde_json",
+ "shell-protocol",
+ "tracing",
+ "unic-langid",
+ "wayland-client",
  "wgpu",
 ]
 
 [[package]]
 name = "sherlockd"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "anyhow",
  "appearance-config",
@@ -3608,6 +3737,7 @@ dependencies = [
  "settings-files",
  "sha2",
  "sherlock-memory",
+ "sherlock-state",
  "sherlock-ui",
  "system-services",
  "thiserror 2.0.21",
@@ -4001,7 +4131,7 @@ dependencies = [
 
 [[package]]
 name = "system-services"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "async-io",
  "futures",
@@ -4115,6 +4245,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinystr"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a"
+dependencies = [
+ "displaydoc",
+ "serde_core",
+ "zerovec",
+]
+
+[[package]]
 name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4179,7 +4320,7 @@ dependencies = [
 
 [[package]]
 name = "toolkit-theme"
-version = "0.0.0"
+version = "2027.0.0"
 dependencies = [
  "appearance-config",
  "cursor-theme",
@@ -4247,6 +4388,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "type-map"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb30dbbd9036155e74adad6812e9898d03ec374946234fbcebd5dfc7b9187b90"
+dependencies = [
+ "rustc-hash 2.1.3",
+]
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4273,6 +4423,24 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "unic-langid"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05"
+dependencies = [
+ "unic-langid-impl",
+]
+
+[[package]]
+name = "unic-langid-impl"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
+dependencies = [
+ "tinystr",
 ]
 
 [[package]]
@@ -5330,10 +5498,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "zerofrom"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272"
+
+[[package]]
 name = "zeroize"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
+
+[[package]]
+name = "zerovec"
+version = "0.11.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40"
+dependencies = [
+ "serde",
+ "zerofrom",
+]
 
 [[package]]
 name = "zlib-rs"

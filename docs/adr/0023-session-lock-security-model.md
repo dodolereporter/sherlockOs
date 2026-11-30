@@ -12,7 +12,7 @@
 Lot D-25 brings the session lock. A lock screen is only worth something if nothing gets
 around it: no window may be seen or reached while the session is locked, and the session
 must stay locked whatever happens to the program that draws the lock screen. The author
-decided (brief of D-25, 2026-11-26) that the lock rests on the `ext-session-lock-v1` standard,
+decided (lot D-25, 2026-11-26) that the lock rests on the `ext-session-lock-v1` standard,
 applied strictly by our compositor, and on PAM for the password: no password check of our
 own, nothing stored.
 

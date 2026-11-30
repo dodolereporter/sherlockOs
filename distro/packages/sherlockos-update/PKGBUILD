@@ -1,0 +1,60 @@
+# shellcheck shell=bash disable=SC2034,SC2154 # makepkg reads the variables and sets pkgdir.
+# The automatic updates of an installed SherlockOS (lot S-19, docs/updates.md). Built by
+# distro/packages/build-any.sh, which puts the files of distro/update beside this recipe and sets
+# SHERLOCKOS_PKGVER, the version of our other packages.
+
+pkgname=sherlockos-update
+pkgver="${SHERLOCKOS_PKGVER:-0.0.0}"
+pkgrel=1
+pkgdesc='The automatic updates of SherlockOS'
+arch=('any')
+url='https://github.com/sherlock-kernel/SherlockOS'
+license=('GPL-3.0-or-later')
+groups=('sherlockos')
+depends=(bash coreutils curl diffutils gnupg jq libarchive libnotify pacman procps-ng snapper systemd util-linux)
+optdepends=('flatpak: its applications updated with the system'
+            'fwupd: new firmware said, never installed without the user')
+backup=('etc/sherlockos/update.conf')
+# The migrations (docs/updates.md), put beside this recipe as they are numbered: NNNN-name.
+_migrations=()
+for _file in "${startdir:-.}"/[0-9][0-9][0-9][0-9]-*; do
+  if [[ -f "$_file" ]]; then
+    _migrations+=("${_file##*/}")
+  fi
+done
+source=(
+  sherlockos-update
+  sherlockos-update-notify
+  sherlockos-migrate
+  sherlockos-pacnew
+  sherlockos-update.service
+  sherlockos-update-now.service
+  sherlockos-update.timer
+  50-sherlockos-update.rules
+  update.conf
+  update.schema.json
+  "${_migrations[@]}"
+)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+for _file in "${_migrations[@]}"; do
+  sha256sums+=(SKIP)
+done
+
+package() {
+  install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify \
+    sherlockos-migrate sherlockos-pacnew
+  install -d "$pkgdir/usr/lib/sherlockos/migrations"
+  local migration
+  for migration in "${_migrations[@]}"; do
+    install -m 755 "$migration" "$pkgdir/usr/lib/sherlockos/migrations/$migration"
+  done
+  install -D -m 644 -t "$pkgdir/usr/lib/systemd/system" \
+    sherlockos-update.service sherlockos-update-now.service sherlockos-update.timer
+  # The timer is part of the system, not a choice of the machine: the mode of the settings is.
+  install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
+  ln -s ../sherlockos-update.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
+  install -D -m 644 50-sherlockos-update.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-update.rules"
+  install -D -m 644 update.conf "$pkgdir/etc/sherlockos/update.conf"
+  install -D -m 644 update.schema.json "$pkgdir/usr/share/sherlockos/update.schema.json"
+}

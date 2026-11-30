@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Installer SherlockOS
+Name[en]=Install SherlockOS
+Comment=Installe SherlockOS sur cet ordinateur
+Comment[en]=Install SherlockOS on this computer
+Exec=/usr/lib/sherlockos/sherlockos-installer
+Icon=sherlockos
+Categories=System;

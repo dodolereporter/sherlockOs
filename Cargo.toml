@@ -9,6 +9,7 @@ members = [
     "desktop/autostart",
     "desktop/bar",
     "desktop/clipboard-panel",
+    "desktop/companion",
     "desktop/compositor",
     "desktop/control-room",
     "desktop/cursor-theme",
@@ -18,6 +19,8 @@ members = [
     "desktop/evidence",
     "desktop/greeter",
     "desktop/icon-theme",
+    "desktop/install-engine",
+    "desktop/installer",
     "desktop/launcher",
     "desktop/lock",
     "desktop/mime-apps",
@@ -31,11 +34,12 @@ members = [
     "desktop/system-services",
     "desktop/toolkit-theme",
     "sherlock/sherlock-memory",
+    "sherlock/sherlock-state",
     "sherlock/sherlockd",
 ]
 
 [workspace.package]
-version = "0.0.0"
+version = "2027.0.0"
 edition = "2024"
 rust-version = "1.100.0"
 # The code is under the GPL, version 3 or later (LICENSE); the name, the logo and the mascot are

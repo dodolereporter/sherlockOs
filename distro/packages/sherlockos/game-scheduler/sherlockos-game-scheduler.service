@@ -1,0 +1,11 @@
+# The scheduler of game mode (lot J-19, ADR 0042): scx_lavd, through sched_ext. Game mode starts
+# this unit when it starts and stops it when it ends; the kernel's own scheduler takes over again
+# as soon as scx_lavd exits. docs/game-scheduler.md.
+[Unit]
+Description=Game scheduler of SherlockOS (scx_lavd)
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/game-scheduler.md
+ConditionPathExists=/sys/kernel/sched_ext
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/scx_lavd

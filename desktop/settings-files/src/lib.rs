@@ -10,7 +10,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use appearance_config::AppearanceConfig;
-use desktop_config::{alerts, clipboard, graphics, keyboard, lock, pointer, touchpad, wallpaper};
+use desktop_config::{
+    alerts, clipboard, graphics, keyboard, locale, lock, pointer, sherlock, time, touchpad,
+    wallpaper,
+};
 use dock_config::DockConfig;
 
 /// Where each file is, and where the installed wallpapers are.
@@ -28,8 +31,14 @@ pub struct Paths {
     pub clipboard: PathBuf,
     /// Sherlock's alerts (lot A-22).
     pub alerts: PathBuf,
+    /// Where Sherlock shows itself: its three presences (lot A-24).
+    pub sherlock: PathBuf,
     /// The card that renders the session (lot D-40).
     pub graphics: PathBuf,
+    /// The session's language and region, `$XDG_CONFIG_HOME/locale.conf`, and whether the
+    /// time zone follows the location (lot I-07).
+    pub locale: PathBuf,
+    pub time: PathBuf,
     /// Where the applications and `mimeapps.list` are, the current desktops (lower case,
     /// for `<desktop>-mimeapps.list`) and the locales of the application names.
     pub apps: mime_apps::Dirs,
@@ -55,7 +64,10 @@ impl Paths {
             lock: desktop.join(lock::FILE),
             clipboard: desktop.join(clipboard::FILE),
             alerts: desktop.join(alerts::FILE),
+            sherlock: desktop.join(sherlock::FILE),
             graphics: desktop.join(graphics::FILE),
+            locale: config_home.join(locale::FILE),
+            time: desktop.join(time::FILE),
             wallpaper_dirs,
             apps: mime_apps::Dirs {
                 config_home: config_home.into(),
@@ -82,7 +94,14 @@ impl Paths {
             lock: lock::config_file(var)?,
             clipboard: clipboard::config_file(var)?,
             alerts: alerts::config_file(var)?,
+            sherlock: sherlock::config_file(var)?,
             graphics: graphics::config_file(var)?,
+            locale: std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .unwrap_or_else(|| home.join(".config"))
+                .join(locale::FILE),
+            time: desktop_config::config_dir(var)?.join(time::FILE),
             apps: mime_apps::Dirs::from_env(&home),
             desktops,
             locales: locales(),
@@ -111,6 +130,9 @@ pub enum File {
     Clipboard,
     Graphics,
     Alerts,
+    Locale,
+    Time,
+    Sherlock,
 }
 
 impl Paths {
@@ -127,6 +149,9 @@ impl Paths {
             File::Clipboard => &self.clipboard,
             File::Graphics => &self.graphics,
             File::Alerts => &self.alerts,
+            File::Locale => &self.locale,
+            File::Time => &self.time,
+            File::Sherlock => &self.sherlock,
         }
     }
 }
@@ -141,7 +166,7 @@ impl File {
         }
     }
 
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -152,6 +177,9 @@ impl File {
         Self::Clipboard,
         Self::Graphics,
         Self::Alerts,
+        Self::Locale,
+        Self::Time,
+        Self::Sherlock,
     ];
 }
 
@@ -168,6 +196,9 @@ pub struct Settings {
     pub clipboard: clipboard::Config,
     pub graphics: graphics::Config,
     pub alerts: alerts::Config,
+    pub locale: locale::Config,
+    pub time: time::Config,
+    pub sherlock: sherlock::Config,
 }
 
 impl Settings {
@@ -247,6 +278,21 @@ impl Settings {
                 self.alerts = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Locale => {
+                let (config, problems) = locale::Config::parse_lenient(text);
+                self.locale = config;
+                problems
+            }
+            File::Time => {
+                let (config, problems) = time::Config::parse_lenient(text);
+                self.time = config;
+                problems
+            }
+            File::Sherlock => {
+                let (config, problems) = sherlock::Config::parse_lenient(text);
+                self.sherlock = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -267,6 +313,9 @@ impl Settings {
             File::Clipboard => self.clipboard = other.clipboard,
             File::Graphics => self.graphics = other.graphics,
             File::Alerts => self.alerts = other.alerts,
+            File::Locale => self.locale = other.locale.clone(),
+            File::Time => self.time = other.time,
+            File::Sherlock => self.sherlock = other.sherlock,
         }
     }
 
@@ -286,9 +335,11 @@ impl Settings {
         }
         let path = paths.of(file);
         let text = read_text(path).map_err(Some)?;
-        let candidate = match file.group() {
-            Some(group) => set_in_group(&text, group, key, value),
-            None => desktop_config::conf::set(&text, key, value),
+        let candidate = match (file.group(), file) {
+            (Some(group), _) => set_in_group(&text, group, key, value),
+            // A shell reads it: `NAME=value`, without spaces.
+            (None, File::Locale) => set_assignment(&text, key, value),
+            (None, _) => desktop_config::conf::set(&text, key, value),
         };
         let mut probe = self.clone();
         let before = probe.read(file, path, &text).len();
@@ -313,6 +364,9 @@ impl Settings {
             File::Clipboard => self.clipboard.write_into(text),
             File::Graphics => self.graphics.write_into(text),
             File::Alerts => self.alerts.write_into(text),
+            File::Locale => self.locale.write_into(text),
+            File::Time => self.time.write_into(text),
+            File::Sherlock => self.sherlock.write_into(text),
         }
     }
 
@@ -374,6 +428,22 @@ pub fn set_in_group(text: &str, group: &str, key: &str, value: &str) -> String {
             }
             lines.insert(at, line);
         }
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+/// `text` with `NAME=value`: its last line replaced, or added at the end.
+fn set_assignment(text: &str, key: &str, value: &str) -> String {
+    let line = format!("{key}={value}");
+    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let found = lines
+        .iter()
+        .rposition(|l| l.split_once('=').is_some_and(|(k, _)| k.trim() == key));
+    match found {
+        Some(at) => lines[at] = line,
+        None => lines.push(line),
     }
     let mut text = lines.join("\n");
     text.push('\n');

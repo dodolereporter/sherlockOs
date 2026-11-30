@@ -6,7 +6,7 @@
 
 iso_name="sherlockos"
 iso_label="SHERLOCKOS_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="SherlockOS <https://github.com/dodolereporter/sherlockOs>"
+iso_publisher="SherlockOS <https://github.com/sherlock-kernel/SherlockOS>"
 iso_application="SherlockOS install key"
 iso_version="${SHERLOCKOS_VERSION:-0.0.0}"
 install_dir="sherlock"

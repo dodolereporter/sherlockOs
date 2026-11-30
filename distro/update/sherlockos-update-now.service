@@ -1,0 +1,21 @@
+# Installs the updates now, asked by the user from a notification or Control Room, whatever
+# the mode and the time of /etc/sherlockos/update.conf (docs/updates.md).
+[Unit]
+Description=Updates of SherlockOS, now
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/updates.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+ConditionPathExists=/etc/pacman.d
+# Never on the install key, which runs from memory.
+ConditionPathExists=!/run/archiso
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sherlockos/sherlockos-update run --now
+SyslogIdentifier=sherlockos-update
+# In the background of the session: the user's programs come first.
+Nice=10
+IOSchedulingClass=idle
+CPUSchedulingPolicy=batch
+# A large update takes time; pacman is never stopped by a timeout in the middle of a transaction.
+TimeoutStartSec=4h

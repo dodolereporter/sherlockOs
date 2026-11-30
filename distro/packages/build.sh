@@ -14,6 +14,8 @@ work=/home/builder/sherlockos
 
 # shellcheck source=distro/arch/setup.sh
 . "$repo/distro/arch/setup.sh"
+# shellcheck source=distro/packages/version.sh
+. "$repo/distro/packages/version.sh"
 
 fail() {
     printf 'packages: %s\n' "$*" >&2
@@ -35,29 +37,52 @@ git=(git -c safe.directory="$repo" -C "$repo")
 if [[ "$("${git[@]}" rev-parse --is-shallow-repository)" == true ]]; then
     fail "the clone is shallow: the version counts the commits (fetch-depth: 0 in the CI)"
 fi
-# The version grows with every commit of the branch, so that pacman -Syu takes the new build:
-# <workspace version>.r<number of commits>.g<commit>.
+# The version (ADR 0046): VERSION, checked by its tests and against the workspace's; the packages
+# of a commit tagged v<VERSION> carry it alone, the others <version>.r<commits>.g<commit>, which
+# grows with every commit, so that pacman -Syu takes the new build.
+"$repo/distro/tests/versions.sh" >/dev/null || fail "the tests of the version numbers fail: distro/tests/versions.sh"
+SHERLOCKOS_VERSION="$(<"$repo/VERSION")"
+version_check "$SHERLOCKOS_VERSION" || fail "VERSION is not YEAR.MAJOR.MINOR[-beta.N]: $SHERLOCKOS_VERSION"
 workspace="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml")"
-count="$("${git[@]}" rev-list --count HEAD)"
+[[ "$workspace" == "$SHERLOCKOS_VERSION" ]] ||
+    fail "the workspace's version ($workspace) is not the one of VERSION ($SHERLOCKOS_VERSION)"
 commit="$("${git[@]}" rev-parse --short=10 HEAD)"
-export SHERLOCKOS_PKGVER="$workspace.r$count.g$commit"
+SHERLOCKOS_PKGVER="$(version_build "$repo")"
+export SHERLOCKOS_VERSION SHERLOCKOS_PKGVER
+# The mascot's model: the revision and the checksum the justfile pins (`just mascot`).
+SHERLOCKOS_MASCOT_REVISION="$(sed -n 's/^mascot_revision := "\(.*\)"$/\1/p' "$repo/justfile")"
+SHERLOCKOS_MASCOT_SHA256="$(sed -n 's/^mascot_sha256 := "\(.*\)"$/\1/p' "$repo/justfile")"
+[[ "$SHERLOCKOS_MASCOT_REVISION" =~ ^[0-9a-f]{40}$ && "$SHERLOCKOS_MASCOT_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "the justfile has no mascot_revision or mascot_sha256"
+export SHERLOCKOS_MASCOT_REVISION SHERLOCKOS_MASCOT_SHA256
 printf 'packages: version %s\n' "$SHERLOCKOS_PKGVER"
 if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
     printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
 fi
 
-# The recipe and the source archive of the commit, in the builder's home.
+# The recipe, its install scripts and the source archive of the commit, in the builder's home.
 rm -rf "$work"
 install -d -o builder -g builder "$work"
-install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$work/"
+install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$recipe"/*.install "$work/"
 "${git[@]}" archive --format=tar.gz --prefix="sherlockos-$SHERLOCKOS_PKGVER/" \
     --output="$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz" HEAD
 chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
 
+# A cargo target kept from the builds before (container.sh, ARCH_CARGO_TARGET): the builder's.
+if [[ -n "${SHERLOCKOS_CARGO_TARGET_DIR:-}" ]]; then
+    chown builder:builder "$SHERLOCKOS_CARGO_TARGET_DIR"
+    printf 'packages: cargo target kept from the builds before, %s\n' \
+        "$(du -sh "$SHERLOCKOS_CARGO_TARGET_DIR" 2>/dev/null | cut -f1)"
+fi
+
 # makepkg does not run as root: the build dependencies of the recipe are installed here, from
 # its .SRCINFO, then the builder builds without makepkg checking them again.
 as_builder() {
-    runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" "$@"
+    runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" \
+        SHERLOCKOS_CARGO_TARGET_DIR="${SHERLOCKOS_CARGO_TARGET_DIR:-}" \
+        SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
+        SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
+        SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"
 }
 mapfile -t needed < <(cd "$work" && as_builder makepkg --printsrcinfo |
     sed -n 's/^\tmakedepends = //p')
@@ -69,6 +94,28 @@ pacman -S --noconfirm --needed --asdeps "${needed[@]}"
 rm -rf "$output"
 install -d "$output"
 cp "$work"/*.pkg.tar.zst "$output/"
+
+# The other programs we package, from their authors' sources at a pinned version (one folder each
+# in distro/packages, beside sherlockos). Never our own recipes, which other scripts build:
+# sherlockos-* (this script above, build-any.sh, build-keyring.sh) and nvidia-open (the kernel
+# set, distro/kernels).
+for other in "$repo"/distro/packages/*/PKGBUILD; do
+    folder="$(dirname "$other")"
+    name="$(basename "$folder")"
+    case "$name" in sherlockos | sherlockos-* | nvidia-open) continue ;; esac
+    rm -rf "${work:?}-$name"
+    install -d -o builder -g builder "$work-$name"
+    # The whole folder: a recipe may come with its .install or other local files.
+    cp -a "$folder/." "$work-$name/"
+    chown -R builder:builder "$work-$name"
+    mapfile -t needed < <(cd "$work-$name" && as_builder makepkg --printsrcinfo |
+        sed -n 's/^\tmakedepends = //p')
+    if [[ ${#needed[@]} -gt 0 ]]; then
+        pacman -S --noconfirm --needed --asdeps "${needed[@]}"
+    fi
+    (cd "$work-$name" && as_builder makepkg --force --noconfirm --nodeps)
+    cp "$work-$name"/*.pkg.tar.zst "$output/"
+done
 (cd "$output" && repo-add --quiet sherlockos.db.tar.zst ./*.pkg.tar.zst)
 # pacman reads sherlockos.db: plain files rather than repo-add's links, which some uploads lose.
 for link in sherlockos.db sherlockos.files; do

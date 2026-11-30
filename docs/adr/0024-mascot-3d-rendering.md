@@ -17,7 +17,7 @@ an iced program. Two questions:
   (Bevy, three-d, rend3) would bring its own window, device and dependency tree, for a model that
   needs a single unlit shader.
 - **Where the model lives.** The rights on the mascot in a published OS are not settled
-  (`docs/contexte.md`), and the file weighs 1.4 MiB. This repository is public.
+  (`docs/identity.md`), and the file weighs 1.4 MiB. This repository is public.
 
 ## Decision
 

@@ -338,6 +338,18 @@ from where it was) and `tests/shell.rs`, which runs `sherlockd --ask` against a 
 `PATH` that writes a decision to the journal mid-stream: the events in order, the reason without
 Claude Code, the request refused in the arguments.
 
+### Languages (lot I-09)
+
+sherlockd calls `sherlock_ui::i18n::init()` at start, and the prompt that tells the model who
+Sherlock is names the session's language: `sherlock-system` in
+`desktop/sherlock-ui/locales/{fr,en}/sherlock.ftl` (« Réponds en français, en tutoyant… »,
+"Answer in English, in a plain, warm and direct tone…"). The launcher starts `sherlockd --ask`
+with the session's environment, so Sherlock answers in the language of the panel. The
+`message` of a `failed` event stays sherlockd's, in French, for the command line; the panel
+says `not-installed` and `not-logged-in` with its own messages, in the session's language. The
+plan's instructions, the tools' descriptions and the errors of the servers are read by the model
+or written to the logs, not shown: they stay in French.
+
 ## The proxy
 
 `sherlockd --proxy` is an MCP server over stdio. It starts Sherlock's servers (for now, the test
@@ -776,7 +788,7 @@ anti-repetition kept 0600 across restarts) and `tests/watch.rs` (against a fake 
 daemon on a private bus and a fake launcher socket: the notification and its action, only that
 action asks the launcher, once, and a closed bubble is forgotten).
 
-## The games server (lot A-18, ADR 0039, proposed)
+## The games server (lot A-18, ADR 0044, accepted)
 
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
 `servers()`: the games the launchers have installed, and a game launched by its launcher.
@@ -810,6 +822,26 @@ action asks the launcher, once, and a closed bubble is forgotten).
 
 **Sherlock launches a game and reads its Proton logs** (`tests/games_server.rs`, the A-18
 criterion).
+
+## Sherlock's state (lot A-24)
+
+One state, which the three presences of Sherlock show alike (the mascot of the panel, the
+companion on the screen, the head in the bar): `rest`, `listening`, `thinking`,
+`waiting-consent`, `success`, `failure`, `alert` (crate `sherlock-state`). It is one word in
+`$XDG_RUNTIME_DIR/sherlock/state` (the folder 0700, the file 0600), written whole.
+
+- `sherlockd --ask` writes it from the events of the conversation (`shell::mascot`): thinking
+  from its start and its plan, waiting while a step waits for the agreement, thinking again
+  once it is given or refused, then success with the answer or failure.
+- The launcher writes `listening` while its panel waits for a request, and `rest` when the
+  panel goes, unless a request runs.
+- The watchers (A-22) write `alert` when they show one (`Notifier::publishing`, lot A-24c),
+  right after the notification.
+
+Success and failure go back to rest by themselves after 4 s, an alert after a minute, counted
+from the file's change: a presence started later sees the same. `sherlock_state::follow`
+reads the file on a thread of its own every 250 ms (one `stat`, the file read only when it
+changed) and sends each change once.
 
 ## The local memory (lot A-23, ADR 0041, accepted)
 
