@@ -38,6 +38,20 @@ trap give_back EXIT
 
 arch_setup arch-install-scripts btrfs-progs dosfstools mtools grub util-linux
 
+# Our packages come from this repository only. The shared package cache may hold a file of the same
+# name built and signed by another run (sherlockos-keyring keeps its version from one build to the
+# next): pacman would take it, with its signature, instead of this repository's.
+for package in "$packages"/*.pkg.tar.*; do
+    rm -f "/var/cache/pacman/pkg/${package##*/}" "/var/cache/pacman/pkg/${package##*/}.sig"
+done
+# A repository signed on main is checked against the project's key, trusted here for the build;
+# a development build of a pull request has no signatures, which the build's SigLevel allows.
+trusted="$(sed -n 's/^\([0-9A-F]\{40\}\):4:$/\1/p' "$repo/distro/packages/sherlockos-keyring/sherlockos-trusted" | head -n 1)"
+if ! pacman-key --add "$repo/distro/packages/sherlockos-keyring/sherlockos.key" >/dev/null 2>&1 ||
+    ! pacman-key --lsign-key "$trusted" >/dev/null 2>&1; then
+    fail "the project's key cannot be trusted for the build"
+fi
+
 # Our repository first, as on an installed system (ADR 0040), read from the disk.
 conf="$work/pacman.conf"
 rm -rf "$work"
@@ -74,6 +88,22 @@ install -m 400 "$work/shadow" "$root/etc/shadow"
 chmod 755 "$root/usr/local/bin/sherlockos-boot-marker"
 cp -a --no-preserve=ownership --remove-destination "$repo/distro/disk/rootfs/." "$root/"
 install -m 644 /etc/pacman.d/mirrorlist "$root/etc/pacman.d/mirrorlist"
+
+# pacman reads our repository first, then Arch's, through the two mirrorlists the update service
+# writes from the signed index, behind one link (ADR 0045, docs/updates.md). Until a first index
+# is read, ours names no release, and Arch's is the archive at the date this disk was built from.
+sed -i -e '/^\[core\]$/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
+    -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
+    "$root/etc/pacman.conf"
+grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the disk's pacman.conf has no [core] to put [sherlockos] before"
+mirrors="$root/etc/pacman.d/sherlockos-mirrors"
+install -d "$mirrors.d/0"
+printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \
+    >"$mirrors.d/0/sherlockos"
+# shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
+printf '# Arch at the date this system was built from, until the first index.\nServer = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' \
+    "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" >"$mirrors.d/0/arch"
+ln -sfn sherlockos-mirrors.d/0 "$mirrors"
 
 # snapper's configuration of /, from its default template; grub-btrfs names its submenu.
 sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
