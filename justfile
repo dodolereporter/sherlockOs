@@ -36,6 +36,19 @@ test-ci:
     cargo nextest run --workspace --all-features --profile ci
     cargo test --workspace --all-features --doc
 
+# Compares the captures the tests just wrote with desktop/visual-check/references, within a tolerance: the CI's visual tests, after test-ci (lot Q-05, docs/ci.md)
+check-screenshots:
+    cargo run -q -p visual-check -- check
+
+# Runs the tests that write the captures, a process each as the CI does (needs cargo-nextest), then compares them with their references
+test-visual:
+    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence
+    cargo run -q -p visual-check -- check
+
+# The current captures become the references: every one, or those named (a new one is added); --captures <folder> takes them from the CI's artifact
+accept-screenshots *args:
+    cargo run -q -p visual-check -- accept {{args}}
+
 # Builds the whole workspace
 build:
     cargo build --workspace

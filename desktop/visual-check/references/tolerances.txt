@@ -1,0 +1,8 @@
+# The share of pixels a reference may have that differ, when TOLERANCE's (0.05 %) is not enough:
+# `<name> <share>`, and why. Only for what its test cannot hold still.
+#
+# Evidence's listing shows the files' dates as « aujourd'hui, HH:MM », the time of the run: from
+# one minute to the next, about 600 pixels move (0.02 %); four digits changed, up to about 0.1 %.
+evidence 0.003
+evidence-light 0.003
+evidence-menu-selection-dark 0.003

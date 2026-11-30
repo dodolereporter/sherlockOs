@@ -136,6 +136,7 @@ Programs are separate processes: if the bar crashes, the session goes on and it 
 | `desktop/mime-apps` | library | Installed applications, file types, default applications |
 | `desktop/cursor-theme` | library and tool | The cursor theme and its Xcursor generator |
 | `desktop/toolkit-theme` | library and tool | GTK and Qt themes that follow the desktop |
+| `desktop/visual-check` | tool | Visual tests: the desktop's captures against their references, in CI |
 | `desktop/appearance-config`, `desktop/desktop-config`, `desktop/dock-config`, `desktop/notifications-config` | libraries | Settings files shared by the programs and Control Room, followed live |
 | `sherlock/sherlockd` | binary | Daemon of the Sherlock agent: conversation, model provider, MCP client |
 

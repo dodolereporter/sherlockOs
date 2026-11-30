@@ -33,6 +33,7 @@ members = [
     "desktop/shell-protocol",
     "desktop/system-services",
     "desktop/toolkit-theme",
+    "desktop/visual-check",
     "sherlock/sherlock-memory",
     "sherlock/sherlock-state",
     "sherlock/sherlockd",
