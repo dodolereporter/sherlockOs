@@ -924,7 +924,15 @@ impl Runner<'_> {
         }
         let cache = self.target("/var/cache/pacman/pkg");
         fs::create_dir_all(&cache).map_err(io_error(cache.display()))?;
-        let mut args = vec!["pacman", "-U", "--noconfirm", "--needed"];
+        // No snapshot of snap-pac in a system not yet started: nothing to go back to.
+        let mut args = vec![
+            "env",
+            "SNAP_PAC_SKIP=y",
+            "pacman",
+            "-U",
+            "--noconfirm",
+            "--needed",
+        ];
         let inner: Vec<String> = files
             .iter()
             .map(|f| format!("/var/cache/pacman/pkg/{f}"))
