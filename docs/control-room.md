@@ -82,7 +82,7 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Écrans » | Arrangement (dragged), resolution, refresh, scale (100 to 200 %), rotation, main screen, on or off | `$XDG_CONFIG_HOME/sherlockos/displays.conf`, per screen (EDID), written by the compositor | Compositor, through `wlr-output-management` (ADR 0025) |
 | « Apparence » | Theme: Sombre, Clair, Auto, and the hours of Auto (half-hour steps) | `$XDG_CONFIG_HOME/appearance/appearance.conf` | Every program (`appearance-config`) |
 | « Apparence » | Wallpaper among the installed ones, « Suivre le thème » | `$XDG_CONFIG_HOME/sherlockos/wallpaper.conf` | Compositor |
-| « Apparence » | Dock: size, magnification and its strength, hiding, edge | `$XDG_CONFIG_HOME/dock/dock.conf` | Dock |
+| « Dock » | Size, magnification and its strength, hiding, edge (on « Apparence » until D-26l); Sherlock in the dock; the downloads stack in the dock, how it opens (fan, grid, list, automatic), shows (its files stacked or the folder) and sorts | `$XDG_CONFIG_HOME/dock/dock.conf` (`IconSize`… `ShowSherlock`, `Stack`, `StackView`, `StackDisplay`, `StackSort`) | Dock, live |
 | « Clavier » | Layout (a menu of common xkb layouts, or « Celle du système »), delay before repetition (150 to 1000 ms) and repeats per second (2 to 50), a field to try them, the desktop's shortcuts listed | `$XDG_CONFIG_HOME/sherlockos/keyboard.conf` | Compositor |
 | « Pavé tactile et souris » | Right click: « Appuyer à deux doigts » (default) or « Coin en bas à droite »; tap to click; natural scrolling; speed; off while typing | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
 | « Pavé tactile et souris » | Gestures: three fingers down (« Rien » or « Réduire la fenêtre »), tap and drag, drag lock; the gestures that do not change are listed | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
@@ -154,7 +154,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `sound`, `appearance`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
+`bluetooth`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -223,6 +223,24 @@ One device at a time: its line says « Connexion… » or « Appairage… » and
 The page follows what BlueZ announces (`bluetooth::changes`): another program connecting a
 device, a battery level, a device found. `control-room --page bluetooth` opens it, as the
 bar's « Réglages Bluetooth… » does.
+
+### Dock (D-26l)
+
+« Dock » gathers what `dock.conf` holds besides the pinned applications: the four settings that
+were on « Apparence » (size, magnification and its strength, hiding, edge), « Afficher Sherlock
+dans le Dock » (`ShowSherlock`), « Afficher les téléchargements dans le Dock » (`Stack`), and the
+three choices of the stack's own menu (D-21k2), under the names that menu gives them:
+« Présenter le contenu comme », « Afficher comme », « Trier par ». While the stack is out of
+the dock, its three choices are disabled. The dock reads the file again within a moment of a
+change, as for the other settings. The bar has no setting of its own yet: Sherlock's head in it is
+on the « Sherlock » page (A-24c), and the icons kept beside the notification area are dragged
+there, not chosen here (the bar reads `bar.conf` only when it starts).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Dock](control-room/dock-wide-dark.png) |
+| Narrow, light | ![Dock, narrow](control-room/dock-narrow-light.png) |
+| The stack out of the dock | ![Stack out](control-room/dock-stack-out-wide-dark.png) |
 
 ### Language and region (I-07)
 
@@ -332,6 +350,8 @@ configuration:
 - default applications written to a temporary `mimeapps.list` and `xdg-terminals.list`, then
   read back by `mime-apps`;
 - the lock delay written and read back;
+- the dock page: Sherlock and the stack's choices written in `dock.conf` with the keys of the
+  stack's menu and read back by `dock-config`; its choices disabled while it is out of the dock;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

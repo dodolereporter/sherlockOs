@@ -6,7 +6,7 @@ cr-no-result = No setting matches.
 cr-show-sidebar = Show sections
 cr-locked-file = This settings file can't be changed.
 cr-appearance = Appearance
-cr-appearance-about = The theme, the wallpaper and the dock.
+cr-appearance-about = The theme and the wallpaper.
 cr-touchpad = Touchpad and mouse
 cr-touchpad-about = How your fingers click, drag and scroll.
 cr-bluetooth = Bluetooth
@@ -427,3 +427,14 @@ cr-region-words = region formats date time numbers country
 cr-keyboards-words = keyboard keyboards layout azerty qwerty language add
 cr-time-zone-words = time zone timezone country city
 cr-region-help = Times, numbers and the first day of the week.
+
+# "Dock" (lot D-26l).
+cr-dock-about = Its size, its place and what it keeps.
+cr-in-the-dock = In the Dock
+cr-dock-sherlock-help = Among the applications; a click opens the launcher.
+cr-stack-shown-help = The stack of the Downloads folder, at the end of the Dock.
+cr-downloads-stack = Downloads stack
+cr-stack-view-help = What opens when you click the stack.
+cr-stack-display-help = Its latest files stacked, or the folder's icon.
+cr-stack-sort-help = The order of its files.
+cr-stack-words = downloads stack folder fan grid list sort
