@@ -17,6 +17,7 @@ pub mod launch;
 pub mod layout;
 pub mod menu;
 pub mod pins;
+pub mod previews;
 pub mod save;
 pub mod session;
 pub mod shell;

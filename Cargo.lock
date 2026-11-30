@@ -3699,6 +3699,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sherlock-app"
+version = "2027.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "sherlock-conversations"
 version = "2027.0.0"
 dependencies = [

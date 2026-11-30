@@ -704,7 +704,11 @@ impl Launcher {
             Message::Service(Request::Hide) if self.shown() => return self.close(),
             // An alert's « Sherlock peut s'en occuper » (lot A-22): the panel, its request
             // written in the field, waiting for the user to send it.
-            // A click on Sherlock's head in the bar (lot A-24c): his panel, as it was left.
+            // A click on Sherlock's head in the bar (lot A-24c), or on Sherlock in the dock (lot
+            // D-21o): his panel, as it was left; a second click closes it.
+            Message::Service(Request::Sherlock) if self.shown() && self.sherlock => {
+                return self.close();
+            }
             Message::Service(Request::Sherlock) => {
                 let shown = if self.shown() {
                     Task::none()

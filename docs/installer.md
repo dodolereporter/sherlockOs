@@ -29,8 +29,8 @@ step applies at once.
 
 | Page | What it asks |
 | --- | --- |
-| Welcome | The language: French or English |
-| Keyboard | The layout (`KEYBOARDS`), with a field to try it |
+| Welcome | The language: English (chosen first, the key's own) or French |
+| Keyboard | The layout (`KEYBOARDS`), with a field to try it: the language's own until one is picked, US for English, French AZERTY for French; every layout stays offered |
 | Network | Left out when a cable (or any link but Wi-Fi) reaches the network. The Wi-Fi networks around, strongest first, with their signal and a padlock when protected; one picked asks its password (hidden, or shown by the eye), unless it is open or saved; « Réseau masqué… » joins one by its name; a wrong password, a short one (under 8 characters, never sent), an enterprise network, polkit's refusal and a time out each have their sentence. Read again every 3 s while shown, a new scan every 15 s. « Continuer sans réseau » while the key carries the system (`NETWORK_REQUIRED`, ADR 0055) |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
 | Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least, and the computer's name, each under its label: proposed as macOS does from the first name and the model the firmware gives (`product_family`, else `product_name`, placeholders such as « To be filled by O.E.M. » left out): `alex-rog-strix-g17`, `alex-sherlockos` without a model, `sherlockos` without a name; typed in lower case, a host name (letters, digits, dashes, 1 to 63, no dash at either end); it goes to the plan's `system.hostname` |
@@ -58,6 +58,15 @@ which only a click or its own focus presses; Escape goes back wherever « Retour
 Escape in a field leaves the field). The slider beside Windows is the mouse's only; its advised
 size is already chosen. `cargo test -p installer --test keyboard` walks every page.
 
+**What runs while the window waits.** Sherlock's animation redraws the window 30 times a second,
+on the GPU only: drawn on the processor (tiny-skia, or Vulkan on lavapipe), the stage shows his
+stills, rendered once. A page's slide asks a frame of the screen for about 0.4 s, then nothing.
+The disks (`lsblk`) are read once at the start, on a thread of their own; NetworkManager once at
+the start, then every 3 s while the network page only is shown, over D-Bus, off the interface's
+thread; the password is hashed off the interface's thread too.
+`cargo test -p installer --test frames -- --nocapture` prints what a frame of each page costs in
+software.
+
 `cargo test -p installer --test render` draws every page in French and English, dark and light,
 at 1920 × 1080, and three states at 1366 × 768, into `target/tmp/installer/`.
 
@@ -79,7 +88,7 @@ sherlockos-install run -                # the plan on the standard input (the wi
 {
   "version": 1,
   "target": { "device": "/dev/nvme0n1", "layout": { "kind": "erase" } },
-  "system": { "language": "fr", "keyboard": "fr", "timezone": "Europe/Paris", "hostname": "sherlockos" },
+  "system": { "language": "en", "keyboard": "us", "timezone": "Europe/Paris", "hostname": "sherlockos" },
   "account": { "user": "…", "full_name": "…", "password_hash": "$y$…" }
 }
 ```
@@ -117,13 +126,13 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `write-system` | The system image (btrfs, `docs/disk.md`) written on the second partition | yes |
 | `identity` | A new UUID for btrfs (`btrfstune -U`), the EFI partition's read | |
 | `mount` | The subvolumes as the image's fstab lists them, btrfs grown to the partition, the new UUIDs in fstab and GRUB's menu | |
-| `configure` | Language, keyboard (console and X11), time zone, host name, a new machine id, every migration marked applied (`docs/updates.md`) | |
+| `configure` | Language, keyboard (console and X11), time zone, host name, grub-btrfs's submenu in the system's language (« Snapshots », or « Instantanés » in French), a new machine id, every migration marked applied (`docs/updates.md`) | |
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
 | `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
-| `finish` | The journal copied, everything unmounted | |
+| `finish` | The journal copied, everything unmounted; with LUKS, the volume closed after every other mount of it is gone (a desktop session may have mounted it as it appeared), tried for a few seconds, a failure only a warning: everything is written by then (lot S-29) | |
 
 ### Beside Windows (ADR 0049, proposed)
 
@@ -204,7 +213,7 @@ machine), most of it through the recipe it shares with the engine,
 | `partition`, `format-efi` | The GPT table, its two partitions, FAT32 labelled `SHERLOCKOS` | never |
 | `identity` | btrfs's new UUID, read with the EFI partition's | never |
 | `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
-| `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id` | never |
+| `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id`, the submenu's name in `/etc/default/grub-btrfs/config` | never |
 | `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
 | `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |

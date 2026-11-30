@@ -55,6 +55,7 @@ Surface):
 | `hide.rs` | When the dock hides (`AutoHide`) and the spring that slides it (D-18c2) |
 | `anim.rs` | The animations of each icon, kept by identity: size, arrival and departure, offset, bounce (D-21b) |
 | `drag.rs` | A press on an icon: click, or drag to reorder or unpin (D-21b) |
+| `previews.rs` | When the previews of an application's windows are asked for, over its icon (D-50) |
 
 Every color, size and text comes from `sherlock-ui`: `metrics::DOCK_*` (already there since
 D-01), the palette (`dock_glass`, `dock_border`, `dock_separator`, `logo_dot`, `cream`), and the
@@ -505,10 +506,15 @@ gets its own process group (a Ctrl+C on the dock's group spares it), no death si
 thread reaps it. A test checks that `;` in a command is not run by a shell. `gtk-launch` was not
 used: our OS will not ship GTK for it.
 
-Sherlock has no window to open yet (A-19): a click on it opens the launcher, as Super + Space
-does, where the question is asked to Sherlock (lot D-21m). The dock starts `launcher` beside the
-session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the compositor does; started again
-while open, the launcher closes.
+Sherlock has no application yet (ADR 0058): a click on it opens Sherlock's panel in the
+launcher (lot D-21m), through the launcher's resident service (lot D-21o, `launch::open_sherlock`):
+`sherlock` on `$XDG_RUNTIME_DIR/launcher.sock`, on a thread, the panel as it was left; a second
+click closes it. Until D-21o each click started a new `launcher`, which handed `toggle` to the
+service and left: the search showed instead of Sherlock, and two clicks close together
+cancelled each other (three processes in a second in the author's log of 30/11, nothing
+shown). Only when no service answers (another session, a launcher run on its own) does the dock
+start `launcher`, beside the session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the
+compositor does.
 
 **Over the launcher** (lot D-51). The launcher's surface covers the screen, above the dock;
 the compositor keeps the dock in front of it for the pointer (see "Anchored surfaces" in
@@ -668,7 +674,7 @@ A window that asks for attention (`attention`, version 5 of the shell protocol, 
 compositor refused it the keyboard because no click let it come forward) makes the icon of its
 application bounce `ATTENTION_HOPS` hops (3), the launch bounce's, then rest; a window that keeps
 asking bounces once, and again only after it stopped asking. The dock binds the shell manager
-up to version 6 (4 for App Expose, 6 for « Forcer à quitter »).
+up to version 9 (4 for App Expose, 6 for « Forcer à quitter », 9 for the window previews).
 
 A window belongs to a pinned application when its `app_id` (or X11 class) is the desktop file
 id or its `StartupWMClass`, ignoring case; or, when one is a reverse-DNS name and the other is
@@ -720,6 +726,36 @@ compositor receives and the watching connection sees go.
 the desktop ids of the applications that have one to `session::Recorder`, a thread that writes
 them to `~/.local/state/sherlockos/last-session` once they have stayed the same for 5 s:
 `sherlockos-autostart` starts them again at the next login (see `docs/autostart.md`).
+
+**Window previews** (lot D-50). The pointer resting `window_previews::OPEN_DELAY` (400 ms) on
+an application with two windows or more, minimized ones and those of other workspaces counted,
+asks the compositor for their previews (`show_previews`, version 9 of `sherlock_shell_v1`): its
+windows in the order they came, the screen's name and the icon's rectangle as it is drawn,
+magnified. The compositor draws them above the icon, a live miniature and the title of each
+window, and acts on them (see "Window previews" in `docs/compositor.md`): the card under the
+pointer puts its window forward, a click brings it to the front, its « × » closes it. With a
+single window, nothing new: a click brings it forward, as before.
+
+| Dark | Light |
+| --- | --- |
+| ![Previews of three windows, dark](../desktop/compositor/screenshots/dock-previews-dark.png) | ![The same, light](../desktop/compositor/screenshots/dock-previews-light.png) |
+
+- Shown, the previews follow the pointer to another icon with several windows at once, and go
+  over an icon with fewer (`hide_previews`). The label of the icon stands aside meanwhile.
+- The compositor closes them by itself once the pointer has left the icon and the previews for
+  300 ms, on Escape, or on a press elsewhere: the dock receives a leave when the pointer goes over
+  them, and sends nothing then. A press on an icon closes them, and they do not come back while
+  the pointer stays on it.
+- From the keyboard ring, Up on such an icon opens them with the first card selected: the
+  compositor takes the arrows, Enter, Space and Escape until they close. On a dock on another
+  edge, Up keeps moving the ring.
+- With a compositor older than version 9, or another one, nothing is asked: the dock behaves as
+  before. The time is counted with frames only while the pointer rests on such an icon.
+
+`previews.rs` is pure state, tested on its own; `tests/several.rs`:
+`resting_on_an_icon_with_several_windows_shows_their_previews` (the browser's three windows after
+400 ms, not before, magnified rectangle; gone over the terminal; a press closes them for good on
+that icon; nothing with version 8), `up_on_the_ringed_icon_opens_its_previews_from_the_keyboard`.
 
 Still missing: **game mode**, a way for the dock to know it, so that it hides (see below).
 
@@ -955,6 +991,7 @@ Keyboard:
 | Where | Key | Effect |
 | --- | --- | --- |
 | Dock | Tab, Shift+Tab, then arrows | Moves the light blue ring between the icons, wrapping around |
+| Dock at the bottom | Up, on an application with two windows or more | Opens the previews of its windows, the first selected: Left and Right choose, Enter brings it forward, Escape closes (lot D-50) |
 | Dock | Enter, Space | Starts the ringed application |
 | Dock | Menu key, Shift+F10 | Opens the menu of the ringed icon |
 | Dock | Escape | Removes the ring |
