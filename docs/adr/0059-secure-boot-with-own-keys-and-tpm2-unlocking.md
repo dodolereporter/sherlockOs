@@ -27,11 +27,11 @@ installed.
 
 What GRUB does under Secure Boot, read in its sources (2.12 and 2.14; Arch ships 2.16, to be
 checked in the CI): with Secure Boot on, GRUB locks itself down (`grub_lockdown`). Kernels,
-modules, fonts and chainloaded images then need a verifier that accepts them ("verification
-requested but nobody cares" otherwise). Without shim (`--disable-shim-lock`) there is no such
-verifier, unless GRUB's own OpenPGP verifier is enforced with a key built into it. Shim itself
-never checks the initramfs, `grub.cfg` or the theme. Also, GRUB 2.12 starts a kernel through its
-EFI stub with the firmware's `LoadImage`, which checks its signature against `db`.
+modules, fonts and chainloaded images must then be accepted by one of its checks ("verification
+requested but nobody cares" otherwise). Without shim (`--disable-shim-lock`), the only one left
+is GRUB's own OpenPGP check, enforced when a key is built into GRUB. Shim itself never checks the
+initramfs, `grub.cfg` or the theme. Also, GRUB 2.12 starts a kernel through its EFI stub with the
+firmware's `LoadImage`, which checks its signature against `db`.
 
 So the usual recipe, `sbctl` signing GRUB and the kernel, is not a chain: `grub.cfg` on the FAT
 EFI partition and the initramfs on the clear `/boot` (ADR 0050) can be changed by anyone who
