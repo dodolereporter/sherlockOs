@@ -79,6 +79,8 @@ pub struct Item {
     /// It opens a submenu, even before its children are known.
     pub submenu: bool,
     pub children: Vec<Item>,
+    /// What it runs in a GTK menu bar (lot D-36e): dbusmenu entries run by their id.
+    pub action: Option<crate::gmenu::Action>,
 }
 
 impl Default for Item {
@@ -93,6 +95,7 @@ impl Default for Item {
             keys: None,
             submenu: false,
             children: Vec::new(),
+            action: None,
         }
     }
 }
@@ -261,6 +264,9 @@ fn shortcut(value: &Value<'_>) -> Vec<Vec<String>> {
 
 /// The tree under `parent`, all levels: the revision of the layout, and the node.
 pub async fn layout(bus: &Connection, menu: &AppMenu, parent: i32) -> zbus::Result<Item> {
+    if menu.gtk.is_some() {
+        return crate::gmenu::layout(bus, menu, parent).await;
+    }
     let names: Vec<&str> = Vec::new();
     let reply = bus
         .call_method(
@@ -283,6 +289,10 @@ pub async fn layout(bus: &Connection, menu: &AppMenu, parent: i32) -> zbus::Resu
 
 /// Tells the application the menu `id` is about to open. `true` when it changed it.
 pub async fn about_to_show(bus: &Connection, menu: &AppMenu, id: i32) -> zbus::Result<bool> {
+    // GTK has nothing of the kind: the menu is read again all the same.
+    if menu.gtk.is_some() {
+        return Ok(false);
+    }
     let reply = bus
         .call_method(
             Some(menu.service.as_str()),
@@ -324,19 +334,32 @@ pub fn watch(menu: AppMenu) -> BoxStream<'static, ()> {
     connected.flatten_stream().boxed()
 }
 
-/// The menu at `menu` changed: a `LayoutUpdated` or `ItemsPropertiesUpdated` from it.
+/// The menu at `menu` changed: a `LayoutUpdated` or `ItemsPropertiesUpdated` from it, or for
+/// a GTK menu bar a `Changed` of its menus or actions.
 pub fn changes(bus: Connection, menu: AppMenu) -> BoxStream<'static, ()> {
     let watched = async move {
+        let gtk = menu.gtk.is_some();
         let rule = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
-            .sender(menu.service.as_str())?
-            .path(menu.path.as_str())?
-            .interface(INTERFACE)?
-            .build();
-        let messages = MessageStream::for_match_rule(rule, &bus, Some(64)).await?;
-        let changed = messages.filter_map(|message| async move {
+            .sender(menu.service.as_str())?;
+        // GTK's actions are at other paths than the menus.
+        let rule = if gtk {
+            rule.member("Changed")?
+        } else {
+            rule.path(menu.path.as_str())?.interface(INTERFACE)?
+        };
+        let messages = MessageStream::for_match_rule(rule.build(), &bus, Some(64)).await?;
+        let changed = messages.filter_map(move |message| async move {
             let message = message.ok()?;
-            let member = message.header().member().map(|m| m.to_string());
+            let header = message.header();
+            let member = header.member().map(|m| m.to_string());
+            let interface = header.interface().map(|i| i.to_string());
+            if gtk {
+                let ours = [crate::gmenu::MENUS, crate::gmenu::ACTIONS];
+                return interface
+                    .is_some_and(|i| ours.contains(&i.as_str()))
+                    .then_some(());
+            }
             matches!(
                 member.as_deref(),
                 Some("LayoutUpdated" | "ItemsPropertiesUpdated")

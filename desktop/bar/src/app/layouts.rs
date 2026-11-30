@@ -23,6 +23,7 @@ pub fn address() -> AppMenu {
     AppMenu {
         service: String::new(),
         path: String::from("/sherlockos/keyboard"),
+        gtk: None,
     }
 }
 

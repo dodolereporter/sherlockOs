@@ -437,7 +437,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   `fullscreen` and `snapped` when such a window, not minimized and on the active workspace, is
   on it: what the bar of lot D-18b reacts to (maximized and fullscreen only), and the dock
   (all three, lot D-18d).
-- **Versions.** The global is offered at version 7. Version 2 (lot D-18d) adds `snapped` to
+- **Versions.** The global is offered at version 8. Version 2 (lot D-18d) adds `snapped` to
   the states of a screen; a client that binds version 1 never receives it: a screen with only a
   snapped window is an empty state for it, as before. Version 3 (lot D-36) adds the global menu
   (see "Global menu"): a manager bound at version 2 or less receives no `app_menu`. Version 4
@@ -445,7 +445,8 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   the `attention` state of a window. Version 6 (lot D-21i) adds `kill` on a window, the dock's « Forcer à quitter »: SIGKILL to the process of its
   client, as the connection gives it (SO_PEERCRED), never to the compositor nor to process 1;
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
-  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Only the clients of the shell socket see the global. A toplevel has the version of its
+  Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Version 8 (lot D-36e)
+  adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -584,6 +585,30 @@ main window, then registers `/MenuBar/2`, the menu it keeps; with KDE's theme it
 address of its surface with KDE's protocol. A Flatpak application reaches the bus through
 `xdg-dbus-proxy`, whose process is not the application's: under Wayland, its menu finds no
 window unless it uses KDE's protocol.
+
+**GTK applications** (lot D-36e, `shell/gtk_shell.rs`) say where their menu bar is through
+GTK's own `gtk_shell1`, offered to every client at version 1 (`desktop/shell-protocol/protocol/
+gtk-shell.xml`, copied from GTK). GTK 3 and 4 call `set_dbus_properties` on each window of a
+`GtkApplication`: its unique bus name, the path of its menu bar (`org.gtk.Menus`), and those of
+the application's and the window's actions (`org.gtk.Actions`). The compositor keeps them with
+the surface and gives them to the bar in `gtk_menu` (version 8), apart from `app_menu`: the
+bar reads GMenuModel, not dbusmenu (`docs/bar.md`, "GTK menu bars").
+
+- **Hiding the menu bar of the window.** At the bind, `capabilities` says `global_menu_bar`
+  only while a manager of version 8 is bound, the bar that shows GTK menus: GTK then hides the
+  menu bar of its windows. Without a bar, or with an older one, the capabilities are empty and
+  the application keeps its menu bar where it was. GTK reads them once: an application started
+  before the bar keeps its menu bar in its window.
+- **Version 1 only.** Later versions add `titlebar_gesture` (GTK would leave a double click on
+  its header bar to the compositor), `request_focus` and `release`, which the compositor does
+  not carry out. `set_modal`, `unset_modal` and `present` do nothing.
+- **Bounds.** A name or a path longer than 255 bytes is dropped; an address without a bus name
+  or a menu bar path is none. As with KDE's protocol, a client can name any bus name: the bar
+  only ever reads it and runs an entry the user clicks, as for the other menus.
+- XWayland's GTK 3 applications set the same addresses as X11 properties
+  (`_GTK_MENUBAR_OBJECT_PATH` and the others), not read yet.
+
+Test: `tests/shell.rs`, `a_gtk_window_gives_its_menu_bar_hidden_only_with_a_bar_to_show_it`.
 
 ### Follow-ups for D-18c and later
 

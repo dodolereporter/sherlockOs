@@ -409,15 +409,51 @@ menus are Kate 25.04's, as it exports them.
   compositor without a screen: the bar reads Kate's 11 menus and Konsole's 7.
 - **Evidence**: exports its own menus (`docs/evidence.md`, "Menus in the bar"). Checked the same
   way: the bar reads its 5 menus.
-- **GTK** (Firefox, GNOME applications): not yet. GTK 3 exports a menu bar through
-  `appmenu-gtk-module`, absent from the reference laptop and from Debian's default install; GTK
-  4 and libadwaita applications have no menu bar but a menu of their header bar, described with
-  `org.gtk.Menus` and `org.gtk.Actions` (GMenuModel) and announced through `gtk_shell1`, which
-  our compositor does not offer. Reading GMenuModel in the bar and offering `gtk_shell1` make a
-  lot of their own. Firefox, which draws its own menus, would not use either.
-- **X11 applications**: Qt over XWayland calls `RegisterWindow` with its real X11 window id,
+- **GTK** (D-36e): the menu bar a `GtkApplication` sets (`gtk_application_set_menubar`), GTK
+  3 and 4, read with `org.gtk.Menus` (see « GTK menu bars »). libadwaita applications have no
+  menu bar, only the menu of their header bar, which stays there: the bar then shows their name
+  alone. `appmenu-gtk-module` (GTK 3 menu bars built by hand, through dbusmenu) is not
+  installed. Firefox draws its own menus and uses neither.
+- **X11 applications**: GTK over XWayland is not read (its addresses are X11 properties). Qt over XWayland calls `RegisterWindow` with its real X11 window id,
   which the compositor matches (tested with a fake registration only: XWayland was not started
   for the check, it wakes the NVIDIA card on the reference laptop).
+
+### GTK menu bars (D-36e)
+
+A GTK application tells the compositor where it exports its menu bar (`gtk_shell1`,
+`docs/compositor.md`, "Global menu"); the compositor gives it in `gtk_menu`, which the bar
+takes when the window has no dbusmenu menu. `gmenu.rs` reads it into the same tree as
+dbusmenu's, so the menus look and behave as described above: same glass, keys, submenus,
+shortcuts, « » ».
+
+- **Reading** (`gmenu::layout`). `Start` on group 0 of the menu bar, then on each group a
+  section or a submenu links to (16 at most), then `End` on all of them: the bar never stays
+  subscribed, and reads the whole tree again when the window becomes active, before a menu
+  opens, and on each `Changed` of `org.gtk.Actions` from the application (enabled, states).
+  `DescribeAll` on the application's actions (`app.`) and the window's (`win.`) says which can
+  run and their states. Same time limit and bounds as dbusmenu.
+- **Entries.** Sections are separated by a line, as GTK draws them. An entry without a known
+  action, or whose action cannot run, is shown disabled; `hidden-when` `action-missing`,
+  `action-disabled` and `macos-menubar` leave it out. A boolean state is a check mark; an
+  entry with a target is a radio dot, on when the action's state equals it. The accelerator
+  (`<Primary>q`) is written like dbusmenu's shortcuts: « Ctrl+Q ». Only the accelerators the
+  menu model carries are known: those an application sets apart
+  (`gtk_application_set_accels_for_action`) are not on the bus, and do not show.
+- **Running** (`gmenu::activate`). A click runs the action of the entry as it was shown:
+  `Activate` with its name and its target on the path of its prefix. A target of another type
+  than a boolean, an integer or a string leaves the entry disabled.
+- **Nothing exported.** A `GtkApplication` without a menu bar exports an empty one: the name
+  alone, as for any application without a menu. A path where nothing answers does the same.
+
+Checked against a GTK 3.24.49 application built for the purpose (a `GtkApplication` with
+two menus, sections, a disabled entry, a check and radio entries), run in the compositor
+without a screen on a private bus: the compositor got its addresses, the bar read the tree as
+above and ran `app.quit` and `app.style` « light », which the application received.
+
+Tests: `tests/dbusmenu.rs` against a fake GTK application on a private bus (the tree with its
+sections, states and shortcuts, `Start` and `End`, the actions run on the right paths, the
+empty menu bar, a change heard), `gmenu.rs` (the accelerators). The menus are drawn by the
+code the captures above show: a GTK menu bar looks the same.
 
 ## Notification area (lot D-45)
 

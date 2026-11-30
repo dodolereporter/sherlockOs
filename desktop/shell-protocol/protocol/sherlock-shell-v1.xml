@@ -30,10 +30,11 @@
     app_menu event of a window, and the register_app_menu and unregister_app_menu requests.
     Version 4 adds show_windows, for App Expose. Version 5 adds the attention state of a window.
     Version 6 adds kill, to force an application to quit. Version 7 adds the keyboard layouts:
-    the keyboard_layouts event and the set_keyboard_layout request.
+    the keyboard_layouts event and the set_keyboard_layout request. Version 8 adds the gtk_menu
+    event of a window, the menu bar of a GTK application.
   </description>
 
-  <interface name="sherlock_shell_manager_v1" version="7">
+  <interface name="sherlock_shell_manager_v1" version="8">
     <description summary="list of the windows and state of the screens">
       Once bound, the compositor sends a toplevel event for every window that shows content,
       with its properties, then an output event for every screen, then done. After that, it
@@ -159,7 +160,7 @@
     </event>
   </interface>
 
-  <interface name="sherlock_shell_toplevel_v1" version="7">
+  <interface name="sherlock_shell_toplevel_v1" version="8">
     <description summary="a window">
       One window, Wayland or X11. Its events come in any order between two done events of the
       manager. The id comes first, once. A window on a workspace that is not active keeps its
@@ -305,6 +306,21 @@
       </description>
       <arg name="service" type="string" summary="bus name, empty without a menu"/>
       <arg name="path" type="string" summary="object path, empty without a menu"/>
+    </event>
+
+    <event name="gtk_menu" since="8">
+      <description summary="GTK menu bar of the window">
+        Where a GTK application exports the menu bar of this window with org.gtk.Menus, on the
+        session bus, and the actions its entries run with org.gtk.Actions: its unique bus name,
+        the object path of the menu bar, and those of the actions of the application (prefix
+        app.) and of the window (prefix win.). All empty when the window has none, or no
+        longer has one. Sent with the other properties when the window appears, then when it
+        changes. The addresses come from set_dbus_properties of gtk_surface1 (gtk_shell1).
+      </description>
+      <arg name="service" type="string" summary="unique bus name, empty without a menu"/>
+      <arg name="menubar" type="string" summary="object path of the menu bar"/>
+      <arg name="application" type="string" summary="object path of the app. actions"/>
+      <arg name="window" type="string" summary="object path of the win. actions"/>
     </event>
 
     <event name="closed">

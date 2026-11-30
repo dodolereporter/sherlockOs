@@ -18,8 +18,12 @@ use crate::State;
 
 /// Version of the global. Version 2 adds the `snapped` state of a screen, version 3 the global
 /// menu, version 4 `show_windows` for App Expose, version 5 the `attention` state of a window
-/// (lot Q-52), version 6 `kill` (lot D-21i), version 7 the keyboard layouts (lot I-02d).
-const VERSION: u32 = 7;
+/// (lot Q-52), version 6 `kill` (lot D-21i), version 7 the keyboard layouts (lot I-02d), version
+/// 8 the menu bar of GTK applications (lot D-36e).
+const VERSION: u32 = 8;
+
+/// First version with the menu bar of GTK applications.
+const GTK_MENU_SINCE: u32 = 8;
 
 /// First version with the keyboard layouts.
 const KEYBOARD_SINCE: u32 = 7;
@@ -41,6 +45,8 @@ pub(super) struct Snapshot {
     pub app_id: String,
     /// Where its menu is exported, both empty without one.
     pub menu: super::appmenu::MenuAddress,
+    /// Where its GTK menu bar is exported, all empty without one.
+    pub gtk_menu: super::gtk_shell::GtkMenu,
     /// Values of `ToplevelState`.
     pub states: Vec<u32>,
     pub output: String,
@@ -75,6 +81,11 @@ struct Toplevel {
 impl Manager {
     pub(super) fn alive(&self) -> bool {
         self.resource.is_alive()
+    }
+
+    /// Its client shows the menu bars of GTK applications.
+    pub(super) fn shows_gtk_menus(&self) -> bool {
+        self.alive() && self.resource.version() >= GTK_MENU_SINCE
     }
 
     /// Sends what changed between what the client knows and `windows` and `outputs`, then
@@ -176,6 +187,10 @@ fn send(resource: &SherlockShellToplevelV1, old: Option<&Snapshot>, new: &Snapsh
     }
     if resource.version() >= APP_MENU_SINCE && old.is_none_or(|o| o.menu != new.menu) {
         resource.app_menu(new.menu.service.clone(), new.menu.path.clone());
+    }
+    if resource.version() >= GTK_MENU_SINCE && old.is_none_or(|o| o.gtk_menu != new.gtk_menu) {
+        let menu = new.gtk_menu.clone();
+        resource.gtk_menu(menu.service, menu.menubar, menu.application, menu.window);
     }
     // A client of an older version never hears of a state it does not know.
     let known = |states: &[u32]| -> Vec<u32> {
