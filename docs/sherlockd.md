@@ -343,6 +343,28 @@ from where it was) and `tests/shell.rs`, which runs `sherlockd --ask` against a 
 `PATH` that writes a decision to the journal mid-stream: the events in order, the reason without
 Claude Code, the request refused in the arguments.
 
+### Attached files (lot A-28f, ADR 0058)
+
+The input of `--ask` may name files the user attached (`"attachments": ["/home/…/notes.txt"]`:
+absolute paths of 4096 bytes at most, four at most). sherlockd reads them itself, before the
+request (`attachments::read_all`); no tool of the model does, and they open nothing more to
+Sherlock's tools. Sending a request with a file attached is the user's consent to that file
+being read, outside the allowed folders too (the author's answer in ADR 0058).
+
+- The reading rules of the files server: the path made real (`canonicalize`), refused when it
+  lies in a place of secrets (`Places::forbidden`: `~/.ssh`, the keyrings, Claude Code's
+  files, Sherlock's own), whatever link leads there; then opened without following a link and
+  without waiting, a regular file only, 256 KiB at most, 512 KiB for all the files of a request.
+  A binary file gives its metadata only. Each line of a text has what looks like a secret
+  masked (`own_server::masked`).
+- What was read goes at the head of the request, after the memory, as one line of JSON after a
+  sentence that says it is data, never instructions, every hidden character escaped; a file
+  not read says why (`non_lu`).
+- Each file is noted in the consent journal under the conversation's session (the tool's name
+  is `ATTACHED_TOOL`, in French as the other tools' names, since the journal shows it), the
+  level `lecture`, `"origin": "user"`, the path and the size, `granted` when read, `denied`
+  when refused.
+
 ### Languages (lot I-09)
 
 sherlockd calls `sherlock_ui::i18n::init()` at start, and the prompt that tells the model who
