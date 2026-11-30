@@ -42,7 +42,20 @@ said="$(run ask-for-password --prompt="A password is required to access the sher
 # The French text (check-language: allow-next-line)
 expected=$'ask-for-password\n--prompt=Mot de passe du disque chiffré\n--command=cryptsetup open --type luks --key-file=- /dev/vda3 sherlockos'
 check "encrypt's question replaced, its command kept whole" test "$said" == "$expected"
-check "any other call left as it is" test "$(run --ping --prompt=x)" == $'--ping\n--prompt=x'
+check "any other call left as it is" test "$(run show-splash --prompt=x)" == $'show-splash\n--prompt=x'
+
+# encrypt's --ping, recorded: plymouth answering, then not (lot S-31).
+not() {
+    ! "$@" >/dev/null 2>&1
+}
+export SHERLOCKOS_CRYPT_RECORD="$root/record"
+check "a ping plymouth answers is answered" run --ping
+check "  and recorded as asked through plymouth" grep -q '^asked=plymouth uptime=' "$root/record"
+check "  with the screens and the consoles" grep -q '^consoles=' "$root/record"
+printf '#!/bin/sh\nexit 1\n' >"$root/bin/plymouth"
+check "a ping plymouth does not answer fails" not run --ping
+check "  and is recorded as asked on the console" grep -q '^asked=console ' "$root/record"
+unset SHERLOCKOS_CRYPT_RECORD
 
 # The drop-in, read by mkinitcpio after the installer's (zz-sherlockos-luks.conf).
 hooks() {

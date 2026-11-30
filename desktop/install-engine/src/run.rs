@@ -353,7 +353,15 @@ impl Runner<'_> {
                 ])
                 .map(drop)
             }
-            Step::Initramfs => self.chroot(&["mkinitcpio", "-P"]).map(drop),
+            Step::Initramfs => {
+                // linux's initramfs for this machine, the rescue kernel's for any (lot S-31).
+                self.write(
+                    steps::AUTODETECT_INITRAMFS_DROP_IN,
+                    steps::AUTODETECT_INITRAMFS,
+                )?;
+                self.write(steps::LTS_PRESET, steps::LTS_PRESET_TEXT)?;
+                self.chroot(&["mkinitcpio", "-P"]).map(drop)
+            }
             Step::Bootloader => self.bootloader(state),
             Step::Finish => {
                 let copy = self.target("/var/log/sherlockos-install.log");
