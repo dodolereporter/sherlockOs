@@ -69,6 +69,7 @@ pub mod stats;
 pub mod syncobj;
 pub mod theme;
 pub mod touchpad;
+pub mod trace;
 pub mod triggers;
 pub mod udev;
 pub mod waiting_clock;
@@ -250,6 +251,8 @@ pub struct State {
     nested: bool,
     /// The compositor of the login screen (`--greeter`, `greeter.rs`).
     greeter: bool,
+    /// Its first seconds, followed in the journal (lot D-24i, `trace.rs`).
+    trace: Option<trace::Trace>,
     /// The bar and the dock arriving once the session opens (`arrival.rs`).
     arrival: arrival::Arrival,
     /// Switches to another console (Ctrl + Alt + Fn), in a real session.
@@ -471,6 +474,7 @@ impl State {
             intercepted_keys: Vec::new(),
             nested: false,
             greeter: false,
+            trace: None,
             arrival: arrival::Arrival::default(),
             switch_vt: None,
             log_sync: log_sync::LogSync::new(
