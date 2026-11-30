@@ -107,6 +107,12 @@ impl CompositorHandler for State {
         {
             tracing::warn!("popup configure: {err}");
         }
+        // A commit may be applied after its request was read: one that waited for its GPU work
+        // (explicit synchronization, `syncobj.rs`) is applied when that work is done, from
+        // another source of the loop. Its buffer and its frame callbacks are current only now:
+        // without a frame now, the client waits for a callback that never comes, until some
+        // input draws one (lot D-24j: the login screen frozen on the reference laptop).
+        self.queue_redraw();
     }
 }
 
