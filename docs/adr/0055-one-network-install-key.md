@@ -1,6 +1,6 @@
 # ADR 0055: One install key per release, from the network, which only installs
 
-- Status: proposed
+- Status: accepted (by the author, 2026-11-30, with the key's installer updating itself)
 - Date: 2026-11-30
 - Lot: S-21 and S-24 (decisions of the author, 2026-11-30: a network key in one file; no live
   session, the key only installs, in kiosk mode; one kernel; the offline key given up)
@@ -130,6 +130,34 @@ image (this amends ADR 0048's payload):
    runs the others, as an update would.
 5. Then the steps of today: language, keyboard, account, keyring, initramfs, GRUB.
 
+### The key updates its installer
+
+A key is written once and kept: without this, a fix to the installer would need a new ISO, and an
+old key would install with an old installer. So the kiosk's unit, once the network is up and before
+it starts `sherlockos-installer`, reads the signed index (as step 1 below) and, when the repository
+has newer `sherlockos-installer` and `sherlockos-install-engine` packages that the key can run,
+installs them into the key's running system (its root is in memory: nothing is written to the
+key), then starts the installer.
+
+- **Which ones.** The packages declare the oldest key they run on (`installer_key=` in the index,
+  from the version of the key's environment); a newer key is needed, for instance, when the
+  installer needs a library the key does not have. Then the key keeps its own installer and says
+  that a newer key exists.
+- **Checked as the system is.** By pacman, with the key's keyring: a package not signed by the
+  project's key is refused. The kernel, the firmware and the rest of the key's environment are never
+  updated: that would need a restart. A key too old for a new machine's hardware still needs a newer
+  key.
+- **Never blocking.** No network yet, an index or a download that fails, a time limit (30 s): the
+  key's own installer starts, and its log says why. The Wi-Fi page is the installer's own, so a key
+  without a wired network starts with its own installer, joins the Wi-Fi, then offers to restart the
+  installer on the newer one, before the first question it asks is answered.
+- **Tested.** The CI boots the key against its local mirror, holding an installer one version newer
+  than the key's, and checks that the installation was made by the newer one; and against a mirror
+  whose newer installer asks for a newer key, that the key's own installs.
+
+New ISOs are then cut for the releases (betas, release candidates, versions) and when the key's
+kernel must change, not for each fix to the installer.
+
 ### Installed is tested: how the CI makes sure of it
 
 The system installed on a machine is built by `pacstrap` from the disk's list, at the index's
@@ -194,7 +222,7 @@ that the installation needs a network, wired or Wi-Fi.
 - A machine without a network that works under the key cannot be installed: no Wi-Fi card the key
   drives, and no cable. The notes say it.
 - An installed system is up to date from its first start: it gets the newest tested release, not
-  the key's.
+  the key's; and the installer is the newest one the key can run.
 - Beta 2 waits for the Wi-Fi page, the kiosk, the engine's network steps and the shared recipe.
 - Work, in this order: the shared recipe out of `build.sh`; the engine's index and `pacstrap`
   steps, `baseline --through`; the local mirror of the bench and the three installs through it;
