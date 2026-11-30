@@ -299,6 +299,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `apps` | The kinds of default applications, their choices, writing them | no |
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
+| `updates` | What « Mises à jour » will show and change (lot D-26g): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Installer maintenant » as `StartUnit` of `sherlockos-update-now.service` on the system bus | no |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
