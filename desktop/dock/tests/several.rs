@@ -529,3 +529,34 @@ fn an_application_with_three_windows_renders_with_its_menu() {
     }
     color::set_active(Theme::Dark);
 }
+
+/// Lot D-49: the dock keeps the desktop ids of the applications with a window, in its order,
+/// for the next login; once the list has stayed, and again when it changes.
+#[test]
+fn the_applications_with_a_window_are_kept_for_the_next_login() {
+    let dir = std::env::temp_dir().join(format!("dock-last-session-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("last-session");
+    let delay = Duration::from_millis(50);
+    let recorder = Recorder::default();
+    let dock = dock_with(&[], &FOUR, &recorder);
+    let mut dock = dock.with_session(dock::session::Recorder::start(path.clone(), delay));
+    let _ = dock.update(Message::Windows(mixed()));
+    let read = || desktop_config::session::read_apps(&path);
+    let wait = |what: &[&str]| {
+        for _ in 0..100 {
+            if read() == what {
+                return;
+            }
+            std::thread::sleep(delay);
+        }
+        panic!("never written: {what:?}, read {:?}", read());
+    };
+    wait(&["org.example.Terminal", "example-browser"]);
+    // The terminal's window closes: the browser alone.
+    let mut windows = mixed();
+    windows.list.retain(|w| w.id != 20);
+    let _ = dock.update(Message::Windows(windows));
+    wait(&["example-browser"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

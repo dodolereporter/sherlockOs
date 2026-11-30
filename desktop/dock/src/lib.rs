@@ -18,6 +18,7 @@ pub mod layout;
 pub mod menu;
 pub mod pins;
 pub mod save;
+pub mod session;
 pub mod shell;
 pub mod stack;
 pub mod trash;
@@ -139,7 +140,18 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
     }
     // iced_exwlshell reports there the screen of the surface.
     let (broadcast, screens) = iced_exwlshell::shell::channel();
-    let dock = Dock::new(Sources::load()).with_screens(screens.clone());
+    // The applications of the session, for the next login (lot D-49, docs/autostart.md).
+    let environment = |key: &str| std::env::var_os(key);
+    let recorder = desktop_config::session::last_session_path(environment)
+        .map(|path| session::Recorder::start(path, desktop_config::session::SAVE_DELAY));
+    let new_dock = move || {
+        let dock = Dock::new(Sources::load()).with_screens(screens.clone());
+        match &recorder {
+            Some(recorder) => dock.with_session(recorder.clone()),
+            None => dock,
+        }
+    };
+    let dock = new_dock();
     let layer = dock.layer_settings();
     // The daemon wants a boot function it may call again: the first dock is handed over once.
     let first = std::sync::Mutex::new(Some(dock));
@@ -148,7 +160,7 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
             .lock()
             .ok()
             .and_then(|mut d| d.take())
-            .unwrap_or_else(|| Dock::new(Sources::load()).with_screens(screens.clone()));
+            .unwrap_or_else(&new_dock);
         (dock, iced::Task::none())
     };
     iced_exwlshell::daemon(boot, namespace, Dock::update, Dock::view)

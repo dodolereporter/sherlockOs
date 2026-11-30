@@ -57,6 +57,43 @@ those that do not, or not always.
   with `sherlock_ui::gpu::for_child`, and no standard input. It is not watched: an application
   that stops is not started again.
 
+## The applications of the last session (lot D-49)
+
+As macOS's « Rouvrir les fenêtres lors de la prochaine connexion », the applications that had a
+window when the last session ended start again at login, before the delayed autostart entries.
+
+- **What is kept.** The desktop ids (file name without `.desktop`) of the applications that have
+  a window, in the order of the dock, at most 24. The dock knows them: it owns the matching of a
+  window to its desktop entry (its `app_id` or X11 class, `StartupWMClass`, the last part of a
+  reverse-DNS name). An open application without a desktop entry cannot be started again and is
+  not kept. Neither the windows' places nor their documents are kept: each application opens
+  as it does when it is started.
+- **Where.** `$XDG_STATE_HOME/sherlockos/last-session` (`~/.local/state/sherlockos/`), one id per
+  line, written atomically (`desktop_config::session`): it is state, not a setting.
+- **When.** The dock hands the list to a thread of its own at each change of the windows, which
+  writes it once it has stayed the same for `SAVE_DELAY` (5 s). At the end of a session
+  (`loginctl terminate-session`, power off) every program of the session stops within a
+  second, the dock with the applications: the windows that close then are never written, and
+  the list stays the one of the session at rest. A session that crashes keeps the last list
+  too. Closing an application during the session takes it off the list.
+- **At login.** `sherlockos-autostart` reads the list once, then starts each application still
+  installed (in the `applications` folders of `XDG_DATA_HOME` and `XDG_DATA_DIRS`), at once,
+  without files. One that is gone since, needs a terminal, is one the session runs itself
+  (`EXCLUDED`), or that the autostart folders start anyway, is left out, with a line in the log:
+  `reopen: left out id=… skip=Gone`. The dock is started at the same time and writes nothing
+  before `SAVE_DELAY`: the list is read before it changes.
+- **The setting.** `~/.config/sherlockos/session.conf`, `reopen-apps = false` turns it off (on by
+  default, as on macOS). No page of Control Room shows it yet: the file is the setting. The
+  dock keeps the list either way, so that turning it on again reopens the last session.
+
+```text
+# Reopen the applications of the last session at login (true by default).
+reopen-apps = true
+```
+
+Nothing of the system changes: both files are the user's, made when first needed, so an
+installed system takes it with the update of its packages, without a migration.
+
 ## Tests
 
 - `desktop/autostart/src/lib.rs`: the user hiding a system entry, `OnlyShowIn` and `NotShowIn`,
@@ -65,10 +102,25 @@ those that do not, or not always.
 - `desktop/autostart/tests/launch.rs`: the program run under `env -i` on temporary folders: the
   entries start a recording script, without a shell, the delayed one a second later; a `KDE`
   entry and a hidden one do not start.
+- `desktop/autostart/src/lib.rs`, lot D-49: the last session's applications in their order, at
+  once, without files, their `Path` kept; one gone, one in a terminal, one excluded and one the
+  autostart folders start are left out.
+- `desktop/autostart/tests/launch.rs`, lot D-49: the program under `env -i` starts an
+  application of `last-session` again, leaves out one gone since, and starts nothing once
+  `session.conf` says `reopen-apps = false`.
+- `desktop/desktop-config/src/session.rs`: the setting, the folders, the list read and written
+  back (invalid ids, repeats and more than 24 left out).
+- `desktop/dock/src/session.rs` and `desktop/dock/tests/several.rs`: a list written once it
+  stays, one that lives less than the delay (the end of a session) never; the dock's list of
+  the fixtures' windows, in its order, and again when a window closes.
 - `desktop/compositor/tests/session.rs`: the session script starts it, and leaves it out with
   `SHERLOCKOS_AUTOSTART=0`.
 
 ## Left for later
+
+- « Rouvrir les applications à la connexion » in Control Room (it would write `reopen-apps` in
+  `session.conf`), and the windows' places and workspaces, which the applications would have
+  to be told of.
 
 - A page of Control Room to turn entries on and off (it would write `Hidden=true` in
   `~/.config/autostart`).

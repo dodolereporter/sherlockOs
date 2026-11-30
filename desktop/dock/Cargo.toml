@@ -23,6 +23,8 @@ dock-config = { path = "../dock-config" }
 # Lists and reads the desktop entries, with the launcher's bounds and sub-folders (workspace
 # crate, standard library only).
 mime-apps = { path = "../mime-apps" }
+# The list of the last session's applications and its setting (lot D-49, workspace crate).
+desktop-config = { path = "../desktop-config" }
 # Icon lookup shared with the launcher (workspace crate).
 icon-theme = { path = "../icon-theme" }
 # The theme of the appearance file, followed live (workspace crate).

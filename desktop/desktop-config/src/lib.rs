@@ -3,7 +3,8 @@
 //! the touchpad (see "Touchpad" there), the keyboard (see "Keyboard" there), the pointer (see
 //! "Show the clicks" in `docs/cursor.md`), the lock (see "Session lock" in `docs/compositor.md`),
 //! the power (see "Screen off" there), the screens (ADR 0025, see "Screens" in
-//! `docs/compositor.md`) and the clipboard history (see "Clipboard history" there).
+//! `docs/compositor.md`), the clipboard history (see "Clipboard history" there) and the
+//! applications reopened at login (see `docs/autostart.md`).
 
 use std::{ffi::OsString, path::PathBuf};
 
@@ -17,6 +18,7 @@ pub mod locale;
 pub mod lock;
 pub mod pointer;
 pub mod power;
+pub mod session;
 pub mod sherlock;
 pub mod time;
 pub mod touchpad;

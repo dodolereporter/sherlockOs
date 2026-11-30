@@ -90,4 +90,69 @@ mod tests {
         assert!(!out.join("kde").exists() && !out.join("off").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Lot D-49: the applications of the last session start again, unless `session.conf`
+    /// turns it off; one uninstalled since is left out.
+    #[test]
+    fn the_last_session_s_applications_start_again() {
+        let dir = std::env::temp_dir().join(format!("autostart-reopen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let program = dir.join("bin/record");
+        write(
+            &program,
+            &format!(
+                "#!/bin/sh\nprintf '%s|' \"$@\" >> \"{}/$1\"\n",
+                out.display()
+            ),
+        );
+        let status = Command::new("chmod")
+            .arg("+x")
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let home = dir.join("home");
+        write(
+            &home.join(".local/share/applications/org.example.Editor.desktop"),
+            &format!(
+                "[Desktop Entry]\nType=Application\nName=Editor\nExec={} editor %F\n",
+                program.display()
+            ),
+        );
+        write(
+            &home.join(".local/state/sherlockos/last-session"),
+            "org.example.Editor\ngone-since\n",
+        );
+        let run = || {
+            let status = Command::new("env")
+                .arg("-i")
+                .arg(format!("HOME={}", home.display()))
+                .arg(format!("XDG_CONFIG_DIRS={}", dir.join("etc").display()))
+                .arg(format!("XDG_DATA_DIRS={}", dir.join("none").display()))
+                .arg("XDG_CURRENT_DESKTOP=SherlockOS")
+                .arg("PATH=/usr/bin:/bin")
+                .arg(env!("CARGO_BIN_EXE_sherlockos-autostart"))
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        run();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while std::fs::read_to_string(out.join("editor")).unwrap_or_default() != "editor|" {
+            assert!(Instant::now() < deadline, "the editor not started again");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Turned off: nothing starts.
+        std::fs::remove_file(out.join("editor")).unwrap();
+        write(
+            &home.join(".config/sherlockos/session.conf"),
+            "reopen-apps = false\n",
+        );
+        run();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!out.join("editor").exists(), "started while turned off");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

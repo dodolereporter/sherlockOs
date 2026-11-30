@@ -132,7 +132,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-24f | Session command quoted for greetd, bounded waits | Done (#247) |
 | D-24g | The desktop revealed: the wallpaper zooms back under the blurred curtain, the windows reappear one by one | Done |
 | Q-61, Q-62 | The keyboard and the form on the screen that shows it, the form follows the pointer's screen | Done |
-| - | Reopen the last session's applications | Planned |
+| D-49 | Reopen the last session's applications | In review |
 | - | "Switch user" from the lock screen, two sessions open (`docs/greeter.md`) | Planned |
 
 ### Bar and notifications
