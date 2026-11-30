@@ -229,7 +229,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26n1 to D-26n3, D-26o1, D-26o2 | Network and Bluetooth pages, shared with the bar through `system-services` | Done |
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
 | D-26l | « Dock »: size, magnification, hiding and edge moved from « Apparence », Sherlock and the downloads stack, how it opens, shows and sorts | Done |
-| D-26 | Bar, containers, games and graphics card, updates, users, about (Sherlock's page: A-22c) | Planned |
+| D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
+| D-26 | Bar, containers, games and graphics card, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons
 
@@ -308,6 +309,7 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | - | Sandboxes and notifications MCP servers | Planned |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
 | A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
+| A-28 | Sherlock's application: conversations kept and searched, attached files, projects, the hand-over from the launcher (ADR 0058, accepted) | Planned |
 
 ## J5 and J6: our own base
 
