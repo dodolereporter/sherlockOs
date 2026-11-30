@@ -29,6 +29,7 @@ done
 # The run hook, in a POSIX shell as busybox's ash: plymouth stood in for by a program that prints
 # its arguments one per line.
 install -d "$root/bin"
+# shellcheck disable=SC2016 # expanded by the stand-in.
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done\n' >"$root/bin/plymouth"
 chmod +x "$root/bin/plymouth"
 run() {
@@ -45,6 +46,7 @@ check "any other call left as it is" test "$(run --ping --prompt=x)" == $'--ping
 
 # The drop-in, read by mkinitcpio after the installer's (zz-sherlockos-luks.conf).
 hooks() {
+    # shellcheck disable=SC2016 # expanded by the inner bash.
     bash -c 'HOOKS=('"$1"'); . "$0"; . "$0"; printf "%s " "${HOOKS[@]}"' "$here/../zz-sherlockos-plymouth.conf"
 }
 check "before encrypt, plymouth after udev, read twice" test "$(hooks 'base udev keyboard keymap block encrypt filesystems')" == \
