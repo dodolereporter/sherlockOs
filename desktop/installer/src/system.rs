@@ -257,6 +257,21 @@ pub fn install(plan: &Plan) -> mpsc::UnboundedReceiver<Event> {
     receiver
 }
 
+/// Reads Windows on `device` as root, writing nothing (`sherlockos-install probe`, ADR 0049).
+pub fn probe(device: &std::path::Path) -> Result<install_engine::probe::Probe, String> {
+    let output = Command::new("pkexec")
+        .arg(ENGINE)
+        .arg("probe")
+        .arg(device)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|err| format!("pkexec: {err}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    serde_json::from_slice(&output.stdout).map_err(|err| err.to_string())
+}
+
 /// Restarts the machine, at the end.
 pub fn restart() {
     if let Err(err) = Command::new("systemctl")

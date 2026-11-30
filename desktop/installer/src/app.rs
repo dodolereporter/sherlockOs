@@ -13,6 +13,8 @@ use iced::{
 use install_engine::Step;
 use install_engine::disks::{Disk, Kind};
 use install_engine::plan::{KEYBOARDS, Language};
+use install_engine::probe::{self, Probe};
+use install_engine::steps::WindowsState;
 use lock::app::Mascot;
 use lock::background::{Picture, Pictures};
 use sherlock_3d::{Cut, Mood, Sherlock3d};
@@ -21,8 +23,9 @@ use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
 use sherlock_ui::motion::Animation;
 use sherlock_ui::{color, component, t, texts, typography};
+use std::path::PathBuf;
 
-use crate::model::{Choices, Page, Problem};
+use crate::model::{Choices, DiskMode, Page, Problem};
 use crate::system::{self, Event};
 
 #[derive(Debug, Clone)]
@@ -43,8 +46,12 @@ pub enum Message {
     Password(String),
     Confirm(String),
     Typed(String),
-    /// The disk erased: the only way until « beside Windows » comes (ADR 0049).
-    Erase,
+    /// How SherlockOS goes on the disk.
+    Mode(DiskMode),
+    /// Windows read by `sherlockos-install probe`.
+    Probed(Result<Probe, String>),
+    /// The slider of Windows' size, from its least to its most, 0 to 100.
+    WindowsShare(u8),
     Next,
     Back,
     Install,
@@ -120,6 +127,8 @@ pub struct Installer {
     /// The problem shown under the page, once « Continuer » was pressed.
     problem: Option<Problem>,
     typed: String,
+    /// Windows as the engine read it, beside Windows.
+    probe: Option<Result<Probe, String>>,
     mascot: Option<Mascot>,
     stills: Vec<(Mood, image::Handle)>,
     background: Option<(image::Handle, image::Handle)>,
@@ -148,6 +157,7 @@ impl Installer {
             progress: Progress::default(),
             problem: None,
             typed: String::new(),
+            probe: None,
             mascot: None,
             stills: Vec::new(),
             background: None,
@@ -274,13 +284,44 @@ impl Installer {
                 });
             }
             Message::Keyboard(id) => self.choices.keyboard = id.to_owned(),
-            Message::Disk(index) => self.choices.disk = self.disks.get(index).cloned(),
+            Message::Disk(index) => {
+                self.choices.disk = self.disks.get(index).cloned();
+                self.choices.mode = DiskMode::Erase;
+                self.choices.windows = None;
+                self.probe = None;
+            }
             Message::FullName(name) => self.choices.set_full_name(name),
             Message::User(user) => self.choices.set_user(user),
             Message::Password(password) => self.choices.password = password,
             Message::Confirm(confirm) => self.choices.confirm = confirm,
             Message::Typed(typed) => self.typed = typed,
-            Message::Erase => {}
+            Message::Mode(mode) => {
+                self.choices.mode = mode;
+                self.choices.windows = None;
+                if let (DiskMode::Beside, Some(disk)) = (mode, &self.choices.disk) {
+                    self.probe = None;
+                    let device = disk.path.clone();
+                    return lock::in_background(
+                        "probe",
+                        move || Some(system::probe(&device)),
+                        |probe| probe.map(Message::Probed),
+                    );
+                }
+            }
+            Message::Probed(probe) => {
+                self.probe = Some(probe);
+                self.choices.windows = None;
+                // The advised size first: SherlockOS 64 GiB when the disk allows it.
+                if let Some((windows, _, _, advised)) = self.beside_range() {
+                    self.choices.windows = Some((windows.partition, advised));
+                }
+            }
+            Message::WindowsShare(share) => {
+                if let Some((windows, least, most, _)) = self.beside_range() {
+                    let bytes = least + (most - least) / 100 * u64::from(share.min(100));
+                    self.choices.windows = Some((windows.partition, bytes));
+                }
+            }
             Message::Next => match self.choices.check(self.page, self.minimum) {
                 Err(problem) => self.problem = Some(problem),
                 Ok(()) => {
@@ -341,6 +382,37 @@ impl Installer {
                 self.progress.failed = Some(message);
             }
         }
+    }
+
+    /// Beside Windows: its partition, and the least, most and advised sizes it may keep.
+    fn beside_range(&self) -> Option<(probe::Windows, u64, u64, u64)> {
+        let windows = self.probe.as_ref()?.as_ref().ok()?.windows.first()?.clone();
+        let free = self.free_room();
+        let (least, most, advised) = probe::windows_range(&windows, self.minimum, free)?;
+        Some((windows, least, most, advised))
+    }
+
+    /// The chosen disk's room that no partition holds.
+    fn free_room(&self) -> u64 {
+        self.choices.disk.as_ref().map_or(0, |disk| {
+            let used: u64 = disk.partitions.iter().map(|p| p.bytes).sum();
+            disk.bytes.saturating_sub(used)
+        })
+    }
+
+    /// SherlockOS's room beside Windows kept at `kept` bytes: what the shrink makes, and the
+    /// disk's free room, as the bar after shows.
+    fn sherlockos_room(&self, windows: &probe::Windows, kept: u64) -> u64 {
+        windows.bytes.saturating_sub(kept) + self.free_room()
+    }
+
+    /// Whether the forward button acts: not beside Windows while Windows is refused or the
+    /// disk has no room, there being nothing to choose then (the other pages say what is
+    /// missing when it is pressed).
+    pub fn can_go_forward(&self) -> bool {
+        !(self.page == Page::Disk
+            && self.choices.mode == DiskMode::Beside
+            && self.choices.windows.is_none())
     }
 
     fn mood(&self) -> Mood {
@@ -472,7 +544,9 @@ impl Installer {
                 .left(offset.max(0.0))
                 .right((-offset).max(0.0)),
         );
-        let page = iced::widget::scrollable(page).height(Length::Fill);
+        // The scroller of the desktop (UI-11): it floats over the page only while it moves, and
+        // hides nothing at rest.
+        let page = sherlock_ui::scroll::scroll(page).height(Length::Fill);
         column![page, self.buttons()]
             .spacing(ui::CONTENT_GAP)
             .padding(ui::QUESTION_PADDING)
@@ -527,6 +601,7 @@ impl Installer {
             Problem::BadUser => t!("installer-account-bad-user"),
             Problem::ShortPassword => t!("installer-account-short"),
             Problem::PasswordsDiffer => t!("installer-account-differ"),
+            Problem::NoWindowsSize => t!("installer-beside-no-size"),
         }
     }
 
@@ -576,7 +651,7 @@ impl Installer {
         )
         .width(Length::Fixed(ui::FIELD_WIDTH));
         column![
-            container(iced::widget::scrollable(list)).max_height(ui::LIST_MAX_HEIGHT),
+            container(sherlock_ui::scroll::scroll(list)).max_height(ui::LIST_MAX_HEIGHT),
             field
         ]
         .spacing(ui::ROW_GAP)
@@ -608,38 +683,115 @@ impl Installer {
                 Message::Disk(index),
             ));
         }
-        // How: erasing for now; beside Windows once its engine is in (ADR 0049).
+        let beside_possible = self.choices.disk.as_ref().is_some_and(Disk::has_windows);
+        let mode = self.choices.mode;
         let modes = component::segmented(vec![
             (
                 Tr("installer-disk-mode-erase").get(),
-                true,
-                Some(Message::Erase),
+                mode == DiskMode::Erase,
+                Some(Message::Mode(DiskMode::Erase)),
             ),
-            (Tr("installer-disk-mode-beside").get(), false, None),
+            (
+                Tr("installer-disk-mode-beside").get(),
+                mode == DiskMode::Beside,
+                beside_possible.then_some(Message::Mode(DiskMode::Beside)),
+            ),
         ]);
         let mut page = column![list, modes].spacing(ui::ROW_GAP * 2.0);
+        let palette = color::palette();
+        let salmon = |line: String| -> Element<'_, Message> {
+            row![
+                component::icon(Icon::Trash, ui::CHOICE_ICON, palette.salmon),
+                text(line).color(palette.salmon_text),
+            ]
+            .spacing(ui::ROW_GAP)
+            .align_y(Alignment::Center)
+            .into()
+        };
         if let Some(disk) = &self.choices.disk {
-            let warning = if disk.has_windows() {
-                "installer-disk-erase-windows"
-            } else if disk.is_blank() {
-                ""
-            } else {
-                "installer-disk-erase-data"
-            };
-            if !warning.is_empty() {
-                let palette = color::palette();
-                page = page.push(
-                    row![
-                        component::icon(Icon::Trash, ui::CHOICE_ICON, palette.salmon),
-                        text(Tr(warning).get()).color(palette.salmon_text),
-                    ]
-                    .spacing(ui::ROW_GAP)
-                    .align_y(Alignment::Center),
-                );
+            match mode {
+                DiskMode::Erase if disk.has_windows() => {
+                    page = page.push(salmon(t!("installer-disk-erase-windows")));
+                }
+                DiskMode::Erase if !disk.is_blank() => {
+                    page = page.push(salmon(t!("installer-disk-erase-data")));
+                }
+                DiskMode::Erase => {}
+                DiskMode::Beside => page = page.push(self.beside()),
             }
-            page = page.push(before_after(disk));
+            let windows = match mode {
+                DiskMode::Beside => self.choices.windows.clone(),
+                DiskMode::Erase => None,
+            };
+            if mode == DiskMode::Erase || windows.is_some() {
+                page = page.push(before_after(disk, windows.as_ref()));
+            }
         }
         page.into()
+    }
+
+    /// Beside Windows: what the engine read, the refusals in plain words, or the slider.
+    fn beside(&self) -> Element<'_, Message> {
+        let palette = color::palette();
+        let refusal = |key: &'static str| -> Element<'_, Message> {
+            text(Tr(key).get()).color(palette.salmon_text).into()
+        };
+        let windows = match &self.probe {
+            None => {
+                return row![
+                    component::spinner(ui::CHOICE_ICON),
+                    text(Tr("installer-beside-probing").get()).color(palette.text_secondary),
+                ]
+                .spacing(ui::ROW_GAP)
+                .align_y(Alignment::Center)
+                .into();
+            }
+            Some(Err(message)) => {
+                return text(t!("installer-beside-failed", message = message.clone()))
+                    .color(palette.salmon_text)
+                    .into();
+            }
+            Some(Ok(probe)) => probe.windows.first(),
+        };
+        let Some(windows) = windows else {
+            return refusal("installer-beside-no-room");
+        };
+        match windows.state {
+            WindowsState::BitLocker => return refusal("installer-beside-bitlocker"),
+            WindowsState::Hibernated => return refusal("installer-beside-hibernated"),
+            WindowsState::Unclean => return refusal("installer-beside-unclean"),
+            WindowsState::Ready => {}
+        }
+        let (Some((_, least, most, advised)), Some((_, kept))) =
+            (self.beside_range(), self.choices.windows.as_ref())
+        else {
+            return refusal("installer-beside-no-room");
+        };
+        let share = ((kept - least) * 100 / (most - least).max(1)).min(100) as u8;
+        let sherlockos = self.sherlockos_room(windows, *kept);
+        let advised = self.sherlockos_room(windows, advised);
+        column![
+            component::slider(share, Some(Message::WindowsShare)),
+            // The sizes and the advice on one line, the page holding at 1080 lines.
+            row![
+                text(t!(
+                    "installer-beside-sizes",
+                    windows = texts::size(*kept),
+                    sherlockos = texts::size(sherlockos)
+                ))
+                .color(palette.text_secondary),
+                text(t!("installer-beside-advised", size = texts::size(advised)))
+                    .size(ui::LEGEND_SIZE)
+                    .color(palette.text_tertiary),
+            ]
+            .spacing(ui::LEGEND_GAP)
+            .align_y(Alignment::Center),
+            // No icon: sherlock-ui has no warning one yet, and a bin would say « deleted ».
+            text(t!("installer-beside-shrink", size = texts::size(*kept)))
+                .color(palette.salmon_text),
+        ]
+        .spacing(ui::TEXT_GAP)
+        .into()
     }
 
     fn account(&self) -> Element<'_, Message> {
@@ -682,7 +834,12 @@ impl Installer {
         let palette = color::palette();
         let disk = self.choices.disk.as_ref();
         let disk_line = disk.map(disk_name).unwrap_or_default();
-        let erase = t!("installer-summary-erase", disk = disk_line.clone());
+        let erase = match (&self.choices.mode, &self.choices.windows) {
+            (DiskMode::Beside, Some((_, kept))) => {
+                t!("installer-summary-shrink", size = texts::size(*kept))
+            }
+            _ => t!("installer-summary-erase", disk = disk_line.clone()),
+        };
         let destructive = column![
             component::section_label(Tr("installer-summary-destructive").get()),
             row![
@@ -776,7 +933,10 @@ impl Installer {
             Page::Keyboard => {
                 component::primary_button(Tr("installer-yes").get(), Some(Message::Next))
             }
-            _ => component::primary_button(Tr("installer-next").get(), Some(Message::Next)),
+            _ => component::primary_button(
+                Tr("installer-next").get(),
+                self.can_go_forward().then_some(Message::Next),
+            ),
         };
         buttons
             .push(forward.width(Length::Fixed(ui::BUTTON_WIDTH)))
@@ -845,16 +1005,24 @@ fn choice<'a>(
 }
 
 /// The disk before and after: its partitions as they are, then EFI and SherlockOS alone.
-fn before_after<'a>(disk: &Disk) -> Element<'a, Message> {
+/// A part of the disk's bars: its bytes, its color and its name in the legend.
+type Part = (u64, color::Color, String);
+
+/// The parts of the disk before and after: Windows' data partition at the size kept, under the
+/// same name as the slider and the warning give its size, its small partitions under their own.
+fn disk_parts(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> (Vec<Part>, Vec<Part>) {
     let palette = color::palette();
     let total = disk.bytes.max(1);
     // Each part: its share of the disk, its color, its name and size for the legend.
-    let mut parts: Vec<(u64, color::Color, String)> = Vec::new();
+    let mut parts: Vec<Part> = Vec::new();
     for part in &disk.partitions {
         let (fill, name) = match part.kind {
             Kind::Windows => (palette.blue, "Windows".to_owned()),
             Kind::Efi => (palette.blue_dark, "EFI".to_owned()),
-            Kind::WindowsSystem => (palette.blue_dark, "Windows".to_owned()),
+            Kind::WindowsSystem => (
+                palette.blue_dark,
+                Tr("installer-disk-windows-system").get().to_owned(),
+            ),
             Kind::Linux => (
                 palette.amber,
                 part.label.clone().unwrap_or_else(|| "Linux".to_owned()),
@@ -872,17 +1040,44 @@ fn before_after<'a>(disk: &Disk) -> Element<'a, Message> {
         ));
     }
     let efi = install_engine::steps::EFI_MIB * 1024 * 1024;
-    let after = vec![
-        (efi, palette.blue_dark, "EFI".to_owned()),
-        (
-            total.saturating_sub(efi),
+    // Beside Windows: its partition shrunk, SherlockOS in what is left free.
+    let after = if let Some((partition, kept)) = windows {
+        let mut after: Vec<Part> = Vec::new();
+        for (part, (bytes, fill, name)) in disk.partitions.iter().zip(parts.iter().cloned()) {
+            let bytes = if part.path == *partition {
+                *kept
+            } else {
+                bytes
+            };
+            after.push((bytes, fill, name));
+        }
+        let used: u64 = after.iter().map(|(bytes, _, _)| bytes).sum();
+        after.push((
+            total.saturating_sub(used),
             palette.accent,
             "SherlockOS".to_owned(),
-        ),
-    ];
+        ));
+        after
+    } else {
+        vec![
+            (efi, palette.blue_dark, "EFI".to_owned()),
+            (
+                total.saturating_sub(efi),
+                palette.accent,
+                "SherlockOS".to_owned(),
+            ),
+        ]
+    };
+    (parts, after)
+}
+
+fn before_after<'a>(disk: &Disk, windows: Option<&(PathBuf, u64)>) -> Element<'a, Message> {
+    let palette = color::palette();
+    let total = disk.bytes.max(1);
+    let (parts, after) = disk_parts(disk, windows);
     let bar = |label: &'static str, parts: Vec<(u64, color::Color, String)>| {
         let mut segments = row![].spacing(ui::DISK_BAR_GAP);
-        // The legend gathers the parts of one name: Windows' small partitions with Windows.
+        // The legend gathers the parts of one name: Windows' small partitions together.
         let mut legend: Vec<(color::Color, String, u64)> = Vec::new();
         for (bytes, fill, name) in parts {
             let portion = ((bytes as f64 / total as f64) * 1000.0).round().max(4.0) as u16;
@@ -1000,6 +1195,40 @@ fn step_key(step: Step) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bar after gives Windows the size the slider and the warning give it: the data
+    /// partition's, its small partitions under their own name.
+    #[test]
+    fn windows_has_one_size_on_the_page() {
+        const GIB: u64 = 1 << 30;
+        let part = |path: &str, bytes: u64, kind: Kind| install_engine::disks::Partition {
+            path: PathBuf::from(path),
+            bytes,
+            fstype: None,
+            label: None,
+            kind,
+        };
+        let disk = Disk {
+            path: PathBuf::from("/dev/nvme0n1"),
+            model: "SSD".into(),
+            bytes: 1000 * GIB,
+            removable: false,
+            partitions: vec![
+                part("/dev/nvme0n1p1", GIB / 10, Kind::Efi),
+                part("/dev/nvme0n1p2", GIB / 64, Kind::WindowsSystem),
+                part("/dev/nvme0n1p3", 600 * GIB, Kind::Windows),
+                part("/dev/nvme0n1p4", GIB, Kind::WindowsSystem),
+            ],
+        };
+        let kept = 500 * GIB;
+        let (_, after) = disk_parts(&disk, Some(&(PathBuf::from("/dev/nvme0n1p3"), kept)));
+        let windows: u64 = after
+            .iter()
+            .filter(|(_, _, name)| name == "Windows")
+            .map(|(bytes, _, _)| bytes)
+            .sum();
+        assert_eq!(windows, kept);
+    }
 
     #[test]
     fn the_progress_grows_with_the_copy() {

@@ -99,9 +99,23 @@ installer-yes = Yes
 installer-language-fr-detail = Français — France
 installer-language-en-detail = English — United States
 installer-disk-mode-erase = Erase everything
-installer-disk-mode-beside = Next to Windows — coming soon
+installer-disk-mode-beside = Next to Windows
 installer-disk-erase-windows = Windows and all its files will be erased.
 installer-disk-erase-data = Everything on this disk will be erased.
 installer-disk-legend = { $name } · { $size }
 installer-disk-free = Free
 installer-disk-other = Other
+installer-disk-windows-system = Windows (system)
+
+# Next to Windows (lot S-21f, ADR 0049).
+installer-beside-probing = Checking Windows…
+installer-beside-failed = Windows can't be read: { $message }
+installer-beside-bitlocker = Windows is encrypted with BitLocker. In Windows, suspend BitLocker, then start the installation again.
+installer-beside-hibernated = Windows is hibernated or uses fast startup. In Windows, turn fast startup off, then shut it down completely.
+installer-beside-unclean = Windows needs to check its disk first. In Windows, run chkdsk, then shut it down completely.
+installer-beside-no-room = There isn't enough room next to Windows for SherlockOS.
+installer-beside-no-size = Pick how much room Windows keeps.
+installer-beside-sizes = Windows: { $windows } · SherlockOS: { $sherlockos }
+installer-beside-advised = Advised: { $size } for SherlockOS.
+installer-beside-shrink = The Windows partition will shrink to { $size }. Back up your important files first. The next time Windows starts, it checks its disk once: this is normal.
+installer-summary-shrink = The Windows partition will shrink to { $size }.

@@ -3,6 +3,7 @@
 //! ```text
 //! sherlockos-install check <plan.json | ->               the steps, as JSON, nothing written
 //! sherlockos-install run <plan.json | -> [--system <image>]   installs, events on stdout
+//! sherlockos-install probe <disk>                       Windows on the disk, as JSON (ADR 0049)
 //! ```
 
 use std::{
@@ -14,7 +15,8 @@ use std::{
 use install_engine::{Paths, Plan, install, operations};
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "usage: sherlockos-install check|run <plan.json | -> [--system <image>]";
+const USAGE: &str =
+    "usage: sherlockos-install check|run <plan.json | -> [--system <image>] | probe <disk>";
 
 fn main() -> ExitCode {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -35,6 +37,15 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let mut args = args.into_iter();
     let command = args.next().ok_or(USAGE)?;
     let source = args.next().ok_or(USAGE)?;
+    if command == "probe" {
+        // Read only, for the window: the disk must be one of /dev's.
+        if !source.starts_with("/dev/") || source.contains("..") {
+            return Err(USAGE.to_owned());
+        }
+        let probe = install_engine::probe::probe(std::path::Path::new(&source))?;
+        let json = serde_json::to_string(&probe).map_err(|e| e.to_string())?;
+        return writeln!(io::stdout().lock(), "{json}").map_err(|err| err.to_string());
+    }
     let mut paths = Paths::default();
     while let Some(option) = args.next() {
         match option.as_str() {
