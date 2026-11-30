@@ -10,8 +10,9 @@ name: CI distro
 # Heavy (a release build of the workspace, images, installations): on main when what the packages
 # and the images are made of changes, every Monday so that a broken date of the archive shows, by
 # hand (ADR 0003), and on every pull request, where the job `changes` skips the heavy jobs unless
-# the pull request changes the same paths (lot Q-94, .github/scripts/changes.sh: keep both lists
-# alike, its self-test checks it).
+# the pull request changes the distribution, its boot, its installation or what builds them (lots
+# Q-94 and Q-140, .github/scripts/changes.sh: its list of main's paths and the one below are kept
+# alike by its self-test).
 on:
   pull_request:
   # On main, only when what the packages and the images are made of changes: not for the docs.
@@ -49,9 +50,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request changes the distribution: `distro=false` skips every job below, which
-  # then shows as skipped. Anything but a pull request builds everything (main builds the image and
-  # publishes). When it cannot tell, or fails, the jobs run (lot Q-94, docs/ci.md).
+  # Whether a pull request needs the whole distribution: `distro=false` skips every job below, which
+  # then shows as skipped; a pull request that only changes desktop/ (the installer aside),
+  # sherlock/ or the docs is built, booted and installed on main (lot Q-140). Anything but a pull
+  # request builds everything (main builds the image and publishes). When it cannot tell, or fails,
+  # the jobs run (lot Q-94, docs/ci.md).
   changes:
     name: changes
     runs-on: ubuntu-24.04
@@ -739,10 +742,10 @@ jobs:
   upgrade:
     name: upgrade
     needs: [repository, image]
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    # Heavy: pull requests on GitHub's machines, never on the author's (lot Q-140: a pull request's
+    # code never runs there, a branch of this repository included), main and the runs by hand on
+    # his; all on GitHub's when the variable CI_SELF_HOSTED is off (docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 180
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst

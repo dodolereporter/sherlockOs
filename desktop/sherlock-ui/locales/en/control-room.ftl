@@ -503,3 +503,49 @@ cr-disk = System disk
 cr-free-room = { $size } free.
 cr-version-words = version build kernel linux update notes release codename sherlockos
 cr-machine-words = computer hardware model processor cpu memory ram graphics card gpu disk storage
+
+# "Updates" (lot D-26k).
+cr-updates = Updates
+cr-updates-about = SherlockOS, its drivers and your applications, up to date, with a way back.
+cr-updates-loading = Reading…
+cr-update-status = Update status
+cr-update-never-checked = Not checked yet
+cr-update-never-checked-help = The first check happens a few minutes after the computer starts.
+cr-update-no-release = No release followed yet
+cr-update-no-release-help = The next check will find one, as soon as the network answers.
+cr-update-up-to-date = Your system is up to date
+cr-update-up-to-date-help = Nothing to install for now.
+cr-update-available = { $count ->
+    [one] One update available
+   *[other] { $count } updates available
+}
+cr-update-auto-help = They install by themselves at { $time }, or now if you like.
+cr-update-manual-help = They install when you decide.
+cr-update-ready-help = Downloaded, ready to install when you decide.
+cr-update-waiting-battery = They're waiting for mains power: the battery is too low.
+cr-update-waiting-game = They're waiting for your game to end.
+cr-update-waiting-screen = They're waiting for your video or presentation to end.
+cr-update-held = An update is waiting for its driver
+cr-update-held-help = A new kernel never comes without its NVIDIA driver: it will install with it.
+cr-update-restart = Restart needed
+cr-update-restart-help = The update is installed: restart to finish it.
+cr-update-problems = Installed, with a problem
+cr-update-problems-help = A service no longer runs as before: the restore point takes you back to the system from before.
+cr-update-rolled-back = Update undone
+cr-update-rolled-back-help = It couldn't finish: restart to go back to the system from before.
+cr-update-error = The last update failed
+cr-update-error-help = It will be tried again at the next planned time, or now if you like.
+cr-update-checking = Checking for updates…
+cr-update-installing = Installing…
+cr-update-installing-help = You can keep working: you'll be told when it's done.
+cr-update-last-check = Last check: { $when }
+cr-update-start-refused = Refused: the request couldn't be started.
+cr-check-now = Check for updates
+cr-install-now = Install now
+cr-restart-now = Restart
+cr-back-card = Going back
+cr-snapshot = Restore point
+cr-snapshot-help = Taken before the last update. At startup, choose it in "Instantanés" to go back to the system from before.
+cr-snapshot-number = No. { $number }
+cr-updates-words = update updates system packages install check search restart version upgrade
+cr-snapshot-words = snapshot restore go back rollback snapper backup boot undo

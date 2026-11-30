@@ -1776,3 +1776,136 @@ fn the_about_page_shows_the_system_and_the_machine() {
     capture(&app, "about-en-wide-light", SIZES[0].0);
     set_thread_language(None);
 }
+
+/// A program of the tests at `path`: it logs its arguments, one per line, in `<path>.log`, and
+/// exits with the number in `<path>.code`, 0 without it.
+fn fake_program(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{0}.log'\nexit \"$(cat '{0}.code' 2>/dev/null || echo 0)\"\n",
+        path.display()
+    );
+    fs::write(path, script).expect("fake program");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("executable");
+}
+
+/// Lot D-26k: « Mises à jour » reads `update.conf` and the state of `sherlockos-update`; says
+/// what it found and when; asks `systemctl` (a fake that logs) for the check, the installation
+/// and the restart, the polkit rule of the units letting the active user. Captures:
+/// `updates-<size>-<theme>`, `updates-en-wide-light`, `updates-restart-wide-dark`.
+#[test]
+fn the_updates_page_says_the_state_and_asks_the_service() {
+    use crate::updates::{self, Action, Mode, Msg};
+    let (tmp, mut app) = bench("updates", Vec::new());
+    let conf = tmp.0.join("update.conf");
+    let shipped = include_str!("../../../distro/update/update.conf");
+    fs::write(&conf, shipped.replace("mode=auto", "mode=notify")).expect("update.conf");
+    let state = tmp.0.join("state");
+    let checked = "checked=2026-11-30T03:00:12Z\n";
+    fs::write(
+        &state,
+        format!("result=ready\navailable=12\nsnapshot=42\nrestart=no\n{checked}"),
+    )
+    .expect("state");
+    let systemctl = tmp.0.join("systemctl");
+    fake_program(&systemctl);
+    let log =
+        |program: &Path| fs::read_to_string(program.with_extension("log")).unwrap_or_default();
+    app.updates.paths = updates::Paths {
+        conf,
+        state: state.clone(),
+        boot_id: tmp.0.join("boot_id"),
+        pkexec: tmp.0.join("no-pkexec").into_os_string(),
+        helper: "/usr/lib/sherlockos/sherlockos-update-settings".into(),
+        systemctl: systemctl.clone().into_os_string(),
+    };
+    let read = |app: &App| Message::Updates(Msg::Read(Box::new(updates::read(&app.updates.paths))));
+    let _ = app.update(Message::Go(Page::Updates));
+    let _ = app.update(read(&app));
+    let (settings, status) = app.updates.read.clone().expect("read");
+    assert_eq!(settings.mode, Mode::Notify);
+    assert_eq!(status.and_then(|s| s.snapshot), Some(42));
+
+    // « Installer maintenant » starts the unit, once; the head says it until the state ends.
+    app.settle();
+    let clicked = |app: &App, label: &str| -> Vec<Message> {
+        let mut ui = simulator(app, SIZES[0].0);
+        ui.click(label).expect(label);
+        ui.into_messages().collect()
+    };
+    let messages = clicked(&app, t::INSTALL_NOW.get());
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [Message::Updates(Msg::Start(Action::Install))]
+        ),
+        "{messages:?}"
+    );
+    let _ = app.update(Message::Updates(Msg::Start(Action::Install)));
+    let _ = app.update(Message::Updates(Msg::Start(Action::Check)));
+    let started = updates::start(&app.updates.paths, Action::Install);
+    let _ = app.update(Message::Updates(Msg::Started(Action::Install, started)));
+    assert_eq!(
+        log(&systemctl),
+        "start\n--no-block\nsherlockos-update-now.service\n"
+    );
+    let _ = app.update(read(&app));
+    assert!(app.updates.started.is_some(), "the state has not moved");
+    fs::write(
+        &state,
+        "result=installed\ninstalled=12\nrestart=yes\nsnapshot=42\nboot=1234\n\
+         checked=2026-11-30T03:09:00Z\n",
+    )
+    .expect("state");
+    fs::write(tmp.0.join("boot_id"), "1234\n").expect("boot");
+    let _ = app.update(read(&app));
+    assert!(app.updates.started.is_none(), "installed");
+    app.settle();
+    let messages = clicked(&app, t::RESTART_NOW.get());
+    assert!(
+        matches!(messages.as_slice(), [Message::Updates(Msg::Restart)]),
+        "{messages:?}"
+    );
+    assert!(updates::restart(&app.updates.paths));
+    assert!(log(&systemctl).ends_with("reboot\n"));
+    {
+        let _theme = in_theme(Theme::Dark);
+        capture(&app, "updates-restart-wide-dark", SIZES[0].0);
+    }
+    // Refused by polkit: said in the head.
+    fs::write(systemctl.with_extension("code"), "1").expect("code");
+    let _ = app.update(Message::Updates(Msg::Started(
+        Action::Check,
+        updates::start(&app.updates.paths, Action::Check),
+    )));
+    assert!(app.updates.start_refused && app.updates.started.is_none());
+    assert!(log(&systemctl).ends_with("sherlockos-update-check.service\n"));
+
+    assert_eq!(
+        crate::search::search("instantane")[0].setting,
+        Setting::Snapshot
+    );
+    assert_eq!(Page::from_id("updates"), Some(Page::Updates));
+
+    // The captures: 3 updates found, mode « Me prévenir ».
+    fs::write(
+        &state,
+        format!("result=available\navailable=3\nsnapshot=42\nrestart=no\n{checked}"),
+    )
+    .expect("state");
+    app.updates.start_refused = false;
+    let _ = app.update(read(&app));
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        app.settle();
+        for &(size, size_name) in &SIZES {
+            let path = capture(&app, &format!("updates-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Light);
+    set_thread_language(Some(Language::English));
+    capture(&app, "updates-en-wide-light", SIZES[0].0);
+    set_thread_language(None);
+}

@@ -52,6 +52,15 @@ PKEXEC=126 offer install
 hasnt "Pilotes install" "said installed when the password was not given"
 hasnt "urgency=critical" "an error when the password was not given"
 
+# Lot S-32: each driver and firmware named.
+rm -rf "$root/state"
+MISSING="broadcom-wl broadcom-wl-lts linux-firmware-marvell" offer later
+has "carte Wi-Fi Broadcom" "Broadcom's driver not named"
+has "carte Wi-Fi Marvell" "Marvell's firmware not named"
+MISSING="linux-firmware-nvidia" offer later
+has "firmware de ta carte NVIDIA" "nouveau's firmware not named"
+hasnt "pilote de ta carte NVIDIA" "NVIDIA's driver named for nouveau's firmware"
+
 : >"$log"
 KERNEL=linux sh "$here/../sherlockos-hardware-install" 2>/dev/null && fail "the helper brings a kernel"
 hasnt "pacman -S --needed" "pacman ran with a kernel to bring"
