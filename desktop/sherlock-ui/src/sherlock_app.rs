@@ -41,6 +41,20 @@ pub const HEADER_HEIGHT: f32 = 52.0;
 pub const HEADER_PADDING: f32 = 16.0;
 /// The excerpt under a conversation found.
 pub const EXCERPT_SIZE: f32 = 12.0;
+/// A step of the plan, as on the Sherlock board (lot A-28e): its number's disc, its padding,
+/// its radius, the gap between its lines.
+pub const STEP_NUMBER: f32 = 26.0;
+pub const STEP_PADDING: f32 = 12.0;
+pub const STEP_RADIUS: f32 = 12.0;
+pub const STEP_LINE_GAP: f32 = 3.0;
+/// The tool's name under a step.
+pub const TOOL_SIZE: f32 = 11.5;
+
+/// « 4 étapes »: the count of a plan's steps.
+pub fn plan_count(count: usize) -> String {
+    crate::t!("sherlock-app-plan-count", count = count)
+}
+
 /// The service is started again this many times, this long apart, before the window says it
 /// does not answer.
 pub const SERVICE_TRIES: u32 = 10;
@@ -119,6 +133,46 @@ mod styles {
     }
 
     /// The conversation's side: the window's body.
+    /// A step of the plan: amber while it waits for the consent, as on the board; plain
+    /// otherwise.
+    pub fn step(waiting: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = theme::palette(theme);
+            let (fill, edge) = if waiting {
+                (Some(Background::Color(p.amber_soft.into())), p.amber)
+            } else {
+                (None, iced::Color::TRANSPARENT.into())
+            };
+            container::Style {
+                background: fill,
+                border: border::width(metrics::BORDER_WIDTH)
+                    .color(edge)
+                    .rounded(super::STEP_RADIUS),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// A step's number: green once done, amber while waiting, salmon when refused or failed,
+    /// a quiet disc before.
+    pub fn step_number(state: &str) -> impl Fn(&Theme) -> container::Style + '_ {
+        move |theme| {
+            let p = theme::palette(theme);
+            let (fill, text) = match state {
+                "done" => (p.accent, p.text_on_accent),
+                "waiting" => (p.amber, p.text_on_accent),
+                "refused" | "failed" => (p.salmon, p.text_on_accent),
+                _ => (p.chip, p.text_secondary),
+            };
+            container::Style {
+                background: Some(Background::Color(fill.into())),
+                border: border::rounded(super::STEP_NUMBER / 2.0),
+                text_color: Some(text.into()),
+                ..container::Style::default()
+            }
+        }
+    }
+
     pub fn thread(theme: &Theme) -> container::Style {
         let p = theme::palette(theme);
         container::Style {

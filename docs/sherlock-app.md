@@ -4,7 +4,7 @@
 a window of their own, kept by the conversations' service of the session
 (`docs/sherlock-conversations.md`). It comes in several lots: A-28d1a lays the conversation as
 the window will show it, and the application's sizes, styles and texts; A-28d1b its state on
-the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; A-28d3 searches the list, renames and deletes; the search, the plan,
+the service, and one application at a time; A-28d1c its window; A-28d2 formats Sherlock's words; A-28d3 searches the list, renames and deletes; A-28e shows the plan as on the Sherlock board; the search, the plan,
 attached files, projects and the hand-over from the launcher follow.
 
 ## The window (lot A-28d1c)
@@ -37,6 +37,17 @@ Sherlock's current icon stands in meanwhile.
 
 The consent window stays the compositor's: the application only shows what the broker decided,
 it never answers a consent.
+
+## The plan, as on the Sherlock board (lot A-28e)
+
+The plan Sherlock announces before acting (`plan` event) is a card: « Le plan de Sherlock » and
+its count (« 2 étapes »), then each step with its number in a disc, its title, its description
+and its tool in the code font, and on the right the state of the call that took it (the
+`plan` field of its `step` event): « Prévue » before, then the broker's words (« Attend ton
+accord », « Libre · fait », « Refusée »…). The disc is green once done, amber while the step
+waits for the consent (its row on an amber veil with an amber edge, as on the board), salmon
+when refused or failed. A call that takes a step shows only there; a call outside the plan
+keeps its own card after it. The consent window stays the compositor's.
 
 ## Search, rename, delete (lot A-28d3)
 

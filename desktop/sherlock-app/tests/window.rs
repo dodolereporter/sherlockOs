@@ -89,10 +89,10 @@ mod tests {
             json!({"event": "plan", "steps": [
                 {"title": "Vérifier les paquets", "description": "La liste des paquets.", "tool": "lister_paquets"},
                 {"title": "Installer Steam", "description": "steam et la pile 32 bits.", "tool": "installer_paquets"}]}),
-            json!({"event": "step", "id": "a", "tool": "lister_paquets", "summary": "{}", "state": "waiting"}),
+            json!({"event": "step", "id": "a", "tool": "lister_paquets", "summary": "{}", "state": "waiting", "plan": 0}),
             json!({"event": "state", "id": "a", "state": "granted", "level": "lecture"}),
             json!({"event": "state", "id": "a", "state": "done"}),
-            json!({"event": "step", "id": "b", "tool": "installer_paquets", "summary": "{\"paquets\":[\"steam\"]}", "state": "waiting"}),
+            json!({"event": "step", "id": "b", "tool": "installer_paquets", "summary": "{\"paquets\":[\"steam\"]}", "state": "waiting", "plan": 1}),
             json!({"event": "delta", "text": "Il me faut ton accord pour "}),
         ] {
             let _ = app.update(Message::Event(event));
@@ -103,7 +103,9 @@ mod tests {
             "Arrêter",
             "Attend ton accord",
             "Libre · fait",
-            "1. Vérifier les paquets · lister_paquets",
+            "Vérifier les paquets",
+            "installer_paquets",
+            "2 étapes",
         ] {
             assert!(found(&app, shown), "{shown}");
         }

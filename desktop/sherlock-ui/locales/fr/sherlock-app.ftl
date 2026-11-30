@@ -30,3 +30,7 @@ sherlock-app-rename-done = Garder
 sherlock-app-delete = Supprimer
 sherlock-app-delete-confirm = Supprimer pour de bon
 sherlock-app-delete-line = Le journal de ce que Sherlock a fait reste : il ne s'efface pas.
+sherlock-app-plan-count = { $count ->
+    [one] 1 étape
+   *[other] { $count } étapes
+}

@@ -11,7 +11,7 @@ use sherlock_ui::sherlock_app::{self as look, text as t};
 use sherlock_ui::{color, metrics, theme, typography};
 
 use crate::app::{App, Message, WindowAction};
-use crate::thread::{Failure, Part, Thread};
+use crate::thread::{Failure, Part, Planned, Step, Thread};
 use sherlock_conversations::Summary;
 
 /// The field's id, for the focus; the search's; the new name's.
@@ -273,17 +273,14 @@ fn thread(thread: &Thread) -> Element<'_, Message> {
                 Some(rendered) => crate::markdown::view(rendered.items()),
                 None => words(said).into(),
             },
-            Part::Plan(planned) => {
-                let mut plan =
-                    column![ui::section_label(steps::PLAN.get())].spacing(look::STEP_GAP);
-                for (number, step) in planned.iter().enumerate() {
-                    let line = format!("{}. {} · {}", number + 1, step.title, step.tool);
-                    plan = plan.push(ui::body(line).font(typography::UI_SEMIBOLD));
-                    if !step.description.is_empty() {
-                        plan = plan.push(ui::description(step.description.clone()));
-                    }
-                }
-                ui::card(plan).width(Length::Fill).into()
+            Part::Plan(planned) => plan(planned, &thread.parts[place + 1..]),
+            // A call that takes a step of the plan shows in the plan's card.
+            Part::Step(step)
+                if step
+                    .plan
+                    .is_some_and(|i| planned_before(&thread.parts[..place], i)) =>
+            {
+                continue;
             }
             Part::Step(step) => {
                 let line = row![
@@ -304,6 +301,71 @@ fn thread(thread: &Thread) -> Element<'_, Message> {
         parts = parts.push(words(t::THINKING.get()).color(p.text_tertiary));
     }
     parts.into()
+}
+
+/// Whether a plan of the same request, before, has a step `index`.
+fn planned_before(parts: &[Part], index: usize) -> bool {
+    parts
+        .iter()
+        .rev()
+        .take_while(|p| !matches!(p, Part::Request(_)))
+        .any(|p| matches!(p, Part::Plan(planned) if index < planned.len()))
+}
+
+/// The plan as on the Sherlock board (lot A-28e): « Le plan de Sherlock » and its count, then
+/// each step with its number, its title, its description, its tool, and the state of the call
+/// that took it (`after`: the parts that follow, up to the next request); amber while it waits
+/// for the consent.
+fn plan<'a>(planned: &'a [Planned], after: &'a [Part]) -> Element<'a, Message> {
+    let p = color::palette();
+    let calls: Vec<&Step> = after
+        .iter()
+        .take_while(|p| !matches!(p, Part::Request(_)))
+        .filter_map(|p| match p {
+            Part::Step(step) => Some(step),
+            _ => None,
+        })
+        .collect();
+    let head = row![
+        ui::section_label(steps::PLAN.get()),
+        space::horizontal(),
+        ui::description(look::plan_count(planned.len())).color(p.text_tertiary),
+    ]
+    .align_y(Alignment::Center);
+    let mut card = column![head].spacing(look::STEP_GAP);
+    for (number, step) in planned.iter().enumerate() {
+        let taken = calls.iter().rev().find(|c| c.plan == Some(number));
+        let state = taken.map_or("", |c| c.state.as_str());
+        let disc = container(text((number + 1).to_string()).size(typography::SMALL_SIZE))
+            .center(look::STEP_NUMBER)
+            .style(look::step_number(state));
+        let mut lines = column![ui::body(step.title.clone()).font(typography::UI_SEMIBOLD)]
+            .spacing(look::STEP_LINE_GAP)
+            .width(Length::Fill);
+        if !step.description.is_empty() {
+            lines = lines.push(ui::description(step.description.clone()));
+        }
+        lines = lines.push(
+            text(step.tool.clone())
+                .font(typography::CODE)
+                .size(look::TOOL_SIZE)
+                .color(p.text_tertiary),
+        );
+        let said = taken.map_or_else(
+            || steps::PLANNED.get().to_owned(),
+            |c| state_line(&c.state, c.read),
+        );
+        let line = row![disc, lines, ui::description(said)]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Start);
+        card = card.push(
+            container(line)
+                .padding(look::STEP_PADDING)
+                .width(Length::Fill)
+                .style(look::step(state == "waiting")),
+        );
+    }
+    ui::card(card).width(Length::Fill).into()
 }
 
 /// Why a request has no answer, in the session's language.

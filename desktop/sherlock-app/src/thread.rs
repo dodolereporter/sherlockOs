@@ -18,6 +18,8 @@ pub struct Step {
     pub state: String,
     /// Run at the read level, with no consent asked.
     pub read: bool,
+    /// The step of the plan it takes (lot A-28e), as sherlockd says it.
+    pub plan: Option<usize>,
 }
 
 /// A step Sherlock announced before acting.
@@ -106,6 +108,7 @@ impl Thread {
                 summary: field("summary"),
                 state: field("state"),
                 read: false,
+                plan: event["plan"].as_u64().and_then(|i| usize::try_from(i).ok()),
             })),
             "state" => {
                 let id = field("id");
