@@ -98,6 +98,9 @@ cannot be read, answers: 30 on a system just installed, a plan on one that follo
 
 ## Checking: `sherlockos-update check`
 
+`sherlockos-update` is linked into `/usr/bin` (lot Q-113), so that the command the release notes
+give runs from a terminal; the program itself stays in `/usr/lib/sherlockos`.
+
 1. **One at a time.** A lock in `/run/lock`; if it is taken, or pacman's own lock exists, the
    check stops with status 75.
 2. **The index.** It downloads the index (16 KiB at most, https only, following GitHub's

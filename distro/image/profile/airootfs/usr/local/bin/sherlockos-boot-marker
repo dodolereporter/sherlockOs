@@ -364,6 +364,14 @@ done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
 
+# The commands the release notes give (lot Q-113): in the PATH a terminal has.
+for command in sherlockos-update; do
+	PATH=/usr/local/bin:/usr/bin command -v "$command" >/dev/null 2>&1 || {
+		printf 'sherlockos: command not in the PATH: %s\n' "$command" >"$serial"
+		ok=0
+	}
+done
+
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
 # greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
 # window up, the account's password emptied: no login stands between the key and the installer.
