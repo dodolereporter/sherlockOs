@@ -1775,11 +1775,9 @@ impl Dock {
             .get(index)
             .is_some_and(|i| i.kind == Kind::Sherlock)
         {
-            // Sherlock has no window yet (A-19): the launcher, where it is asked (lot D-21m).
-            match launch::open_launcher() {
-                Ok(pid) => tracing::info!(pid, "launcher, for Sherlock"),
-                Err(error) => tracing::warn!(%error, "cannot open the launcher"),
-            }
+            // Sherlock has no application yet (ADR 0058): his panel in the resident launcher,
+            // through its service (lot D-21o), never a new launcher at each click.
+            launch::open_sherlock();
             return;
         }
         let windows = self.windows_of(index);

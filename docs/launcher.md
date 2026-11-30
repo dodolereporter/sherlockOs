@@ -87,8 +87,8 @@ further: the surface takes it, as Spotlight does. Its input region is the whole 
 panel's own room (its padding, its labels) is not « beside ». The dock is the exception (lot
 D-51): the compositor keeps it in front of the launcher's surface, so it magnifies under the
 pointer, and a press on it hides the launcher (`hide` to the service) while its click acts as
-usual, as a click on the Dock does under Spotlight. A click on Sherlock in the dock still
-opens or closes the launcher. A surface drawn in software has no
+usual, as a click on the Dock does under Spotlight. A click on Sherlock in the dock opens
+Sherlock's panel, or closes it (`sherlock`, lot D-21o). A surface drawn in software has no
 alpha (ADR 0018): there the launcher keeps the surface below, the panel alone, and a click
 beside it does nothing. Which one a service uses is known before the first opening, from the
 surface that readies the renderer (see Resident service).
@@ -403,7 +403,8 @@ them (`sherlockos-session`). The service:
   an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
   control characters; anything else is refused (`unknown`).
 - on `sherlock` (lot A-24c), opens Sherlock's panel the same way, its field as it was left: a
-  click on Sherlock's head in the bar.
+  click on Sherlock's head in the bar, or on Sherlock in the dock (lot D-21o). Asked again while
+  the panel shows Sherlock, it closes, as the shortcut does.
 
 The compositor's shortcut, **Super + Space** (Alt + Space in nested mode, where the host keeps
 Super), still starts `launcher`. Right after choosing its renderer (ADR 0018: a few files of
