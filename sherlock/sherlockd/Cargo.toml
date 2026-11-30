@@ -54,11 +54,20 @@ appearance-config = { path = "../../desktop/appearance-config" }
 sherlock-state = { path = "../sherlock-state" }
 # The local memory's file (A-23), shared with Control Room (workspace crate).
 sherlock-memory = { path = "../sherlock-memory" }
+# The clipboard server (A-26): the compositor's clipboard history on the shell socket, as the
+# Super + V panel reads it (workspace crate), on the version of wayland-client the shell pins.
+shell-protocol = { path = "../../desktop/shell-protocol", features = ["client"] }
+wayland-client = "=0.31.15"
 # Prints logs on standard error, level set by RUST_LOG.
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
     "env-filter",
     "fmt",
 ] }
+
+[dev-dependencies]
+# A fake compositor for the clipboard server's test: the server side that smithay already pulls.
+shell-protocol = { path = "../../desktop/shell-protocol", features = ["client", "server"] }
+wayland-server = "=0.31.14"
 
 [lints]
 workspace = true

@@ -109,3 +109,5 @@ consent-activer-bluetooth = Turn Bluetooth { $actif ->
 consent-oublier-reseau = Forget the Wi-Fi network { $ssid } and its password
 consent-lire-memoire = Read back what you asked me to remember
 consent-retenir = Remember: { $phrase }
+consent-lire-presse-papiers = Read the last things you copied
+consent-chercher-presse-papiers = Search for { $texte } in what you copied

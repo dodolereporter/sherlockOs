@@ -27,8 +27,9 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/memory.rs` | The memory server, on the `sherlock-memory` crate: read, a fact kept with a consent (A-23) |
+| `src/clipboard_server.rs` | The clipboard server: the compositor's clipboard history on the shell socket, each read asked (A-26) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server` and `--games-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server`, `--games-server`, `--memory-server` and `--clipboard-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -871,6 +872,43 @@ Tests: `sherlock-memory` (a fact once, 0600, a line changed by hand, never throu
 `src/claude_code.rs` (the memory at the head of the request, never in the system instructions)
 and `tests/memory_server.rs` (kept with a consent on its exact sentence, read as data; a forged
 line, a hidden character, a list mark, too long never written; refused, nothing).
+
+## The clipboard server (lot A-26, ADR 0053, proposed)
+
+`sherlockd --clipboard-server <socket>` is one of Sherlock's own servers, started by `servers()`
+in a Wayland session: what the user copied, as the compositor keeps it for the Super + V panel
+(`docs/clipboard-panel.md`), read through `sherlock_clipboard_history_v1` on the shell socket
+(`CompositorWindow::shell_socket`, next to the consent socket; ADR 0021).
+
+- **Each read is asked**: both tools are at the action level, so the broker asks the user every
+  time, or the plan the user accepted covers the call (lot A-21), and journals the decision and
+  the outcome. The window says « Chercher … dans ce que tu as copié », the text searched for in
+  its pill (120 characters at most, shown whole).
+- **One connection per call**: bound until the first `done` (3 s at most, then the socket is
+  shut and the compositor said unreachable), 256 items read at most, then closed. The socket's
+  peer must be the compositor of this user (`--any-peer` only for the tests' fake).
+- **What is read is data**: the previews only (4 lines, 300 characters, as the compositor sends
+  them), never the whole content nor a picture's pixels; as JSON after a sentence that says so,
+  every hidden character escaped, what looks like a secret masked (`own_server::masked`). The
+  search takes every word, without case nor accents, in the preview and the application's
+  name; 10 items by default, 20 at most, newest first.
+- **Secrets**: the compositor never keeps what a password manager copies (the
+  `x-kde-passwordManagerHint` and nspasteboard types, the known managers by app_id or class).
+  Nothing marks a password copied from a terminal or a text file: only its `name=value` form is
+  masked here. A « sensitive » mark on an item would need the protocol and the compositor.
+- The history turned off in Control Room is said to the model; nothing is put back, pinned or
+  removed.
+
+| Tool | Level |
+| --- | --- |
+| `lire_presse_papiers` (`nombre`), `chercher_presse_papiers` (`texte`, `nombre`) | action: asked each time |
+
+Tests: `src/clipboard_server.rs` (the search without case nor accents, the previews as data
+with their secrets masked, the arguments checked before the history is read) and
+`tests/clipboard_server.rs` (a real process in front of a fake compositor on a shell socket of
+its own: asked each time at the action level and journaled, an injection a value of the JSON;
+refused, the history is not even bound; turned off, said; a compositor that never ends its
+batch, said unreachable).
 
 ## What will come next
 
