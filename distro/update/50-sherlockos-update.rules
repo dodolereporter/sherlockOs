@@ -1,8 +1,10 @@
 // The user of the active local session may start the update now (the button « Installer » of
-// the notification and of Control Room), and nothing else of the updates (docs/updates.md).
+// the notification and of Control Room) and a check (Control Room's button that checks for
+// updates), and nothing else of the updates (docs/updates.md).
 polkit.addRule(function (action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
-        action.lookup("unit") == "sherlockos-update-now.service" &&
+        (action.lookup("unit") == "sherlockos-update-now.service" ||
+         action.lookup("unit") == "sherlockos-update-check.service") &&
         action.lookup("verb") == "start" &&
         subject.local && subject.active) {
         return polkit.Result.YES;

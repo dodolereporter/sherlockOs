@@ -29,10 +29,11 @@ pub enum Page {
     Accessibility,
     DefaultApps,
     Sherlock,
+    About,
 }
 
 impl Page {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -48,6 +49,7 @@ impl Page {
         Self::Accessibility,
         Self::DefaultApps,
         Self::Sherlock,
+        Self::About,
     ];
 
     pub fn name(self) -> &'static str {
@@ -67,6 +69,7 @@ impl Page {
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
+            Self::About => t::ABOUT.get(),
         }
     }
 
@@ -88,6 +91,7 @@ impl Page {
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
+            Self::About => t::ABOUT_ABOUT.get(),
         }
     }
 
@@ -109,6 +113,7 @@ impl Page {
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
             Self::Sherlock => "sherlock",
+            Self::About => "about",
         }
     }
 
@@ -133,6 +138,7 @@ impl Page {
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
             Self::Sherlock => Icon::Inspector,
+            Self::About => Icon::SystemDisk,
         }
     }
 }
@@ -211,10 +217,19 @@ pub enum Setting {
     PresencePanel,
     PresenceCompanion,
     PresenceBar,
+    Version,
+    Build,
+    Kernel,
+    ReleaseNotes,
+    Machine,
+    Processor,
+    Memory,
+    Graphics,
+    Disk,
 }
 
 impl Setting {
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 87] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -293,6 +308,15 @@ impl Setting {
         Self::PresencePanel,
         Self::PresenceCompanion,
         Self::PresenceBar,
+        Self::Version,
+        Self::Build,
+        Self::Kernel,
+        Self::ReleaseNotes,
+        Self::Machine,
+        Self::Processor,
+        Self::Memory,
+        Self::Graphics,
+        Self::Disk,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -402,6 +426,15 @@ impl Setting {
                 t::PRESENCE_WORDS.get(),
             ),
             Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
+            Self::Version => (About, t::VERSION.get(), t::VERSION_WORDS.get()),
+            Self::Build => (About, t::BUILD.get(), t::VERSION_WORDS.get()),
+            Self::Kernel => (About, t::KERNEL.get(), t::VERSION_WORDS.get()),
+            Self::ReleaseNotes => (About, t::RELEASE_NOTES.get(), t::VERSION_WORDS.get()),
+            Self::Machine => (About, t::MACHINE.get(), t::MACHINE_WORDS.get()),
+            Self::Processor => (About, t::PROCESSOR.get(), t::MACHINE_WORDS.get()),
+            Self::Memory => (About, t::MEMORY_SIZE.get(), t::MACHINE_WORDS.get()),
+            Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
+            Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
         }
     }
 
@@ -443,7 +476,12 @@ impl Setting {
             },
             Page::Accessibility => File::Appearance,
             Page::Displays if self == Self::MainCard => File::Graphics,
-            Page::Displays | Page::Sound | Page::Bluetooth | Page::Network | Page::DefaultApps => {
+            Page::Displays
+            | Page::Sound
+            | Page::Bluetooth
+            | Page::Network
+            | Page::DefaultApps
+            | Page::About => {
                 return None;
             }
         };

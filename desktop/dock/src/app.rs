@@ -1477,6 +1477,15 @@ impl Dock {
                         && layout.icon_at(p).is_none();
                     if own { None } else { layout.icon_for(p) }
                 });
+                // A press on the dock hides the launcher, as a click on the Dock closes
+                // Spotlight (lot D-51): the compositor keeps the dock in front of the
+                // launcher's surface. A click on Sherlock opens or closes it by itself.
+                let sherlock = target
+                    .and_then(|i| self.items.get(i))
+                    .is_some_and(|i| i.kind == Kind::Sherlock);
+                if !(sherlock && button == mouse::Button::Left) {
+                    self.sources.control.hide_launcher();
+                }
                 match (button, target, self.pointer) {
                     (mouse::Button::Left, Some(index), Some(point)) => {
                         let target = self.items[index].target();
@@ -1722,15 +1731,18 @@ impl Dock {
         self.windows.as_ref().is_some_and(|w| w.controllable)
     }
 
-    /// A click on icon `index`: brings its windows forward (`windows::click`), minimizes them
-    /// when they already are, or starts the application.
-    /// A click on icon `index`: the grid of a stack opens (lot D-21k), anything else `click`s.
+    /// A click on icon `index`: the content of a stack opens (lot D-21k), or folds back when it
+    /// is open (lot D-52: a click opens, the next closes); anything else `click`s.
     pub fn press_icon(&mut self, index: usize) -> Task<Message> {
-        if self
-            .items
-            .get(index)
-            .is_some_and(|i| matches!(i.kind, Kind::Stack(_)))
-        {
+        if let Some(item) = (self.items.get(index)).filter(|i| matches!(i.kind, Kind::Stack(_))) {
+            let target = Some(item.target());
+            let open = self
+                .menu
+                .as_ref()
+                .filter(|m| m.target == target && m.stack.is_some());
+            if open.is_some_and(|m| !m.unfold.closing()) {
+                return self.close_menu();
+            }
             return self.open_grid(index);
         }
         self.click(index);

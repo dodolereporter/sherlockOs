@@ -313,8 +313,10 @@ impl NetPage {
                 list = list.push(self.password_row(None));
             }
         }
-        page =
-            page.push(container(sherlock_ui::scroll::scroll(list)).max_height(ui::LIST_MAX_HEIGHT));
+        // Room for the focus ring inside the scroller, and its id for the focus to scroll it.
+        let ring = sherlock_ui::metrics::FOCUS_RING_GAP + sherlock_ui::metrics::FOCUS_RING_WIDTH;
+        let list = sherlock_ui::scroll::scroll(container(list).padding(ring)).id(crate::keys::LIST);
+        page = page.push(container(list).max_height(ui::LIST_MAX_HEIGHT));
         match &self.hidden {
             Some(name) => page = page.push(self.password_row(Some(name))),
             None => {
@@ -380,13 +382,14 @@ impl NetPage {
         let chosen = network.active;
         let pick =
             (self.joining.is_none() && !network.active).then(|| net(Net::Pick(network.clone())));
-        button(container(line).center_y(Length::Fill))
+        let card = button(container(line).center_y(Length::Fill))
             .padding(ui::CHOICE_PADDING)
             .width(Length::Fill)
             .height(Length::Fixed(ui::CHOICE_HEIGHT))
-            .on_press_maybe(pick)
-            .style(move |_, status| crate::app::choice_style(chosen, status))
-            .into()
+            .on_press_maybe(pick.clone())
+            .style(move |_, status| crate::app::choice_style(chosen, status));
+        // Tab reaches it, Enter or Space picks it, as the other choices.
+        sherlock_ui::focus::Focusable::new(card, pick, ui::CHOICE_RADIUS).into()
     }
 
     /// The password of the network picked, or the name and password of a hidden one; its eye,

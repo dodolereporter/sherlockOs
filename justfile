@@ -95,6 +95,10 @@ icons source="assets/icons/source" output="target/icons/sherlockos":
 icons-manifest source="assets/icons/source":
     cargo run --release -q -p icon-theme --features render --bin icon-sizes -- manifest {{ quote(source) }} > {{ quote(source) }}/pixels.txt
 
+# Reduces the picture icons of sherlock-ui (desktop/sherlock-ui/icons/interface/<name>.png) to the sides it builds in, after a source is added or changed (lot E-20b); a test checks them
+icons-interface folder="desktop/sherlock-ui/icons/interface":
+    cargo run --release -q -p icon-theme --features render --bin icon-sizes -- interface {{ quote(folder) }}
+
 # Draws the board of every cursor, dark and light, for docs/cursor.md
 cursor-board output="docs/cursor/board.png":
     cargo run --release -p cursor-theme --features render -- board assets/cursors {{ quote(output) }}
@@ -292,6 +296,7 @@ check-scripts:
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
     shellcheck -x distro/disk/build.sh distro/disk/sherlockos-install-recipe distro/disk/recipe-files.sh distro/disk/tests/*.sh
+    shellcheck -s sh distro/tests/laptop/guest-sleep.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:

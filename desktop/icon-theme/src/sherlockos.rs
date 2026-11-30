@@ -201,6 +201,14 @@ pub const CONTEXTS: [Context; 4] = [
             "text-x-scss",
             "text-x-svelte",
             "text-x-vue",
+            // The author's fifth lot (lot E-20b): common files that fell on `unknown` or on a
+            // blank sheet, each with its badge.
+            "application-x-qemu-disk",
+            "application-x-bittorrent",
+            "application-pgp-encrypted",
+            "x-office-address-book",
+            "message-rfc822",
+            "application-epub+zip",
         ],
     },
     // The picture of an account without one, at the login screen; filed under `status`, as
@@ -215,7 +223,7 @@ pub const CONTEXTS: [Context; 4] = [
 /// Other names of some icons (lot UI-13e): the aliases shared-mime-info gives their types, and
 /// the types it names otherwise (`text/x-python3` beside `text/x-python`, `.iso` files). The theme holds each
 /// as a link to the icon's own picture, in the same folders: `(alias, icon)`.
-pub const ALIASES: [(&str, &str); 26] = [
+pub const ALIASES: [(&str, &str); 39] = [
     ("text-x-python3", "text-x-python"),
     ("application-javascript", "text-javascript"),
     ("application-x-javascript", "text-javascript"),
@@ -244,6 +252,23 @@ pub const ALIASES: [(&str, &str); 26] = [
     // shared-mime-info 2.4 names an `.iso` `application/vnd.efi.iso`, which derives from no
     // CD image: without it, the image showed `unknown` (lot E-20).
     ("application-vnd.efi.iso", "application-x-cd-image"),
+    // Lot E-20b. The disks of the other virtual machines and macOS's disk images take QEMU's
+    // disk, under shared-mime-info's names and their aliases.
+    ("application-x-virtualbox-vmdk", "application-x-qemu-disk"),
+    ("application-x-vmdk-disk", "application-x-qemu-disk"),
+    ("application-x-virtualbox-vdi", "application-x-qemu-disk"),
+    ("application-x-vdi-disk", "application-x-qemu-disk"),
+    ("application-x-virtualbox-vhd", "application-x-qemu-disk"),
+    ("application-x-vhd-disk", "application-x-qemu-disk"),
+    ("application-x-virtualbox-vhdx", "application-x-qemu-disk"),
+    ("application-x-vhdx-disk", "application-x-qemu-disk"),
+    ("application-x-apple-diskimage", "application-x-qemu-disk"),
+    ("application-pgp", "application-pgp-encrypted"),
+    // A contact card is `text/vcard`, whose own name comes before its generic icon: without
+    // these, it showed the blank sheet of `text/plain`.
+    ("text-vcard", "x-office-address-book"),
+    ("text-x-vcard", "x-office-address-book"),
+    ("text-directory", "x-office-address-book"),
 ];
 
 /// The context icon `name` belongs to, if the theme expects it.

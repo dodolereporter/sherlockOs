@@ -83,6 +83,11 @@ check "the mirrors link to the folder 0" test "$(readlink "$root/etc/pacman.d/sh
 check "  no release named yet" bash -c "! grep -q '^Server' '$root/etc/pacman.d/sherlockos-mirrors.d/0/sherlockos'"
 check "  Arch at the date" grep -q 'repos/2026/11/27/' "$root/etc/pacman.d/sherlockos-mirrors.d/0/arch"
 check "snapper's root configuration is of /" grep -qx 'SUBVOLUME="/"' "$root/etc/snapper/configs/root"
+submenu=Snapshots
+# The submenu of a French system (check-language: allow-next-line)
+if grep -q '^LANG=fr' "$files/etc/locale.conf"; then submenu="Instantanés"; fi
+check "grub-btrfs's submenu in the system's language" grep -qx "GRUB_BTRFS_SUBMENUNAME=\"$submenu\"" \
+    "$root/etc/default/grub-btrfs/config"
 check "grub-btrfs writes in /efi/grub" grep -qx 'GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"' "$root/etc/default/grub-btrfs/config"
 check "the kernel's command line names no subvolume" grep -qx 'rw console=tty0 console=ttyS0,115200' "$root/etc/kernel/cmdline"
 for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migrate baseline' \

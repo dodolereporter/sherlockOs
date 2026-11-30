@@ -51,7 +51,7 @@ prepare() {
 
 configure() {
     [[ $# -eq 1 ]] || usage
-    local date="$1" mirrors
+    local date="$1" mirrors submenu
     [[ "$date" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] || fail "the date of Arch's archive is YYYY/MM/DD, not $date"
     [[ -f "$root/etc/pacman.conf" && -x "$root/usr/bin/bash" ]] ||
         fail "$root holds no system: pacstrap first"
@@ -85,11 +85,16 @@ configure() {
         "$date" >"$mirrors.d/0/arch"
     ln -sfn sherlockos-mirrors.d/0 "$mirrors"
 
-    # snapper's configuration of /, from its default template; grub-btrfs names its submenu.
+    # snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
+    # system's language, that of its files (the installer writes the user's afterwards).
     sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
         >"$root/etc/snapper/configs/root"
-    # Shown in the menu, in French (check-language: allow-next-line)
-    sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantanés"/' \
+    submenu=Snapshots
+    if grep -q '^LANG=fr' "$root/etc/locale.conf" 2>/dev/null; then
+        # Shown in the menu, in French (check-language: allow-next-line)
+        submenu="Instantanés"
+    fi
+    sed -i -e "s/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME=\"$submenu\"/" \
         -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
         -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
         "$root/etc/default/grub-btrfs/config"
