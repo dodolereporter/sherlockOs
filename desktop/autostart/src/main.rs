@@ -27,8 +27,13 @@ fn main() -> ExitCode {
         .map(|path| SessionConfig::read(&path))
         .unwrap_or_default()
         .reopen_apps;
-    let last = match session::last_session_path(environment) {
-        Some(path) if reopen => session::read_apps(&path),
+    // Taken even when turned off: the dock of this session writes its own list once it is.
+    let last = match session::last_session_path(environment).map(|p| session::take_apps(&p)) {
+        Some(Ok(apps)) if reopen => apps,
+        Some(Err(error)) => {
+            tracing::warn!(%error, "reopen: the last session's list is not taken");
+            Vec::new()
+        }
         _ => Vec::new(),
     };
     let started: Vec<String> = (autostart.iter())

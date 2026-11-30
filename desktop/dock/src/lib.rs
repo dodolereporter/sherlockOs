@@ -142,8 +142,10 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
     let (broadcast, screens) = iced_exwlshell::shell::channel();
     // The applications of the session, for the next login (lot D-49, docs/autostart.md).
     let environment = |key: &str| std::env::var_os(key);
-    let recorder = desktop_config::session::last_session_path(environment)
-        .map(|path| session::Recorder::start(path, desktop_config::session::SAVE_DELAY));
+    let recorder = desktop_config::session::last_session_path(environment).map(|path| {
+        use desktop_config::session::{CONSUME_WAIT, SAVE_DELAY};
+        session::Recorder::start(path, SAVE_DELAY, CONSUME_WAIT)
+    });
     let new_dock = move || {
         let dock = Dock::new(Sources::load()).with_screens(screens.clone());
         match &recorder {

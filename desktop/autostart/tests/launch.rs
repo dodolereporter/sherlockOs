@@ -144,8 +144,13 @@ mod tests {
             assert!(Instant::now() < deadline, "the editor not started again");
             std::thread::sleep(Duration::from_millis(20));
         }
-        // Turned off: nothing starts.
+        // Taken: out of the way of the dock of this session, which may now write its own.
+        let state = home.join(".local/state/sherlockos");
+        assert!(!state.join("last-session").exists());
+        assert!(state.join("last-session.read").exists());
+        // Turned off: nothing starts, and the list is taken all the same.
         std::fs::remove_file(out.join("editor")).unwrap();
+        write(&state.join("last-session"), "org.example.Editor\n");
         write(
             &home.join(".config/sherlockos/session.conf"),
             "reopen-apps = false\n",
@@ -153,6 +158,7 @@ mod tests {
         run();
         std::thread::sleep(Duration::from_millis(300));
         assert!(!out.join("editor").exists(), "started while turned off");
+        assert!(!state.join("last-session").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

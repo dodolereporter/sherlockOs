@@ -540,7 +540,7 @@ fn the_applications_with_a_window_are_kept_for_the_next_login() {
     let delay = Duration::from_millis(50);
     let recorder = Recorder::default();
     let dock = dock_with(&[], &FOUR, &recorder);
-    let mut dock = dock.with_session(dock::session::Recorder::start(path.clone(), delay));
+    let mut dock = dock.with_session(dock::session::Recorder::start(path.clone(), delay, delay));
     let _ = dock.update(Message::Windows(mixed()));
     let read = || desktop_config::session::read_apps(&path);
     let wait = |what: &[&str]| {

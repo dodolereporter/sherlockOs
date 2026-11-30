@@ -5,8 +5,11 @@
 //! of the applications that have a window, once that list has not changed for
 //! `SAVE_DELAY`. At the end of a session every program is stopped at once, the dock with the
 //! applications, so the windows that close then are never written: the list is the one of the
-//! session at rest. `sherlockos-autostart` reads it at the next login and starts each
-//! application still installed. The setting, `<config dir>/session.conf`, turns it off; no page
+//! session at rest. `sherlockos-autostart` takes it at the next login (`take_apps`: read, then
+//! renamed to `last-session.read`) and starts each application still installed. The dock of
+//! the new session writes nothing while the last session's list is still there, unread
+//! (`CONSUME_WAIT` at most): its first lists, empty or partial while the applications start
+//! again, never replace it. The setting, `<config dir>/session.conf`, turns it off; no page
 //! of Control Room shows it yet.
 //!
 //! ```text
@@ -30,6 +33,13 @@ pub const LAST_SESSION: &str = "last-session";
 /// How long the list of open applications stays the same before it is written: longer than
 /// the end of a session, when every program stops within a second.
 pub const SAVE_DELAY: Duration = Duration::from_secs(5);
+
+/// The list once `sherlockos-autostart` has read it, beside it.
+pub const CONSUMED: &str = "last-session.read";
+
+/// How long the dock waits for the last session's list to be read before it writes its own
+/// anyway: autostart left out of the session (`SHERLOCKOS_AUTOSTART=0`) never reads it.
+pub const CONSUME_WAIT: Duration = Duration::from_secs(120);
 
 /// The most applications reopened: past it, the list is cut, the first ones kept.
 pub const MAX_APPS: usize = 24;
@@ -135,6 +145,18 @@ pub fn read_apps(path: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Takes the last session's applications at `path` for the login: reads them, then renames the
+/// file to `CONSUMED`, which lets the dock of this session write its own list. None when the
+/// file is absent. An error only when the file is there and cannot be renamed.
+pub fn take_apps(path: &Path) -> io::Result<Vec<String>> {
+    let apps = read_apps(path);
+    match std::fs::rename(path, path.with_file_name(CONSUMED)) {
+        Ok(()) => Ok(apps),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Writes `apps` to `path`, atomically, its folder made first.
 pub fn write_apps(path: &Path, apps: &[String]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -205,6 +227,10 @@ mod tests {
         let apps = [String::from("firefox"), String::from("org.kde.konsole")];
         write_apps(&path, &apps).unwrap();
         assert_eq!(read_apps(&path), apps);
+        // Taken at login: read once, then out of the way.
+        assert_eq!(take_apps(&path).unwrap(), apps);
+        assert!(!path.exists() && path.with_file_name(CONSUMED).exists());
+        assert!(take_apps(&path).unwrap().is_empty());
         write_apps(&path, &[]).unwrap();
         assert!(read_apps(&path).is_empty());
         let _ = std::fs::remove_dir_all(&dir);

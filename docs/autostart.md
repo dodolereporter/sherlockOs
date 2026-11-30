@@ -76,12 +76,16 @@ window when the last session ended start again at login, before the delayed auto
   second, the dock with the applications: the windows that close then are never written, and
   the list stays the one of the session at rest. A session that crashes keeps the last list
   too. Closing an application during the session takes it off the list.
-- **At login.** `sherlockos-autostart` reads the list once, then starts each application still
+- **At login.** `sherlockos-autostart` takes the list once (read, then renamed to
+  `last-session.read`, even when turned off), then starts each application still
   installed (in the `applications` folders of `XDG_DATA_HOME` and `XDG_DATA_DIRS`), at once,
   without files. One that is gone since, needs a terminal, is one the session runs itself
   (`EXCLUDED`), or that the autostart folders start anyway, is left out, with a line in the log:
-  `reopen: left out id=… skip=Gone`. The dock is started at the same time and writes nothing
-  before `SAVE_DELAY`: the list is read before it changes.
+  `reopen: left out id=… skip=Gone`. The dock starts at the same time, without a window: it
+  writes nothing while the last session's list is still there, until autostart has taken it,
+  or `CONSUME_WAIT` (2 min) when autostart is left out of the session. Its first lists, empty
+  or partial while the applications start again, never replace the one to reopen. A dock
+  started again during the session waits the same way before replacing its own list.
 - **The setting.** `~/.config/sherlockos/session.conf`, `reopen-apps = false` turns it off (on by
   default, as on macOS). No page of Control Room shows it yet: the file is the setting. The
   dock keeps the list either way, so that turning it on again reopens the last session.
@@ -107,11 +111,13 @@ installed system takes it with the update of its packages, without a migration.
   autostart folders start are left out.
 - `desktop/autostart/tests/launch.rs`, lot D-49: the program under `env -i` starts an
   application of `last-session` again, leaves out one gone since, and starts nothing once
-  `session.conf` says `reopen-apps = false`.
+  `session.conf` says `reopen-apps = false`; the list is taken (renamed) both times.
 - `desktop/desktop-config/src/session.rs`: the setting, the folders, the list read and written
   back (invalid ids, repeats and more than 24 left out).
 - `desktop/dock/src/session.rs` and `desktop/dock/tests/several.rs`: a list written once it
-  stays, one that lives less than the delay (the end of a session) never; the dock's list of
+  stays, one that lives less than the delay (the end of a session) never; at login, the last
+  session's list kept until autostart takes it, whatever the dock sees meanwhile (this failed
+  before the fix), and replaced after `CONSUME_WAIT` when nothing takes it; the dock's list of
   the fixtures' windows, in its order, and again when a window closes.
 - `desktop/compositor/tests/session.rs`: the session script starts it, and leaves it out with
   `SHERLOCKOS_AUTOSTART=0`.
