@@ -471,6 +471,27 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
         if let Some(path) = sherlockd::memory::default_path() {
             claude.with_memory(sherlockd::memory::as_data(&sherlockd::memory::facts(&path)));
         }
+        // The files the user attached (A-28f), read here, noted in the journal, as data.
+        if !input.attachments.is_empty()
+            && let Some(places) = sherlockd::folders::Places::of_session()
+        {
+            let mut journal = Journal::default_path()
+                .and_then(|path| Journal::open(&path).ok())
+                .map(|journal| journal.for_session(&session));
+            let read = sherlockd::attachments::read_all(
+                &places,
+                &input.attachments,
+                &mut |path, size, read| {
+                    if let Some(journal) = &mut journal
+                        && let Err(error) =
+                            journal.attached(&path.display().to_string(), size, read)
+                    {
+                        tracing::warn!(%error, "an attached file not noted");
+                    }
+                },
+            );
+            claude.with_attachments(sherlockd::attachments::as_data(&read));
+        }
         for (request, answer) in &input.history {
             claude.remember(request, answer);
         }
