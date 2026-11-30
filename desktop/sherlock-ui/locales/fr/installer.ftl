@@ -14,7 +14,7 @@ installer-welcome-text = Choisis ta langue pour commencer.
 installer-sherlock-welcome = Salut ! Je suis Sherlock. Je t'accompagne jusqu'au bout.
 
 installer-keyboard-title = Est-ce le bon clavier ?
-installer-keyboard-text = Choisis la disposition de ton clavier, puis essaie-la.
+installer-keyboard-text = Choisis la disposition de ton clavier, puis tape quelques lettres dans le champ pour vérifier.
 installer-keyboard-try = Essaie ton clavier ici
 installer-sherlock-keyboard = Tape quelques lettres pour vérifier, comme « azerty ».
 installer-keyboard-fr = Français (AZERTY)
@@ -22,7 +22,7 @@ installer-keyboard-us = Anglais (États-Unis, QWERTY)
 installer-keyboard-gb = Anglais (Royaume-Uni)
 installer-keyboard-de = Allemand (QWERTZ)
 installer-keyboard-be = Belge (AZERTY)
-installer-keyboard-ch-fr = Suisse romand
+installer-keyboard-ch-fr = Suisse (français)
 installer-keyboard-es = Espagnol
 installer-keyboard-it = Italien
 
@@ -31,9 +31,9 @@ installer-network-text = Aucune connexion pour l'instant. Branche un câble, ou 
 installer-network-online = Connecté à Internet.
 installer-sherlock-network = Le réseau sert pour les mises à jour. On peut s'en passer pour installer.
 
-installer-disk-title = Comment veux-tu installer SherlockOS ?
-installer-disk-text = Choisis le disque, puis la façon de l'installer.
-installer-disk-none = Aucun disque utilisable n'a été trouvé.
+installer-disk-title = Où installer SherlockOS ?
+installer-disk-text = Choisis le disque, puis s'il faut l'effacer en entier ou garder Windows à côté.
+installer-disk-none = Je ne trouve aucun disque où installer SherlockOS. La clé d'installation n'est jamais proposée.
 installer-disk-windows = Windows est installé sur ce disque.
 installer-disk-blank = Disque vide
 installer-disk-removable = Disque amovible
@@ -41,28 +41,28 @@ installer-disk-partitions = { $count ->
     [one] 1 partition
    *[other] { $count } partitions
 }
-installer-disk-before = Avant
-installer-disk-after = Après
+installer-disk-before = Aujourd'hui
+installer-disk-after = Après l'installation
 installer-disk-too-small = Ce disque est trop petit : il faut au moins { $size }.
 installer-disk-choose = Choisis un disque pour continuer.
-installer-sherlock-disk = Vérifie bien le disque : je n'efface rien avant ton accord.
+installer-sherlock-disk = Rien n'est effacé maintenant : je te redemande avant d'écrire quoi que ce soit.
 
 installer-account-title = Qui va utiliser cet ordinateur ?
-installer-account-text = Ce compte administre l'ordinateur. Tu pourras en créer d'autres.
-installer-account-full-name = Nom complet
-installer-account-user = Nom d'utilisateur
+installer-account-text = Ce compte a tous les droits sur l'ordinateur : installer des logiciels, changer les réglages. Tu pourras créer d'autres comptes plus tard.
+installer-account-full-name = Ton prénom et ton nom
+installer-account-user = Nom d'utilisateur (pour te connecter)
 installer-account-password = Mot de passe
-installer-account-confirm = Confirme le mot de passe
+installer-account-confirm = Retape le mot de passe
 installer-account-no-name = Écris ton nom.
-installer-account-bad-user = Lettres minuscules, chiffres et tirets, en commençant par une lettre.
-installer-account-short = Au moins 6 caractères.
+installer-account-bad-user = Le nom d'utilisateur : lettres minuscules sans accent, chiffres et tirets, en commençant par une lettre.
+installer-account-short = Le mot de passe doit avoir au moins 6 caractères.
 installer-account-differ = Les deux mots de passe ne sont pas les mêmes.
-installer-sherlock-account = Garde ce mot de passe en tête : il te sera demandé à chaque connexion.
+installer-sherlock-account = Retiens bien ce mot de passe : il ouvre ta session et protège les réglages importants.
 
-installer-summary-title = Tout est prêt ?
-installer-summary-text = Vérifie avant d'installer. Rien n'a encore été écrit.
+installer-summary-title = Prêt à installer ?
+installer-summary-text = Relis avant de lancer. Rien n'a encore été modifié sur ton disque.
 installer-summary-destructive = Ce qui sera effacé
-installer-summary-erase = Toutes les partitions de { $disk } seront supprimées.
+installer-summary-erase = Tout le disque { $disk } sera effacé, avec tous ses fichiers et systèmes.
 installer-summary-settings = Réglages
 installer-summary-language = Langue
 installer-summary-keyboard = Clavier
@@ -71,18 +71,18 @@ installer-summary-disk = Disque
 installer-sherlock-summary = Dernière vérification. Ensuite, je m'occupe de tout.
 
 installer-installing-title = Installation de SherlockOS
-installer-installing-text = SherlockOS s'installe. Ne débranche pas l'ordinateur.
+installer-installing-text = Ça prend quelques minutes. Ne retire pas la clé et n'éteins pas l'ordinateur.
 installer-step-check = Vérification du disque
 installer-step-shrink = Réduction de Windows pour faire de la place
 installer-step-partition = Création des partitions
 installer-step-format-efi = Préparation du démarrage
 installer-step-write-system = Copie du système
-installer-step-identity = Identité du système
-installer-step-mount = Montage du disque
+installer-step-identity = Identifiants du disque
+installer-step-mount = Ouverture du nouveau système
 installer-step-configure = Langue, clavier et fuseau horaire
 installer-step-account = Création de ton compte
-installer-step-keyring = Clés de mise à jour
-installer-step-initramfs = Préparation du noyau
+installer-step-keyring = Clés de sécurité des mises à jour
+installer-step-initramfs = Préparation du démarrage du système
 installer-step-bootloader = Installation du menu de démarrage
 installer-step-finish = Finalisation
 installer-failed = L'installation s'est arrêtée : { $message }
@@ -90,7 +90,7 @@ installer-sherlock-installing = J'installe tout. Ça prend quelques minutes.
 installer-sherlock-failed = Désolé, quelque chose a coincé. Le journal est dans /var/log/sherlockos-install.log.
 
 installer-done-title = C'est prêt !
-installer-done-text = SherlockOS est installé. Retire la clé, puis redémarre.
+installer-done-text = SherlockOS est installé. Clique sur « Redémarrer », puis retire la clé quand l'écran s'éteint.
 installer-sherlock-done = Bravo ! On se retrouve après le redémarrage.
 
 # La mise en page de la première mise en route (lot S-21d).
@@ -98,13 +98,13 @@ installer-next = Suivant
 installer-yes = Oui
 installer-language-fr-detail = Français — France
 installer-language-en-detail = English — United States
-installer-disk-mode-erase = Tout effacer
-installer-disk-mode-beside = À côté de Windows
-installer-disk-erase-windows = Windows et tous ses fichiers seront effacés.
-installer-disk-erase-data = Tout ce que contient ce disque sera effacé.
+installer-disk-mode-erase = Effacer tout le disque
+installer-disk-mode-beside = Garder Windows à côté
+installer-disk-erase-windows = Windows et tous les fichiers de ce disque seront effacés. Sauvegarde ce que tu veux garder avant de continuer.
+installer-disk-erase-data = Tout ce qui est sur ce disque sera effacé : fichiers, photos, autres systèmes. Sauvegarde ce que tu veux garder avant de continuer.
 installer-disk-legend = { $name } · { $size }
 installer-disk-free = Libre
-installer-disk-other = Autre
+installer-disk-other = Autres données
 installer-disk-windows-system = Windows (système)
 
 # À côté de Windows (lot S-21f, ADR 0049).
@@ -122,11 +122,18 @@ installer-summary-shrink = La partition Windows sera réduite à { $size }.
 
 # Le chiffrement (lot S-21g, ADR 0050).
 installer-encrypt = Chiffrer le disque
-installer-encrypt-why = Protège tes fichiers si l'ordinateur est perdu ou volé.
-installer-encrypt-on = Protège tes fichiers si l'ordinateur est perdu ou volé. Ton mot de passe sera demandé à chaque démarrage, et une clé de récupération te sera donnée à la fin.
+installer-encrypt-why = Protège tes fichiers si l'ordinateur est perdu ou volé : sans ton mot de passe, personne ne peut les lire.
+installer-encrypt-on = Sans ton mot de passe, personne ne peut lire tes fichiers, même en retirant le disque. Tu le taperas à chaque démarrage. À la fin, je te donne une clé de récupération à noter, pour le jour où tu l'oublierais.
 installer-summary-encryption = Chiffrement
 installer-summary-encrypted = Oui, avec ton mot de passe
 installer-summary-not-encrypted = Non
 installer-step-encrypt = Chiffrement du disque
 installer-recovery-title = Ta clé de récupération
 installer-recovery-text = Note-la et garde-la en lieu sûr, loin de l'ordinateur : elle ouvre le disque si tu oublies ton mot de passe. Elle ne sera plus jamais affichée.
+
+# Le nom de l'ordinateur et les textes relus (lot S-21k).
+installer-install-erase = Effacer et installer
+installer-account-hostname = Nom de l'ordinateur
+installer-account-hostname-help = Son nom sur le réseau. Lettres sans accent, chiffres et tirets.
+installer-account-bad-hostname = Le nom de l'ordinateur : lettres minuscules sans accent, chiffres et tirets, 63 au plus, sans tiret au début ni à la fin.
+installer-summary-hostname = Ordinateur

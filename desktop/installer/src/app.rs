@@ -45,6 +45,10 @@ pub enum Message {
     User(String),
     Password(String),
     Confirm(String),
+    /// The computer's name, typed.
+    Hostname(String),
+    /// The machine's model, read from the firmware.
+    Model(String),
     Typed(String),
     /// How SherlockOS goes on the disk.
     Mode(DiskMode),
@@ -198,6 +202,11 @@ impl Installer {
                 ))
             },
         );
+        let model = lock::in_background(
+            "model",
+            || Some(system::machine_model()),
+            |m| m.map(Message::Model),
+        );
         let background = lock::in_background("background", system::backdrop, |pictures| {
             pictures.map(Message::Background)
         });
@@ -205,7 +214,7 @@ impl Installer {
             window::latest().and_then(|id| window::set_mode(id, window::Mode::Fullscreen));
         (
             installer,
-            Task::batch([disks, online, mascot, background, fullscreen]),
+            Task::batch([disks, online, mascot, model, background, fullscreen]),
         )
     }
 
@@ -305,6 +314,8 @@ impl Installer {
             Message::User(user) => self.choices.set_user(user),
             Message::Password(password) => self.choices.password = password,
             Message::Confirm(confirm) => self.choices.confirm = confirm,
+            Message::Hostname(name) => self.choices.set_hostname(name),
+            Message::Model(model) => self.choices.set_model(model),
             Message::Typed(typed) => self.typed = typed,
             Message::Mode(mode) => {
                 self.choices.mode = mode;
@@ -615,6 +626,7 @@ impl Installer {
             Problem::BadUser => t!("installer-account-bad-user"),
             Problem::ShortPassword => t!("installer-account-short"),
             Problem::PasswordsDiffer => t!("installer-account-differ"),
+            Problem::BadHostname => t!("installer-account-bad-hostname"),
             Problem::NoWindowsSize => t!("installer-beside-no-size"),
         }
     }
@@ -831,11 +843,30 @@ impl Installer {
     }
 
     fn account(&self) -> Element<'_, Message> {
+        // A label over each field: a field filled for you no longer shows its placeholder.
         let field = |label: &'static str, value: &str, on: fn(String) -> Message, secure: bool| {
-            component::text_field(Tr(label).get(), value, Some(on))
-                .secure(secure)
-                .width(Length::Fixed(ui::FIELD_WIDTH))
+            column![
+                text(Tr(label).get())
+                    .size(ui::LEGEND_SIZE)
+                    .color(color::palette().text_secondary),
+                component::text_field("", value, Some(on))
+                    .secure(secure)
+                    .width(Length::Fixed(ui::FIELD_WIDTH)),
+            ]
+            .spacing(ui::TEXT_GAP / 2.0)
         };
+        let host = column![
+            field(
+                "installer-account-hostname",
+                &self.choices.hostname,
+                Message::Hostname,
+                false
+            ),
+            text(Tr("installer-account-hostname-help").get())
+                .size(ui::LEGEND_SIZE)
+                .color(color::palette().text_tertiary),
+        ]
+        .spacing(ui::TEXT_GAP / 2.0);
         column![
             field(
                 "installer-account-full-name",
@@ -861,6 +892,7 @@ impl Installer {
                 Message::Confirm,
                 true
             ),
+            host
         ]
         .spacing(ui::ROW_GAP)
         .into()
@@ -909,6 +941,7 @@ impl Installer {
                 line("installer-summary-language", language.to_owned()),
                 line("installer-summary-keyboard", keyboard.to_owned()),
                 line("installer-summary-account", account),
+                line("installer-summary-hostname", self.choices.hostname.clone()),
                 line(
                     "installer-summary-encryption",
                     Tr(if self.choices.encrypt {
@@ -995,8 +1028,16 @@ impl Installer {
             return buttons.into();
         }
         let forward = match self.page {
+            // Says what it does: erasing the disk, or the install beside Windows.
             Page::Summary => {
-                component::danger_button(Tr("installer-install").get(), Some(Message::Install))
+                let label = match self.choices.mode {
+                    DiskMode::Erase => "installer-install-erase",
+                    DiskMode::Beside => "installer-install",
+                };
+                let install = component::danger_button(Tr(label).get(), Some(Message::Install));
+                return buttons
+                    .push(install.width(Length::Fixed(ui::BUTTON_WIDTH * 1.4)))
+                    .into();
             }
             Page::Installing if self.progress.failed.is_none() => {
                 return buttons.into();

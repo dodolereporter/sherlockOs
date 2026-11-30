@@ -289,6 +289,33 @@ pub fn is_laptop() -> bool {
     portable || battery
 }
 
+/// The machine's model as its firmware names it, for the computer's name: its family
+/// (« ROG Strix G17 »), else its product; empty when the firmware says nothing usable.
+pub fn machine_model() -> String {
+    let read = |name: &str| {
+        std::fs::read_to_string(format!("/sys/class/dmi/id/{name}")).unwrap_or_default()
+    };
+    usable_model(&read("product_family"))
+        .or_else(|| usable_model(&read("product_name")))
+        .unwrap_or_default()
+}
+
+/// A model, unless it is one of the firmware's placeholders.
+pub fn usable_model(text: &str) -> Option<String> {
+    const PLACEHOLDERS: [&str; 6] = [
+        "to be filled",
+        "system product name",
+        "default string",
+        "not applicable",
+        "none",
+        "o.e.m.",
+    ];
+    let text = text.trim();
+    let lower = text.to_lowercase();
+    let placeholder = PLACEHOLDERS.iter().any(|p| lower.contains(p));
+    (!text.is_empty() && !placeholder).then(|| text.to_owned())
+}
+
 /// The password as GRUB's superuser checks it, by `grub-mkpasswd-pbkdf2`, the password on its
 /// standard input only (lot S-19). `None` when the tool is missing or says nothing usable.
 pub fn grub_hash(password: &str) -> Option<String> {
@@ -326,6 +353,17 @@ pub fn restart() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_firmwares_placeholders_are_no_model() {
+        assert_eq!(
+            usable_model(" ROG Strix G17\n").as_deref(),
+            Some("ROG Strix G17")
+        );
+        assert_eq!(usable_model("To Be Filled By O.E.M."), None);
+        assert_eq!(usable_model("System Product Name"), None);
+        assert_eq!(usable_model(""), None);
+    }
 
     #[test]
     fn the_engines_events_are_read() {

@@ -33,8 +33,8 @@ step applies at once.
 | Keyboard | The layout (`KEYBOARDS`), with a field to try it |
 | Network | Only when NetworkManager says the machine is offline: the installation does not need it, « Continuer sans réseau » |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
-| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least |
-| Summary | What will be erased, in salmon, then the settings; « Installer » is the only button that writes |
+| Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least, and the computer's name, each under its label: proposed as macOS does from the first name and the model the firmware gives (`product_family`, else `product_name`, placeholders such as « To be filled by O.E.M. » left out): `alex-rog-strix-g17`, `alex-sherlockos` without a model, `sherlockos` without a name; typed in lower case, a host name (letters, digits, dashes, 1 to 63, no dash at either end); it goes to the plan's `system.hostname` |
+| Summary | What will be erased, in salmon, then the settings and the computer's name; « Effacer et installer » (« Installer » beside Windows) is the only button that writes |
 | Installing | The engine's steps, each with its name, and the progress of the copy |
 | Done | The button that restarts |
 
