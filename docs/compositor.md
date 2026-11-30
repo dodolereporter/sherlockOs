@@ -234,6 +234,13 @@ size and margins, and computes the work area.
   above them, the snap preview between the top surfaces and the windows. The pointer follows
   the same order. Anchored surfaces are drawn as they are: no rounded corners, border or
   shadow, which are the client's business (the bar draws its own glass).
+- **The dock over the launcher (lot D-51).** The launcher's surface covers the screen on the
+  overlay layer, to take a click beside its panel. The dock stays in front of it for the
+  pointer all the same (`State::hit`, by their namespaces `launcher` and `dock`), as the Dock
+  stays reachable under Spotlight: it magnifies under the pointer and takes the clicks, and
+  the dock then asks the launcher to hide (`docs/dock.md`, Launching). The launcher keeps the
+  keyboard until it hides; the window the dock brought forward gets it then. Test:
+  `tests/headless.rs`, `the_dock_stays_reachable_over_the_launcher`.
 - **Fullscreen covers the bar and the dock (lot D-21e).** As on macOS, a fullscreen window
   (Wayland `set_fullscreen` or X11 `_NET_WM_STATE_FULLSCREEN`: F11 in Chrome, or a video put
   fullscreen, which makes the whole browser window fullscreen) covers the top layer of its

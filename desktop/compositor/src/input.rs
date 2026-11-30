@@ -46,6 +46,11 @@ use crate::{
 pub(crate) const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 
+/// The layer-shell namespaces of the launcher and of the dock (`launcher::NAMESPACE`, the
+/// dock's `NAMESPACE`): the dock stays in front of the launcher for the pointer (lot D-51).
+const LAUNCHER_NAMESPACE: &str = "launcher";
+const DOCK_NAMESPACE: &str = "dock";
+
 /// Gesture key of the compositor. Super in a real session. In nested mode, the host session
 /// keeps Super for itself (under Plasma: KWin window actions, launcher), so it is Alt, as niri
 /// does.
@@ -739,8 +744,21 @@ impl State {
     /// covers, not before those above it. Overlay and top anchored
     /// surfaces come before the windows, bottom and background ones after. A fullscreen
     /// window covers the top layer, unless its edge brought it back (lot D-21e).
+    ///
+    /// The launcher's surface covers the screen, to take a click beside its panel: the dock
+    /// stays in front of it, as the Dock stays reachable under Spotlight (lot D-51). Its hover
+    /// and its clicks keep working; the dock then hides the launcher itself.
     pub(crate) fn hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
-        self.layer_hit(pos, &[Layer::Overlay])
+        let overlay = self.layer_hit(pos, &[Layer::Overlay]);
+        if let Some(Hit::Layer(launcher, ..)) = &overlay
+            && self.is_anchored_named(launcher, LAUNCHER_NAMESPACE)
+            && let Some(dock) = self.top_hit(pos, true).filter(|hit| {
+                matches!(hit, Hit::Layer(main, ..) if self.is_anchored_named(main, DOCK_NAMESPACE))
+            })
+        {
+            return Some(dock);
+        }
+        overlay
             .or_else(|| self.top_hit(pos, true))
             .or_else(|| self.window_hit(pos))
             .or_else(|| self.top_hit(pos, false))

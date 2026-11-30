@@ -510,6 +510,17 @@ does, where the question is asked to Sherlock (lot D-21m). The dock starts `laun
 session's programs (`SHERLOCKOS_BIN`) or in the `PATH`, as the compositor does; started again
 while open, the launcher closes.
 
+**Over the launcher** (lot D-51). The launcher's surface covers the screen, above the dock;
+the compositor keeps the dock in front of it for the pointer (see "Anchored surfaces" in
+`docs/compositor.md`), so the icons magnify and their label shows while the launcher is open.
+A press on the dock asks the launcher's service to hide (`launch::hide_launcher`: `hide` on
+`$XDG_RUNTIME_DIR/launcher.sock`, on a thread, nothing without a service), and the click then
+acts as usual: the application comes forward or starts, as under Spotlight. A left press on
+Sherlock asks nothing: its click opens or closes the launcher by itself. The request goes
+through `windows::Control::hide_launcher`, which the tests record
+(`a_press_on_the_dock_hides_the_launcher_but_not_a_click_on_sherlock`, `tests/sherlock.rs`).
+The applications view does not let the dock through yet.
+
 **The « Applications » button** (D-41) comes first, on the left as on macOS: nine squares on a
 slate tile, drawn by `sherlock_ui::dock::applications_icon` in the style of the application
 icons. A click starts the applications view (`docs/apps.md`), `$SHERLOCKOS_BIN/sherlockos-apps`
