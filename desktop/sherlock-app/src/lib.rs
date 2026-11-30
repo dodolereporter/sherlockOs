@@ -5,6 +5,7 @@
 pub mod app;
 pub mod conversations;
 pub mod instance;
+pub mod journal;
 pub mod markdown;
 pub mod outside;
 pub mod project;

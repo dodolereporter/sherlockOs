@@ -2354,6 +2354,7 @@ dependencies = [
  "serde_json",
  "shell-protocol",
  "sherlock-3d",
+ "sherlock-conversations",
  "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
@@ -3731,6 +3732,7 @@ dependencies = [
 name = "sherlock-app"
 version = "2027.0.0"
 dependencies = [
+ "appearance-config",
  "iced",
  "iced_exwlshell",
  "iced_test",

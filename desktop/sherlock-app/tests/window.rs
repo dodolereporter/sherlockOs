@@ -292,4 +292,46 @@ mod tests {
         assert!(found(&app, "Les garder hors projet"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Lot A-28e: the journal of the conversation open, then all of it, as in the launcher.
+    #[test]
+    fn the_journal_shows_the_conversation_s_decisions_then_all() {
+        let (mut app, _) = App::new(None, None);
+        let id = Id::new().unwrap();
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("app-journal");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("journal.jsonl");
+        let lines = [
+            json!({"time": 10, "id": 1, "tool": "lire_fichier", "level": "lecture",
+                   "decision": "granted", "session": id.as_str()}),
+            json!({"time": 20, "id": 2, "tool": "redemarrer_conteneur", "level": "action",
+                   "decision": "granted", "session": id.as_str()}),
+            json!({"time": 30, "id": 1, "tool": "vider_corbeille", "level": "destructif",
+                   "decision": "denied", "session": "another"}),
+        ];
+        let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        std::fs::write(&path, text).unwrap();
+        app.journal_path = Some(path.clone());
+        let _ = app.update(Message::Open(id.clone()));
+        let _ = app.update(Message::Event(
+            json!({"event": "request", "text": "Relance le site"}),
+        ));
+        let _ = app.update(Message::Event(json!({"event": "live", "running": false})));
+        assert!(found(&app, "Journal"));
+        let _ = app.update(Message::Journal);
+        let _ = app.update(Message::JournalRead(sherlock_app::journal::read(&path)));
+        assert_eq!(app.journal_shown().len(), 2, "only this conversation's");
+        assert!(found(&app, "TOUT CE QUE SHERLOCK FAIT EST NOTÉ"));
+        assert!(found(&app, "A lu : lire_fichier"));
+        assert!(found(&app, "redemarrer_conteneur, avec ton accord"));
+        assert!(!found(&app, "vider_corbeille : refusé"));
+        capture(&app, "sherlock-app-journal");
+        let _ = app.update(Message::JournalAll(true));
+        assert!(found(&app, "vider_corbeille : refusé"));
+        // Shown again, the conversation comes back.
+        let _ = app.update(Message::Journal);
+        assert!(app.journal.is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

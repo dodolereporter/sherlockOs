@@ -181,6 +181,12 @@ impl App {
                     |place| Message::Project(Edit::Move(place)),
                     look::PLACE_WIDTH,
                 ),
+                // The journal of the conversation, or of everything (lot A-28e).
+                ui::chip(
+                    steps::JOURNAL.get(),
+                    self.journal.is_some(),
+                    Some(Message::Journal)
+                ),
                 ui::secondary_button(t::RENAME.get(), Some(Message::Rename)),
                 ui::danger_button(t::DELETE.get(), Some(Message::Delete)),
             ]
@@ -228,6 +234,8 @@ impl App {
                 .spacing(metrics::GAP_TIGHT)
                 .align_x(Alignment::Center);
                 container(welcome).center(Length::Fill).into()
+            } else if self.journal.is_some() {
+                self.journal_view()
             } else {
                 let parts = thread(&self.thread);
                 let parts = container(parts)
@@ -571,6 +579,56 @@ impl App {
             .padding(look::THREAD_PADDING);
         sherlock_ui::scroll::scroll(container(form).center_x(Length::Fill))
             .height(Length::Fill)
+            .into()
+    }
+}
+
+impl App {
+    /// The journal (lot A-28e), as in the launcher's panel: « Tout ce que Sherlock fait est
+    /// noté », « Cette conversation » or « Tout », then each decision, the newest first, with
+    /// its time.
+    fn journal_view(&self) -> Element<'_, Message> {
+        let p = color::palette();
+        let all = self.journal_all;
+        let filters = row![
+            ui::chip(
+                steps::THIS_CONVERSATION.get(),
+                !all,
+                Some(Message::JournalAll(false))
+            ),
+            ui::chip(
+                steps::EVERYTHING.get(),
+                all,
+                Some(Message::JournalAll(true))
+            ),
+        ]
+        .spacing(metrics::GAP_TIGHT);
+        let mut list = column![ui::section_label(steps::JOURNAL_SUBTITLE.get()), filters]
+            .spacing(look::PART_GAP)
+            .width(Length::Fill);
+        let shown = self.journal_shown();
+        if shown.is_empty() {
+            list = list.push(ui::description(steps::JOURNAL_EMPTY.get()));
+        }
+        for entry in shown {
+            list = list.push(
+                row![
+                    text(crate::journal::time(entry))
+                        .size(typography::SMALL_SIZE)
+                        .color(p.text_tertiary)
+                        .width(look::JOURNAL_TIME),
+                    ui::ellipsis(crate::journal::line(entry)).width(Length::Fill),
+                ]
+                .spacing(metrics::GAP_ICON)
+                .align_y(Alignment::Center),
+            );
+        }
+        let list = container(list)
+            .max_width(look::THREAD_MAX_WIDTH)
+            .padding(look::THREAD_PADDING);
+        sherlock_ui::scroll::scroll(container(list).center_x(Length::Fill))
+            .height(Length::Fill)
+            .width(Length::Fill)
             .into()
     }
 }

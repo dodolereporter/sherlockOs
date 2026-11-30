@@ -52,6 +52,8 @@ pub const TOOL_SIZE: f32 = 11.5;
 /// A project's settings (lot A-28g): their width at most, and the instructions' height.
 pub const SETTINGS_MAX_WIDTH: f32 = 640.0;
 pub const INSTRUCTIONS_HEIGHT: f32 = 160.0;
+/// The column of the times in the journal (lot A-28e), as in the launcher.
+pub const JOURNAL_TIME: f32 = 52.0;
 /// The dropdown that moves a conversation into a project.
 pub const PLACE_WIDTH: f32 = 180.0;
 

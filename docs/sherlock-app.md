@@ -93,6 +93,17 @@ waits for the consent (its row on an amber veil with an amber edge, as on the bo
 when refused or failed. A call that takes a step shows only there; a call outside the plan
 keeps its own card after it. The consent window stays the compositor's.
 
+## The journal (lot A-28e)
+
+« Journal », in the header of the conversation open, shows the consent journal in the
+conversation's place, as the launcher's panel does: « Tout ce que Sherlock fait est noté »,
+« Cette conversation » (the lines whose session is the conversation's id, ADR 0058) or « Tout »,
+then each decision with its time, the newest first, in the launcher's words (« A lu : … »,
+« …, avec ton accord », « … : refusé », « (erreur) »). The journal's end is read off the
+interface thread (`sherlock_conversations::journal`, the launcher's reading moved there and
+shared, 256 KiB, 60 lines), again at each decision of the broker while it is shown. A
+conversation deleted leaves its lines: the journal is the record of what Sherlock did.
+
 ## Search, rename, delete (lot A-28d3)
 
 - **« Rechercher »**, under « Nouvelle conversation »: each change of the field asks the
@@ -194,4 +205,5 @@ back with the conversation; capture `sherlock-app-attached`. With A-28g: a proje
 settings through a real service, chosen (only its conversations listed), its memory's facts read
 and forgotten, a conversation moved into it, the project removed with its conversations; the
 list's section, the launcher's mark and the settings drawn; captures `sherlock-app-project` and
-`sherlock-app-project-settings`.
+`sherlock-app-project-settings`. With A-28e, the journal: the
+conversation's lines, then all of them; capture `sherlock-app-journal`.

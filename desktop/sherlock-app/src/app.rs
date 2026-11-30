@@ -60,6 +60,11 @@ pub enum Message {
     Instance(Asked),
     /// The projects (lot A-28g).
     Project(Edit),
+    /// The journal shown or hidden, read, and its filter: all of it or the conversation's
+    /// (lot A-28e).
+    Journal,
+    JournalRead(Vec<crate::journal::Entry>),
+    JournalAll(bool),
 }
 
 /// The application.
@@ -89,6 +94,10 @@ pub struct App {
     pub settings: Option<Settings>,
     /// Sherlock's data folder, where the projects' memories are.
     pub root: Option<std::path::PathBuf>,
+    /// The journal, while it is shown, and whether all of it is; where it is read.
+    pub journal: Option<Vec<crate::journal::Entry>>,
+    pub journal_all: bool,
+    pub journal_path: Option<std::path::PathBuf>,
     /// The window opened on Wayland.
     main: Option<window::Id>,
 }
@@ -132,6 +141,9 @@ impl App {
             project: None,
             settings: None,
             root: sherlock_conversations::default_root(),
+            journal: None,
+            journal_all: false,
+            journal_path: crate::journal::path(),
             main: None,
         };
         let opened = match asked {
@@ -214,13 +226,24 @@ impl App {
                 if event["event"] == "live" && self.attached.is_empty() {
                     self.attached = self.thread.attached.clone();
                 }
+                if !self.thread.live {
+                    return Task::none();
+                }
+                // A decision of the broker shows in the journal open.
+                let decided = matches!(event["event"].as_str(), Some("state" | "answer"));
+                let journal = match decided && self.journal.is_some() {
+                    true => self.read_journal(),
+                    false => Task::none(),
+                };
                 let ends = matches!(
                     event["event"].as_str(),
                     Some("request" | "answer" | "failed" | "stopped")
                 );
-                if ends && self.thread.live {
-                    return app_list(self);
-                }
+                let list = match ends {
+                    true => app_list(self),
+                    false => Task::none(),
+                };
+                return Task::batch([journal, list]);
             }
             Message::Compose(text) => self.composer = text,
             Message::Send => return self.send(),
@@ -315,6 +338,18 @@ impl App {
                 }
             }
             Message::Project(edit) => return self.edit(edit),
+            Message::Journal => {
+                if self.journal.take().is_none() {
+                    self.journal = Some(Vec::new());
+                    return self.read_journal();
+                }
+            }
+            Message::JournalRead(entries) => {
+                if self.journal.is_some() {
+                    self.journal = Some(entries);
+                }
+            }
+            Message::JournalAll(all) => self.journal_all = all,
             Message::Remove(index) => {
                 if index < self.attached.len() {
                     self.attached.remove(index);
@@ -407,6 +442,30 @@ fn app_list(app: &App) -> Task<Message> {
 }
 
 impl App {
+    /// Reads the journal's end off the interface thread.
+    fn read_journal(&self) -> Task<Message> {
+        let Some(path) = self.journal_path.clone() else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { crate::journal::read(&path) },
+            Message::JournalRead,
+        )
+    }
+
+    /// The entries of the journal shown: all of them, or those of the conversation open (its
+    /// session in the journal).
+    pub fn journal_shown(&self) -> Vec<&crate::journal::Entry> {
+        let Some(entries) = &self.journal else {
+            return Vec::new();
+        };
+        let open = self.open.as_ref().map(Id::as_str);
+        entries
+            .iter()
+            .filter(|e| self.journal_all || (open.is_some() && e.session.as_deref() == open))
+            .collect()
+    }
+
     /// The conversations the list shows: those found, or all of them; only the project's
     /// when one is chosen. Each with the line found, if any.
     pub fn shown(&self) -> Vec<(&Summary, Option<&str>)> {

@@ -285,7 +285,7 @@ grows to its height (560 at most, less on a short screen), the query is the firs
 - **The field** « Ta demande » at the bottom: Enter asks the next request, once the one running
   has ended. Escape comes back to the search, the conversation kept for the next opening.
 
-- **The journal** (lot A-19d, `journal.rs`), from the header's « Journal » button, as on the
+- **The journal** (lot A-19d, `journal.rs`; its reading is `sherlock_conversations::journal` since lot A-28e, shared with Sherlock's application), from the header's « Journal » button, as on the
   board: « Tout ce que Sherlock fait est noté ». The consent broker's journal
   (`$XDG_STATE_HOME/sherlock/journal.jsonl`) is read on the pool, its last 256 KiB at most (the
   line cut by the start of the reading left out), 60 entries at most, newest first, again when a
