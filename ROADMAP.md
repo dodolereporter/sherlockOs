@@ -376,7 +376,7 @@ repository, the update service and the desktop's packages are in review.
 | S-20 | Animated boot splash with Sherlock | Planned |
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); then the window, beside Windows, LUKS | In progress |
 | - | One install key per release, from the network, in one file: the installer alone in kiosk mode (ADR 0055, proposed); the Wi-Fi page first | Planned |
-| S-30 | A base and modules (Office, Gaming, Development, Creation), chosen at the installation and changed in Control Room (ADR 0060, proposed) | Planned |
+| S-30 | A base and modules (Office, Gaming, Development, Creation), chosen at the installation and changed in Control Room (ADR 0060) | Planned |
 
 ## Beyond the first beta
 

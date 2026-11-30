@@ -1,6 +1,8 @@
 # ADR 0060: A base and modules, chosen at the installation and changed in Control Room
 
-- Status: proposed
+- Status: accepted (by the author, 2026-11-30): old systems keep Development in the transition;
+  Inkscape joins Creation; LibreOffice `fresh` in Office, with WPS Office offered as an option from
+  Flathub, unchecked, not tested by the CI
 - Date: 2026-11-30
 - Lot: S-30 (decision of the author, 2026-11-30, for beta 2: SherlockOS becomes a base and
   modules to choose, at the installation and afterwards, a module removed as well)
@@ -47,7 +49,7 @@ brings; our own packages left out. An estimate: `pacman` is the measure, in the 
 | Gaming | +95 | 152 MiB | 559 MiB | `lib32-llvm-libs` 170, `lib32-mesa` 55, `steam` 20 |
 | Gaming, with an NVIDIA card | +1 | 118 MiB more | 576 MiB more | `lib32-nvidia-utils` |
 | Development | +35 | 195 MiB | 781 MiB | `gcc` 221, `docker` 120, `containerd` 89 |
-| Creation | +136 | 358 MiB | 1,344 MiB | `qt6-webengine` 284, `krita` 198, `gimp` 151 |
+| Creation | +183 | 428 MiB | 1,805 MiB | `qt6-webengine` 284, `krita` 198, `inkscape` 190, `gimp` 151 |
 
 Steam downloads its own runtime and Proton at its first start, outside these figures.
 
@@ -63,10 +65,10 @@ Kitty and Flatpak with Flathub.
 
 | Module | Package | Content | Installer's default |
 | --- | --- | --- | --- |
-| Office (« Bureautique ») | `sherlockos-module-office` | GNOME Text Editor, Papers, Loupe, mpv, CUPS (its socket link moves here), `libreoffice-fresh` and `libreoffice-fresh-fr` | Checked |
+| Office (« Bureautique ») | `sherlockos-module-office` | GNOME Text Editor, Papers, Loupe, mpv, CUPS (its socket link moves here), `libreoffice-fresh` and `libreoffice-fresh-fr`; WPS Office as an option (below) | Checked; WPS Office unchecked |
 | Gaming (« Jeux ») | `sherlockos-module-gaming` | The 32-bit Mesa and Vulkan drivers and PipeWire, Steam (Proton comes through Steam), `sherlockos-game-scheduler`; later the NVIDIA profile (J-17) and the game mode session (J8) | Checked when a dedicated card is found |
 | Development (« Développement ») | `sherlockos-module-development` | `sherlockos-containers` (#682: Docker, Compose, Buildx, the daemon started with the system, the administrators in `docker`, without a password: the author's choice), `git`, `base-devel`; later the sandboxes and the Lab's templates | Unchecked |
-| Creation (« Création ») | `sherlockos-module-creation` | GIMP, Krita, Kdenlive, Audacity | Unchecked |
+| Creation (« Création ») | `sherlockos-module-creation` | GIMP, Krita, Kdenlive, Audacity, Inkscape | Unchecked |
 
 **A dedicated card** is, for the installer's default: an NVIDIA display controller (as
 `sherlockos-hardware-packages` detects it), or two display controllers or more (a hybrid
@@ -172,7 +174,7 @@ Development would give, plus the game scheduler.
 ### Flatpak or packages
 
 **Arch's packages, for every module, Creation included.** GIMP 3.2.8, Krita 6.0.5, Kdenlive
-26.08.3 and Audacity 3.7.9 are in Arch at the date of the archive. As packages, they are:
+26.08.3, Audacity 3.7.9 and Inkscape are in Arch at the date of the archive. As packages, they are:
 
 - **tested**: the CI resolves, installs and boots them at the date it publishes; the virtual
   machine of the bench never reaches Flathub (ADR 0055);
@@ -182,16 +184,29 @@ Development would give, plus the game scheduler.
 - **sharing the system's libraries**: Flatpak would add its runtimes (KDE, GNOME) beside them.
 
 Flatpak, with Flathub, stays in the base for what the user installs himself, updated by
-`sherlockos-update` (`docs/updates.md`). Inkscape (+460 MiB installed) is left out unless the
-author wants it.
+`sherlockos-update` (`docs/updates.md`).
+
+**One exception, WPS Office**, which the author wants offered: proprietary, not in Arch, it comes
+from Flathub (`com.wps.Office`). It is an **option of the Office module**, unchecked by default,
+in the installer and in Control Room, said as « Logiciel propriétaire, installé depuis Flathub »:
+
+- the module's description names it (`flatpak=com.wps.Office`); the module's unit installs it
+  after the module's packages, `flatpak install --system --noninteractive flathub com.wps.Office`,
+  and removes it with the module or alone (`flatpak uninstall --system`);
+- at the installation, the engine installs it in the new system once its packages are there; a
+  failure (Flathub not answering) never stops the installation: the journal says it, and Control
+  Room offers it again;
+- **it is not tested by the CI** (the bench never reaches Flathub), and the page says so; it is
+  updated with the other Flatpak applications by `sherlockos-update`.
 
 ### At the installation (ADR 0055)
 
 - **A page « Modules »** in the installer's window, after « Réseau » and before « Disque »: the four
   modules as cards, each with what it brings and its size, read from the release the index names;
-  the defaults above. The summary lists them.
-- **The plan** gets `modules`, a list of ids (`["office", "gaming"]`); absent means the base
-  alone. A module the engine does not know is refused.
+  the defaults above, WPS Office as a box under Office. The summary lists them.
+- **The plan** gets `modules`, a list of ids (`["office", "gaming"]`), and `options`, a list of
+  the modules' options (`["office-wps"]`); absent means the base alone. A module or an option the
+  engine does not know is refused.
 - **The engine** runs one `pacstrap` of the disk's list (`sherlockos-base` instead of
   `sherlockos-desktop`), the modules' meta-packages and the machine's packages (NVIDIA, and
   `lib32-nvidia-utils` with Gaming), from the index's release, `[multilib]` on. Its check counts
@@ -202,7 +217,7 @@ author wants it.
 ### In Control Room
 
 A page « Modules »: each module with its state, what it brings, its size; « Ajouter » and
-« Retirer »; the plan before the password (what is added, what goes, what stays); the progress
+« Retirer »; WPS Office's box under Office, with its sentence; the plan before the password (what is added, what goes, what stays); the progress
 read from the state; « Reconnecte-toi » after Development (the `docker` group counts at the next
 login) and « Redémarre » when a removal takes a session away (the game mode). It belongs to the
 zone of the updates' page, and comes after it.
@@ -256,7 +271,7 @@ zone of the updates' page, and comes after it.
 ## Consequences
 
 - A new installation weighs what its user chose: from about 1.6 GiB to download for the base to
-  about 2.5 GiB with every module (2.6 with NVIDIA's 32-bit libraries).
+  about 2.6 GiB with every module (2.7 with NVIDIA's 32-bit libraries), WPS Office aside.
 - Every program, page and server that uses a module's program checks that it is there: the bar,
   the containers server, Evidence's actions on a Dockerfile, the Lab, the game mode.
 - Adding a module also updates the system when an update is waiting: the plan says so.
