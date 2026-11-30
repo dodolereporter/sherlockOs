@@ -8,12 +8,14 @@
 //! - [`proxy`]: `sherlockd` as an MCP server, in front of Sherlock's servers.
 //! - [`claude_code`]: the provider that hands the conversation to Claude Code.
 //! - [`process`]: started processes never outlive sherlockd.
+//! - [`notifications_server`]: the MCP server of the desktop's notifications (A-27).
 //! - [`packages_server`], [`apt`]: the MCP server of the packages, on APT (A-15).
 //! - [`games_server`], [`games`]: the MCP server of the games and their launchers (A-18).
 //! - [`services_server`]: the MCP server of the systemd units and their journal (A-16).
 //! - [`settings_server`]: the MCP server of the settings, by Control Room's functions (A-17).
 //! - [`test_server`]: a test MCP server, with no effect on the system.
 //! - [`window`]: the compositor's consent window, which the broker asks (A-11c).
+//! - [`clipboard_server`]: the MCP server of the clipboard history, with a consent (A-26).
 //! - [`containers_server`], [`docker`]: the MCP server of the containers, on the Docker API (A-14).
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
 //! - [`memory`]: Sherlock's local memory and its MCP server (A-23).
@@ -27,6 +29,7 @@ pub mod agent;
 pub mod apt;
 pub mod broker;
 pub mod claude_code;
+pub mod clipboard_server;
 pub mod containers_server;
 pub mod docker;
 pub mod files_server;
@@ -36,6 +39,7 @@ pub mod games_server;
 pub mod mcp;
 pub mod memory;
 pub mod model;
+pub mod notifications_server;
 pub mod own_server;
 pub mod packages_server;
 pub mod process;
@@ -59,6 +63,7 @@ mod consent_sentences {
         use sherlock_ui::i18n::Language;
         let tools = [
             crate::files_server::tools(),
+            crate::notifications_server::tools(),
             crate::games_server::tools(),
             crate::services_server::tools(),
             crate::settings_server::tools(),
@@ -66,6 +71,7 @@ mod consent_sentences {
             crate::windows_server::tools(),
             crate::packages_server::tools(),
             crate::memory::tools(),
+            crate::clipboard_server::tools(),
         ];
         let names: Vec<String> = tools
             .iter()

@@ -246,8 +246,23 @@ Sherlock » in place of the results (lot A-19, `sherlock.rs`, after the Sherlock
 grows to its height (560 at most, less on a short screen), the query is the first request.
 
 - **Header**: Sherlock in his small round bubble, in 3D on the GPU (`sherlock_3d::Sherlock3d`,
-  the model read on the pool at the first opening), the still picture in software; he thinks
-  while a request runs, is happy after an answer and sorry after a failure, 2.5 s, then rests.
+  the model read on the pool at the first opening), the still picture in software. His mood
+  follows Sherlock's single state (lot A-24e, `sherlock::panel_mood`), as the companion and the
+  head in the bar do: the panel follows `$XDG_RUNTIME_DIR/sherlock/state` while he shows
+  (`sherlock::follow_state`, a thread that reads it every 250 ms and ends with the panel), and
+  shows `thinking`, `waiting-consent` and `alert` (curious and a bit worried, `Peek`: he waits
+  for the consent window or an alert came), `success` and `failure` with the moods of
+  `docs/companion.md`. When the state only says `rest` or `listening` (or cannot be read), the
+  conversation's own mood shows: he thinks while a request runs, is happy after an answer and
+  sorry after a failure, 2.5 s, then rests. Under « Réduire les animations » he holds still
+  (`paused`), his head too.
+
+  ![Thinking](../desktop/sherlock-3d/screenshots/panel-thinking.png)
+  ![Waiting for the consent](../desktop/sherlock-3d/screenshots/panel-waiting-consent.png)
+  ![Done](../desktop/sherlock-3d/screenshots/panel-success.png)
+
+  The frames of `sherlock-3d`'s captures (`tests/captures.rs`, 170 px, dark), as the panel's
+  bubble draws them on the GPU.
   With `panel = off` in `sherlock.conf` (Control Room's Sherlock page, lot A-24c), read off
   the interface thread each time the panel opens, the title shows alone and the model is never
   read (`app::panel_mascot`; an unreadable file keeps him).

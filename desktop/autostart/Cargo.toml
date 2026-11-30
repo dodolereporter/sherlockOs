@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 # Desktop entries, their Exec line and the XDG folders (workspace crate).
 mime-apps = { path = "../mime-apps" }
+# The list of the last session's applications and its setting (lot D-49, workspace crate).
+desktop-config = { path = "../desktop-config" }
 # `gpu::for_child`, without iced (workspace crate).
 sherlock-ui = { path = "../sherlock-ui", default-features = false }
 tracing = "=0.1.44"

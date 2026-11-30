@@ -314,6 +314,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "autostart"
 version = "2027.0.0"
 dependencies = [
+ "desktop-config",
  "mime-apps",
  "sherlock-ui",
  "tracing",
@@ -706,6 +707,7 @@ dependencies = [
  "image",
  "libc",
  "mime-apps",
+ "rustix 1.1.6",
  "settings-files",
  "sherlock-memory",
  "sherlock-ui",
@@ -976,6 +978,7 @@ name = "dock"
 version = "2027.0.0"
 dependencies = [
  "appearance-config",
+ "desktop-config",
  "dock-config",
  "evidence",
  "iced",
@@ -3685,6 +3688,7 @@ dependencies = [
  "iced_renderer",
  "iced_test",
  "image",
+ "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
  "tracing",
@@ -3736,6 +3740,7 @@ dependencies = [
  "serde_json",
  "settings-files",
  "sha2",
+ "shell-protocol",
  "sherlock-memory",
  "sherlock-state",
  "sherlock-ui",
@@ -3744,6 +3749,8 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "wayland-client",
+ "wayland-server",
  "zbus",
 ]
 

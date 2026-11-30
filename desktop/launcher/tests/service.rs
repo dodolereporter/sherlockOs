@@ -131,6 +131,12 @@ mod tests {
         assert!(!launcher.panel_mascot);
         let _ = launcher.update(Message::PanelMascot(true));
         assert!(launcher.panel_mascot);
+        // Lot A-24e: the state followed shows; a new opening starts from rest.
+        let _ = launcher.update(Message::Published(sherlock_state::State::WaitingConsent));
+        assert_eq!(launcher.published, sherlock_state::State::WaitingConsent);
+        let _ = launcher.update(Message::Service(Request::Toggle));
+        let _ = launcher.update(Message::Service(Request::Sherlock));
+        assert_eq!(launcher.published, sherlock_state::State::Rest);
         let dir = std::env::temp_dir().join(format!("launcher-presences-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("sherlock.conf");

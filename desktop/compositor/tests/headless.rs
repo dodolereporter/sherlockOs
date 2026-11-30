@@ -1055,6 +1055,9 @@ mod tests {
     /// What the client asks for an anchored surface.
     #[derive(Clone, Copy)]
     struct Spec {
+        /// The layer-shell namespace: the compositor knows the bar and the dock by theirs
+        /// (`bar`, `dock`), which also make them arrive with the session.
+        namespace: &'static str,
         layer: Layer,
         anchor: Anchor,
         size: (u32, u32),
@@ -1067,6 +1070,7 @@ mod tests {
     /// The bar: anchored at the top and both sides, 36 high with margins of 10 at the top and
     /// 12 on the sides, an exclusive zone of 36, the keyboard on demand.
     const BAR: Spec = Spec {
+        namespace: "test",
         layer: Layer::Top,
         anchor: Anchor::Top.union(Anchor::Left).union(Anchor::Right),
         size: (0, 36),
@@ -1117,8 +1121,14 @@ mod tests {
         let compositor: WlCompositor = h.bind(&registry);
         let layer_shell: ZwlrLayerShellV1 = h.bind(&registry);
         let surface = compositor.create_surface(&qh, ());
-        let layer =
-            layer_shell.get_layer_surface(&surface, None, spec.layer, "test".into(), &qh, ());
+        let layer = layer_shell.get_layer_surface(
+            &surface,
+            None,
+            spec.layer,
+            spec.namespace.into(),
+            &qh,
+            (),
+        );
         layer.set_size(spec.size.0, spec.size.1);
         layer.set_anchor(spec.anchor);
         layer.set_exclusive_zone(spec.zone);
@@ -1575,6 +1585,7 @@ mod tests {
         let first = anchor(&mut h, BAR);
         let second = anchor(&mut h, BAR);
         let dock = Spec {
+            namespace: "test",
             layer: Layer::Bottom,
             anchor: Anchor::Bottom | Anchor::Left | Anchor::Right,
             size: (0, 76),
@@ -1706,6 +1717,7 @@ mod tests {
         let mut h = Harness::start();
         h.show_window();
         let panel = Spec {
+            namespace: "test",
             layer: Layer::Overlay,
             anchor: Anchor::Top | Anchor::Left,
             size: (1, 1),
@@ -1895,6 +1907,7 @@ mod tests {
 
     /// The dock at the bottom: 76 high, with an exclusive zone of 76, the keyboard on demand.
     const DOCK: Spec = Spec {
+        namespace: "test",
         layer: Layer::Top,
         anchor: Anchor::Bottom.union(Anchor::Left).union(Anchor::Right),
         size: (0, 76),
@@ -2162,7 +2175,15 @@ mod tests {
     #[test]
     fn the_gesture_key_takes_back_a_window_under_a_bar() {
         let mut h = Harness::start();
-        let _overlay = anchor(&mut h, Spec { zone: 0, ..BAR });
+        // Named as the shell's bar: the gesture goes through the bar and the dock only (lot Q-35).
+        let _overlay = anchor(
+            &mut h,
+            Spec {
+                namespace: "bar",
+                zone: 0,
+                ..BAR
+            },
+        );
         assert_eq!(h.state.output_area(), Some(rect(0, 0, 800, 600)));
         let _shown = h.show_window();
         // Moved to the top of the screen: the bar covers its top 36 pixels.
@@ -2634,6 +2655,7 @@ mod tests {
         let _osd = anchor(
             &mut h,
             Spec {
+                namespace: "test",
                 layer: Layer::Overlay,
                 anchor: Anchor::Bottom,
                 size: (200, 60),
@@ -2978,6 +3000,81 @@ mod tests {
         h.client.button_serial = None;
         h.state.pointer_button(BTN_LEFT, ButtonState::Pressed, 2);
         h.run_until("the press on the window", |c, _| c.button_serial.is_some());
+    }
+
+    /// Lot Q-35: a still pointer follows the window under it. A window that opens under it
+    /// takes it (and the next click), one raised from behind takes it back, and the one a
+    /// closed window uncovers gets it: never a window hidden behind another one.
+    #[test]
+    fn a_still_pointer_follows_the_window_that_opens_rises_or_closes_under_it() {
+        let mut h = Harness::start();
+        h.state.set_window_animations(false);
+        let below = h.show_window();
+        h.state.pointer_motion((400.0, 300.0).into(), 1);
+        let pointed = |h: &Harness| h.state.seat.get_pointer().unwrap().current_focus();
+        assert_eq!(pointed(&h), Some(server_surface(&h, &below)));
+        let above = h.show_window();
+        h.run_until("both windows", |_, s| {
+            let at = |w| s.space.element_location(w) == Some((350, 260).into());
+            s.space.elements().filter(|w| at(w)).count() == 2
+        });
+        h.state.refresh();
+        assert_eq!(
+            pointed(&h),
+            Some(server_surface(&h, &above)),
+            "the window opened under the pointer has it, not the one it hides"
+        );
+        let low = h.state.window_for(&server_surface(&h, &below)).unwrap();
+        h.state.activate(&low);
+        h.state.refresh();
+        assert_eq!(pointed(&h), Some(server_surface(&h, &below)));
+        below.toplevel.destroy();
+        below.surface.destroy();
+        h.run_until("the window gone", |_, s| s.space.elements().count() == 1);
+        h.state.refresh();
+        assert_eq!(pointed(&h), Some(server_surface(&h, &above)));
+    }
+
+    /// The compositor's side of the surface of `shown`.
+    fn server_surface(h: &Harness, shown: &Shown) -> ServerSurface {
+        let id = shown.surface.id().protocol_id();
+        h.state
+            .space
+            .elements()
+            .filter_map(|w| w.wl_surface().map(|s| s.into_owned()))
+            .find(|s| s.id().protocol_id() == id)
+            .unwrap()
+    }
+
+    /// Lot Q-35: with the gesture key, a press on a notification bubble (top layer, but neither
+    /// the bar nor the dock) stays on it: the window it hides does not move.
+    #[test]
+    fn the_gesture_key_does_not_go_through_a_notification() {
+        let mut h = Harness::start();
+        let _shown = h.show_window();
+        let window = h.state.space.elements().next().unwrap().clone();
+        let before = h.state.space.element_geometry(&window);
+        let _bubble = anchor(
+            &mut h,
+            Spec {
+                namespace: "notifications",
+                anchor: Anchor::Top.union(Anchor::Right),
+                size: (360, 400),
+                zone: 0,
+                margin: (46, 12, 0, 0),
+                ..BAR
+            },
+        );
+        h.state
+            .keyboard_key(Keycode::new(KEY_SUPER), KeyState::Pressed, 1);
+        h.state.pointer_motion((440.0, 300.0).into(), 2);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Pressed, 3);
+        assert!(!h.state.gesture_active(), "the bubble keeps the press");
+        h.state.pointer_motion((300.0, 400.0).into(), 4);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Released, 5);
+        h.state
+            .keyboard_key(Keycode::new(KEY_SUPER), KeyState::Released, 6);
+        assert_eq!(h.state.space.element_geometry(&window), before);
     }
 
     /// Whether the screen animates at `at`: a frame is due at the next blank.
@@ -4205,6 +4302,7 @@ mod tests {
     /// for the blur over its shape rounded by 22, as sherlock-ui's glass does.
     fn glass(h: &mut Harness) -> (Anchored, ExtBackgroundEffectSurfaceV1) {
         let spec = Spec {
+            namespace: "test",
             layer: Layer::Top,
             anchor: Anchor::Bottom,
             size: (300, 76),
@@ -5339,6 +5437,7 @@ mod tests {
         let _osd = anchor(
             &mut h,
             Spec {
+                namespace: "test",
                 layer: Layer::Overlay,
                 anchor: Anchor::Bottom,
                 size: (200, 60),

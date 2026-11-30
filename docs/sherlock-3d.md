@@ -90,6 +90,8 @@ The rules come from the model's repository (`docs/identity.md`, Sherlock, the ma
 | `Sleep` | `dort_entree`, then `dort`, its exit clip when it ends | |
 | `Think` | `reflechit_entree`, then `reflechit`, its exit clip when it ends | |
 
+- `Mood::from(sherlock_state::State)` is what every presence shows of Sherlock's single state
+  (lot A-24e): the panel's mascot and the companion (`docs/companion.md`).
 - A loop already playing goes on: `Idle`, `EyesClosed` and `Peek` share `repos`, so going from
   one to the other only moves the eyes.
 - Every change of body action cross-fades from the pose shown, eased, over `FADE` (0.25 s).

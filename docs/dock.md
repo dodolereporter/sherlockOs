@@ -669,13 +669,19 @@ thread of its source, and sends its requests on that same connection from the in
 (`shell::ShellControl`): nothing waits for the compositor. The state is read at each `done` of
 the manager only, so a window closing and another opening in one batch never reads as one less.
 
-- **Dots**: one under each application with a window, however many it has, green for the
-  application whose window has the `activated` state. A dot per window (up to 3) was set
-  aside: recent macOS shows one, the count is in the menu, and three dots would crowd the 9
-  pixels under the icon. The dot fades in with the first window and out with the last
-  (`dock::DOT_FADE`, the 150 ms of an icon arriving), green until it is gone. The compositor keeps that state while an anchored surface (the
+- **Dots**: one per window under each application, three at most (`dock::DOTS_MAX`, lot D-48,
+  asked by the roadmap), side by side along the dock, `dock::DOT_GAP` (3) apart and centered
+  under the icon: three dots and their gaps take 21 pixels, inside the narrowest icon. Minimized
+  windows and those of other workspaces count. Green for the application whose window has the
+  `activated` state. The dots fade in with the first window and out with the last
+  (`dock::DOT_FADE`, the 150 ms of an icon arriving), green and as many until they are gone; in
+  between, their count follows the windows at once. The compositor keeps that state while an anchored surface (the
   dock itself, after a click) has the keyboard: the active application stays active, and the
   click below is reliable.
+- **App Expose** (« Afficher toutes les fenêtres », a swipe down over the icon): every window
+  of the application, the minimized ones and those of other workspaces included (lot D-48);
+  the compositor shows the minimized ones in a row at the bottom (see "App Expose" in
+  `docs/compositor.md`). The entry is on as soon as the application has a window.
 - **Click** on an open application not in front: `activate` on each of its windows shown, the
   most recent last (see Launching). On the one in front: `minimize` on each. Without a window:
   started. A window of the menu: `activate` on it alone. Each window is named by the `id` the
@@ -698,6 +704,11 @@ under KWin the dock has no dot. `tests/windows.rs` runs the `Wlr` source against
 compositor written with `wayland-server`: two windows, one active, then the clicks of the dock
 on them (the one behind brought forward, the active one minimized), then « Quitter », which the
 compositor receives and the watching connection sees go.
+
+**The applications of the session** (lot D-49). At each change of the windows, the dock hands
+the desktop ids of the applications that have one to `session::Recorder`, a thread that writes
+them to `~/.local/state/sherlockos/last-session` once they have stayed the same for 5 s:
+`sherlockos-autostart` starts them again at the next login (see `docs/autostart.md`).
 
 Still missing: **game mode**, a way for the dock to know it, so that it hides (see below).
 
@@ -919,7 +930,8 @@ by the compositor (a click elsewhere), it goes at once: its surface is already g
 
 `tests/several.rs` composes these from the dock and its menu, at the bottom of a screen of
 1920 × 1080 and of 1366 × 768, in both themes (`dock-windows-{dark,light}-{1920,1366}`): the
-browser of the fixtures with two Wayland windows and an X11 one, the second in front.
+browser of the fixtures with two Wayland windows and an X11 one, the second in front. Since
+lot D-48 its three windows show as three dots, green, and the terminal's one window as one.
 
 Keyboard:
 

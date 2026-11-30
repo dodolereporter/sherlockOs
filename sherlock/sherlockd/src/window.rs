@@ -72,6 +72,13 @@ impl CompositorWindow {
         Some(self.path.with_file_name(format!("{name}-sherlock")))
     }
 
+    /// The compositor's shell socket, next to this one (ADR 0021), for the clipboard server
+    /// (A-26): `<Wayland socket>-shell`.
+    pub fn shell_socket(&self) -> Option<PathBuf> {
+        let name = self.path.file_name()?.to_str()?.strip_suffix("-consent")?;
+        Some(shell_protocol::socket_path(&self.path.with_file_name(name)))
+    }
+
     /// Any process of this user may answer: for the tests, whose fake compositor is the test.
     pub fn trusting_any_program(mut self) -> Self {
         self.peer = None;

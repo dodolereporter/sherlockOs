@@ -127,6 +127,8 @@ mod tests {
         /// Ask for the managed window back from its iconic state (`WM_CHANGE_STATE` to
         /// `NormalState`).
         Restore,
+        /// Open a second managed window, as a dialog that shows up under the pointer.
+        Open,
         Quit,
     }
 
@@ -269,6 +271,10 @@ mod tests {
                     let hints = [2, 0, 0, 0, 0];
                     conn.change_property32(PropMode::REPLACE, window, motif, motif, &hints)
                         .unwrap();
+                    conn.flush().unwrap();
+                }
+                Ok(Command::Open) => {
+                    open(&conn, root, (0, 0, 200, 100), false);
                     conn.flush().unwrap();
                 }
                 Ok(Command::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -604,6 +610,34 @@ mod tests {
         // A window that asks for no decoration (`_MOTIF_WM_HINTS`) loses its title bar.
         commands.send(Command::Undecorate).unwrap();
         h.run_until("the title bar gone", |_| !decorations::server_side(&window));
+
+        // Lot Q-35: a second window that opens under the still pointer takes it. The pointer
+        // kept the first one, hidden behind, and XWayland gave it the next click.
+        let place = places(&h.state, &window).0;
+        let center = place.loc + place.size.downscale(2).to_point();
+        h.motion(f64::from(center.x), f64::from(center.y));
+        let pointed = |s: &State| s.seat.get_pointer().unwrap().current_focus();
+        assert_eq!(
+            pointed(&h.state),
+            window.wl_surface().map(|s| s.into_owned())
+        );
+        commands.send(Command::Open).unwrap();
+        let second = |s: &State| {
+            s.space
+                .elements()
+                .find(|w| {
+                    *w != &window && w.x11_surface().is_some_and(|x| !x.is_override_redirect())
+                })
+                .filter(|w| s.window_visual(w, Duration::ZERO).is_some())
+                .cloned()
+        };
+        h.run_until("the second X11 window shown", |s| second(s).is_some());
+        let dialog = second(&h.state).unwrap();
+        let geometry = h.state.space.element_geometry(&dialog).unwrap();
+        assert!(geometry.contains(center), "{geometry:?} under {center:?}");
+        h.run_until("the pointer on the second window", |s| {
+            pointed(s).is_some() && pointed(s) == dialog.wl_surface().map(|s| s.into_owned())
+        });
 
         // Closing: the client leaves, its windows go away and nobody has the keyboard.
         commands.send(Command::Quit).unwrap();

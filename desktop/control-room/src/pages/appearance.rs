@@ -1,7 +1,7 @@
-//! The Appearance page: the theme and the hours of its automatic mode, the wallpaper, the dock.
+//! The Appearance page: the theme and the hours of its automatic mode, the wallpaper. The dock
+//! has its page (lot D-26l).
 
 use appearance_config::Mode;
-use dock_config::{AutoHide, Position};
 use iced::Element;
 use iced::widget::{Column, Row, column, container, image, space};
 use sherlock_ui::component as ui;
@@ -88,74 +88,9 @@ impl App {
             false,
         ));
 
-        let d = &s.dock;
-        let hide = [
-            (t::HIDE_NEVER, AutoHide::Never),
-            (t::HIDE_SMART, AutoHide::Smart),
-            (t::HIDE_ALWAYS, AutoHide::Always),
-        ]
-        .map(|(label, h)| (label, h == d.auto_hide, set(Change::AutoHide(h))));
-        let edges = [
-            (t::BOTTOM, Position::Bottom),
-            (t::LEFT, Position::Left),
-            (t::RIGHT, Position::Right),
-            (t::TOP, Position::Top),
-        ]
-        .map(|(label, p)| (label, p == d.position, set(Change::Position(p))));
-        let size = ui::slider(
-            self.dock_size(),
-            self.enabled(File::Dock, |v| Message::Set(Change::DockSize(v))),
-        );
-        let magnify = ui::toggle(
-            d.magnification,
-            self.enabled(File::Dock, |on| Message::Set(Change::Magnification(on))),
-        );
-        let factor = ui::slider(
-            self.magnification_factor(),
-            self.enabled(File::Dock, |v| Message::Set(Change::MagnificationFactor(v)))
-                .filter(|_| d.magnification),
-        );
-        let dock_rows = vec![
-            self.row(
-                Setting::DockSize,
-                width,
-                t::DOCK_SIZE_HELP.get(),
-                size,
-                true,
-            ),
-            self.row(
-                Setting::Magnification,
-                width,
-                t::MAGNIFICATION_HELP.get(),
-                magnify.into(),
-                false,
-            ),
-            self.row(
-                Setting::MagnificationFactor,
-                width,
-                t::MAGNIFICATION_FACTOR_HELP.get(),
-                factor,
-                true,
-            ),
-            self.row(
-                Setting::AutoHide,
-                width,
-                t::AUTO_HIDE_HELP.get(),
-                ui::segmented(hide.to_vec()),
-                true,
-            ),
-            self.row(
-                Setting::Position,
-                width,
-                t::POSITION_HELP.get(),
-                ui::segmented(edges.to_vec()),
-                true,
-            ),
-        ];
         vec![
             self.card(None, theme_rows),
             self.card(Some(t::WALLPAPER.get()), wallpaper_rows),
-            self.card(Some(t::DOCK.get()), dock_rows),
         ]
     }
 

@@ -1606,6 +1606,88 @@ mod tests {
         assert!(h.shell.conn.protocol_error().is_none());
     }
 
+    /// Lot D-48: App Expose shows the windows of the application on every workspace, the
+    /// minimized ones in a row at the bottom, smaller; choosing one brings it to the front, on
+    /// its workspace, back from its icon.
+    #[test]
+    fn app_expose_shows_the_minimized_windows_and_those_of_other_workspaces() {
+        let mut h = Harness::start();
+        let manager = h.bind_manager();
+        for title in ["One", "Two", "Three"] {
+            h.open_window(title);
+        }
+        h.run_until("three windows", |h| h.shell.client.toplevels.len() == 3);
+        let id = |h: &Harness, title: &str| {
+            let toplevels = &h.shell.client.toplevels;
+            let toplevel = toplevels.iter().find(|t| t.1.title == title).unwrap();
+            toplevel.1.id.unwrap()
+        };
+        let ids = |list: &[u32]| -> Vec<u8> { list.iter().flat_map(|v| v.to_ne_bytes()).collect() };
+        let all = [id(&h, "One"), id(&h, "Two"), id(&h, "Three")];
+        h.state.set_workspace_count(2);
+        let second = h.state.workspaces().id_at(1).unwrap().to_owned();
+        let first = h.state.workspaces().active().to_owned();
+        h.state.minimize(&h.titled("Two"));
+        h.state.move_to_workspace(&h.titled("Three"), &second);
+        assert!(!h.state.is_visible(&h.titled("Three")));
+        let output = h.state.space.outputs().next().unwrap().clone();
+        let tile = |h: &Harness, title: &str| {
+            let tiles = h.state.overview_tiles(&output, None);
+            let found = tiles
+                .into_iter()
+                .find(|t| State::title(&t.window).as_deref() == Some(title));
+            found.unwrap()
+        };
+
+        // All three: One and Three in the grid, Two below them, smaller.
+        manager.show_windows(ids(&all));
+        h.run_until("app expose open", |h| h.state.overview_open());
+        assert_eq!(h.state.overview_tiles(&output, None).len(), 3);
+        let (one, two, three) = (tile(&h, "One"), tile(&h, "Two"), tile(&h, "Three"));
+        assert!(two.minimized && !one.minimized && !three.minimized);
+        let grid_bottom =
+            (one.slot.loc.y + one.slot.size.h).max(three.slot.loc.y + three.slot.size.h);
+        assert!(two.slot.loc.y > grid_bottom, "{two:?} below {grid_bottom}");
+        assert!(two.slot.size.w < one.slot.size.w);
+        // Not drawn on the desktop, they fade in at their slot.
+        let now = h.state.now();
+        let moving = h.state.overview_tiles(&output, Some(now));
+        for tile in moving.iter().filter(|t| !h.state.is_visible(&t.window)) {
+            assert_eq!(tile.home, tile.slot);
+        }
+
+        // A click on the window of the other workspace: it is in front, on its workspace.
+        let center = three.slot.loc + three.slot.size.downscale(2.0).to_point();
+        h.state.pointer_motion(center, 10);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Pressed, 11);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Released, 12);
+        assert!(!h.state.overview_open());
+        assert_eq!(h.state.workspaces().active(), second);
+        assert_eq!(h.focused_title().as_deref(), Some("Three"));
+
+        // Again, from the other workspace: the minimized one comes back to the first.
+        manager.show_windows(ids(&all));
+        h.run_until("app expose open again", |h| h.state.overview_open());
+        let two = tile(&h, "Two");
+        let center = two.slot.loc + two.slot.size.downscale(2.0).to_point();
+        h.state.pointer_motion(center, 20);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Pressed, 21);
+        h.state.pointer_button(BTN_LEFT, ButtonState::Released, 22);
+        let window = h.titled("Two");
+        assert!(!h.state.is_minimized(&window));
+        assert_eq!(h.state.workspaces().active(), first);
+        assert_eq!(h.focused_title().as_deref(), Some("Two"));
+
+        // Only minimized windows: App Expose still opens, on them alone.
+        h.state.minimize(&window);
+        manager.show_windows(ids(&[all[1]]));
+        h.run_until("app expose on a minimized window", |h| {
+            h.state.overview_open()
+        });
+        assert!(tile(&h, "Two").minimized);
+        assert!(h.shell.conn.protocol_error().is_none());
+    }
+
     #[test]
     fn a_minimized_window_follows_the_work_area() {
         let mut h = Harness::start();

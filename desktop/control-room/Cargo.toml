@@ -29,6 +29,9 @@ sherlock-memory = { path = "../../sherlock/sherlock-memory" }
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
 # `poll` for the clipboard's thread (lot CR-01): the version Evidence pins.
 libc = "=0.2.191"
+# The room on the system disk, for the About page (lot D-26e): `statvfs` without `unsafe`, the
+# version and features sherlockd pins for its alert of a full disk.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 # The settings files Control Room writes, each read live by its program, and the functions that
 # read and write them, shared with Sherlock (workspace crates).
 appearance-config = { path = "../appearance-config" }
