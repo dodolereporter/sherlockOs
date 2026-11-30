@@ -341,8 +341,16 @@ impl Authenticator for Pam {
     }
 }
 
+/// The user of this session: the login name, which PAM checks, and the full name, shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionUser {
+    pub name: String,
+    /// The full name, from the account's comment field; empty when it has none.
+    pub real_name: String,
+}
+
 /// The user of this session, from the password database (not from `$USER`).
-pub fn session_user() -> Option<String> {
+pub fn session_user() -> Option<SessionUser> {
     // SAFETY: getuid cannot fail.
     let uid = unsafe { libc::getuid() };
     let mut buffer = vec![0 as c_char; 4096];
@@ -365,7 +373,26 @@ pub fn session_user() -> Option<String> {
     }
     // SAFETY: a NUL-terminated name inside `buffer`, alive here.
     let name = unsafe { CStr::from_ptr(entry.pw_name) };
-    name.to_str().ok().map(str::to_owned)
+    let name = name.to_str().ok()?.to_owned();
+    let real_name = if entry.pw_gecos.is_null() {
+        String::new()
+    } else {
+        // SAFETY: a NUL-terminated comment inside `buffer`, alive here.
+        let gecos = unsafe { CStr::from_ptr(entry.pw_gecos) };
+        full_name(&gecos.to_string_lossy())
+    };
+    Some(SessionUser { name, real_name })
+}
+
+/// The full name in an account's comment field (GECOS): its first part, before any comma, as
+/// the login screen reads it (`desktop/greeter/src/users.rs`). Empty when there is none.
+pub fn full_name(gecos: &str) -> String {
+    gecos
+        .split(',')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
 
 #[cfg(test)]
@@ -535,7 +562,19 @@ mod tests {
 
     #[test]
     fn the_session_user_is_read_from_the_password_database() {
-        assert!(session_user().is_some_and(|name| !name.is_empty()));
+        assert!(session_user().is_some_and(|user| !user.name.is_empty()));
+    }
+
+    #[test]
+    fn the_full_name_is_the_first_part_of_the_comment_field() {
+        assert_eq!(full_name("Camille Martin"), "Camille Martin");
+        assert_eq!(
+            full_name("Camille Martin,Bureau 12,0102030405,"),
+            "Camille Martin"
+        );
+        assert_eq!(full_name("  Camille  "), "Camille");
+        assert_eq!(full_name(""), "");
+        assert_eq!(full_name(",,,"), "");
     }
 
     /// The PAM service shipped (lot D-25l): the password only, never `login`'s stack with its
@@ -550,7 +589,10 @@ mod tests {
             .map(|line| line.split_whitespace().collect())
             .collect();
         assert!(rules.iter().all(|rule| rule[0] == "auth"), "{rules:?}");
-        assert!(rules.contains(&vec!["auth", "include", "common-auth"]));
+        // Arch's stack: Debian's common-auth does not exist there, and PAM refused every password,
+        // the right one too, on the author's installed beta 1 (lot Q-106).
+        assert!(rules.contains(&vec!["auth", "include", "system-auth"]));
+        assert!(!rules.iter().flatten().any(|word| *word == "common-auth"));
         let faildelay = rules.iter().position(|rule| rule[2] == "pam_faildelay.so");
         assert!(faildelay.is_some_and(|i| rules[i][1] == "optional"));
         for rule in &rules {

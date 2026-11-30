@@ -191,7 +191,10 @@ pub enum Refusal {
 }
 
 pub struct Lock {
+    /// The login name, which PAM checks.
     user: String,
+    /// The name shown: the full name of the account, or the login name (lot Q-107).
+    shown: String,
     password: Secret,
     reveal: bool,
     phase: Phase,
@@ -254,6 +257,7 @@ impl Lock {
     ) -> Self {
         let now = Instant::now();
         Self {
+            shown: user.clone(),
             user,
             password: Secret::default(),
             reveal: false,
@@ -302,6 +306,16 @@ impl Lock {
     /// failed three times. In software, without Sherlock, background or animation: the user's
     /// name, the password field, checked by PAM exactly as in the normal mode, and a line that
     /// says it is the rescue lock screen. The field always shows.
+    /// The name shown above the field, the account's full name, in place of the login name;
+    /// PAM still checks the login name. An empty one leaves the login name.
+    pub fn with_shown_name(mut self, name: &str) -> Self {
+        let name = name.trim();
+        if !name.is_empty() {
+            self.shown = name.to_owned();
+        }
+        self
+    }
+
     pub fn rescue(mut self) -> Self {
         self.rescue = true;
         self.entered = true;
@@ -878,7 +892,7 @@ impl Lock {
                 .push(rise(self.bubble(height, &colors), presence(1)))
                 .push(Space::new().height(ui::BUBBLE_GAP))
                 .push(rise(
-                    view::name(self.user.as_str(), fade(colors.text, presence(2))),
+                    view::name(self.shown.as_str(), fade(colors.text, presence(2))),
                     presence(2),
                 ))
                 .push(Space::new().height(ui::NAME_GAP))
@@ -917,7 +931,7 @@ impl Lock {
         if self.primary.is_none_or(|p| p == id) {
             page = page
                 .push(
-                    text(self.user.as_str())
+                    text(self.shown.as_str())
                         .size(ui::NAME_SIZE)
                         .font(Font {
                             weight: iced::font::Weight::Semibold,
@@ -1283,5 +1297,45 @@ mod field_tests {
             edited(&password, &shown, "motdepasse!").as_str(),
             "motdepasse!"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct NoPam;
+
+    impl Authenticator for NoPam {
+        fn check(&self, _: &str, _: Secret) -> Result<(), AuthError> {
+            Err(AuthError::Refused)
+        }
+    }
+
+    struct NoRunner;
+
+    impl Runner for NoRunner {
+        fn run(&self, _: Machine) {}
+    }
+
+    fn lock() -> Lock {
+        Lock::new("camille".into(), Arc::new(NoPam), Arc::new(NoRunner))
+    }
+
+    /// The author's lock screen showed the login name (lot Q-107): the full name is shown, the
+    /// login name is still the one PAM checks.
+    #[test]
+    fn the_full_name_is_shown_and_the_login_name_checked() {
+        let lock = lock().with_shown_name("Camille Martin");
+        assert_eq!(lock.shown, "Camille Martin");
+        assert_eq!(lock.user, "camille");
+        let lock = lock.rescue();
+        assert_eq!(lock.shown, "Camille Martin");
+    }
+
+    #[test]
+    fn without_a_full_name_the_login_name_is_shown() {
+        assert_eq!(lock().shown, "camille");
+        assert_eq!(lock().with_shown_name("  ").shown, "camille");
     }
 }
