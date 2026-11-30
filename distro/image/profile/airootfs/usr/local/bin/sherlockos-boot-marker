@@ -364,8 +364,10 @@ done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
 
-# The commands the release notes give (lot Q-113): in the PATH a terminal has.
+# The commands the release notes give (lot Q-113): in the PATH a terminal has, where their program
+# is installed (an installed system; the key has no sherlockos-update).
 for command in sherlockos-update; do
+	[ -e "/usr/lib/sherlockos/$command" ] || continue
 	PATH=/usr/local/bin:/usr/bin command -v "$command" >/dev/null 2>&1 || {
 		printf 'sherlockos: command not in the PATH: %s\n' "$command" >"$serial"
 		ok=0
