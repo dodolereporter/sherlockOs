@@ -68,10 +68,18 @@ install -m 644 -o builder -g builder "$recipe/PKGBUILD" "$recipe"/*.install "$wo
     --output="$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz" HEAD
 chown builder:builder "$work/sherlockos-$SHERLOCKOS_PKGVER.tar.gz"
 
+# A cargo target kept from the builds before (container.sh, ARCH_CARGO_TARGET): the builder's.
+if [[ -n "${SHERLOCKOS_CARGO_TARGET_DIR:-}" ]]; then
+    chown builder:builder "$SHERLOCKOS_CARGO_TARGET_DIR"
+    printf 'packages: cargo target kept from the builds before, %s\n' \
+        "$(du -sh "$SHERLOCKOS_CARGO_TARGET_DIR" 2>/dev/null | cut -f1)"
+fi
+
 # makepkg does not run as root: the build dependencies of the recipe are installed here, from
 # its .SRCINFO, then the builder builds without makepkg checking them again.
 as_builder() {
     runuser -u builder -- env CARGO_HOME=/cache/cargo SHERLOCKOS_PKGVER="$SHERLOCKOS_PKGVER" \
+        SHERLOCKOS_CARGO_TARGET_DIR="${SHERLOCKOS_CARGO_TARGET_DIR:-}" \
         SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
         SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
         SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"
@@ -86,6 +94,28 @@ pacman -S --noconfirm --needed --asdeps "${needed[@]}"
 rm -rf "$output"
 install -d "$output"
 cp "$work"/*.pkg.tar.zst "$output/"
+
+# The other programs we package, from their authors' sources at a pinned version (one folder each
+# in distro/packages, beside sherlockos). Never our own recipes, which other scripts build:
+# sherlockos-* (this script above, build-any.sh, build-keyring.sh) and nvidia-open (the kernel
+# set, distro/kernels).
+for other in "$repo"/distro/packages/*/PKGBUILD; do
+    folder="$(dirname "$other")"
+    name="$(basename "$folder")"
+    case "$name" in sherlockos | sherlockos-* | nvidia-open) continue ;; esac
+    rm -rf "${work:?}-$name"
+    install -d -o builder -g builder "$work-$name"
+    # The whole folder: a recipe may come with its .install or other local files.
+    cp -a "$folder/." "$work-$name/"
+    chown -R builder:builder "$work-$name"
+    mapfile -t needed < <(cd "$work-$name" && as_builder makepkg --printsrcinfo |
+        sed -n 's/^\tmakedepends = //p')
+    if [[ ${#needed[@]} -gt 0 ]]; then
+        pacman -S --noconfirm --needed --asdeps "${needed[@]}"
+    fi
+    (cd "$work-$name" && as_builder makepkg --force --noconfirm --nodeps)
+    cp "$work-$name"/*.pkg.tar.zst "$output/"
+done
 (cd "$output" && repo-add --quiet sherlockos.db.tar.zst ./*.pkg.tar.zst)
 # pacman reads sherlockos.db: plain files rather than repo-add's links, which some uploads lose.
 for link in sherlockos.db sherlockos.files; do

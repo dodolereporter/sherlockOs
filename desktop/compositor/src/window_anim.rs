@@ -60,6 +60,9 @@ struct Ghost {
     fade: motion::Fade,
     decoration: f32,
     workspace: String,
+    /// The blur its glass asked for, in the coordinates of `rect`, cut to its corners, and the
+    /// opacity of that blur (lot D-42).
+    blur: (Vec<Rectangle<i32, Logical>>, f32),
 }
 
 /// The setting, the windows closing, and the backend's way to keep their last image.
@@ -188,13 +191,23 @@ impl State {
             None => None,
         };
         let arrangement = Arrangement::of(window);
+        let decoration = if arrangement.maximized { 0.0 } else { 1.0 };
+        let blur = match self.space.element_geometry(window) {
+            Some(content) => {
+                let radius = render::corner_radius(geometry.size) * decoration;
+                let place = (content, window.geometry());
+                render::window_blur_at_rest(&surface, place, geometry, radius)
+            }
+            None => (Vec::new(), 1.0),
+        };
         let ghost = Ghost {
             owner: surface.id(),
             rect: geometry,
             texture,
             fade: close_fade(self.now()),
-            decoration: if arrangement.maximized { 0.0 } else { 1.0 },
+            decoration,
             workspace: self.workspace_of(window),
+            blur,
         };
         self.window_anims.ghosts.push(ghost);
         self.queue_redraw();
@@ -250,6 +263,15 @@ pub(crate) fn push_closing(
             rect,
             alpha,
         });
+        // Its blur shrinks and fades with it, and goes with it (lot D-42).
+        let (region, opacity) = &ghost.blur;
+        if !region.is_empty() && alpha * opacity > 0.0 {
+            items.push(Item::Blur {
+                key: Key::of(owner.clone(), Part::Blur),
+                rects: render::ghost_blur(view, ghost.rect, scale, region),
+                alpha: alpha * opacity,
+            });
+        }
         if ghost.decoration > 0.0 {
             // The shadow shrinks with the window: its offset and blur too.
             let radius = render::corner_radius(ghost.rect.size)

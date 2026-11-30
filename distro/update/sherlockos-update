@@ -15,6 +15,9 @@
 #   SHERLOCKOS_UPDATE_KEYRING   the key of the index, /usr/share/pacman/keyrings/sherlockos.gpg
 #   SHERLOCKOS_UPDATE_POWER     the power supplies, /sys/class/power_supply by default
 #   SHERLOCKOS_UPDATE_NOTIFIER  the notifier, /usr/lib/sherlockos/sherlockos-update-notify
+#   SHERLOCKOS_UPDATE_MIGRATE   the migrations, /usr/lib/sherlockos/sherlockos-migrate
+#   SHERLOCKOS_UPDATE_SNAPSHOTS snapper's snapshots, /.snapshots by default
+#   SHERLOCKOS_UPDATE_PACNEW    the .pacnew handler, /usr/lib/sherlockos/sherlockos-pacnew
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -22,9 +25,16 @@ export LC_ALL=C
 conf="${SHERLOCKOS_UPDATE_CONF:-/etc/sherlockos/update.conf}"
 state="${SHERLOCKOS_UPDATE_STATE:-/var/lib/sherlockos-update}"
 keyring="${SHERLOCKOS_UPDATE_KEYRING:-/usr/share/pacman/keyrings/sherlockos.gpg}"
-mirrorlist=/etc/pacman.d/sherlockos-mirrorlist
+# The mirrorlists pacman.conf includes: <mirrors>/sherlockos for [sherlockos], <mirrors>/arch
+# for [core], [extra] and [multilib]. <mirrors> is a link to a folder of the index's serial,
+# replaced in one rename, so that both always come from the same index.
+mirrors=/etc/pacman.d/sherlockos-mirrors
 notifier="${SHERLOCKOS_UPDATE_NOTIFIER:-/usr/lib/sherlockos/sherlockos-update-notify}"
 power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
+# The migrations of what no package owns (sherlockos-migrate), run after the packages.
+migrate="${SHERLOCKOS_UPDATE_MIGRATE:-/usr/lib/sherlockos/sherlockos-migrate}"
+snapshots="${SHERLOCKOS_UPDATE_SNAPSHOTS:-/.snapshots}"
+pacnew="${SHERLOCKOS_UPDATE_PACNEW:-/usr/lib/sherlockos/sherlockos-pacnew}"
 # Programs during which nothing is installed: games (Steam's launcher, gamescope).
 busy_programs=(gamescope gamescope-wl reaper)
 # Units that must still be active after the update when they were before.
@@ -53,6 +63,7 @@ declare -A setting=(
     [min_battery]=40
     [index_url]=https://github.com/dodolereporter/sherlockOs/releases/download/repo-current/sherlockos-index.asc
     [releases_url]=https://github.com/dodolereporter/sherlockOs/releases/download
+    [archive_url]=https://archive.archlinux.org/repos
 )
 read_settings() {
     local line key value
@@ -81,7 +92,7 @@ valid_setting() {
         mode) [[ "$2" =~ ^(auto|notify|never)$ ]] ;;
         time) [[ "$2" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ;;
         min_battery) [[ "$2" =~ ^[0-9]{1,3}$ && "$2" -le 100 ]] ;;
-        index_url | releases_url) [[ "$2" =~ ^(https|file)://[A-Za-z0-9._~:/?#@!\$\&\'()*+,\;=%-]+$ ]] ;;
+        index_url | releases_url | archive_url) [[ "$2" =~ ^(https|file)://[A-Za-z0-9._~:/?#@!\$\&\'()*+,\;=%-]+$ ]] ;;
         *) return 1 ;;
     esac
 }
@@ -113,10 +124,11 @@ take_lock() {
 }
 
 # Follows the signed index: its signature by the key of sherlockos-keyring, its serial greater
-# than the last one taken. Then the mirrorlist names its release, replaced in one rename. An
-# index missing or not valid changes nothing: the machine stays on its release.
+# than the last one taken. Then the mirrorlists name its release of [sherlockos] and the date of
+# the Arch Linux Archive the CI built and booted it with, both switched in one rename. An index
+# missing or not valid changes nothing: the machine stays where it is.
 follow_index() {
-    local index="$state/index" serial tag last=0
+    local index="$state/index" serial tag date last=0 folder
     curl -fsS --proto '=https,file' --max-time 60 --max-filesize 16384 --retry 2 \
         -o "$index.asc" "${setting[index_url]}" || {
         log "no index to read: staying on the release in use"
@@ -128,7 +140,9 @@ follow_index() {
     fi
     serial="$(sed -n 's/^serial=\([0-9]\{14\}\)$/\1/p' "$index" | head -n 1)"
     tag="$(sed -n 's/^tag=//p' "$index" | head -n 1)"
-    if [[ -z "$serial" || ! "$tag" =~ $tag_pattern ]] || ! grep -qx 'format=1' "$index"; then
+    date="$(sed -n 's/^arch_snapshot=//p' "$index" | head -n 1)"
+    if [[ -z "$serial" || ! "$tag" =~ $tag_pattern || ! "$date" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] ||
+        ! grep -qx 'format=1' "$index"; then
         log "warning: the index is not one this version reads: ignored"
         return 0
     fi
@@ -138,12 +152,20 @@ follow_index() {
         log "warning: the index is older than the one taken ($serial < $last): ignored"
         return 0
     fi
-    if [[ "$serial" -gt "$last" || ! -f "$mirrorlist" ]]; then
+    if [[ "$serial" -gt "$last" || ! -e "$mirrors/sherlockos" || ! -e "$mirrors/arch" ]]; then
+        folder="$mirrors.d/$serial"
+        rm -rf "$folder"
+        mkdir -p "$folder"
         printf '# Written by sherlockos-update from the signed index (docs/updates.md).\nServer = %s/%s\n' \
-            "${setting[releases_url]%/}" "$tag" >"$mirrorlist.new"
-        mv -f "$mirrorlist.new" "$mirrorlist"
+            "${setting[releases_url]%/}" "$tag" >"$folder/sherlockos"
+        # shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
+        printf '# Written by sherlockos-update: Arch at the date the CI tested (docs/updates.md).\nServer = %s/%s/$repo/os/$arch\n' \
+            "${setting[archive_url]%/}" "$date" >"$folder/arch"
+        ln -sfn "$(basename "$mirrors").d/$serial" "$mirrors.new"
+        mv -Tf "$mirrors.new" "$mirrors"
+        find "$mirrors.d" -mindepth 1 -maxdepth 1 ! -name "$serial" -exec rm -rf {} +
         printf '%s\n' "$serial" >"$state/serial"
-        log "repository: release $tag"
+        log "repository: release $tag, Arch of $date"
     fi
 }
 
@@ -200,6 +222,7 @@ kernel_guard() {
 
 check() {
     local count reasons
+    check_firmware
     follow_index
     make_plan
     count="$(wc -l <"$state/plan")"
@@ -233,6 +256,41 @@ due() {
 }
 mark_run() {
     date +%s >"$state/last-run"
+    flatpak_due=yes
+}
+
+# The Flatpak applications, of the system and of each user, in the same window as the system: after
+# it, when the run installs (mode auto, or asked by the user) and nothing waits (battery, game,
+# presentation). Their output goes to the journal; a failure is said in the state, never fails the
+# update of the system.
+flatpak_due=no
+update_flatpaks() {
+    local when="$1" reason code user home result=updated
+    [[ "$flatpak_due" == yes ]] && command -v flatpak >/dev/null || return 0
+    [[ "$when" == --now || "${setting[mode]}" == auto ]] || return 0
+    reason="$(wait_reason)"
+    if [[ -n "$reason" ]]; then
+        log "flatpak: waiting: $reason"
+        return 0
+    fi
+    code=0
+    timeout 1h flatpak update --system --noninteractive --assumeyes 2>&1 | sed 's/^/flatpak (system): /' ||
+        code=$?
+    [[ "$code" == 0 ]] || { log "warning: flatpak (system) failed: $code"; result=failed; }
+    # Each user with applications of their own, as that user.
+    while IFS=: read -r user _ uid _ _ home _; do
+        [[ "$uid" -ge 1000 && "$uid" -lt 60000 && -d "$home/.local/share/flatpak" ]] || continue
+        code=0
+        timeout 1h runuser -u "$user" -- env HOME="$home" flatpak update --user --noninteractive --assumeyes 2>&1 |
+            sed "s/^/flatpak ($user): /" || code=$?
+        [[ "$code" == 0 ]] || { log "warning: flatpak ($user) failed: $code"; result=failed; }
+    done < <(getent passwd)
+    # Beside the result of the system, which it does not replace.
+    {
+        grep -v '^flatpak=' "$state/state" 2>/dev/null || true
+        printf 'flatpak=%s\n' "$result"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
 }
 
 # Why the update must wait, or nothing: on battery under the least charge, or during a game or a
@@ -311,8 +369,131 @@ install_failed() {
     fail "$@"
 }
 
+# The .pacnew the update left: ours merged or replaced when that is safe (sherlockos-pacnew), the
+# others listed in $state/pacnew for the user, who is told once per list. Nothing is overwritten
+# without the user. Never fails the update.
+handle_pacnew() {
+    local count
+    [[ -x "$pacnew" ]] || return 0
+    "$pacnew" merge "$state/plan" | tee "$state/pacnew.out" | grep -v '^review ' || true
+    sed -n 's/^review //p' "$state/pacnew.out" >"$state/pacnew"
+    count="$(wc -l <"$state/pacnew")"
+    {
+        grep -v '^pacnew=' "$state/state" 2>/dev/null || true
+        printf 'pacnew=%s\n' "$count"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
+    [[ "$count" -gt 0 ]] || return 0
+    log "$count configuration file(s) to compare with their .pacnew: $(tr '\n' ' ' <"$state/pacnew")"
+    if [[ "$(cat "$state/pacnew.told" 2>/dev/null)" != "$(sha256sum <"$state/pacnew")" ]]; then
+        sha256sum <"$state/pacnew" >"$state/pacnew.told"
+        notify_users pacnew "$count"
+    fi
+}
+
 snapshot() {
     snapper --no-dbus -c root create --cleanup-algorithm number --print-number "$@"
+}
+
+# Whether migrations wait to be applied: the ones the packages just installed bring.
+migrations_pending() {
+    [[ -x "$migrate" ]] && "$migrate" status 2>/dev/null | grep -q '^pending='
+}
+
+# Applies the migrations after the packages, before the restart is proposed. One that fails stops
+# them: the system goes back to the snapshot taken before the update, at the next start.
+migrated=no
+apply_migrations() {
+    local pre="$1" failed
+    migrations_pending || return 0
+    if "$migrate" run | tee "$state/migrate.out"; then
+        migrated=yes
+        return 0
+    fi
+    failed="$(sed -n 's/^migration \(.*\): failed .*/\1/p' "$state/migrate.out" | tail -n 1)"
+    roll_back "$pre" "the migration ${failed:-of the update} failed"
+}
+
+# Goes back to the snapshot taken before the update, as `snapper rollback` does by hand
+# (docs/updates.md): a writable copy of it becomes the default subvolume, which the boot menu then
+# names; the running system changes at the next start. The state is written into that copy too,
+# which holds the one of before the update, so that the user still sees what happened, and the
+# timer does not try this release again.
+roll_back() {
+    local pre="$1" reason="$2" number copy
+    log "$reason: going back to snapshot $pre"
+    # The description shows in the boot menu: interface text, in French.
+    # check-language: allow-next-line
+    if ! number="$(snapper --no-dbus -c root rollback --print-number --description "Retour avant la mise à jour" "$pre")" ||
+        [[ ! "$number" =~ ^[0-9]+$ ]]; then
+        install_failed "$reason, and going back to snapshot $pre failed"
+    fi
+    sherlockos-grub-config || log "warning: the boot menu could not be written for snapshot $number"
+    cp -f "$state/serial" "$state/failed-serial" 2>/dev/null || true
+    record result=rolled-back restart=yes "snapshot=$pre" "reason=$reason"
+    copy="$snapshots/$number/snapshot$state"
+    if [[ -d "$snapshots/$number/snapshot" ]]; then
+        mkdir -p "$copy"
+        cp -f "$state/state" "$copy/state"
+        cp -f "$state/failed-serial" "$copy/failed-serial" 2>/dev/null || true
+    fi
+    notify_users rolled-back 0 "$pre"
+    exit 1
+}
+
+# Whether the release in use is one whose migrations failed, and that went back.
+release_failed() {
+    [[ -f "$state/failed-serial" && "$(cat "$state/failed-serial")" == "$(cat "$state/serial" 2>/dev/null)" ]]
+}
+
+# Migrations left by an update made outside this service (pacman -Syu by hand): applied with the
+# same snapshots, when nothing waits. Not those of a release that already went back: the system
+# goes back at its next start.
+migrate_alone() {
+    local pre
+    migrations_pending || return 0
+    ! release_failed || return 0
+    [[ -z "$(wait_reason)" ]] || return 0
+    snapper --no-dbus -c root list >/dev/null 2>&1 ||
+        install_failed "no snapshot can be taken (snapper, configuration root): no migration applied"
+    # check-language: allow-next-line
+    pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
+        install_failed "the snapshot before the migrations failed: no migration applied"
+    apply_migrations "$pre"
+    # check-language: allow-next-line
+    snapshot --type post --pre-number "$pre" --description "Après la mise à jour" >/dev/null ||
+        log "warning: the snapshot after the migrations failed"
+    record result=installed installed=0 restart=yes "snapshot=$pre" available=0
+}
+
+# The firmware of the machine and of its devices, through fwupd when it is installed: a new version
+# is said to the user, once per list, and never installed here (only with the user's own consent,
+# in fwupd's tools). The list goes to $state/firmware, its count to the state. Never fails.
+check_firmware() {
+    local code=0 count
+    command -v fwupdmgr >/dev/null || return 0
+    # Nothing is ever asked: a question would wait on an input that is not there.
+    timeout 300 fwupdmgr refresh </dev/null >/dev/null 2>&1 || code=$?
+    # 2: the metadata was fresh already.
+    [[ "$code" == 0 || "$code" == 2 ]] || log "warning: fwupd could not refresh its metadata ($code)"
+    code=0
+    timeout 300 fwupdmgr get-updates --json --no-unreported-check </dev/null 2>/dev/null >"$state/firmware.json" ||
+        code=$?
+    [[ "$code" == 0 || "$code" == 2 ]] || { log "warning: fwupd could not list the updates ($code)"; return 0; }
+    jq -r '.Devices[]? | select((.Releases // []) | length > 0) | "\(.Name): \(.Version // "?") -> \(.Releases[0].Version)"' \
+        "$state/firmware.json" 2>/dev/null >"$state/firmware" || : >"$state/firmware"
+    count="$(wc -l <"$state/firmware")"
+    {
+        grep -v '^firmware=' "$state/state" 2>/dev/null || true
+        printf 'firmware=%s\n' "$count"
+    } >"$state/state.new"
+    mv -f "$state/state.new" "$state/state"
+    [[ "$count" -gt 0 ]] || return 0
+    log "firmware: $count update(s) available, not installed: $(tr '\n' ';' <"$state/firmware")"
+    if [[ "$(cat "$state/firmware.told" 2>/dev/null)" != "$(sha256sum <"$state/firmware")" ]]; then
+        sha256sum <"$state/firmware" >"$state/firmware.told"
+        notify_users firmware "$count"
+    fi
 }
 
 # Installs the plan made by check: the snapshot before, the databases of the plan put in place,
@@ -353,6 +534,8 @@ install_plan() {
     fi
     SNAP_PAC_SKIP=y "${inhibit[@]}" pacman -Su --noconfirm ||
         install_failed "pacman failed: the system can go back to snapshot $pre"
+    apply_migrations "$pre"
+    handle_pacnew
 
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
@@ -361,7 +544,7 @@ install_plan() {
     for unit in $(comm -13 <(printf '%s\n' "$failed_before") <(units_failed)); do
         problems="${problems:+$problems; }$unit failed"
     done
-    if awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages" ||
+    if [[ "$migrated" == yes ]] || awk '{ print $1 }' "$state/plan" | grep -qE "$restart_packages" ||
         [[ ! -d "/usr/lib/modules/$(uname -r)" ]]; then
         restart=yes
     fi
@@ -393,11 +576,18 @@ run() {
     take_lock
     check || status=$?
     case "$status" in
-        0) mark_run; return 0 ;;
+        0) mark_run; migrate_alone; return 0 ;;
         20) mark_run; notify_once held; return 0 ;;
         10) ;;
         *) return "$status" ;;
     esac
+    # A release whose migrations failed, and that went back: the timer waits for the next one;
+    # the user may still ask for it.
+    if [[ "$when" == --scheduled ]] && release_failed; then
+        log "this release went back after a failed migration: waiting for the next one"
+        mark_run
+        return 0
+    fi
     pacman -Swu --dbpath "$state/db" --noconfirm >/dev/null || fail "the packages cannot be downloaded"
     if [[ "$when" == --scheduled && "${setting[mode]}" == notify ]]; then
         log "downloaded, waiting for the user"
@@ -432,6 +622,7 @@ case "$1" in
     run)
         [[ "${2:-}" =~ ^--(scheduled|now)$ ]] || { log "usage: sherlockos-update run --scheduled | --now"; exit 2; }
         run "$2"
+        update_flatpaks "$2"
         ;;
     *)
         log "unknown command: $1"

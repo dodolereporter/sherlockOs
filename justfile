@@ -222,16 +222,30 @@ test-keyring:
 test-publish:
     distro/arch/container.sh distro/packages/tests/test-publish.sh
 
+# Tests the tags of the version releases, then release.sh against a fake GitHub (docs/releases.md)
+test-release:
+    distro/packages/tests/test-release-tag.sh
+    distro/packages/tests/test-release.sh
+
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
+    distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
     distro/arch/container.sh distro/update/tests/test-package.sh
+    distro/update/tests/test-advance.sh
+    distro/update/tests/test-check-migrations.sh
+    distro/update/tests/test-migrate.sh
 
-# Checks the scripts of the publication and of the updates with shellcheck (docs/publishing.md)
+# Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
-    shellcheck -x distro/packages/publish.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD
-    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install
+    shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
+    shellcheck -x distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
+    shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
+    shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
+    shellcheck distro/update/migrations/[0-9]*
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)
 disk:

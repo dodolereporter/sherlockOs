@@ -31,7 +31,8 @@ pub enum Step {
     Identity,
     /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them.
     Mount,
-    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB.
+    /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB, the
+    /// migrations marked applied.
     Configure,
     /// The user's account, an administrator; root locked.
     Account,
@@ -168,7 +169,7 @@ pub fn mounts(fstab: &str) -> Vec<Mount> {
         .collect()
 }
 
-/// A file of the image (fstab, GRUB's menu) with the UUIDs of this disk: each `old` replaced by
+/// A file of the image (fstab) with the UUIDs of this disk: each `old` replaced by
 /// its `new` wherever it is.
 pub fn replace_uuids(text: &str, pairs: &[(&str, &str)]) -> String {
     let mut out = text.to_owned();
@@ -178,6 +179,45 @@ pub fn replace_uuids(text: &str, pairs: &[(&str, &str)]) -> String {
         }
     }
     out
+}
+
+/// How `grub-install` is run: for the firmware's own entry, or on the fallback path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrubInstall {
+    /// The firmware's entry « SherlockOS »; `nvram` false when its variables cannot be written.
+    Entry { nvram: bool },
+    /// `EFI/BOOT/BOOTX64.EFI`, which every firmware boots from a disk.
+    Removable,
+}
+
+/// The arguments of `grub-install`, run in the installed system. As `distro/disk/build.sh` lays
+/// it out (lot S-11c, `docs/disk.md`): GRUB's modules and menu on the EFI partition, in
+/// `/efi/grub`, so that they survive a `snapper rollback`, which changes the subvolume of `/`.
+pub fn grub_install(how: GrubInstall) -> Vec<&'static str> {
+    let mut args = vec![
+        "grub-install",
+        "--target=x86_64-efi",
+        "--efi-directory=/efi",
+        "--boot-directory=/efi",
+    ];
+    match how {
+        GrubInstall::Entry { nvram } => {
+            args.push("--bootloader-id=SherlockOS");
+            if !nvram {
+                args.push("--no-nvram");
+            }
+        }
+        GrubInstall::Removable => args.push("--removable"),
+    }
+    args
+}
+
+/// The default subvolume's path, from `btrfs subvolume get-default`: « ID 256 gen 42 top level 5
+/// path @ » gives `@`, the subvolume `/` is mounted from.
+pub fn default_subvolume(said: &str) -> Option<String> {
+    let line = said.lines().find(|l| l.starts_with("ID "))?;
+    let path = line.split_once(" path ")?.1.trim();
+    (!path.is_empty()).then(|| path.to_owned())
 }
 
 /// The X11 keyboard file as `localectl` writes it, read back by `localectl status`.
@@ -209,6 +249,33 @@ pub fn vconsole(current: &str, keymap: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grub_goes_on_the_efi_partition_as_on_the_disk_image() {
+        let entry = grub_install(GrubInstall::Entry { nvram: true });
+        assert!(entry.contains(&"--efi-directory=/efi"));
+        assert!(entry.contains(&"--boot-directory=/efi"));
+        assert!(entry.contains(&"--bootloader-id=SherlockOS"));
+        assert!(!entry.contains(&"--no-nvram"));
+        assert!(grub_install(GrubInstall::Entry { nvram: false }).contains(&"--no-nvram"));
+        let removable = grub_install(GrubInstall::Removable);
+        assert!(removable.contains(&"--boot-directory=/efi"));
+        assert!(removable.contains(&"--removable"));
+        assert!(!removable.iter().any(|a| a.starts_with("--bootloader-id")));
+    }
+
+    #[test]
+    fn the_default_subvolume_is_read() {
+        assert_eq!(
+            default_subvolume("ID 256 gen 42 top level 5 path @\n").as_deref(),
+            Some("@")
+        );
+        assert_eq!(
+            default_subvolume("ID 300 gen 9 top level 260 path @snapshots/1/snapshot").as_deref(),
+            Some("@snapshots/1/snapshot")
+        );
+        assert_eq!(default_subvolume("ID 5 (FS_TREE)"), None);
+    }
     use crate::plan::EXAMPLE;
 
     #[test]

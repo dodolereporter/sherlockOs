@@ -1,0 +1,22 @@
+#!/bin/sh
+# Lot S-20, on systems installed before it: SherlockOS's splash in the initramfs, as a new
+# installation has it (docs/splash.md). The packages came with the update, as dependencies of
+# sherlockos-desktop: plymouth, and sherlockos-plymouth, which makes its theme plymouth's and puts
+# plymouth's hook right after udev (/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf).
+# mkinitcpio's own pacman hook builds the initramfs images again when plymouth comes; when it did not
+# (plymouth was already there), they are built again here. The quiet command line with the splash
+# is the one of GRUB's theme (lot S-19). Runs again as well: an initramfs that holds the splash is
+# left, and so are another theme chosen by the user and a hook's file removed.
+set -eu
+
+theme=usr/share/plymouth/themes/sherlockos/sherlockos.plymouth
+image=/boot/initramfs-linux.img
+[ -f "/$theme" ] || exit 0
+[ -f "$image" ] || exit 0
+[ -f /etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf ] || exit 0
+[ "$(plymouth-set-default-theme 2>/dev/null || true)" = sherlockos ] || exit 0
+if lsinitcpio "$image" 2>/dev/null | grep -q "$theme\$"; then
+	exit 0
+fi
+mkinitcpio -P
+echo "initramfs built again with SherlockOS's splash"

@@ -28,6 +28,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Item | Choice |
 | --- | --- |
 | Packages | Arch's `base`, `linux`, `linux-lts`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
+| Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
 | Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
@@ -78,11 +79,13 @@ The job `image` of `.github/workflows/ci-distro.yml` runs after `packages`, on a
 own:
 
 1. downloads the repository built by `packages`;
-2. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
-3. restores the build image of the bench from the cache of `ci-boot.yml`, then runs
-   `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
+2. runs `just disk`, restores the build image of the bench from the cache of `ci-boot.yml`, and
+   boots the disk with each of its kernels (`docs/disk.md`); the key's installer carries this disk's
+   system, built once for both since lot Q-94;
+3. runs `just image`, and uploads the ISO as the `sherlockos-image` artifact, kept 3 days;
+4. runs `just test-boot` on the ISO, with 2048 MiB, 240 s and a network card behind QEMU's user
    network (`BOOT_NETWORK=1`);
-4. uploads the serial log and the screenshot as `image-boot`, even on failure.
+5. uploads the serial logs and the screenshots as `disk-boot` and `image-boot`, even on failure.
 
 The repository used by the image is the one of the same run, read from the disk with
 `SigLevel = Optional TrustAll`: its signatures, when it has some, add nothing between two steps of

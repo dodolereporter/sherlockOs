@@ -10,6 +10,9 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | Path | Installed as | Content |
 | --- | --- | --- |
 | `distro/update/sherlockos-update` | `/usr/lib/sherlockos/sherlockos-update` | The script |
+| `distro/update/sherlockos-migrate` | `/usr/lib/sherlockos/sherlockos-migrate` | The migrations' runner |
+| `distro/update/migrations/NNNN-name` | `/usr/lib/sherlockos/migrations/` | The migrations |
+| `distro/update/sherlockos-pacnew` | `/usr/lib/sherlockos/sherlockos-pacnew` | The `.pacnew` left by an update |
 | `distro/update/sherlockos-update-notify` | `/usr/lib/sherlockos/sherlockos-update-notify` | The notifications, run as the user |
 | `distro/update/sherlockos-update.service`, `.timer` | `/usr/lib/systemd/system/` | The scheduled run, every quarter of an hour, enabled by the package |
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
@@ -31,6 +34,7 @@ never run; a line that is not valid is ignored and said in the journal, and the 
 | `min_battery` | 0 to 100, percent, on battery only | `40` | Yes |
 | `index_url` | `https://` (or `file://` for the tests) | the index of `repo-current` | No |
 | `releases_url` | `https://` (or `file://`) | the releases of the repository | No |
+| `archive_url` | `https://` (or `file://`) | `https://archive.archlinux.org/repos` | No |
 
 The page of Control Room comes later; it writes this file through the settings server, from the
 schema.
@@ -41,10 +45,13 @@ schema.
    check stops with status 75.
 2. **The index.** It downloads the index (16 KiB at most, https only), checks it with `gpgv`
    and the key installed by `sherlockos-keyring`, and that its `serial` is not smaller than the
-   last one taken (`/var/lib/sherlockos-update/serial`). Then
-   `/etc/pacman.d/sherlockos-mirrorlist` names its release, written to a new file renamed over
-   the old one. A missing index, a bad signature, an older serial, an unknown format: nothing
-   changes, the machine stays on its release.
+   last one taken (`/var/lib/sherlockos-update/serial`). Then it writes, in
+   `/etc/pacman.d/sherlockos-mirrors.d/<serial>/`, `sherlockos` (the release of the index) and
+   `arch` (the Arch Linux Archive at the index's `arch_snapshot`, the date the CI built and booted
+   that release with), and switches the link `/etc/pacman.d/sherlockos-mirrors` to that folder in
+   one rename (ADR 0045): pacman reads both from the same index, or both from the previous one.
+   A missing index, a bad signature, an older serial, an unknown format or date: nothing
+   changes, the machine stays where it is.
 3. **The plan**, on a copy of the sync databases in `/var/lib/sherlockos-update/db`, with the
    real local database, as Arch's `checkupdates` does: pacman's own databases are not touched, so
    that a check never leaves a system whose databases are newer than its packages (a partial
@@ -56,6 +63,13 @@ schema.
    without its module, and nothing else is installed in the meantime (that would be a partial
    update). pacman would refuse the transaction anyway; the check says why before anything is
    downloaded.
+
+**Firmware.** When fwupd is installed (lot S-23a), each check first asks it for new firmware of the
+machine and of its devices (`fwupdmgr refresh`, then `fwupdmgr get-updates --json`, nothing asked
+on a terminal). A device with a new version is listed in `/var/lib/sherlockos-update/firmware`
+(« name: version -> new version »), counted in the state (`firmware`), and the user is told « Nouveau
+firmware disponible » once per list. **The service never installs a firmware**: only the user
+does, with fwupd's own tools, after reading what it changes.
 
 Status: 0 up to date, 10 an update is ready, 20 held back, 75 busy, 1 an error.
 
@@ -85,15 +99,88 @@ notification or Control Room, whatever the mode and the time.
    keyrings first if they change (`archlinux-keyring`, `sherlockos-keyring`), then
    `pacman -Su --noconfirm`: the whole upgrade checked by the plan and the guard, never part of
    it. A question whose default answer is no (a conflict) stops pacman: nothing is forced.
-7. **Checks after.** `pacman -Dk`; every unit of `dbus`, `systemd-logind`, `NetworkManager` and
+7. **Migrations**, right after the packages: those the new `sherlockos-update` brings and the
+   system has not applied yet (below). One that fails stops them, and the system goes back to the
+   snapshot of step 5.
+8. **The `.pacnew`** (below).
+9. **Checks after.** `pacman -Dk`; every unit of `dbus`, `systemd-logind`, `NetworkManager` and
    `greetd` active before is still active; no unit failed that had not before. A problem is
    written in the state (`result=problems`, `reason`), with the snapshot to go back to.
    A restart is needed when the kernel, the NVIDIA modules, `systemd`, `glibc`, Mesa or the
-   compositor changed, or the running kernel's modules are gone (`restart=yes`).
-8. **The snapshot after**, `--type post`, paired with the one before.
+   compositor changed, a migration was applied, or the running kernel's modules are gone
+   (`restart=yes`).
+10. **The snapshot after**, `--type post`, paired with the one before.
+
+**Flatpak.** When the run has checked (and installed, if there was something) in mode `auto`, or
+was asked by the user, the Flatpak applications are updated after the system, if `flatpak` is
+installed: those of the system (`flatpak update --system --noninteractive`), then those of each
+user who has some (`~/.local/share/flatpak`), as that user. Not while the run waits (battery, game,
+presentation), not in mode `notify` without the user, nor more than once per run of the day. What
+Flatpak says goes to the journal of the service; `flatpak=updated` or `flatpak=failed` goes to the
+state beside the system's result, which a failure of Flatpak never changes.
 
 An attempt counts even when it fails: the next one is at the next scheduled time, not a snapshot
 every quarter of an hour. Everything is written to the journal of the service.
+
+## Migrations
+
+From the first beta of 2027.0.0, a system installed from any preview reaches the next one, and
+every one after, by its updates, without being installed again. Packages bring their own files;
+what no package owns (the subvolumes, `fstab`, the initramfs's hooks, GRUB on the EFI partition,
+files the installer wrote in `/etc`) changes on installed systems through a **migration**.
+
+A migration is an executable file of `distro/update/migrations/`, named `NNNN-name`: the next
+number, four digits, then lower case letters, digits and `-`. The package `sherlockos-update`
+installs them in `/usr/lib/sherlockos/migrations`. `sherlockos-migrate`:
+
+| Command | What it does |
+| --- | --- |
+| `sherlockos-migrate status` | `applied=NNNN`, then `pending=NNNN-name` for each one to apply |
+| `sherlockos-migrate run` | Applies those, in the order of their numbers, each once; stops at the first that fails |
+| `sherlockos-migrate baseline` | Marks every migration present as applied: a new system has nothing to migrate |
+
+- **Once each, in order.** `/var/lib/sherlockos/migration` holds the number of the last one
+  applied, written after each success; a system without it applies them all. Two migrations of
+  one number are refused, and nothing runs.
+- **Idempotent.** A migration runs as root from `/`, nothing on its standard input,
+  `SHERLOCKOS_MIGRATION` set to its name, 30 minutes at most. It must give the same result when
+  it runs again (after a failure, or on a system installed before the migrations existed): it
+  checks before it changes, and changes by writing a new file renamed over the old one.
+- **Journal.** What it prints goes, after its name, to the journal of the service and to
+  `/var/log/sherlockos/migrations.log` (in `@log`: it stays when the system goes back).
+- **When.** `sherlockos-update run` applies them after `pacman -Su`, before the checks and the
+  restart it proposes. Migrations left by a `pacman -Syu` made by hand are applied at the next run,
+  between a snapshot before and one after, once nothing waits (battery, game).
+- **A new system.** The installer runs `sherlockos-migrate baseline` in the installed system, and
+  `distro/disk/build.sh` in the disk it builds.
+
+**A migration that fails** stops the migrations (the next ones are not applied, its name is kept in
+`/var/lib/sherlockos/migration-failed`). The update then goes back to the snapshot taken before
+it, as `snapper rollback` by hand does: a writable copy of that snapshot becomes btrfs's default
+subvolume, `sherlockos-grub-config` writes the boot menu for it, and the state (`result=rolled-back`,
+the migration named in `reason`) is written both in the running system and in that copy. The user
+is told « La mise à jour a été annulée », with « Redémarrer »: the next start boots the system of
+before the update. The timer does not try that release again; the next index, or « Installer »
+asked by the user, does.
+
+## Configuration files: the `.pacnew`
+
+When an update brings a new version of a file of `/etc` that was changed on the machine, pacman
+never overwrites it: it writes the new one beside it, `<file>.pacnew`. After `pacman -Su`,
+`sherlockos-pacnew merge` looks at each `.pacnew` of `/etc`:
+
+| The file | What happens |
+| --- | --- |
+| The same as its `.pacnew` | The `.pacnew` is removed |
+| Of our packages (group `sherlockos`), as the version before the update installed it | Replaced by the new one |
+| Of our packages, changed here on other lines than the new version changes | Both merged (`diff3 -m`, with the version before as the base, read from the package in pacman's cache) |
+| Of our packages, the same lines changed here and in the new version, or the version before not in the cache | Left as it is, with its `.pacnew` |
+| Of another package | Left as it is, with its `.pacnew` |
+
+A file replaced or merged is first copied into `/var/lib/sherlockos-update/pacnew-backup/`. The
+files left are listed in `/var/lib/sherlockos-update/pacnew`, counted in the state (`pacnew`), and
+the user is told « Fichiers de configuration à comparer » once per list: nothing is overwritten
+without the user.
 
 ## The service
 
@@ -122,11 +209,28 @@ by `notify-send` and our notification daemon:
 | Installed | « SherlockOS est à jour » | |
 | Installed, restart needed | « Redémarre pour finir la mise à jour » | « Redémarrer » (`systemctl reboot`) |
 | Downloaded, mode `notify` | « Mises à jour prêtes » | « Installer » |
+| A migration failed, gone back | « La mise à jour a été annulée », the snapshot named | « Redémarrer » |
 | Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
 | Failed | « La mise à jour a échoué », the snapshot named | |
 | Held back (kernel) | « Mise à jour en attente » | |
+| New firmware (fwupd) | « Nouveau firmware disponible », the number of devices, « Rien n'est installé sans ton accord » | |
+| `.pacnew` left to compare | « Fichiers de configuration à comparer », their number | |
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
+
+## Moving Arch's date
+
+Arch's packages come from the Arch Linux Archive at the date of `distro/arch/snapshot`, the one
+the CI tested (ADR 0045). The workflow `Arch snapshot` (`.github/workflows/arch-snapshot.yml`),
+every Monday and by hand, runs `distro/update/advance-arch-snapshot.sh`: yesterday's date, if
+the archive holds the databases of `core`, `extra` and `multilib` for it, written in place of
+the old one. It pushes the branch `auto/arch-snapshot`, opens (or updates) its pull request, and
+starts `CI Rust`, `CI boot` and `CI distro` on it: a pull request opened with the CI's token
+starts no workflow by itself. The pull request is merged only when they are green; the next
+release then carries the new date, and machines follow.
+
+The author allows it once: Settings, Actions, General, « Allow GitHub Actions to create and
+approve pull requests ».
 
 ## Going back
 
@@ -151,12 +255,15 @@ and on the kernel's command line. To check with S-11 and S-21.
 | Key | Value |
 | --- | --- |
 | `checked` | When the state was last written, UTC |
-| `result` | `up-to-date`, `available`, `held`, `ready`, `waiting`, `installed`, `problems`, `error` |
+| `result` | `up-to-date`, `available`, `held`, `ready`, `waiting`, `installed`, `problems`, `rolled-back`, `error` |
 | `available` | Packages to update |
 | `installed` | Packages installed by the last update |
 | `restart` | `yes` when the last update needs a restart |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
+| `pacnew` | The configuration files left with a `.pacnew` by the last update, listed in `pacnew` beside the state |
+| `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
 
 ## Tests
 
@@ -178,10 +285,30 @@ package: its files, the timer enabled, the settings kept on upgrade and valid, t
 by `systemd-analyze verify`; and the notifier with `notify-send` stood in for: texts, singular
 and plural, « Redémarrer » restarts, « Installer » starts the run asked, the snapshot named,
 arguments that are not numbers not shown. `test-run.sh` also checks who is told what, and that
-« en attente » is said once.
+« en attente » is said once. `test-check.sh` also checks Arch's mirrorlist at the index's date, both behind one link,
+an index with a malformed date ignored, the folders of older indexes removed.
+`test-check-migrations.sh`, in a throwaway git repository: the check of the workflow Migrations
+(ADR 0052, `docs/installer.md`), a change the installation writes refused alone, let through with a
+migration or a reason, the migrations added well numbered and executable.
+`test-run.sh` also runs migrations after the packages: one that fails, the system sent back to
+the snapshot before with its state, the user asked to restart, the release not tried again by the
+timer; then, at the next release, the migration left applied between two snapshots.
+`test-migrate.sh`, on any machine: the order, once each, the journal, a failure that stops the next
+ones, a new system marked applied, a file that is not a migration, two of one number.
+`test-run.sh` also asks a stand-in of `fwupdmgr`: no new firmware, then one, counted, named and
+told once, and never installed (no `update` nor `install` asked of it).
+`test-pacnew.sh`, on any machine with diff3, with pacman and bsdtar stood in for: a `.pacnew` the
+same as its file removed, a file of ours not changed here replaced, changed on other lines merged,
+the same line changed left, another package's file left, the file of before kept; `test-run.sh`
+checks that the update counts and lists what is left, and tells the user once.
+`test-run.sh` also updates Flatpak's applications with `flatpak` stood in for: the system's,
+those of a user as that user, none for a user without; a failure said in the state, the system's
+result kept; nothing on battery, in mode `notify` without the user, or before the time.
+`test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
+nothing for the same or an older day, refused when the archive lacks a repository's database.
 
 ## Not done yet
 
 - The page of Control Room (mode, time, battery, the state, « Installer maintenant »).
-- The first mirrorlist and `pacman.conf` of an installed system, and the timer in the image
-  (S-15, S-21).
+- The first `sherlockos-mirrors` link and folder, and the `Include` lines of `pacman.conf`, of an
+  installed system (S-15, S-21).

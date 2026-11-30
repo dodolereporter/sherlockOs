@@ -17,6 +17,9 @@ use crate::{
     steps::{self, Step},
 };
 
+/// The program of the migrations, in the installed system (package `sherlockos-update`).
+const MIGRATE: &str = "/usr/lib/sherlockos/sherlockos-migrate";
+
 /// Where things are, outside the plan: they belong to the key, not to the user's choices.
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -284,7 +287,7 @@ impl Runner<'_> {
                 .map(drop)
             }
             Step::Initramfs => self.chroot(&["mkinitcpio", "-P"]).map(drop),
-            Step::Bootloader => self.bootloader(),
+            Step::Bootloader => self.bootloader(state),
             Step::Finish => {
                 let copy = self.target("/var/log/sherlockos-install.log");
                 self.note("== the journal ends here, copied into the installed system");
@@ -422,7 +425,8 @@ impl Runner<'_> {
             .iter()
             .map(|(a, b)| (a.as_str(), b.as_str()))
             .collect();
-        for file in ["/etc/fstab", "/boot/grub/grub.cfg", "/etc/kernel/cmdline"] {
+        // GRUB's menu is written by the bootloader step, for this disk's UUIDs.
+        for file in ["/etc/fstab", "/etc/kernel/cmdline"] {
             let path = self.target(file);
             if let Ok(text) = fs::read_to_string(&path) {
                 self.write(file, &steps::replace_uuids(&text, &pairs))?;
@@ -464,8 +468,13 @@ impl Runner<'_> {
         // The image's machine id would be the same on every installed disk.
         let _ = fs::remove_file(self.target("/etc/machine-id"));
         let target = self.paths.target.display().to_string();
-        self.command("systemd-machine-id-setup", &["--root", &target])
-            .map(drop)
+        self.command("systemd-machine-id-setup", &["--root", &target])?;
+        // A new system has nothing to migrate: every migration it ships is marked applied, so
+        // that its updates apply only those that come after (docs/updates.md).
+        if self.target(MIGRATE).is_file() {
+            self.chroot(&[MIGRATE, "baseline"])?;
+        }
+        Ok(())
     }
 
     fn account(&mut self) -> Result<(), RunError> {
@@ -507,19 +516,38 @@ impl Runner<'_> {
         Ok(())
     }
 
-    fn bootloader(&mut self) -> Result<(), RunError> {
-        let efi = "--efi-directory=/efi";
-        let target = "--target=x86_64-efi";
+    fn bootloader(&mut self, state: &State) -> Result<(), RunError> {
+        // The menu, on the EFI partition (/efi/grub/grub.cfg), by the installed system's own
+        // writer, for the default subvolume (lot S-11c): the kernels are read from it.
+        let target = self.paths.target.display().to_string();
+        let said = self.command("btrfs", &["subvolume", "get-default", &target])?;
+        let subvol = steps::default_subvolume(&said).ok_or_else(|| {
+            RunError::Refused(format!("no default subvolume on {target}: {}", said.trim()))
+        })?;
+        let root_uuid = state.root_uuid.clone();
+        self.chroot(&[
+            "sherlockos-grub-config",
+            "--root-uuid",
+            &root_uuid,
+            "--subvol",
+            &subvol,
+        ])?;
         // The firmware's own entry, when its variables can be written; then the fallback path,
         // which every firmware boots, the disk being SherlockOS's alone.
-        let efivars = Path::new("/sys/firmware/efi/efivars").is_dir();
-        let mut first = vec!["grub-install", target, efi, "--bootloader-id=SherlockOS"];
-        if !efivars {
-            first.push("--no-nvram");
+        let nvram = Path::new("/sys/firmware/efi/efivars").is_dir();
+        self.chroot(&steps::grub_install(steps::GrubInstall::Entry { nvram }))?;
+        self.chroot(&steps::grub_install(steps::GrubInstall::Removable))?;
+        // The menu's theme (lot S-19), as the disk image puts it: its pacman hook did nothing
+        // while the key was built, GRUB having no EFI partition then. Without probing: the key
+        // itself would be found as another system; the first boot that reaches the login screen
+        // probes. A theme not put leaves GRUB's plain menu, which boots: said, not fatal.
+        let theme = self.paths.target.join("usr/bin/sherlockos-boot-theme");
+        if theme.exists()
+            && let Err(error) = self.chroot(&["sherlockos-boot-theme", "--no-probe"])
+        {
+            self.note(&format!("warning: the boot menu's theme not put: {error}"));
         }
-        self.chroot(&first)?;
-        self.chroot(&["grub-install", target, efi, "--removable"])
-            .map(drop)
+        Ok(())
     }
 }
 

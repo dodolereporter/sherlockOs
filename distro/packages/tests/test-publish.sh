@@ -60,13 +60,20 @@ check "with every package and its signature" \
 check "but not the .tar.zst copies of the database" \
     test ! -e "$FAKE_GH_STATE/download/repo-$day-1/sherlockos.db.tar.zst"
 check "the signed index points at it" test "$(index_field tag)" == "repo-$day-1"
+check "with the date of the Arch Linux Archive tested" \
+    test "$(index_field arch_snapshot)" == "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
 first_serial="$(index_field serial)"
 
+# Releases of versions (release.sh, docs/releases.md), published or left as a draft: never removed.
+gh release create v2027.0.0-beta.1 --prerelease --repo x
+gh release create v2027.0.0-rc.1 --draft --repo x
 check "a second release" "$publish" release
 check "a third release" "$publish" release
 check "the third is repo-<date>-3 and the index points at it" test "$(index_field tag)" == "repo-$day-3"
 check "REPO_KEEP=2: the oldest release is removed" absent "repo-$day-1"
 check "the two last ones stay" published "repo-$day-2"
+check "the releases of versions stay" test -d "$FAKE_GH_STATE/releases/v2027.0.0-beta.1" -a \
+    -d "$FAKE_GH_STATE/releases/v2027.0.0-rc.1"
 
 sleep 1
 check "going back: point at repo-<date>-2" "$publish" point "repo-$day-2"
@@ -77,6 +84,7 @@ check "a release that does not exist is refused" not "$publish" point "repo-$day
 FAKE_GH_STATE="$root/github" gh release create "repo-$day-7" --draft --repo x
 check "a release with a draft left behind" "$publish" release
 check "the draft is removed" absent "repo-$day-7"
+check "not the draft of a version" test -d "$FAKE_GH_STATE/releases/v2027.0.0-rc.1"
 check "a number of the day is never given twice" published "repo-$day-8"
 check "the index names the new release" test "$(index_field tag)" == "repo-$day-8"
 check "REPO_KEEP=2: the one before stays, the older ones go" \

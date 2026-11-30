@@ -15,6 +15,18 @@ The same screen shows at shutdown and reboot. When a disk asks for its LUKS pass
 the style of the login screen shows below the logos, with a lock and a cream dot per character.
 Escape shows plymouth's details, as on any plymouth theme.
 
+## Where
+
+`sherlockos-plymouth` is a dependency of `sherlockos-desktop`: it reaches the systems installed
+before it at their next update, with plymouth, whose files make mkinitcpio's own pacman hook build
+the initramfs again. The migration `distro/update/migrations/0002-splash` builds it again when
+that hook did not (plymouth was already there), unless the user chose another theme
+(`docs/updates.md`). An update of the package leaves the theme the user chose.
+
+The install key has the package too, with the desktop, and shows no splash: its command line
+(archiso's systemd-boot) asks for none, and `zz-sherlockos-plymouth.conf` leaves the initramfs of
+archiso's hooks as it is.
+
 ## How
 
 The theme uses plymouth's own `two-step` plugin, whose firmware background reads
@@ -83,12 +95,13 @@ in the initramfs belongs to the kernel set (J-10).
 
 ## The test
 
-The CI job `disk` boots through GRUB with `BOOT_CAPTURES=1`: a screenshot every second during the
-boot (the splash between the menu and the login screen), then the bench presses the power button
-and takes the shutdown's (`shutdown-<second>.png`), all in the `disk-boot` artifact. QEMU's
+The CI job `image` boots the disk through GRUB with `BOOT_CAPTURES=1`: a screenshot every second
+during the boot (the splash between the menu and the login screen), then the bench presses the
+power button and takes the shutdown's (`shutdown-<second>.png`), all in the `disk-boot` artifact. QEMU's
 firmware (OVMF) draws its own logo and publishes it as a BGRT, so the screenshots show the
 placement under a firmware logo; the boot marker prints what `/sys/firmware/acpi/bgrt` holds. It
-checks that plymouth's theme is `sherlockos` and that it is in the initramfs of `linux`.
+checks, on an installed system, that plymouth's theme is `sherlockos` and that it is in the
+initramfs of `linux`.
 
 The copies of the disk that `distro/tests/disk-variant.sh` writes for the boot menu's screenshots
 add `bgrt_disable` to the command line: the one at 800 by 600 runs long enough to show the

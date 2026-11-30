@@ -28,6 +28,8 @@ pkgname=(
   sherlockos-plymouth
   sherlockos-desktop
   sherlockos-installer
+  sherlockos-hardware
+  sherlockos-hw-asus
 )
 pkgver="${SHERLOCKOS_PKGVER:-0}"
 pkgrel=1
@@ -50,6 +52,10 @@ source=("sherlockos-$pkgver.tar.gz"
 sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
 noextract=("sherlock-$_mascot.glb")
 
+# Cargo's target folder: in the sources, or one kept from the builds before, outside them, when
+# build.sh is given one (the CI's runners, docs/packages.md).
+_target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
+
 # The binaries of the workspace that the packages ship.
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
@@ -58,13 +64,21 @@ _programs=(
 
 prepare() {
   cd "sherlockos-$pkgver"
+  # The sources dated now, not at the commit as git archive dates them: cargo judges the
+  # workspace's crates by their dates, and a kept target folder built after a commit would pass
+  # that commit's sources for up to date, and ship the binaries of the build before.
+  find . -exec touch -h {} +
   cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
   cd "sherlockos-$pkgver"
-  export CARGO_TARGET_DIR=target
-  # First, as it takes seconds where the workspace takes minutes.
+  export CARGO_TARGET_DIR="$_target"
+  # The data made below stays in the sources' target folder, whichever cargo builds in. The
+  # programs of a kept one go, so that a program no longer built is never shipped from before.
+  install -d target
+  find "$_target/release" -maxdepth 1 -type f -delete 2>/dev/null || true
+  # The boot theme and the splash first, as they take seconds where the workspace takes minutes.
   distro/packages/sherlockos/boot-theme/render.sh target/boot-theme
   distro/packages/sherlockos/plymouth/render.sh target/plymouth
   local package packages=()
@@ -86,7 +100,7 @@ build() {
 _install_programs() {
   local program
   for program in "$@"; do
-    install -Dm755 "target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
+    install -Dm755 "$_target/release/$program" "$pkgdir/usr/lib/sherlockos/$program"
   done
 }
 
@@ -237,12 +251,17 @@ package_sherlockos-game-scheduler() {
 package_sherlockos-boot() {
   pkgdesc='The boot menu of an installed SherlockOS: GRUB on btrfs, from the default subvolume'
   arch=('any')
-  depends=(bash grub btrfs-progs util-linux)
+  depends=(bash grub btrfs-progs util-linux efibootmgr)
   cd "sherlockos-$pkgver"
   install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-config \
     "$pkgdir/usr/bin/sherlockos-grub-config"
   install -Dm644 distro/packages/sherlockos/boot/grub.cfg.in \
     "$pkgdir/usr/share/sherlockos/grub.cfg.in"
+  # GRUB written again on the EFI partition when grub changes (lot S-25).
+  install -Dm755 distro/packages/sherlockos/boot/sherlockos-grub-install \
+    "$pkgdir/usr/bin/sherlockos-grub-install"
+  install -Dm644 distro/packages/sherlockos/boot/sherlockos-grub.hook \
+    "$pkgdir/usr/share/libalpm/hooks/90-sherlockos-grub.hook"
 }
 
 package_sherlockos-boot-theme() {
@@ -302,16 +321,26 @@ package_sherlockos-desktop() {
   # lavapipe (software, for virtual machines and as a last resort), libinput, XWayland;
   # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
   # the polkit agent the session starts; Noto for the applications, and the families of
-  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications.
+  # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware and
+  # sherlockos-plymouth too (lots S-23a, S-20): a dependency reaches the systems already installed
+  # at their next update, a line of the images' package lists only the new ones.
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
-    sherlockos-mascot sherlockos-game-scheduler
+    sherlockos-mascot sherlockos-game-scheduler sherlockos-hardware sherlockos-boot-theme
+    sherlockos-plymouth
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
     noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
+    # The everyday programs, existing ones packaged by Arch until ours exist (docs/plan.md, lot
+    # S-26): a browser, a terminal, Flatpak (Arch's package brings the Flathub remote) to install
+    # the rest, a text editor, a PDF and an image viewer, a player, and printing.
+    firefox kitty flatpak gnome-text-editor papers loupe mpv cups
   )
+  # Printing listens from the first boot: the socket starts CUPS when an application prints.
+  install -d "$pkgdir/usr/lib/systemd/system/sockets.target.wants"
+  ln -s ../cups.socket "$pkgdir/usr/lib/systemd/system/sockets.target.wants/cups.socket"
 }
 
 package_sherlockos-greeter() {
@@ -357,4 +386,37 @@ package_sherlockos-installer() {
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../sherlockos-install-auto.service \
     "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-install-auto.service"
+}
+
+package_sherlockos-hardware() {
+  pkgdesc='Microcode, firmware, sound, Bluetooth, power profiles and firmware updates for real machines'
+  arch=('any')
+  # The microcode of both makers, loaded early from the initramfs (its microcode hook). Arch's
+  # firmware packages split by maker: those of the graphics, Wi-Fi, Bluetooth, network and sound
+  # chips of laptops and desktops (about 300 MiB), not the whole linux-firmware (about 830 MiB,
+  # mostly server network cards and phone chips). Those of nouveau are left out: NVIDIA cards
+  # take their GSP firmware from nvidia-utils (ADR 0042). docs/hardware.md.
+  depends=(
+    amd-ucode intel-ucode
+    linux-firmware-amd linux-firmware-amdgpu linux-firmware-radeon linux-firmware-intel
+    linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
+    linux-firmware-broadcom linux-firmware-cirrus
+    sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
+  )
+  cd "sherlockos-$pkgver"
+  install -Dm755 distro/packages/sherlockos/hardware/sherlockos-hardware-packages \
+    "$pkgdir/usr/bin/sherlockos-hardware-packages"
+}
+
+package_sherlockos-hw-asus() {
+  pkgdesc='ASUS laptops: asusctl (keyboard light, fans, charge limit) and supergfxctl (graphics modes)'
+  arch=('any')
+  depends=(sherlockos-hardware asusctl supergfxctl)
+  cd "sherlockos-$pkgver"
+  install -Dm644 distro/packages/sherlockos/hardware/supergfxd-asus.conf \
+    "$pkgdir/usr/lib/systemd/system/supergfxd.service.d/sherlockos-asus.conf"
+  # supergfxd starts with the system once this package is installed (only proposed, on ASUS
+  # machines: docs/hardware.md).
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../supergfxd.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/supergfxd.service"
 }

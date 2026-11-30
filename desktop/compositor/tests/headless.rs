@@ -16,6 +16,9 @@ mod tests {
 
     use compositor::blur::Mode;
     use compositor::{State, render::Item};
+    use shell_protocol::glass::client::{
+        sherlock_glass_manager_v1::SherlockGlassManagerV1, sherlock_glass_v1::SherlockGlassV1,
+    };
     use sherlock_ui::color::{Color, Palette};
     use smithay::backend::{
         allocator::Fourcc,
@@ -572,8 +575,12 @@ mod tests {
             let buffer = pool.create_buffer(0, 400, 300, 1600, Format::Argb8888, &qh, ());
             surface.attach(Some(&buffer), 0, 0);
             surface.commit();
-            let screen = self.state.views()[0].1.area.size;
-            let placed = ((screen.w - 400) / 2, (screen.h - 342) / 2 + 42);
+            // Centered in the work area: the screen, but for what the bar or the dock reserve.
+            let area = self.state.output_area().unwrap();
+            let placed = (
+                area.loc.x + (area.size.w - 400) / 2,
+                area.loc.y + (area.size.h - 342) / 2 + 42,
+            );
             self.run_until("the placement", |_, s| location(s) == Some(placed.into()));
             let shown = Shown {
                 seat,
@@ -4058,6 +4065,8 @@ mod tests {
     delegate_noop!(Client: WlRegion);
     delegate_noop!(Client: ignore OrgKdeKwinBlurManager);
     delegate_noop!(Client: OrgKdeKwinBlur);
+    delegate_noop!(Client: ignore SherlockGlassManagerV1);
+    delegate_noop!(Client: ignore SherlockGlassV1);
 
     /// The scene drawn as the real session draws it, with Mesa's software renderer, into the
     /// same texture from frame to frame, through a damage tracker that lives as long: what is
@@ -4109,6 +4118,12 @@ mod tests {
         fn frame(&mut self, h: &mut Harness) -> (bool, Vec<u8>, Duration) {
             self.clock += Duration::from_secs(1);
             let now = h.state.now() + self.clock;
+            self.frame_at(h, now)
+        }
+
+        /// A frame at `now` of the compositor's clock: an animation of the compositor shows
+        /// as it does at that time.
+        fn frame_at(&mut self, h: &mut Harness, now: Duration) -> (bool, Vec<u8>, Duration) {
             let views = h.state.views();
             let size = self.target.size();
             let start = std::time::Instant::now();
@@ -4288,10 +4303,17 @@ mod tests {
 
     /// The blur items behind what the screen shows now, with the item just in front of each.
     fn blurs(h: &Harness) -> Vec<(compositor::render::Item, compositor::render::Item)> {
+        blurs_at(h, h.state.now())
+    }
+
+    /// `blurs` at the time `now` of the compositor's clock.
+    fn blurs_at(
+        h: &Harness,
+        now: Duration,
+    ) -> Vec<(compositor::render::Item, compositor::render::Item)> {
         use compositor::render::Item;
         let output = h.state.space.outputs().next().unwrap().clone();
         let view = h.state.views()[0].1;
-        let now = h.state.now();
         let items = compositor::render::items(&h.state, (&output, &view), None, false, now).0;
         let mut pairs = Vec::new();
         let mut front = None;
@@ -4378,6 +4400,290 @@ mod tests {
         let middle = (rect.loc.x + rect.size.w / 2, rect.loc.y + rect.size.h / 2);
         assert!(rects.iter().any(|r| r.contains(middle)));
         assert!(!rects.iter().any(|r| r.contains(rect.loc)), "the round end");
+        h.state.shutdown();
+    }
+
+    /// The rectangle that holds all of `rects`.
+    fn bounds(rects: &[Rectangle<i32, Physical>]) -> Rectangle<i32, Physical> {
+        rects.iter().copied().reduce(|a, b| a.merge(b)).unwrap()
+    }
+
+    /// One frame of the glass of `glass()` unfolding as the shell's panels do (lot D-42): at
+    /// `progress`, its shape grows from 0.9 around its top centre, and its blur fades in with
+    /// it, given with `sherlock_glass_v1`; all at one commit. The shape, in the frame.
+    fn unfold_frame(
+        h: &mut Harness,
+        glass: &Anchored,
+        (effect, opacity): (&ExtBackgroundEffectSurfaceV1, &SherlockGlassV1),
+        progress: f64,
+    ) -> Rectangle<i32, Physical> {
+        let qh = h.queue.handle();
+        let registry = h.conn.display().get_registry(&qh, ());
+        settle(h);
+        let compositor: WlCompositor = h.bind(&registry);
+        let scale = 0.9 + 0.1 * progress;
+        let (w, ht) = (
+            (300.0 * scale).round() as i32,
+            (76.0 * scale).round() as i32,
+        );
+        let x = (300 - w) / 2;
+        let region = compositor.create_region(&qh, ());
+        for [x, y, w, ht] in sherlock_ui::blur::rounded_region(x, 0, w, ht, 22.0 * scale as f32) {
+            region.add(x, y, w, ht);
+        }
+        effect.set_blur_region(Some(&region));
+        region.destroy();
+        opacity.set_opacity(progress);
+        glass.surface.commit();
+        settle(h);
+        Rectangle::new((250 + x, 364).into(), (w, ht).into())
+    }
+
+    /// A glass that fades in and grows, then folds back and goes (lot D-42): at each frame, the
+    /// blur is where the glass is, at its opacity; none once it is transparent, none once it
+    /// is gone. Measured on the render list, and in the pixels over stripes two pixels wide:
+    /// the blur mixes with what is behind as the glass does.
+    #[test]
+    fn the_blur_follows_a_glass_that_unfolds_fades_and_goes() {
+        use compositor::render::Item;
+        let mut drawing = Drawing::new((800, 600));
+        let mut h = Harness::start();
+        let (shown, _decoration) = h.show_decorated();
+        let _file = stripes(&mut h, &shown, false);
+        let (glass, effect) = glass(&mut h);
+        let qh = h.queue.handle();
+        let registry = h.conn.display().get_registry(&qh, ());
+        settle(&mut h);
+        let manager: SherlockGlassManagerV1 = h.bind(&registry);
+        let opacity = manager.get_glass(&glass.surface, &qh, ());
+        // Opening, then closing.
+        let mut sharpness_at = Vec::new();
+        for progress in [0.0, 0.25, 0.5, 1.0, 0.5, 0.0] {
+            let shape = unfold_frame(&mut h, &glass, (&effect, &opacity), progress);
+            let pairs = blurs(&h);
+            if progress == 0.0 {
+                assert!(pairs.is_empty(), "no blur behind a transparent glass");
+            } else {
+                assert_eq!(pairs.len(), 1, "{pairs:?}");
+                let (Item::Surface { .. }, Item::Blur { rects, alpha, .. }) = &pairs[0] else {
+                    panic!("{pairs:?}");
+                };
+                assert!(
+                    (f64::from(*alpha) - progress).abs() < 0.01,
+                    "{alpha} {progress}"
+                );
+                assert_eq!(bounds(rects), shape, "at {progress}");
+                assert!(
+                    !rects.iter().any(|r| r.contains(shape.loc)),
+                    "a rounded corner"
+                );
+            }
+            if let Some(drawing) = &mut drawing {
+                let (_, pixels, _) = drawing.settled(&mut h);
+                // In the middle of the glass; and inside its place at rest, outside its shape.
+                let middle = sharpness(&pixels, 402, (280, 520));
+                let beside = sharpness(&pixels, 402, (250, 256));
+                sharpness_at.push((progress, middle));
+                if progress < 1.0 {
+                    assert!(
+                        beside > 90.0,
+                        "sharp beside the glass at {progress}: {beside}"
+                    );
+                }
+            }
+        }
+        if !sharpness_at.is_empty() {
+            // Sharp where it is transparent, blurred where it is whole, in between halfway.
+            let at = |p: f64| sharpness_at.iter().find(|(q, _)| *q == p).unwrap().1;
+            let (none, half, whole) = (at(0.0), at(0.5), at(1.0));
+            assert!(none > 90.0 && whole < 15.0, "{sharpness_at:?}");
+            assert!(
+                half > whole + 20.0 && half < none - 20.0,
+                "{sharpness_at:?}"
+            );
+        }
+        // Its glass destroyed, the blur is whole again from the next commit.
+        unfold_frame(&mut h, &glass, (&effect, &opacity), 0.5);
+        opacity.destroy();
+        assert!(matches!(&blurs(&h)[0].1, Item::Blur { alpha, .. } if *alpha == 0.5));
+        glass.surface.commit();
+        settle(&mut h);
+        assert!(matches!(&blurs(&h)[0].1, Item::Blur { alpha, .. } if *alpha == 1.0));
+        // The surface gone: no blur left.
+        glass.layer.destroy();
+        glass.surface.destroy();
+        settle(&mut h);
+        assert!(blurs(&h).is_empty());
+        h.state.shutdown();
+    }
+
+    /// Software snapshots for the closings of windows and menus, as the backends make them;
+    /// `None` without Mesa's EGL.
+    fn snapshots(h: &mut Harness) -> Option<EGLDisplay> {
+        use std::{cell::RefCell, rc::Rc};
+        let device = EGLDevice::enumerate()
+            .unwrap()
+            .find(EGLDevice::is_software)?;
+        // SAFETY: the display lives as long as the renderer, in this test only.
+        let display = unsafe { EGLDisplay::new(device) }.unwrap();
+        let context = EGLContext::new(&display).unwrap();
+        // SAFETY: the context was just made and is used by this renderer alone.
+        let renderer = unsafe { GlesRenderer::new(context) }.unwrap();
+        let gpu = Rc::new(RefCell::new(renderer));
+        let scene = Rc::new(compositor::render::Scene::new(&mut gpu.borrow_mut()).unwrap());
+        let (gpu_, scene_) = (Rc::clone(&gpu), Rc::clone(&scene));
+        h.state
+            .set_popup_snapshotter(Box::new(move |state, surface, size, scale| {
+                let mut renderer = gpu_.try_borrow_mut().ok()?;
+                compositor::popup_anim::snapshot(
+                    &scene_,
+                    &mut renderer,
+                    state,
+                    surface,
+                    size,
+                    scale,
+                )
+            }));
+        h.state.set_snapshotter(Box::new(move |state, window| {
+            let mut renderer = gpu.try_borrow_mut().ok()?;
+            compositor::window_anim::snapshot(&scene, &mut renderer, state, window)
+        }));
+        Some(display)
+    }
+
+    /// The bar opens a menu of 200 × 150 whose glass asks for the blur over its rounded shape.
+    fn glass_menu(h: &mut Harness, bar: &Anchored) -> (XdgPopup, WlSurface, File) {
+        let with = panels(h);
+        let qh = h.queue.handle();
+        let registry = h.conn.display().get_registry(&qh, ());
+        settle(h);
+        let manager: ExtBackgroundEffectManagerV1 = h.bind(&registry);
+        let positioner = with.wm_base.create_positioner(&qh, ());
+        positioner.set_size(200, 150);
+        positioner.set_anchor_rect(500, 36, 2, 2);
+        positioner.set_anchor(xdg_positioner::Anchor::Bottom);
+        positioner.set_gravity(xdg_positioner::Gravity::Bottom);
+        let surface = with.compositor.create_surface(&qh, ());
+        let popup =
+            with.wm_base
+                .get_xdg_surface(&surface, &qh, ())
+                .get_popup(None, &positioner, &qh, ());
+        bar.layer.get_popup(&popup);
+        popup.grab(&with.seat, 0);
+        surface.commit();
+        settle(h);
+        let effect = manager.get_background_effect(&surface, &qh, ());
+        let region = with.compositor.create_region(&qh, ());
+        for [x, y, w, ht] in sherlock_ui::blur::rounded_region(0, 0, 200, 150, 12.0) {
+            region.add(x, y, w, ht);
+        }
+        effect.set_blur_region(Some(&region));
+        let mut file = shm_file(200 * 150 * 4);
+        file.write_all(&[255, 0, 255, 255].repeat(200 * 150))
+            .unwrap();
+        let pool = bar.shm.create_pool(file.as_fd(), 200 * 150 * 4, &qh, ());
+        let buffer = pool.create_buffer(0, 200, 150, 800, Format::Argb8888, &qh, ());
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage(0, 0, 200, 150);
+        surface.commit();
+        settle(h);
+        (popup, surface, file)
+    }
+
+    /// At four instants of a closing that started at `closed` or a little after it, at the
+    /// latest at `started`, over `span`, the blur is behind the last image, inside it, as wide
+    /// and as low, at its opacity; after it, no blur at all. The end is counted from `started`:
+    /// on a loaded machine the closing can start more than `span` after `closed` (lot Q-96).
+    fn blur_follows_closing(h: &Harness, closed: Duration, started: Duration, span: Duration) {
+        use compositor::render::Item;
+        for step in [0.0, 0.25, 0.5, 0.75] {
+            let at = closed + span.mul_f64(step);
+            let pairs = blurs_at(h, at);
+            assert_eq!(pairs.len(), 1, "at {step}: {pairs:?}");
+            let (
+                Item::Snapshot { rect, alpha, .. },
+                Item::Blur {
+                    rects,
+                    alpha: under,
+                    ..
+                },
+            ) = &pairs[0]
+            else {
+                panic!("at {step}: {pairs:?}");
+            };
+            assert_eq!(alpha, under, "at {step}");
+            assert!(rects.iter().all(|r| rect.contains_rect(*r)), "at {step}");
+            // As wide, down to its bottom: a window's title bar has no blur of its own.
+            let b = bounds(rects);
+            let bottom = |r: &Rectangle<i32, Physical>| r.loc.y + r.size.h;
+            assert!(
+                (b.size.w - rect.size.w).abs() <= 1 && (bottom(&b) - bottom(rect)).abs() <= 1,
+                "at {step}: {b:?} in {rect:?}"
+            );
+        }
+        assert!(blurs_at(h, started + span * 2).is_empty(), "no blur left");
+    }
+
+    /// A menu of the bar closed by a click elsewhere (lot D-42): its last image shrinks and
+    /// fades, and the blur its glass asked for with it, then goes with it. With the animations
+    /// off (« Réduire les animations »), menu and blur go at once.
+    #[test]
+    fn a_shell_menu_closing_takes_its_blur_with_it() {
+        let mut h = Harness::start();
+        let Some(_display) = snapshots(&mut h) else {
+            return;
+        };
+        let bar = show_bar(&mut h);
+        let (_popup, _surface, _file) = glass_menu(&mut h, &bar);
+        assert_eq!(blurs(&h).len(), 1, "the menu's blur");
+        // Its closing starts at the click, after this.
+        let closed = h.state.now();
+        h.click(100.0, 500.0, 10);
+        settle(&mut h);
+        assert_eq!(h.state.closing_popups(), 1);
+        let started = h.state.now();
+        blur_follows_closing(&h, closed, started, sherlock_ui::motion::POPUP_CLOSE);
+        // The closing over, in real time too.
+        std::thread::sleep(sherlock_ui::motion::POPUP_CLOSE * 2);
+        settle(&mut h);
+        assert_eq!(h.state.closing_popups(), 0);
+
+        h.state.set_window_animations(false);
+        let (_popup, _surface, _file) = glass_menu(&mut h, &bar);
+        assert_eq!(blurs(&h).len(), 1);
+        h.click(100.0, 500.0, 20);
+        settle(&mut h);
+        assert!(blurs(&h).is_empty(), "gone at once");
+        h.state.shutdown();
+    }
+
+    /// A glass window that closes (lot D-42): its blur, cut to its corners, shrinks and fades
+    /// with its last image, then goes.
+    #[test]
+    fn a_glass_window_closing_takes_its_blur_with_it() {
+        let mut h = Harness::start();
+        let Some(_display) = snapshots(&mut h) else {
+            return;
+        };
+        let (shown, _decoration) = h.show_decorated();
+        let qh = h.queue.handle();
+        let registry = h.conn.display().get_registry(&qh, ());
+        settle(&mut h);
+        let manager: OrgKdeKwinBlurManager = h.bind(&registry);
+        manager.create(&shown.surface, &qh, ()).commit();
+        shown.surface.commit();
+        settle(&mut h);
+        // Once it has opened: its opening starts at the first frame drawn.
+        blurs(&h);
+        let open = h.state.now() + Duration::from_secs(1);
+        assert_eq!(blurs_at(&h, open).len(), 1);
+        // Its closing starts when its client destroys it, after this.
+        let closed = h.state.now();
+        shown.toplevel.destroy();
+        h.run_until("the window gone", |_, s| s.space.elements().count() == 0);
+        assert_eq!(h.state.closing_windows(), (1, 1));
+        let started = h.state.now();
+        blur_follows_closing(&h, closed, started, sherlock_ui::motion::WINDOW_CLOSE);
         h.state.shutdown();
     }
 
@@ -4498,129 +4804,192 @@ mod tests {
         file
     }
 
-    /// One shot of the blur board: text over nearly the whole screen, the real bar with its
-    /// calendar open, the real dock and the on-screen display of the media keys, in `theme`, on
-    /// a screen of `size` pixels at `scale`; drawn without the blur, then with it.
-    fn blur_board_row(theme: &str, size: (i32, i32), scale: f64) -> (Vec<u8>, Vec<u8>) {
-        use compositor::{theme as follow, wallpaper};
-        use smithay::desktop::layer_map_for_output;
-        use std::{path::PathBuf, process::Command};
+    /// The real shell under test: its programs, the folder they live in, the size of the
+    /// screen in logical pixels.
+    struct Session {
+        h: Harness,
+        drawing: Drawing,
+        children: Vec<std::process::Child>,
+        dir: std::path::PathBuf,
+        logical: (i32, i32),
+    }
 
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("blur-board-{theme}-{}x{}", size.0, size.1));
-        let _ = std::fs::remove_dir_all(&dir);
-        let config = dir.join("config");
-        std::fs::create_dir_all(config.join("appearance")).unwrap();
-        std::fs::create_dir_all(config.join("dock")).unwrap();
-        let appearance = config.join("appearance/appearance.conf");
-        std::fs::write(&appearance, format!("[Appearance]\nTheme={theme}\n")).unwrap();
-        // The dock stays over the maximized window.
-        std::fs::write(config.join("dock/dock.conf"), "[Dock]\nAutoHide=never\n").unwrap();
-        let data = dir.join("data");
-        let vulkan = data.join("vulkan/icd.d");
-        std::fs::create_dir_all(&vulkan).unwrap();
-        // Lavapipe under the name the shell keeps on a machine with an AMD chip (ADR 0018), so
-        // that its glass is translucent as on the machine.
-        let lavapipe = vulkan.join("radeon_icd.json");
-        std::fs::copy("/usr/share/vulkan/icd.d/lvp_icd.json", &lavapipe).unwrap();
-        let id = if theme == "dark" {
-            "first-clue"
-        } else {
-            "first-clue-light"
-        };
-        let picture = image::open(root.join(format!("assets/wallpapers/{id}.jpg")))
-            .unwrap()
-            .resize_to_fill(
-                size.0 as u32,
-                size.1 as u32,
-                image::imageops::FilterType::Triangle,
+    impl Session {
+        /// The shell's `programs` of this build on a screen of `size` pixels at `scale`, in
+        /// `theme`, over the wallpaper, with text over nearly the whole screen, once they have
+        /// settled. `name` names its folder.
+        fn start(name: &str, theme: &str, size: (i32, i32), scale: f64, programs: &[&str]) -> Self {
+            use compositor::{theme as follow, wallpaper};
+            use std::path::PathBuf;
+
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+                .join(format!("{name}-{theme}-{}x{}", size.0, size.1));
+            let _ = std::fs::remove_dir_all(&dir);
+            let config = dir.join("config");
+            std::fs::create_dir_all(config.join("appearance")).unwrap();
+            std::fs::create_dir_all(config.join("dock")).unwrap();
+            let appearance = config.join("appearance/appearance.conf");
+            std::fs::write(&appearance, format!("[Appearance]\nTheme={theme}\n")).unwrap();
+            // The dock stays over the maximized window.
+            std::fs::write(config.join("dock/dock.conf"), "[Dock]\nAutoHide=never\n").unwrap();
+            let data = dir.join("data");
+            let vulkan = data.join("vulkan/icd.d");
+            std::fs::create_dir_all(&vulkan).unwrap();
+            // Lavapipe under the name the shell keeps on a machine with an AMD chip (ADR 0018),
+            // so that its glass is translucent as on the machine.
+            let lavapipe = vulkan.join("radeon_icd.json");
+            std::fs::copy("/usr/share/vulkan/icd.d/lvp_icd.json", &lavapipe).unwrap();
+            let id = if theme == "dark" {
+                "first-clue"
+            } else {
+                "first-clue-light"
+            };
+            let picture = image::open(root.join(format!("assets/wallpapers/{id}.jpg")))
+                .unwrap()
+                .resize_to_fill(
+                    size.0 as u32,
+                    size.1 as u32,
+                    image::imageops::FilterType::Triangle,
+                );
+            let folder = data.join("wallpapers").join(id);
+            std::fs::create_dir_all(&folder).unwrap();
+            let file = format!("{}x{}.png", picture.width(), picture.height());
+            picture.to_rgb8().save(folder.join(file)).unwrap();
+
+            let drawing = Drawing::new(size).expect("Mesa's software EGL device");
+            let mut h = Harness::start_screen(size, scale);
+            let handle = h.event_loop.handle();
+            follow::follow_at(&handle, &mut h.state, appearance);
+            h.state.wallpaper =
+                wallpaper::Wallpaper::start(&handle, None, vec![data.join("wallpapers")]).unwrap();
+            h.state
+                .listen_at(dir.join("wayland-blur"), &h.event_loop)
+                .unwrap();
+            let logical = (
+                (f64::from(size.0) / scale).round() as i32,
+                (f64::from(size.1) / scale).round() as i32,
             );
-        let folder = data.join("wallpapers").join(id);
-        std::fs::create_dir_all(&folder).unwrap();
-        let name = format!("{}x{}.png", picture.width(), picture.height());
-        picture.to_rgb8().save(folder.join(name)).unwrap();
+            let mut session = Self {
+                h,
+                drawing,
+                children: Vec::new(),
+                dir,
+                logical,
+            };
+            for program in programs {
+                session.spawn(program);
+            }
+            session.run(3000);
+            // Nearly the whole screen, under the panel and behind the dock.
+            let (shown, _decoration) = session.h.open_decorated(Palette::DARK.window);
+            let area = (logical.0 - 40, logical.1 - 50);
+            let text = text_window(&mut session.h, &shown, area, scale.ceil() as i32);
+            let window = session.h.state.space.elements().next().unwrap().clone();
+            session.h.state.space.map_element(window, (20, 40), true);
+            // The window and its text live as long as the session.
+            std::mem::forget((shown, text));
+            session.run(2000);
+            session
+        }
 
-        let mut drawing = Drawing::new(size).expect("Mesa's software EGL device");
-        let mut h = Harness::start_screen(size, scale);
-        let handle = h.event_loop.handle();
-        follow::follow_at(&handle, &mut h.state, appearance);
-        h.state.wallpaper =
-            wallpaper::Wallpaper::start(&handle, None, vec![data.join("wallpapers")]).unwrap();
-        h.state
-            .listen_at(dir.join("wayland-blur"), &h.event_loop)
-            .unwrap();
-        // The shell finds lavapipe in its data folder only; Konsole its own data in the system's.
-        let spawn = |program: &str, args: &[&str], data_dirs: &std::path::Path| {
-            Command::new(program)
-                .args(args)
+        /// Starts `program` of this build, next to the test's temporary folder or where
+        /// `SHERLOCKOS_BIN` says. The shell finds lavapipe in its data folder only.
+        fn spawn(&mut self, program: &str) {
+            use std::{path::PathBuf, process::Command};
+            let built = std::env::var_os("SHERLOCKOS_BIN").map_or_else(
+                || PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("../debug"),
+                PathBuf::from,
+            );
+            let dir = &self.dir;
+            let data = dir.join("data");
+            let child = Command::new(built.join(program))
                 .env_clear()
-                .env("XDG_DATA_DIRS", data_dirs)
+                .env("XDG_DATA_DIRS", &data)
                 // No system bus: none of the machine's network, Bluetooth or power is read.
-                .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", dir.join("system-bus").display()))
-                .env("XDG_RUNTIME_DIR", &dir)
+                .env(
+                    "DBUS_SYSTEM_BUS_ADDRESS",
+                    format!("unix:path={}", dir.join("system-bus").display()),
+                )
+                .env("XDG_RUNTIME_DIR", dir)
                 .env("WAYLAND_DISPLAY", "wayland-blur")
-                .env("XDG_CONFIG_HOME", &config)
+                .env("XDG_CONFIG_HOME", dir.join("config"))
                 .env("XDG_DATA_HOME", dir.join("data-home"))
-                .env("HOME", &dir)
+                .env("HOME", dir)
                 .env("PATH", std::env::var_os("PATH").unwrap_or_default())
                 .env("RUST_LOG", "warn")
                 .env("RUST_BACKTRACE", "1")
                 .env("QT_QPA_PLATFORM", "wayland")
                 .env("ICED_BACKEND", "wgpu")
-                .env("VK_DRIVER_FILES", &lavapipe)
+                .env("VK_DRIVER_FILES", data.join("vulkan/icd.d/radeon_icd.json"))
                 .spawn()
-                .unwrap()
-        };
-        // The programs of this build, next to the test's temporary folder, or where
-        // `SHERLOCKOS_BIN` says.
-        let built = std::env::var_os("SHERLOCKOS_BIN").map_or_else(
-            || PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("../debug"),
-            PathBuf::from,
-        );
-        let mut children = vec![
-            spawn(built.join("bar").to_str().unwrap(), &[], &data),
-            spawn(built.join("dock").to_str().unwrap(), &[], &data),
-        ];
-        let run = |h: &mut Harness, drawing: &mut Drawing, ms: u64| {
+                .unwrap();
+            self.children.push(child);
+        }
+
+        /// Runs the compositor and its clients for `ms` milliseconds of real time, a frame at
+        /// each turn, a second later each on the compositor's clock: what it animates settles.
+        fn run(&mut self, ms: u64) {
+            self.turns(ms, false);
+        }
+
+        /// `run`, each frame drawn at the compositor's own time, as a session draws it: the
+        /// frames, with the time each took to draw.
+        fn record(&mut self, ms: u64) -> Frames {
+            self.turns(ms, true)
+        }
+
+        fn turns(&mut self, ms: u64, live: bool) -> Frames {
+            let (h, drawing) = (&mut self.h, &mut self.drawing);
             let end = std::time::Instant::now() + Duration::from_millis(ms);
+            let mut frames = Vec::new();
             while std::time::Instant::now() < end {
                 h.conn.flush().unwrap();
                 h.event_loop
                     .dispatch(Some(Duration::from_millis(16)), &mut h.state)
                     .unwrap();
                 h.state.refresh();
-                drawing.frame(h);
+                let now = h.state.now();
+                if live {
+                    let (_, pixels, took) = drawing.frame_at(h, now);
+                    frames.push((pixels, took));
+                } else {
+                    drawing.frame(h);
+                }
                 let output = h.state.space.outputs().next().unwrap().clone();
-                let time = h.state.now();
                 for window in h.state.space.elements().cloned().collect::<Vec<_>>() {
-                    h.state.send_window_frame(&window, &output, time);
+                    h.state.send_window_frame(&window, &output, now);
                 }
                 for layer in layer_map_for_output(&output).layers() {
-                    layer.send_frame(&output, time, Some(Duration::ZERO), |_, _| {
+                    layer.send_frame(&output, now, Some(Duration::ZERO), |_, _| {
                         Some(output.clone())
                     });
                 }
             }
-        };
-        run(&mut h, &mut drawing, 3000);
-        // Nearly the whole screen, under the panel and behind the dock.
-        let logical = (
-            (f64::from(size.0) / scale).round() as i32,
-            (f64::from(size.1) / scale).round() as i32,
-        );
-        let (shown, _decoration) = h.open_decorated(Palette::DARK.window);
-        let area = (logical.0 - 40, logical.1 - 50);
-        let _text = text_window(&mut h, &shown, area, scale.ceil() as i32);
-        let window = h.state.space.elements().next().unwrap().clone();
-        h.state.space.map_element(window, (20, 40), true);
-        run(&mut h, &mut drawing, 2000);
-        // The calendar, a panel of the bar on the same glass as the control centre: a click on the
-        // clock. The control centre would show the machine's network and Bluetooth, and without
-        // the system bus it has no indicators to open it.
-        let at = (f64::from(logical.0) - 45.0, 28.0);
-        h.click(at.0, at.1, 10);
-        run(&mut h, &mut drawing, 3000);
+            frames
+        }
+
+        fn end(mut self) {
+            for child in &mut self.children {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            self.h.state.shutdown();
+        }
+    }
+
+    /// One shot of the blur board: text over nearly the whole screen, the real bar with its
+    /// calendar open, the real dock and the on-screen display of the media keys, in `theme`, on
+    /// a screen of `size` pixels at `scale`; drawn without the blur, then with it.
+    fn blur_board_row(theme: &str, size: (i32, i32), scale: f64) -> (Vec<u8>, Vec<u8>) {
+        let mut session = Session::start("blur-board", theme, size, scale, &["bar", "dock"]);
+        // The calendar, a panel of the bar on the same glass as the control centre: a click on
+        // the clock. The control centre would show the machine's network and Bluetooth, and
+        // without the system bus it has no indicators to open it.
+        let at = (f64::from(session.logical.0) - 45.0, 28.0);
+        session.h.click(at.0, at.1, 10);
+        session.run(3000);
+        let Session { h, .. } = &mut session;
         // The on-screen display of the media keys.
         let level = compositor::osd::Level {
             kind: sherlock_ui::osd::Kind::Volume,
@@ -4629,19 +4998,122 @@ mod tests {
         };
         // Faded in, then shown again before each shot: it goes on the compositor's own clock.
         h.state.show_osd(level, None);
-        run(&mut h, &mut drawing, 500);
+        session.run(500);
+        let Session { h, drawing, .. } = &mut session;
         h.state.show_osd(level, None);
         drawing.scene.blur.set_mode(Mode::Off);
-        let before = drawing.settled(&mut h).1;
+        let before = drawing.settled(h).1;
         h.state.show_osd(level, None);
         drawing.scene.blur.set_mode(Mode::Blur);
-        let after = drawing.settled(&mut h).1;
-        for child in &mut children {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        h.state.shutdown();
+        let after = drawing.settled(h).1;
+        session.end();
         (before, after)
+    }
+
+    /// Frames drawn, each with the time it took to draw.
+    type Frames = Vec<(Vec<u8>, Duration)>;
+
+    /// Five frames of an animation, side by side, cut to `crop` (`x`, `y`, width, height) of
+    /// a screen `width` pixels wide: among the frames that change more than a blinking caret
+    /// or a clock does, the first, the last and three evenly between.
+    fn strip(frames: &[(Vec<u8>, Duration)], width: u32, crop: [u32; 4]) -> image::RgbaImage {
+        let [x, y, w, ht] = crop;
+        let cut = |pixels: &[u8]| {
+            let height = pixels.len() as u32 / 4 / width;
+            let full = image::RgbaImage::from_raw(width, height, pixels.to_vec()).unwrap();
+            image::imageops::crop_imm(&full, x, y, w, ht).to_image()
+        };
+        let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+            let differ = a.pixels().zip(b.pixels()).filter(|(p, q)| p != q).count();
+            differ > (w * ht / 200) as usize
+        };
+        let mut kept: Vec<image::RgbaImage> = vec![cut(&frames[0].0)];
+        for (pixels, _) in &frames[1..] {
+            let next = cut(pixels);
+            if changed(&next, kept.last().unwrap()) {
+                kept.push(next);
+            }
+        }
+        let shown: Vec<&image::RgbaImage> =
+            (0..5).map(|i| &kept[(kept.len() - 1) * i / 4]).collect();
+        let gap = 8;
+        let mut out = image::RgbaImage::new(5 * w + 4 * gap, ht);
+        for (i, image) in (0u32..).zip(shown) {
+            image::imageops::overlay(&mut out, image, i64::from(i * (w + gap)), 0);
+        }
+        out
+    }
+
+    /// The boards of lot D-42, a panel of the bar (the calendar), the launcher and Super + P,
+    /// each opening then closing, five frames of each: `screenshots/blur-motion-<what>-<tag>.png`,
+    /// `tag` read from `BLUR_MOTION_TAG` (`after` by default), to set the code before the lot
+    /// beside the code after it. Prints the mean time to draw a frame of each.
+    #[test]
+    #[ignore = "needs Mesa's EGL, lavapipe and `cargo build -p bar -p launcher`"]
+    fn blur_motion_board() {
+        let size = (1440u32, 900u32);
+        let tag = std::env::var("BLUR_MOTION_TAG").unwrap_or_else(|_| "after".into());
+        let mut session = Session::start("blur-motion", "dark", (1440, 900), 1.0, &["bar"]);
+        // A second screen to project on, for Super + P, settled before anything is measured:
+        // its wallpaper is made for it once.
+        session.h.state.add_output((1920, 1080).into(), 1.0);
+        session.run(3000);
+        let mut sequences: Vec<(&str, Frames, [u32; 4])> = Vec::new();
+        // The calendar: a click on the clock, then another one.
+        let clock = (f64::from(session.logical.0) - 45.0, 28.0);
+        let panel = [size.0 - 460, 0, 460, 560];
+        session.h.click(clock.0, clock.1, 10);
+        sequences.push(("panel-open", session.record(1500), panel));
+        session.h.click(clock.0, clock.1, 20);
+        sequences.push(("panel-close", session.record(1500), panel));
+        // The launcher, started, then closed with Escape. On lavapipe, its first frame takes
+        // seconds: the recording waits for it.
+        let launcher = [320, 60, 800, 520];
+        session.spawn("launcher");
+        sequences.push(("launcher-open", session.record(8000), launcher));
+        let escape = Keycode::new(1 + 8);
+        session.h.state.keyboard_key(escape, KeyState::Pressed, 30);
+        session.h.state.keyboard_key(escape, KeyState::Released, 31);
+        sequences.push(("launcher-close", session.record(1500), launcher));
+        // Super + P, then Escape.
+        let projection = [220, 250, 1000, 400];
+        session.h.state.toggle_projection();
+        sequences.push(("projection-open", session.record(1500), projection));
+        session
+            .h
+            .state
+            .projection_key(smithay::input::keyboard::Keysym::Escape);
+        sequences.push(("projection-close", session.record(1500), projection));
+        session.end();
+        let mut times = Vec::new();
+        // The median, and the mean: a frame the machine stalled (others compile beside the
+        // tests) weighs on the mean only.
+        let median = |times: &mut Vec<Duration>| {
+            times.sort();
+            times[times.len() / 2]
+        };
+        for (name, frames, crop) in &sequences {
+            let mean = frames.iter().map(|f| f.1).sum::<Duration>() / frames.len() as u32;
+            let mut these: Vec<Duration> = frames.iter().map(|f| f.1).collect();
+            let middle = median(&mut these);
+            eprintln!(
+                "{name}: {} frames, median {middle:?}, mean {mean:?} to draw one",
+                frames.len()
+            );
+            times.extend(frames.iter().map(|f| f.1));
+            let path = format!(
+                "{}/screenshots/blur-motion-{name}-{tag}.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            strip(frames, size.0, *crop).save(&path).unwrap();
+            eprintln!("board: {path}");
+        }
+        let mean = times.iter().sum::<Duration>() / times.len() as u32;
+        let middle = median(&mut times);
+        eprintln!(
+            "all: {} frames, median {middle:?}, mean {mean:?} to draw one",
+            times.len()
+        );
     }
 
     /// The board of lot D-37: the right half of the screen, text behind the dock, a panel of

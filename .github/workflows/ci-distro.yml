@@ -5,15 +5,13 @@
 # What it does and how to run it locally: docs/packages.md, docs/image.md, docs/publishing.md.
 name: CI distro
 
-# Heavy (a release build of the workspace): only when the distribution, VERSION or this workflow
-# changes, on main when the sources of the packages change, every Monday so that a broken date
-# of the archive shows, and by hand (ADR 0003).
+# Heavy (a release build of the workspace, images, installations): on main when what the packages
+# and the images are made of changes, every Monday so that a broken date of the archive shows, by
+# hand (ADR 0003), and on every pull request, where the job `changes` skips the heavy jobs unless
+# the pull request changes the same paths (lot Q-94, .github/scripts/changes.sh: keep both lists
+# alike, its self-test checks it).
 on:
   pull_request:
-    paths:
-      - "distro/**"
-      - "VERSION"
-      - ".github/workflows/ci-distro.yml"
   # On main, only when what the packages and the images are made of changes: not for the docs.
   push:
     branches: [main]
@@ -21,14 +19,18 @@ on:
       - "distro/**"
       - "desktop/**"
       - "sherlock/**"
-      - "assets/**"
       - "third_party/**"
+      - "assets/**"
+      - "TRADEMARKS.md"
+      - "docs/design/images/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - ".cargo/**"
       - "VERSION"
       - "justfile"
       - ".github/workflows/ci-distro.yml"
+      - ".github/scripts/**"
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -43,10 +45,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether a pull request changes the distribution: `distro=false` skips every job below, which
+  # then shows as skipped. Anything but a pull request builds everything (main builds the image and
+  # publishes). When it cannot tell, or fails, the jobs run (lot Q-94, docs/ci.md).
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      distro: ${{ steps.changes.outputs.distro }}
+    steps:
+      # The merge commit of the pull request and its two parents.
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: The paths' own test
+        run: .github/scripts/changes.sh --self-test
+
+      - name: What the pull request changes
+        id: changes
+        run: .github/scripts/changes.sh
+
   # The scripts of the publication and of the updates: shellcheck, then their tests in the Arch
   # container.
   scripts:
     name: scripts
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.distro != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -85,15 +113,20 @@ jobs:
       - name: just test-publish
         run: just test-publish
 
+      - name: just test-release
+        run: just test-release
+
       - name: just test-update
         run: just test-update
 
   packages:
     name: packages
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.distro != 'false' }}
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 180
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
@@ -196,17 +229,20 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
-  # The install key, from the repository of the job above, booted in the bench of lot Q-04.
+  # The disk of an installed system (GRUB, btrfs, snapper), booted with each of its two kernels;
+  # then the install key, from the repository of the job above, which carries that disk's system
+  # for its installer, booted in the bench of lot Q-04. One job since lot Q-94: the disk was built
+  # twice, once for its boots and once for the key (docs/ci.md).
   image:
     name: image
     needs: packages
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
     # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
     # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 150
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 165
     env:
       # Archive of the Debian build image of the bench, outside the repository (ci-boot.yml).
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
@@ -266,147 +302,6 @@ jobs:
           name: ${{ needs.packages.outputs.artifact }}
           path: distro/output/repo
 
-      # The system the key's installer writes: the disk's btrfs partition (docs/installer.md).
-      - name: just disk, for the installer
-        run: just disk
-
-      - name: just image
-        run: just image
-
-      - name: Upload the image
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sherlockos-image
-          path: distro/output/image/*.iso
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-
-      # As in ci-boot.yml: /dev/kvm for the user, and the build image of the bench from the cache
-      # that ci-boot.yml saves on main (built here when it is missing, never saved).
-      # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
-      - name: Open KVM to the user, if it exists
-        if: runner.environment == 'github-hosted'
-        run: |
-          if [[ -e /dev/kvm ]]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-              | sudo tee /etc/udev/rules.d/99-kvm.rules
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-          else
-            echo "no /dev/kvm: QEMU will emulate the processor"
-          fi
-
-      - name: Cache key of the build image
-        id: key
-        run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
-
-      - name: Restore the build image
-        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
-        id: cache-builder
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.BUILDER_ARCHIVE }}
-          key: ${{ steps.key.outputs.key }}
-
-      - name: Load the restored build image
-        if: steps.cache-builder.outputs.cache-hit == 'true'
-        run: zstd -dc "$BUILDER_ARCHIVE" | docker load
-
-      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
-      - name: just test-boot the image
-        env:
-          BOOT_TIMEOUT: "240"
-          BOOT_MEMORY: "2048"
-          BOOT_OUTPUT: distro/tests/output/boot-sherlockos
-          BOOT_NETWORK: "1"
-        run: just test-boot "$(ls distro/output/image/*.iso)"
-
-      - name: Upload the serial log and the screenshot
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-boot
-          path: |
-            distro/tests/output/boot-sherlockos/screenshot.png
-            distro/tests/output/boot-sherlockos/serial.log
-          if-no-files-found: warn
-          retention-days: 3
-
-      # Even on failure: the job's outputs, Docker and the caches bounded.
-      - name: Clean the machine
-        if: always()
-        run: .github/scripts/ci-host.sh cleanup
-
-  # The disk of an installed system (GRUB, btrfs, snapper), booted with each of its two kernels.
-  disk:
-    name: disk
-    needs: packages
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
-    # Starts a virtual machine: on any of the author's runners, laptops and W11-DOCKER alike
-    # (lot Q-90; runner-check proves OVMF boots on each, docs/ci.md).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 150
-    env:
-      BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
-      BOOT_TIMEOUT: "240"
-      BOOT_MEMORY: "2048"
-    steps:
-      # A job stopped from outside can leave root-owned files in the workspace of this runner,
-      # and the checkout below would fail on them (« Permission denied », then « not a git
-      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
-      - name: Remove what a container left as root in the workspace
-        if: runner.environment == 'self-hosted'
-        run: |
-          for folder in distro/output distro/tests/output; do
-            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
-            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
-              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
-              -rf "/$folder"
-          done
-
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
-      # is there): on the author's machines the runners share one home, and two jobs installing at
-      # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
-      # own for that step only (lot Q-89); GitHub's machines keep theirs.
-      - name: A tools folder of this runner
-        run: |
-          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
-            tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
-            mkdir -p "$tools"
-          else
-            tools="$HOME"
-          fi
-          echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
-
-      - name: Install just
-        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
-        env:
-          HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
-        with:
-          tool: just@1.59.0
-
-      # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md).
-      # Waiting for a heavy slot of the machine has its own ceiling (lot Q-88): it no longer
-      # eats into the budget of the job's work, which keeps its former length beyond these
-      # 90 minutes.
-      - name: Prepare the machine
-        timeout-minutes: 90
-        run: .github/scripts/ci-host.sh prepare
-
-      - name: Download the repository
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.packages.outputs.artifact }}
-          path: distro/output/repo
-
       - name: just disk
         run: just disk
 
@@ -423,6 +318,8 @@ jobs:
             echo "no /dev/kvm: QEMU will emulate the processor"
           fi
 
+      # As in ci-boot.yml: the build image of the bench from the cache that ci-boot.yml saves on
+      # main (built here when it is missing, never saved).
       - name: Cache key of the build image
         id: key
         run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
@@ -442,6 +339,8 @@ jobs:
       # GRUB's default entry, « SherlockOS »: Arch's linux.
       - name: just test-boot the disk, through GRUB
         env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-disk
           BOOT_NETWORK: "1"
           # The boot menu and the splash, every second, then the shutdown (lots S-19, S-20).
@@ -451,6 +350,8 @@ jobs:
       # The fallback kernel, linux-lts, started by QEMU with the command line of its GRUB entry.
       - name: just test-boot the disk, fallback kernel
         env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-disk-lts
           BOOT_KERNEL: distro/output/disk/vmlinuz-linux-lts
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
@@ -475,7 +376,29 @@ jobs:
           done
           rm -f distro/output/disk/variant.img
 
-      - name: Upload the serial logs and the screenshots
+      # The key's installer writes the btrfs partition of the disk above (docs/installer.md).
+      - name: just image
+        run: just image
+
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sherlockos-image
+          path: distro/output/image/*.iso
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
+      - name: just test-boot the image
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+          BOOT_OUTPUT: distro/tests/output/boot-sherlockos
+          BOOT_NETWORK: "1"
+        run: just test-boot "$(ls distro/output/image/*.iso)"
+
+      - name: Upload the serial logs and the screenshots of the disk
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -485,6 +408,17 @@ jobs:
             distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/shutdown-*.png
             distro/tests/output/boot-disk*/serial.log
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Upload the serial log and the screenshot of the image
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-boot
+          path: |
+            distro/tests/output/boot-sherlockos/screenshot.png
+            distro/tests/output/boot-sherlockos/serial.log
           if-no-files-found: warn
           retention-days: 3
 
@@ -498,11 +432,11 @@ jobs:
   install:
     name: install
     needs: image
-    # Heavy: on the author's machines for the repository's own code (main, its branches), on
-    # GitHub's for a fork's pull request, never on his machines; all on GitHub's when the
-    # variable CI_SELF_HOSTED is off (docs/ci.md).
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
-    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
@@ -596,7 +530,7 @@ jobs:
   # machines. The token may write releases in this job alone (docs/publishing.md).
   publish:
     name: publish
-    needs: [scripts, packages, image, disk, install]
+    needs: [scripts, packages, image, install]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
