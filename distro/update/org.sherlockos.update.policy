@@ -8,8 +8,10 @@
   <vendor_url>https://github.com/sherlock-kernel/SherlockOS</vendor_url>
   <action id="org.sherlockos.update.settings">
     <description>Change the settings of the automatic updates</description>
+    <!-- check-language: allow-next-line -->
     <description xml:lang="fr">Changer les réglages des mises à jour automatiques</description>
     <message>Authentication is required to change the settings of the automatic updates</message>
+    <!-- check-language: allow-next-line -->
     <message xml:lang="fr">Ton mot de passe est nécessaire pour changer les réglages des mises à jour automatiques</message>
     <defaults>
       <allow_any>auth_admin</allow_any>

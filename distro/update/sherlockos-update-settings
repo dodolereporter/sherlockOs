@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Changes the settings of the automatic updates, /etc/sherlockos/update.conf, for Control Room's
-# « Mises à jour » page (lot D-26f, docs/updates.md). Run as root through pkexec, which asks
+# Changes the settings of the automatic updates, /etc/sherlockos/update.conf, for the updates page
+# of Control Room (lot D-26f, docs/updates.md). Run as root through pkexec, which asks
 # polkit first (org.sherlockos.update.settings: the administrator's password, kept a few
 # minutes):
 #
