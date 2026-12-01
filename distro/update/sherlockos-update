@@ -461,8 +461,13 @@ snapshot() {
 }
 
 # Whether migrations wait to be applied: the ones the packages just installed bring.
+# Read whole before it is searched: `grep -q` in a pipe stops at the first match, and the writer's
+# next line would fail on the closed pipe, which pipefail turns into « none pending ».
 migrations_pending() {
-    [[ -x "$migrate" ]] && "$migrate" status 2>/dev/null | grep -q '^pending='
+    local said
+    [[ -x "$migrate" ]] || return 1
+    said="$("$migrate" status 2>/dev/null)" || return 1
+    grep -q '^pending=' <<<"$said"
 }
 
 # Applies the migrations after the packages, before the restart is proposed. One that fails stops
