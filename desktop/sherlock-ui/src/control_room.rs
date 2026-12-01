@@ -84,6 +84,9 @@ pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
 pub const COMING_LINES: usize = 5;
 /// Above and below each of those rows, taller than a setting's.
 pub const LIST_ROW_PADDING: f32 = 6.0;
+/// The picture before a row's name or a card's title (lot E-20d): down by this much, level with
+/// the first line of text.
+pub const LEADING_ICON_TOP: f32 = 1.0;
 /// The least battery the updates install on, offered (lot D-26k, `update.conf`).
 pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
 /// Width of the menus of the time and the battery of the updates.

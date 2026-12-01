@@ -4,11 +4,11 @@
 //! the tokens; the color is given at display time. To add one: a variant, its path drawn on
 //! the 24 grid, and an entry in `Icon::ALL`.
 //!
-//! A few are pictures the author drew rather than paths (lot E-20b): `Warning`, `Information`,
-//! `Dock`. Their source is `icons/interface/<name>.png`, 1024 pixels on a transparent ground,
-//! as he drew it; `icon-sizes interface` (`just icons-interface`) reduces it to each side of
-//! `PICTURE_SIDES`, as the icon theme's sizes are made, into `icons/interface/<side>/`. Their
-//! document holds the reduction as a PNG, and the display tints it as it tints a path: its
+//! A few are pictures the author drew rather than paths (lots E-20b, E-20d): `Warning`,
+//! `Information`, `Dock`, `Update`, `Shield`, `Chip`, `Package`, `History`, `Bar`. Their source
+//! is `icons/interface/<name>.png`, 1024 pixels on a transparent ground, as he drew it;
+//! `icon-sizes interface` (`just icons-interface`) reduces it to each side of `PICTURE_SIDES`, as
+//! the icon theme's sizes are made, into `icons/interface/<side>/`. Their document holds the reduction as a PNG, and the display tints it as it tints a path: its
 //! colour is replaced, its alpha kept.
 
 use crate::metrics;
@@ -113,6 +113,16 @@ pub enum Icon {
     Warning,
     Information,
     Dock,
+    /// The author's sixth lot (lot E-20d): a circular arrow closing downwards, the updates; a
+    /// shield, the security fixes; a chip with its pins, the drivers and the firmware; a parcel,
+    /// the packages and the modules; a clock with an arrow around it, the history; a screen with
+    /// a thin bar at its top, the top bar.
+    Update,
+    Shield,
+    Chip,
+    Package,
+    History,
+    Bar,
 }
 
 /// The sides, in pixels, of the reductions of the picture icons: twice the small, the usual
@@ -146,7 +156,7 @@ macro_rules! pictures {
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 67] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -208,6 +218,12 @@ impl Icon {
         Self::Warning,
         Self::Information,
         Self::Dock,
+        Self::Update,
+        Self::Shield,
+        Self::Chip,
+        Self::Package,
+        Self::History,
+        Self::Bar,
     ];
 
     /// The name of a picture icon, that of its source `icons/interface/<name>.png`; `None` for
@@ -217,6 +233,12 @@ impl Icon {
             Self::Warning => Some("warning"),
             Self::Information => Some("information"),
             Self::Dock => Some("dock"),
+            Self::Update => Some("update"),
+            Self::Shield => Some("shield"),
+            Self::Chip => Some("chip"),
+            Self::Package => Some("package"),
+            Self::History => Some("history"),
+            Self::Bar => Some("bar"),
             _ => None,
         }
     }
@@ -227,6 +249,12 @@ impl Icon {
             Self::Warning => Some(pictures!("warning")),
             Self::Information => Some(pictures!("information")),
             Self::Dock => Some(pictures!("dock")),
+            Self::Update => Some(pictures!("update")),
+            Self::Shield => Some(pictures!("shield")),
+            Self::Chip => Some(pictures!("chip")),
+            Self::Package => Some(pictures!("package")),
+            Self::History => Some(pictures!("history")),
+            Self::Bar => Some(pictures!("bar")),
             _ => None,
         }
     }
@@ -249,7 +277,15 @@ impl Icon {
     pub const fn path(self) -> &'static str {
         match self {
             // Pictures: drawn by `svg_at` only.
-            Self::Warning | Self::Information | Self::Dock => "",
+            Self::Warning
+            | Self::Information
+            | Self::Dock
+            | Self::Update
+            | Self::Shield
+            | Self::Chip
+            | Self::Package
+            | Self::History
+            | Self::Bar => "",
             Self::Chevron => "M9 6l6 6-6 6",
             Self::Check => "M5 12.5l4.5 4.5L19 7.5",
             Self::Search => "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20",
@@ -712,7 +748,20 @@ mod tests {
             .into_iter()
             .filter(|i| i.pictures().is_some())
             .collect();
-        assert_eq!(pictures, [Icon::Warning, Icon::Information, Icon::Dock]);
+        assert_eq!(
+            pictures,
+            [
+                Icon::Warning,
+                Icon::Information,
+                Icon::Dock,
+                Icon::Update,
+                Icon::Shield,
+                Icon::Chip,
+                Icon::Package,
+                Icon::History,
+                Icon::Bar,
+            ]
+        );
         for icon in pictures {
             assert!(icon.picture_name().is_some() && icon.path().is_empty());
             for (png, side) in icon.pictures().into_iter().flatten().zip(PICTURE_SIDES) {

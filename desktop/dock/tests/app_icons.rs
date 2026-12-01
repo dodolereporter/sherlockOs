@@ -78,7 +78,8 @@ mod tests {
         ];
         let pinned = AppIcon::ALL
             .iter()
-            .filter(|i| **i != AppIcon::Sherlock)
+            // Sherlock is in the middle; his application's windows are his (lot A-28h).
+            .filter(|i| !matches!(i, AppIcon::Sherlock | AppIcon::SherlockApp))
             .map(|i| i.id().to_owned())
             .collect();
         Sources {

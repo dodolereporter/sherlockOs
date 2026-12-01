@@ -80,8 +80,12 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 Each page has its line icon in the sidebar (`search::Page::icon`); « Dock » and « À propos » take
 the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `docs/sherlock-ui.md`).
 « Conteneurs » and « Jeu et carte graphique » take the Reglages board's cube and gamepad
-(`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board); « Barre » has no picture of its
-own yet and takes the lines of `Icon::Rows`.
+(`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board). « Barre » and « Mises à jour »
+take the author's sixth lot (lot E-20d): `Icon::Bar`, a screen with its bar, and `Icon::Update`,
+a circular arrow, also at the head of « Mises à jour ». The rows that list what an update brings
+have the lot's pictures before their name (`view::row_icon`): the shield for « Sécurité », the
+parcel for « SherlockOS », « Arch Linux » and « Applications », the chip for « Pilotes »,
+« Firmwares » and « Pilote NVIDIA » (« Jeu et carte graphique »); « Historique » has the clock.
 
 | Page | Setting | File | Read by |
 | --- | --- | --- | --- |
