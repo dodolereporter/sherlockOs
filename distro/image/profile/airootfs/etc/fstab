@@ -1,0 +1,5 @@
+# The install key's (lot S-18): Docker's data in memory, as the rest of the key's changes, on a
+# file system it can build its layers on (overlayfs, the key's root, cannot hold others). An
+# installed system writes its own fstab (distro/disk/build.sh).
+tmpfs /var/lib/docker tmpfs mode=0710 0 0
+tmpfs /var/lib/containerd tmpfs mode=0711 0 0

@@ -44,7 +44,10 @@ mod tests {
     }
 
     fn write_applications() -> PathBuf {
-        let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("dock-app-icons");
+        // One folder per process: nextest runs each test in a process of its own, and two writing the
+        // same folder at once left one reading it before Evidence's entry was there.
+        let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("dock-app-icons-{}", std::process::id()));
         let applications = data.join("applications");
         std::fs::create_dir_all(&applications).expect("folder");
         let evidence = manifest().join("../evidence/evidence.desktop");
@@ -75,7 +78,8 @@ mod tests {
         ];
         let pinned = AppIcon::ALL
             .iter()
-            .filter(|i| **i != AppIcon::Sherlock)
+            // Sherlock is in the middle; his application's windows are his (lot A-28h).
+            .filter(|i| !matches!(i, AppIcon::Sherlock | AppIcon::SherlockApp))
             .map(|i| i.id().to_owned())
             .collect();
         Sources {

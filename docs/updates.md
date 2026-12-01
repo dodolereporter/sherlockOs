@@ -19,6 +19,9 @@ the system half updated, and never installs a kernel without the NVIDIA modules 
 | `distro/update/sherlockos-update-now.service` | `/usr/lib/systemd/system/` | The run asked by the user |
 | `distro/update/sherlockos-update-check.service` | `/usr/lib/systemd/system/` | The check asked by the user, « Rechercher des mises à jour » of Control Room |
 | `distro/update/50-sherlockos-update.rules` | `/usr/share/polkit-1/rules.d/` | Lets the active user start the run and the check asked |
+| `distro/update/sherlockos-update-modules` | `/usr/lib/sherlockos/sherlockos-update-modules` | The modules' functions, sourced by `sherlockos-update module` (`docs/modules.md`) |
+| `distro/update/sherlockos-module@.service` | `/usr/lib/systemd/system/` | A module added or removed, `add-<id>` or `remove-<id>` |
+| `distro/update/50-sherlockos-module.rules` | `/usr/share/polkit-1/rules.d/` | Starting it asks the administrator's password, kept a few minutes |
 | `distro/update/org.sherlockos.update.policy` | `/usr/share/polkit-1/actions/` | The action of pkexec for the settings: the administrator's password, kept a few minutes |
 | `distro/update/update.conf` | `/etc/sherlockos/update.conf` | The settings, written by Control Room, kept on upgrade |
 | `distro/update/update.schema.json` | `/usr/share/sherlockos/update.schema.json` | Their keys, values and defaults |
@@ -84,7 +87,23 @@ Include = /etc/pacman.d/sherlockos-mirrors/sherlockos
 
 [core]
 Include = /etc/pacman.d/sherlockos-mirrors/arch
+
+[extra]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
+
+[multilib]
+Include = /etc/pacman.d/sherlockos-mirrors/arch
 ```
+
+`[multilib]` (lot S-16) holds Arch's 32-bit libraries, which Steam and Proton need: none is
+installed by default, they come with the module Gaming (ADR 0060). It is on in every system, the
+module installed or not, so that the module resolves when it is added, at the installation or
+later: no package can change `pacman.conf`, and an update's `pacman -Su` runs before its
+migrations. It is read at the same date as
+`[core]` and `[extra]`, through the same mirrorlist. A system installed before turns it on with the
+migration `0010-multilib`, which uncomments the two lines the installation left commented, and
+leaves a `pacman.conf` whose user changed them; its database then comes with the next check of the
+service (or `pacman -Sy`).
 
 Until the first index is read, `/etc/pacman.d/sherlockos-mirrors` points at the folder `0`, made
 by the build: `sherlockos` without a server (no release is known when the disk is built: it is
@@ -219,6 +238,9 @@ installs them in `/usr/lib/sherlockos/migrations`. `sherlockos-migrate`:
 - **Once each, in order.** `/var/lib/sherlockos/migration` holds the number of the last one
   applied, written after each success; a system without it applies them all. Two migrations of
   one number are refused, and nothing runs.
+- **Of a module.** A migration whose first lines say `# module: <id>` runs only where
+  `sherlockos-module-<id>` is installed; elsewhere it is marked applied and said skipped. A module
+  added later reaches the same state through its own packages (ADR 0060, `docs/modules.md`).
 - **Idempotent.** A migration runs as root from `/`, nothing on its standard input,
   `SHERLOCKOS_MIGRATION` set to its name, 30 minutes at most. It must give the same result when
   it runs again (after a failure, or on a system installed before the migrations existed): it
@@ -322,7 +344,8 @@ anything is published:
    index of that key. The system boots with that drive and `guest-upgrade.sh`, which trusts the
    key and runs the real `sherlockos-update run --now` against that index (Arch's packages come
    from the archive, at this run's date): packages, migrations. Its writes are kept
-   (`BOOT_PERSIST`).
+   (`BOOT_PERSIST`), and synced to the disk before the bench restarts the machine (lot Q-153: the
+   boot menu a migration writes on the EFI partition was lost otherwise).
 4. **The restart**, through the system's own boot menu, to its boot marker, then its state.
 5. **The comparison**: the lines of both states must be the same, but for the patterns of
    `distro/tests/upgrade/expected-differences`: the packages and their versions, the units

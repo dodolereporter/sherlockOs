@@ -224,6 +224,8 @@ pub mod screen {
         pub button_hover: Color,
         pub armed: Color,
         pub error: Color,
+        /// The warning before a power off with other sessions open (ADR 0056).
+        pub warning: Color,
     }
 
     impl Colors {
@@ -241,6 +243,7 @@ pub mod screen {
                 button_hover: palette.hover,
                 armed: palette.amber_soft,
                 error: palette.salmon_text,
+                warning: palette.amber_text,
             }
         }
     }
@@ -260,6 +263,21 @@ pub mod screen {
     pub const REBOOT: Tr = Tr("lock-reboot");
     pub const POWER_OFF: Tr = Tr("lock-power-off");
     pub const CONFIRM: Tr = Tr("lock-confirm");
+    /// Powering off or restarting with other sessions open (ADR 0056 amended, lot D-24r): the
+    /// warning, the administrator's password, why it was refused, and the way back. The
+    /// warning wraps at `ADMIN_WIDTH`.
+    pub const ADMIN_POWER_OFF: Tr = Tr("lock-admin-power-off");
+    pub const ADMIN_REBOOT: Tr = Tr("lock-admin-reboot");
+    pub const ADMIN_PASSWORD: Tr = Tr("lock-admin-password");
+    pub const ADMIN_WRONG: Tr = Tr("lock-admin-wrong");
+    pub const ADMIN_FAILED: Tr = Tr("lock-admin-failed");
+    pub const ADMIN_CANCEL: Tr = Tr("lock-admin-cancel");
+    pub const ADMIN_WIDTH: f32 = 360.0;
+    pub const ADMIN_GAP: f32 = 12.0;
+    /// « Changer d'utilisateur » (ADR 0056, lot D-24n), and why it could not.
+    pub const SWITCH_USER: Tr = Tr("lock-switch-user");
+    pub const SWITCH_NO_ROOM: Tr = Tr("lock-switch-no-room");
+    pub const SWITCH_FAILED: Tr = Tr("lock-switch-failed");
     /// The line of the rescue mode (lot D-25c).
     pub const RESCUE: Tr = Tr("lock-rescue");
 

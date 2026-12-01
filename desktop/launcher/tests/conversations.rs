@@ -64,6 +64,26 @@ mod tests {
             let _ = launcher.update(Message::Sherlock(event));
         }
         let _ = launcher.update(Message::SherlockEnded);
+        // The service sees sherlockd end after the answer reached us: a next request asked
+        // before would be refused « busy ».
+        if let Some(id) = launcher.conversation.id.clone() {
+            settled(client, &id);
+        }
+    }
+
+    /// Waits for no request of `id` to run (`live` says `running: false`), with a bound in time.
+    fn settled(client: &Client, id: &sherlock_conversations::Id) {
+        let start = std::time::Instant::now();
+        while start.elapsed() < Duration::from_secs(20) {
+            let live = client
+                .follow(id)
+                .unwrap()
+                .find(|event| event["event"] == "live");
+            if live.is_some_and(|event| event["running"] == false) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     fn opened(started: &Mutex<Vec<Command>>) -> Vec<Vec<String>> {

@@ -9,7 +9,8 @@ use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
     // Before anything else: the renderer is chosen through the environment (ADR 0018).
-    let renderer = sherlock_ui::gpu::Choice::detect();
+    // Without a usable GPU, tiny-skia rather than lavapipe (lot D-24r).
+    let renderer = sherlock_ui::gpu::Choice::detect().for_login_screens(false);
     // SAFETY: first statements of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
     // The machine's language and formats first; then the one chosen on the screen (lot I-05).

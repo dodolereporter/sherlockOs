@@ -123,3 +123,37 @@ tested, and where:
 - logind's policy refusing `ActivateSession` to the greeter's session: a narrow polkit rule would
   allow it.
 - greetd gaining several sessions itself, or a display manager that keeps our login screen.
+
+## Amendment (2026-12-01): powering off with other sessions open, and the units' names
+
+Accepted by the author, 2026-12-01.
+
+**What was wrong.** The decision said that logind asks the administrator's password to power off
+or restart while other people's sessions are open, as systemd's default. On our snapshot (systemd
+262, polkit 128), `org.freedesktop.login1.power-off-multiple-sessions` and
+`reboot-multiple-sessions` are `yes` for the active local session: anyone at the keyboard, the
+second login screen included, would close the other sessions without a word.
+
+**What is decided instead.**
+
+- **A rule of ours.** `/usr/share/polkit-1/rules.d/50-sherlockos-multiple-sessions.rules`
+  (package `sherlockos-greeter`) answers `AUTH_ADMIN_KEEP` to those two actions, whoever asks.
+  They only apply while another user's session is open: a machine with one session powers off as
+  before. Sleep (`suspend-multiple-sessions`, `hibernate-multiple-sessions`) stays at systemd's
+  default: it closes nothing, every session finds its work at wake-up, and the lid sleeps
+  through logind without polkit anyway.
+- **In the desktop**, the session's polkit agent (`polkit-kde-agent`, started by the session)
+  asks the password, as for any administration action; the bar's « Éteindre » shows a refusal
+  under its buttons (`launcher::system`).
+- **On the lock screen and the login screen**, no agent can draw over them. They ask first
+  (logind's `CanPowerOff`, `CanReboot`): on `challenge`, the screen says that other sessions are
+  open and will lose what is not saved, and asks an administrator's password itself. That
+  password goes to an agent of the screen's own process (`system_services::admin`), registered
+  with polkit for that process only and for one call to logind's `PowerOff` or `Reboot`; it
+  answers polkit's question through polkit's helper (its socket, `polkit-agent-helper.socket`, on
+  polkit 126 and later; its set-user-id program otherwise), which runs PAM as the administrator
+  and tells polkit. Nothing is checked by our code, and the password is wiped once sent.
+- **The units' names.** The instance of `sherlockos-greetd@.service` is the console's number
+  (`sherlockos-greetd@8.service`), not `@tty8`: greetd 0.10.3's `--vt` reads a number as it is.
+
+Still no migration: the rule is a file of the package under `/usr`.

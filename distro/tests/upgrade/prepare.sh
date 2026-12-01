@@ -45,8 +45,12 @@ if [[ -f "${installer[0]}" ]]; then
     sed -i "s/^pkgver = .*/pkgver = $version/" "$newer/.PKGINFO"
     install -D -m 644 /dev/null "$newer/usr/share/sherlockos/installer-bench-update"
     rm "${installer[0]}"
-    mapfile -t members < <(cd "$newer" && find . -mindepth 1 -maxdepth 1 ! -name .PKGINFO -printf '%f\n' | sort)
-    (cd "$newer" && bsdtar --zstd -cf "$drive/$tag/sherlockos-installer-$version-x86_64.pkg.tar.zst" .PKGINFO "${members[@]}")
+    # pacman takes a package's list of files from its .MTREE and skips what is not in it: made
+    # again as makepkg makes it, with the mark.
+    mapfile -t members < <(cd "$newer" && find . -mindepth 1 -maxdepth 1 ! -name .PKGINFO ! -name .MTREE -printf '%f\n' | sort)
+    (cd "$newer" && LANG=C bsdtar -czf .MTREE --format=mtree \
+        --options='!all,use-set,type,uid,gid,mode,time,size,sha256,link' .PKGINFO "${members[@]}")
+    (cd "$newer" && bsdtar --zstd -cf "$drive/$tag/sherlockos-installer-$version-x86_64.pkg.tar.zst" .PKGINFO .MTREE "${members[@]}")
     printf 'upgrade: the drive holds the installer %s, one release newer than the key'"'"'s\n' "$version"
 fi
 sign_repo "$drive/$tag" >/dev/null
@@ -58,6 +62,9 @@ printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\ninstaller_key=
 cp "$KEY_PUBLIC" "$drive/test.asc"
 printf '%s\n' "$KEY_PRIMARY" >"$drive/test.fpr"
 gpg --batch --export "$KEY_PRIMARY" >"$drive/test.gpg"
+# The boot marker of this run: it belongs to no package, and the system of the last preview keeps
+# its own, whose checks may be those of before (guest-upgrade.sh).
+install -m 755 "$repo/distro/image/profile/airootfs/usr/local/bin/sherlockos-boot-marker" "$drive/"
 
 # Arch's packages that pacstrap of the disk's list takes, at the snapshot's date, beside the
 # databases of that date: the bench's installations read nothing from the Internet. Downloaded

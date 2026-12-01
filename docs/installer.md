@@ -210,8 +210,10 @@ have (a library, a tool, a firmware): older keys then keep their installer.
 
 The bench's mirror holds this run's `sherlockos-installer` one release newer (`pkgrel` + 1, a mark
 `/usr/share/sherlockos/installer-bench-update` beside its files): `sherlockos-install-auto` runs the
-update from the mirror first, and `install.sh` fails when the key did not bring its installer up to
-date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
+update from the mirror first, its output kept in `/run/sherlockos-installer-update.log` and copied to
+the serial port after (never written there directly: the serial getty hangs the port up as it
+starts, and a redirection that fails skips the command), and `install.sh` fails when the key did
+not bring its installer up to date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
 tries the rest against a fake repository: an older installer never installed, one asking for a
 newer key left, an index of another key or none.
 
@@ -271,14 +273,14 @@ machine), most of it through the recipe it shares with the engine,
 
 | Item | Where | Class |
 | --- | --- | --- |
-| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
-| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots` | btrfs | migration (one may be added; moving data needs care) |
+| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-base`, or of a module's meta-package, instead: ADR 0060) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots`, `@docker`, `@containerd` | btrfs | migration (one may be added; moving data needs care: `0009-containers` added the last two) |
 | `/etc/fstab` | `@` | migration |
 | `/etc/kernel/cmdline` | `@` | migration |
 | `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
 | `/etc/conf.d/snapper`, `/etc/snapper/configs/root` | `distro/disk/rootfs`, snapper's template | migration |
 | `/etc/default/grub-btrfs/config` (submenu, folders on `/efi/grub`) | edited in place; a `backup` file of `grub-btrfs` | migration |
-| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists) | edited in place; a `backup` file of `pacman` | migration |
+| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists, `[multilib]` uncommented) | edited in place; a `backup` file of `pacman` | migration (`0010-multilib`) |
 | `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
 | Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
 | The key's settings copied from `distro/image/profile/airootfs` (`recipe-files.sh`): `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
@@ -296,7 +298,7 @@ machine), most of it through the recipe it shares with the engine,
 | `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
 | `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id`, the submenu's name in `/etc/default/grub-btrfs/config` | never |
 | `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
-| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
+| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration, or a unit of a package, as `docker` given to the members of `wheel` by `sherlockos-containers`) |
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
 | `drivers` | The packages the machine needs, and their files in `/var/cache/pacman/pkg` | package (systems installed before are offered them by `sherlockos-hardware-offer`) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
@@ -366,9 +368,11 @@ starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA
 
 The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
 the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
-SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
-and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
-`sherlock`: on the bench's disk only.
+SATA, USB (one installation each, about the time of `test-install`), each from its own copy of the
+bench's mirror (`just test-mirror`, `INSTALL_MIRROR`). `publish` waits for both. The serial logs
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name
+« Camille Martin », password `sherlock`: on the bench's disk only. `just test-journey` then logs in
+with it on that disk (`docs/user-journey.md`).
 
 ## Not done yet
 

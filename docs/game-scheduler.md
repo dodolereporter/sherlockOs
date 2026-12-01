@@ -7,7 +7,7 @@ scheduler runs.
 
 ## The system side
 
-The `sherlockos-game-scheduler` package (in `sherlockos-desktop`) brings:
+The `sherlockos-game-scheduler` package (in the module Gaming, `docs/modules.md`; the systems installed before the modules keep it) brings:
 
 | File | Role |
 | --- | --- |

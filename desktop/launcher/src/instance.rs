@@ -217,6 +217,7 @@ mod tests {
             program: "sleep".into(),
             args: vec!["30".into()],
             dir: None,
+            app: None,
         };
         let pid = crate::launch::spawn(&app).expect("started");
         // The launcher closes; the program goes on and a new launcher takes the lock. The

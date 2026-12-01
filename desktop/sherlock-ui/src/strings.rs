@@ -23,6 +23,12 @@ pub fn clock(hour: u8, minute: u8) -> String {
     crate::i18n::Region::current().clock(hour, minute)
 }
 
+/// A time of day to the second in the session's regional format: « 09:05:07 », or
+/// « 9:05:07 AM » (the bar's clock with its seconds, lot D-26s).
+pub fn clock_seconds(hour: u8, minute: u8, second: u8) -> String {
+    crate::i18n::Region::current().clock_seconds(hour, minute, second)
+}
+
 /// Percentage, with the French narrow no-break space: « 55 % », « 55% » in English.
 pub fn percent(value: u8) -> String {
     crate::t!("common-percent", value = value)
@@ -45,6 +51,8 @@ pub mod top_bar {
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
     pub const LOCK: Tr = Tr("bar-lock");
+    /// « Changer d'utilisateur » (ADR 0056, lot D-24p).
+    pub const SWITCH_USER: Tr = Tr("bar-switch-user");
     pub const LOG_OUT: Tr = Tr("bar-log-out");
     pub const POWER_OFF: Tr = Tr("bar-power-off");
     /// The shortcuts the compositor binds, shown beside their entry (lot Q-31).

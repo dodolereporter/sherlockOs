@@ -1033,6 +1033,7 @@ impl Launcher {
                     program: program.clone(),
                     args: vec!["--".into(), value.into()],
                     dir: None,
+                    app: None,
                 };
                 self.start(&command)
             }
@@ -1070,11 +1071,14 @@ impl Launcher {
         if self.mascot.is_some() || !self.panel_mascot {
             return Task::none();
         }
+        let presences = self.presences.clone();
         Task::perform(
-            async {
-                let model = sherlock_3d::locate::find()
-                    .and_then(|path| sherlock_3d::Model::open(&path).ok());
-                Mascot(model.map(Arc::new))
+            async move {
+                // Dressed for the date, unless `seasons = off` (lot M-02).
+                let date = desktop_config::sherlock::seasons(presences.as_deref())
+                    .then(sherlock_3d::season::today)
+                    .flatten();
+                Mascot(sherlock_3d::locate::open(date).map(Arc::new))
             },
             Message::Mascot,
         )
@@ -1133,6 +1137,7 @@ impl Launcher {
             program: crate::sherlock::app_program().into_os_string(),
             args: vec!["--open".into(), id.as_str().into()],
             dir: None,
+            app: Some(String::from(crate::sherlock::APP_ID)),
         };
         self.start(&command)
     }

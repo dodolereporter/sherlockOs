@@ -573,8 +573,19 @@ impl Region {
 
     /// A time of day: « 18:02 », or « 6:02 PM ».
     pub fn clock(self, hour: u8, minute: u8) -> String {
+        self.time_of_day(hour, minute, None)
+    }
+
+    /// A time of day to the second, as the bar shows it when asked (lot D-26s): « 18:02:07 »,
+    /// or « 6:02:07 PM ».
+    pub fn clock_seconds(self, hour: u8, minute: u8, second: u8) -> String {
+        self.time_of_day(hour, minute, Some(second))
+    }
+
+    fn time_of_day(self, hour: u8, minute: u8, second: Option<u8>) -> String {
+        let seconds = second.map(|s| format!(":{s:02}")).unwrap_or_default();
         if !self.twelve_hours {
-            return format!("{hour:02}:{minute:02}");
+            return format!("{hour:02}:{minute:02}{seconds}");
         }
         let (shown, morning) = match hour {
             0 => (12, true),
@@ -582,7 +593,7 @@ impl Region {
             12 => (12, false),
             _ => (hour - 12, false),
         };
-        let time = format!("{shown}:{minute:02}");
+        let time = format!("{shown}:{minute:02}{seconds}");
         if morning {
             crate::t!("common-clock-am", time = time)
         } else {
@@ -653,6 +664,9 @@ mod tests {
         // English words with French formats.
         let mixed = region(&[("LANG", "en_GB.UTF-8"), ("LC_TIME", "fr_FR.UTF-8")]);
         assert_eq!(mixed.clock(18, 2), "18:02");
+        // The bar's clock to the second (lot D-26s).
+        assert_eq!(mixed.clock_seconds(18, 2, 7), "18:02:07");
+        assert_eq!(us.clock_seconds(0, 5, 59), "12:05:59 AM");
         assert_eq!(mixed.decimal, '.');
         let french = region(&[("LANG", "fr_FR.UTF-8")]);
         assert_eq!(french.number(1.5, 1), "1,5");

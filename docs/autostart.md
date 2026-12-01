@@ -54,8 +54,10 @@ those that do not, or not always.
 - `X-GNOME-Autostart-Delay` (seconds) delays it, from the start of `sherlockos-autostart`, at
   most 300 s. The entries start the soonest first.
 - The child gets the environment of the session (`WAYLAND_DISPLAY`, `DISPLAY` with XWayland),
-  with `sherlock_ui::gpu::for_child`, and no standard input. It is not watched: an application
-  that stops is not started again.
+  with `sherlock_ui::gpu::for_child`, and no standard input. It runs in its own systemd scope,
+  its output in the user's journal under its id (`journalctl --user -t <id>`, lot D-53,
+  `docs/app-logs.md`), no longer in the session's log. It is not watched: an application that
+  stops is not started again.
 
 ## The applications of the last session (lot D-49)
 

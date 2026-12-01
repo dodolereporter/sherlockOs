@@ -59,20 +59,36 @@ runs the recipe on a root made of files, `arch-chroot` stood in for (`distro/dis
 | Item | Choice |
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
-| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
+| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`, `@docker` on `/var/lib/docker` and `@containerd` on `/var/lib/containerd` (Docker's images, containers and volumes, outside the snapshots of `@`: a rollback keeps them, `docs/containers.md`); zstd compression |
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
-| Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
+| Initramfs | Without `autodetect` (built in a container), the keyboard, btrfs; `linux`'s systemd's, with `systemd.volatile=overlay` to boot a read-only snapshot, `linux-lts`'s busybox's, with grub-btrfs's overlay hook (`docs/splash.md`, lot S-31d) |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), grub-btrfs's « Snapshots » (« Instantanés » on a French system) once it listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
-| Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, both repositories through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
+| Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, then Arch's `[core]`, `[extra]` and `[multilib]` (the 32-bit libraries, none installed, lot S-16), all through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
+| Command line | `/etc/kernel/cmdline`: `rw`, the encryption's parameters on an encrypted system (`docs/installer.md`); no console (below) |
 | The rest | As the install key (`docs/image.md`): our packages, English and the US keyboard by default (the installer writes the user's choice), NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
+
+## No serial console (lot S-31c)
+
+The command line names no console: the kernel writes on the screen, its default. Until lot S-31c
+it held `console=tty0 console=ttyS0,115200`, for the bench; with the serial one, systemd started
+a login prompt on `ttyS0` (`serial-getty@ttyS0`), which failed and started again for ever on a
+machine without that port, as the author's laptop. The bench needs no serial console: the boot
+marker writes its lines on the port itself, and GRUB's menu has its own serial terminal, used
+when the machine has a port (`docs/boot-theme.md`). The kernel's own messages are therefore no
+longer in the bench's serial log.
+
+The migration `0004-serial-console` (`docs/updates.md`) takes both consoles out of the line of a
+system installed before, when it holds `console=ttyS0,115200`, then writes the boot menu again
+with `sherlockos-grub-config`. The boot marker fails an installed system whose command line names
+a serial console.
 
 ## Rollback: the default subvolume (lot S-11c)
 
 `snapper rollback` makes a writable copy of a snapshot and sets it as the **default** subvolume of
 btrfs. For that to boot, nothing names `@`: `/` is mounted without `subvol=` in `/etc/fstab`, and
-the kernel's command line (`/etc/kernel/cmdline`: `rw` and the consoles) has no `rootflags=subvol=`,
+the kernel's command line (`/etc/kernel/cmdline`: `rw`, above) has no `rootflags=subvol=`,
 so the kernel mounts the default subvolume. GRUB (upstream, as Arch builds it) cannot follow the
 default subvolume by itself; its menu, on the EFI partition, names the default subvolume's path
 for the kernels, so that a kernel always comes with its own modules. `sherlockos-grub-config`
@@ -111,6 +127,7 @@ modules on the partition are those of the `grub` installed.
 
 The boot marker (`docs/image.md`) checks more on a btrfs root: that `/` is the `@` subvolume and
 `@` the default one, that neither the command line nor `/etc/fstab` names a subvolume for `/`,
+that the command line names no serial console,
 that `sherlockos-grub-config` writes exactly the menu of `/efi/grub/grub.cfg`, that snapper takes
 a snapshot, that grub-btrfs then writes its entries (`/efi/grub/grub-btrfs.cfg`), that pacman
 reads `[sherlockos]` before `[core]`, that the timer of the updates runs and that

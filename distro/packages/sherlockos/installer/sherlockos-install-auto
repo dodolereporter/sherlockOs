@@ -15,6 +15,27 @@ plan=/sys/firmware/qemu_fw_cfg/by_name/opt/org.sherlockos/install-plan/raw
 trap '' HUP
 events=/run/sherlockos-install.events
 
+# say TEXT and show FILE: on the serial port, tried again for ten seconds. While the serial getty
+# starts, opening the port fails, or a write is lost on the port it hangs up: the bench reads
+# these lines. A command's own output is never sent there directly: a redirection that fails
+# skips the command.
+say() {
+	tries=0
+	until printf '\n%s\n' "$1" >"$serial"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 10 ] || return 0
+		sleep 1
+	done
+}
+show() {
+	tries=0
+	until cat "$1" >"$serial"; do
+		tries=$((tries + 1))
+		[ "$tries" -lt 10 ] || return 0
+		sleep 1
+	done
+}
+
 # The bench's mirror (distro/tests/upgrade/prepare.sh): this run's repository and Arch's
 # packages behind an index of a throwaway key, on a drive labelled sherlockos-test. The engine
 # installs from it rather than from the Internet (ADR 0055); a key carrying its system's image
@@ -33,24 +54,28 @@ keyring=$mirror/test.gpg
 trust_key=$mirror/test.asc
 trust_fingerprint=$(cat "$mirror/test.fpr")
 EOF
-	printf '\nsherlockos-install: the bench mirror is on the drive sherlockos-test\n' >"$serial"
+	say 'sherlockos-install: the bench mirror is on the drive sherlockos-test'
 	# The key brings its installer up to date from the mirror, as it does at its start from the
 	# Internet (sherlockos-installer-update.service): the run below is the newer one's.
-	SHERLOCKOS_INSTALLER_LIMIT=120 /usr/lib/sherlockos/sherlockos-installer-update >"$serial" 2>&1
+	SHERLOCKOS_INSTALLER_LIMIT=120 /usr/lib/sherlockos/sherlockos-installer-update \
+		>/run/sherlockos-installer-update.log 2>&1
+	show /run/sherlockos-installer-update.log
 	if [ -e /usr/share/sherlockos/installer-bench-update ]; then
-		printf 'sherlockos-install: the installer was brought up to date from the mirror\n' >"$serial"
+		say 'sherlockos-install: the installer was brought up to date from the mirror'
 	fi
 fi
 
-printf '\nsherlockos-install: a plan is given, the installation starts\n' >"$serial"
+say 'sherlockos-install: a plan is given, the installation starts'
 if /usr/lib/sherlockos/sherlockos-install run "$plan" >"$events" 2>&1; then
-	tail -n 20 "$events" >"$serial" 2>&1
-	printf 'INSTALL-OK\n' >"$serial"
+	tail -n 20 "$events" >/run/sherlockos-install.tail 2>&1
+	show /run/sherlockos-install.tail
+	say 'INSTALL-OK'
 else
-	tail -n 20 "$events" >"$serial" 2>&1
+	tail -n 20 "$events" >/run/sherlockos-install.tail 2>&1
+	show /run/sherlockos-install.tail
 	# The whole journal: the bench keeps the serial log, and the reason may be far up.
-	printf 'sherlockos-install: the journal:\n' >"$serial"
-	cat /var/log/sherlockos-install.log >"$serial" 2>&1
-	# On a line of its own: the journal may end without a line ending.
-	printf '\nINSTALL-FAILED\n' >"$serial"
+	say 'sherlockos-install: the journal:'
+	show /var/log/sherlockos-install.log
+	# On a line of its own (say starts one): the journal may end without a line ending.
+	say 'INSTALL-FAILED'
 fi
