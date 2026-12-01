@@ -492,7 +492,7 @@ fn the_sidebar_shows_its_sections_and_tab_follows_them() {
     use sherlock_ui::i18n::{Language, set_thread_language};
     let _theme = in_theme(Theme::Dark);
     // Tall enough for the whole sidebar.
-    let tall = (cr::WINDOW.0, 1100.0);
+    let tall = (cr::WINDOW.0, 1160.0);
     for (language, code, connections, system) in [
         (Language::French, "fr", "CONNEXIONS", "SYSTÈME"),
         (Language::English, "en", "CONNECTIONS", "SYSTEM"),

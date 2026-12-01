@@ -514,6 +514,8 @@ pub enum Message {
     /// « Modules » (lot S-30e): the modules read, a plan asked, an addition or a removal started
     /// and followed.
     Modules(crate::modules::Msg),
+    /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
+    Security(crate::security::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -606,6 +608,7 @@ pub struct App {
     pub(crate) energy: crate::energy::Energy,
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
+    pub(crate) security: crate::security::View,
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
@@ -709,6 +712,7 @@ impl App {
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
             about: None,
+            security: crate::security::View::default(),
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
@@ -820,6 +824,11 @@ impl App {
             Page::Modules => {
                 let open = crate::modules::Msg::Open;
                 self.modules.update(open).map(Message::Modules)
+            }
+            // Secure Boot's and the TPM's state, read as the page opens (ADR 0059).
+            Page::Security => {
+                let read = crate::security::Msg::Read;
+                self.security.update(read).map(Message::Security)
             }
             _ => Task::none(),
         }
@@ -1036,6 +1045,9 @@ impl App {
             }
             Message::Modules(message) => {
                 return self.modules.update(message).map(Message::Modules);
+            }
+            Message::Security(message) => {
+                return self.security.update(message).map(Message::Security);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1358,8 +1370,12 @@ impl App {
                 let extras = self.updates.update(crate::updates::Msg::ReadExtras);
                 return Task::batch([tick, extras]).map(Message::Updates);
             }
-            // Docker, the graphics cards, the modules: read as their page opens (lots D-26s, S-30e).
-            if matches!(page, Page::Containers | Page::Graphics | Page::Modules) {
+            // Docker, the graphics cards (lot D-26s), Secure Boot and the TPM (ADR 0059), the
+            // modules (lot S-30e): read as their page opens.
+            if matches!(
+                page,
+                Page::Containers | Page::Graphics | Page::Security | Page::Modules
+            ) {
                 self.sidebar.show(now, false);
                 return self.opened(page);
             }

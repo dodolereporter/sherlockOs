@@ -13,9 +13,15 @@ mkinitcpio-archiso
 nvidia-open
 nvidia-open-lts
 nvidia-utils
-# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the desktop, which
-# brings our programs and the graphics stack, the sound and the portals (lot S-14).
-sherlockos-desktop
+# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the base, which
+# brings our programs and the graphics stack, the sound and the portals (lot S-14, ADR 0060).
+sherlockos-base
+# The modules of the systems installed before the modules, and the game scheduler they kept (ADR
+# 0060's transition): what an installation gives until the installer installs from the network
+# with the modules chosen (ADR 0055).
+sherlockos-module-office
+sherlockos-module-development
+sherlockos-game-scheduler
 sherlockos-hardware
 # The installer, on the key only (lot S-21).
 sherlockos-installer

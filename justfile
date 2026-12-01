@@ -231,6 +231,14 @@ test-install-beside image:
 test-install-hardware image bus vga="std":
     export INSTALL_BUS={{ quote(bus) }} INSTALL_VGA={{ quote(vga) }} INSTALL_OUTPUT=distro/tests/output/install-{{ bus }}-{{ vga }}; {{ install_test }} {{ quote(image) }}
 
+# Sets Secure Boot up on the disk of an installed system in OVMF's Setup Mode, then starts it with Secure Boot on (ADR 0059, docs/secure-boot.md)
+test-secure-boot disk="distro/output/disk/sherlockos.img":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-2048}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" SECURE_BOOT_OUTPUT="${SECURE_BOOT_OUTPUT:-}" distro/tests/secure-boot.sh {{ quote(disk) }}
+
+# Starts the disk test-install-encrypted left with Secure Boot and a TPM2: sealed, then opened without the password (ADR 0059, docs/secure-boot.md)
+test-tpm disk="distro/tests/output/install-encrypted/disk.qcow2":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" TPM_OUTPUT="${TPM_OUTPUT:-}" distro/tests/tpm.sh {{ quote(disk) }} sherlock-bench
+
 # Installs on an encrypted disk (ADR 0050), then types the passphrase the initramfs asks (docs/installer.md)
 test-install-encrypted image:
     export INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted; {{ install_test }} {{ quote(image) }} distro/tests/install/encrypted.json
@@ -294,6 +302,7 @@ test-release:
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    distro/packages/sherlockos/boot/tests/test-secure-boot.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
     distro/packages/sherlockos/plymouth/tests/test-ask-password.sh
     distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
@@ -310,14 +319,18 @@ test-update:
     distro/update/tests/test-check-migrations.sh
     distro/update/tests/test-migrate.sh
     distro/update/tests/test-migration-containers.sh
+    distro/update/tests/test-migration-modules.sh
+    distro/update/tests/test-modules.sh
     distro/update/tests/test-settings.sh
+    distro/update/tests/test-migration-multilib.sh
     distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
     shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
-    shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/reuse.sh distro/packages/sign.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
+    shellcheck -x distro/packages/check-modules.sh distro/packages/check-published.sh distro/packages/publish.sh distro/packages/reuse.sh distro/packages/sign.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate distro/update/sherlockos-update-modules
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    shellcheck -x distro/packages/sherlockos/boot/sherlockos-secure-boot distro/packages/sherlockos/boot/sherlockos-secure-boot.post distro/packages/sherlockos/boot/tests/test-secure-boot.sh distro/tests/secure-boot.sh distro/tests/tpm.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
     shellcheck -x distro/packages/sherlockos/boot-theme/sherlockos-boot-theme distro/packages/sherlockos/boot-theme/render.sh distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh

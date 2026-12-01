@@ -75,6 +75,7 @@ pub enum Page {
     Modules,
     Updates,
     Users,
+    Security,
     Sherlock,
     About,
 }
@@ -83,7 +84,7 @@ impl Page {
     /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
     /// section the order its pages are shown in. A new page takes its place here and its
     /// section in `section`.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Network,
         Self::Bluetooth,
         Self::Displays,
@@ -97,6 +98,7 @@ impl Page {
         Self::Accessibility,
         Self::Users,
         Self::Lock,
+        Self::Security,
         Self::Clipboard,
         Self::Energy,
         Self::Updates,
@@ -117,7 +119,9 @@ impl Page {
             Self::Keyboard | Self::Touchpad | Self::Language | Self::Accessibility => {
                 Section::Input
             }
-            Self::Users | Self::Lock | Self::Clipboard => Section::SecurityAndAccounts,
+            Self::Users | Self::Lock | Self::Security | Self::Clipboard => {
+                Section::SecurityAndAccounts
+            }
             Self::Energy
             | Self::Updates
             | Self::Modules
@@ -163,6 +167,7 @@ impl Page {
             Self::Modules => t::MODULES.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
+            Self::Security => t::SECURITY.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -191,6 +196,7 @@ impl Page {
             Self::Modules => t::MODULES_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
+            Self::Security => t::SECURITY_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -219,6 +225,7 @@ impl Page {
             Self::Modules => "modules",
             Self::Updates => "updates",
             Self::Users => "users",
+            Self::Security => "security",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -253,6 +260,7 @@ impl Page {
             Self::Modules => Icon::Package,
             Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
+            Self::Security => Icon::Lock,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -373,10 +381,12 @@ pub enum Setting {
     NvidiaDriver,
     /// A module, added or removed on « Modules » (lot S-30e).
     Module(Module),
+    SecureBoot,
+    TpmUnlock,
 }
 
 impl Setting {
-    pub const ALL: [Self; 121] = [
+    pub const ALL: [Self; 123] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -498,6 +508,8 @@ impl Setting {
         Self::Module(Module::Gaming),
         Self::Module(Module::Development),
         Self::Module(Module::Creation),
+        Self::SecureBoot,
+        Self::TpmUnlock,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -683,6 +695,8 @@ impl Setting {
                 };
                 (Modules, module.name().get(), words.get())
             }
+            Self::SecureBoot => (Security, t::SECURE_BOOT.get(), t::SECURITY_WORDS_BOOT.get()),
+            Self::TpmUnlock => (Security, t::TPM_UNLOCK.get(), t::TPM_WORDS.get()),
         }
     }
 
@@ -740,7 +754,8 @@ impl Setting {
             | Page::DefaultApps
             | Page::About
             | Page::Updates
-            | Page::Users => {
+            | Page::Users
+            | Page::Security => {
                 return None;
             }
         };
@@ -842,7 +857,10 @@ mod tests {
                 Section::Input,
                 vec![Keyboard, Touchpad, Language, Accessibility],
             ),
-            (Section::SecurityAndAccounts, vec![Users, Lock, Clipboard]),
+            (
+                Section::SecurityAndAccounts,
+                vec![Users, Lock, Security, Clipboard],
+            ),
             (
                 Section::System,
                 vec![Energy, Updates, Modules, DefaultApps, Graphics, Containers],

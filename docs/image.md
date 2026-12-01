@@ -28,7 +28,7 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 
 | Item | Choice |
 | --- | --- |
-| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; all our packages through `sherlockos-desktop`, which also brings the graphics stack, PipeWire and the portals (`docs/packages.md`) |
+| Packages | Arch's `base`, `mkinitcpio`, `mkinitcpio-archiso`, at the date of `distro/arch/snapshot`; `linux`, `linux-lts`, `nvidia-open`, `nvidia-open-lts` and `nvidia-utils` from the kernel set (`docs/kernels.md`), so that the key's session uses an NVIDIA card; our packages through `sherlockos-base`, which also brings the graphics stack, PipeWire and the portals; the modules Office and Development, and the game scheduler (`docs/packages.md`, `docs/modules.md`) |
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
@@ -40,7 +40,10 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Login | greetd with our login screen on the first console (`sherlockos-greeter`, `display-manager.service`), the SherlockOS session by default |
 | Accounts | `live` (« SherlockOS »), in `wheel`, administrator without a password through sudo and polkit, on the key only; its session opened at once by greetd (`/etc/greetd/sherlockos.toml` of the key, `[initial_session]`) and its password emptied before greetd starts (`sherlockos-live-password.service`), so that the installer comes up without a login and the lock screen takes an empty password (lot S-28); the disk of an installed system has neither; `root` without a password, as on Arch's own key; nothing listens on the network |
 | Administrators | The members of `wheel`, with their password: `/etc/sudoers.d/10-wheel` and Arch's polkit rule, on the key and on installed systems |
-| pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only |
+| pacman | Arch's mirror list at the same date as the build: `pacman -Syu` takes the next date only; Arch's `[multilib]` on (lot S-16), by a pacman hook of the profile while the image is built (`40-sherlockos-multilib.hook` and its sed script), as on an installed system (`docs/updates.md`) |
+
+The boot marker also checks that `pacman-conf --repo-list` lists `multilib`, on the key and on an
+installed system.
 
 The locales are generated while the image is built, by a pacman hook of the profile that removes
 itself at the end of the build (`40-locale-gen.hook`, `zzzz99-remove-custom-hooks-from-airootfs.hook`,
@@ -70,6 +73,9 @@ image, then writes on `ttyS0`:
 - the state of NetworkManager and of the devices, when the machine has a network card;
 - the NVIDIA module of the running kernel, when the system has it (the key, with either kernel):
   its version magic and the kernel's log of its load (`docs/kernels.md`);
+- the base and the modules (`docs/modules.md`): `sherlockos-base` installed, `sherlockos-desktop`
+  gone, the modules named; the game scheduler, and Office's programs with the printing socket,
+  checked when they are installed;
 - Docker, when it is installed (the module Development, ADR 0060): the daemon, cgroups v2,
   Compose and Buildx, a container without network made from the system's `cat`, the
   administrators in the group `docker`; and always where its data is (`docs/containers.md`);
