@@ -1,6 +1,7 @@
 //! The « Utilisateurs » page's view of the accounts (lot D-26r), through AccountsService on the
 //! system bus: the accounts listed with their full name, username, kind and picture; an account
-//! added, renamed, given a picture or a password, removed with or without its home folder. Every
+//! added, renamed, given a picture or a password, made an administrator or a standard account
+//! (lot D-26u), removed with or without its home folder. Every
 //! change of another account goes through polkit, which AccountsService asks (an administrator's
 //! password); the user's own name and picture need none. The user's own password goes through
 //! `passwd`, which asks the current one, as GNOME does: AccountsService would want an
@@ -150,6 +151,11 @@ pub enum Form {
     Remove {
         path: String,
     },
+    /// The user's own account made standard, asked first: only another administrator can give
+    /// the rights back.
+    Demote {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -192,7 +198,7 @@ pub fn form_problem(form: &Form, accounts: &[Account]) -> Option<&'static str> {
 pub fn form_ready(form: &Form, accounts: &[Account]) -> bool {
     let filled = match form {
         Form::None | Form::Remove { .. } => return false,
-        Form::Name { .. } => true,
+        Form::Name { .. } | Form::Demote { .. } => true,
         Form::Password {
             own, current, new, ..
         } => !new.is_empty() && (!*own || !current.is_empty()),
@@ -253,6 +259,11 @@ pub enum Msg {
     New(String),
     Again(String),
     Admin(bool),
+    /// The account at `path` made an administrator, or a standard account.
+    SetAdmin {
+        path: String,
+        admin: bool,
+    },
     Submit,
     Remove {
         path: String,
@@ -347,6 +358,16 @@ impl Users {
         }
     }
 
+    /// Why `account` cannot be made a standard account: it is the last administrator.
+    pub fn cannot_demote(&self, account: &Account) -> Option<&'static str> {
+        let admins = self.accounts().iter().filter(|a| a.admin).count();
+        match (account.admin && admins <= 1, Some(account.uid) == self.me) {
+            (false, _) => None,
+            (true, true) => Some(t::LAST_ADMIN_SELF.get()),
+            (true, false) => Some(t::CANNOT_REMOVE_LAST_ADMIN.get()),
+        }
+    }
+
     pub fn update(&mut self, message: Msg) -> Task<Msg> {
         match message {
             Msg::Tick => return read(self.setup.clone()),
@@ -416,6 +437,23 @@ impl Users {
                 if let Form::Add(new) = &mut self.form {
                     new.admin = on;
                 }
+            }
+            Msg::SetAdmin { path, admin } => {
+                let Some(account) = self.account(&path) else {
+                    return Task::none();
+                };
+                // The page never offers it; checked again on what was read last.
+                if self.busy.is_some()
+                    || account.admin == admin
+                    || (!admin && self.cannot_demote(account).is_some())
+                {
+                    return Task::none();
+                }
+                if !admin && Some(account.uid) == self.me {
+                    self.open(Form::Demote { path });
+                    return Task::none();
+                }
+                return self.set_admin(path, admin);
             }
             Msg::Submit => return self.submit(),
             Msg::Remove { path, keep_home } => {
@@ -506,8 +544,26 @@ impl Users {
                 let bus = action_bus(setup.bus.as_deref()).await?;
                 add(&bus, &new.login, new.name.trim(), new.admin, &hash).await
             }),
+            Form::Demote { path } => {
+                let demotable = self
+                    .account(&path)
+                    .is_some_and(|a| a.admin && self.cannot_demote(a).is_none());
+                match demotable {
+                    true => self.set_admin(path, false),
+                    false => Task::none(),
+                }
+            }
             Form::None | Form::Remove { .. } => Task::none(),
         }
+    }
+
+    /// Makes the account at `path` an administrator, or a standard account.
+    fn set_admin(&mut self, path: String, admin: bool) -> Task<Msg> {
+        let address = self.setup.bus.clone();
+        self.run(Target::Account(path.clone()), async move {
+            let bus = action_bus(address.as_deref()).await?;
+            set_account_type(&bus, &path, admin).await
+        })
     }
 
     /// Runs a change of `target`; the page waits for it.
@@ -659,6 +715,19 @@ pub async fn set_password(bus: &Connection, path: &str, hash: &str) -> Result<()
         "SetPassword",
         MethodFlags::AllowInteractiveAuth.into(),
         &body,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Makes the account at `path` an administrator (type 1, the `wheel` group) or a standard
+/// account (type 0).
+pub async fn set_account_type(bus: &Connection, path: &str, admin: bool) -> Result<(), Failure> {
+    let user = proxy(bus, path, USER).await?;
+    user.call_with_flags::<_, _, ()>(
+        "SetAccountType",
+        MethodFlags::AllowInteractiveAuth.into(),
+        &(i32::from(admin),),
     )
     .await?;
     Ok(())

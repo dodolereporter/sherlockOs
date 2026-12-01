@@ -389,12 +389,18 @@ full name, its username and whether it is an administrator (in `wheel`, `Account
   `/var/lib/AccountsService/icons`, then removed; « Retirer » gives an empty path), and the
   password: the current one, the new one twice, through `passwd`, which asks the current one as
   pam_unix does (each answer written once its question shows, in the C locale): a wrong current
-  password and a new one refused (too short) are said apart.
+  password and a new one refused (too short) are said apart. « Type de compte » (lot D-26u):
+  « Administrateur » or « Standard » (`SetAccountType`, 1 or 0: AccountsService adds the account
+  to `wheel` or takes it out). Becoming standard is asked first, under the row (« Ne plus être
+  administrateur ? »): only another administrator can give the rights back.
 - « Autres comptes »: « Mot de passe… » gives another account a password (`SetPassword`, hashed
   first by `openssl passwd -6`, the password on its standard input only, as the installer does);
-  « Retirer… » asks whether to keep the home folder (`DeleteUser` with `removeFiles` false) or
-  delete it. The user's own account and the last administrator cannot be removed: the button is
-  disabled and the reason said.
+  « Rendre administrateur » or « Rendre standard » changes its type at once (`SetAccountType`,
+  polkit asking); « Retirer… » asks whether to keep the home folder (`DeleteUser` with
+  `removeFiles` false) or delete it. The user's own account and the last administrator cannot be
+  removed, and the last administrator, the user or another, cannot be made standard: the button
+  (or the segment) is disabled and the reason said; `Users::update` checks it again on what was
+  read last.
 - « Ajouter un compte »: full name, username (suggested from the first word of the name, without
   case nor accents, until typed; lowercase letters, digits, `-` and `_`, a letter first, 32 at
   most; one taken is said at once), the password twice, « Administrateur »: `CreateUser`, then
@@ -416,6 +422,7 @@ an account the installer made is read from `/etc/passwd` like any other.
 | Another account's password | ![Password](control-room/users-password-wide-dark.png) |
 | Adding an account | ![New account](control-room/users-add-wide-dark.png) |
 | Removing an account | ![Removal](control-room/users-remove-wide-dark.png) |
+| Becoming standard | ![Becoming standard](control-room/users-demote-wide-dark.png) |
 
 ### Bar (D-26s)
 
@@ -632,7 +639,9 @@ configuration:
   with the folder, never the user's own nor the last administrator; a picture chosen, square
   and 256 pixels, its scratch file removed; the own password through `passwd` (a wrong current
   password, a short new one, then done); polkit's refusal said; every call with the flag that
-  lets polkit ask; AccountsService absent;
+  lets polkit ask; AccountsService absent; an account's type (lot D-26u): another made an
+  administrator at once, the user made standard once asked (cancelled, then confirmed), never
+  the last administrator, the user or another, a refusal of polkit said;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

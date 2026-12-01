@@ -987,6 +987,15 @@ pub mod texts {
     pub const ACCOUNT_WORDS: Tr = Tr("cr-account-words");
     pub const PASSWORD_WORDS: Tr = Tr("cr-password-words");
     pub const PICTURE_WORDS: Tr = Tr("cr-picture-words");
+    // An account's type (lot D-26u).
+    pub const ACCOUNT_TYPE: Tr = Tr("cr-account-type");
+    pub const ACCOUNT_TYPE_WORDS: Tr = Tr("cr-account-type-words");
+    pub const LAST_ADMIN_SELF: Tr = Tr("cr-last-admin-self");
+    pub const MAKE_STANDARD: Tr = Tr("cr-make-standard");
+    pub const MAKE_ADMINISTRATOR: Tr = Tr("cr-make-administrator");
+    pub const DEMOTE_QUESTION: Tr = Tr("cr-demote-question");
+    pub const DEMOTE_HELP: Tr = Tr("cr-demote-help");
+    pub const DEMOTE: Tr = Tr("cr-demote");
 
     /// « camille · Administrateur ».
     pub fn account_line(login: &str, admin: bool) -> String {
