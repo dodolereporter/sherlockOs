@@ -28,11 +28,32 @@ check "a time out of bounds in the settings is said and ignored" grep -q 'time=2
 pacman -Sy --noconfirm sherlockos-hello linux nvidia-open >/dev/null
 sync_db="$(sha256sum /var/lib/pacman/sync/sherlockos.db)"
 
+# Arch's security tracker: one advisory the update fixes, one it does not yet, one of a package
+# the update does not touch, one that does not affect us.
+export SHERLOCKOS_UPDATE_SECURITY="file://$root/all.json"
+cat >"$root/all.json" <<'JSON'
+[
+  {"name": "AVG-1", "packages": ["sherlockos-hello"], "status": "Fixed", "severity": "High",
+   "type": "arbitrary code execution", "affected": "1.0-1", "fixed": "1.1-1"},
+  {"name": "AVG-2", "packages": ["sherlockos-hello"], "status": "Fixed", "severity": "Low",
+   "type": "denial of service", "affected": "1.1-1", "fixed": "1.2-1"},
+  {"name": "AVG-3", "packages": ["linux"], "status": "Fixed", "severity": "Critical",
+   "type": "privilege escalation", "affected": "0.9-1", "fixed": "1.0-1"},
+  {"name": "AVG-4", "packages": ["sherlockos-hello"], "status": "Not affected", "severity": "High",
+   "type": "information disclosure", "affected": "1.0-1", "fixed": "1.1-1"},
+  {"name": "AVG-5", "packages": ["sherlockos-hello"], "status": "Vulnerable", "severity": "Medium",
+   "type": "unknown", "affected": "1.0-1", "fixed": null}
+]
+JSON
 release repo-2026.01.02-1 sherlockos-hello-1.1 linux-1.0 nvidia-open-1.0
 index repo-2026.01.02-1
 check "a new release: an update is ready" test "$(status)" == 10
 check "the plan names it" grep -q '^  sherlockos-hello 1.0-1 1.1-1$' "$root/out"
 check "the state says it" test "$(state available)" == 1
+check "the packages of [sherlockos] are listed" grep -qx sherlockos-hello /var/lib/sherlockos-update/ours
+check "the advisory the update fixes is said, alone" \
+    test "$(cat /var/lib/sherlockos-update/security)" == "sherlockos-hello AVG-1 High arbitrary code execution"
+check "and counted in the state" test "$(state security)" == 1
 check "pacman's own databases are not touched" test "$(sha256sum /var/lib/pacman/sync/sherlockos.db)" == "$sync_db"
 
 release repo-2026.01.03-1 sherlockos-hello-1.1 linux-1.1 nvidia-open-1.0

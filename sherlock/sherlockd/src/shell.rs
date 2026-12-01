@@ -56,6 +56,8 @@ pub struct Input {
     /// Files the user attached (lot A-28f): absolute paths, `attachments::MAX_ATTACHMENTS` at
     /// most, read by sherlockd before the request.
     pub attachments: Vec<std::path::PathBuf>,
+    /// The project of the conversation (lot A-28g), `None` outside one.
+    pub project: Option<crate::project::Project>,
 }
 
 /// Bytes of an attached file's path at most.
@@ -104,6 +106,9 @@ impl Input {
                         .take(crate::attachments::MAX_ATTACHMENTS)
                         .map(std::path::PathBuf::from)
                         .collect(),
+                    project: object
+                        .get("project")
+                        .and_then(crate::project::Project::parse),
                 }
             }
             _ => Self {
@@ -111,6 +116,7 @@ impl Input {
                 history: Vec::new(),
                 session: None,
                 attachments: Vec::new(),
+                project: None,
             },
         };
         (!input.request.is_empty()).then_some(input)
@@ -494,6 +500,7 @@ mod tests {
                 history: vec![("a".into(), "b".into())],
                 session: Some("c0ffee-1".into()),
                 attachments: Vec::new(),
+                project: None,
             })
         );
         // A session that is not a plain name is left aside: the request keeps one of its own.

@@ -3,7 +3,7 @@
 //! In order: the layout of the keyboard setting (`keyboard.conf` of `desktop-config`, which
 //! Control Room writes, lot D-26c), the `XKB_DEFAULT_*` variables (read by xkbcommon itself), the system keyboard
 //! setting (`XKBLAYOUT`, `XKBVARIANT`, `XKBOPTIONS`, `XKBMODEL` in `/etc/vconsole.conf`, which
-//! systemd's `localectl` writes, or in `/etc/default/keyboard` on Debian), then `fr`.
+//! systemd's `localectl` and the installer write), then `fr`.
 
 use std::{
     fs,
@@ -23,7 +23,7 @@ use smithay::{
 use crate::State;
 
 /// System files that may hold the keyboard setting, the first one found wins.
-pub const SYSTEM_FILES: [&str; 2] = ["/etc/vconsole.conf", "/etc/default/keyboard"];
+pub const SYSTEM_FILES: [&str; 1] = ["/etc/vconsole.conf"];
 
 /// Layout used when nothing sets one.
 const DEFAULT_LAYOUT: &str = "fr";
@@ -296,7 +296,7 @@ fn value(text: &str, key: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const DEBIAN: &str = "# KEYBOARD CONFIGURATION FILE\n\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"fr\"\nXKBVARIANT=\"latin9\"\nXKBOPTIONS=\"\"\n\nBACKSPACE=\"guess\"\n";
+    const SYSTEM: &str = "KEYMAP=fr-latin9\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"fr\"\nXKBVARIANT=\"latin9\"\nXKBOPTIONS=\"\"\n";
 
     fn no_env(_: &str) -> Option<String> {
         None
@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn the_system_setting_is_read() {
-        let layout = Layout::read(no_env, Some(DEBIAN));
+        let layout = Layout::read(no_env, Some(SYSTEM));
         assert_eq!(
             layout,
             Layout {
@@ -333,7 +333,7 @@ mod tests {
     fn the_environment_wins() {
         let env = |key: &str| (key == "XKB_DEFAULT_LAYOUT").then(|| String::from("de"));
         // Everything is left to xkbcommon, which reads XKB_DEFAULT_LAYOUT and the others.
-        assert_eq!(Layout::read(env, Some(DEBIAN)), Layout::default());
+        assert_eq!(Layout::read(env, Some(SYSTEM)), Layout::default());
         // An empty variable is no setting.
         let empty = |key: &str| (key == "XKB_DEFAULT_LAYOUT").then(String::new);
         assert_eq!(Layout::read(empty, None).layout, "fr");
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn the_layout_of_the_setting_wins_and_keeps_the_system_model() {
-        let system = Layout::read(no_env, Some(DEBIAN));
+        let system = Layout::read(no_env, Some(SYSTEM));
         assert_eq!(Layout::chosen(&Config::default(), system.clone()), system);
         let config = Config {
             layout: Some("us".into()),

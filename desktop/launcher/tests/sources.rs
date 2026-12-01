@@ -146,9 +146,9 @@ mod tests {
             Ok(1)
         });
         let sources = launcher::arrange(apps(), Files::ready(home.to_path_buf(), catalog()), Ask);
-        // Never the session's sherlockd: one that is not there.
+        // Never the session's conversations: no service at all.
         let launcher = Launcher::new(sources, spawn)
-            .with_sherlockd("/nonexistent/sherlockd".into())
+            .with_conversations(None)
             .with_session(Arc::new(SessionOf(Arc::clone(&record))))
             .with_clipboard(clipboard);
         (launcher, record)
@@ -208,7 +208,7 @@ mod tests {
         let said = launcher.conversation.exchanges[0].failure.as_deref();
         assert_eq!(
             said,
-            Some(sherlock_ui::launcher::sherlock::text::NO_SHERLOCKD.get())
+            Some(sherlock_ui::sherlock_app::text::NO_SERVICE.get())
         );
         let _ = launcher.update(Message::Key(app::Key::Escape));
         assert!(
