@@ -15,6 +15,7 @@ bar-session-open = Signed in
 bar-about = About This Computer
 bar-settings = Settings
 bar-lock = Lock
+bar-switch-user = Switch user
 bar-log-out = Log Out
 bar-power-off = Shut Down
 bar-key-shift = Shift

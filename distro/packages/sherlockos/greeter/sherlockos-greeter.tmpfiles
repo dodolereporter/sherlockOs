@@ -1,2 +1,5 @@
 # Where the login screen remembers the last user and session, writable by greetd's user only.
 d /var/cache/sherlockos-greeter 0700 greeter greeter -
+# Where a login screen of a second console marks the session started there (ADR 0056): emptied
+# at each boot.
+d /run/sherlockos-greeter 0700 greeter greeter -

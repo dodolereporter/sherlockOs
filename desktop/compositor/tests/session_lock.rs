@@ -952,6 +952,43 @@ mod tests {
         );
     }
 
+    /// The console left for another session (ADR 0056, lot D-24p), or a text console: the
+    /// session locks at once, its curtain already down (nothing frozen, nothing can be drawn
+    /// while away), so that coming back shows the lock only. The login screen locks nothing.
+    #[test]
+    fn leaving_the_console_locks_with_the_curtain_already_down() {
+        let mut h = Harness::start(&["sleep", "5"], &["false"]);
+        let app = h.connect();
+        h.show_window(app);
+        let frozen = Rc::new(RefCell::new(0));
+        let seen = frozen.clone();
+        h.state.set_freezer(Box::new(move |_, _| {
+            *seen.borrow_mut() += 1;
+            None
+        }));
+        h.state.console_left();
+        assert!(h.state.is_locked());
+        assert_eq!(*frozen.borrow(), 0, "nothing frozen while away");
+        assert!(
+            h.state.curtain_lowering(h.state.now()).is_none(),
+            "down at once"
+        );
+        assert_eq!(h.window_items(), 0);
+        assert!(h.curtain_items() > 0);
+        // Back, then left again: still locked.
+        h.state.set_lock_console_away(false);
+        h.state.console_left();
+        assert!(h.state.is_locked());
+
+        let mut greeter = Harness::start(&["sleep", "5"], &["false"]);
+        greeter.state.enter_greeter_mode();
+        greeter.state.console_left();
+        assert!(
+            !greeter.state.is_locked(),
+            "the login screen has nothing to lock"
+        );
+    }
+
     #[test]
     fn super_l_locks_at_once() {
         let mut h = Harness::start(&["sleep", "5"], &["false"]);

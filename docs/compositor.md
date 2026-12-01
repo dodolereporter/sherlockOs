@@ -2423,6 +2423,11 @@ How it works (`src/udev.rs`):
 - **Console switch.** Ctrl + Alt + F1 to F12 switch console. When the session is left, input
   and drawing stop, and the keys still held are released for the clients; when it comes back,
   the screens are reset, read again (a screen may have been plugged in meanwhile) and redrawn.
+  **The session locks when its console is left** (lot D-24p, ADR 0056: « Changer
+  d'utilisateur », Ctrl + Alt + Fn, or logind activating another user's session;
+  `State::console_left`): the curtain is down at once, nothing of the desktop frozen (nothing can
+  be drawn while away), and the lock program starts; coming back shows the lock and nothing
+  else, and only this session's password opens it. The login screen locks nothing.
 - **Memory closed** (lot D-25k, ADR 0023). In the real session the compositor makes itself
   non-dumpable at start (`PR_SET_DUMPABLE` at 0): every key typed passes through it, so no
   other process of the user may trace it or read its memory, and no core dump of it is written.

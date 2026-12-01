@@ -195,7 +195,8 @@ impl State {
     /// over it. With the screens dark, there is nothing to see: it is down at once.
     pub(crate) fn lower_curtain(&mut self) {
         self.curtain.frozen.clear();
-        if self.screens_dark() {
+        // Screens dark, or the console away: nothing to freeze, the curtain is down at once.
+        if self.screens_dark() || self.lock_console_away() {
             self.curtain.motion = Motion::Down;
             return;
         }

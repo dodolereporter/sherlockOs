@@ -19,6 +19,7 @@ mod tests {
     use lock::form::{Input, Key};
     use lock::machine::{Machine, Runner};
     use lock::pam::{AuthError, Authenticator};
+    use lock::switch::{Switched, Switcher};
     use sherlock_3d::Mood;
     use sherlock_ui::{color, theme};
     use system_services::secret::Secret;
@@ -49,6 +50,15 @@ mod tests {
         }
     }
 
+    /// « Changer d'utilisateur » that never runs: the tests hand its answer to the lock.
+    struct FakeSwitcher;
+
+    impl Switcher for FakeSwitcher {
+        fn switch(&self) -> Switched {
+            Switched::Done
+        }
+    }
+
     struct Screen {
         lock: Lock,
         primary: window::Id,
@@ -72,7 +82,8 @@ mod tests {
             Arc::new(FakePam::default()),
             Arc::new(FakeRunner::default()),
         );
-        let mut lock = Lock::new("sam".into(), pam.clone(), runner.clone());
+        let mut lock = Lock::new("sam".into(), pam.clone(), runner.clone())
+            .with_switcher(Arc::new(FakeSwitcher));
         let (primary, other) = (window::Id::unique(), window::Id::unique());
         for id in [primary, other] {
             let _ = lock.update(Message::Surface(id));
@@ -858,5 +869,175 @@ mod tests {
             assert_eq!(s.lock.presence(3), 1.0, "{name}: the pill is up");
             assert_eq!(s.lock.password_len(), typed, "{name}: a letter is not lost");
         }
+    }
+
+    /// `text` is on the screen `id` of `lock`.
+    fn shows(lock: &Lock, id: window::Id, text: &str) -> bool {
+        let mut ui = Simulator::with_size(lock::settings(), (1920.0, 1080.0), lock.view(id));
+        ui.find(text).is_ok()
+    }
+
+    /// « Changer d'utilisateur » (ADR 0056, lot D-24n): the button, first of the bottom row,
+    /// asks for the switch, once at a time; a switch that could not happen says why under the
+    /// pill until something is typed; once another console shows, the form leaves, empty.
+    #[test]
+    fn the_switch_user_button_asks_for_the_switch_and_says_why_it_could_not() {
+        let size = (1920.0, 1080.0);
+        let mut s = screen(size);
+        show_form(&mut s);
+        let mut ui = Simulator::with_size(lock::settings(), size, s.lock.view(s.primary));
+        let _ = ui.click(lock::app::switch_user_button()).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            messages.iter().any(|m| matches!(m, Message::SwitchUser)),
+            "{messages:?}"
+        );
+        let _ = s.lock.update(Message::SwitchUser);
+        assert!(s.lock.switching());
+        let _ = s.lock.update(Message::Switched(Switched::NoRoom));
+        assert!(!s.lock.switching());
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Cinq autres sessions sont déjà ouvertes. Fermes-en une d'abord."
+        ));
+        snapshot(&s.lock, s.primary, size, "switch-no-room");
+        // A key clears it.
+        let _ = s.lock.update(Message::Typed(Secret::new("m".into())));
+        assert!(!shows(
+            &s.lock,
+            s.primary,
+            "Cinq autres sessions sont déjà ouvertes. Fermes-en une d'abord."
+        ));
+        // Refused by polkit: said too.
+        let _ = s.lock.update(Message::SwitchUser);
+        let _ = s.lock.update(Message::Switched(Switched::Failed));
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Impossible de changer d'utilisateur. Réessaie."
+        ));
+        // Switched: the form leaves and the field empties, as for the sleep.
+        let _ = s.lock.update(Message::SwitchUser);
+        let _ = s.lock.update(Message::Switched(Switched::Done));
+        assert!(!s.lock.form_shown());
+        assert_eq!(s.lock.password_len(), 0);
+        assert_eq!(s.lock.phase(), Phase::Typing);
+    }
+
+    /// No switch while the machine leaves, and none in the rescue mode, which has no button.
+    #[test]
+    fn no_switch_while_leaving_nor_in_the_rescue_mode() {
+        let size = (1920.0, 1080.0);
+        let mut s = screen(size);
+        show_form(&mut s);
+        let _ = s.lock.update(Message::Machine(Machine::PowerOff));
+        std::thread::sleep(sherlock_ui::launcher::CONFIRM_DELAY);
+        let _ = s.lock.update(Message::Machine(Machine::PowerOff));
+        assert!(s.lock.departure().is_some());
+        let _ = s.lock.update(Message::SwitchUser);
+        assert!(!s.lock.switching());
+
+        let pam = Arc::new(FakePam::default());
+        let mut rescue = Lock::new("sam".into(), pam, Arc::new(FakeRunner::default()))
+            .with_switcher(Arc::new(FakeSwitcher))
+            .rescue();
+        let id = window::Id::unique();
+        let _ = rescue.update(Message::Surface(id));
+        let _ = rescue.update(Message::SwitchUser);
+        assert!(!rescue.switching());
+        assert!(!shows(&rescue, id, "Changer d'utilisateur"));
+    }
+
+    /// The button in English, a language of the session (`LANGUAGE=en`).
+    #[test]
+    fn the_switch_user_button_speaks_english() {
+        sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::English));
+        let size = (1920.0, 1080.0);
+        let mut s = screen(size);
+        show_form(&mut s);
+        assert!(shows(&s.lock, s.primary, "Switch user"));
+        snapshot(&s.lock, s.primary, size, "switch-user-en");
+        sherlock_ui::i18n::set_thread_language(None);
+    }
+
+    /// Powering off with other sessions open (ADR 0056 amended, lot D-24r): the warning and the
+    /// administrator's password in place of the pill; a refusal says so; Escape goes back; the
+    /// password accepted, the screen leaves without running the command again (logind stops the
+    /// machine).
+    #[test]
+    fn powering_off_with_other_sessions_asks_an_administrator() {
+        let size = (1920.0, 1080.0);
+        let mut s = screen(size);
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::PowerOff, true));
+        assert!(s.lock.admin().is_some());
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur travail."
+        ));
+        snapshot(&s.lock, s.primary, size, "admin-power-off");
+        let admin = |m| Message::Admin(lock::admin::Message::Typed(Secret::new(m)));
+        let _ = s.lock.update(admin("x".into()));
+        let _ = s.lock.update(Message::Admin(lock::admin::Message::Submit));
+        assert!(s.lock.admin().unwrap().checking());
+        let refused = Err(lock::admin::Refused::Wrong);
+        let _ = s
+            .lock
+            .update(Message::Admin(lock::admin::Message::Done(refused)));
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Mot de passe refusé : il faut celui d'un administrateur."
+        ));
+        snapshot(&s.lock, s.primary, size, "admin-refused");
+        // Escape: back to the session's password, nothing left of the other one.
+        key(&mut s, Key::Escape, "\u{1b}");
+        assert!(s.lock.admin().is_none());
+        assert!(s.lock.form_shown());
+        // Accepted: Sherlock waves, the screen goes black, and the command does not run again.
+        let _ = s.lock.update(Message::AdminNeeded(Machine::PowerOff, true));
+        let _ = s.lock.update(admin("x".into()));
+        let _ = s.lock.update(Message::Admin(lock::admin::Message::Submit));
+        let _ = s
+            .lock
+            .update(Message::Admin(lock::admin::Message::Done(Ok(()))));
+        assert!(s.lock.admin().is_none());
+        assert_eq!(s.lock.mood(), Mood::Wave);
+        s.lock.set_now(Instant::now() + Duration::from_secs(30));
+        let _ = s
+            .lock
+            .update(Message::Frame(Instant::now() + Duration::from_secs(30)));
+        assert!(
+            s.runner.0.lock().unwrap().is_empty(),
+            "logind already stops it"
+        );
+    }
+
+    /// Without other sessions, logind needs nothing: the power off goes as before.
+    #[test]
+    fn powering_off_alone_needs_no_administrator() {
+        let mut s = screen((1920.0, 1080.0));
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::Reboot, false));
+        assert!(s.lock.admin().is_none());
+        assert_eq!(s.lock.departure().map(|d| d.machine), Some(Machine::Reboot));
+    }
+
+    /// The warning in English.
+    #[test]
+    fn the_administrators_form_speaks_english() {
+        sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::English));
+        let mut s = screen((1920.0, 1080.0));
+        show_form(&mut s);
+        let _ = s.lock.update(Message::AdminNeeded(Machine::Reboot, true));
+        assert!(shows(
+            &s.lock,
+            s.primary,
+            "Other sessions are open. Restarting will close them without saving their work."
+        ));
+        assert!(shows(&s.lock, s.primary, "Cancel"));
+        sherlock_ui::i18n::set_thread_language(None);
     }
 }
