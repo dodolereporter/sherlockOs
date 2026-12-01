@@ -39,7 +39,8 @@ pub enum Message {
     Stills(Vec<(Mood, image::Handle)>),
     /// The blurred wallpaper behind the card, dark and light, as the lock screen's.
     Background(Pictures),
-    Disks(Vec<Disk>),
+    /// The disks, and whether one of Intel's controllers is in RAID mode or VMD.
+    Disks(Vec<Disk>, bool),
     /// The network page and NetworkManager's answers.
     Net(Net),
     Language(Language),
@@ -140,6 +141,8 @@ pub struct Installer {
     page: Page,
     pub choices: Choices,
     disks: Vec<Disk>,
+    /// One of Intel's controllers is in RAID mode or VMD (lot S-34).
+    intel_raid: bool,
     /// The smallest disk the system fits on.
     minimum: u64,
     /// The link and the Wi-Fi, on the network page.
@@ -179,6 +182,7 @@ impl Installer {
             page: Page::Welcome,
             choices,
             disks,
+            intel_raid: false,
             minimum,
             net: NetPage {
                 link,
@@ -207,8 +211,11 @@ impl Installer {
         let mut installer = Self::new(Vec::new(), minimum, Link::Offline);
         installer.choices.encrypt = system::is_laptop();
         installer.network_required = system::network_required();
-        let disks =
-            lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
+        let disks = lock::in_background(
+            "disks",
+            || Some((system::disks(), system::intel_raid())),
+            |d| d.map(|(disks, raid)| Message::Disks(disks, raid)),
+        );
         let online = NetPage::first_read();
         let mascot = lock::in_background(
             "mascot",
@@ -345,7 +352,8 @@ impl Installer {
                      }| { image::Handle::from_rgba(width, height, rgba) };
                 self.background = Some((handle(dark), handle(light)));
             }
-            Message::Disks(disks) => {
+            Message::Disks(disks, raid) => {
+                self.intel_raid = raid;
                 // One disk only: it is chosen for you, as macOS does.
                 if disks.len() == 1 && self.choices.disk.is_none() {
                     self.choices.disk = disks.first().cloned();
@@ -790,9 +798,30 @@ impl Installer {
         .into()
     }
 
+    /// Why the NVMe disk may not show, and how to show it, when Intel's RAID mode or VMD hides it
+    /// (lot S-34). Text alone until the warning icon is in `sherlock-ui`.
+    fn raid_mode(&self) -> Option<Element<'_, Message>> {
+        if !install_engine::controllers::hides_disks(self.intel_raid, &self.disks) {
+            return None;
+        }
+        let palette = color::palette();
+        Some(
+            column![
+                text(t!("installer-disk-raid")).color(palette.amber_text),
+                component::body(t!("installer-disk-raid-fix")),
+                component::body(t!("installer-disk-raid-windows")),
+            ]
+            .spacing(ui::ROW_GAP / 2.0)
+            .into(),
+        )
+    }
+
     fn disks(&self) -> Element<'_, Message> {
         if self.disks.is_empty() {
-            return component::body(Tr("installer-disk-none").get()).into();
+            return match self.raid_mode() {
+                Some(raid) => raid,
+                None => component::body(Tr("installer-disk-none").get()).into(),
+            };
         }
         let mut list = column![].spacing(ui::ROW_GAP);
         for (index, disk) in self.disks.iter().enumerate() {
@@ -829,7 +858,12 @@ impl Installer {
                 beside_possible.then_some(Message::Mode(DiskMode::Beside)),
             ),
         ]);
-        let mut page = column![list, modes].spacing(ui::ROW_GAP * 2.0);
+        let mut page = column![].spacing(ui::ROW_GAP * 2.0);
+        // A second disk shows, not the NVMe one: said above the list.
+        if let Some(raid) = self.raid_mode() {
+            page = page.push(raid);
+        }
+        page = page.push(list).push(modes);
         let palette = color::palette();
         let salmon = |line: String| -> Element<'_, Message> {
             row![
@@ -1463,6 +1497,26 @@ mod tests {
             .map(|(bytes, _, _)| bytes)
             .sum();
         assert_eq!(windows, kept);
+    }
+
+    /// Intel's RAID mode is explained when it hides the NVMe disk, never when that disk shows
+    /// (lot S-34).
+    #[test]
+    fn the_raid_mode_is_explained_when_the_nvme_disk_is_hidden() {
+        let disk = |path: &str, removable: bool| Disk {
+            path: PathBuf::from(path),
+            model: "Disk".into(),
+            bytes: 512 << 30,
+            removable,
+            partitions: Vec::new(),
+        };
+        let mut installer = Installer::new(Vec::new(), 1 << 30, Link::default());
+        let _ = installer.update(Message::Disks(vec![disk("/dev/sdb", true)], true));
+        assert!(installer.raid_mode().is_some());
+        let _ = installer.update(Message::Disks(vec![disk("/dev/nvme0n1", false)], true));
+        assert!(installer.raid_mode().is_none());
+        let _ = installer.update(Message::Disks(Vec::new(), false));
+        assert!(installer.raid_mode().is_none());
     }
 
     #[test]

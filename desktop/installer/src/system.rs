@@ -43,6 +43,12 @@ pub fn disks() -> Vec<Disk> {
     }
 }
 
+/// Whether one of Intel's disk controllers is in RAID mode or VMD, which may hide the NVMe disk
+/// (`install_engine::controllers`).
+pub fn intel_raid() -> bool {
+    install_engine::controllers::intel_raid(std::path::Path::new("/sys"))
+}
+
 /// The picture behind the card: the lock screen's, blurred and darkened as the login screen
 /// shows the wallpaper, so that the card reads over it.
 pub fn backdrop() -> Option<lock::background::Pictures> {

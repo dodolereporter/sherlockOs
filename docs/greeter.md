@@ -205,23 +205,42 @@ installed only when it was downloaded; without the build, nothing is printed. Th
 `CARGO_TARGET_DIR` is the one installed; a program older than one of its sources, or built from
 another checkout, is refused.
 
-## Switching user without closing the session (study, not done)
+## Switching user without closing the session (ADR 0056)
 
-The lock screen should offer « Changer d'utilisateur »: open a second session while the first
-keeps running. greetd does not do it by itself:
+« Changer d'utilisateur » lets a second person log in while the first session keeps running,
+locked; each goes back to their own later. greetd serves one console and one session at a time,
+so the second login screen is **a second greetd on a free console from 8 to 12** (ADR 0056).
+Lot D-24m brings the pieces under it; the lock screen's button, the session menu's entry and the
+`--switch` mode of this program come in the lots after it.
 
-- one greetd serves one console, and runs one session at a time: it starts its greeter again
-  only once the session ended (`greetd(1)`); a second `create_session` while a session runs is
-  refused (« a session is already being configured », « session already active »);
-- greetd can run several times, one instance per console (`greetd --vt 8 --config …`), each
-  with its own socket (`/run/greetd-<pid>.sock`) and its own greeter.
+- **The unit** `sherlockos-greetd@.service` (package `sherlockos-greeter`, static: never
+  enabled). Its instance is the console's number, `sherlockos-greetd@8.service` to `@12`,
+  because greetd's `--vt` takes a number as it is (ADR 0056 wrote `@tty8`, which `--vt` cannot
+  read). It runs `greetd --config /usr/lib/sherlockos/greetd-switch.toml --vt %i`, with
+  `Conflicts=` on `getty@tty%i` and `autovt@tty%i`; consoles 8 to 12 are outside logind's
+  `NAutoVTs` (6), so `logind.conf` does not change. greetd shows its console when it starts.
+  Its configuration is our login screen as on console 1, with `--switch` passed to it, as
+  Arch's `greeter` user; PAM is greetd's own service.
+- **The rule** `/usr/share/polkit-1/rules.d/50-sherlockos-switch-user.rules`: the active local
+  session may `start` those five units, named exactly, and greetd's user may `stop` them; any
+  other unit, verb or subject is left to polkit's other rules.
+- **`sherlockos-switch-user`** (`/usr/lib/sherlockos/`, `src/switch_user.rs`), run as the user,
+  unprivileged: it locks its own session (logind's `Lock`, which its owner may send), reads the
+  sessions of logind, then picks the console (`system_services::seats::choose`): one where a
+  login screen already waits (a greeter session there, or its unit started) is shown again
+  (`SwitchTo`), else the first console without a person's session gets its unit started. A
+  session that ended, its processes lingering (`closing`), holds nothing. With a person's session
+  on all five, it starts nothing and exits with `NO_ROOM` (3); a refusal of logind, systemd or
+  polkit exits with 1, the reason on its standard error.
 
-So « Changer d'utilisateur » could start a second greetd on a free console (a templated unit,
-`greetd@tty8.service`, started through a polkit rule for the active session), switch to it, and
-let the other user log in there; logind keeps both sessions, and Ctrl + Alt + Fn, or our own
-switcher, goes back. What it costs: a unit and a polkit rule of ours, a choice of consoles, and
-a way back to the first session from the second one's screen (logind's `ActivateSession`). It
-needs the author's go-ahead (an ADR), and a test on the machine (rule 9).
+```sh
+/usr/lib/sherlockos/sherlockos-switch-user   # what the button will run
+loginctl list-sessions                       # both sessions, one per console
+systemctl status 'sherlockos-greetd@*'
+```
+
+Nothing needs a migration: the unit, its configuration, the program and the rule are files of the
+package under `/usr`, brought by the update that adds them, and nothing is enabled.
 
 ## greetd's IPC (`src/greetd.rs`)
 
@@ -315,6 +334,13 @@ and the icon and the label measured in the middle of the pill on the pixels (the
 against the backdrop, the ink against its fill away from its border), in French and English, at
 the scales 1, 1.25 and 2, drawn by the same headless renderer as the simulator. The captures of
 the pill: `screenshots/region-pill-<language>-x<scale>.png`, before in `region-pill-before-…`.
+
+`tests/switch_user.rs` (lot D-24m) runs `system_services::seats` and `sherlockos-switch-user`
+against a fake logind and a fake systemd on a private bus: the sessions read with their console,
+class and state; the session that asks locked first, then the unit of the first free console
+started; a login screen already waiting shown instead (`SwitchTo`), its session there or only
+its unit started; with five more sessions nothing starts and the program exits with 3; polkit's
+refusal reported, exit 1; a session activated and a unit stopped.
 
 ```sh
 cargo test -p greeter
