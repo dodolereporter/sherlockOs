@@ -126,6 +126,14 @@ mod tests {
         assert!(launcher.shown() && launcher.sherlock);
         assert_eq!(launcher.request, "");
         assert!(!launcher.conversation.running());
+        // Lot D-21o: a second click closes it, as the shortcut does.
+        let _ = launcher.update(Message::Service(Request::Sherlock));
+        assert!(launcher.closing);
+        let _ = launcher.update(Message::Service(Request::Sherlock));
+        assert!(
+            launcher.shown() && launcher.sherlock,
+            "and a third opens it again"
+        );
         // `panel = off`: no Sherlock in his panel; on again, he comes back.
         let _ = launcher.update(Message::PanelMascot(false));
         assert!(!launcher.panel_mascot);

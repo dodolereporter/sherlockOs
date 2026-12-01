@@ -82,9 +82,13 @@ the name), and nothing else changes there. The launcher leaves out `NoDisplay` e
 **Resident, on the GPU** (lot P-02): the surface covers the screen, anchored to its four edges,
 transparent, layer `Overlay`, exclusive zone -1, the keyboard `Exclusive`. The panel sits at the
 same place as below, centred, 150 below the top. A click anywhere beside the panel, on the
-desktop, a window, the bar or the dock, closes the launcher with its closing animation, and goes
-no further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
-panel's own room (its padding, its labels) is not « beside ». A surface drawn in software has no
+desktop, a window or the bar, closes the launcher with its closing animation, and goes no
+further: the surface takes it, as Spotlight does. Its input region is the whole screen; the
+panel's own room (its padding, its labels) is not « beside ». The dock is the exception (lot
+D-51): the compositor keeps it in front of the launcher's surface, so it magnifies under the
+pointer, and a press on it hides the launcher (`hide` to the service) while its click acts as
+usual, as a click on the Dock does under Spotlight. A click on Sherlock in the dock opens
+Sherlock's panel, or closes it (`sherlock`, lot D-21o). A surface drawn in software has no
 alpha (ADR 0018): there the launcher keeps the surface below, the panel alone, and a click
 beside it does nothing. Which one a service uses is known before the first opening, from the
 surface that readies the renderer (see Resident service).
@@ -281,26 +285,40 @@ grows to its height (560 at most, less on a short screen), the query is the firs
 - **The field** « Ta demande » at the bottom: Enter asks the next request, once the one running
   has ended. Escape comes back to the search, the conversation kept for the next opening.
 
-- **The journal** (lot A-19d, `journal.rs`), from the header's « Journal » button, as on the
+- **The journal** (lot A-19d, `journal.rs`; its reading is `sherlock_conversations::journal` since lot A-28e, shared with Sherlock's application), from the header's « Journal » button, as on the
   board: « Tout ce que Sherlock fait est noté ». The consent broker's journal
   (`$XDG_STATE_HOME/sherlock/journal.jsonl`) is read on the pool, its last 256 KiB at most (the
   line cut by the start of the reading left out), 60 entries at most, newest first, again when a
   request ends: the time, then « A lu : tool », « tool, avec ton accord », « tool : refusé »
   (« pas de réponse », « personne pour donner l'accord »), « (erreur) » after a failed outcome.
   Each outcome goes to the last decision of its call in its session (the numbers start again
-  with each). A conversation has a session of its own (lot A-20e), handed to `sherlockd --ask`
-  with each request, which hands it to the proxy that writes the journal: « Cette
+  with each). A conversation has a session of its own (lot A-20e): since lot A-28h its id in
+  the store of conversations, which the service hands `sherlockd --ask` with each request, and
+  sherlockd to the proxy that writes the journal: « Cette
   conversation » shows the lines of that session, even when two conversations run at once
   (older lines, without one, by their time), « Tout » all of them; « Conversation » comes back.
 
-Each request runs `sherlockd --ask` (beside the session's programs, `$SHERLOCKOS_BIN`, or in
-the `PATH`), without a shell: the request and the exchanges answered so far (20 at most) go on
-its standard input, never in its arguments, which every local account reads. Its events
-(`docs/sherlockd.md`, « The shell's conversation ») are read on a thread of their own, lines of
-256 KiB at most, 10,000 events at most. The panel only shows the states the consent broker
-decided: the consent window stays the compositor's. Without sherlockd: « Sherlock ne répond pas :
-son service (sherlockd) est introuvable. »; offline: « Pas de connexion à Internet… »; without
-Claude Code or its login, sherlockd's own words.
+**On the conversations' service** (lot A-28h, ADR 0058): the panel is a client of
+`sherlock-conversations --serve` (`docs/sherlock-conversations.md`), started when nobody answers
+as the application does. Its first request makes a conversation of the store, source
+`launcher`: kept in the history of Sherlock's application, marked « lanceur », and named after
+that request. Each request runs on a thread of its own (`sherlock::run`): the conversation
+followed past what the store kept, then asked, its live events handed to the panel until its
+end. The service runs `sherlockd --ask` and builds its recap from the store; the panel keeps
+its last 20 exchanges. It only shows the states the consent broker decided: the consent window
+stays the compositor's. Without the service: « Les conversations ne répondent pas… »; three
+requests running, a conversation too long or newer: the application's words; without
+sherlockd: « Sherlock ne répond pas : son service (sherlockd) est introuvable. »; offline:
+« Pas de connexion à Internet… »; without Claude Code or its login, sherlockd's own words.
+
+**To Sherlock's application** (ADR 0058, section 6):
+
+- **By itself**: at the first plan or call of a request, the launcher starts
+  `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`), with the
+  activation token of the last press when the compositor grants one, and closes. A running
+  application gets `open <id>` from that start and opens the conversation; the request keeps
+  running in the service, and its consents in the compositor's window. Once per request.
+- **« Continuer dans Sherlock »**, under an ended exchange: the same, by the user's click.
 
 ### Keyboard
 
@@ -399,7 +417,8 @@ them (`sherlockos-session`). The service:
   an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
   control characters; anything else is refused (`unknown`).
 - on `sherlock` (lot A-24c), opens Sherlock's panel the same way, its field as it was left: a
-  click on Sherlock's head in the bar.
+  click on Sherlock's head in the bar, or on Sherlock in the dock (lot D-21o). Asked again while
+  the panel shows Sherlock, it closes, as the shortcut does.
 
 The compositor's shortcut, **Super + Space** (Alt + Space in nested mode, where the host keeps
 Super), still starts `launcher`. Right after choosing its renderer (ADR 0018: a few files of
@@ -511,6 +530,45 @@ demand took 74 to 80 MiB while it was open, and nothing once closed.
 The same figures come into the session's log: `start` lines (each step, `took_ms`, `at_ms`) and,
 after each opening or closing, a `frames` line (frame count, median, 95th percentile, longest).
 
+### The panel « Demande à Sherlock » (lot P-03)
+
+The author found the panel slow. Measured on the development PC (WSL, 24 threads), release
+build, without a screen: `tests/sherlock_frames.rs`, ignored by default since it times the
+machine (`cargo test --release -p launcher --test sherlock_frames -- --ignored --nocapture`;
+`ICED_TEST_BACKEND=wgpu` for the GPU renderer, here lavapipe, Mesa's Vulkan on the processor;
+the mascot's model from `just mascot`). Exchanges as long as real ones: three texts, a plan of
+four steps and their calls, an answer of a few paragraphs.
+
+| A frame of the panel, median of 31 | 1 exchange | 5 | 20 |
+| --- | --- | --- | --- |
+| View built and laid out again, its tree kept (each message) | 0.01 ms | 0.03 ms | 0.13 ms |
+| An event of sherlockd: update, then the same | 0.61 ms | 0.58 ms | 0.77 ms |
+| Drawn, without the mascot, wgpu on lavapipe | 2.5 ms | 2.9 ms | 2.8 ms |
+
+| Sherlock in his bubble, 5 exchanges, wgpu on lavapipe | Before | After |
+| --- | --- | --- |
+| Time to his next frame, at rest | 33 ms (30 a second) | 100 ms (10 a second) |
+| Time to his next frame, a request running | 33 ms | 33 ms |
+| A frame of the panel with him | 19 ms | 17 ms |
+
+What redraws: the view is rebuilt on each message (an event of sherlockd, a key, a frame of an
+animation) and costs well under a millisecond, whatever the length of the conversation. Each
+frame of the mascot draws the whole panel again, without a rebuild: 30 a second while the panel
+showed, even with nothing happening, each costing six times a frame without him. At rest he now
+asks for 10 frames a second (`sherlock_ui::launcher::sherlock::IDLE_PACE`, through
+`Sherlock3d::pace`), 30 again as soon as he acts (thinking, waiting for a consent, answering,
+an alert). The caret of the field adds its two frames a second.
+
+What made the panel feel slow is the wait for the first word: until now, nothing showed before
+Claude Code had written its whole text. Timed with Claude Code 2.1.332 and a short question
+(five sentences, its smallest model): its start 325 ms, the first words at 1.18 s, the whole
+text at 2.14 s; a longer answer or a larger model widens the gap. The panel now shows the
+`delta` events of sherlockd (lot A-28c) as they come, then the text in their place, without
+fading the same words in twice (`Exchange::writing`, `answer_at`). Each request logs where its
+time went: `sherlock request` with `first_event_ms` (sherlockd and Claude Code started),
+`first_words_ms`, `ended_ms` and the count of events, so that the author's own log tells it on
+the laptop.
+
 ## Running it
 
 ```sh
@@ -590,9 +648,14 @@ RUST_LOG=launcher=debug cargo run -p launcher
   and point, division by zero, invalid expressions, a lone number, deep nesting, the writing of
   results;
 - « Demander à Sherlock » (`ask.rs`): the query as typed. The panel (`sherlock.rs`, lot A-19):
-  the events fill an exchange and Sherlock's mood follows; the reasons without an answer; a fake
-  `sherlockd` read line by line, which gets `--ask` alone as argument and the request on its
-  input. `tests/launcher.rs`: Tab opens the panel, which says when sherlockd is not there, then
+  the events fill an exchange and Sherlock's mood follows; the reasons without an answer, the
+  service's words included; the hand-over at the first plan or call, once, never without a
+  conversation of the store. `tests/conversations.rs` (lot A-28h), on a real service answered
+  by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the same
+  conversation with its recap, « Continuer dans Sherlock » drawn and starting
+  `sherlock-app --open <id>`; a plan handing the conversation over once, the launcher closing,
+  the panel following the request to its end. `tests/launcher.rs`: Tab opens the panel, which
+  says when the service is not there, then
   the plan and its states as injected events tell them (`launcher-sherlock`,
   `launcher-sherlock-1366`); `tests/sources.rs`: Enter on Sherlock's row opens it, Escape comes
   back. Never the real sherlockd nor Claude Code.

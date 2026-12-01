@@ -41,10 +41,10 @@ written.
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
-| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
+| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), grub-btrfs's « Snapshots » (« Instantanés » on a French system) once it listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
 | Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, then Arch's `[core]`, `[extra]` and `[multilib]` (the 32-bit libraries, none installed, lot S-16), all through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
-| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
+| The rest | As the install key (`docs/image.md`): our packages, English and the US keyboard by default (the installer writes the user's choice), NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
 
 ## Rollback: the default subvolume (lot S-11c)
 
@@ -98,7 +98,8 @@ the log says which kernel booted.
 
 The CI job `image` (`.github/workflows/ci-distro.yml`, after `packages`) builds the disk and boots
 it twice, before it builds the install key that carries the disk's system (one build of the disk
-for both since lot Q-94): through GRUB, whose default entry starts `linux`, with a network card, then `linux-lts` started by QEMU with
+for both since lot Q-94): through GRUB, whose default entry starts `linux`, with a network card,
+which then sleeps and wakes up (`docs/laptop.md`); then `linux-lts` started by QEMU with
 the command line of the « Démarrage de secours » entry. The menu itself is not driven in the
 bench: choosing its second entry is tried on the author's machine. The serial logs and the
 screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not uploaded.

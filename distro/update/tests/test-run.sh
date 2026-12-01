@@ -13,6 +13,8 @@ install -d "$root/bin"
 cat >"$root/bin/snapper" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ROOT/snapper"
+# The step of the run when a snapshot is taken, for Control Room's progress.
+[[ " $* " != *" create "* ]] || cat /var/lib/sherlockos-update/progress >>"$FAKE_ROOT/steps" 2>/dev/null || true
 [[ ! -e "$FAKE_ROOT/snapper-broken" ]] || exit 1
 [[ " $* " != *" create "* ]] || grep -c create "$FAKE_ROOT/snapper"
 if [[ " $* " == *" rollback "* ]]; then
@@ -122,6 +124,10 @@ wait "$game" 2>/dev/null || true
 check "on battery at 50 %, nothing running: it installs" test "$(status run --scheduled)" == 0
 check "the update is installed" test "$(version sherlockos-hello)" == 1.1-1
 check "with a snapshot before and one after" test "$(snapshots)" == 2
+check "the progress said the snapshot, then the checks" \
+    test "$(sed -n 's/^step=//p' "$root/steps" | tr '\n' ' ')" == "snapshot checks "
+check "by the run's own process" grep -qx 'pid=[0-9]*' "$root/steps"
+check "and is gone once it ended" test ! -e /var/lib/sherlockos-update/progress
 check "the one after names the one before" grep -q 'create --cleanup-algorithm number --print-number --type post --pre-number 1' "$root/snapper"
 check "pacman's databases are those of the plan" \
     cmp -s /var/lib/pacman/sync/sherlockos.db "$download/repo-2026.01.02-1/sherlockos.db"
@@ -168,6 +174,7 @@ check "with snapshots: the kernel and its module" test "$(status run --now)" == 
 check "the kernel is installed" test "$(version linux)" == 1.1-1
 check "with its module" test "$(version nvidia-open)" == 1.1-1
 check "a restart is needed" test "$(state restart)" == yes
+check "asked from this boot" test "$(state boot)" == "$(cat /proc/sys/kernel/random/boot_id)"
 check "the user is asked to restart" test "$(told restart)" == 1
 check "the same .pacnew is not told again" test "$(told pacnew)" == 1
 check "the same firmware is not told again" test "$(told firmware)" == 1

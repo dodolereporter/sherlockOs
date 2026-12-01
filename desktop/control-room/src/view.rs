@@ -301,6 +301,8 @@ impl App {
                 Page::Sherlock => self.sherlock(inner),
                 Page::DefaultApps => self.default_apps(inner),
                 Page::Energy => self.energy_page(inner),
+                Page::About => self.about_page(inner),
+                Page::Updates => self.updates_page(inner),
             };
             Column::new()
                 .push(heading)

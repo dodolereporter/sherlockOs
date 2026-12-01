@@ -22,6 +22,8 @@
 //! - `icon-sizes report <source folder>`: each source's drawing and where it goes.
 //! - `icon-sizes corner <source.png> <output.png>`: a corner of the source before and after the
 //!   new cut, enlarged three times, side by side.
+//! - `icon-sizes interface <folder>`: the picture icons of sherlock-ui (lot E-20b), each
+//!   `<folder>/<name>.png` reduced to `<folder>/<side>/<name>.png`, as drawn.
 //! - `icon-sizes manifest <source folder>`: the SHA-256 of every source's pixels (`pixels.txt`).
 //! - `--only <names>` and `--sizes <sizes>` after the two folders: some icons at some sizes.
 //! - `icon-sizes board <theme folder> <output.png> [sizes]`: every icon of the theme side by
@@ -49,6 +51,12 @@ fn main() -> Result<()> {
                 .collect::<std::result::Result<Vec<u32>, _>>()?;
             return make::draw_board(Path::new(theme), Path::new(output), &sizes);
         }
+        [interface, folder] if interface == "interface" => {
+            let folder = Path::new(folder);
+            let made = make::interface_icons(folder, folder)?;
+            writeln!(out, "{} picture icons made", made.len())?;
+            return Ok(());
+        }
         [manifest, source] if manifest == "manifest" => {
             write!(out, "{}", make::pixel_manifest(Path::new(source))?)?;
             return Ok(());
@@ -74,6 +82,7 @@ fn main() -> Result<()> {
         _ => {
             return Err("usage: icon-sizes <source folder> <theme folder> [--only names] [--sizes sizes]\n       \
                         icon-sizes manifest <source folder>\n       \
+                        icon-sizes interface <folder>\n       \
                         icon-sizes report <source folder>\n       \
                         icon-sizes board <theme folder> <output.png> [sizes]"
                 .into());

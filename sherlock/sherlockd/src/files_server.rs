@@ -153,10 +153,11 @@ pub(crate) fn tools() -> Vec<Value> {
 }
 
 /// Serves the requests of standard input until it closes, in the folders of `settings` (the
-/// session's settings file when `None`).
-pub fn run(settings: Option<&Path>) -> std::io::Result<()> {
+/// session's settings file when `None`) and the folder of the conversation's project (lot
+/// A-28g).
+pub fn run(settings: Option<&Path>, project: Option<&Path>) -> std::io::Result<()> {
     let places = Places::of_session().ok_or_else(|| std::io::Error::other("no HOME"))?;
-    let folders = Folders::load(&places, settings);
+    let folders = Folders::load(&places, settings, project);
     let server = Server { places, folders };
     serve("sherlock-files", &tools(), |name, arguments| {
         match server.call(name, arguments) {

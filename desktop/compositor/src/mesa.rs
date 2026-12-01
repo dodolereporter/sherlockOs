@@ -1,7 +1,7 @@
 //! What the compositor and Xwayland may load, so that the NVIDIA card stays asleep.
 //!
-//! - **EGL.** libglvnd loads every EGL vendor library it finds, NVIDIA's first on Debian
-//!   (`10_nvidia.json`). The real session restricts it to Mesa's (`__EGL_VENDOR_LIBRARY_FILENAMES`),
+//! - **EGL.** libglvnd loads every EGL vendor library it finds, NVIDIA's first when its driver is
+//!   installed (`10_nvidia.json`). The real session restricts it to Mesa's (`__EGL_VENDOR_LIBRARY_FILENAMES`),
 //!   for itself and for what it launches, unless the user set the variable.
 //! - **GBM.** libgbm loads the backend named after the driver of the card it is given
 //!   (`nvidia-drm_gbm.so` for the NVIDIA card) before Mesa's own. Xwayland is given a folder of
@@ -25,12 +25,8 @@ pub const GBM_BACKENDS: &str = "GBM_BACKENDS_PATH";
 /// Folders of libglvnd's EGL vendor files.
 const GLVND_DIRS: [&str; 2] = ["/etc/glvnd/egl_vendor.d", "/usr/share/glvnd/egl_vendor.d"];
 
-/// Folders of libgbm's backends, by distribution (Debian, Fedora, Arch).
-const GBM_DIRS: [&str; 3] = [
-    "/usr/lib/x86_64-linux-gnu/gbm",
-    "/usr/lib64/gbm",
-    "/usr/lib/gbm",
-];
+/// The folder of libgbm's backends on Arch.
+const GBM_DIRS: [&str; 1] = ["/usr/lib/gbm"];
 
 /// Lets libglvnd load Mesa's EGL only, unless the user set `__EGL_VENDOR_LIBRARY_FILENAMES`.
 /// The commands the compositor launches inherit it.

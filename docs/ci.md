@@ -45,8 +45,8 @@ tests beside them do not slow those services down. A test that keeps a global of
 those tests still take a lock, as before.
 
 The image build and the boot in QEMU, required by rule 3 of `CONTRIBUTING.md`, run in a second workflow,
-`.github/workflows/ci-boot.yml`, job `boot-bench`, described in `docs/boot-tests.md`, behind the
-required check `test-boot`. It adds two
+`.github/workflows/ci-boot.yml`, a single job since lot Q-141, the required check `test-boot`,
+described in `docs/boot-tests.md`. It adds two
 official actions, `actions/cache` and `actions/upload-artifact`, pinned by digest like the others.
 A pull request is green only if `checks`, `verify` and `test-boot` all are.
 
@@ -108,39 +108,58 @@ heavy workflows starts with a light job, `changes`, on GitHub's machines: it run
 (`git diff --no-renames --name-only`, no third-party action) and says what the pull request
 touches.
 
+Since lot Q-140, the real tests of the distribution (the packages, the kernels, the install key,
+the installation, the upgrade, the publication) run on `main`, and a pull request runs them only
+when it changes the distribution itself: its recipes, its boot (GRUB, the initramfs, the
+encryption, Plymouth), its migrations, its installation, or what builds them. A pull request that
+only changes the desktop, Sherlock or the docs gets `checks`, `verify` and `test-boot`: about ten
+minutes instead of one and a half to three hours, and six jobs instead of fourteen (`changes` twice,
+`test-boot` and the migrations' `check` among them, under a minute each).
+
 | Workflow | Its heavy jobs run when the pull request changes |
 | --- | --- |
-| `ci-distro.yml`: `scripts`, `packages`, `image`, `install` | `distro/`, `desktop/`, `sherlock/`, `third_party/`, `assets/`, `TRADEMARKS.md`, `docs/design/images/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, `VERSION`, `justfile`, `ci-distro.yml`, `.github/scripts/` |
-| `ci-boot.yml`: `boot-bench` | `distro/builder/`, `distro/tests/`, `justfile`, `ci-boot.yml`, `.github/scripts/` |
+| `ci-distro.yml`: `scripts`, `packages`, `kernels`, `repository`, `image`, `install`, `upgrade` | `distro/`, `desktop/installer/`, `desktop/install-engine/`, `assets/`, `third_party/`, `TRADEMARKS.md`, `rust-toolchain.toml`, `.cargo/`, `VERSION`, `justfile`, `ci-distro.yml`, `.github/scripts/` |
+| `ci-boot.yml`: the bench steps of `test-boot` | `distro/builder/`, `distro/tests/`, `justfile`, `ci-boot.yml`, `.github/scripts/` |
 
-The first list is what the recipe ships or builds from (`distro/packages/sherlockos/PKGBUILD`: the
-workspace's crates, the vendored ones, the cursors, wallpapers and icons of `assets/`, Sherlock's
-still picture that the lock screen and `sherlock-3d` build in, the mascot's license), and what
-builds the images. A pull request that only changes the docs or `ci-rust.yml` runs none of them;
-one that changes Evidence builds the packages and the images, but does not run the boot bench.
+The first list is `full_paths` of `changes.sh`. What it leaves out is compiled and tested by
+`checks` and `verify` on every pull request: the rest of `desktop/` and `sherlock/`, `Cargo.toml`
+and `Cargo.lock`, `docs/` (`docs/design/images/` included: Rust builds it in), the Markdown files
+at the root. Those changes reach the packages, the key and the installed system on `main`, whose
+run builds, boots, installs and upgrades everything before it publishes: a failure there is
+`main`'s, and the next pull request fixes it. The user's journey of lot Q-110, which runs in
+`install`, therefore checks a change of the desktop on `main` only.
 
-- On `main`, every Monday and by hand, `changes` says yes to everything: `main` builds the image
-  and publishes. `ci-distro.yml` still runs on `main` only for the commits that change the first
-  list (its `push` paths, which the script's self-test checks against its list).
-- A skipped job shows as skipped, never as waiting. The required check `test-boot` is a light job
-  after `boot-bench`, always reported: green when the bench passed or was skipped because the pull
-  request does not change it, red when the bench failed or was cancelled. `checks` and `verify`
-  run on every pull request, as before.
-- When `changes` cannot tell (no merge commit) or fails, the heavy jobs run: one too many, never
-  one missing.
+`changes.sh` keeps a second list, `distro_paths`, wider: what the packages and the images are made
+of, the `push` paths of `ci-distro.yml` on `main` (a commit of `main` that only changes the docs
+builds nothing). Its self-test checks that each path of the first list is in the second, and the
+second in the workflow.
 
-What the required check `test-boot` says, from the result of `boot-bench`:
-
-| `boot-bench` | `test-boot` |
-| --- | --- |
-| Success | Green |
-| Failure, or over its time limit | Red |
-| Cancelled | Red |
-| Skipped, `changes` having said `boot=false` on a pull request | Green: nothing to boot |
-| Skipped any other way (the run cancelled before it started; on main or by hand it never skips) | Red |
+- On `main`, every Monday and by hand, `changes.sh` says yes to everything: `main` builds the
+  image and publishes. `ci-distro.yml` still runs on `main` only for the commits that change what
+  the packages and the images are made of, and `ci-boot.yml` only for those that change the bench
+  (their `push` paths, which the script's self-test checks against its lists): the disk and the
+  key of every other commit boot through the same bench in the job `image`.
+- A skipped job shows as skipped, never as waiting. `checks` and `verify` run on every pull
+  request, as before.
+- When `changes.sh` cannot tell (no merge commit), the heavy jobs run: one too many, never one
+  missing. When its self-test fails, the job that ran it fails.
 - A new path that the packages or the bench read goes into the lists of `changes.sh`, and into
-  the `push` paths of `ci-distro.yml` for the first one; `changes.sh --self-test` runs first in
-  each `changes` job.
+  the `push` paths of `ci-distro.yml` or `ci-boot.yml`; `changes.sh --self-test` runs before each
+  use.
+
+**The required check `test-boot`** is the whole of `ci-boot.yml` since lot Q-141: one job, where
+three (`changes`, `boot-bench`, then `test-boot` to report) took three machines from the queue for
+every pull request. Its first steps run `changes.sh`; when the pull request does not change the
+bench, the step « Nothing to boot » says so and every step of the bench shows as skipped in the
+log, and the check is green in a few seconds on GitHub's machines.
+
+| What happens | `test-boot` |
+| --- | --- |
+| The pull request changes the bench, which boots | Green |
+| The pull request does not change the bench | Green: « Nothing to boot », the bench's steps skipped |
+| The bench fails, or the job goes over its time limit | Red |
+| The job is cancelled (a newer push) | Cancelled; the newer run reports |
+| `changes.sh --self-test` fails | Red |
 
 ## How it sets up
 
@@ -187,18 +206,48 @@ What the required check `test-boot` says, from the result of `boot-bench`:
 - **Maximum duration.** 30 minutes per job (15 for the single job before Q-24). Beyond that, the
   run is stopped and counts as a failure.
 
+## The caches of the distribution
+
+The GitHub Actions cache of the repository holds 10 GB; the oldest entry read goes first. Since lot
+Q-142, `ci-distro.yml` keeps two things there besides the Cargo caches of `checks` and `verify`, and
+only `main` writes them: a pull request reads `main`'s entries and never writes one that another
+pull request or `main` could read (GitHub's own rule for the caches of a branch).
+
+| Entry | Key | Written by | Read by | What it saves |
+| --- | --- | --- | --- | --- |
+| `arch-packages-<hash>` | `distro/arch/snapshot`: Arch's packages at that date never change | `image` on `main`, once per date | `packages` and `image` on GitHub's machines | The disk downloaded 1.6 GiB from `archive.archlinux.org`, about 16 of the 29 minutes of `image`, and the key 360 MiB more; `packages` 220 MiB |
+| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
+
+Nothing is published from a cache. `main` always builds its kernel set and downloads what its own
+machines miss: the repository it signs and publishes holds only what that run built, checked and
+booted (`docs/publishing.md`). The entry of Arch's packages holds Arch's packages only: those of our
+repository, the kernel set's included, are left out when it is written, and the disk's and the
+key's builds remove any file of our repository's names from pacman's cache before they install
+(`distro/disk/build.sh`, `distro/image/build.sh`). pacman checks every package it installs from
+the cache against Arch's keys, as it does a download.
+
+The author's machines keep their own caches (`ARCH_CACHE`, below): they do not restore these
+entries. When `main`'s `image` runs on one of them, it copies Arch's packages from its cache into
+`../sherlockos-arch-cache/pacman` and uploads them once per date of the archive (a few minutes,
+once a week when the date moves). The path is relative to the workspace on purpose: the cache's
+version includes it, and it must be the same on every machine.
+
+The bench's build image (`builder-<hash>`) is saved by `ci-boot.yml` on `main` only when it runs on
+GitHub's machines, which it no longer does since lot Q-80: the jobs that miss it build it again, in
+about 35 seconds.
+
 ## The author's machines
 
 Since lot Q-80, the heavy jobs run on the author's own runners for `main` and the runs by hand,
-and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `boot-bench` of
+and since lot Q-95 on GitHub's machines for every pull request, so that both add up: `packages`, `image` and `install` of `ci-distro.yml`, and `test-boot` of
 `ci-boot.yml` (Docker, KVM, a release build). `checks` and `verify` stay on GitHub's machines:
 they install their libraries with `sudo apt-get`; so do `kernels` and `repository` of
 `ci-distro.yml`, which keep nothing on a runner (no cargo target) and start no virtual machine.
 
 | Event | Machine of a heavy job |
 | --- | --- |
-| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`boot-bench`, `image`, `install`) too |
-| Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never outside code on the author's machines |
+| Commit on `main`, the Monday run, a run by hand | `[self-hosted, Linux, X64]`; the jobs that start a virtual machine (`test-boot`, `image`, `install`) too |
+| Pull request, from a branch of this repository or from a fork | `ubuntu-24.04` (lot Q-95): up to 20 at once on GitHub's machines, and never a pull request's code on the author's machines (`upgrade` included since lot Q-140) |
 | Repository variable `CI_SELF_HOSTED` set to `off` | `ubuntu-24.04`, everything (machines off, or full) |
 
 A fork's pull request can change the workflows themselves, so the routing alone does not protect
@@ -231,7 +280,7 @@ on all eight. If a boot fails on one of them again, its log names the runner. Ru
 
 **Waiting for a slot** (lot Q-88): the step « Prepare the machine » waits for a heavy slot with
 a ceiling of its own, 90 minutes; the job's timeout is that ceiling plus the former budget of its
-work (30 minutes for `boot-bench`, 75 for `image`, 60 for `install`, 90 for `packages`), so that a job
+work (30 minutes for `test-boot`, 75 for `image`, 60 for `install`, 90 for `packages`), so that a job
 queued behind others on the four laptop runners no longer times out before it starts.
 
 **Tools of a runner** (lot Q-89): `taiki-e/install-action` works in `$HOME`
@@ -439,9 +488,8 @@ In the pull request, the `CI Rust / checks`, `CI Rust / verify` or `CI boot / te
 turns red. The
 "Details" link opens the log: the last recipe started by `just` is the one that failed, and its
 output gives the file and line at fault. Fix it, run the same recipe locally (`just verify`, or
-`just test-boot` and `just test-bench`), push. For `test-boot`, the log of the bench is in the job
-`CI boot / boot-bench`, and the `boot-screenshots` artifact keeps the screenshot and the serial
-log.
+`just test-boot` and `just test-bench`), push. For `test-boot`, the log of the bench is in its own
+steps, and the `boot-screenshots` artifact keeps the screenshot and the serial log.
 
 Never disable a lint or a test to get the CI to pass.
 

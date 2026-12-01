@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{Layout, Plan, Shrink};
+use crate::plan::{Language, Layout, Plan, Shrink};
 
 /// Size of the EFI partition made when the disk is erased: GRUB, and room for the firmware
 /// updates of fwupd.
@@ -43,6 +43,9 @@ pub enum Step {
     Account,
     /// pacman's keyring, made for this machine.
     Keyring,
+    /// The drivers this machine needs (`sherlockos-hardware-packages`: NVIDIA's modules, a
+    /// maker's tools), installed from the key's packages, without a network (lot S-23b).
+    Drivers,
     /// The initramfs of both kernels, with the chosen keyboard.
     Initramfs,
     /// GRUB on the EFI partition.
@@ -63,6 +66,17 @@ pub struct Operation {
 /// The steps of a plan, in the order they run.
 pub fn operations(plan: &Plan) -> Vec<Operation> {
     let mut list = layout_operations(plan);
+    // Once pacman's keyring is made, and before the initramfs is built with what they bring.
+    if let Some(keyring) = list.iter().position(|op| op.step == Step::Keyring) {
+        list.insert(
+            keyring + 1,
+            Operation {
+                step: Step::Drivers,
+                destructive: false,
+                detail: "install the drivers this machine needs, from the key".to_owned(),
+            },
+        );
+    }
     if plan.encryption.is_some() {
         let at = list
             .iter()
@@ -204,6 +218,35 @@ fn beside(plan: &Plan, shrink: Option<&Shrink>) -> Vec<Operation> {
         op(Step::Finish, false, "copy the journal, unmount".to_owned()),
     ]);
     list
+}
+
+/// The package files that install `packages` (what `sherlockos-hardware-packages` printed, one
+/// per line), read from the key's lists (`distro/disk/drivers.sh`): `list` gives the content of
+/// `<package>.list`. Each file once, in the order of the lists; the packages without a list (or a
+/// name that is not a package's) come second, to be said in the journal.
+pub fn driver_files(
+    packages: &str,
+    list: impl Fn(&str) -> Option<String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut files = Vec::new();
+    let mut missing = Vec::new();
+    for package in packages.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let named = package
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c));
+        match list(package).filter(|_| named) {
+            Some(text) => {
+                for file in text.lines().map(str::trim) {
+                    let file_name = !file.contains('/') && file.contains(".pkg.tar.");
+                    if file_name && !files.iter().any(|f| f == file) {
+                        files.push(file.to_owned());
+                    }
+                }
+            }
+            None => missing.push(package.to_owned()),
+        }
+    }
+    (files, missing)
 }
 
 /// A disk's partition table, as `sfdisk --json` gives it.
@@ -622,6 +665,29 @@ pub fn x11_keyboard(layout: &str, variant: &str) -> String {
     text
 }
 
+/// grub-btrfs's configuration with the name of its submenu in the system's language: the
+/// image's is English, the default; the other lines kept.
+pub fn grub_btrfs_config(current: &str, language: Language) -> String {
+    let name = match language {
+        Language::En => "Snapshots",
+        // Shown in the menu, in French (check-language: allow-next-line)
+        Language::Fr => "Instantanés",
+    };
+    current
+        .lines()
+        .map(|line| {
+            if line
+                .trim_start_matches('#')
+                .starts_with("GRUB_BTRFS_SUBMENUNAME=")
+            {
+                format!("GRUB_BTRFS_SUBMENUNAME=\"{name}\"\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect()
+}
+
 /// `/etc/vconsole.conf` with its `KEYMAP` set, the other lines (the font) kept.
 pub fn vconsole(current: &str, keymap: &str) -> String {
     let mut out: String = current
@@ -635,6 +701,18 @@ pub fn vconsole(current: &str, keymap: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// grub-btrfs's submenu in the system's language: « Snapshots », « Instantanés ».
+    #[test]
+    fn the_snapshots_submenu_speaks_the_system_language() {
+        let image = "#GRUB_BTRFS_TITLE_FORMAT=(\"date\")\nGRUB_BTRFS_SUBMENUNAME=\"Snapshots\"\nGRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n";
+        let fr = grub_btrfs_config(image, Language::Fr);
+        // check-language: allow-next-line
+        assert!(fr.contains("GRUB_BTRFS_SUBMENUNAME=\"Instantanés\"\n"));
+        assert!(fr.contains("GRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n"));
+        assert!(fr.starts_with("#GRUB_BTRFS_TITLE_FORMAT"));
+        assert_eq!(grub_btrfs_config(&fr, Language::En), image);
+    }
+
     use super::*;
 
     #[test]
@@ -919,5 +997,93 @@ mod tests {
         let gib = 1024 * 1024 * 1024;
         assert!(minimum_disk(5 * gib) > 9 * gib);
         assert!(minimum_disk(5 * gib) < 10 * gib);
+    }
+
+    #[test]
+    fn the_drivers_come_after_the_keyring_and_before_the_initramfs() {
+        let ops: Vec<_> = operations(&Plan::parse(EXAMPLE).unwrap())
+            .iter()
+            .map(|op| op.step)
+            .collect();
+        let at = ops.iter().position(|s| *s == Step::Drivers).unwrap();
+        assert_eq!((ops[at - 1], ops[at + 1]), (Step::Keyring, Step::Initramfs));
+    }
+
+    #[test]
+    fn driver_files_are_read_from_the_lists_once_each() {
+        let lists = |package: &str| {
+            match package {
+            "nvidia-open" => Some("nvidia-open-1-1-x86_64.pkg.tar.zst\nnvidia-utils-1-1-x86_64.pkg.tar.zst\n".to_owned()),
+            "nvidia-open-lts" => Some("nvidia-open-lts-1-1-x86_64.pkg.tar.zst\nnvidia-utils-1-1-x86_64.pkg.tar.zst\n../x.pkg.tar.zst\n".to_owned()),
+            _ => None,
+        }
+        };
+        let (files, missing) = driver_files("nvidia-open\nnvidia-open-lts\nunknown\n../x\n", lists);
+        assert_eq!(
+            files,
+            [
+                "nvidia-open-1-1-x86_64.pkg.tar.zst",
+                "nvidia-utils-1-1-x86_64.pkg.tar.zst",
+                "nvidia-open-lts-1-1-x86_64.pkg.tar.zst"
+            ]
+        );
+        assert_eq!(missing, ["unknown", "../x"]);
+        assert_eq!(driver_files("", lists), (vec![], vec![]));
+    }
+
+    /// The chain the installer runs, with the real `sherlockos-hardware-packages` on fake `/sys`
+    /// folders: a machine with an NVIDIA graphics card gets the modules of both kernels, QEMU's
+    /// (the CI's) nothing.
+    #[test]
+    fn an_nvidia_card_gets_its_modules_and_qemu_nothing() {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../distro/packages/sherlockos/hardware/sherlockos-hardware-packages");
+        let root =
+            std::env::temp_dir().join(format!("install-engine-drivers-{}", std::process::id()));
+        // Each device: its vendor, class and device ID (an RTX 3060 is 2520, lot S-32).
+        let machine = |name: &str, vendor: &str, devices: &[(&str, &str, &str)]| {
+            let sys = root.join(name);
+            std::fs::create_dir_all(sys.join("class/dmi/id")).unwrap();
+            std::fs::write(sys.join("class/dmi/id/sys_vendor"), format!("{vendor}\n")).unwrap();
+            for (number, (id, class, model)) in devices.iter().enumerate() {
+                let device = sys.join(format!("bus/pci/devices/0000:0{number}:00.0"));
+                std::fs::create_dir_all(&device).unwrap();
+                std::fs::write(device.join("vendor"), format!("{id}\n")).unwrap();
+                std::fs::write(device.join("class"), format!("{class}\n")).unwrap();
+                std::fs::write(device.join("device"), format!("{model}\n")).unwrap();
+            }
+            let out = std::process::Command::new("sh")
+                .arg(&script)
+                .env("SHERLOCKOS_SYS", &sys)
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            let lists = |package: &str| Some(format!("{package}-1-1-x86_64.pkg.tar.zst\n"));
+            driver_files(&String::from_utf8(out.stdout).unwrap(), lists).0
+        };
+        let reference = [
+            ("0x1002", "0x030000", "0x1636"),
+            ("0x10de", "0x030200", "0x2520"),
+            ("0x10de", "0x040300", "0x228e"),
+        ];
+        let files = machine("g713im", "ASUSTeK COMPUTER INC.", &reference);
+        let qemu = machine(
+            "qemu",
+            "QEMU",
+            &[
+                ("0x8086", "0x060000", "0x29c0"),
+                ("0x1234", "0x030000", "0x1111"),
+            ],
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            files,
+            [
+                "sherlockos-hw-asus-1-1-x86_64.pkg.tar.zst",
+                "nvidia-open-1-1-x86_64.pkg.tar.zst",
+                "nvidia-open-lts-1-1-x86_64.pkg.tar.zst"
+            ]
+        );
+        assert!(qemu.is_empty());
     }
 }

@@ -204,7 +204,14 @@ pub const TEMPLATES: &[Template] = &[
     },
     t("oublier_reseau", Family::Network, &["ssid"]),
     t("lire_memoire", Family::Memory, &[]),
-    t("retenir", Family::Memory, &["phrase"]),
+    // In a project's conversation (lot A-28g), where the fact goes: the project or every
+    // conversation.
+    Template {
+        tool: "retenir",
+        family: Family::Memory,
+        values: &["phrase"],
+        choices: &[("portee", &["projet", "general"])],
+    },
     t("lire_presse_papiers", Family::Clipboard, &[]),
     t("chercher_presse_papiers", Family::Clipboard, &["texte"]),
 ];
@@ -485,6 +492,25 @@ mod tests {
         assert_eq!(prefixed.plain(), "Lire « /a »");
         let cut = describe("lire_fichier", r#"{"chemin": "/a…"#);
         assert_eq!(cut.plain(), "Lire « ? »");
+        // Where a fact goes, in a project's conversation (lot A-28g).
+        let project = describe(
+            "retenir",
+            r#"{"phrase": "Utilise pnpm.", "portee": "projet"}"#,
+        );
+        assert_eq!(
+            project.plain(),
+            "Retenir pour ce projet : « Utilise pnpm. »"
+        );
+        let general = describe(
+            "retenir",
+            r#"{"phrase": "Utilise pnpm.", "portee": "general"}"#,
+        );
+        assert_eq!(
+            general.plain(),
+            "Retenir pour toutes les conversations : « Utilise pnpm. »"
+        );
+        let outside = describe("retenir", r#"{"phrase": "Utilise pnpm."}"#);
+        assert_eq!(outside.plain(), "Retenir : « Utilise pnpm. »");
         assert_eq!(summary(1, 0), "Une étape");
         assert_eq!(summary(1, 1), "Une étape, irréversible");
         assert_eq!(summary(4, 1), "4 étapes, dont une irréversible");

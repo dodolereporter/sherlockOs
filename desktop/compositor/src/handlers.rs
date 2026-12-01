@@ -8,7 +8,9 @@ use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
     delegate_compositor, delegate_cursor_shape, delegate_data_device, delegate_output,
     delegate_primary_selection, delegate_seat, delegate_shm,
-    desktop::{PopupKind, PopupManager, Window, find_popup_root_surface},
+    desktop::{
+        PopupKind, PopupManager, Window, find_popup_root_surface, get_popup_toplevel_coords,
+    },
     input::{
         Seat, SeatHandler, SeatState,
         pointer::{CursorImageStatus, GrabStartData},
@@ -78,6 +80,9 @@ impl CompositorHandler for State {
 
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        if let Some(trace) = self.trace_mut() {
+            trace.commit();
+        }
         self.lock_surface_committed(surface);
         self.drag_icon_commit(surface);
         if !compositor::is_sync_subsurface(surface) {
@@ -107,6 +112,44 @@ impl CompositorHandler for State {
         {
             tracing::warn!("popup configure: {err}");
         }
+        // A commit may be applied after its request was read: one that waited for its GPU work
+        // (explicit synchronization, `syncobj.rs`) is applied when that work is done, from
+        // another source of the loop. Its buffer and its frame callbacks are current only now:
+        // without a frame now, the client waits for a callback that never comes, until some
+        // input draws one (lot D-24j: the login screen frozen on the reference laptop).
+        self.queue_redraw();
+    }
+}
+
+impl State {
+    /// A menu of a window is kept inside the window's screen (lot D-24l), as the menus of the
+    /// bar are (`layer.rs`): flipped, slid or resized as its positioner allows. The menus of
+    /// the anchored surfaces have no window: their own handler does it once their parent is
+    /// known.
+    fn unconstrain_popup(&self, popup: &PopupSurface) {
+        let kind = PopupKind::Xdg(popup.clone());
+        let Ok(root) = find_popup_root_surface(&kind) else {
+            return;
+        };
+        let Some(window) = self.window_for(&root) else {
+            return;
+        };
+        let (Some(output), Some(geometry)) = (
+            self.window_output(&window),
+            self.space.element_geometry(&window),
+        ) else {
+            return;
+        };
+        let Some(screen) = self.space.output_geometry(&output) else {
+            return;
+        };
+        // The target is the screen, seen from the parent: the window's geometry, plus the
+        // offsets of the menus between it and this one.
+        let mut target = screen;
+        target.loc -= geometry.loc + get_popup_toplevel_coords(&kind);
+        popup.with_pending_state(|state| {
+            state.geometry = state.positioner.get_unconstrained_geometry(target);
+        });
     }
 }
 
@@ -508,6 +551,7 @@ impl XdgShellHandler for State {
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
+        self.unconstrain_popup(&surface);
         if let Err(err) = self.popups.track_popup(PopupKind::Xdg(surface)) {
             tracing::warn!("popup refused: {err}");
         }
@@ -523,6 +567,7 @@ impl XdgShellHandler for State {
             state.geometry = positioner.get_geometry();
             state.positioner = positioner;
         });
+        self.unconstrain_popup(&surface);
         surface.send_repositioned(token);
     }
 

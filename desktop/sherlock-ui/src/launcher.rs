@@ -619,6 +619,9 @@ pub mod sherlock {
     /// A new part of the conversation fades in and rises by this much.
     pub const APPEAR: Duration = Duration::from_millis(220);
     pub const APPEAR_OFFSET: f32 = 8.0;
+    /// Time between two frames of Sherlock in his bubble while nothing happens (lot P-03):
+    /// each of his frames draws the whole panel again, 30 a second when he acts, 10 at rest.
+    pub const IDLE_PACE: Duration = Duration::from_millis(100);
 
     /// The texts of the panel (`launcher.ftl`, `launcher-sherlock-…` keys).
     pub mod text {
@@ -653,6 +656,8 @@ pub mod sherlock {
         pub const THIS_CONVERSATION: Tr = Tr("launcher-sherlock-this-conversation");
         pub const EVERYTHING: Tr = Tr("launcher-sherlock-everything");
         pub const JOURNAL_EMPTY: Tr = Tr("launcher-sherlock-journal-empty");
+        /// The conversation handed over to Sherlock's application (lot A-28h).
+        pub const CONTINUE: Tr = Tr("launcher-sherlock-continue");
     }
 
     /// The line of a step's state: the level it ran at, and whether it is done.
