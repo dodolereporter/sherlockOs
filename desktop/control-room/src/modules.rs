@@ -114,7 +114,10 @@ pub enum PlanError {
     /// An addition is planned on the databases of the last check, and none was made.
     NoCheck,
     /// Removing it would break a package that needs it: pacman refuses, so does the page.
-    Required { package: String, by: String },
+    Required {
+        package: String,
+        by: String,
+    },
     Failed,
 }
 
@@ -293,7 +296,11 @@ pub fn parse_run(text: &str) -> Option<Run> {
         _ => return None,
     };
     Some(Run {
-        changed: values.get("changed").copied().unwrap_or_default().to_owned(),
+        changed: values
+            .get("changed")
+            .copied()
+            .unwrap_or_default()
+            .to_owned(),
         verb,
         module,
         outcome,
@@ -501,7 +508,10 @@ impl Modules {
 
     pub fn installed(&self, module: Module) -> Option<bool> {
         let modules = self.survey.as_ref()?.modules.as_ref()?;
-        modules.iter().find(|(m, _)| *m == module).map(|(_, on)| *on)
+        modules
+            .iter()
+            .find(|(m, _)| *m == module)
+            .map(|(_, on)| *on)
     }
 
     pub fn update(&mut self, message: Msg) -> Task<Msg> {
@@ -618,7 +628,10 @@ impl Modules {
     fn read_run(&self) -> Task<Msg> {
         let paths = self.paths.clone();
         let started = self.started.as_ref().map(|s| (s.verb, s.module));
-        Task::perform(async move { Box::new(read_run(&paths, started)) }, Msg::Read)
+        Task::perform(
+            async move { Box::new(read_run(&paths, started)) },
+            Msg::Read,
+        )
     }
 }
 
@@ -640,7 +653,10 @@ mod tests {
         assert_eq!(names, ["docker", "git"]);
         assert_eq!(plan.updated.len(), 1);
         assert_eq!(plan.download(), 31_457_280 + 9_437_184 + 157_286_400);
-        assert_eq!(plan.started, ["sherlockos-docker-group.service", "docker.service"]);
+        assert_eq!(
+            plan.started,
+            ["sherlockos-docker-group.service", "docker.service"]
+        );
         assert_eq!(plan.kept, ["/var/lib/docker", "/var/lib/containerd"]);
         assert!(!plan.nothing);
         // A removal, with or without the sizes; nothing to do.
@@ -665,7 +681,10 @@ mod tests {
                 by: String::from("sherlockos-desktop"),
             }
         );
-        assert_eq!(parse_plan_error("error: no check made yet\n"), PlanError::NoCheck);
+        assert_eq!(
+            parse_plan_error("error: no check made yet\n"),
+            PlanError::NoCheck
+        );
         assert_eq!(parse_plan_error("anything else"), PlanError::Failed);
     }
 
@@ -694,15 +713,22 @@ mod tests {
         )
         .expect("a failure");
         assert_eq!(failed.outcome, Outcome::Failed(Failure::Pacman(Some(42))));
-        let done = parse_run("changed=y\naction=remove\nid=development\nresult=done\nrestart=yes\n");
+        let done =
+            parse_run("changed=y\naction=remove\nid=development\nresult=done\nrestart=yes\n");
         assert!(done.is_some_and(|r| r.outcome == Outcome::Done && r.restart));
         assert_eq!(parse_run("action=add\nid=unknown\nresult=done\n"), None);
         for (reason, failure) in [
-            ("an update is held back (a kernel without its NVIDIA modules)", Failure::Held),
+            (
+                "an update is held back (a kernel without its NVIDIA modules)",
+                Failure::Held,
+            ),
             ("no release followed yet: ...", Failure::NoRelease),
             ("the packages cannot be downloaded", Failure::Download),
             ("no snapshot can be taken (snapper)", Failure::Snapshot),
-            ("com.wps.Office could not be installed from Flathub", Failure::Flathub),
+            (
+                "com.wps.Office could not be installed from Flathub",
+                Failure::Flathub,
+            ),
             ("stopped, see journalctl -u x", Failure::Other),
         ] {
             assert_eq!(Failure::of(reason, None), failure, "{reason}");

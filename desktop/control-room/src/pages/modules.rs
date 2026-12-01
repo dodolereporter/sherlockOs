@@ -189,21 +189,26 @@ impl App {
         let restart = run.is_some_and(|r| r.restart && r.outcome == Outcome::Done)
             && view.followed == Some(module);
         let control: Element<'_, Message> = match (asked.is_some(), installed) {
-            _ if restart => ui::primary_button(t::RESTART_NOW.get(), Some(Message::Modules(Msg::Restart)))
-                .into(),
+            _ if restart => {
+                ui::primary_button(t::RESTART_NOW.get(), Some(Message::Modules(Msg::Restart)))
+                    .into()
+            }
             (true, _) => space().into(),
             (false, true) => ui::secondary_button(
                 t::MODULE_REMOVE.get(),
                 free.then_some(Message::Modules(Msg::Ask(Verb::Remove, module))),
             )
             .into(),
-            (false, false) => ui::primary_button(
+            // Green is for the confirmation, under the plan.
+            (false, false) => ui::secondary_button(
                 t::MODULE_ADD.get(),
                 free.then_some(Message::Modules(Msg::Ask(Verb::Add, module))),
             )
             .into(),
         };
-        let mut line = column![self.row(Setting::Module(module), width, help, control, false)];
+        // Their texts make tall rows: a little air above and below each, as the updates' lists.
+        let row = self.row(Setting::Module(module), width, help, control, false);
+        let mut line = column![container(row).padding([cr::LIST_ROW_PADDING, 0.0])];
         if let Some(run) = running {
             let share = progress(run, view.installed(Module::Office) == Some(false)).1;
             let bar = ui::progress_bar(f32::from(share) / 100.0);
@@ -285,8 +290,14 @@ mod tests {
         assert_eq!(said, t::module_adding(2, 3, t::MODULE_STEP_DOWNLOAD.get()));
         assert_eq!(share, 50);
         let wps = run("changed=a\naction=add\nid=office-wps\nresult=running\nstep=flatpak\n");
-        assert_eq!(progress(&wps, true).0, t::module_adding(4, 4, t::MODULE_STEP_FLATHUB.get()));
-        assert_eq!(progress(&wps, false).0, t::module_adding(1, 1, t::MODULE_STEP_FLATHUB.get()));
+        assert_eq!(
+            progress(&wps, true).0,
+            t::module_adding(4, 4, t::MODULE_STEP_FLATHUB.get())
+        );
+        assert_eq!(
+            progress(&wps, false).0,
+            t::module_adding(1, 1, t::MODULE_STEP_FLATHUB.get())
+        );
         let development = run("changed=b\naction=add\nid=development\nresult=done\n");
         assert_eq!(ended(&development), t::MODULE_RELOGIN.get());
         let restart = run("changed=b\naction=add\nid=gaming\nresult=done\nrestart=yes\n");
