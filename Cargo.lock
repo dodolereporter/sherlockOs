@@ -3737,6 +3737,7 @@ dependencies = [
  "iced",
  "iced_exwlshell",
  "iced_test",
+ "mime-apps",
  "serde_json",
  "sherlock-conversations",
  "sherlock-memory",

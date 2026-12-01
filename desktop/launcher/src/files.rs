@@ -192,6 +192,7 @@ fn open(catalog: &Catalog, entry: &Entry) -> Option<Command> {
         program,
         args,
         dir: app.working_dir.clone(),
+        app: Some(app.id.clone()),
     })
 }
 

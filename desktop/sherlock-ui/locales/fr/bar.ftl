@@ -15,6 +15,7 @@ bar-session-open = Session ouverte
 bar-about = À propos de cet ordinateur
 bar-settings = Réglages
 bar-lock = Verrouiller
+bar-switch-user = Changer d'utilisateur
 bar-log-out = Fermer la session
 bar-power-off = Éteindre
 bar-key-shift = Maj

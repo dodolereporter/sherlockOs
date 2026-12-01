@@ -407,4 +407,23 @@ mod tests {
         );
         assert!(seats.running(8) && !seats.running(9));
     }
+
+    /// The login screen of a second console started again once its session ended (ADR 0056,
+    /// lot D-24o): the first console's session activated, this console's login screen stopped;
+    /// without the marker, nothing happens.
+    #[test]
+    fn a_second_console_whose_session_ended_goes_back_and_stops() {
+        let bus = Bus::start("ended", &[fake("4", "bob", 9, "user"), FIRST], &[8], false);
+        let seats = bus.seats();
+        let marker = bus.dir.join("session-8");
+        assert!(!greeter::switch_ended(&seats, 8, &marker));
+        assert!(bus.calls().is_empty());
+        std::fs::write(&marker, "sam").unwrap();
+        assert!(greeter::switch_ended(&seats, 8, &marker));
+        assert_eq!(
+            bus.calls(),
+            ["activate 2", "stop sherlockos-greetd@8.service"]
+        );
+        assert!(!marker.exists());
+    }
 }
