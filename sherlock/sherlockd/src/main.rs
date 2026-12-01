@@ -33,7 +33,8 @@ const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask <
      | --containers-server [--socket <path>] | --services-server | --settings-server \
      | --notifications-server \
      | --packages-server | --games-server [<socket>] | --watch \
-     | --memory-server [--project <file>]";
+     | --memory-server [--project <file>] \
+     | --sandboxes-server [--home <folder>] [--bwrap <program>] [--memory-max <MiB>]";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -276,6 +277,10 @@ fn main() -> anyhow::Result<()> {
                 .context("memory server")
         }
         // Started by sherlockd itself, on the compositor's shell socket (A-26).
+        ["--sandboxes-server", options @ ..] => {
+            let places = sherlockd::sandboxes_server::Places::from_args(options).context(USAGE)?;
+            sherlockd::sandboxes_server::run(&places).context("sandboxes server")
+        }
         ["--clipboard-server", socket] => {
             let history = sherlockd::clipboard_server::History::at(std::path::Path::new(socket));
             sherlockd::clipboard_server::run(&history).context("clipboard server")
@@ -315,7 +320,8 @@ fn exe() -> anyhow::Result<String> {
 }
 
 /// Sherlock's MCP servers: the test server, the files (A-13), containers (A-14), packages (A-15),
-/// services (A-16), settings (A-17) and games (A-18) servers and, in a Wayland session, the
+/// services (A-16), settings (A-17), games (A-18) and sandboxes (A-29) servers and, in a Wayland
+/// session, the
 /// windows (A-12) and clipboard (A-26) servers, all ours: their annotations are trusted
 /// (ADR 0015).
 async fn servers(
@@ -403,6 +409,16 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("notifications tools")?,
         Err(error) => tracing::warn!(%error, "no notifications server"),
+    }
+    // The throwaway sandboxes (A-29): a command runs 600 s at most, then its sandbox is killed.
+    let config = ServerConfig::new("sandboxes", &exe, &["--sandboxes-server"])
+        .timeout(Duration::from_secs(
+            sherlockd::sandboxes_server::MAX_DELAY + 30,
+        ))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("sandboxes tools")?,
+        Err(error) => tracing::warn!(%error, "no sandboxes server"),
     }
     // Every setting of Control Room, by its functions (A-17).
     let config = ServerConfig::new("settings", &exe, &["--settings-server"])
