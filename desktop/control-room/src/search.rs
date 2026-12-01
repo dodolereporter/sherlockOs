@@ -9,6 +9,7 @@ use sherlock_ui::dock::text as dock;
 use sherlock_ui::icon::Icon;
 
 use crate::apps::Kind;
+use crate::modules::Module;
 use crate::settings::File;
 
 /// A page of the sidebar, in its order.
@@ -31,6 +32,7 @@ pub enum Page {
     DefaultApps,
     Containers,
     Graphics,
+    Modules,
     Updates,
     Users,
     Sherlock,
@@ -38,7 +40,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -56,6 +58,7 @@ impl Page {
         Self::DefaultApps,
         Self::Containers,
         Self::Graphics,
+        Self::Modules,
         Self::Updates,
         Self::Users,
         Self::Sherlock,
@@ -81,6 +84,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Containers => t::CONTAINERS.get(),
             Self::Graphics => t::GRAPHICS_PAGE.get(),
+            Self::Modules => t::MODULES.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
@@ -108,6 +112,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Containers => t::CONTAINERS_ABOUT.get(),
             Self::Graphics => t::GRAPHICS_PAGE_ABOUT.get(),
+            Self::Modules => t::MODULES_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
@@ -135,6 +140,7 @@ impl Page {
             Self::DefaultApps => "apps",
             Self::Containers => "containers",
             Self::Graphics => "graphics",
+            Self::Modules => "modules",
             Self::Updates => "updates",
             Self::Users => "users",
             Self::Sherlock => "sherlock",
@@ -167,6 +173,8 @@ impl Page {
             // The Reglages board's.
             Self::Containers => Icon::Cube,
             Self::Graphics => Icon::Gamepad,
+            // No picture of a module yet: what comes down to the machine.
+            Self::Modules => Icon::Download,
             Self::Updates => Icon::Restart,
             Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
@@ -285,10 +293,12 @@ pub enum Setting {
     DockerDocs,
     Gpus,
     NvidiaDriver,
+    /// A module, added or removed on « Modules » (lot S-30e).
+    Module(Module),
 }
 
 impl Setting {
-    pub const ALL: [Self; 114] = [
+    pub const ALL: [Self; 119] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -403,6 +413,11 @@ impl Setting {
         Self::DockerDocs,
         Self::Gpus,
         Self::NvidiaDriver,
+        Self::Module(Module::Office),
+        Self::Module(Module::OfficeWps),
+        Self::Module(Module::Gaming),
+        Self::Module(Module::Development),
+        Self::Module(Module::Creation),
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -572,6 +587,16 @@ impl Setting {
             Self::DockerDocs => (Containers, t::DOCKER_DOCS.get(), t::CONTAINERS_WORDS.get()),
             Self::Gpus => (Graphics, t::GPUS.get(), t::GPUS_WORDS.get()),
             Self::NvidiaDriver => (Graphics, t::NVIDIA_DRIVER.get(), t::NVIDIA_WORDS.get()),
+            Self::Module(module) => {
+                let words = match module {
+                    Module::Office => t::MODULE_OFFICE_WORDS,
+                    Module::OfficeWps => t::MODULE_WPS_WORDS,
+                    Module::Gaming => t::MODULE_GAMING_WORDS,
+                    Module::Development => t::MODULE_DEVELOPMENT_WORDS,
+                    Module::Creation => t::MODULE_CREATION_WORDS,
+                };
+                (Modules, module.name().get(), words.get())
+            }
         }
     }
 
@@ -619,6 +644,7 @@ impl Setting {
             Page::Accessibility => File::Appearance,
             Page::Displays
             | Page::Containers
+            | Page::Modules
             | Page::Sound
             | Page::Bluetooth
             | Page::Network

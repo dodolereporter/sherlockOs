@@ -161,7 +161,7 @@ pub(crate) fn head(
 }
 
 /// `summary`, then the first `cr::COMING_LINES` of `lines`, one per line, and how many more.
-fn listed(summary: String, lines: impl ExactSizeIterator<Item = String>) -> String {
+pub(super) fn listed(summary: String, lines: impl ExactSizeIterator<Item = String>) -> String {
     let more = lines.len().saturating_sub(cr::COMING_LINES);
     let mut text: Vec<String> = vec![summary];
     text.extend(lines.take(cr::COMING_LINES));

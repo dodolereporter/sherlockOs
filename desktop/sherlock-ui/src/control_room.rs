@@ -1178,6 +1178,115 @@ pub mod texts {
         crate::t!("cr-gpu-driver", driver = driver)
     }
 
+    // « Modules » (lot S-30e, ADR 0060): the modules added and removed through
+    // `sherlockos-update module`; their names and what they bring are `crate::modules`'.
+    pub const MODULES: Tr = Tr("cr-modules");
+    pub const MODULES_ABOUT: Tr = Tr("cr-modules-about");
+    pub const MODULES_LOADING: Tr = Tr("cr-modules-loading");
+    pub const MODULES_UNAVAILABLE: Tr = Tr("cr-modules-unavailable");
+    pub const MODULES_INTRO: Tr = Tr("cr-modules-intro");
+    pub const MODULE_INSTALLED: Tr = Tr("cr-module-installed");
+    pub const MODULE_SIZE_UNKNOWN: Tr = Tr("cr-module-size-unknown");
+    pub const MODULE_ADD: Tr = Tr("cr-module-add");
+    pub const MODULE_REMOVE: Tr = Tr("cr-module-remove");
+    pub const MODULE_CONFIRM_ADD: Tr = Tr("cr-module-confirm-add");
+    pub const MODULE_CONFIRM_REMOVE: Tr = Tr("cr-module-confirm-remove");
+    pub const MODULE_PLANNING: Tr = Tr("cr-module-planning");
+    pub const MODULE_PLAN_PASSWORD: Tr = Tr("cr-module-plan-password");
+    pub const MODULE_PLAN_NOTHING: Tr = Tr("cr-module-plan-nothing");
+    pub const MODULE_NO_CHECK: Tr = Tr("cr-module-no-check");
+    pub const MODULE_PLAN_FAILED: Tr = Tr("cr-module-plan-failed");
+    pub const MODULE_REFUSED: Tr = Tr("cr-module-refused");
+    pub const MODULE_REMOVING: Tr = Tr("cr-module-removing");
+    pub const MODULE_STEP_CHECK: Tr = Tr("cr-module-step-check");
+    pub const MODULE_STEP_DOWNLOAD: Tr = Tr("cr-module-step-download");
+    pub const MODULE_STEP_INSTALL: Tr = Tr("cr-module-step-install");
+    pub const MODULE_STEP_FLATHUB: Tr = Tr("cr-module-step-flathub");
+    pub const MODULE_ADDED: Tr = Tr("cr-module-added");
+    pub const MODULE_REMOVED: Tr = Tr("cr-module-removed");
+    pub const MODULE_RELOGIN: Tr = Tr("cr-module-relogin");
+    pub const MODULE_RESTART: Tr = Tr("cr-module-restart");
+    pub const MODULE_FAILED_HELD: Tr = Tr("cr-module-failed-held");
+    pub const MODULE_FAILED_NO_RELEASE: Tr = Tr("cr-module-failed-no-release");
+    pub const MODULE_FAILED_DOWNLOAD: Tr = Tr("cr-module-failed-download");
+    pub const MODULE_FAILED_SNAPSHOT: Tr = Tr("cr-module-failed-snapshot");
+    pub const MODULE_FAILED_FLATHUB: Tr = Tr("cr-module-failed-flathub");
+    pub const MODULE_OFFICE_WORDS: Tr = Tr("cr-module-office-words");
+    pub const MODULE_WPS_WORDS: Tr = Tr("cr-module-wps-words");
+    pub const MODULE_GAMING_WORDS: Tr = Tr("cr-module-gaming-words");
+    pub const MODULE_DEVELOPMENT_WORDS: Tr = Tr("cr-module-development-words");
+    pub const MODULE_CREATION_WORDS: Tr = Tr("cr-module-creation-words");
+
+    /// « Environ 233 Mo à télécharger. »
+    pub fn module_download(size: &str) -> String {
+        crate::t!("cr-module-download", size = size)
+    }
+
+    /// « Installé, environ 847 Mo sur le disque. »
+    pub fn module_on_disk(size: &str) -> String {
+        crate::t!("cr-module-on-disk", size = size)
+    }
+
+    /// « 81 paquets ajoutés, 233 Mo à télécharger. »
+    pub fn module_plan_add(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-add", count = count, size = size)
+    }
+
+    /// « Le système se met à jour en même temps : 12 paquets. »
+    pub fn module_plan_updates(count: usize) -> String {
+        crate::t!("cr-module-plan-updates", count = count)
+    }
+
+    /// « Le module Bureautique est ajouté d'abord. »
+    pub fn module_plan_parent(module: &str) -> String {
+        crate::t!("cr-module-plan-parent", module = module)
+    }
+
+    pub fn module_plan_flathub(app: &str) -> String {
+        crate::t!("cr-module-plan-flathub", app = app)
+    }
+
+    /// « 35 paquets retirés, 781 Mo libérés. »
+    pub fn module_plan_remove(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-remove", count = count, size = size)
+    }
+
+    pub fn module_plan_start(units: &str) -> String {
+        crate::t!("cr-module-plan-start", units = units)
+    }
+
+    pub fn module_plan_stop(units: &str) -> String {
+        crate::t!("cr-module-plan-stop", units = units)
+    }
+
+    pub fn module_plan_kept(kept: &str) -> String {
+        crate::t!("cr-module-plan-kept", kept = kept)
+    }
+
+    /// « Retrait impossible : sherlockos-module-office est requis par sherlockos-desktop. »
+    pub fn module_required(package: &str, by: &str) -> String {
+        crate::t!("cr-module-required", package = package, by = by)
+    }
+
+    /// « Ajout en cours. Étape 2 sur 3 : téléchargement. »
+    pub fn module_adding(number: usize, total: usize, step: &str) -> String {
+        crate::t!(
+            "cr-module-adding",
+            number = number,
+            total = total,
+            step = step
+        )
+    }
+
+    pub fn module_failed_pacman(number: u32) -> String {
+        crate::t!("cr-module-failed-pacman", number = number)
+    }
+
+    /// The failure without a sentence of its own: where its journal is.
+    pub fn module_failed(unit: &str) -> String {
+        crate::t!("cr-module-failed", unit = unit)
+    }
+
     /// Hour of the day as the menus show it: « 07:30 ».
     pub fn hour(minutes: u32) -> String {
         crate::i18n::Region::current().clock((minutes / 60 % 24) as u8, (minutes % 60) as u8)

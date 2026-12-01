@@ -509,6 +509,9 @@ pub enum Message {
     /// « Jeu et carte graphique » (lot D-26s): the cards and their drivers read, NVIDIA's
     /// modules installed.
     Graphics(crate::graphics::Msg),
+    /// « Modules » (lot S-30e): the modules read, a plan asked, an addition or a removal started
+    /// and followed.
+    Modules(crate::modules::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -610,6 +613,8 @@ pub struct App {
     pub(crate) containers: crate::containers::Containers,
     /// The graphics cards and their drivers (lot D-26s).
     pub(crate) graphics: crate::graphics::Graphics,
+    /// The modules, their plans and their runs (lot S-30e).
+    pub(crate) modules: crate::modules::Modules,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -707,6 +712,7 @@ impl App {
             users: crate::users::Users::default(),
             containers: crate::containers::Containers::default(),
             graphics: crate::graphics::Graphics::default(),
+            modules: crate::modules::Modules::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -808,6 +814,10 @@ impl App {
             Page::Graphics => {
                 let open = crate::graphics::Msg::Open;
                 self.graphics.update(open).map(Message::Graphics)
+            }
+            Page::Modules => {
+                let open = crate::modules::Msg::Open;
+                self.modules.update(open).map(Message::Modules)
             }
             _ => Task::none(),
         }
@@ -939,12 +949,18 @@ impl App {
                 .map(|()| Message::Graphics(crate::graphics::Msg::Tick)),
             false => Subscription::none(),
         };
+        // A module's run, followed while its page is open (lot S-30e).
+        let modules = match self.page == Page::Modules {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Modules(crate::modules::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
             frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
-            updates, containers, graphics, asked, closed,
+            updates, containers, graphics, modules, asked, closed,
         ])
     }
 
@@ -1015,6 +1031,9 @@ impl App {
             }
             Message::Graphics(message) => {
                 return self.graphics.update(message).map(Message::Graphics);
+            }
+            Message::Modules(message) => {
+                return self.modules.update(message).map(Message::Modules);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1337,8 +1356,8 @@ impl App {
                 let extras = self.updates.update(crate::updates::Msg::ReadExtras);
                 return Task::batch([tick, extras]).map(Message::Updates);
             }
-            // Docker, the graphics cards: read as their page opens (lot D-26s).
-            if matches!(page, Page::Containers | Page::Graphics) {
+            // Docker, the graphics cards, the modules: read as their page opens (lots D-26s, S-30e).
+            if matches!(page, Page::Containers | Page::Graphics | Page::Modules) {
                 self.sidebar.show(now, false);
                 return self.opened(page);
             }
