@@ -1,8 +1,9 @@
 #!/bin/sh
 # Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
-# its firmware's description of itself and its PCI devices (lots S-23a, S-23b, docs/hardware.md).
-# The installer installs them from the key; on a system installed without them, they are proposed,
-# never installed by this script. SHERLOCKOS_SYS stands for /sys in its test.
+# its firmware's description of itself and its PCI and USB devices (lots S-23a, S-23b, S-32,
+# docs/hardware.md). The installer installs them from the key; on a system installed without
+# them, they are proposed, never installed by this script. SHERLOCKOS_SYS stands for /sys in its
+# test.
 #
 #   sherlockos-hardware-packages            what this machine needs
 #   sherlockos-hardware-packages --all      every package it may name, on any machine
@@ -16,23 +17,56 @@ needed() {
 	"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
 	esac
 
-	# An NVIDIA graphics card (PCI vendor 10de, display class 03): the modules of the kernel set
-	# for both kernels, which bring NVIDIA's libraries (ADR 0042, docs/kernels.md).
+	nvidia="" broadcom="" marvell=""
 	for device in "$sys"/bus/pci/devices/*; do
-		[ "$(cat "$device/vendor" 2>/dev/null)" = 0x10de ] || continue
-		case "$(cat "$device/class" 2>/dev/null)" in
-		0x03*)
-			echo nvidia-open
-			echo nvidia-open-lts
-			break
+		id=$(cat "$device/device" 2>/dev/null)
+		case "$id" in 0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) id=0x0000 ;; esac
+		case "$(cat "$device/vendor" 2>/dev/null):$(cat "$device/class" 2>/dev/null)" in
+		# An NVIDIA graphics card (display class 03; not its sound chip, class 04). NVIDIA's open
+		# modules drive Turing and later, whose device IDs start at 0x1e00 (TU102). An older card
+		# (Kepler, Maxwell, Pascal, Volta) stays on the kernel's nouveau, which shows the desktop
+		# without anything more, and needs nouveau's firmware for its acceleration.
+		0x10de:0x03*)
+			if [ $((id)) -ge $((0x1e00)) ]; then
+				nvidia=open
+			elif [ -z "$nvidia" ]; then
+				nvidia=nouveau
+			fi
 			;;
+		# Broadcom's Wi-Fi cards that only its wl driver runs: BCM4311/4312, BCM4321/4322, BCM4331,
+		# BCM43227/43228, BCM4360, BCM4352, BCM43142. Not those of brcmsmac and brcmfmac (BCM4313,
+		# BCM43224/43225, BCM4350, BCM43602...), whose firmware sherlockos-hardware ships.
+		0x14e4:0x02*)
+			case "$id" in
+			0x4311 | 0x4312 | 0x4315 | 0x4328 | 0x4329 | 0x432a | 0x432b | 0x432c | 0x432d | \
+				0x4331 | 0x4358 | 0x4359 | 0x4360 | 0x4365 | 0x43a0 | 0x43b1) broadcom=wl ;;
+			esac
+			;;
+		# Marvell's Wi-Fi cards (mwifiex, mwl8k: the Surface Pro and Surface Book, class 0280).
+		0x11ab:0x0280* | 0x1b4b:0x0280*) marvell=yes ;;
 		esac
 	done
+	# Marvell's Wi-Fi and Bluetooth keys and modules on USB (vendor 1286).
+	for device in "$sys"/bus/usb/devices/*; do
+		[ "$(cat "$device/idVendor" 2>/dev/null)" = 1286 ] && marvell=yes
+	done
+
+	# The modules of the kernel set for both kernels (ADR 0042, docs/kernels.md): NVIDIA's bring
+	# NVIDIA's libraries.
+	case "$nvidia" in
+	open) printf '%s\n' nvidia-open nvidia-open-lts ;;
+	nouveau) echo linux-firmware-nvidia ;;
+	esac
+	[ -z "$broadcom" ] || printf '%s\n' broadcom-wl broadcom-wl-lts
+	[ -z "$marvell" ] || echo linux-firmware-marvell
 }
 
 case "${1:-}" in
 "") needed ;;
---all) printf '%s\n' sherlockos-hw-asus nvidia-open nvidia-open-lts ;;
+--all)
+	printf '%s\n' sherlockos-hw-asus nvidia-open nvidia-open-lts linux-firmware-nvidia \
+		broadcom-wl broadcom-wl-lts linux-firmware-marvell
+	;;
 --missing)
 	needed | while read -r package; do
 		pacman -Q "$package" >/dev/null 2>&1 && continue

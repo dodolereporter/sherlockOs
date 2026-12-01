@@ -1,7 +1,7 @@
 //! Sherlock's watchers (lot A-22): `sherlockd --watch`, started by the session, looks every
 //! `Settings::every` at what only a few alerts are worth: a disk almost full, a systemd unit
-//! that failed (the system's or the user's), a worn battery, security updates waiting (asked of
-//! APT every `UPDATES_EVERY`). Which watchers alert, and from which thresholds, is
+//! that failed (the system's or the user's), a worn battery, updates waiting for the user (read
+//! in the state `sherlockos-update` leaves). Which watchers alert, and from which thresholds, is
 //! `alerts.conf`, read again at each round (Control Room's Sherlock page). Each alert is a notification with
 //! one action, « Sherlock peut s'en occuper », which opens Sherlock's panel with a request
 //! written in it, through the launcher's service (`ask`); nothing is done without the plan the
@@ -20,8 +20,6 @@ use zbus::blocking::Connection;
 
 /// The key of the action of every alert.
 pub const ACTION: &str = "sherlock";
-/// How often APT is asked for security updates: its simulation takes a second or two.
-pub const UPDATES_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// Longest wait for the launcher's service.
 const LAUNCHER_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -438,10 +436,10 @@ pub fn look(places: &Places, settings: &Settings, buses: &[(&str, &Connection)])
     alerts
 }
 
-/// The alert of `count` security updates waiting, when there are some.
+/// The alert of `count` updates waiting for the user, when there are some.
 pub fn updates_alert(count: usize) -> Option<Alert> {
     (count > 0).then(|| Alert {
-        key: String::from("updates:security"),
+        key: String::from("updates:waiting"),
         title: text::UPDATES_TITLE.to_owned(),
         body: text::updates_body(count),
         request: text::UPDATES_REQUEST.to_owned(),
@@ -485,8 +483,6 @@ pub fn run(places: &Places, settings: &Settings) -> Result<(), WatchError> {
         buses.insert(0, ("system", system));
     }
     let mut seen = Seen::load(&places.seen);
-    // The last count of security updates, and when APT was asked.
-    let mut updates: Option<(usize, std::time::Instant)> = None;
     loop {
         // Read again at each round: Control Room's changes count without a restart.
         let settings = match places.config {
@@ -495,14 +491,10 @@ pub fn run(places: &Places, settings: &Settings) -> Result<(), WatchError> {
         };
         let mut alerts = look(places, &settings, &buses);
         if settings.updates {
-            let due = updates.is_none_or(|(_, asked)| asked.elapsed() >= UPDATES_EVERY);
-            if due {
-                match crate::apt::Apt::default().security_updates() {
-                    Ok(names) => updates = Some((names.len(), std::time::Instant::now())),
-                    Err(error) => tracing::debug!(%error, "security updates not read"),
-                }
-            }
-            alerts.extend(updates.and_then(|(count, _)| updates_alert(count)));
+            // What sherlockos-update found and did not install by itself: a file read, as the
+            // user, nothing run.
+            let waiting = crate::pacman::Pacman::default().update_state().waiting();
+            alerts.extend(updates_alert(waiting));
         }
         let now = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -594,7 +586,7 @@ mod tests {
         };
         assert!(look(&places, &strict, &[]).is_empty());
         assert_eq!(updates_alert(0), None);
-        assert!(updates_alert(3).unwrap().body.starts_with("3 correctifs"));
+        assert!(updates_alert(3).unwrap().body.starts_with("3 mises à jour"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

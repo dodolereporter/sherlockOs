@@ -32,6 +32,28 @@ EFI partition is written with mtools, btrfs with `mkfs.btrfs --rootdir`, the par
 `sfdisk`, all into files. The image is sparse: its size is that of the disk, its blocks only those
 written.
 
+## The recipe, shared with the installer (ADR 0055)
+
+What is done to the system around `pacstrap` is one script, `distro/disk/sherlockos-install-recipe`,
+run by `build.sh` on this disk and, from the install key (package `sherlockos-installer`, in
+`/usr/lib/sherlockos`), by the installer's engine on the user's disk, so that both are made the
+same way:
+
+| Command | When | What it does |
+| --- | --- | --- |
+| `sherlockos-install-recipe prepare ROOT` | Before `pacstrap` | The initramfs's settings (`/etc/mkinitcpio.conf.d/sherlockos.conf`), so that the kernels' is not built for the machine that installs |
+| `sherlockos-install-recipe configure ROOT ARCH_DATE` | After `pacstrap` | The system's files (`/etc/shadow` of `pacstrap` kept), the mirrorlist and `pacman.conf` reading `[sherlockos]` first through `/etc/pacman.d/sherlockos-mirrors`, Arch's archive at `ARCH_DATE`; snapper and grub-btrfs; `/etc/kernel/cmdline`; root locked; `locale-gen`; every migration marked applied; snapper's timers, `grub-btrfsd` and greetd enabled |
+
+The files it puts are laid out by `distro/disk/recipe-files.sh`: the install key's settings
+(`distro/image/profile/airootfs`: language, keyboard, NetworkManager, the `wheel` administrators,
+the boot marker) without the key's own (its `live` account and session, archiso's initramfs, the
+journal in memory, its `/etc/shadow`), then `distro/disk/rootfs`. `build.sh` passes them with
+`--files`; the package carries them in `/usr/share/sherlockos/install-recipe/files`.
+
+The file systems, `/etc/fstab`, the initramfs, GRUB, the language, the keyboard, the host name and
+the account are the machine's: `build.sh` and the engine each make their own. `just test-recipe`
+runs the recipe on a root made of files, `arch-chroot` stood in for (`distro/disk/tests`).
+
 ## What is in it
 
 | Item | Choice |
@@ -41,10 +63,10 @@ written.
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
 | Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
-| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), « Instantanés » once grub-btrfs listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
+| Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), grub-btrfs's « Snapshots » (« Instantanés » on a French system) once it listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |
 | Updates | `sherlockos-update` and `sherlockos-keyring`; `pacman.conf` reads `[sherlockos]` first, both repositories through `/etc/pacman.d/sherlockos-mirrors`, no release named until the first index (`docs/updates.md`) |
-| The rest | As the install key (`docs/image.md`): our packages, French, AZERTY, NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
+| The rest | As the install key (`docs/image.md`): our packages, English and the US keyboard by default (the installer writes the user's choice), NetworkManager, the `wheel` administrators, the boot marker; not the key's `live` account (the installer creates the user's); root locked (`docs/boot-theme.md`, "Security"); greetd and our login screen; the journal on disk |
 
 ## Rollback: the default subvolume (lot S-11c)
 

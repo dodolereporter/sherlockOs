@@ -4,8 +4,8 @@
 The symbol is drawn on a 512 grid: ring centered at (256, 256), a tail as an arc that leaves
 the ring and ends at the dot, background square of 512 with radius 96. The optical versions
 for 32 and 16 px thicken the ring, enlarge the symbol within the square and shorten the tail,
-so that the drawing holds on so few pixels. The PNGs go through librsvg (Debian packages
-gir1.2-rsvg-2.0 and python3-gi).
+so that the drawing holds on so few pixels. The PNGs go through librsvg (Arch packages librsvg
+and python-gobject).
 """
 import gi
 

@@ -2,7 +2,7 @@
 # Once the boot has ended, writes on the first serial port what the QEMU bench reads, then the
 # BOOT-OK line only if every check passed: every unit started; our packages are installed; the
 # system is named SherlockOS with its version; the Vulkan drivers and the fonts are there;
-# French and AZERTY; the key's account is an administrator; the network is up when the machine
+# a language and a keyboard set, English and US on the key; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
 # module built for it when the system has one, a machine without an NVIDIA card is neither
 # offered the modules nor given them by the installer, whose key carries the drivers; on an
@@ -88,12 +88,18 @@ printf 'sherlockos: vulkan drivers %s, sans-serif font %s\n' \
 	"$(find /usr/share/vulkan/icd.d -name '*.json' -printf '%f ' 2>/dev/null)" "$font" >"$serial"
 case "$font" in Noto*) ;; *) ok=0 ;; esac
 
-# French and AZERTY by default, as systemd-localed reads them.
+# A language and a keyboard, as systemd-localed reads them: English and US by default, as on the
+# key; an installed system has the user's (French and AZERTY in the bench's plans).
 locale=$(localectl status 2>&1)
 printf '%s\n' "$locale" | sed 's/^ */sherlockos: /' >"$serial"
-for setting in 'LANG=fr_FR.UTF-8' 'VC Keymap: fr' 'X11 Layout: fr'; do
-	printf '%s\n' "$locale" | grep -q "$setting" || ok=0
-done
+printf '%s\n' "$locale" | grep -qE 'LANG=(en_US|fr_FR)\.UTF-8' || ok=0
+printf '%s\n' "$locale" | grep -qE 'VC Keymap: [a-z]' || ok=0
+printf '%s\n' "$locale" | grep -qE 'X11 Layout: [a-z]' || ok=0
+if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	for setting in 'LANG=en_US.UTF-8' 'VC Keymap: us' 'X11 Layout: us'; do
+		printf '%s\n' "$locale" | grep -q "$setting" || ok=0
+	done
+fi
 
 # The key's account, an administrator, when the image has one.
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
@@ -221,7 +227,7 @@ if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	# The installer makes pacman's keyring on the machine: the key of sherlockos-keyring is in it
 	# and trusted, so that the signed releases of [sherlockos] are accepted. The disk of the bench
 	# has no keyring of its own (it would be shared by every machine). The trust is read in English:
-	# the system speaks French, where gpg says « totale » for full.
+	# the system may speak French, where gpg says « totale » for full.
 	if [ -d /etc/pacman.d/gnupg ]; then
 		trust=$(LC_ALL=C pacman-key --list-keys B613F8D08D736C7439BB44E13376EEDF02A88EAA 2>&1 | sed -n 's/^uid *\[ *\([a-z]*\) *\].*/\1/p' | head -n 1)
 		printf 'sherlockos: key of [sherlockos] in pacman'"'"'s keyring: %s\n' "${trust:-missing}" >"$serial"
@@ -380,6 +386,25 @@ for entry in /usr/share/applications/*.desktop; do
 done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
+
+# The command the release notes give (lot Q-113): in the PATH a terminal has, where its program
+# is installed (an installed system; the key has no sherlockos-update).
+if [ -e /usr/lib/sherlockos/sherlockos-update ] &&
+	! PATH=/usr/local/bin:/usr/bin command -v sherlockos-update >/dev/null 2>&1; then
+	printf 'sherlockos: command not in the PATH: %s\n' sherlockos-update >"$serial"
+	ok=0
+fi
+
+# The window buttons (Q-143): the programs that draw their own title bar, Firefox first, read
+# GNOME's button layout, whose default showed a close button only.
+if pacman -Q sherlockos-themes >/dev/null 2>&1; then
+	buttons=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null)
+	printf 'sherlockos: window buttons: %s\n' "${buttons:-unknown}" >"$serial"
+	case "$buttons" in
+	*minimize,maximize,close*) ;;
+	*) ok=0 ;;
+	esac
+fi
 
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
 # greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's

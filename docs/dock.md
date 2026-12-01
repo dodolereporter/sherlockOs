@@ -506,7 +506,14 @@ gets its own process group (a Ctrl+C on the dock's group spares it), no death si
 thread reaps it. A test checks that `;` in a command is not run by a shell. `gtk-launch` was not
 used: our OS will not ship GTK for it.
 
-Sherlock has no application yet (ADR 0058): a click on it opens Sherlock's panel in the
+A click on Sherlock opens his application (ADR 0058, lot A-28h, `launch::open_sherlock_app`):
+`sherlock-app`, beside the session's programs or in the `PATH`, with the activation token of
+the click; started again while open, it hands `show` to the one open. The windows of app id
+`sherlock-app` are Sherlock's icon's (`items::SHERLOCK_APP`): they give it its dot, and a click
+brings them forward or minimizes them as any application's; a press on Sherlock hides the
+launcher as any press on the dock does.
+
+Without the application (not installed), the click opens Sherlock's panel in the
 launcher (lot D-21m), through the launcher's resident service (lot D-21o, `launch::open_sherlock`):
 `sherlock` on `$XDG_RUNTIME_DIR/launcher.sock`, on a thread, the panel as it was left; a second
 click closes it. Until D-21o each click started a new `launcher`, which handed `toggle` to the

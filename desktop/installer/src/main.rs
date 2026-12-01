@@ -13,7 +13,17 @@ fn main() -> iced::Result {
         .with_writer(std::io::stderr)
         .init();
     tracing::info!(?renderer, "renderer");
-    installer::app::set_software(matches!(renderer, sherlock_ui::gpu::Choice::Software(_)));
+    // On the processor, lavapipe included: Sherlock's stills, not his animation (each of its 30
+    // frames a second redraws the whole window).
+    let on_processor = matches!(
+        renderer,
+        sherlock_ui::gpu::Choice::Software(_)
+            | sherlock_ui::gpu::Choice::Vulkan {
+                software: Some(_),
+                ..
+            }
+    );
+    installer::app::set_software(on_processor);
     sherlock_ui::i18n::init();
     installer::run()
 }

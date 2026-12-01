@@ -6,13 +6,14 @@ with them (lot J-10). No machine ever builds a module: there is no DKMS on Sherl
 
 ## What is in it
 
-`distro/kernels/set` holds three versions, as pacman writes them:
+`distro/kernels/set` holds four versions, as pacman writes them:
 
 | Line | Packages |
 | --- | --- |
 | `linux=` | Arch's `linux` and `linux-headers`, copied unchanged |
 | `linux_lts=` | Arch's `linux-lts` and `linux-lts-headers`, copied unchanged |
 | `nvidia=` | Arch's `nvidia-utils`, `opencl-nvidia`, `lib32-nvidia-utils`, `lib32-opencl-nvidia`, copied unchanged; our `nvidia-open` and `nvidia-open-lts`, built for the two kernels above |
+| `broadcom_wl=` | Our `broadcom-wl` and `broadcom-wl-lts`, Broadcom's Wi-Fi driver `wl` built for the two kernels above from Arch's `broadcom-wl-dkms` at that version (lot S-32, `docs/hardware.md`) |
 
 The Arch packages come from `https://archive.archlinux.org/packages/`, which keeps every version,
 with their signature: `build.sh` checks each against Arch's keyring and keeps it beside the
@@ -24,9 +25,20 @@ carried for when `[multilib]` is enabled (S-16); the images do not install them 
 Our modules (`distro/packages/nvidia-open/PKGBUILD`) are built as Arch builds its own: `dkms
 build` on NVIDIA's sources (Arch's `nvidia-open-dkms` at the same version), against the headers
 of each kernel, in the build container. Each package depends on the **exact** version of its
-kernel and of `nvidia-utils`. They carry no epoch (Arch's `nvidia-open-lts` has one): the CI's
-artifacts and GitHub's release assets refuse a colon in a file's name, and ours win by the order
-of the repositories anyway.
+kernel and of `nvidia-utils`. Their version is NVIDIA's followed by both kernels'
+(`620.73.04_7.3.6.arch1.1_6.18.65.1-1`, lot S-33): when a kernel moves alone, the module built for
+it is still a newer package, which pacman installs with the kernel. With NVIDIA's version alone,
+it had the number of the one installed: pacman did not take it, and the installed module's
+dependency on the old kernel refused the new one. `distro/kernels/tests/test-versions.sh` (`just test-update`) checks with pacman's `vercmp`
+that each line of the set moving gives a newer version. They carry no epoch (Arch's
+`nvidia-open-lts` has one): the CI's artifacts and GitHub's release assets refuse a colon in a
+file's name, and ours win by the order of the repositories anyway.
+
+`distro/packages/broadcom-wl/PKGBUILD` builds the same way, from Broadcom's sources as Arch patches
+them for its kernels. Its version is Broadcom's followed by both kernels'
+(`6.30.223.271_7.3.6.arch1.1_6.18.65.1-50`): a kernel that moves alone gives a newer package,
+built for it. `broadcom-wl` carries the list of the drivers it keeps out
+(`/usr/lib/modprobe.d/broadcom-wl.conf`); only the machines whose card needs it get it.
 
 ## Which machine gets what
 
@@ -84,9 +96,9 @@ on a card is not tried by the CI.
 
 ## Moving the set
 
-1. Read the new versions of `linux`, `linux-lts` and `nvidia-utils` in Arch
+1. Read the new versions of `linux`, `linux-lts`, `nvidia-utils` and `broadcom-wl-dkms` in Arch
    (`https://archive.archlinux.org/packages/`).
-2. Change the three lines of `distro/kernels/set`, in a pull request of its own.
+2. Change the lines of `distro/kernels/set`, in a pull request of its own.
 3. The CI builds the modules and boots both kernels; once green, it can be merged.
 
 The pinned date of `distro/arch/snapshot` moves apart: everything else follows the date, the set

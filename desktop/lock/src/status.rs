@@ -24,7 +24,7 @@ const FULL_QUALITY: f32 = 70.0;
 /// Layout shown when nothing sets one, as the compositor does.
 const DEFAULT_LAYOUT: &str = "fr";
 /// System files that may hold the keyboard setting, as the compositor reads them.
-const SYSTEM_KEYBOARD: [&str; 2] = ["/etc/vconsole.conf", "/etc/default/keyboard"];
+const SYSTEM_KEYBOARD: [&str; 1] = ["/etc/vconsole.conf"];
 
 /// The network, as the line shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

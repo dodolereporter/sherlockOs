@@ -1,7 +1,7 @@
 # The splash
 
-`sherlockos-plymouth` is plymouth's theme of SherlockOS (lot S-20). As on Ubuntu, Fedora or
-Manjaro, the maker's logo that the firmware shows at power-on (the ACPI BGRT image, ROG or ASUS on
+`sherlockos-plymouth` is plymouth's theme of SherlockOS (lot S-20). As on Fedora or Manjaro,
+the maker's logo that the firmware shows at power-on (the ACPI BGRT image, ROG or ASUS on
 the reference machine) stays on the screen, at the very place the firmware drew it: no flash
 between the firmware and the splash. SherlockOS's logo (the ring and the word, the author's
 picture) comes below it, and below both a discreet bar goes back and forth, after the board

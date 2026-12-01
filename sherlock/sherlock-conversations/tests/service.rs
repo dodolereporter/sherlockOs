@@ -50,6 +50,20 @@ mod tests {
         seen
     }
 
+    /// The stored events of `id` once no request runs (`live` says `running: false`), with a
+    /// bound in time.
+    fn settled(client: &Client, id: &Id) -> Vec<Value> {
+        let start = Instant::now();
+        loop {
+            let stored = until(client, id, "live");
+            let ended = stored.last().is_some_and(|e| e["running"] == false);
+            if ended || start.elapsed() > Duration::from_secs(20) {
+                return stored;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn names(events: &[Value]) -> Vec<&str> {
         events.iter().filter_map(|e| e["event"].as_str()).collect()
     }
@@ -77,8 +91,9 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
         client.ask(&id, "Relance front-next").unwrap();
         let seen = until(&client, &id, "answer");
         assert!(names(&seen).contains(&"answer"), "{seen:?}");
-        // The stored events, without the words streamed.
-        let stored = until(&client, &id, "live");
+        // The stored events, without the words streamed, once the request has ended: the
+        // answer reaches the followers before the service sees sherlockd end.
+        let stored = settled(&client, &id);
         assert_eq!(
             names(&stored),
             ["request", "started", "text", "answer", "live"]
@@ -106,6 +121,62 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
             json!([["Relance front-next", "C'est fait."]])
         );
         assert_eq!(input["session"], id.as_str());
+        // Lot A-28f: the files attached go to sherlockd, their paths kept with the request;
+        // a relative path or a hidden character is left out.
+        let attached = vec![
+            "/home/camille/notes.txt".to_owned(),
+            "relatif.txt".to_owned(),
+            "/a\nb".to_owned(),
+        ];
+        // A request is refused while the last one runs (« busy »): its end first.
+        settled(&client, &id);
+        client.ask_with(&id, "Et ce fichier ?", &attached).unwrap();
+        let answers = client
+            .follow(&id)
+            .unwrap()
+            .filter(|e| e["event"] == "answer")
+            .take(3)
+            .count();
+        assert_eq!(answers, 3);
+        let input: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("input")).unwrap()).unwrap();
+        assert_eq!(input["attachments"], json!(["/home/camille/notes.txt"]));
+        let stored = until(&client, &id, "live");
+        let last = stored
+            .iter()
+            .rev()
+            .find(|e| e["event"] == "request")
+            .unwrap();
+        assert_eq!(last["attachments"], json!(["/home/camille/notes.txt"]));
+        // Its name kept, never its content; a file that cannot be read, no fingerprint.
+        assert_eq!(last["files"][0]["name"], "notes.txt");
+        assert!(last["files"][0]["sha256"].is_null());
+        let notes = dir.join("notes.txt");
+        std::fs::write(&notes, "abc").unwrap();
+        let attached = vec![notes.display().to_string()];
+        settled(&client, &id);
+        client.ask_with(&id, "Et maintenant ?", &attached).unwrap();
+        let stored = settled(&client, &id);
+        let last = stored
+            .iter()
+            .rev()
+            .find(|e| e["event"] == "request")
+            .unwrap();
+        assert_eq!(
+            (
+                last["files"][0]["size"].as_u64(),
+                last["files"][0]["sha256"].as_str()
+            ),
+            (
+                Some(3),
+                Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            )
+        );
+        let text = std::fs::read_to_string(
+            dir.join(format!("data/sherlock/conversations/{}.jsonl", id.as_str())),
+        )
+        .unwrap();
+        assert!(!text.contains("\"abc\""), "never the content");
         let hits = client.search("FRONT").unwrap();
         assert_eq!(hits.len(), 1);
         client.rename(&id, "Le conteneur").unwrap();
@@ -204,5 +275,91 @@ wait
         assert!(
             matches!(client.call(&json!({"op": "quit"})), Err(ClientError::Refused(w)) if w == "unknown")
         );
+    }
+
+    /// Lot A-28g: a conversation of a project hands sherlockd the project's folder, its
+    /// instructions and its memory's file; moved out, nothing; a project removed takes its
+    /// conversations with it, or lets them go.
+    #[test]
+    fn a_project_s_conversations_carry_it_until_they_leave_it() {
+        use sherlock_conversations::projects::{Fields, Projects};
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("service-projects");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("run")).unwrap();
+        let fake = dir.join("sherlockd");
+        let script = format!(
+            "#!/bin/sh\ncat > '{}'\necho '{{\"event\":\"answer\",\"text\":\"Fait.\"}}'\n",
+            dir.join("input").display()
+        );
+        std::fs::write(&fake, script).unwrap();
+        let status = std::process::Command::new("chmod")
+            .arg("+x")
+            .arg(&fake)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let store = Store::open(&dir.join("data/sherlock")).unwrap();
+        let projects = Projects::open(&dir.join("data/sherlock")).unwrap();
+        let listening = service::listen(&dir.join("run")).unwrap().unwrap();
+        let served = Service::new(store, fake).with_projects(projects);
+        std::thread::spawn(move || served.serve(&listening.listener));
+        let client = Client::new(&service::socket(&dir.join("run")));
+        let fields = Fields {
+            name: "Site vitrine".into(),
+            folder: Some("/srv/site".into()),
+            instructions: "Utilise pnpm.".into(),
+        };
+        let project = client.save_project(None, &fields).unwrap();
+        let project_id = Id::parse(&project.id).unwrap();
+        let wrong = Fields {
+            folder: Some("/".into()),
+            ..fields.clone()
+        };
+        assert!(
+            matches!(client.save_project(None, &wrong), Err(ClientError::Refused(w)) if w == "invalid")
+        );
+        let made = client
+            .create(Source::App, Some(project.id.as_str()))
+            .unwrap();
+        let id = Id::parse(&made.id).unwrap();
+        let asked = std::cell::Cell::new(0);
+        let ask = |text: &str| {
+            client.ask(&id, text).unwrap();
+            asked.set(asked.get() + 1);
+            let answers = client
+                .follow(&id)
+                .unwrap()
+                .filter(|e| e["event"] == "answer" || e["event"] == "failed")
+                .take(asked.get())
+                .count();
+            assert_eq!(answers, asked.get());
+            // Its end, before the next request (refused « busy » while it runs).
+            settled(&client, &id);
+            serde_json::from_slice::<Value>(&std::fs::read(dir.join("input")).unwrap()).unwrap()
+        };
+        let input = ask("Lance le site");
+        assert_eq!(input["project"]["folder"], "/srv/site");
+        assert_eq!(input["project"]["instructions"], "Utilise pnpm.");
+        assert!(
+            input["project"]["memory"]
+                .as_str()
+                .unwrap()
+                .ends_with("memoire.md")
+        );
+        client.move_to(&id, None).unwrap();
+        assert_eq!(ask("Et sans projet ?")["project"], Value::Null);
+        client.move_to(&id, Some(&project_id)).unwrap();
+        assert_eq!(
+            client.list().unwrap()[0].project.as_deref(),
+            Some(project.id.as_str())
+        );
+        client.delete_project(&project_id, false).unwrap();
+        assert_eq!(client.list().unwrap()[0].project, None, "let go");
+        assert!(client.projects().unwrap().is_empty());
+        let again = client.save_project(None, &fields).unwrap();
+        let again_id = Id::parse(&again.id).unwrap();
+        client.move_to(&id, Some(&again_id)).unwrap();
+        client.delete_project(&again_id, true).unwrap();
+        assert!(client.list().unwrap().is_empty(), "taken with it");
     }
 }

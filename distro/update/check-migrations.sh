@@ -19,12 +19,14 @@ migrations=distro/update/migrations
 name_pattern='^[0-9]{4}-[a-z0-9][a-z0-9-]*$'
 
 # What the installer, or the image it writes (the first installation), puts on the disk outside the
-# packages: the engine's steps, the disk's build, its files and its list of packages, and the
+# packages: the engine's steps, the disk's build and its recipe, its files and its list of packages, and the
 # key's files that build.sh copies into the disk.
 watched=(
     'desktop/install-engine/src/run.rs'
     'desktop/install-engine/src/steps.rs'
     'distro/disk/build.sh'
+    'distro/disk/sherlockos-install-recipe'
+    'distro/disk/recipe-files.sh'
     'distro/disk/packages.x86_64'
     'distro/disk/rootfs/*'
     'distro/image/profile/airootfs/*'
