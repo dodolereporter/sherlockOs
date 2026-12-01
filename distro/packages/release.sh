@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Cuts a release of SherlockOS from a commit of main: a beta, a release candidate or the version
 # itself, tagged v<VERSION>-beta.<n>, v<VERSION>-rc.<n> or v<VERSION> (ADR 0046). It publishes the
-# ISO that the workflow CI distro built and booted for that commit, never a new build, with its
-# SHA256SUMS signed by the project's key. Run by hand through the workflow Release: see
+# install key that the workflow CI distro built, booted and installed from for that commit, never a
+# new build, whole in one file (sherlockos-<version>-x86_64-net.iso, ADR 0055), with its SHA256SUMS
+# signed by the project's key, and names the release of sherlock-kernel/packages that run published
+# (the system the key installs, tested with it). Run by hand through the workflow Release: see
 # docs/releases.md. These releases are never removed; publish.sh only removes repo-* releases.
 #
 #   release.sh beta | rc | final
@@ -18,7 +20,8 @@
 #   RELEASE_WORK           where the ISO is downloaded and cut, a new temporary folder by default
 #   RELEASE_REPO           the clone the commit is read from, this repository by default
 #   RELEASE_MAIN           the branch the commit must be on, origin/main by default
-#   RELEASE_ASSET_LIMIT    the largest asset in bytes, GitHub's by default: 2 GiB less one byte
+#   RELEASE_ASSET_LIMIT    the largest ISO in bytes, GitHub's limit by default: 2 GiB less one
+#                          byte; a larger one is refused, never cut
 #   RELEASE_PUBLIC_KEY     the project's public key, sherlockos-keyring/sherlockos.key by default
 
 # The jobs of CI distro that must all have passed: the ISO and the installed system's disk booted
@@ -26,9 +29,7 @@
 # ISO holds the packages machines update to.
 release_jobs=(changes scripts packages image install publish)
 # The headings of the notes, in their order, and the group of each lot by its prefix.
-release_groups=(Bureau Evidence Sherlock Distribution Installateur Jeu Labo Langues
-    # check-language: allow-next-line
-    "CI et qualité" Divers)
+release_groups=(Desktop Evidence Sherlock Distribution Installer Gaming Lab Languages "CI and quality" Other)
 # Release notes say nothing of how the code is written (co-authors, generated text and the like):
 # a subject that does is left out, and the notes are checked again once written.
 # What Sherlock does, Claude Code and its agent included, is a function of the system and stays.
@@ -70,12 +71,11 @@ release_tag() {
 }
 
 # release_title TAG CODENAME: the title of a release: the version, its codename, and the kind and
-# number of a prerelease, in French (docs/releases.md).
+# number of a prerelease (docs/releases.md).
 release_title() {
     local version="${1#v}" name="$2" suffix=""
     case "$version" in
-        # check-language: allow-next-line
-        *-beta.*) suffix=" — bêta ${version##*.}" ;;
+        *-beta.*) suffix=" — beta ${version##*.}" ;;
         *-rc.*) suffix=" — RC ${version##*.}" ;;
     esac
     printf 'SherlockOS %s%s%s\n' "${version%%-*}" "${name:+ $name}" "$suffix"
@@ -84,17 +84,16 @@ release_title() {
 # release_group SUBJECT: the heading of the notes a commit of main goes under, by its lot.
 release_group() {
     case "${1%%[:, ]*}" in
-        S-21*) echo Installateur ;;
-        D-* | C-* | P-* | UI-* | CR-*) echo Bureau ;;
+        S-21*) echo Installer ;;
+        D-* | C-* | P-* | UI-* | CR-*) echo Desktop ;;
         E-*) echo Evidence ;;
         A-* | M-*) echo Sherlock ;;
         S-*) echo Distribution ;;
-        J-*) echo Jeu ;;
-        L-*) echo Labo ;;
-        I-*) echo Langues ;;
-        # check-language: allow-next-line
-        Q-*) echo "CI et qualité" ;;
-        *) echo Divers ;;
+        J-*) echo Gaming ;;
+        L-*) echo Lab ;;
+        I-*) echo Languages ;;
+        Q-*) echo "CI and quality" ;;
+        *) echo Other ;;
     esac
 }
 
@@ -188,9 +187,21 @@ for job in "${release_jobs[@]}"; do
 done
 [[ "$(jq -r '[.jobs[] | select(.conclusion != "success")] | length' <<<"$jobs")" == 0 ]] ||
     fail "a job of CI distro did not pass on $commit: $run_url"
-[[ "$(gh api "repos/$github/actions/runs/$run/artifacts?per_page=100" |
-    jq -r '[.artifacts[] | select(.name == "sherlockos-image" and .expired == false)] | length')" -ge 1 ]] ||
-    fail "the ISO of $run_url is no longer kept (3 days): run CI distro by hand on main, then cut the release"
+artifacts="$(gh api "repos/$github/actions/runs/$run/artifacts?per_page=100")"
+for artifact in sherlockos-image sherlockos-published; do
+    [[ "$(jq -r --arg name "$artifact" '[.artifacts[] | select(.name == $name and .expired == false)] | length' <<<"$artifacts")" -ge 1 ]] ||
+        fail "the $artifact of $run_url is no longer kept (3 days): run CI distro by hand on main, then cut the release"
+done
+
+# The release of sherlock-kernel/packages this run published: the system the key installs was
+# tested from it, at that date of Arch's archive. Written into the notes, so that publish.sh keeps
+# it and the upgrade test installs the preview with it (ADR 0055).
+gh run download "$run" --repo "$github" --name sherlockos-published --dir "$work/published"
+packages_tag="$(sed -n 's/^tag=//p' "$work/published/published.txt" 2>/dev/null | head -n 1)"
+arch_snapshot="$(sed -n 's/^arch_snapshot=//p' "$work/published/published.txt" 2>/dev/null | head -n 1)"
+[[ "$packages_tag" =~ ^repo-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ && "$arch_snapshot" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] ||
+    fail "the run $run_url does not say which release of the packages it published"
+say "the key installs from $packages_tag, Arch of $arch_snapshot"
 
 # The ISO, named after the tag.
 gh run download "$run" --repo "$github" --name sherlockos-image --dir "$work/image"
@@ -199,38 +210,17 @@ images=("$work"/image/*.iso)
 [[ ${#images[@]} -eq 1 ]] || fail "the artifact sherlockos-image of $run_url holds ${#images[@]} ISO"
 out="$work/assets"
 mkdir -p "$out"
-iso="sherlockos-${tag#v}-x86_64.iso"
+iso="sherlockos-${tag#v}-x86_64-net.iso"
 mv "${images[0]}" "$out/$iso"
 size="$(stat -c %s "$out/$iso")"
-iso_sum="$(cd "$out" && sha256sum -- "$iso")"
+# One file, whole: GitHub refuses an asset of 2 GiB or more, and the key is never cut (ADR 0055).
+[[ "$size" -le "$limit" ]] ||
+    fail "the ISO is $size bytes, over the $limit a release file may hold: the key must get smaller"
+assets=("$out/$iso")
+say "the ISO, $iso ($size bytes)"
 
-# GitHub refuses an asset of 2 GiB or more: the ISO compressed if that is enough, in parts if not.
-form=iso
-if [[ "$size" -gt "$limit" ]]; then
-    zstd -q -T0 -19 --long=27 -o "$out/$iso.zst" "$out/$iso"
-    if [[ "$(stat -c %s "$out/$iso.zst")" -le "$limit" ]]; then
-        form=zst
-        rm "$out/$iso"
-    else
-        form=parts
-        rm "$out/$iso.zst"
-        split --bytes="$limit" --numeric-suffixes=1 --suffix-length=2 "$out/$iso" "$out/$iso.part"
-        rm "$out/$iso"
-    fi
-fi
-assets=("$out"/sherlockos-*)
-names=()
-for asset in "${assets[@]}"; do
-    names+=("$(basename "$asset")")
-done
-say "the ISO ($size bytes) as ${names[*]}"
-
-# SHA256SUMS: every asset, and the ISO itself when it is compressed or in parts. Signed by the
-# subkey, then checked against the project's public key alone.
-{
-    (cd "$out" && sha256sum -- "${names[@]}")
-    [[ "$form" == iso ]] || printf '%s\n' "$iso_sum"
-} >"$out/SHA256SUMS"
+# SHA256SUMS, signed by the subkey, then checked against the project's public key alone.
+(cd "$out" && sha256sum -- "$iso") >"$out/SHA256SUMS"
 gpg --batch --quiet --import "$public_key"
 printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
 gpg --batch --yes --local-user "$key!" --detach-sign --output "$out/SHA256SUMS.sig" "$out/SHA256SUMS"
@@ -242,63 +232,62 @@ fingerprint="$(gpg --batch --with-colons --show-keys "$public_key" | awk -F: '$1
 # The notes: how to check the ISO, then the pull requests merged since the version before.
 previous="$(git -C "$repo" describe --tags --abbrev=0 --match 'v20*' "$commit" 2>/dev/null || true)"
 notes="$work/notes.md"
-# The presentation of this release, when the commit has one (docs/releases/<version>.md: what is
-# new, how to install, what is known not to work), first; @TAG@ and @REPO@ become the tag and the
-# repository, for links and pictures at this release.
-intro="docs/releases/${tag#v}.md"
-# French text for the readers of the release, with its apostrophes, and Markdown's backquotes.
-# shellcheck disable=SC1112,SC2016
-{
-    if git -C "$repo" cat-file -e "$commit:$intro" 2>/dev/null; then
-        git -C "$repo" show "$commit:$intro" | sed -e "s|@TAG@|$tag|g" -e "s|@REPO@|$github|g"
+# The presentation of this release, when the commit has one: in English, docs/releases/<version>.md
+# (what is new, how to install, what is known not to work), first, then in French,
+# docs/releases/<version>.fr.md, folded; @TAG@ and @REPO@ become the tag and the repository, for
+# links and pictures at this release (docs/releases.md).
+intro="docs/releases/${tag#v}"
+presentation() {
+    if git -C "$repo" cat-file -e "$commit:$intro$1.md" 2>/dev/null; then
+        git -C "$repo" show "$commit:$intro$1.md" | sed -e "s|@TAG@|$tag|g" -e "s|@REPO@|$github|g"
         printf '\n'
     fi
-    # check-language: allow-next-line
-    printf '### Comment vérifier l’ISO\n\n'
-    # check-language: allow-next-line
-    printf 'Télécharge `SHA256SUMS`, `SHA256SUMS.sig` et l’ISO, puis, dans leur dossier :\n\n'
+}
+# Text for the readers of the release, English then French, with Markdown's backquotes.
+# shellcheck disable=SC1112,SC2016
+{
+    presentation ""
+    printf '### How to check the ISO\n\n'
+    printf 'Download `SHA256SUMS`, `SHA256SUMS.sig` and the ISO, then, in their folder:\n\n'
     printf '```sh\n'
     printf 'curl -fsSLO https://raw.githubusercontent.com/%s/%s/distro/packages/sherlockos-keyring/sherlockos.key\n' "$github" "$tag"
-    # check-language: allow-next-line
-    printf 'gpg --show-keys sherlockos.key   # empreinte attendue : %s\n' "$fingerprint"
+    printf 'gpg --show-keys sherlockos.key   # expected fingerprint: %s\n' "$fingerprint"
     printf 'gpg --import sherlockos.key\n'
     printf 'gpg --verify SHA256SUMS.sig SHA256SUMS\n'
     printf 'sha256sum -c --ignore-missing SHA256SUMS\n```\n\n'
-    case "$form" in
-        zst)
-            # check-language: allow-next-line
-            printf 'L’ISO est compressée pour tenir dans un fichier de release : avant `sha256sum`, `zstd -d %s.zst`.\n\n' "$iso"
-            ;;
-        parts)
-            # check-language: allow-next-line
-            printf 'L’ISO est découpée en %s parties pour tenir dans les fichiers de release : avant `sha256sum`, recolle-les avec `cat %s.part* >%s`.\n\n' "${#names[@]}" "$iso" "$iso"
-            ;;
-    esac
+    printf '`gpg` must say "Good signature", and `sha256sum` `OK` for each file.\n\n'
+    printf 'The key installs SherlockOS from the Internet: it needs a network that works under the key, wired or Wi-Fi. It downloads about 1.6 GiB, a little more with an NVIDIA card.\n\n'
+    # Read by publish.sh, which keeps that release, and by the upgrade test (ADR 0055).
+    printf '<!-- sherlockos-packages: tag=%s arch_snapshot=%s -->\n\n' "$packages_tag" "$arch_snapshot"
+    printf 'Built and booted by the CI at commit %s ([CI distro](%s)).\n\n' "$commit" "$run_url"
     # check-language: allow-next-line
-    printf '`gpg` doit dire « Good signature » (« Bonne signature »), et `sha256sum` `OK` pour chaque fichier.\n\n'
+    printf '<details>\n<summary>Français</summary>\n\n'
+    presentation .fr
     # check-language: allow-next-line
-    printf 'Construite et démarrée par la CI au commit %s ([CI distro](%s)).\n\n' "$commit" "$run_url"
+    printf '### Comment vérifier l’ISO\n\n'
+    # check-language: allow-next-line
+    printf 'Les commandes plus haut, dans le dossier de `SHA256SUMS`, `SHA256SUMS.sig` et de l’ISO : `gpg` doit dire « Good signature » (« Bonne signature »), et `sha256sum` `OK` pour chaque fichier.\n\n'
+    # check-language: allow-next-line
+    printf 'La clé installe SherlockOS depuis Internet : il faut un réseau qui marche sous la clé, par câble ou en Wi-Fi. Elle télécharge environ 1,6 Gio, un peu plus avec une carte NVIDIA.\n\n'
+    printf '</details>\n\n'
     if [[ -n "$previous" ]]; then
-        # check-language: allow-next-line
-        printf '### Changements depuis %s\n' "$previous"
+        printf '### Changes since %s\n' "$previous"
         changes="$(release_changes "$repo" "$previous..$commit")"
     else
-        printf '### Changements\n'
+        printf '### Changes\n'
         changes="$(release_changes "$repo" "$commit")"
     fi
     # The pull requests, folded: the presentation above says what matters.
     count="$(grep -c '^- ' <<<"$changes" || true)"
-    # check-language: allow-next-line
-    printf '\n<details>\n<summary>Les %s pull requests fusionnées</summary>\n' "$count"
-    # check-language: allow-next-line
-    printf '%s\n' "${changes:-$'\n'Aucun changement.}"
+    printf '\n<details>\n<summary>The %s pull requests merged</summary>\n' "$count"
+    printf '%s\n' "${changes:-$'\n'No change.}"
     printf '\n</details>\n'
 } >"$notes"
 ! grep -qiE "$release_unlisted" "$notes" || fail "the notes speak of how the code is written"
 [[ "$(wc -c <"$notes")" -lt 125000 ]] || fail "the notes are longer than GitHub takes (125000 characters)"
 
 if [[ "$dry_run" == 1 ]]; then
-    say "dry run: $tag would hold ${names[*]} SHA256SUMS SHA256SUMS.sig, with these notes"
+    say "dry run: $tag would hold $iso SHA256SUMS SHA256SUMS.sig, with these notes"
     cat "$notes"
     [[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || { printf '## %s\n\n' "$title"; cat "$notes"; } >>"$GITHUB_STEP_SUMMARY"
     exit 0
