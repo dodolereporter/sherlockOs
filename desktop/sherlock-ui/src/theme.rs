@@ -608,6 +608,12 @@ pub fn badge(tone: Tone, selected: bool) -> impl Fn(&Theme) -> container::Style 
     }
 }
 
+/// A person without a picture, round (Control Room's « Utilisateurs », lot D-26r): the soft
+/// neutral fill of the badges, the icon over it in the secondary text color.
+pub fn avatar(side: f32) -> impl Fn(&Theme) -> container::Style {
+    move |theme| plain(theme, palette(theme).neutral_soft, side / 2.0)
+}
+
 /// Green badge without background, like the git branch.
 pub fn branch_chip(theme: &Theme) -> container::Style {
     let p = palette(theme);

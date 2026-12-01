@@ -1,28 +1,32 @@
-//! Sherlock's packages server (lot A-15, ADR 0038), started by `sherlockd --packages-server` as
-//! one of Sherlock's own MCP servers: the packages of the system, on APT (`apt.rs`).
+//! Sherlock's packages server (lots A-15 and A-15p, ADR 0038, ADR 0057), started by
+//! `sherlockd --packages-server` as one of Sherlock's own MCP servers: the packages of the
+//! system, on pacman, and its updates, by `sherlockos-update` (`pacman.rs`).
 //!
 //! Three steps, three kinds of tools (ADR 0015 levels from the annotations):
 //!
 //! - **read**: the installed packages, a search in the repositories, a package's details, the
 //!   updates available;
-//! - **plan**, a read too: what an installation, a removal or an update would do, from APT's
-//!   simulation, without changing anything. The plan gets a fingerprint and a short text that
+//! - **plan**, a read too: what an installation or a removal would do, from the transaction
+//!   pacman prints, or what updating the whole system would do, from the plan of
+//!   `sherlockos-update`, without changing anything. The plan gets a fingerprint and a short text that
 //!   says it all (the counts, every package removed, the sizes), which fits in the consent
 //!   window;
 //! - **apply**, destructive (the reinforced consent): the model gives back that text and that
 //!   fingerprint, which are the call's arguments, so exactly what the window shows. The server
-//!   applies only a plan it computed, under that fingerprint, with that text; it simulates it
-//!   again and refuses if the system changed since; then `pkexec apt-get`: polkit asks for the
-//!   password where its policy wants one. A plan is applied once.
+//!   applies only a plan it computed, under that fingerprint, with that text; it computes it
+//!   again and refuses if the system changed since; then `pkexec pacman`, or `pkexec
+//!   sherlockos-update run --now` for an update: polkit asks for the password where its policy
+//!   wants one. A plan is applied once.
 //!
-//! A plan that would remove an essential package, downgrade one, or cannot be shown in full in
-//! the window is given to the model as data, never as something to apply. No repository and no
+//! A plan that would remove a protected package, downgrade one, an update held back, or a plan
+//! that cannot be shown in full in the window is given to the model as data, never as something
+//! to apply. No repository and no
 //! key are ever added.
 
 use serde_json::{Map, Value, json};
 
-use crate::apt::{Apt, Change, Operation, Plan, field, package_name};
 use crate::own_server::{Declared, json_line, plain, result, serve};
+use crate::pacman::{Change, Operation, Pacman, Plan, field, package_name};
 
 /// Bytes of a plan's text at most: with its fingerprint and the JSON around them, it fits in
 /// the consent window (`broker::MAX_SHOWN`, 224 bytes), so that nothing of it is cut there.
@@ -55,14 +59,15 @@ const TOOLS: [(&str, Declared, &str, &[&str]); 8] = [
     (
         "details_paquet",
         READ,
-        "Donne les détails d'un paquet des dépôts : version, tailles, dépendances, description, \
-         version installée.",
+        "Donne les détails d'un paquet des dépôts : dépôt, version, tailles, dépendances, \
+         description, version installée.",
         &["paquet*"],
     ),
     (
         "mises_a_jour_disponibles",
         READ,
-        "Liste les mises à jour disponibles d'après les listes de paquets déjà téléchargées.",
+        "Liste les mises à jour que sherlockos-update a trouvées à sa dernière vérification, et \
+         son état.",
         &[],
     ),
     (
@@ -82,9 +87,10 @@ const TOOLS: [(&str, Declared, &str, &[&str]); 8] = [
     (
         "planifier_mise_a_jour",
         READ,
-        "Calcule ce que mettre à jour ces paquets, ou tous sans paquets, ferait, sans rien \
-         changer.",
-        &["paquets"],
+        "Calcule ce que mettre à jour tout le système ferait, d'après le plan de \
+         sherlockos-update, sans rien changer. Le système se met à jour en entier, jamais \
+         paquet par paquet.",
+        &[],
     ),
     (
         "appliquer_plan",
@@ -138,10 +144,10 @@ pub(crate) fn tools() -> Vec<Value> {
 
 /// Serves the requests of standard input until it closes, the plans computed kept between
 /// calls.
-pub fn run(apt: &Apt) -> std::io::Result<()> {
+pub fn run(pacman: &Pacman) -> std::io::Result<()> {
     let mut plans: Vec<(String, Plan)> = Vec::new();
     serve("sherlock-packages", &tools(), |name, arguments| match call(
-        apt, &mut plans, name, arguments,
+        pacman, &mut plans, name, arguments,
     ) {
         Ok(text) => result(&text, false),
         Err(error) => result(&error, true),
@@ -209,7 +215,15 @@ pub fn shown(plan: &Plan) -> Option<String> {
     let verb = match plan.operation {
         Operation::Install => "installer",
         Operation::Remove => "supprimer",
-        Operation::Upgrade => "mettre à jour",
+        Operation::Upgrade => {
+            // The sizes are sherlockos-update's to know; a snapshot is taken before.
+            let text = format!(
+                "mettre à jour tout le système : {} mise(s) à jour par sherlockos-update, un \
+                 instantané avant",
+                plan.changes.len()
+            );
+            return (text.len() <= MAX_PLAN_TEXT).then_some(text);
+        }
     };
     let asked = if plan.requested.is_empty() {
         String::from("tout")
@@ -251,6 +265,12 @@ fn not_applicable(plan: &Plan) -> Option<String> {
             plan.essential.join(", ")
         ));
     }
+    if let Some(reason) = &plan.held {
+        return Some(format!(
+            "sherlockos-update retient cette mise à jour ({}) : elle se fera quand elle sera sûre",
+            plain(reason, 120)
+        ));
+    }
     if plan
         .changes
         .iter()
@@ -281,7 +301,7 @@ fn data(what: &str, value: &Value) -> String {
 }
 
 fn call(
-    apt: &Apt,
+    pacman: &Pacman,
     plans: &mut Vec<(String, Plan)>,
     name: &str,
     arguments: &Value,
@@ -316,14 +336,15 @@ fn call(
                 },
                 None => String::new(),
             };
-            let all = apt.installed(&[])?;
+            let all = pacman.installed(&[])?;
+            let protected = pacman.protected()?;
             let listed: Vec<Value> = all
                 .iter()
-                .filter(|p| p.status == "ii" && p.name.contains(&filter))
+                .filter(|p| p.name.contains(&filter))
                 .take(MAX_LISTED)
                 .map(|p| {
                     json!({ "paquet": p.name, "version": plain(&p.version, 128),
-                            "taille_ko": p.size, "essentiel": p.essential,
+                            "taille_ko": p.size, "essentiel": protected.contains(&p.name),
                             "resume": p.summary })
                 })
                 .collect();
@@ -333,7 +354,7 @@ fn call(
             ))
         }
         "chercher_paquets" => {
-            let found: Vec<Value> = apt
+            let found: Vec<Value> = pacman
                 .search(&words(text("texte")?)?)?
                 .into_iter()
                 .take(MAX_FOUND)
@@ -346,45 +367,47 @@ fn call(
         }
         "details_paquet" => {
             let package = package_name(text("paquet")?)?;
-            let stem = package.split(':').next().unwrap_or_default();
-            let stanzas = apt.show(std::slice::from_ref(&package))?;
-            // `apt-cache show` names the package it shows: only that one, never a pattern's.
-            let Some(stanza) = stanzas.iter().find(|s| field(s, "Package") == Some(stem)) else {
+            let stanzas = pacman.show(std::slice::from_ref(&package))?;
+            // The first stanza of that very name: the repository pacman installs from.
+            let Some(stanza) = stanzas
+                .iter()
+                .find(|s| field(s, "Name") == Some(package.as_str()))
+            else {
                 return Err(format!("paquet inconnu des dépôts : {package}"));
             };
-            let installed = apt
+            let installed = pacman
                 .installed(std::slice::from_ref(&package))?
                 .into_iter()
-                .find(|p| p.status == "ii")
+                .find(|p| p.name == package)
                 .map(|p| p.version);
-            let get = |key, max| field(stanza, key).map(|v| plain(v, max));
-            let description = field(stanza, "Description")
-                .or_else(|| field(stanza, "Description-en"))
-                .map(|d| plain(&d.replace('\n', " "), 2000));
+            let get = |key, max| field(stanza, key).map(|v| plain(&v.replace('\n', " "), max));
             let details = json!({
                 "paquet": package,
+                "depot": get("Repository", 64),
                 "version": get("Version", 128),
                 "version_installee": installed,
                 "architecture": get("Architecture", 32),
-                "section": get("Section", 64),
-                "taille_telechargement": get("Size", 20),
-                "taille_installee_ko": get("Installed-Size", 20),
-                "depend": get("Depends", 1000),
-                "site": get("Homepage", 200),
-                "description": description,
+                "taille_telechargement": get("Download Size", 20),
+                "taille_installee": get("Installed Size", 20),
+                "depend": get("Depends On", 1000),
+                "site": get("URL", 200),
+                "description": get("Description", 2000),
             });
             Ok(data(&format!("Détails de {package}"), &details))
         }
         "mises_a_jour_disponibles" => {
-            let plan = apt.plan(Operation::Upgrade, &[])?;
-            let updates: Vec<String> = plan.changes.iter().map(Change::line).collect();
+            let state = pacman.update_state();
+            let updates: Vec<String> = state
+                .plan
+                .iter()
+                .map(|(name, old, new)| format!("mise à jour {name} {old} → {new}"))
+                .collect();
             Ok(data(
                 &format!(
-                    "{} changements pour tout mettre à jour, d'après les listes de paquets déjà \
-                     téléchargées",
+                    "{} mises à jour d'après la dernière vérification de sherlockos-update",
                     updates.len()
                 ),
-                &json!(updates),
+                &json!({ "etat": state.result, "raison": state.reason, "mises_a_jour": updates }),
             ))
         }
         "planifier_installation" | "planifier_suppression" | "planifier_mise_a_jour" => {
@@ -394,7 +417,7 @@ fn call(
                 _ => (Operation::Upgrade, false),
             };
             let requested = packages(map.get("paquets"), required)?;
-            let plan = apt.plan(operation, &requested)?;
+            let plan = pacman.plan(operation, &requested)?;
             let changes: Vec<String> = plan.changes.iter().map(Change::line).collect();
             let detail = data(
                 &format!("Les {} changements de ce plan", changes.len()),
@@ -437,20 +460,20 @@ fn call(
             if let Some(why) = not_applicable(&plan) {
                 return Err(format!("ce plan ne peut pas être appliqué : {why}"));
             }
-            // The system may have changed since the plan was shown: simulated again, the same
+            // The system may have changed since the plan was shown: computed again, the same
             // changes or nothing.
-            let now = apt.plan(plan.operation, &plan.requested)?;
+            let now = pacman.plan(plan.operation, &plan.requested)?;
             if !now.same_changes(&plan) {
                 return Err(String::from(
                     "le système a changé depuis ce plan (empreinte périmée) : rien n'est fait, \
                      refais le plan",
                 ));
             }
-            let tail = apt.apply(&plan)?;
+            let tail = pacman.apply(&plan)?;
             tracing::info!(fingerprint, plan = given, "plan applied");
             Ok(format!(
                 "C'est fait : {given}.\n{}",
-                data("La fin de la sortie d'apt", &json!(tail))
+                data("La fin de la sortie de pacman", &json!(tail))
             ))
         }
     }
@@ -463,9 +486,10 @@ mod tests {
     fn plan(changes: Vec<Change>) -> Plan {
         Plan {
             operation: Operation::Install,
-            requested: vec!["steam-installer".into()],
+            requested: vec!["steam".into()],
             changes,
             essential: Vec::new(),
+            held: None,
             download: 12_400_000,
             disk: 40_100_000,
         }
@@ -491,11 +515,11 @@ mod tests {
             name: name.into(),
             new: "1.0".into(),
         };
-        let steam = plan(vec![install("steam-installer"), install("steam-libs")]);
+        let steam = plan(vec![install("steam"), install("lib32-mesa")]);
         assert_eq!(
             shown(&steam).unwrap(),
-            "installer steam-installer : 2 ajout(s), 0 mise(s) à jour, aucun retrait ; 12,4 Mo \
-             à télécharger, +40,1 Mo sur le disque"
+            "installer steam : 2 ajout(s), 0 mise(s) à jour, aucun retrait ; 12,4 Mo à \
+             télécharger, +40,1 Mo sur le disque"
         );
         assert!(not_applicable(&steam).is_none());
         // With its fingerprint, in JSON, it fits the window whole.
@@ -511,11 +535,26 @@ mod tests {
         assert!(shown(&plan(many.clone())).is_none());
         assert!(not_applicable(&plan(many)).is_some());
         let mut essential = plan(vec![Change::Remove {
-            name: "dpkg".into(),
+            name: "pacman".into(),
             old: "1".into(),
         }]);
-        essential.essential = vec!["dpkg".into()];
+        essential.essential = vec!["pacman".into()];
         assert!(not_applicable(&essential).unwrap().contains("essentiels"));
+        // The whole system's update: sherlockos-update's plan, or nothing while it holds it.
+        let mut update = plan(vec![Change::Upgrade {
+            name: "glibc".into(),
+            old: "2.40-1".into(),
+            new: "2.40-2".into(),
+        }]);
+        update.operation = Operation::Upgrade;
+        update.requested = Vec::new();
+        assert_eq!(
+            shown(&update).unwrap(),
+            "mettre à jour tout le système : 1 mise(s) à jour par sherlockos-update, un \
+             instantané avant"
+        );
+        update.held = Some("linux sans nvidia-open".into());
+        assert!(not_applicable(&update).unwrap().contains("retient"));
         assert!(not_applicable(&plan(Vec::new())).is_some());
         assert_eq!(size(850_000), "850 ko");
         assert_eq!(size(-1_200_000_000), "-1,2 Go");

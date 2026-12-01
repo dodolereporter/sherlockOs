@@ -1776,3 +1776,291 @@ fn the_about_page_shows_the_system_and_the_machine() {
     capture(&app, "about-en-wide-light", SIZES[0].0);
     set_thread_language(None);
 }
+
+/// A program of the tests at `path`: it logs its arguments, one per line, in `<path>.log`, and
+/// exits with the number in `<path>.code`, 0 without it.
+fn fake_program(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{0}.log'\nexit \"$(cat '{0}.code' 2>/dev/null || echo 0)\"\n",
+        path.display()
+    );
+    fs::write(path, script).expect("fake program");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("executable");
+}
+
+/// Lot D-26k: « Mises à jour » reads `update.conf` and the state of `sherlockos-update`; says
+/// what it found and when; asks `systemctl` (a fake that logs) for the check, the installation
+/// and the restart, the polkit rule of the units letting the active user; changes a setting
+/// through `pkexec sherlockos-update-settings key=value` (a fake too) and says a refusal under its
+/// row; shows the step of a run under way. Captures: `updates-<size>-<theme>`,
+/// `updates-en-wide-light`, `updates-restart-wide-dark`, `updates-progress-wide-dark`.
+#[test]
+fn the_updates_page_says_the_state_and_asks_the_service() {
+    use crate::updates::{self, Action, Mode, Msg, Pair, Refusal};
+    let (tmp, mut app) = bench("updates", Vec::new());
+    let conf = tmp.0.join("update.conf");
+    let shipped = include_str!("../../../distro/update/update.conf");
+    fs::write(&conf, shipped.replace("mode=auto", "mode=notify")).expect("update.conf");
+    let state = tmp.0.join("state");
+    let checked = "checked=2026-11-30T03:00:12Z\n";
+    fs::write(
+        &state,
+        format!("result=ready\navailable=12\nsnapshot=42\nrestart=no\n{checked}"),
+    )
+    .expect("state");
+    let (pkexec, systemctl) = (tmp.0.join("pkexec"), tmp.0.join("systemctl"));
+    fake_program(&pkexec);
+    fake_program(&systemctl);
+    let log =
+        |program: &Path| fs::read_to_string(program.with_extension("log")).unwrap_or_default();
+    app.updates.paths = updates::Paths {
+        conf,
+        state: state.clone(),
+        progress: tmp.0.join("progress"),
+        proc: PathBuf::from("/proc"),
+        boot_id: tmp.0.join("boot_id"),
+        pacman_log: tmp.0.join("pacman.log"),
+        pkexec: pkexec.clone().into_os_string(),
+        helper: "/usr/lib/sherlockos/sherlockos-update-settings".into(),
+        systemctl: systemctl.clone().into_os_string(),
+        hardware_packages: tmp.0.join("hardware-packages").into_os_string(),
+        hardware_install: "/usr/lib/sherlockos/sherlockos-hardware-install".into(),
+        fwupdmgr: tmp.0.join("fwupdmgr").into_os_string(),
+        flatpak: tmp.0.join("flatpak").into_os_string(),
+    };
+    let read = |app: &App| Message::Updates(Msg::Read(Box::new(updates::read(&app.updates.paths))));
+    let _ = app.update(Message::Go(Page::Updates));
+    let _ = app.update(read(&app));
+    let (settings, status) = app.updates.read.clone().expect("read");
+    assert_eq!(settings.mode, Mode::Notify);
+    assert_eq!(status.and_then(|s| s.snapshot), Some(42));
+
+    // « Installer maintenant » starts the unit, once; the head says it until the state ends.
+    app.settle();
+    let clicked = |app: &App, label: &str| -> Vec<Message> {
+        let mut ui = simulator(app, SIZES[0].0);
+        ui.click(label).expect(label);
+        ui.into_messages().collect()
+    };
+    let messages = clicked(&app, t::INSTALL_NOW.get());
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [Message::Updates(Msg::Start(Action::Install))]
+        ),
+        "{messages:?}"
+    );
+    let _ = app.update(Message::Updates(Msg::Start(Action::Install)));
+    let _ = app.update(Message::Updates(Msg::Start(Action::Check)));
+    let started = updates::start(&app.updates.paths, Action::Install);
+    let _ = app.update(Message::Updates(Msg::Started(Action::Install, started)));
+    assert_eq!(
+        log(&systemctl),
+        "start\n--no-block\nsherlockos-update-now.service\n"
+    );
+    let _ = app.update(read(&app));
+    assert!(app.updates.started.is_some(), "the state has not moved");
+    fs::write(
+        &state,
+        "result=installed\ninstalled=12\nrestart=yes\nsnapshot=42\nboot=1234\n\
+         checked=2026-11-30T03:09:00Z\n",
+    )
+    .expect("state");
+    fs::write(tmp.0.join("boot_id"), "1234\n").expect("boot");
+    let _ = app.update(read(&app));
+    assert!(app.updates.started.is_none(), "installed");
+    app.settle();
+    let messages = clicked(&app, t::RESTART_NOW.get());
+    assert!(
+        matches!(messages.as_slice(), [Message::Updates(Msg::Restart)]),
+        "{messages:?}"
+    );
+    assert!(updates::restart(&app.updates.paths));
+    assert!(log(&systemctl).ends_with("reboot\n"));
+    {
+        let _theme = in_theme(Theme::Dark);
+        capture(&app, "updates-restart-wide-dark", SIZES[0].0);
+    }
+    // Refused by polkit: said in the head.
+    fs::write(systemctl.with_extension("code"), "1").expect("code");
+    let _ = app.update(Message::Updates(Msg::Started(
+        Action::Check,
+        updates::start(&app.updates.paths, Action::Check),
+    )));
+    assert!(app.updates.start_refused && app.updates.started.is_none());
+    assert!(log(&systemctl).ends_with("sherlockos-update-check.service\n"));
+
+    // A change goes to pkexec, one at a time; the tests run the task's call themselves.
+    let pair = Pair::Mode(Mode::Auto);
+    let _ = app.update(Message::Updates(Msg::Set(pair)));
+    let _ = app.update(Message::Updates(Msg::Set(Pair::MinBattery(20))));
+    assert_eq!(app.updates.writing, Some(pair), "the second waits for none");
+    let done = updates::write(&app.updates.paths, pair);
+    let _ = app.update(Message::Updates(Msg::Written(pair, done)));
+    assert_eq!(
+        log(&pkexec),
+        "/usr/lib/sherlockos/sherlockos-update-settings\nmode=auto\n"
+    );
+    assert!(app.updates.refused.is_none());
+    // polkit refused: said under its row, the file read again.
+    fs::write(pkexec.with_extension("code"), "126").expect("code");
+    let pair = Pair::Time(4 * 60 + 30);
+    let _ = app.update(Message::Updates(Msg::Set(pair)));
+    let done = updates::write(&app.updates.paths, pair);
+    assert_eq!(done, Err(Refusal::Refused));
+    let _ = app.update(Message::Updates(Msg::Written(pair, done)));
+    let _ = app.update(read(&app));
+    assert!(log(&pkexec).ends_with("time=04:30\n"));
+    assert_eq!(app.updates.read.as_ref().map(|r| r.0.time), Some(3 * 60));
+    assert_eq!(
+        crate::search::search("instantane")[0].setting,
+        Setting::Snapshot
+    );
+    assert_eq!(Page::from_id("updates"), Some(Page::Updates));
+
+    // A run under way, by a process that runs (this one): its step, buttons gone.
+    let running = format!("pid={}\nstep=install\n", std::process::id());
+    fs::write(tmp.0.join("progress"), running).expect("progress");
+    app.updates.start_refused = false;
+    app.updates.refused = None;
+    let _ = app.update(read(&app));
+    assert!(
+        app.updates
+            .read
+            .as_ref()
+            .and_then(|r| r.1.as_ref()?.step)
+            .is_some()
+    );
+    app.settle();
+    {
+        let _theme = in_theme(Theme::Dark);
+        capture(&app, "updates-progress-wide-dark", SIZES[0].0);
+        let mut ui = simulator(&app, SIZES[0].0);
+        assert!(
+            ui.click(t::CHECK_NOW.get()).is_err(),
+            "no check while it runs"
+        );
+    }
+    fs::remove_file(tmp.0.join("progress")).expect("progress");
+
+    // The captures: 3 updates found, mode « Me prévenir » (the fake pkexec writes nothing).
+    fs::write(
+        &state,
+        format!("result=available\navailable=3\nsnapshot=42\nrestart=no\n{checked}"),
+    )
+    .expect("state");
+    // What it brings: ours, Arch's, the advisories they fix, a firmware fwupd offers.
+    for (file, text) in [
+        (
+            "plan",
+            "sherlockos-desktop 2027.0.0-1 2027.0.1-1\nopenssl 3.4.0-1 3.4.1-1\n\
+             mesa 1:25.2.1-1 1:25.2.3-1\n",
+        ),
+        ("ours", "sherlockos-desktop\nsherlockos-update\n"),
+        (
+            "security",
+            "openssl AVG-2847 High arbitrary code execution\n",
+        ),
+        ("firmware", "System Firmware: 1.20 -> 1.22\n"),
+        (
+            "pacman.log",
+            "[2026-11-28T03:04:00+0100] [ALPM] transaction started\n\
+             [2026-11-28T03:04:01+0100] [ALPM] upgraded sherlockos-desktop (2026.11.0-1 -> 2027.0.0-1)\n\
+             [2026-11-28T03:04:02+0100] [ALPM] upgraded mesa (1:25.2.0-1 -> 1:25.2.1-1)\n\
+             [2026-11-28T03:04:03+0100] [ALPM] installed sherlockos-hw-asus (2027.0.0-1)\n\
+             [2026-11-28T03:04:09+0100] [ALPM] transaction completed\n",
+        ),
+    ] {
+        fs::write(tmp.0.join(file), text).expect(file);
+    }
+    app.updates.start_refused = false;
+    app.updates.refused = None;
+    let _ = app.update(read(&app));
+    let status = app
+        .updates
+        .read
+        .as_ref()
+        .and_then(|r| r.1.clone())
+        .expect("state");
+    assert_eq!(status.plan.iter().filter(|p| p.ours).count(), 1);
+    assert_eq!(status.advisories[0].id, "AVG-2847");
+    assert_eq!(status.history[0].upgraded.len(), 2);
+
+    // The drivers this machine lacks and Flatpak's applications, from their own programs.
+    for (program, out) in [
+        ("hardware-packages", "nvidia-open\nnvidia-open-lts\n"),
+        ("flatpak", "Firefox\t135.0\nGIMP\t3.0.2\n"),
+    ] {
+        use std::os::unix::fs::PermissionsExt;
+        let path = tmp.0.join(program);
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{}.log'\nprintf '{out}'\n",
+            path.display()
+        );
+        fs::write(&path, script).expect(program);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("executable");
+    }
+    fake_program(&tmp.0.join("fwupdmgr"));
+    let extras = updates::read_extras(&app.updates.paths);
+    assert_eq!(extras.drivers, ["nvidia-open", "nvidia-open-lts"]);
+    assert_eq!(extras.applications, ["Firefox 135.0", "GIMP 3.0.2"]);
+    assert_eq!(log(&tmp.0.join("hardware-packages")), "--missing\n");
+    let _ = app.update(Message::Updates(Msg::Extras(Box::new(extras))));
+    // The drivers through pkexec: a kernel would come with them, the update first.
+    fs::write(pkexec.with_extension("code"), "3").expect("code");
+    let how = updates::install_drivers(&app.updates.paths);
+    assert_eq!(how, updates::Install::UpdateFirst);
+    assert!(log(&pkexec).ends_with("/usr/lib/sherlockos/sherlockos-hardware-install\n"));
+    fs::remove_file(pkexec.with_extension("code")).expect("code");
+    // The firmware: a first press only arms, the second installs.
+    app.settle();
+    let messages = clicked(&app, t::INSTALL_ELLIPSIS.get());
+    assert!(
+        matches!(
+            messages.as_slice(),
+            [Message::Updates(Msg::InstallFirmware)]
+        ),
+        "{messages:?}"
+    );
+    let _ = app.update(Message::Updates(Msg::InstallFirmware));
+    assert!(app.updates.firmware_armed);
+    assert!(
+        log(&tmp.0.join("fwupdmgr")).is_empty(),
+        "nothing installed yet"
+    );
+    app.settle();
+    {
+        let _theme = in_theme(Theme::Dark);
+        capture(&app, "updates-firmware-wide-dark", SIZES[0].0);
+    }
+    let _ = app.update(Message::Updates(Msg::InstallFirmware));
+    assert_eq!(app.updates.firmware, updates::Install::Running);
+    let how = updates::install_firmware(&app.updates.paths);
+    assert_eq!(
+        log(&tmp.0.join("fwupdmgr")),
+        "update\n--assume-yes\n--no-reboot-check\n"
+    );
+    let _ = app.update(Message::Updates(Msg::FirmwareInstalled(how)));
+    assert_eq!(app.updates.firmware, updates::Install::Done);
+    app.updates.firmware = updates::Install::Idle;
+    assert_eq!(
+        crate::search::search("faille")[0].setting,
+        Setting::SecurityFixes
+    );
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        let _theme = in_theme(which);
+        app.settle();
+        for &(size, size_name) in &SIZES {
+            let path = capture(&app, &format!("updates-{size_name}-{theme_name}"), size);
+            assert!(path.exists(), "{}", path.display());
+        }
+    }
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Light);
+    set_thread_language(Some(Language::English));
+    capture(&app, "updates-en-wide-light", SIZES[0].0);
+    set_thread_language(None);
+}
+
+mod users;

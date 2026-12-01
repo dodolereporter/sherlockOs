@@ -318,6 +318,9 @@ keep "$0/sherlockos-apps" --resident &
 # a notification whose action opens the panel of Sherlock with a request written in it. No
 # apostrophe in these comments: this part of the script is quoted.
 [ -x "$0/sherlockd" ] && keep "$0/sherlockd" --watch &
+# The conversations of Sherlock (lot A-28h, ADR 0058): the service that runs his requests and
+# keeps them, for his application and the launcher. A second one finds the first and stops.
+[ -x "$0/sherlock-conversations" ] && keep "$0/sherlock-conversations" --serve &
 # The polkit agent, started again like the shell programs, and kwalletd6 without
 # gnome-keyring-daemon (lot D-35b).
 [ -n "${SHERLOCKOS_POLKIT_AGENT:-}" ] && keep "$SHERLOCKOS_POLKIT_AGENT" &

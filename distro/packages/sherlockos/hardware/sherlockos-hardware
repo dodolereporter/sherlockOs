@@ -1,0 +1,137 @@
+#!/bin/sh
+# What this machine is made of, to join to the report of a problem, and its devices without a
+# driver (lot S-35, docs/hardware.md). Nothing personal: no name of the computer or of its user,
+# no serial number, no network address.
+#
+#   sherlockos-hardware report    the system, the machine, its PCI and USB devices with their
+#                                 drivers, those without one, the firmware its kernel did not
+#                                 find, its disks and network cards, the packages it needs
+#   sherlockos-hardware unbound   the devices of a kind that needs a driver and has none, one per
+#                                 line: pci|usb ADDRESS CLASS VENDOR:DEVICE
+#
+# SHERLOCKOS_SYS stands for /sys and SHERLOCKOS_KERNEL_LOG for the kernel's log of this boot in
+# its test; with SHERLOCKOS_SYS set, the devices are read from it, not from lspci and lsusb.
+set -u
+sys=${SHERLOCKOS_SYS:-/sys}
+
+value() { head -n 1 "$1" 2>/dev/null; }
+
+kernel_log() {
+	if [ -n "${SHERLOCKOS_KERNEL_LOG:-}" ]; then
+		cat "$SHERLOCKOS_KERNEL_LOG"
+	else
+		journalctl -k -b -o cat --no-pager 2>/dev/null || dmesg 2>/dev/null
+	fi
+}
+
+# The PCI devices without a driver, of the classes that need one: storage (01), network (02),
+# display (03), multimedia (04), USB controllers (0c03), wireless (0d), SD readers (0805). A host
+# bridge or a sensor without a driver is usual. Then the USB devices with an interface of audio
+# (01), network (02, 0a), storage (08), video (0e) or Bluetooth (e0) left without one; not those of
+# their maker's own class (ff), which programs often drive themselves (fingerprint readers).
+unbound() {
+	for device in "$sys"/bus/pci/devices/*; do
+		if [ ! -e "$device/vendor" ] || [ -e "$device/driver" ]; then continue; fi
+		class=$(value "$device/class")
+		case "$class" in
+		0x01* | 0x02* | 0x03* | 0x04* | 0x0c03* | 0x0d* | 0x0805*) ;;
+		*) continue ;;
+		esac
+		vendor=$(value "$device/vendor")
+		id=$(value "$device/device")
+		printf 'pci %s %s %s:%s\n' "${device##*/}" "$(echo "$class" | cut -c3-6)" \
+			"${vendor#0x}" "${id#0x}"
+	done
+	for interface in "$sys"/bus/usb/devices/*:*; do
+		if [ ! -e "$interface/bInterfaceClass" ] || [ -e "$interface/driver" ]; then continue; fi
+		class=$(value "$interface/bInterfaceClass")
+		case "$class" in 01 | 02 | 08 | 0a | 0e | e0) ;; *) continue ;; esac
+		device=${interface%:*}
+		printf 'usb %s %s %s:%s\n' "${device##*/}" "$class" "$(value "$device/idVendor")" \
+			"$(value "$device/idProduct")"
+	done | sort -u -k2,2
+}
+
+# The firmware files the kernel asked for and did not find, this boot. Some are optional: a
+# driver may try several versions before the one it has.
+missing_firmware() {
+	kernel_log | sed -n -e 's/.*Direct firmware load for \([^ ]*\) failed.*/\1/p' \
+		-e 's/.*firmware: failed to load \([^ ]*\) .*/\1/p' | sort -u
+}
+
+section() { printf '\n## %s\n\n' "$1"; }
+
+report() {
+	printf '# SherlockOS hardware report\n\n'
+	# shellcheck disable=SC1091 # The system's own file.
+	version=$(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-} ${BUILD_ID:-}")
+	printf 'System: %s\n' "$version"
+	printf 'Kernel: %s\n' "$(uname -r)"
+	if [ -d "$sys/firmware/efi" ]; then echo "Boot: UEFI"; else echo "Boot: BIOS"; fi
+	dmi="$sys/class/dmi/id"
+	printf 'Machine: %s %s (%s), version %s\n' "$(value "$dmi/sys_vendor")" \
+		"$(value "$dmi/product_name")" "$(value "$dmi/product_family")" \
+		"$(value "$dmi/product_version")"
+	printf 'Board: %s %s\n' "$(value "$dmi/board_vendor")" "$(value "$dmi/board_name")"
+	printf 'Firmware: %s %s (%s)\n' "$(value "$dmi/bios_vendor")" "$(value "$dmi/bios_version")" \
+		"$(value "$dmi/bios_date")"
+	printf 'Processor: %s\n' "$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -n 1)"
+	printf 'Memory: %s\n' "$(sed -n 's/^MemTotal:[[:space:]]*//p' /proc/meminfo)"
+
+	section "PCI devices"
+	if [ -z "${SHERLOCKOS_SYS:-}" ] && command -v lspci >/dev/null; then
+		lspci -nnk
+	else
+		for device in "$sys"/bus/pci/devices/*; do
+			[ -e "$device/vendor" ] || continue
+			driver=$(readlink "$device/driver" 2>/dev/null)
+			printf '%s %s %s:%s %s\n' "${device##*/}" "$(value "$device/class")" \
+				"$(value "$device/vendor")" "$(value "$device/device")" "${driver##*/}"
+		done
+	fi
+
+	section "USB devices"
+	if [ -z "${SHERLOCKOS_SYS:-}" ] && command -v lsusb >/dev/null; then
+		lsusb
+		lsusb -t
+	else
+		for device in "$sys"/bus/usb/devices/*; do
+			[ -e "$device/idVendor" ] || continue
+			printf '%s %s:%s %s\n' "${device##*/}" "$(value "$device/idVendor")" \
+				"$(value "$device/idProduct")" "$(value "$device/product")"
+		done
+	fi
+
+	section "Devices without a driver"
+	unbound
+	section "Firmware the kernel did not find"
+	missing_firmware
+	section "Packages this machine needs"
+	for package in $(sherlockos-hardware-packages 2>/dev/null); do
+		if pacman -Q "$package" >/dev/null 2>&1; then
+			echo "$package (installed)"
+		else
+			echo "$package (not installed)"
+		fi
+	done
+
+	section "Disks"
+	if [ -z "${SHERLOCKOS_SYS:-}" ]; then
+		lsblk --nodeps --output NAME,TRAN,MODEL,SIZE,ROTA 2>/dev/null
+	fi
+	section "Network cards"
+	for interface in "$sys"/class/net/*; do
+		[ -e "$interface/device" ] || continue
+		driver=$(readlink "$interface/device/driver" 2>/dev/null)
+		printf '%s %s\n' "${interface##*/}" "${driver##*/}"
+	done
+}
+
+case "${1:-}" in
+report) report ;;
+unbound) unbound ;;
+*)
+	echo "usage: sherlockos-hardware report | unbound" >&2
+	exit 2
+	;;
+esac

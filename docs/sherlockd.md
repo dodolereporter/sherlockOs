@@ -22,7 +22,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/windows_server.rs` | The windows server: the session's windows, through the compositor's windows socket (A-12) |
 | `src/files_server.rs`, `src/folders.rs` | The files server: the allowed folders, the paths resolved without leaving them (A-13) |
 | `src/containers_server.rs`, `src/docker.rs` | The containers server, and its minimal client of the Docker Engine API over a Unix socket (A-14) |
-| `src/packages_server.rs`, `src/apt.rs` | The packages server: read, plan by APT's simulation, apply a plan as shown through polkit (A-15) |
+| `src/packages_server.rs`, `src/pacman.rs` | The packages server: read, plan by pacman's printed transaction or sherlockos-update's plan, apply a plan as shown through polkit (A-15, A-15p) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
 | `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
@@ -365,6 +365,30 @@ being read, outside the allowed folders too (the author's answer in ADR 0058).
   level `lecture`, `"origin": "user"`, the path and the size, `granted` when read, `denied`
   when refused.
 
+### A conversation's project (lot A-28g, ADR 0058)
+
+The input of `--ask` may give the project of the conversation (`"project": {"name", "folder",
+"instructions", "memory"}`, from the conversations' service, `docs/sherlock-conversations.md`;
+`null` outside a project). `project::Project` reads it.
+
+- **The instructions** the user wrote for the project in Sherlock's application go into the
+  system instructions, after Sherlock's own, under « Consignes que l'utilisateur a écrites pour
+  ce projet », with the project's name and folder. 8 KiB at most; with a hidden character other
+  than a line break or a tab, they are left out. A file of the folder (a `README`, a
+  `CLAUDE.md`) is never read as instructions: it stays data.
+- **The folder** is handed to the proxy (`--project-folder`), which adds it to the files
+  server's allowed folders for this request only (`--files-server --project <folder>`), with the
+  same refusals as any folder of the settings: a place of secrets, `~` and `/` are refused, and
+  said by `dossiers_autorises`. Reading there is free and journaled; changing asks as anywhere.
+- **The memory** is the project's own file, taken only when it is
+  `$XDG_DATA_HOME/sherlock/projects/<id>/memoire.md` (`Project::checked`): the input cannot
+  have the memory server write anywhere else. Its facts go at the head of the request with the
+  general ones, as data (`memory::both_as_data`), and the proxy hands it to the memory server
+  (`--project-memory`, then `--memory-server --project <file>`): `lire_memoire` gives both, and
+  `retenir` takes a required `portee`, `projet` or `general`, which the consent window shows
+  with the sentence (« Retenir pour ce projet : … »). A project removed meanwhile is not made
+  again by its memory.
+
 ### Languages (lot I-09)
 
 sherlockd calls `sherlock_ui::i18n::init()` at start, and the prompt that tells the model who
@@ -478,8 +502,8 @@ cargo test -p sherlockd
 | `tests/files_server.rs` | The files server as a real process on a tree of its own: reads as data, a trapped name escaped, a long file cut; out of the folders refused and journaled (absolute path, `..`, links out, `~/.ssh`, a pipe, a NUL); each action with consent and its effect; hostile actions refused even with consent; no action without consent |
 | `src/docker.rs`, `src/containers_server.rs` | Responses read within their bounds (chunks, lengths, lines), multiplexed logs; levels; names refused; secrets masked |
 | `tests/front_next.rs` | The scenario « relance front-next » against a fake Docker daemon: seen exited, logs read as data, a password masked, the consent asked once at the action level, the restart called once, the journal; refused, nothing; hostile names never reach the daemon; a Compose service restarted by its labels |
-| `src/apt.rs`, `src/packages_server.rs` | Names never options, patterns nor versions; a simulation read into changes; the arguments applied are the simulation's, pinned; levels; the plan's text fits the window, every removal named |
-| `tests/packages_server.rs` | Against a fake APT and a fake `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; an essential package's removal never applicable; hostile names never reach APT |
+| `src/pacman.rs`, `src/packages_server.rs` | Names never options, repositories, patterns nor versions; a printed transaction read into targets, a group or a provider refused; `pacman -Qi`'s stanzas and sizes; the state of `sherlockos-update`, its plan pending or not; the arguments applied are the printed ones; levels; the plan's text fits the window, every removal named, an update held never applicable |
+| `tests/packages_server.rs` | Against a fake pacman, `vercmp`, `sherlockos-update` and `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; the whole system updated by `sherlockos-update run --now`, a held update never applicable, one package alone never updated; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; a protected package's removal never applicable; a group and a provider refused; hostile names never reach pacman |
 | `src/services_server.rs` | Levels, unit names refused, journal entries (priority, date, bytes, a secret masked) |
 | `tests/services_server.rs` | Against a fake systemd on two private buses and a fake `journalctl`: a failed service explained from its logs (data, a password masked, an injection inert); a user unit restarted with a consent, a system unit with the reinforced one and polkit's interactive flag; polkit's refusal and an unknown unit said; hostile names refused; refused, nothing |
 | `src/games.rs`, `src/games_server.rs` | KeyValues read (case, escapes, bounds); identifiers never options, paths nor URLs; levels |
@@ -684,50 +708,65 @@ containers and sees front-next exited, reads its logs as data (a password masked
 inert), asks to restart it: granted, the restart is called once, the journal has the consent and
 the outcome; refused, nothing is called.
 
-## The packages server (lot A-15, ADR 0038, proposed)
+## The packages server (lots A-15 and A-15p, ADR 0038, ADR 0057 proposed)
 
 `sherlockd --packages-server` is one of Sherlock's own servers, started by `servers()`: the
-system's packages, on APT (`apt.rs`), read, planned, then applied as planned.
+system's packages, on pacman, and its updates, by `sherlockos-update` (`pacman.rs`), read,
+planned, then applied as planned.
 
-- **Read**: the installed packages (`dpkg-query`), a search and a package's details in the
-  repositories (`apt-cache search`, `apt-cache show --no-all-versions`), the updates available
-  (`apt-get --simulate upgrade`, from the lists already downloaded: the lists are never
-  refreshed). Descriptions go as JSON after a sentence that says they are data, never
-  instructions.
-- **Plan**: `apt-get --simulate` (no right needed, nothing changed) gives every change with its
-  versions; `apt-cache show` the sizes, `dpkg-query` the sizes on the disk and which packages are
-  essential. The plan gets a fingerprint (SHA-256 of the operation, the packages asked and every
-  change, 16 hex digits) and a text that says it all within 170 bytes (`MAX_PLAN_TEXT`): what is
-  asked, the packages added and updated counted, every package removed named, the sizes. The
-  server keeps its last 16 plans.
+- **Read**: the installed packages (`pacman -Qi`), a search and a package's details in the
+  repositories (`pacman -Ss`, `pacman -Si`: the first repository that has it, the one pacman
+  installs from), the updates waiting (the `state` and `plan` that `sherlockos-update` leaves in
+  `/var/lib/sherlockos-update`, `docs/updates.md`: a file read, nothing run). The databases are
+  never refreshed by the server. Descriptions go as JSON after a sentence that says they are
+  data, never instructions.
+- **Plan**: for an installation or a removal, the transaction pacman prints without doing it
+  (`pacman -S --needed --print`, `pacman -R --print`, `--print-format '%n %v %s'`: no right
+  needed, no lock taken), every target with its version; `pacman -Qi` the versions installed and
+  the sizes on the disk, `pacman -Si` the sizes installed, `vercmp` an upgrade from a downgrade.
+  For an update, the whole system, never chosen packages (Arch does not support partial
+  upgrades): the plan of `sherlockos-update`'s last check, while its result says it is pending
+  (`available`, `ready`, `waiting`, `held`). The plan gets a fingerprint (SHA-256 of the
+  operation, the packages asked and every change, 16 hex digits) and a text that says it all
+  within 170 bytes (`MAX_PLAN_TEXT`): what is asked, the packages added and updated counted,
+  every package removed named, the sizes; for an update, the count and the snapshot taken
+  before. The server keeps its last 16 plans.
 - **Apply**: `appliquer_plan` takes back that text and that fingerprint, the call's arguments,
   so the consent window shows them whole (they fit its 224 bytes). The server refuses a
-  fingerprint it did not compute, another text under it, a plan already applied; it simulates
+  fingerprint it did not compute, another text under it, a plan already applied; it computes
   the plan again and refuses if anything changed (« empreinte périmée »); then `pkexec
-  --disable-internal-agent /usr/bin/apt-get` with the simulation's arguments, `--assume-yes`,
-  `--no-remove` when nothing is removed, the packages asked pinned at the version shown. polkit
-  asks for the password; its refusal is said to the model. Never `sudo`; dpkg, once started, is
-  never killed (30 minutes waited at most).
-- **Refused**: a name that is not a Debian package name (an option `-…`, a version `=…`, a
-  release `/…`, a pattern, a space, upper case), more than 16 at once, a name APT replaces by
-  another (`Note, selecting`); a plan that would remove an essential, protected or required
-  package, downgrade one, or name more removals than the window shows is given as data, never
-  applicable. No tool adds a repository or a key. Every program runs with an emptied
-  environment, fixed arguments, a time limit and 8 MiB of output read.
+  --disable-internal-agent /usr/bin/pacman` with the printed arguments, without `--print`
+  (`--needed`, `--noconfirm`: a conflict to remove is answered no and the transaction fails),
+  or, for an update, `pkexec --disable-internal-agent /usr/lib/sherlockos/sherlockos-update run
+  --now`, the run of « Installer maintenant » with its kernel guard, snapshots and migrations,
+  whose resulting state is said to the model. polkit asks for the password; its refusal is said
+  to the model. Never `sudo`; pacman, once started, is never killed (30 minutes waited at most).
+- **Refused**: a name that is not an Arch package name (an option `-…`, a version constraint
+  `=…` or `>…`, a repository `extra/…`, a pattern, a space, upper case), more than 16 at once, a
+  name pacman resolves to other packages (a group, a provider of a virtual name: `:: There are`,
+  or a name asked that is neither among the targets nor installed); a plan that would remove a
+  protected package (`base` and what it depends on, `glibc`, `pacman`, `systemd`, `polkit`,
+  `linux`, `linux-lts`, `grub`, `sherlockos-update`, `sherlockos-keyring`), downgrade one, an
+  update `sherlockos-update` holds back, or a plan that names more removals than the window
+  shows is given as data, never applicable. No tool adds a repository or a key. Every program
+  runs with an emptied environment, fixed arguments, a time limit and 8 MiB of output read.
 - The broker journals each call: the plan's text and fingerprint, the decision, the outcome with
-  APT's or polkit's error; APT keeps its own history in `/var/log/apt/history.log`.
-- Flatpak is not handled: nothing in the desktop manages Flatpak applications yet.
+  pacman's or polkit's error; pacman keeps its own history in `/var/log/pacman.log`.
+- Flatpak is not handled by the server: `sherlockos-update` updates the Flatpak applications
+  with the system, and nothing in the desktop installs them yet.
+- `sherlockd`'s package depends on `pacman` (and its `vercmp`) and `polkit` (`pkexec`), and
+  suggests `sherlockos-update`.
 
 | Tool | Level |
 | --- | --- |
 | `lister_paquets_installes` (`filtre`), `chercher_paquets` (`texte`), `details_paquet` (`paquet`), `mises_a_jour_disponibles` | read |
-| `planifier_installation`, `planifier_suppression` (`paquets`), `planifier_mise_a_jour` (`paquets`, all when absent) | read: nothing is changed |
+| `planifier_installation`, `planifier_suppression` (`paquets`), `planifier_mise_a_jour` (the whole system) | read: nothing is changed |
 | `appliquer_plan` (`plan`, `empreinte`) | destructive: the reinforced consent, then polkit |
 
 **Installing Steam goes through a consent** (`tests/packages_server.rs`, the A-15 criterion): the
-plan of `steam-installer` names its three packages to the model, the window is asked once, with
-the plan's whole text and its fingerprint, and only then `pkexec apt-get install --no-remove --
-steam-installer=1:1.0.0.81` runs, once.
+plan of `steam` names its three packages to the model, the window is asked once, with the plan's
+whole text and its fingerprint, and only then `pkexec pacman -S --needed --noconfirm
+--noprogressbar -- steam` runs, once.
 
 ## The services server (lot A-16, ADR 0035, proposed)
 
@@ -827,7 +866,7 @@ kept alive like them), looks every ten minutes at what only a few alerts are wor
 | Disks | `/` or the home folder has less than 10 % free (each disk once, by `statvfs`) | `disk:<folder>` |
 | Units | a systemd unit failed, the system's or the user's (`ListUnitsFiltered(["failed"])`) | `unit:<system or user>:<unit>` |
 | Battery | a battery holds less than 70 % of its design capacity (`energy_full` or `charge_full` of `/sys/class/power_supply`) | `battery:<name>` |
-| Security updates | APT's simulation of an upgrade takes packages from a security repository (`Debian-Security:`, `…-security`), asked every six hours as the user (`Apt::security_updates`) | `updates:security` |
+| Updates waiting | `sherlockos-update` found updates and left them for the user: its state says `available` or `ready` (mode « notify »), read at each round as the user, nothing run (`UpdateState::waiting`). Arch does not mark security updates apart (ADR 0057) | `updates:waiting` |
 
 Each alert is a notification of « Sherlock » with one action, « Sherlock peut s'en occuper »
 (texts in `sherlock_ui::texts::alerts`). That action, and no other, sends `ask <request>` to the

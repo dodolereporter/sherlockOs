@@ -64,6 +64,9 @@ wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
 [dev-dependencies]
 # Headless rendering for the captures and the navigation tests, as Evidence.
 iced_test = "=0.14.0"
+# Runs the page's tasks in the tests of « Utilisateurs », as Evidence's scenarios do: the version
+# Evidence pins.
+iced_runtime = "=0.14.0"
 # The Wayland test (lot CR-01): the real program against the compositor without a screen and
 # another application, as Evidence's (lot Q-63). Same versions.
 compositor = { path = "../compositor" }

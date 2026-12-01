@@ -355,7 +355,7 @@ with the bar and the dock.
 - **Contrast** (`sherlock-ui`): titles, bodies and button labels on the bubble glass over each
   desktop disc, in both themes.
 
-`dbus-daemon` is needed by the D-Bus tests: on Debian and Ubuntu, package `dbus-daemon`.
+`dbus-daemon` is needed by the D-Bus tests: Arch's package `dbus`.
 
 ## Languages (I-10)
 

@@ -28,12 +28,14 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Updates,
+    Users,
     Sherlock,
     About,
 }
 
 impl Page {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -48,6 +50,8 @@ impl Page {
         Self::Clipboard,
         Self::Accessibility,
         Self::DefaultApps,
+        Self::Updates,
+        Self::Users,
         Self::Sherlock,
         Self::About,
     ];
@@ -68,6 +72,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD.get(),
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Updates => t::UPDATES.get(),
+            Self::Users => t::USERS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -90,6 +96,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Updates => t::UPDATES_ABOUT.get(),
+            Self::Users => t::USERS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -112,6 +120,8 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Updates => "updates",
+            Self::Users => "users",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -137,6 +147,8 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
+            Self::Updates => Icon::Restart,
+            Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -226,10 +238,28 @@ pub enum Setting {
     Memory,
     Graphics,
     Disk,
+    UpdateStatus,
+    SecurityFixes,
+    OurPackages,
+    ArchPackages,
+    Firmware,
+    Drivers,
+    FlatpakApps,
+    UpdateMode,
+    UpdateTime,
+    UpdateBattery,
+    UpdateQuiet,
+    Snapshot,
+    History,
+    AccountName,
+    AccountPicture,
+    AccountPassword,
+    OtherAccounts,
+    AddAccount,
 }
 
 impl Setting {
-    pub const ALL: [Self; 87] = [
+    pub const ALL: [Self; 105] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -317,6 +347,24 @@ impl Setting {
         Self::Memory,
         Self::Graphics,
         Self::Disk,
+        Self::UpdateStatus,
+        Self::SecurityFixes,
+        Self::OurPackages,
+        Self::ArchPackages,
+        Self::Firmware,
+        Self::Drivers,
+        Self::FlatpakApps,
+        Self::UpdateMode,
+        Self::UpdateTime,
+        Self::UpdateBattery,
+        Self::UpdateQuiet,
+        Self::Snapshot,
+        Self::History,
+        Self::AccountName,
+        Self::AccountPicture,
+        Self::AccountPassword,
+        Self::OtherAccounts,
+        Self::AddAccount,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -435,6 +483,40 @@ impl Setting {
             Self::Memory => (About, t::MEMORY_SIZE.get(), t::MACHINE_WORDS.get()),
             Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
             Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
+            Self::UpdateStatus => (Updates, t::UPDATE_STATUS.get(), t::UPDATES_WORDS.get()),
+            Self::SecurityFixes => (Updates, t::SECURITY_FIXES.get(), t::SECURITY_WORDS.get()),
+            Self::OurPackages => (Updates, t::OUR_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::ArchPackages => (Updates, t::ARCH_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::Firmware => (Updates, t::FIRMWARE.get(), t::FIRMWARE_WORDS.get()),
+            Self::Drivers => (Updates, t::DRIVERS.get(), t::DRIVERS_WORDS.get()),
+            Self::FlatpakApps => (Updates, t::FLATPAK_APPS.get(), t::FLATPAK_WORDS.get()),
+            Self::UpdateMode => (
+                Updates,
+                t::UPDATE_MODE.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateTime => (
+                Updates,
+                t::UPDATE_TIME.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateBattery => (
+                Updates,
+                t::UPDATE_BATTERY.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateQuiet => (
+                Updates,
+                t::UPDATE_QUIET.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
+            Self::History => (Updates, t::HISTORY.get(), t::HISTORY_WORDS.get()),
+            Self::AccountName => (Users, t::FULL_NAME.get(), t::ACCOUNT_WORDS.get()),
+            Self::AccountPicture => (Users, t::PICTURE.get(), t::PICTURE_WORDS.get()),
+            Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
+            Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
+            Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
         }
     }
 
@@ -481,7 +563,9 @@ impl Setting {
             | Page::Bluetooth
             | Page::Network
             | Page::DefaultApps
-            | Page::About => {
+            | Page::About
+            | Page::Updates
+            | Page::Users => {
                 return None;
             }
         };

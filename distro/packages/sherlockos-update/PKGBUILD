@@ -48,6 +48,10 @@ done
 package() {
   install -D -m 755 -t "$pkgdir/usr/lib/sherlockos" sherlockos-update sherlockos-update-notify \
     sherlockos-update-settings sherlockos-migrate sherlockos-pacnew
+  # The command the release notes and the docs give, in the PATH (lot Q-113): the beta 1's notes
+  # said `sherlockos-update check`, which a terminal did not find.
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/sherlockos-update "$pkgdir/usr/bin/sherlockos-update"
   install -d "$pkgdir/usr/lib/sherlockos/migrations"
   local migration
   for migration in "${_migrations[@]}"; do

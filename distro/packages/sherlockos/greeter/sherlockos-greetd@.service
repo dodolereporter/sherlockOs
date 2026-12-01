@@ -1,0 +1,25 @@
+# The login screen of SherlockOS on a second console, to switch user (ADR 0056, lot D-24m). The
+# instance is the console's number, from 8 to 12: `sherlockos-switch-user` starts it when the
+# lock screen's button to switch user is pressed, the polkit rule 50-sherlockos-switch-user
+# allowing it, and the login screen stops it once its session ended. Never enabled.
+[Unit]
+Description=SherlockOS login screen on console %i
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/greeter.md
+After=systemd-user-sessions.service plymouth-quit-wait.service
+After=getty@tty%i.service autovt@tty%i.service
+Conflicts=getty@tty%i.service autovt@tty%i.service
+ConditionPathExists=/dev/tty%i
+
+[Service]
+Type=simple
+# The console from the instance; greetd shows it when it starts (`terminal.switch`).
+ExecStart=/usr/bin/greetd --config /usr/lib/sherlockos/greetd-switch.toml --vt %i
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+# Started again if it fails, never once it is stopped.
+Restart=on-failure
+RestartSec=1
+StartLimitBurst=5
+StartLimitIntervalSec=30
