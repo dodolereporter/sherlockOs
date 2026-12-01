@@ -14,10 +14,16 @@ insmod ext2
 # knows the terminal `serial` only once `serial` found a UART, and refuses a whole
 # `terminal_output` that names a terminal it does not know: on a laptop without a serial port,
 # `terminal_output gfxterm serial` started no theme at all (lot S-31b, docs/boot-theme.md).
-if serial --unit=0 --speed=115200; then
-    set sherlockos_serial=1
-    terminal_input --append serial
-    terminal_output --append serial
+# GRUB also prints "serial port `com0' isn't found" on the screen when `serial` fails, even
+# inside an `if`: the port is probed only on QEMU, the bench's machine (lot Q-156).
+insmod smbios
+smbios --type 1 --get-string 4 --set sherlockos_vendor
+if [ "${sherlockos_vendor}" = "QEMU" ]; then
+    if serial --unit=0 --speed=115200; then
+        set sherlockos_serial=1
+        terminal_input --append serial
+        terminal_output --append serial
+    fi
 fi
 # Editing an entry and GRUB's console ask for the administrator's password, which the installer
 # writes (/etc/sherlockos/grub-password); the entries boot without it (--unrestricted). Without a
