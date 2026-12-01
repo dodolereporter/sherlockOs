@@ -322,6 +322,15 @@ mod tests {
         walk(Page::Network, 2, 1, |m| matches!(m, Message::Next));
     }
 
+    /// Lot S-30d: four cards and WPS Office's box, « Retour », « Suivant ».
+    #[test]
+    fn modules_at_the_keyboard() {
+        i18n::set_thread_language(Some(i18n::Language::French));
+        walk(Page::Modules, 7, 0, |m| {
+            matches!(m, Message::Module(sherlock_ui::modules::Module::Office))
+        });
+    }
+
     #[test]
     fn disk_at_the_keyboard() {
         i18n::set_thread_language(Some(i18n::Language::French));

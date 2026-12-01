@@ -4,6 +4,7 @@
 
 pub mod controllers;
 pub mod disks;
+pub mod modules;
 pub mod plan;
 pub mod probe;
 pub mod run;

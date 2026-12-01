@@ -22,6 +22,7 @@ use sherlock_ui::focus::Focusable;
 use sherlock_ui::i18n::{self, Tr};
 use sherlock_ui::icon::Icon;
 use sherlock_ui::installer as ui;
+use sherlock_ui::modules::Module;
 use sherlock_ui::motion::Animation;
 use sherlock_ui::{color, component, t, texts, typography};
 use std::path::PathBuf;
@@ -61,6 +62,12 @@ pub enum Message {
     Probed(Result<Probe, String>),
     /// Encrypt SherlockOS's partition, or not.
     Encrypt(bool),
+    /// A module checked or unchecked (ADR 0060).
+    Module(Module),
+    /// WPS Office's box, under Office: checked or not.
+    Wps(bool),
+    /// Whether the machine has a dedicated graphics card: Gaming's default.
+    DedicatedCard(bool),
     /// The slider of Windows' size, from its least to its most, 0 to 100.
     WindowsShare(u8),
     /// A key no control took (`keys::press`).
@@ -217,6 +224,11 @@ impl Installer {
             |d| d.map(|(disks, raid)| Message::Disks(disks, raid)),
         );
         let online = NetPage::first_read();
+        let card = lock::in_background(
+            "graphics cards",
+            || Some(system::dedicated_card()),
+            |d| d.map(Message::DedicatedCard),
+        );
         let mascot = lock::in_background(
             "mascot",
             || {
@@ -241,7 +253,7 @@ impl Installer {
             window::latest().and_then(|id| window::set_mode(id, window::Mode::Fullscreen));
         (
             installer,
-            Task::batch([disks, online, mascot, model, background, fullscreen]),
+            Task::batch([disks, online, card, mascot, model, background, fullscreen]),
         )
     }
 
@@ -402,6 +414,13 @@ impl Installer {
                 }
             }
             Message::Encrypt(encrypt) => self.choices.encrypt = encrypt,
+            Message::Module(module) => self.choices.toggle_module(module),
+            Message::Wps(on) => {
+                if self.choices.modules.contains(&Module::OfficeWps) != on {
+                    self.choices.toggle_module(Module::OfficeWps);
+                }
+            }
+            Message::DedicatedCard(dedicated) => self.choices.set_dedicated_card(dedicated),
             Message::Probed(probe) => {
                 self.probe = Some(probe);
                 self.choices.windows = None;
@@ -419,7 +438,7 @@ impl Installer {
             Message::Next => match self.leave() {
                 Err(problem) => self.problem = Some(problem),
                 Ok(()) => {
-                    if let Some(next) = self.page.next(self.net.link) {
+                    if let Some(next) = self.next_page() {
                         self.go(next);
                         if next == Page::Network {
                             return self.net.open();
@@ -428,7 +447,7 @@ impl Installer {
                 }
             },
             Message::Back => {
-                if let Some(back) = self.page.back(self.net.link) {
+                if let Some(back) = self.back_page() {
                     self.go(back);
                     if back == Page::Network {
                         return self.net.open();
@@ -444,11 +463,39 @@ impl Installer {
         Task::none()
     }
 
+    /// The page after this one. « Modules » only when the system comes from the network: the
+    /// key's image holds what it holds (ADR 0060).
+    fn next_page(&self) -> Option<Page> {
+        let next = self.page.next(self.net.link)?;
+        match next == Page::Modules && !self.network_required {
+            true => next.next(self.net.link),
+            false => Some(next),
+        }
+    }
+
+    fn back_page(&self) -> Option<Page> {
+        let back = self.page.back(self.net.link)?;
+        match back == Page::Modules && !self.network_required {
+            true => back.back(self.net.link),
+            false => Some(back),
+        }
+    }
+
+    /// The smallest disk the system fits on, with the modules chosen when they come from the
+    /// network.
+    fn minimum(&self) -> u64 {
+        let extra = match self.network_required {
+            true => install_engine::modules::extra_bytes(&self.choices.module_ids().0),
+            false => 0,
+        };
+        self.minimum + extra
+    }
+
     /// Whether the page may be left forward.
     fn leave(&self) -> Result<(), Problem> {
         match self.page {
             Page::Network => model::leave_network(self.net.link, self.network_required),
-            page => self.choices.check(page, self.minimum),
+            page => self.choices.check(page, self.minimum()),
         }
     }
 
@@ -475,7 +522,7 @@ impl Installer {
     /// The password hashed: the plan made, the engine started.
     fn hashed(&mut self, hashed: Result<(String, Option<String>), String>) -> Task<Message> {
         let plan = match hashed {
-            Ok((hash, grub)) => self.choices.plan(hash, grub),
+            Ok((hash, grub)) => self.choices.plan(hash, grub, self.network_required),
             Err(err) => {
                 self.progress.failed = Some(err);
                 return Task::none();
@@ -511,7 +558,7 @@ impl Installer {
     fn beside_range(&self) -> Option<(probe::Windows, u64, u64, u64)> {
         let windows = self.probe.as_ref()?.as_ref().ok()?.windows.first()?.clone();
         let free = self.free_room();
-        let (least, most, advised) = probe::windows_range(&windows, self.minimum, free)?;
+        let (least, most, advised) = probe::windows_range(&windows, self.minimum(), free)?;
         Some((windows, least, most, advised))
     }
 
@@ -556,6 +603,7 @@ impl Installer {
             Page::Keyboard => "installer-sherlock-keyboard",
             Page::Network if self.network_required => "installer-sherlock-network-required",
             Page::Network => "installer-sherlock-network",
+            Page::Modules => "installer-sherlock-modules",
             Page::Disk => "installer-sherlock-disk",
             Page::Account => "installer-sherlock-account",
             Page::Summary => "installer-sherlock-summary",
@@ -691,6 +739,7 @@ impl Installer {
             Page::Welcome => ("installer-welcome-title", "installer-welcome-text"),
             Page::Keyboard => ("installer-keyboard-title", "installer-keyboard-text"),
             Page::Network => ("installer-network-title", ""),
+            Page::Modules => ("installer-modules-title", "installer-modules-text"),
             Page::Disk => ("installer-disk-title", "installer-disk-text"),
             Page::Account => ("installer-account-title", "installer-account-text"),
             Page::Summary => ("installer-summary-title", "installer-summary-text"),
@@ -713,6 +762,7 @@ impl Installer {
             Page::Welcome => self.languages(),
             Page::Keyboard => self.keyboards(),
             Page::Network => self.net.view(),
+            Page::Modules => self.modules(),
             Page::Disk => self.disks(),
             Page::Account => self.account(),
             Page::Summary => self.summary(),
@@ -731,7 +781,10 @@ impl Installer {
             Problem::NoNetwork => t!("installer-network-required"),
             Problem::NoDisk => t!("installer-disk-choose"),
             Problem::DiskTooSmall => {
-                t!("installer-disk-too-small", size = texts::size(self.minimum))
+                t!(
+                    "installer-disk-too-small",
+                    size = texts::size(self.minimum())
+                )
             }
             Problem::NoFullName => t!("installer-account-no-name"),
             Problem::BadUser => t!("installer-account-bad-user"),
@@ -918,6 +971,39 @@ impl Installer {
         page.into()
     }
 
+    /// The modules (ADR 0060): a card each, what it brings and about what it downloads, checked
+    /// or not; WPS Office's box under Office.
+    fn modules(&self) -> Element<'_, Message> {
+        let palette = color::palette();
+        let mut list = column![].spacing(ui::ROW_GAP);
+        for module in Module::ALL {
+            let chosen = self.choices.modules.contains(&module);
+            // The one option, WPS Office.
+            if module.parent().is_some() {
+                let note = text(module.about().get())
+                    .size(ui::LEGEND_SIZE)
+                    .color(palette.text_secondary);
+                let option = column![
+                    component::checkbox(module.name().get(), chosen, Some(Message::Wps),),
+                    note,
+                ]
+                .spacing(ui::TEXT_GAP / 2.0);
+                list = list.push(container(option).padding(ui::OPTION_PADDING));
+                continue;
+            }
+            let mib = install_engine::modules::find(module.id()).map_or(0, |m| m.download_mib);
+            // An estimate: whole megabytes, never a decimal that would look measured.
+            let bytes = ((mib << 20) + 500_000) / 1_000_000 * 1_000_000;
+            let detail = format!(
+                "{}\n{}",
+                module.about().get(),
+                t!("installer-module-size", size = texts::size(bytes))
+            );
+            list = list.push(module_card(module.name().get(), detail, chosen, module));
+        }
+        list.into()
+    }
+
     /// Beside Windows: what the engine read, the refusals in plain words, or the slider.
     fn beside(&self) -> Element<'_, Message> {
         let palette = color::palette();
@@ -1038,6 +1124,23 @@ impl Installer {
         .into()
     }
 
+    /// The modules chosen, as the summary lists them; « the base alone » without any.
+    fn modules_line(&self) -> String {
+        if !self.network_required {
+            return Tr("installer-summary-modules-image").get().to_owned();
+        }
+        let names: Vec<&str> = self
+            .choices
+            .modules
+            .iter()
+            .map(|m| m.name().get())
+            .collect();
+        match names.is_empty() {
+            true => Tr("installer-summary-base-alone").get().to_owned(),
+            false => names.join(", "),
+        }
+    }
+
     fn summary(&self) -> Element<'_, Message> {
         let palette = color::palette();
         let disk = self.choices.disk.as_ref();
@@ -1082,6 +1185,7 @@ impl Installer {
                 line("installer-summary-keyboard", keyboard.to_owned()),
                 line("installer-summary-account", account),
                 line("installer-summary-hostname", self.choices.hostname.clone()),
+                line("installer-summary-modules", self.modules_line()),
                 line(
                     "installer-summary-encryption",
                     Tr(if self.choices.encrypt {
@@ -1202,6 +1306,39 @@ impl Installer {
 }
 
 /// A card of a list of choices: green border and check once chosen.
+/// A module's card: its name, what it brings and its size, checked or not. As tall as its text,
+/// unlike `choice`.
+fn module_card<'a>(
+    label: &'a str,
+    detail: String,
+    chosen: bool,
+    module: Module,
+) -> Element<'a, Message> {
+    let palette = color::palette();
+    let texts = column![
+        text(label).size(ui::CHOICE_TITLE_SIZE),
+        text(detail)
+            .size(typography::DESCRIPTION_SIZE)
+            .color(palette.text_secondary),
+    ]
+    .spacing(ui::TEXT_GAP / 2.0);
+    let mark: Element<'a, Message> = if chosen {
+        component::icon(Icon::Check, ui::CHOICE_ICON, palette.accent).into()
+    } else {
+        Space::new().width(ui::CHOICE_ICON).into()
+    };
+    let content = row![container(texts).width(Length::Fill), mark]
+        .spacing(ui::ROW_GAP)
+        .align_y(Alignment::Center);
+    let message = Message::Module(module);
+    let card = button(content)
+        .padding(ui::CHOICE_PADDING)
+        .width(Length::Fill)
+        .on_press(message.clone())
+        .style(move |_, status| choice_style(chosen, status));
+    Focusable::new(card, Some(message), ui::CHOICE_RADIUS).into()
+}
+
 fn choice<'a>(
     icon: Option<Icon>,
     label: impl text::IntoFragment<'a>,

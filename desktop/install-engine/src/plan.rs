@@ -19,6 +19,13 @@ pub struct Plan {
     /// SherlockOS's partition in a LUKS2 container (ADR 0050); none when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encryption: Option<Encryption>,
+    /// The modules installed with the base (ADR 0060), by id: `["office", "gaming"]`. Absent,
+    /// the base alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<String>,
+    /// The options of the modules chosen: `["office-wps"]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
 }
 
 /// The encryption of SherlockOS's partition.
@@ -186,6 +193,8 @@ pub enum PlanError {
     Hostname(String),
     #[error("not a valid user name: {0}")]
     User(String),
+    #[error("unknown module or option, named twice, or an option without its module: {0}")]
+    Module(String),
     #[error("the full name holds a character /etc/passwd cannot keep")]
     FullName,
     #[error("the password must be given as a yescrypt or SHA-512 crypt(5) hash")]
@@ -198,6 +207,24 @@ impl Plan {
         let plan: Self = serde_json::from_str(text)?;
         plan.check()?;
         Ok(plan)
+    }
+
+    /// Each module known and named once; each option known, and its module chosen.
+    fn check_modules(&self) -> Result<(), PlanError> {
+        for (at, id) in self.modules.iter().enumerate() {
+            let module = crate::modules::find(id).filter(|m| m.package.is_some());
+            if module.is_none() || self.modules[..at].contains(id) {
+                return Err(PlanError::Module(id.clone()));
+            }
+        }
+        for (at, id) in self.options.iter().enumerate() {
+            let parent = crate::modules::find(id).and_then(|m| m.option_of);
+            let chosen = parent.is_some_and(|p| self.modules.iter().any(|m| m == p));
+            if !chosen || self.options[..at].contains(id) {
+                return Err(PlanError::Module(id.clone()));
+            }
+        }
+        Ok(())
     }
 
     fn check(&self) -> Result<(), PlanError> {
@@ -231,6 +258,7 @@ impl Plan {
         {
             return Err(PlanError::FullName);
         }
+        self.check_modules()?;
         if let Some(encryption) = &self.encryption {
             let phrase = &encryption.passphrase;
             if phrase.chars().count() < 6 || phrase.contains(['\n', '\r']) {
@@ -370,6 +398,49 @@ mod tests {
             with(|v| v["target"]["layout"] = layout),
             Err(PlanError::Json(_))
         ));
+    }
+
+    /// Lot S-30d: the modules and their options (ADR 0060).
+    #[test]
+    fn the_modules_are_known_once_and_an_option_comes_with_its_module() {
+        let plan = Plan::parse(EXAMPLE).unwrap();
+        assert!(
+            plan.modules.is_empty() && plan.options.is_empty(),
+            "the base alone"
+        );
+        let chosen = with(|v| {
+            v["modules"] = serde_json::json!(["office", "gaming"]);
+            v["options"] = serde_json::json!(["office-wps"]);
+        })
+        .unwrap();
+        assert_eq!(chosen.modules, ["office", "gaming"]);
+        let text = serde_json::to_string(&chosen).unwrap();
+        assert!(text.contains(r#""options":["office-wps"]"#));
+        for (modules, options) in [
+            (
+                serde_json::json!(["office", "games"]),
+                serde_json::json!([]),
+            ),
+            (
+                serde_json::json!(["office", "office"]),
+                serde_json::json!([]),
+            ),
+            (serde_json::json!(["office-wps"]), serde_json::json!([])),
+            (
+                serde_json::json!(["gaming"]),
+                serde_json::json!(["office-wps"]),
+            ),
+            (serde_json::json!([]), serde_json::json!(["office"])),
+        ] {
+            let refused = with(|v| {
+                v["modules"] = modules.clone();
+                v["options"] = options.clone();
+            });
+            assert!(
+                matches!(refused, Err(PlanError::Module(_))),
+                "{modules} {options}"
+            );
+        }
     }
 
     #[test]

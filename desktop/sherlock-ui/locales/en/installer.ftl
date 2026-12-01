@@ -171,3 +171,13 @@ installer-account-hostname = Computer name
 installer-account-hostname-help = Its name on the network. Letters without accents, digits and dashes.
 installer-account-bad-hostname = The computer name: lowercase letters without accents, digits and dashes, 63 at most, no dash at the start or the end.
 installer-summary-hostname = Computer
+
+# The page « Modules » (lot S-30d, ADR 0060): what is installed with the base. The modules' names
+# and what they bring are in modules.ftl.
+installer-modules-title = What should be installed?
+installer-modules-text = The base is always there: the desktop, Evidence, Control Room, Sherlock, Firefox and Kitty. Check what you use: you can add or remove them later in Control Room.
+installer-sherlock-modules = Don't worry: a module can be added or removed at any time, in Control Room.
+installer-module-size = About { $size } to download
+installer-summary-modules = Modules
+installer-summary-base-alone = The base alone
+installer-summary-modules-image = Those of the key

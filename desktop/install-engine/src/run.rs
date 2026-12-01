@@ -459,8 +459,16 @@ impl Runner<'_> {
 
     fn check(&mut self, state: &mut State) -> Result<(), RunError> {
         let image = &self.paths.system_image;
+        // The modules come from the network only: the key's image holds what it holds.
+        if self.payload == Payload::Image && !self.plan.modules.is_empty() {
+            return Err(RunError::Refused(
+                "modules are installed from the network, and this key carries an image".into(),
+            ));
+        }
         state.image_bytes = match self.payload {
-            Payload::Network => source::SYSTEM_BYTES,
+            Payload::Network => {
+                source::SYSTEM_BYTES + crate::modules::extra_bytes(&self.plan.modules)
+            }
             Payload::Image => fs::metadata(image)
                 .map_err(|_| RunError::Refused(format!("no system image at {}", image.display())))?
                 .len(),
@@ -1086,11 +1094,14 @@ impl Runner<'_> {
         self.command(&recipe, &["--files", &files, "prepare", &target])?;
         let list_path = self.paths.recipe_data.join("packages.x86_64");
         let list = fs::read_to_string(&list_path).map_err(io_error(list_path.display()))?;
-        let mut packages = source::package_list(&list);
         // The packages this machine needs beyond the common ones (docs/hardware.md).
-        if let Ok((true, said)) = self.ask("sherlockos-hardware-packages", &[]) {
-            packages.extend(source::package_list(&said));
-        }
+        let hardware = match self.ask("sherlockos-hardware-packages", &[]) {
+            Ok((true, said)) => source::package_list(&said),
+            _ => Vec::new(),
+        };
+        // The base, the modules chosen in place of those the list names (ADR 0060).
+        let packages =
+            crate::modules::packages(&source::package_list(&list), &self.plan.modules, &hardware);
         let conf = self.work("pacman.conf").display().to_string();
         let mut args = vec!["-C", conf.as_str(), "-G", "-M", target.as_str()];
         args.extend(packages.iter().map(String::as_str));
@@ -1102,7 +1113,36 @@ impl Runner<'_> {
                 let _ = fs::remove_file(entry.path());
             }
         }
+        self.install_options();
         Ok(())
+    }
+
+    /// The options chosen from Flathub (WPS Office, ADR 0060), in the new system once its
+    /// packages are there. Flathub not answering never stops the installation: the journal says
+    /// it, and Control Room offers it again.
+    fn install_options(&mut self) {
+        let apps: Vec<&'static str> = self
+            .plan
+            .options
+            .iter()
+            .filter_map(|id| crate::modules::find(id)?.flatpak)
+            .collect();
+        for app in apps {
+            let args = [
+                "flatpak",
+                "install",
+                "--system",
+                "--noninteractive",
+                "--assumeyes",
+                "flathub",
+                app,
+            ];
+            if let Err(error) = self.chroot(&args) {
+                self.note(&format!(
+                    "warning: {app} not installed from Flathub: {error}"
+                ));
+            }
+        }
     }
 
     /// Runs pacstrap, its progress read from what pacman says and from the bytes in its cache.

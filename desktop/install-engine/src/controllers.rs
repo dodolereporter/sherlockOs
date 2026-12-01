@@ -3,7 +3,8 @@
 //! disks behind it) or its Volume Management Device (VMD, of the same class), as many laptops
 //! leave the factory. The kernel then shows no NVMe disk, and the installer finds nothing to
 //! install on, or only a second disk. The firmware's settings fix it: AHCI instead of RAID, VMD
-//! off. Read from `/sys`, which any user may read: the window asks nothing of root.
+//! off. Read from `/sys`, which any user may read: the window asks nothing of root. The display
+//! controllers too, for the default of the Gaming module (lot S-30d, ADR 0060).
 
 use std::fs;
 use std::path::Path;
@@ -15,20 +16,48 @@ const INTEL: &str = "0x8086";
 /// The PCI class of RAID controllers (`01` mass storage, `04` RAID), whatever their interface.
 const RAID_CLASS: &str = "0x0104";
 
-/// Whether `sys` (`/sys` on the machine) shows one of Intel's controllers in RAID mode or VMD.
-pub fn intel_raid(sys: &Path) -> bool {
+/// PCI's vendor of NVIDIA.
+const NVIDIA: &str = "0x10de";
+/// The PCI class of display controllers (`03`: VGA, 3D, others).
+const DISPLAY_CLASS: &str = "0x03";
+
+/// The vendor and class of each PCI device of `sys`, in lower case.
+fn pci_devices(sys: &Path) -> Vec<(String, String)> {
     let Ok(devices) = fs::read_dir(sys.join("bus/pci/devices")) else {
-        return false;
+        return Vec::new();
     };
     let read = |device: &Path, name: &str| {
         fs::read_to_string(device.join(name))
             .map(|value| value.trim().to_ascii_lowercase())
             .unwrap_or_default()
     };
-    devices.flatten().any(|entry| {
-        let device = entry.path();
-        read(&device, "vendor") == INTEL && read(&device, "class").starts_with(RAID_CLASS)
-    })
+    devices
+        .flatten()
+        .map(|entry| {
+            let device = entry.path();
+            (read(&device, "vendor"), read(&device, "class"))
+        })
+        .collect()
+}
+
+/// Whether `sys` (`/sys` on the machine) shows one of Intel's controllers in RAID mode or VMD.
+pub fn intel_raid(sys: &Path) -> bool {
+    pci_devices(sys)
+        .iter()
+        .any(|(vendor, class)| vendor == INTEL && class.starts_with(RAID_CLASS))
+}
+
+/// Whether the machine has a dedicated graphics card, for the Gaming module's default (ADR
+/// 0060): an NVIDIA display controller, or two display controllers or more (a hybrid laptop). A
+/// desktop whose only card is a discrete AMD or Intel one is not told apart from an integrated
+/// chip.
+pub fn dedicated_card(sys: &Path) -> bool {
+    let displays: Vec<String> = pci_devices(sys)
+        .into_iter()
+        .filter(|(_, class)| class.starts_with(DISPLAY_CLASS))
+        .map(|(vendor, _)| vendor)
+        .collect();
+    displays.len() >= 2 || displays.iter().any(|vendor| vendor == NVIDIA)
 }
 
 /// Whether the installer should explain the RAID mode: such a controller is there and no NVMe
@@ -100,6 +129,22 @@ mod tests {
         let amd = Sys::new("amd", &[("0x1022", "0x010400")]);
         assert!(!intel_raid(&amd.0));
         assert!(!intel_raid(Path::new("/nonexistent/sys")));
+    }
+
+    /// Lot S-30d: the Gaming module's default.
+    #[test]
+    fn a_dedicated_card_is_nvidia_s_or_a_second_display_controller() {
+        // The reference laptop: AMD's chip and an RTX 3060 (3D controller, 0302 00).
+        let hybrid = Sys::new("hybrid", &[("0x1002", "0x030000"), ("0x10de", "0x030200")]);
+        assert!(dedicated_card(&hybrid.0));
+        let nvidia = Sys::new("nvidia", &[("0x8086", "0x060000"), ("0x10de", "0x030000")]);
+        assert!(dedicated_card(&nvidia.0));
+        let two = Sys::new("two", &[("0x8086", "0x030000"), ("0x1002", "0x038000")]);
+        assert!(dedicated_card(&two.0));
+        // One chip, or QEMU's card: none.
+        let alone = Sys::new("alone", &[("0x8086", "0x030000"), ("0x8086", "0x010601")]);
+        assert!(!dedicated_card(&alone.0));
+        assert!(!dedicated_card(Path::new("/nonexistent/sys")));
     }
 
     #[test]

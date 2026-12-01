@@ -3,6 +3,7 @@
 
 use install_engine::disks::Disk;
 use install_engine::plan::{Account, Encryption, Language, Layout, Plan, Shrink, System, Target};
+use sherlock_ui::modules::Module;
 
 /// The pages, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -10,6 +11,8 @@ pub enum Page {
     Welcome,
     Keyboard,
     Network,
+    /// The modules installed with the base (ADR 0060, lot S-30d).
+    Modules,
     Disk,
     Account,
     Summary,
@@ -18,10 +21,11 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 8] = [
+    pub const ALL: [Page; 9] = [
         Page::Welcome,
         Page::Keyboard,
         Page::Network,
+        Page::Modules,
         Page::Disk,
         Page::Account,
         Page::Summary,
@@ -34,7 +38,7 @@ impl Page {
         let index = Page::ALL.iter().position(|p| *p == self)?;
         let next = *Page::ALL.get(index + 1)?;
         if next == Page::Network && link == Link::Wired {
-            Some(Page::Disk)
+            Some(Page::Modules)
         } else {
             Some(next)
         }
@@ -163,6 +167,9 @@ pub struct Choices {
     pub hostname_edited: bool,
     /// The machine's model, as its firmware says it (`system::machine_model`), for the name.
     pub model: String,
+    /// The modules chosen (ADR 0060), options included, in the order of `Module::ALL`: Office
+    /// by default, Gaming too on a machine with a dedicated card (`set_dedicated_card`).
+    pub modules: Vec<Module>,
 }
 
 impl Default for Choices {
@@ -184,6 +191,7 @@ impl Default for Choices {
             hostname: computer_name("", ""),
             hostname_edited: false,
             model: String::new(),
+            modules: vec![Module::Office],
         }
     }
 }
@@ -248,6 +256,41 @@ impl Choices {
         };
     }
 
+    /// Checks or unchecks a module. An option checks its module; a module unchecked takes its
+    /// options with it.
+    pub fn toggle_module(&mut self, module: Module) {
+        if self.modules.contains(&module) {
+            self.modules
+                .retain(|m| *m != module && m.parent() != Some(module));
+        } else {
+            self.modules.push(module);
+            if let Some(parent) = module.parent().filter(|p| !self.modules.contains(p)) {
+                self.modules.push(parent);
+            }
+        }
+        self.modules.sort();
+    }
+
+    /// The machine has a dedicated graphics card: Gaming is checked (ADR 0060), once, before the
+    /// page is shown.
+    pub fn set_dedicated_card(&mut self, dedicated: bool) {
+        if dedicated && !self.modules.contains(&Module::Gaming) {
+            self.toggle_module(Module::Gaming);
+        }
+    }
+
+    /// The ids of the modules chosen, and of their options, as the plan names them.
+    pub fn module_ids(&self) -> (Vec<String>, Vec<String>) {
+        let ids = |options: bool| {
+            self.modules
+                .iter()
+                .filter(|m| m.parent().is_some() == options)
+                .map(|m| m.id().to_owned())
+                .collect()
+        };
+        (ids(false), ids(true))
+    }
+
     pub fn set_user(&mut self, user: String) {
         self.user_edited = !user.is_empty();
         self.user = user;
@@ -255,8 +298,19 @@ impl Choices {
 
     /// The plan for the engine, with the password already hashed.
     /// `grub_hash`: the same password for GRUB's superuser (lot S-19), when it could be made.
-    pub fn plan(&self, password_hash: String, grub_hash: Option<String>) -> Option<Plan> {
+    /// `network`: the system comes from the network, and the modules with it; from the key's
+    /// image, the plan names none (the engine would refuse them).
+    pub fn plan(
+        &self,
+        password_hash: String,
+        grub_hash: Option<String>,
+        network: bool,
+    ) -> Option<Plan> {
         let disk = self.disk.as_ref()?;
+        let (modules, options) = match network {
+            true => self.module_ids(),
+            false => (Vec::new(), Vec::new()),
+        };
         Some(Plan {
             version: install_engine::plan::PLAN_VERSION,
             target: Target {
@@ -286,6 +340,8 @@ impl Choices {
             encryption: self.encrypt.then(|| Encryption {
                 passphrase: self.password.clone(),
             }),
+            modules,
+            options,
         })
     }
 }
@@ -403,12 +459,13 @@ mod tests {
 
     #[test]
     fn the_network_page_is_skipped_by_cable_only() {
-        assert_eq!(Page::Keyboard.next(Link::Wired), Some(Page::Disk));
+        assert_eq!(Page::Keyboard.next(Link::Wired), Some(Page::Modules));
         assert_eq!(Page::Keyboard.next(Link::Offline), Some(Page::Network));
         // On Wi-Fi the page stays, to change the network.
         assert_eq!(Page::Keyboard.next(Link::Wireless), Some(Page::Network));
-        assert_eq!(Page::Disk.back(Link::Wired), Some(Page::Keyboard));
-        assert_eq!(Page::Disk.back(Link::Offline), Some(Page::Network));
+        assert_eq!(Page::Modules.back(Link::Wired), Some(Page::Keyboard));
+        assert_eq!(Page::Modules.back(Link::Offline), Some(Page::Network));
+        assert_eq!(Page::Disk.back(Link::Offline), Some(Page::Modules));
         assert_eq!(Page::Installing.back(Link::Offline), None);
         assert_eq!(Page::Welcome.back(Link::Offline), None);
         assert_eq!(Page::Done.next(Link::Offline), None);
@@ -522,7 +579,7 @@ mod tests {
         assert_eq!(choices.check(Page::Disk, 10 << 30), Ok(()));
         choices.set_full_name("Alex".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let plan = choices.plan(hash, None).unwrap();
+        let plan = choices.plan(hash, None, false).unwrap();
         let json = serde_json::to_string(&plan).unwrap();
         assert!(matches!(
             Plan::parse(&json).unwrap().target.layout,
@@ -538,8 +595,9 @@ mod tests {
         };
         choices.set_full_name("Alex Martin".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let plan = choices.plan(hash, None).unwrap();
+        let plan = choices.plan(hash, None, false).unwrap();
         assert_eq!(plan.system.hostname, "alex-sherlockos");
+        assert!(plan.modules.is_empty(), "from the key's image, no module");
 
         assert!(plan.encryption.is_none());
         let json = serde_json::to_string(&plan).unwrap();
@@ -547,7 +605,38 @@ mod tests {
         // The computer's name typed is the one the engine writes.
         choices.set_hostname("Bureau-2".into());
         let hash = "$6$saltsalt$0123456789abcdefghijklmnopqrstuvwxyz".to_owned();
-        let renamed = choices.plan(hash, None).unwrap();
+        let renamed = choices.plan(hash.clone(), None, false).unwrap();
         assert_eq!(renamed.system.hostname, "bureau-2");
+        // From the network, the modules chosen: Office by default, Gaming with a dedicated card,
+        // WPS Office with its module.
+        choices.set_dedicated_card(true);
+        choices.toggle_module(Module::OfficeWps);
+        let network = choices.plan(hash, None, true).unwrap();
+        assert_eq!(network.modules, ["office", "gaming"]);
+        assert_eq!(network.options, ["office-wps"]);
+        let json = serde_json::to_string(&network).unwrap();
+        assert_eq!(Plan::parse(&json).unwrap(), network);
+    }
+
+    /// Lot S-30d: the defaults of ADR 0060, an option and its module.
+    #[test]
+    fn the_modules_have_their_defaults_and_an_option_its_module() {
+        let mut choices = Choices::default();
+        assert_eq!(choices.modules, [Module::Office]);
+        choices.set_dedicated_card(false);
+        assert_eq!(choices.modules, [Module::Office]);
+        choices.toggle_module(Module::Office);
+        assert!(choices.modules.is_empty(), "the base alone");
+        choices.toggle_module(Module::OfficeWps);
+        assert_eq!(choices.modules, [Module::Office, Module::OfficeWps]);
+        choices.toggle_module(Module::Office);
+        assert!(choices.modules.is_empty(), "WPS Office goes with Office");
+        choices.toggle_module(Module::Creation);
+        choices.set_dedicated_card(true);
+        assert_eq!(choices.modules, [Module::Gaming, Module::Creation]);
+        assert_eq!(
+            choices.module_ids(),
+            (vec!["gaming".to_owned(), "creation".to_owned()], Vec::new())
+        );
     }
 }

@@ -36,6 +36,7 @@ pub mod lock;
 pub mod logo;
 pub mod metrics;
 pub mod mission_control;
+pub mod modules;
 pub mod motion;
 pub mod notifications;
 pub mod osd;

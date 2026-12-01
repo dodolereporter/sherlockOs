@@ -45,6 +45,11 @@ pub fn disks() -> Vec<Disk> {
 
 /// Whether one of Intel's disk controllers is in RAID mode or VMD, which may hide the NVMe disk
 /// (`install_engine::controllers`).
+/// Whether the machine has a dedicated graphics card, Gaming's default (ADR 0060).
+pub fn dedicated_card() -> bool {
+    install_engine::controllers::dedicated_card(std::path::Path::new("/sys"))
+}
+
 pub fn intel_raid() -> bool {
     install_engine::controllers::intel_raid(std::path::Path::new("/sys"))
 }

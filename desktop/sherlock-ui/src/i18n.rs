@@ -110,6 +110,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "presence",
     "installer",
     "sherlock-app",
+    "modules",
 ];
 
 /// The language chosen, 0 until read from the session.

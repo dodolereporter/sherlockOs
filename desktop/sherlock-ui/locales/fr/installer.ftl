@@ -171,3 +171,13 @@ installer-account-hostname = Nom de l'ordinateur
 installer-account-hostname-help = Son nom sur le réseau. Lettres sans accent, chiffres et tirets.
 installer-account-bad-hostname = Le nom de l'ordinateur : lettres minuscules sans accent, chiffres et tirets, 63 au plus, sans tiret au début ni à la fin.
 installer-summary-hostname = Ordinateur
+
+# The page « Modules » (lot S-30d, ADR 0060): what is installed with the base. The modules' names
+# and what they bring are in modules.ftl.
+installer-modules-title = Que veux-tu installer ?
+installer-modules-text = Le socle est toujours là : le bureau, Evidence, Control Room, Sherlock, Firefox et Kitty. Coche ce qui te sert : tu pourras en ajouter ou en retirer plus tard dans Control Room.
+installer-sherlock-modules = Pas d'inquiétude : un module s'ajoute ou se retire à tout moment, dans Control Room.
+installer-module-size = Environ { $size } à télécharger
+installer-summary-modules = Modules
+installer-summary-base-alone = Le socle seul
+installer-summary-modules-image = Ceux de la clé

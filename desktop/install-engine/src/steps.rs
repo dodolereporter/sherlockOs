@@ -112,7 +112,19 @@ pub fn operations_from(plan: &Plan, payload: Payload) -> Vec<Operation> {
                 network.push(Operation {
                     step: Step::WriteSystem,
                     destructive: false,
-                    detail: "download the system's packages, install them".to_owned(),
+                    detail: match plan.modules.is_empty() {
+                        true => "download the system's packages, install them (the base alone)"
+                            .to_owned(),
+                        false => format!(
+                            "download the system's packages, install them with the modules {}",
+                            plan.modules
+                                .iter()
+                                .chain(&plan.options)
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                    },
                 });
             }
             Step::Check => {

@@ -39,6 +39,8 @@ pub const CHOICE_RADIUS: f32 = 16.0;
 pub const CHOICE_PADDING: [f32; 2] = [10.0, 18.0];
 pub const CHOICE_ICON: f32 = 22.0;
 pub const CHOICE_TITLE_SIZE: f32 = 15.0;
+/// An option under a choice (WPS Office under Office, lot S-30d): set in from the cards' edge.
+pub const OPTION_PADDING: [f32; 2] = [0.0, 18.0];
 /// The list of the keyboards scrolls past this height.
 pub const LIST_MAX_HEIGHT: f32 = 330.0;
 

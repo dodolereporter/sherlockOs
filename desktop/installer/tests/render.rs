@@ -201,6 +201,7 @@ mod tests {
                     Page::Welcome,
                     Page::Keyboard,
                     Page::Network,
+                    Page::Modules,
                     Page::Disk,
                     Page::Account,
                     Page::Summary,
@@ -233,6 +234,41 @@ mod tests {
             }
         }
         color::set_active(color::Theme::Dark);
+        i18n::set_thread_language(None);
+    }
+
+    /// Lot S-30d: « Modules » from the network, on a machine with a dedicated card: Office and
+    /// Gaming checked, then WPS Office checked with its module, Creation added; the summary lists
+    /// them.
+    #[test]
+    fn the_modules_page_has_its_defaults_and_the_summary_lists_them() {
+        use sherlock_ui::modules::Module;
+        i18n::set_thread_language(Some(i18n::Language::French));
+        let mut installer = installer();
+        installer.require_network(true);
+        let _ = installer.update(Message::DedicatedCard(true));
+        assert_eq!(installer.choices.modules, [Module::Office, Module::Gaming]);
+        installer.show(Page::Modules);
+        snapshot(&installer, (1920.0, 1080.0), "modules-dedicated-fr-dark");
+        let _ = installer.update(Message::Module(Module::Office));
+        let _ = installer.update(Message::Wps(true));
+        let _ = installer.update(Message::Module(Module::Creation));
+        assert_eq!(
+            installer.choices.modules,
+            [
+                Module::Office,
+                Module::OfficeWps,
+                Module::Gaming,
+                Module::Creation
+            ]
+        );
+        snapshot(
+            &installer,
+            (1366.0, 768.0),
+            "modules-chosen-fr-dark-1366x768",
+        );
+        installer.show(Page::Summary);
+        snapshot(&installer, (1920.0, 1080.0), "summary-modules-fr-dark");
         i18n::set_thread_language(None);
     }
 
@@ -358,7 +394,8 @@ mod tests {
         assert!(installer.can_go_forward());
         let _ = installer.update(Message::Back);
         let _ = installer.update(Message::Next);
-        assert_eq!(installer.page(), Page::Disk);
+        // From the network, « Modules » comes before the disk (lot S-30d).
+        assert_eq!(installer.page(), Page::Modules);
         // NetworkManager absent, and no Wi-Fi card: the page says to plug a cable.
         installer.show(Page::Network);
         let _ = installer.update(Message::Net(Net::Read(Err(Problem::Absent("nm".into())))));

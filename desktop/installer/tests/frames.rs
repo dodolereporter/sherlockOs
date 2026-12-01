@@ -98,6 +98,7 @@ mod tests {
             Page::Welcome,
             Page::Keyboard,
             Page::Network,
+            Page::Modules,
             Page::Disk,
             Page::Account,
             Page::Summary,
