@@ -533,7 +533,8 @@ game mode here yet: they come with J7.
 
 ### Modules (S-30e)
 
-« Modules » adds and removes the modules of ADR 0060 (`docs/modules.md`), through the one path
+« Modules », in « Système » after « Mises à jour », adds and removes the modules of ADR 0060
+(`docs/modules.md`), through the one path
 Sherlock takes too, `sherlockos-update module` (`src/modules.rs`). Nothing runs as root in
 Control Room, and nothing is read off the interface thread.
 
