@@ -377,7 +377,7 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
 | S-16 | Multilib: Arch's `[multilib]` repository on the key and on installed systems, no 32-bit package installed | In review (#683), held for the modules (ADR 0060) |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | Done (#519, #520) |
-| S-18 | Docker Engine, Compose and Buildx started with the system, cgroups v2, the administrators in the group `docker` | In review (#682), held for the modules (ADR 0060) |
+| S-18 | Docker Engine, Compose, cgroups v2: the daemon started with the system, the administrators in the group `docker`, its data in subvolumes of its own | In review |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | Done (#509, #510, #511, #521) |
 | S-25c to S-25j | Updates without installing again: the installed system follows `[sherlockos]`, migrations of what no package owns, the upgrade test from the last preview, GRUB written again, Flatpak, `.pacnew` files, firmware told (ADR 0052, proposed) | Done (#636 to #644) |
 | S-26 | The everyday programs with the desktop: a browser, a terminal, Flatpak and printing | Done (#648) |

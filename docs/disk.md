@@ -59,7 +59,7 @@ runs the recipe on a root made of files, `arch-chroot` stood in for (`distro/dis
 | Item | Choice |
 | --- | --- |
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
-| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
+| Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`, `@docker` on `/var/lib/docker` and `@containerd` on `/var/lib/containerd` (Docker's images, containers and volumes, outside the snapshots of `@`: a rollback keeps them, `docs/containers.md`); zstd compression |
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
 | Initramfs | Without `autodetect` (built in a container), the keyboard, btrfs; `linux`'s systemd's, with `systemd.volatile=overlay` to boot a read-only snapshot, `linux-lts`'s busybox's, with grub-btrfs's overlay hook (`docs/splash.md`, lot S-31d) |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |

@@ -1,0 +1,32 @@
+#!/bin/sh
+# Puts each administrator (a member of wheel) in the group docker once, so that `docker` and the
+# containers server of Sherlock reach the system's daemon without sudo (lot S-18, docs/containers.md).
+# Run at each boot, before the logins, by sherlockos-docker-group.service: the account the
+# installer creates gets it at its first boot, as one created later in wheel. Each account is done
+# once: one taken out of docker afterwards stays out. The group docker gives the daemon, which is
+# root on the machine: it is given to those who are administrators already.
+#
+# Environment variables, for the tests only:
+#   SHERLOCKOS_DOCKER_GROUP_STATE   the accounts done, /var/lib/sherlockos/docker-group by default
+set -eu
+
+state="${SHERLOCKOS_DOCKER_GROUP_STATE:-/var/lib/sherlockos/docker-group}"
+
+getent group docker >/dev/null || exit 0
+members=$(getent group wheel | cut -d: -f4 | tr ',' ' ')
+for user in $members; do
+	# A name left in wheel whose account is gone.
+	id "$user" >/dev/null 2>&1 || continue
+	if [ -f "$state" ] && grep -qxF "$user" "$state"; then
+		continue
+	fi
+	case " $(id -nG "$user" 2>/dev/null) " in
+	*" docker "*) ;;
+	*)
+		gpasswd -a "$user" docker >/dev/null
+		echo "$user added to the group docker"
+		;;
+	esac
+	mkdir -p "$(dirname "$state")"
+	printf '%s\n' "$user" >>"$state"
+done
