@@ -2,6 +2,7 @@
 //!
 //! - `model`: reads `sherlock.glb` (skeleton, mesh, materials, textures, clips);
 //! - `locate`: where the file is found, since it is not in this repository;
+//! - `season`: the outfit of the day, among the seasonal variants of the model (lot M-02);
 //! - `clip`: samples the clips into poses, cross-fades them, lays face layers over a body
 //!   action with a weight per bone;
 //! - `render`: draws a pose with wgpu, multisampled, cut round for the bubble;
@@ -19,6 +20,7 @@ pub mod headless;
 pub mod locate;
 pub mod model;
 pub mod render;
+pub mod season;
 pub mod widget;
 
 pub use animator::{Animator, Mood};

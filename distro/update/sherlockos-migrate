@@ -77,14 +77,18 @@ is_pending() {
     [[ $((10#${1%%-*})) -gt $((10#$applied)) ]]
 }
 
+# Written in one piece: sherlockos-update of beta 1 reads it through `grep -q` under pipefail, which
+# stops reading at the first pending line; a line written after that failed on the closed pipe,
+# and the update then saw no migration at all (the upgrade test of lot S-18).
 status() {
-    local name
-    printf 'applied=%s\n' "$applied"
+    local name out
+    out="applied=$applied"$'\n'
     for name in "${list[@]}"; do
         if is_pending "$name"; then
-            printf 'pending=%s\n' "$name"
+            out+="pending=$name"$'\n'
         fi
     done
+    printf '%s' "$out"
 }
 
 # Each line a migration prints, in the journals, after its name.

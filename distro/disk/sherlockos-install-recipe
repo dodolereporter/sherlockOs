@@ -84,7 +84,9 @@ configure() {
     ln -sfn sherlockos-mirrors.d/0 "$mirrors"
 
     # snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
-    # system's language, that of its files (the installer writes the user's afterwards).
+    # system's language, that of its files (the installer writes the user's afterwards), and
+    # starts a read-only snapshot with a layer in memory: systemd's in linux's initramfs (lot
+    # S-31d), grub-btrfs-overlayfs in linux-lts's.
     sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
         >"$root/etc/snapper/configs/root"
     submenu=Snapshots
@@ -95,6 +97,7 @@ configure() {
     sed -i -e "s/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME=\"$submenu\"/" \
         -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
         -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
+        -e 's|^#\{0,1\}GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS=.*|GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"|' \
         "$root/etc/default/grub-btrfs/config"
     # The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
     # Without a serial console either (lot S-31c): systemd would start a login prompt on ttyS0,

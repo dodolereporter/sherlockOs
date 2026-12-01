@@ -20,7 +20,7 @@ developed first on an existing distribution, running on the project's own base.
 | J0 Foundations | Repository, CI, build container, QEMU bench, toolkit choice | CI green, a minimal image boots in QEMU unattended | Reached |
 | J1 Nested compositor | Windows, moving, corners, shadows, XWayland | A browser and a terminal run in the compositor, in a window | Reached |
 | J2 Shell | Bar, dock, launcher, notifications, component library | The desktop of the design is reproduced, animated dock included | Reached |
-| J3 Real session | DRM, login, lock, portals, settings, files | A week of daily work on it without going back to another desktop | In progress: features nearly all done (switching user in review), the week of daily work to check |
+| J3 Real session | DRM, login, lock, portals, settings, files | A week of daily work on it without going back to another desktop | In progress: the features done, the week of daily work to check |
 | J4 Sherlock v1 | Daemon, consents, journal, five MCP servers, animated mascot | The "restart front-next" scenario works end to end, consent included | Nearly done: the real trials remain |
 | J5 Bootable base | Arch Linux base, our signed pacman repository, archiso image factory | The image rebuilds from scratch in CI and takes a package update | Nearly done: the image builds and boots in CI, the signed repository, the updates and the upgrade test are in `main`; multilib and Docker in review |
 | J6 Desktop on our base | Arch's graphics stack, sound, network, our session by default | The desktop starts on our base in QEMU, then on real hardware | In progress: the key and the installed disk boot to our login screen in QEMU; installed on the reference laptop with beta 1 |
@@ -132,7 +132,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-43 | No lock on inactivity while a video plays (idle-inhibit) | Done (#247) |
 | D-47 | logind's idle inhibitor held during a fullscreen video, a game or a presentation | Done |
 | D-44 | XDG autostart | Done |
-| D-53 | Every application the session starts in a systemd scope of its own, its output in the user's journal (`docs/app-logs.md`) | In review (#748) |
+| D-53 | Every application the session starts in a systemd scope of its own, its output in the user's journal (`docs/app-logs.md`) | Done (#748) |
 | D-46, Q-39 | Layer-shell offered on the shell socket only; the session's programs out of `PATH` | Done (#247) |
 
 ### Login
@@ -152,7 +152,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-24i | The login screen writes to the journal, as `sherlockos-greeter` | Done (#710) |
 | D-24j | A commit drawn once its GPU work is done (the login screen frozen until the mouse moved) | Done (#721) |
 | D-24m | Switching user starts our login screen on a free console from 8 to 12 (ADR 0056) | Done (#731) |
-| D-24n to D-24r | "Switch user" from the lock screen and the bar, back to one's session, an administrator's password to power off with two sessions (`docs/greeter.md`, ADR 0056) | In review (#745) |
+| D-24n to D-24r | "Switch user" from the lock screen and the bar, back to one's session, an administrator's password to power off with two sessions (`docs/greeter.md`, ADR 0056) | Done (#745) |
 | Q-106, Q-107 | The lock screen checks the password through Arch's `system-auth`, shows the account's full name | Done |
 
 ### Bar and notifications
@@ -240,7 +240,7 @@ on the desktop, is still to be checked on the reference laptop.
 | E-17a, E-17b | Primary selection in Evidence's and Control Room's fields | Done |
 | E-18a, E-18b | Colour tags as the Finder's, in the sidebar and the search | Done (#545, #546) |
 | E-19 | Drag and drop everywhere: onto the sidebar, through the document portal | Done (#594) |
-| E-20 to E-20c | SherlockOS's own icons for the file types, places and states; the author's icons in Control Room | Done (#625, #713, #724) |
+| E-20 to E-20d | SherlockOS's own icons for the file types, places and states; the author's icons in Control Room; Sherlock's application tile and desktop entry | Done (#625, #713, #724, #754) |
 | E-21, E-22 | A press takes an item, the lasso on the background only, Evidence's own log; the sidebar's edge on the window's body | Done (#706, #738) |
 | UI-12a, UI-12b | Blur behind Evidence's popups, sidebar and sheets | Done |
 
@@ -259,7 +259,9 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
 | D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26r | « Utilisateurs » on AccountsService: the accounts, a new one, a name, a picture, a password, a removal | Done (#742) |
-| D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | In review |
+| D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | Done (#751) |
+| D-26t | The sidebar in sections (« Connexions », « Écrans et son », « Personnalisation », « Saisie », « Sécurité et comptes », « Système »), each page declaring its own | In review (#756) |
+| D-26u | « Utilisateurs »: an existing account made an administrator or a standard one, never the last administrator | Done (#757) |
 
 ### Design system and icons
 
@@ -280,7 +282,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-30e | Softer lights, the face no longer turns white | Done |
 | Q-33, Q-50 | The still fallback picture stays in its frame; the eyes turn together | Done |
 | M-01 | Sherlock's eyes and head follow the pointer, then rest and glance around | Done (#581) |
-| - | Seasonal variants chosen by the date | Planned |
+| M-02 | Seasonal outfits chosen by the local date: the ten of the model's repository, Christmas in the winter one until its own exists, « Tenues de saison » in Control Room | In review |
 
 ### Hardware
 
@@ -306,8 +308,8 @@ on the desktop, is still to be checked on the reference laptop.
 | Q-53 to Q-56, Q-59, Q-70, Q-71, Q-74, Q-75, Q-77 | `sherlock-ui` without iced checked in CI, ADRs accepted, every CI test bounded to five minutes, tests without timing the machine | Done |
 | Q-76 | The rules gathered in `CONTRIBUTING.md`, identity and design in `docs` | Done (#544) |
 | Q-78 | The preview tested without timing the machine | Done (#557) |
-| Q-79 to Q-145 | The roadmap following `main`, the CI on the author's runners and GitHub's, heavy jobs only where needed, flaky tests fixed at their cause, the session's `PATH` and folders | Done |
-| Q-110 | The user's journey on the installed disk: login with the keyboard, lock, every application of the menu | In review (#699) |
+| Q-79 to Q-148 | The roadmap following `main`, the CI on the author's runners and GitHub's, heavy jobs only where needed, flaky tests fixed at their cause, the session's `PATH` and folders | Done |
+| Q-110 | The user's journey on the installed disk: login with the keyboard, lock, every application of the menu | Done (#699) |
 | I-01a, I-01b | Translations: ADR 0047 and their infrastructure, Evidence in French and English | Done (#554, #556) |
 | I-02a to I-10 | The dock, the bar, the launcher, the compositor, the lock, Control Room, the notifications and Sherlock in French and English; the language and the keyboard chosen on the login screen; « Langue et région » in Control Room | Done |
 | W-01 | The project's site, built and published with GitHub Pages | Not merged (#548, #549 closed) |
@@ -342,7 +344,7 @@ Code and Docker.
 | A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | Done (A-24c to A-24e; #593, #669) |
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), pacman, games, the showcase scenarios | Planned (the companion off by default until then, #647) |
 | A-27 | MCP server: notifications, the recent ones read and one sent as Sherlock, each with a consent (ADR 0054, proposed) | Done (#667) |
-| - | Sandboxes MCP server | Planned |
+| A-29 | MCP server: sandboxes, throwaway, under bubblewrap: sealed by default, a folder or the network only with a consent, each command of an open one asked (ADR 0061, accepted) | Done |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
 | A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
 | A-28 | Sherlock's application: conversations kept and searched, attached files, projects, the hand-over from the launcher (ADR 0058, accepted) | Done (A-28a to A-28f, #704 to #733) |
@@ -369,12 +371,13 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-12 | Our pacman repository: recipes of our programs, built in CI in an `archlinux` container | Done |
 | S-12b, S-12c | `sherlockos-keyring` and ADR 0045: the signed repository published as a GitHub release, behind a signed index | Done (#502, #505) |
 | S-37 | Only what changed is published: a package that installs what the published one does keeps its version and signature | Done (#746) |
+| S-39 | `broadcom-wl` reproducible: the kernel set's modules built at the set's date, so that the publication keeps them | In review (#758) |
 | S-13 | NetworkManager (ADR 0043), the account, wheel administrators, French and AZERTY by default | Done |
 | S-14 | `sherlockos-desktop`: the graphics stack, PipeWire, the portals and the fonts | Done (#517) |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
 | S-16 | Multilib: Arch's `[multilib]` repository on the key and on installed systems, no 32-bit package installed | In review (#683), held for the modules (ADR 0060) |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | Done (#519, #520) |
-| S-18 | Docker Engine, Compose and Buildx started with the system, cgroups v2, the administrators in the group `docker` | In review (#682), held for the modules (ADR 0060) |
+| S-18 | Docker Engine, Compose, cgroups v2: the daemon started with the system, the administrators in the group `docker`, its data in subvolumes of its own | In review |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | Done (#509, #510, #511, #521) |
 | S-25c to S-25j | Updates without installing again: the installed system follows `[sherlockos]`, migrations of what no package owns, the upgrade test from the last preview, GRUB written again, Flatpak, `.pacnew` files, firmware told (ADR 0052, proposed) | Done (#636 to #644) |
 | S-26 | The everyday programs with the desktop: a browser, a terminal, Flatpak and printing | Done (#648) |
@@ -388,7 +391,7 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | Done (#707) |
 | S-33 | The NVIDIA modules' version follows both kernels | Done (#709) |
 | S-34, S-36 | The installer explains Intel's RAID mode (RST, VMD) when it hides the NVMe disk: AHCI in the BIOS, and how to keep Windows starting; the installation tested on NVMe, SATA and USB disks and with virtio-gpu | Done (#743) |
-| - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
+| D-25k | Hardening: `kernel.yama.ptrace_scope=1`, in `/usr/lib/sysctl.d` with `sherlockos-compositor` | Done |
 
 ## J7 and J8: NVIDIA, Steam and game mode
 
@@ -427,6 +430,9 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-21 | Installer: the engine and its automated install, tested in the CI (S-21a, S-21b); the window, beside Windows, LUKS2, Wi-Fi, keyboard, English first (S-21c to S-21m, S-21s, S-21x) | Done |
 | S-28, S-29 | The install key opens the installer without a login; the encrypted volume closed whatever held it | Done (#679, #684) |
 | S-31 | The installed initramfs holds the machine's drivers, the rescue kernel's every one | Done (#711) |
+| S-31c | No serial console on installed systems | Done (#747) |
+| S-31d | linux's initramfs is systemd's, the disk's question in the splash; GRUB in the system's language | In review (#752) |
+| S-38 | The presentation of beta 2 | In review (#755) |
 | S-21n to S-21v | One install key per release, from the network, in one file: the installer alone in kiosk mode, GRUB in SherlockOS's theme, a key under 2 GiB (ADR 0055) | In review (#744) |
 | - | Secure Boot with the machine's own keys (`sbctl`), the encrypted disk unlocked by the TPM2 | Planned (beta 2) |
 | S-30 | A base and modules (Office, Gaming, Development, Creation), chosen at the installation and changed in Control Room (ADR 0060) | ADR in `main` (#712); the lots planned |

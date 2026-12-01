@@ -200,11 +200,14 @@ impl Companion {
             Task::none()
         } else {
             self.model_asked = true;
+            let settings = self.files.settings.clone();
             Task::perform(
-                async {
-                    sherlock_3d::locate::find()
-                        .and_then(|path| Model::open(&path).ok())
-                        .map(Arc::new)
+                async move {
+                    // Dressed for the date, unless `seasons = off` (lot M-02).
+                    let date = desktop_config::sherlock::seasons(settings.as_deref())
+                        .then(sherlock_3d::season::today)
+                        .flatten();
+                    sherlock_3d::locate::open(date).map(Arc::new)
                 },
                 Message::Model,
             )
