@@ -88,7 +88,7 @@ edges, and keep backups.
 | Version | Date | What it is |
 | --- | --- | --- |
 | `v2027.0.0-beta.1` | 30 November 2026 | The first public preview: the desktop, Evidence, Control Room, Sherlock, the installer (erase a disk or install beside Windows, encryption optional), automatic updates |
-| `v2027.0.0-beta.2` | 1 December 2026 | One install key that installs from the network, the Sherlock app, a fuller Control Room, NVIDIA cards, switching user; see its notes |
+| `v2027.0.0-beta.2` | 1 December 2026 | One install key that installs from the network, the Sherlock app, a fuller Control Room, NVIDIA cards, switching user, Secure Boot and the TPM chip, modules; see its notes |
 | Beta 3 | Planned | Steam and Proton, game mode, the Lab (sandboxes and project templates) |
 
 Each release has its notes, in English and in French, on the
@@ -136,10 +136,11 @@ Each release has its notes, in English and in French, on the
 The installer and the key are described in [docs/installer.md](docs/installer.md) and
 [ADR 0055](docs/adr/0055-one-network-install-key.md).
 
-**Secure Boot.** The key does not start under Secure Boot: turn it off to install. Secure Boot with
-the machine's own keys, and an encrypted disk unlocked by the TPM chip, are decided
-([ADR 0059](docs/adr/0059-secure-boot-with-own-keys-and-tpm2-unlocking.md)); the
-[roadmap](ROADMAP.md) says where they stand.
+**Secure Boot.** The key does not start under Secure Boot: turn it off to install. Once installed,
+Control Room's Security page turns on Secure Boot with the machine's own keys, then lets an
+encrypted disk unlock through the TPM chip; both stay optional
+([ADR 0059](docs/adr/0059-secure-boot-with-own-keys-and-tpm2-unlocking.md),
+[docs/secure-boot.md](docs/secure-boot.md)).
 
 ## Updating
 
@@ -170,8 +171,8 @@ How it works: [docs/updates.md](docs/updates.md). How the repository is publishe
 ## A base and modules
 
 [ADR 0060](docs/adr/0060-a-base-and-modules.md) splits SherlockOS into **a base**, always
-installed, and **modules** you choose at the installation and change later in Control Room, a
-module removed as well:
+installed, and **modules** you add or remove in Control Room's Modules page; a new installation gets Office
+and Development, and the installer will offer the choice in a later preview:
 
 | Part | What it brings |
 | --- | --- |
@@ -181,9 +182,7 @@ module removed as well:
 | Development | Docker Engine, Compose and Buildx, Git, the build tools; later the sandboxes and the Lab |
 | Creation | GIMP, Krita, Inkscape, Kdenlive, Audacity |
 
-The decision is accepted and its lots are being built, in the order the ADR gives; until they
-are merged, one meta-package, `sherlockos-desktop`, brings the same programs to every system. A
-system installed earlier keeps everything it has: nothing is removed without you. The
+A system installed earlier keeps everything it has: nothing is removed without you. The
 [roadmap](ROADMAP.md) tracks each lot.
 
 ## Sherlock and his consents

@@ -95,7 +95,7 @@ portables. Attends-toi à quelques imperfections, et garde des sauvegardes.
 | Version | Date | Ce que c'est |
 | --- | --- | --- |
 | `v2027.0.0-beta.1` | 30 novembre 2026 | La première préversion publique : le bureau, Evidence, Control Room, Sherlock, l'installeur (effacer un disque ou installer à côté de Windows, chiffrement au choix), les mises à jour automatiques |
-| `v2027.0.0-beta.2` | 1er décembre 2026 | Une seule clé d'installation, qui installe depuis le réseau, l'app Sherlock, un Control Room plus complet, les cartes NVIDIA, le changement d'utilisateur ; voir ses notes |
+| `v2027.0.0-beta.2` | 1er décembre 2026 | Une seule clé d'installation, qui installe depuis le réseau, l'app Sherlock, un Control Room plus complet, les cartes NVIDIA, le changement d'utilisateur, Secure Boot et la puce TPM, les modules ; voir ses notes |
 | Bêta 3 | Prévue | Steam et Proton, le mode jeu, le Labo (bacs à sable et modèles de projet) |
 
 Chaque version a ses notes, en anglais et en français, sur la
@@ -150,10 +150,11 @@ Chaque version a ses notes, en anglais et en français, sur la
 L'installeur et la clé sont décrits dans [docs/installer.md](docs/installer.md) et
 l'[ADR 0055](docs/adr/0055-one-network-install-key.md).
 
-**Secure Boot.** La clé ne démarre pas sous Secure Boot : désactive-le pour installer. Secure Boot
-avec les clés propres à ta machine, et un disque chiffré déverrouillé par la puce TPM, sont
-décidés ([ADR 0059](docs/adr/0059-secure-boot-with-own-keys-and-tpm2-unlocking.md)) ; la
-[feuille de route](ROADMAP.md) dit où ils en sont.
+**Secure Boot.** La clé ne démarre pas sous Secure Boot : désactive-le pour installer. Une fois
+le système installé, la page Sécurité de Control Room active Secure Boot avec les clés propres à
+ta machine, puis le déverrouillage d'un disque chiffré par la puce TPM ; les deux restent
+facultatifs ([ADR 0059](docs/adr/0059-secure-boot-with-own-keys-and-tpm2-unlocking.md),
+[docs/secure-boot.md](docs/secure-boot.md)).
 
 ## Mettre à jour
 
@@ -185,8 +186,9 @@ Le fonctionnement : [docs/updates.md](docs/updates.md). La publication du dépô
 ## Un socle et des modules
 
 L'[ADR 0060](docs/adr/0060-a-base-and-modules.md) découpe SherlockOS en **un socle**, toujours
-installé, et des **modules** que tu choisis à l'installation et changes ensuite dans Control
-Room, un module pouvant aussi être retiré :
+installé, et des **modules** que tu ajoutes ou retires dans la page Modules de Control Room ; une
+nouvelle installation reçoit Bureautique et Développement, et l'installateur proposera le choix
+dans une prochaine préversion :
 
 | Partie | Ce qu'elle apporte |
 | --- | --- |
@@ -196,9 +198,7 @@ Room, un module pouvant aussi être retiré :
 | Développement | Docker Engine, Compose et Buildx, Git, les outils de compilation ; plus tard les bacs à sable et le Labo |
 | Création | GIMP, Krita, Inkscape, Kdenlive, Audacity |
 
-La décision est acceptée et ses lots sont en cours, dans l'ordre que donne l'ADR ; tant qu'ils ne
-sont pas fusionnés, un seul méta-paquet, `sherlockos-desktop`, apporte les mêmes programmes à
-tous les systèmes. Un système installé avant garde tout ce qu'il a : rien n'est retiré sans toi.
+Un système installé avant garde tout ce qu'il a : rien n'est retiré sans toi.
 La [feuille de route](ROADMAP.md) suit chaque lot.
 
 ## Sherlock et ses accords
