@@ -120,6 +120,9 @@ jobs:
       - name: just test-publish
         run: just test-publish
 
+      - name: just test-reuse
+        run: just test-reuse
+
       - name: just test-release
         run: just test-release
 
@@ -317,6 +320,22 @@ jobs:
 
       - name: Add the kernel set to the repository
         run: distro/arch/container.sh distro/kernels/merge.sh
+
+      # Only what changed is published (lot S-37): a package whose content is the one of the
+      # release published now is replaced by it, with its version and its signature, so that
+      # installed systems do not download it again. Before the signature, and on pull requests
+      # too: their image, installation and upgrade test what main would publish. Nothing is
+      # reused when the published release cannot be read (docs/publishing.md).
+      - name: Reuse the packages published unchanged
+        run: |
+          set -o pipefail
+          distro/arch/container.sh distro/packages/reuse.sh | tee "$RUNNER_TEMP/reuse.log"
+          {
+            echo '### Packages reused from the release published'
+            echo '```text'
+            grep -v '^::' "$RUNNER_TEMP/reuse.log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
       # The key goes to this step alone, never to a job that runs a recipe.
