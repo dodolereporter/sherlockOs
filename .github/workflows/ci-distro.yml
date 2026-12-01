@@ -971,7 +971,8 @@ jobs:
           name: sherlockos-image
           path: distro/output/image
 
-      # The releases v<version>-beta.<n> and -rc.<n> of lot S-24; none yet: the self test.
+      # The releases v<version>-beta.<n> and -rc.<n> of lot S-24: a network key comes with the
+      # release of the packages it was published with, which test-upgrade serves (lot S-24c).
       - name: The install key of the last preview
         id: previous
         env:

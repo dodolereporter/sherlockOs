@@ -7,7 +7,9 @@
 #   upgrade.sh <iso> <drive> [previous iso]
 #
 # Without a previous preview, the system installed from <iso> itself is updated: the update, its
-# migrations, the restart and the comparison are tested, not a change of release.
+# migrations, the restart and the comparison are tested, not a change of release. A previous
+# network key (ADR 0055) installs from previous-drive.img beside <drive>, which prepare.sh makes of
+# the release of the packages it was published with (lot S-24c); beta 1's key carries its system.
 #
 # Environment variables: BOOT_MEMORY and INSTALL_TIMEOUT as for install.sh, and
 #   UPGRADE_TIMEOUT  seconds given to the update, 1800 by default
@@ -45,7 +47,15 @@ boot "$output/new/disk.qcow2" new-state "$here/upgrade/guest-state.sh"
 
 if [[ -n "$previous" ]]; then
     printf 'upgrade: the system of the last preview (%s)\n' "$(basename "$previous")"
-    INSTALL_OUTPUT="$output/previous" "$here/install.sh" "$previous"
+    previous_drive="$(dirname "$drive")/previous-drive.img"
+    if [[ -f "$(dirname "$previous")/packages" ]]; then
+        [[ -f "$previous_drive" ]] ||
+            { printf 'upgrade: FAILED, no %s for the network key of the last preview\n' "$previous_drive"; exit 1; }
+        printf 'upgrade: it installs %s\n' "$(sed -n 's/^tag=//p' "$(dirname "$previous")/packages")"
+        INSTALL_MIRROR="$previous_drive" INSTALL_OUTPUT="$output/previous" "$here/install.sh" "$previous"
+    else
+        INSTALL_OUTPUT="$output/previous" "$here/install.sh" "$previous"
+    fi
     system="$output/previous/disk.qcow2"
 else
     printf 'upgrade: no preview published yet: the system installed from this run is updated to itself\n'

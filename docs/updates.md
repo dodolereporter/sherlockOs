@@ -340,8 +340,13 @@ anything is published:
    checked with its signature by the project key; `distro/tests/upgrade/previous.sh`), installed
    the same way. Without a preview yet, the new system of step 1 itself. A network key (ADR 0055)
    names in its notes the release of the packages it installs: `previous.sh` writes it beside the
-   key (`packages`: `tag=`, `arch_snapshot=`); serving that release on the bench's mirror, to
-   install the preview from it, is still to do.
+   key (`packages`: `tag=`, `arch_snapshot=`). `prepare.sh <previous iso>` then downloads that
+   release (kept for ever by `publish.sh`), signs it again with the throwaway key of step 3, and
+   lays it out on a drive of its own, `previous-drive.img`, with Arch's packages of the disk's
+   list (read from that release's installer) at that date, downloaded from the archive into a
+   cache thrown away afterwards; the preview's key installs from it, as a user's key did from
+   GitHub on the day of the preview, its installer brought up to date first (lot S-24c). Beta 1's
+   key carries its system and needs none.
 3. **The update**: `distro/tests/upgrade/prepare.sh` (Arch container) puts this run's repository
    on a drive, signed again by a throwaway key and laid out as GitHub serves a release, behind an
    index of that key. The system boots with that drive and `guest-upgrade.sh`, which trusts the
