@@ -5,7 +5,6 @@
 
 use std::fmt;
 use std::io;
-use std::process::Command;
 use std::sync::Arc;
 
 /// The settings application.
@@ -37,7 +36,8 @@ impl Start for Spawn {
             .map(|dir| std::path::Path::new(&dir).join(program))
             .filter(|path| path.is_file())
             .unwrap_or_else(|| program.into());
-        let mut command = Command::new(path);
+        // In a systemd scope of its own, its output in the user's journal (lot D-53).
+        let mut command = mime_apps::launch::command(program, path);
         command.args(args);
         sherlock_ui::gpu::for_child(&mut command);
         let mut child = command.spawn()?;

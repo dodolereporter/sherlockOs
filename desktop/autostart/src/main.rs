@@ -3,7 +3,7 @@
 //! session unless `session.conf` says not to (lot D-49). It stops once the last one is started.
 
 use std::{
-    process::{Command, ExitCode, Stdio},
+    process::{ExitCode, Stdio},
     time::Instant,
 };
 
@@ -63,9 +63,10 @@ fn main() -> ExitCode {
 }
 
 /// Starts `launch`, logged under `what`. Nothing goes through a shell. The child does not
-/// inherit a choice of renderer.
+/// inherit a choice of renderer. It runs in a systemd scope of its own, its output in the
+/// user's journal under its id (`mime_apps::launch`, lot D-53), no longer in the session's log.
 fn spawn(id: &str, launch: &Launch, what: &str) {
-    let mut command = Command::new(&launch.program);
+    let mut command = mime_apps::launch::command(id, &launch.program);
     command.args(&launch.args).stdin(Stdio::null());
     if let Some(dir) = &launch.working_dir {
         command.current_dir(dir);
