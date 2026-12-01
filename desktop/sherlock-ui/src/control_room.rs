@@ -15,6 +15,9 @@ pub const SIDEBAR_PADDING: (f32, f32) = (12.0, 10.0);
 /// Gap between two entries of the sidebar (board), and below the search field.
 pub const NAV_GAP: f32 = metrics::GAP_TIGHT;
 pub const SEARCH_GAP: f32 = 8.0;
+/// Gap above the last section of the sidebar, which has no title (lot D-26t): a section
+/// title's own gap above it, and the one below it.
+pub const SECTION_GAP: f32 = metrics::NAV_SECTION_PADDING.0 + metrics::NAV_SECTION_PADDING.2;
 /// Gap between the cards of a page (board), and between the title and its subtitle.
 pub const CARD_GAP: f32 = metrics::GAP_SECTION;
 pub const TITLE_GAP: f32 = metrics::GAP_TIGHT;
@@ -84,6 +87,9 @@ pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
 pub const COMING_LINES: usize = 5;
 /// Above and below each of those rows, taller than a setting's.
 pub const LIST_ROW_PADDING: f32 = 6.0;
+/// The picture before a row's name or a card's title (lot E-20d): down by this much, level with
+/// the first line of text.
+pub const LEADING_ICON_TOP: f32 = 1.0;
 /// The least battery the updates install on, offered (lot D-26k, `update.conf`).
 pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
 /// Width of the menus of the time and the battery of the updates.
@@ -183,6 +189,13 @@ pub mod texts {
     pub const SEARCH: Tr = Tr("cr-search");
     pub const NO_RESULT: Tr = Tr("cr-no-result");
     pub const SHOW_SIDEBAR: Tr = Tr("cr-show-sidebar");
+    // The sections of the sidebar (lot D-26t).
+    pub const SECTION_CONNECTIONS: Tr = Tr("cr-section-connections");
+    pub const SECTION_DISPLAYS_SOUND: Tr = Tr("cr-section-displays-sound");
+    pub const SECTION_PERSONALIZATION: Tr = Tr("cr-section-personalization");
+    pub const SECTION_INPUT: Tr = Tr("cr-section-input");
+    pub const SECTION_SECURITY: Tr = Tr("cr-section-security");
+    pub const SECTION_SYSTEM: Tr = Tr("cr-section-system");
     /// Under a setting whose file cannot be read or written: it is left alone.
     pub const LOCKED_FILE: Tr = Tr("cr-locked-file");
 
@@ -239,6 +252,10 @@ pub mod texts {
     pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
     pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
     pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+    // « Sherlock » (lot M-02): his outfit by the date.
+    pub const PRESENCE_SEASONS: Tr = Tr("cr-presence-seasons");
+    pub const PRESENCE_SEASONS_HELP: Tr = Tr("cr-presence-seasons-help");
+    pub const PRESENCE_SEASONS_WORDS: Tr = Tr("cr-presence-seasons-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
@@ -984,6 +1001,15 @@ pub mod texts {
     pub const ACCOUNT_WORDS: Tr = Tr("cr-account-words");
     pub const PASSWORD_WORDS: Tr = Tr("cr-password-words");
     pub const PICTURE_WORDS: Tr = Tr("cr-picture-words");
+    // An account's type (lot D-26u).
+    pub const ACCOUNT_TYPE: Tr = Tr("cr-account-type");
+    pub const ACCOUNT_TYPE_WORDS: Tr = Tr("cr-account-type-words");
+    pub const LAST_ADMIN_SELF: Tr = Tr("cr-last-admin-self");
+    pub const MAKE_STANDARD: Tr = Tr("cr-make-standard");
+    pub const MAKE_ADMINISTRATOR: Tr = Tr("cr-make-administrator");
+    pub const DEMOTE_QUESTION: Tr = Tr("cr-demote-question");
+    pub const DEMOTE_HELP: Tr = Tr("cr-demote-help");
+    pub const DEMOTE: Tr = Tr("cr-demote");
 
     /// « camille · Administrateur ».
     pub fn account_line(login: &str, admin: bool) -> String {
@@ -1090,6 +1116,92 @@ pub mod texts {
     /// The number of a snapshot: « n° 42 ».
     pub fn snapshot_number(number: u32) -> String {
         crate::t!("cr-snapshot-number", number = number)
+    }
+
+    // « Barre » (lot D-26s): what the bar shows beside its icons, in `bar.conf`.
+    pub const BAR: Tr = Tr("cr-bar");
+    pub const BAR_ABOUT: Tr = Tr("cr-bar-about");
+    pub const CLOCK_CARD: Tr = Tr("cr-clock-card");
+    pub const BAR_DATE: Tr = Tr("cr-bar-date");
+    pub const BAR_DATE_HELP: Tr = Tr("cr-bar-date-help");
+    pub const BAR_SECONDS: Tr = Tr("cr-bar-seconds");
+    pub const BAR_SECONDS_HELP: Tr = Tr("cr-bar-seconds-help");
+    pub const BAR_PERCENT: Tr = Tr("cr-bar-percent");
+    pub const BAR_PERCENT_HELP: Tr = Tr("cr-bar-percent-help");
+    pub const BAR_NOTE: Tr = Tr("cr-bar-note");
+    pub const BAR_WORDS: Tr = Tr("cr-bar-words");
+
+    // « Conteneurs » (lot D-26s): Docker through its socket.
+    pub const CONTAINERS: Tr = Tr("cr-containers");
+    pub const CONTAINERS_ABOUT: Tr = Tr("cr-containers-about");
+    pub const DOCKER_LOADING: Tr = Tr("cr-docker-loading");
+    pub const DOCKER_SERVICE: Tr = Tr("cr-docker-service");
+    pub const DOCKER_ABSENT: Tr = Tr("cr-docker-absent");
+    pub const DOCKER_STOPPED: Tr = Tr("cr-docker-stopped");
+    pub const DOCKER_DENIED: Tr = Tr("cr-docker-denied");
+    pub const DOCKER_START_REFUSED: Tr = Tr("cr-docker-start-refused");
+    pub const DOCKER_STATE_RUNNING: Tr = Tr("cr-docker-state-running");
+    pub const DOCKER_STATE_ABSENT: Tr = Tr("cr-docker-state-absent");
+    pub const DOCKER_STATE_STOPPED: Tr = Tr("cr-docker-state-stopped");
+    pub const DOCKER_STATE_DENIED: Tr = Tr("cr-docker-state-denied");
+    pub const START: Tr = Tr("cr-start");
+    pub const STOP: Tr = Tr("cr-stop");
+    pub const CONTAINER_LIST: Tr = Tr("cr-container-list");
+    pub const CONTAINER_LIST_HELP: Tr = Tr("cr-container-list-help");
+    pub const NO_CONTAINER: Tr = Tr("cr-no-container");
+    pub const CONTAINER_RUNNING: Tr = Tr("cr-container-running");
+    pub const CONTAINER_PAUSED: Tr = Tr("cr-container-paused");
+    pub const CONTAINER_RESTARTING: Tr = Tr("cr-container-restarting");
+    pub const CONTAINER_EXITED: Tr = Tr("cr-container-exited");
+    pub const CONTAINER_CREATED: Tr = Tr("cr-container-created");
+    pub const CONTAINER_OTHER: Tr = Tr("cr-container-other");
+    pub const CONTAINER_FAILED: Tr = Tr("cr-container-failed");
+    pub const DOCKER_DISK: Tr = Tr("cr-docker-disk");
+    pub const DOCKER_DISK_LOADING: Tr = Tr("cr-docker-disk-loading");
+    pub const DOCKER_DOCS: Tr = Tr("cr-docker-docs");
+    pub const DOCKER_DOCS_HELP: Tr = Tr("cr-docker-docs-help");
+    pub const CONTAINERS_WORDS: Tr = Tr("cr-containers-words");
+    pub const DOCKER_DISK_WORDS: Tr = Tr("cr-docker-disk-words");
+
+    // « Jeu et carte graphique » (lot D-26s): the cards, their drivers, NVIDIA's modules.
+    pub const GRAPHICS_PAGE: Tr = Tr("cr-graphics-page");
+    pub const GRAPHICS_PAGE_ABOUT: Tr = Tr("cr-graphics-page-about");
+    pub const GPUS: Tr = Tr("cr-gpus");
+    pub const GPUS_HELP: Tr = Tr("cr-gpus-help");
+    pub const GPU_NO_DRIVER: Tr = Tr("cr-gpu-no-driver");
+    pub const GPU_ASLEEP: Tr = Tr("cr-gpu-asleep");
+    pub const GPU_AWAKE: Tr = Tr("cr-gpu-awake");
+    pub const GPU_BUILTIN_SCREEN: Tr = Tr("cr-gpu-builtin-screen");
+    pub const GPU_NO_SCREEN: Tr = Tr("cr-gpu-no-screen");
+    pub const NVIDIA_DRIVER: Tr = Tr("cr-nvidia-driver");
+    pub const NVIDIA_INSTALLED_HELP: Tr = Tr("cr-nvidia-installed-help");
+    pub const NVIDIA_OFFERED_HELP: Tr = Tr("cr-nvidia-offered-help");
+    pub const NVIDIA_OLD_HELP: Tr = Tr("cr-nvidia-old-help");
+    pub const NVIDIA_FIRMWARE_HELP: Tr = Tr("cr-nvidia-firmware-help");
+    pub const NVIDIA_UNKNOWN_HELP: Tr = Tr("cr-nvidia-unknown-help");
+    pub const NVIDIA_NOT_INSTALLED: Tr = Tr("cr-nvidia-not-installed");
+    pub const GPUS_WORDS: Tr = Tr("cr-gpus-words");
+    pub const NVIDIA_WORDS: Tr = Tr("cr-nvidia-words");
+
+    /// « Docker 29.1.0 est en marche. »
+    pub fn docker_running(version: &str) -> String {
+        crate::t!("cr-docker-running", version = version)
+    }
+
+    /// « 4,2 Go d'images, 120 Mo de conteneurs… » (lot D-26s).
+    pub fn docker_disk_help(images: &str, containers: &str, volumes: &str, cache: &str) -> String {
+        crate::t!(
+            "cr-docker-disk-help",
+            images = images,
+            containers = containers,
+            volumes = volumes,
+            cache = cache
+        )
+    }
+
+    /// « Pilote amdgpu ».
+    pub fn gpu_driver(driver: &str) -> String {
+        crate::t!("cr-gpu-driver", driver = driver)
     }
 
     /// Hour of the day as the menus show it: « 07:30 ».

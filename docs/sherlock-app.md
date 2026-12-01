@@ -12,8 +12,11 @@ attached files, projects and the hand-over from the launcher follow.
 An `xdg_toplevel` window made by `iced_exwlshell`, as Control Room's (ADR 0029), app id
 `sherlock-app`, 1100 by 720 at first. It draws its own title bar: Sherlock's icon, « Sherlock »,
 the title of the conversation open, the three window buttons; a drag moves it, a double click
-maximizes it. Its desktop file waits for its icon: the theme's rule wants it named after it
-(`sherlock-app`), an icon asked of the author; Sherlock's current icon stands in meanwhile.
+maximizes it. Its desktop entry, `sherlock-app.desktop` (lot E-20d), names its icon after it,
+`sherlock-app`: the author's tile in SherlockOS's icon theme, Sherlock's drawing in hicolor. It
+runs `sherlock-app --attach %f`: a file opened with Sherlock is attached to the next request,
+and from the menu, without a file, the window shows itself. `sherlockos-shell` links
+`/usr/bin/sherlock-app` to the program, as Evidence, so that the entry finds it (Q-105).
 
 **In the session** (lot A-28h): the package `sherlockos-shell` ships `sherlock-app` and
 `sherlock-conversations` in `/usr/lib/sherlockos`; `sherlockos-session` starts

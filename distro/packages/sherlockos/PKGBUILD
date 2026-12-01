@@ -51,6 +51,13 @@ source=("sherlockos-$pkgver.tar.gz"
   "sherlock-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/sherlock.glb")
 sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
 noextract=("sherlock-$_mascot.glb")
+# Its seasonal outfits (lot M-02), `<name>=<SHA-256>` each, from assets/mascot/seasons.sha256.
+read -ra _seasons <<<"${SHERLOCKOS_MASCOT_SEASONS:-}"
+for _season in "${_seasons[@]}"; do
+  source+=("sherlock-${_season%%=*}-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/saisons/sherlock-${_season%%=*}.glb")
+  sha256sums+=("${_season#*=}")
+  noextract+=("sherlock-${_season%%=*}-$_mascot.glb")
+done
 
 # Cargo's target folder: in the sources, or one kept from the builds before, outside them, when
 # build.sh is given one (the CI's runners, docs/packages.md).
@@ -144,6 +151,12 @@ package_sherlockos-shell() {
   install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"
   install -Dm644 -t "$pkgdir/usr/share/sherlockos/lock" assets/lock/lock-dark.jpg \
     assets/lock/lock-light.jpg
+  # Sherlock's application, in the PATH as Evidence: its desktop entry runs `sherlock-app`
+  # (Q-105); its icon is the author's tile in SherlockOS's icon theme (lot E-20d).
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/sherlock-app "$pkgdir/usr/bin/sherlock-app"
+  install -Dm644 desktop/sherlock-app/sherlock-app.desktop \
+    "$pkgdir/usr/share/applications/sherlock-app.desktop"
   # The application icons, a hicolor theme that only the session sees.
   install -d "$pkgdir/usr/share/sherlockos/icons"
   cp -r --no-preserve=ownership desktop/sherlock-ui/icons/hicolor \
@@ -322,9 +335,21 @@ package_sherlockos-plymouth() {
   cp -r target/plymouth "$pkgdir/usr/share/plymouth/themes/sherlockos"
   find "$pkgdir/usr/share/plymouth/themes/sherlockos" -type f -exec chmod 644 {} +
   # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
-  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
+  # The systemd initramfs for linux, busybox's for linux-lts, the rescue entry's (lot S-31d).
+  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf
+    etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf)
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf"
+  # The disk's question through the splash in a systemd initramfs (lot S-31d).
+  install -Dm644 distro/packages/sherlockos/plymouth/ask-password.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-ask-password"
+  install -Dm755 distro/packages/sherlockos/plymouth/ask-password \
+    "$pkgdir/usr/lib/initcpio/sherlockos/ask-password"
+  install -Dm644 -t "$pkgdir/usr/lib/initcpio/sherlockos" \
+    distro/packages/sherlockos/plymouth/sherlockos-ask-password.service \
+    distro/packages/sherlockos/plymouth/sherlockos-ask-password.path
   # The encrypted disk's question in the system's language (lot S-21h).
   # The initramfs built again when the theme changes alone (lot Q-111).
   install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook \
@@ -371,6 +396,11 @@ package_sherlockos-desktop() {
   cd "sherlockos-$pkgver"
   install -Dm644 distro/packages/sherlockos/laptop/logind.conf \
     "$pkgdir/usr/lib/systemd/logind.conf.d/50-sherlockos.conf"
+  # The webcam test tools of v4l-utils (ffmpeg's, for mpv) left out of the menu: qv4l2 cannot start
+  # without Qt's compatibility library, qvidcap shows nothing without a camera (lot Q-110). The
+  # session reads /usr/share/sherlockos before /usr/share (sherlockos-session).
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/applications" \
+    distro/packages/sherlockos/desktop/qv4l2.desktop distro/packages/sherlockos/desktop/qvidcap.desktop
 }
 
 package_sherlockos-greeter() {
@@ -398,15 +428,24 @@ package_sherlockos-greeter() {
     "$pkgdir/usr/lib/sherlockos/greetd-switch.toml"
   install -Dm644 distro/packages/sherlockos/greeter/50-sherlockos-switch-user.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-switch-user.rules"
+  # Powering off with other sessions open asks an administrator's password (ADR 0056 amended).
+  install -Dm644 distro/packages/sherlockos/greeter/50-sherlockos-multiple-sessions.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-multiple-sessions.rules"
 }
 
 package_sherlockos-mascot() {
-  pkgdesc="Sherlock's 3D model, for the login and lock screens"
+  pkgdesc="Sherlock's 3D model and his seasonal outfits, for the login and lock screens"
   arch=('any')
   # The model of the author's repository dodolereporter/sherlock: all rights reserved, outside the
   # license of the code (TRADEMARKS.md, ADR 0024: the image installs it).
   license=('LicenseRef-SherlockOS-all-rights-reserved')
   install -Dm644 "$srcdir/sherlock-$_mascot.glb" "$pkgdir/usr/share/sherlockos/mascot/sherlock.glb"
+  # Dressed for the date by the programs that show him (lot M-02, docs/sherlock-3d.md).
+  local season
+  for season in "${_seasons[@]}"; do
+    install -Dm644 "$srcdir/sherlock-${season%%=*}-$_mascot.glb" \
+      "$pkgdir/usr/share/sherlockos/mascot/seasons/sherlock-${season%%=*}.glb"
+  done
   install -Dm644 "$srcdir/sherlockos-$pkgver/TRADEMARKS.md" \
     "$pkgdir/usr/share/licenses/sherlockos-mascot/TRADEMARKS.md"
 }

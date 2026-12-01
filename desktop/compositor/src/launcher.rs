@@ -67,7 +67,7 @@ impl State {
             .launcher_program
             .clone()
             .unwrap_or_else(|| program(|key| std::env::var_os(key)));
-        self.start_shell_program(program, &[]);
+        self.start_shell_program(program, &[], None);
     }
 
     /// Opens the applications view, or closes it if it is open, the same way (lot D-41).
@@ -81,7 +81,7 @@ impl State {
             .settings_program
             .clone()
             .unwrap_or_else(|| program_named(SETTINGS, |key| std::env::var_os(key)));
-        self.start_shell_program(program, &[]);
+        self.start_shell_program(program, &[], Some(SETTINGS));
     }
 
     /// Opens Control Room on its page `page` (`accessibility`…).
@@ -90,7 +90,7 @@ impl State {
             .settings_program
             .clone()
             .unwrap_or_else(|| program_named(SETTINGS, |key| std::env::var_os(key)));
-        self.start_shell_program(program, &["--page", page]);
+        self.start_shell_program(program, &["--page", page], Some(SETTINGS));
     }
 
     /// Shows the applications view, left as it is when it is open: fingers pinching in.
@@ -108,7 +108,7 @@ impl State {
             .applications_program
             .clone()
             .unwrap_or_else(|| program_named(APPLICATIONS, |key| std::env::var_os(key)));
-        self.start_shell_program(program, option.as_slice());
+        self.start_shell_program(program, option.as_slice(), None);
     }
 
     /// Replaces the program of the applications view (the tests).
@@ -119,13 +119,18 @@ impl State {
     /// Opens the clipboard history panel, or closes it if it is open, the same way (lot D-42).
     pub(crate) fn start_clipboard_panel(&mut self) {
         let program = program_named(CLIPBOARD, |key| std::env::var_os(key));
-        self.start_shell_program(program, &[]);
+        self.start_shell_program(program, &[], None);
     }
 
     /// Starts `program`, with `option` if any, with the compositor's Wayland socket and X11
-    /// display.
-    fn start_shell_program(&mut self, program: PathBuf, args: &[&str]) {
-        let mut command = Command::new(&program);
+    /// display. An application (`app`, Control Room) runs in a systemd scope of its own, its
+    /// output in the user's journal (`mime_apps::launch`, lot D-53); the shell's own programs
+    /// write to the session's log, as the compositor does.
+    fn start_shell_program(&mut self, program: PathBuf, args: &[&str], app: Option<&str>) {
+        let mut command = match app {
+            Some(id) => mime_apps::launch::command(id, &program),
+            None => Command::new(&program),
+        };
         command.args(args);
         if let Some(socket) = &self.socket_name {
             command.env("WAYLAND_DISPLAY", socket);

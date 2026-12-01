@@ -67,6 +67,10 @@ mime_apps::set_default(&catalog.dirs, &desktops, &mime, &app.id)?; // remember a
   kept. When `mimeapps.list` is a symbolic link (dotfiles kept in a repository), the file it
   points to is written, in its own folder, and the link stays. A mime type or an application id
   with a line break, `;` or `=` is refused: it would add entries nobody chose.
+- `launch::command(id, program)`: the `std::process::Command` that starts an application of the
+  session, in a systemd scope of its own (`app-sherlockos-<id>-<random>.scope`) with its output
+  in the user's journal under its id, or with its output on journald's socket only, or as a
+  plain command, depending on what the session has (lot D-53, `docs/app-logs.md`).
 
 ## Settings files of the desktop
 

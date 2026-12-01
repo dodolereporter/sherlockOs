@@ -156,15 +156,24 @@ impl App {
             }),
         );
         if self.query.trim().is_empty() {
-            for page in Page::ALL {
-                let go = Some(Message::Go(page));
-                nav = nav.push(ui::nav_item(
-                    page.icon(),
-                    page.name(),
-                    None,
-                    page == self.page,
-                    go,
-                ));
+            // Section by section (lot D-26t), each under its title in small grey capitals, as
+            // Evidence's « Favoris »; the last one, untitled, keeps the gap of a title.
+            for (i, (section, pages)) in Page::sections().into_iter().enumerate() {
+                match section.title() {
+                    Some(title) => nav = nav.push(ui::nav_section(title)),
+                    None if i > 0 => nav = nav.push(space().height(cr::SECTION_GAP)),
+                    None => {}
+                }
+                for page in pages {
+                    let go = Some(Message::Go(page));
+                    nav = nav.push(ui::nav_item(
+                        page.icon(),
+                        page.name(),
+                        None,
+                        page == self.page,
+                        go,
+                    ));
+                }
             }
         } else if self.hits.is_empty() {
             nav = nav.push(
@@ -292,6 +301,7 @@ impl App {
                 Page::Network => self.network_page(inner),
                 Page::Appearance => self.appearance(inner),
                 Page::Dock => self.dock_page(inner),
+                Page::Bar => self.bar_page(inner),
                 Page::Keyboard => self.keyboard(inner),
                 Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
@@ -304,6 +314,8 @@ impl App {
                 Page::About => self.about_page(inner),
                 Page::Updates => self.updates_page(inner),
                 Page::Users => self.users_page(inner),
+                Page::Containers => self.containers_page(inner),
+                Page::Graphics => self.graphics_page(inner),
             };
             Column::new()
                 .push(heading)
@@ -332,6 +344,30 @@ impl App {
                     .font(typography::UI_SEMIBOLD),
             );
         }
+        for (i, line) in rows.into_iter().enumerate() {
+            if i > 0 {
+                column = column.push(ui::divider());
+            }
+            column = column.push(line);
+        }
+        ui::card(column).width(Length::Fill).into()
+    }
+
+    /// `card` whose title has `icon` before it (lot E-20d).
+    pub(crate) fn card_with_icon<'a>(
+        &self,
+        icon: Icon,
+        title: &'a str,
+        rows: Vec<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        let title = row![
+            leading_icon(icon),
+            ui::body(title)
+                .size(typography::CARD_TITLE_SIZE)
+                .font(typography::UI_SEMIBOLD),
+        ]
+        .spacing(metrics::GAP_ICON);
+        let mut column = Column::new().push(title);
         for (i, line) in rows.into_iter().enumerate() {
             if i > 0 {
                 column = column.push(ui::divider());
@@ -373,6 +409,13 @@ impl App {
                 .color(color::palette().text_secondary),
         ]
         .width(Length::Fill);
+        // The author's pictures before the rows that list what an update brings (lot E-20d).
+        let label: Element<'a, Message> = match row_icon(setting) {
+            Some(icon) => row![leading_icon(icon), label]
+                .spacing(metrics::GAP_ICON)
+                .into(),
+            None => label.into(),
+        };
         let stacked = wide && width < cr::STACK_WIDTH;
         let line: Element<'a, Message> = if stacked {
             column![label, control]
@@ -409,4 +452,26 @@ impl App {
             })
             .into()
     }
+}
+
+/// The picture before a row's name, for the rows that have one (lot E-20d): the shield of the
+/// security fixes, the parcel of the packages, the chip of the drivers and the firmware.
+pub(crate) fn row_icon(setting: Setting) -> Option<Icon> {
+    match setting {
+        Setting::SecurityFixes => Some(Icon::Shield),
+        Setting::OurPackages | Setting::ArchPackages | Setting::FlatpakApps => Some(Icon::Package),
+        Setting::Drivers | Setting::Firmware | Setting::NvidiaDriver => Some(Icon::Chip),
+        _ => None,
+    }
+}
+
+/// `icon` before a name, level with its first line.
+pub(crate) fn leading_icon<'a>(icon: Icon) -> Element<'a, Message> {
+    let tint = color::palette().text_secondary;
+    container(ui::icon(icon, metrics::ICON_SIZE, tint))
+        .padding(Padding {
+            top: cr::LEADING_ICON_TOP,
+            ..Padding::ZERO
+        })
+        .into()
 }

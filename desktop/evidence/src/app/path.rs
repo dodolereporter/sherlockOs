@@ -405,11 +405,14 @@ impl App {
             let mime = catalog.mime.type_of(path, false);
             catalog.default_for(&mime).cloned()
         });
-        let command = app.and_then(|app| catalog.as_ref()?.command(&app, &[path.to_path_buf()]));
-        let Some((program, args)) = command else {
+        let command = app.and_then(|app| {
+            let (program, args) = catalog.as_ref()?.command(&app, &[path.to_path_buf()])?;
+            Some((app.id, program, args))
+        });
+        let Some((id, program, args)) = command else {
             return self.open_blind(path.to_path_buf());
         };
-        let mut process = std::process::Command::new(program);
+        let mut process = mime_apps::launch::command(&id, program);
         process.args(args);
         process.current_dir(path.parent().unwrap_or(path));
         self.launch(process)
