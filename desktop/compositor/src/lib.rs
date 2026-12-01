@@ -89,7 +89,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt,
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -543,9 +543,8 @@ impl State {
         tracing::info!(socket = ?name, "Wayland socket open");
         self.accept_on(socket, event_loop)?;
         self.socket_name = Some(name.clone());
-        // The login screen has no shell (`greeter.rs`).
-        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| !self.greeter) {
-            self.listen_shell_next_to(&PathBuf::from(dir).join(&name), event_loop);
+        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+            self.listen_private_next_to(&PathBuf::from(dir).join(&name), event_loop);
         }
         Ok(name)
     }
@@ -560,19 +559,28 @@ impl State {
         let socket = ListeningSocket::bind_absolute(path.clone())?;
         self.accept_on(socket, event_loop)?;
         self.socket_name = Some(path.clone().into_os_string());
-        if !self.greeter {
-            self.listen_shell_next_to(&path, event_loop);
-            let peers = consent::Peers::Sherlockd;
-            if let Err(err) = self.listen_consent_next_to(&path, peers, event_loop) {
-                // Without it Sherlock has nobody to ask: it refuses every action.
-                tracing::warn!("no consent socket: {err}");
-            }
-            if let Err(err) = self.listen_sherlock_next_to(&path, peers, event_loop) {
-                // Without it Sherlock's windows server lists nothing and moves nothing.
-                tracing::warn!("no windows socket for Sherlock: {err}");
-            }
-        }
+        self.listen_private_next_to(&path, event_loop);
         Ok(())
+    }
+
+    /// Opens the private sockets next to the Wayland socket at `path`: the shell's (ADR 0021),
+    /// Sherlock's consent (A-11b) and Sherlock's windows (A-12). The session and the tests go
+    /// through here alike, so that none of them is forgotten in the session (lot A-30). The
+    /// login screen has none of them (`greeter.rs`).
+    fn listen_private_next_to(&mut self, path: &Path, event_loop: &EventLoop<'static, State>) {
+        if self.greeter {
+            return;
+        }
+        self.listen_shell_next_to(path, event_loop);
+        let peers = consent::Peers::Sherlockd;
+        if let Err(err) = self.listen_consent_next_to(path, peers, event_loop) {
+            // Without it Sherlock has nobody to ask: it refuses every action.
+            tracing::warn!("no consent socket: {err}");
+        }
+        if let Err(err) = self.listen_sherlock_next_to(path, peers, event_loop) {
+            // Without it Sherlock's windows server lists nothing and moves nothing.
+            tracing::warn!("no windows socket for Sherlock: {err}");
+        }
     }
 
     fn accept_on(

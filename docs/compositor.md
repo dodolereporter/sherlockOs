@@ -1005,7 +1005,9 @@ Before a tool of Sherlock that is not a read runs, `sherlockd` asks the composit
 the window itself and answers (`consent.rs`):
 
 - **The socket**: `<Wayland socket>-consent` (`$XDG_RUNTIME_DIR/wayland-1-consent`), next to the
-  Wayland one. Only `sherlockd` of the same user may ask: the peer's uid (`SO_PEERCRED`) and its
+  Wayland one. The session's `State::listen` and the tests' `State::listen_at` open it, the shell's
+  and the windows socket alike, through one function (lot A-30: until then the session opened
+  only the shell's, and every action of Sherlock ended « unavailable »). Only `sherlockd` of the same user may ask: the peer's uid (`SO_PEERCRED`) and its
   executable (`/proc/<pid>/exe` named `sherlockd`); anything else is closed at once. One JSON
   object per line: `{"id", "tool", "level": "action" | "destructive", "arguments"}` asked,
   `{"id", "decision": "granted" | "denied"}` answered. A malformed line, a line past 8 KiB, a
