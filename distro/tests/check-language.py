@@ -123,6 +123,9 @@ INTERFACE_NAMES = {
     "lister_lanceurs", "lister_jeux", "etat_graphique", "journal_proton", "lancer_jeu",
     "lanceur", "jeu", "nom",
     "envoyer_notification", "titre",
+    "lister_bacs", "creer_bac", "donner_dossier_bac", "donner_reseau_bac", "executer_dans_bac",
+    "executer_dans_bac_ouvert", "lire_fichier_bac", "ecrire_fichier_bac", "jeter_bac",
+    "commande", "delai", "ecriture",
 }
 
 # Marker for a French name kept on purpose in a script or configuration file, such as a former
