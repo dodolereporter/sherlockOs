@@ -184,6 +184,11 @@ if [ -f /usr/share/sherlockos/installer/system.img ]; then
 			[ -f "$drivers/$file" ] || ok=0
 		done <"$list"
 	done
+elif [ -f /etc/sherlockos/nvidia-test-variant ]; then
+	# The disk's NVIDIA variant (distro/disk/build.sh): its modules are installed on purpose, for
+	# the test above, which must have found the running kernel's.
+	printf 'sherlockos: the NVIDIA variant of the disk, its modules tried above\n' >"$serial"
+	[ -n "$module" ] && pacman -Q "$module" >/dev/null 2>&1 || ok=0
 elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
 	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
 	ok=0

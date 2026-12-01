@@ -170,6 +170,9 @@ write_disk "$output/sherlockos.img"
 # them only on such a machine. DISK_NVIDIA=0 leaves it out.
 if [[ "${DISK_NVIDIA:-1}" == 1 ]]; then
     pacstrap -C "$conf" -c -G -M "$root" nvidia-open nvidia-open-lts
+    # Said to the boot marker: on this variant, NVIDIA's packages without an NVIDIA card are the
+    # point, not a fault; the modules must load all the same.
+    install -D -m 644 /dev/null "$root/etc/sherlockos/nvidia-test-variant"
     write_disk "$output/sherlockos-nvidia.img"
 fi
 
