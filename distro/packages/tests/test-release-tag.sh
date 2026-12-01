@@ -43,18 +43,18 @@ expect "an unknown kind is refused" "$(tag 2027.0.0 alpha)" refused
 expect "a VERSION with a suffix is refused" "$(tag 2027.2.0-beta.1 beta)" refused
 
 # check-language: allow-next-line
-expect "the title of a beta" "$(release_title v2027.0.0-beta.1 Lisbon)" "SherlockOS 2027.0.0 Lisbon — bêta 1"
+expect "the title of a beta" "$(release_title v2027.0.0-beta.1 Lisbon)" "SherlockOS 2027.0.0 Lisbon — beta 1"
 expect "the title of a release candidate" "$(release_title v2027.0.0-rc.2 Lisbon)" "SherlockOS 2027.0.0 Lisbon — RC 2"
 expect "the title of the version" "$(release_title v2027.0.0 Lisbon)" "SherlockOS 2027.0.0 Lisbon"
 expect "the title of a major without a codename" "$(release_title v2040.99.0 "")" "SherlockOS 2040.99.0"
 
-expect "a desktop lot" "$(release_group "D-36: global menu in the bar (#96, #97)")" Bureau
+expect "a desktop lot" "$(release_group "D-36: global menu in the bar (#96, #97)")" Desktop
 expect "two lots of Evidence" "$(release_group "E-01a, E-01b: multiple selection (#66, #69)")" Evidence
-expect "a lot of the installer" "$(release_group "S-21b: the key installs SherlockOS (#568)")" Installateur
+expect "a lot of the installer" "$(release_group "S-21b: the key installs SherlockOS (#568)")" Installer
 expect "a lot of the system" "$(release_group "S-19d: the index carries the date (#521)")" Distribution
 # check-language: allow-next-line
-expect "a lot of the CI" "$(release_group "Q-94: heavy CI jobs (#631)")" "CI et qualité"
-expect "anything else" "$(release_group "J3C: the lock, as tried on the laptop (#247)")" Divers
+expect "a lot of the CI" "$(release_group "Q-94: heavy CI jobs (#631)")" "CI and quality"
+expect "anything else" "$(release_group "J3C: the lock, as tried on the laptop (#247)")" Other
 
 printf 'release tags: %s failure(s)\n' "$failures"
 ((failures == 0))
