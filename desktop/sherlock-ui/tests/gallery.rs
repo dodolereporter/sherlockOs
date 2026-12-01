@@ -72,7 +72,7 @@ fn the_gallery_renders_headless_in_both_themes() {
 #[test]
 fn each_component_renders_in_both_themes() {
     type Sample = fn() -> iced::Element<'static, Message>;
-    let samples: [(&str, Sample); 15] = [
+    let samples: [(&str, Sample); 16] = [
         ("buttons", || {
             let act = Some(Message::Action("bouton"));
             row![
@@ -90,6 +90,24 @@ fn each_component_renders_in_both_themes() {
                 ui::warning("Windows passera à 180 Go : enregistre ton travail avant."),
                 ui::nav_item(Icon::Dock, "Dock", None, false, None),
                 ui::nav_item(Icon::Information, "À propos", None, true, None),
+            ]
+            .spacing(metrics::GAP_INLINE)
+            .into()
+        }),
+        // Lot E-20d: the author's sixth lot.
+        ("pictures-e20d", || {
+            let pair = |a: Icon, a_label, b: Icon, b_label| {
+                column![
+                    ui::nav_item(a, a_label, None, false, None),
+                    ui::nav_item(b, b_label, None, false, None),
+                ]
+                .spacing(metrics::GAP_INLINE)
+                .width(iced::Length::Fill)
+            };
+            row![
+                pair(Icon::Update, "Mises à jour", Icon::Bar, "Barre"),
+                pair(Icon::Package, "Modules", Icon::Shield, "Sécurité"),
+                pair(Icon::Chip, "Pilotes", Icon::History, "Historique"),
             ]
             .spacing(metrics::GAP_INLINE)
             .into()

@@ -40,11 +40,31 @@ them for its kernels. Its version is Broadcom's followed by both kernels'
 built for it. `broadcom-wl` carries the list of the drivers it keeps out
 (`/usr/lib/modprobe.d/broadcom-wl.conf`); only the machines whose card needs it get it.
 
+### Reproducible modules (lot S-39)
+
+The same set must build the same modules: the publication (`docs/publishing.md`, S-37) keeps the
+published package only when the one built installs the same files, and a module that changed
+under the same version would never reach installed systems. NVIDIA's did; Broadcom's did not: its
+sources print the date and time of their build (`wl0: Dec  1 2026 04:45:16 version …`, GCC's
+`__DATE__` and `__TIME__`), and makepkg's `SOURCE_DATE_EPOCH` defaulted to the moment of the
+build. Two builds of the same set (releases `repo-2026.12.01-5` and `-6`) differed by that time
+in `.rodata` (4 bytes) and the 20 bytes of the build ID that hashes the module, nothing else, in
+`wl.ko` for both kernels: no signature (dkms signs nothing without a key, and none is given),
+same paths (`--dkmstree` in the recipe's own folder), same `zstd -19`.
+
+`distro/kernels/build.sh` now gives `SOURCE_DATE_EPOCH` to both recipes: the newest `builddate`
+of the Arch packages the modules are built from (both kernels' headers, `nvidia-open-dkms`,
+`broadcom-wl-dkms`), which only moves with the set. GCC takes `__DATE__` and `__TIME__` from it,
+and makepkg, given it, also sets every file's date to it. `broadcom-wl`'s `build()` refuses a
+module whose date and time are not those of `SOURCE_DATE_EPOCH`, so that a dkms or a compiler
+that stops passing it on fails the build instead of the publication. The first build after this
+change still differs once from the module published (its date moves to the set's).
+
 ## Which machine gets what
 
 | System | Kernels | NVIDIA modules and libraries |
 | --- | --- | --- |
-| The install key | Both, from the set | Both modules and `nvidia-utils`: the key's own session uses an NVIDIA card |
+| The install key | `linux`, from the set | None: the key never loads NVIDIA's driver; the installer downloads the modules with the system when the card is there (ADR 0055) |
 | An installed system, any machine | Both, from the set | None |
 | An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, which bring `nvidia-utils`: installed by the installer from the key, or proposed in the session (`docs/hardware.md`) |
 
@@ -79,10 +99,15 @@ database. The set goes in first, then `sign.sh` signs everything.
 In the CI (`.github/workflows/ci-distro.yml`), the job `kernels` builds the set beside `packages`;
 the job `repository` adds it to our packages and, on `main`, signs them all; the job `image`
 builds the disk and the install key from that repository and boots them: the disk with `linux`
-through GRUB and with `linux-lts`; the key with `linux` through its menu, then with `linux-lts`,
-started by QEMU with the command line of « Démarrage de secours ». On each boot of the key, the
-boot marker (`docs/image.md`) checks that the version magic of `nvidia` is the running kernel's,
-loads it with `modprobe`, and reads the kernel's log:
+through GRUB and with `linux-lts`, started by QEMU with the command line of « Démarrage de
+secours ». The modules are tried on the disk's NVIDIA variant (`distro/output/disk/sherlockos-nvidia.img`,
+written by `distro/disk/build.sh`: the same disk with `nvidia-open` and `nvidia-open-lts`
+installed, as a machine with an NVIDIA card gets them, and `/etc/sherlockos/nvidia-test-variant`,
+which tells the boot marker that these packages without an NVIDIA card are on purpose and that the
+running kernel's module must be there), booted the same two ways; the reference
+disk and the install key carry none (ADR 0055: the key never loads NVIDIA's driver). On each boot
+of the variant, the boot marker (`docs/image.md`) checks that the version magic of `nvidia` is the
+running kernel's, loads it with `modprobe`, and reads the kernel's log:
 
 - `Invalid module format`, `Unknown symbol` or `disagrees about version`: the module was built for
   another kernel, no `BOOT-OK`;

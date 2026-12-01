@@ -14,6 +14,9 @@ pub struct Command {
     pub args: Vec<OsString>,
     /// Working directory, when the source gives one.
     pub dir: Option<PathBuf>,
+    /// The application's desktop id, for its systemd scope and its name in the journal (lot
+    /// D-53); none for a helper (`wl-copy`) or a session command.
+    pub app: Option<String>,
 }
 
 /// A session command, run through `crate::system::Session`.

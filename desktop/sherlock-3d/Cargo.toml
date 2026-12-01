@@ -34,6 +34,9 @@ iced = { version = "=0.14.0", default-features = false, features = [
 # Tells which renderer iced picked, as sherlock-ui does. Already pulled in by iced.
 iced_renderer = { version = "=0.14.0", default-features = false }
 thiserror = "=2.0.21"
+# The local date the outfit is chosen by (`localtime_r`, lot M-02). The version the workspace
+# already uses.
+libc = "=0.2.191"
 tracing = "=0.1.44"
 # Sherlock's single state (lot A-24), which every presence shows as the same mood: standard
 # library only (workspace crate).

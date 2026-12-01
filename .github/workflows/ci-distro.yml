@@ -120,6 +120,9 @@ jobs:
       - name: just test-publish
         run: just test-publish
 
+      - name: just test-reuse
+        run: just test-reuse
+
       - name: just test-release
         run: just test-release
 
@@ -245,7 +248,7 @@ jobs:
       # the cache; a pull request never publishes.
       - name: Cache key of the kernel set
         id: kernels-key
-        run: echo "key=kernels-${{ hashFiles('distro/kernels/**', 'distro/packages/nvidia-open/**', 'distro/arch/**') }}" >>"$GITHUB_OUTPUT"
+        run: echo "key=kernels-${{ hashFiles('distro/kernels/**', 'distro/packages/nvidia-open/**', 'distro/packages/broadcom-wl/**', 'distro/arch/**') }}" >>"$GITHUB_OUTPUT"
 
       - name: Restore main's kernel set
         if: github.event_name == 'pull_request'
@@ -317,6 +320,23 @@ jobs:
 
       - name: Add the kernel set to the repository
         run: distro/arch/container.sh distro/kernels/merge.sh
+
+      # Only what changed is published (lot S-37): a package whose content is the one of the
+      # release published now is replaced by it, with its version and its signature, so that
+      # installed systems do not download it again. Before the signature, and on pull requests
+      # too: their image, installation and upgrade test what main would publish. Nothing is
+      # reused when the published release cannot be read (docs/publishing.md).
+      - name: Reuse the packages published unchanged
+        run: |
+          set -o pipefail
+          distro/arch/container.sh distro/packages/reuse.sh | tee "$RUNNER_TEMP/reuse.log"
+          {
+            echo '### Packages reused from the release published'
+            echo '```text'
+            # Only the warning when the release cannot be read: grep finds nothing, which is fine.
+            grep -v '^::' "$RUNNER_TEMP/reuse.log" || true
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
       # The key goes to this step alone, never to a job that runs a recipe.
@@ -504,6 +524,27 @@ jobs:
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
 
+      # NVIDIA's modules of the kernel set, with each kernel (ADR 0042, J-10): the disk's NVIDIA
+      # variant, as a machine with an NVIDIA card gets them; the boot marker checks that each
+      # kernel accepts its module. The key no longer carries them (ADR 0055, docs/kernels.md).
+      - name: just test-boot the NVIDIA variant of the disk, with each kernel
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+        run: |
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia just test-boot distro/output/disk/sherlockos-nvidia.img
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia-lts BOOT_KERNEL=distro/output/disk/vmlinuz-linux-lts \
+            BOOT_INITRD=distro/output/disk/initramfs-linux-lts.img BOOT_APPEND="$(cat distro/output/disk/cmdline)" \
+            just test-boot distro/output/disk/sherlockos-nvidia.img
+          rm -f distro/output/disk/sherlockos-nvidia.img
+
+      # Secure Boot with the machine's own keys (ADR 0059): set up from Setup Mode, then GRUB with
+      # its key checks every file it reads (distro/tests/secure-boot.sh, docs/secure-boot.md).
+      - name: just test-secure-boot
+        env:
+          BOOT_MEMORY: "2048"
+        run: just test-secure-boot distro/output/disk/sherlockos.img
+
       # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
       # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
       - name: Screenshots of the boot at other sizes
@@ -523,7 +564,7 @@ jobs:
           done
           rm -f distro/output/disk/variant.img
 
-      # The key's installer writes the btrfs partition of the disk above (docs/installer.md).
+      # The key carries no system: its installer downloads it (ADR 0055, docs/installer.md).
       - name: just image
         run: just image
 
@@ -536,25 +577,16 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
+      # The key boots from its EFI partition like a USB stick; its GRUB menu, in SherlockOS's
+      # theme, waits 5 s: the screenshots show it (ADR 0055, docs/boot-theme.md).
       - name: just test-boot the image
         env:
           BOOT_TIMEOUT: "240"
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-sherlockos
           BOOT_NETWORK: "1"
+          BOOT_CAPTURES: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
-
-      # The key's fallback kernel, its second boot entry (linux-lts and nvidia-open-lts), started
-      # by QEMU with the command line of its entry: the module of each kernel is tried (ADR 0042).
-      - name: just test-boot the image, fallback kernel
-        env:
-          BOOT_TIMEOUT: "240"
-          BOOT_MEMORY: "2048"
-          BOOT_OUTPUT: distro/tests/output/boot-sherlockos-lts
-          BOOT_KERNEL: distro/output/image/fallback/vmlinuz-linux-lts
-          BOOT_INITRD: distro/output/image/fallback/initramfs-linux-lts.img
-        run: BOOT_APPEND="$(cat distro/output/image/fallback/cmdline)" just test-boot "$(ls distro/output/image/*.iso)"
 
       - name: Upload the serial logs and the screenshots of the disk
         if: always()
@@ -566,6 +598,8 @@ jobs:
             distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/shutdown-*.png
             distro/tests/output/boot-disk*/serial.log
+            distro/tests/output/secure-boot/*/serial.log
+            distro/tests/output/secure-boot/*/screenshot.png
           if-no-files-found: warn
           retention-days: 3
 
@@ -576,6 +610,7 @@ jobs:
           name: image-boot
           path: |
             distro/tests/output/boot-sherlockos*/screenshot.png
+            distro/tests/output/boot-sherlockos*/capture-*.png
             distro/tests/output/boot-sherlockos*/serial.log
           if-no-files-found: warn
           retention-days: 3
@@ -633,18 +668,21 @@ jobs:
         run: .github/scripts/ci-host.sh cleanup
 
   # The installer (lot S-21): the key installs SherlockOS on a blank virtual disk from a plan,
-  # without its window, then that disk boots alone (docs/installer.md).
+  # without its window, from the bench's mirror of this run's repository and Arch's packages
+  # (ADR 0055), then that disk boots alone (docs/installer.md).
   install:
     name: install
-    needs: image
+    needs: [repository, image]
     # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
     # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
     # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 150
+    timeout-minutes: 180
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+      # The key installs from the bench's mirror, never from the Internet (ADR 0055).
+      INSTALL_MIRROR: distro/tests/output/upgrade/drive.img
     steps:
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
       # and the checkout below would fail on them (« Permission denied », then « not a git
@@ -675,11 +713,22 @@ jobs:
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.repository.outputs.artifact }}
+          path: distro/output/repo
+
       - name: Download the image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sherlockos-image
           path: distro/output/image
+
+      # This run's repository and Arch's packages of the disk at the snapshot's date, behind an
+      # index of a throwaway key: what the key installs from (docs/installer.md).
+      - name: just test-mirror
+        run: just test-mirror
 
       # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists
@@ -722,6 +771,16 @@ jobs:
       - name: just test-install-encrypted
         run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
 
+      # That encrypted disk with Secure Boot and a TPM2 (ADR 0059): sealed to PCR 7, it starts
+      # without the password, then asks for it once Secure Boot's state changed.
+      - name: just test-tpm
+        run: just test-tpm distro/tests/output/install-encrypted/disk.qcow2
+
+      # The user's journey (lot Q-110, docs/user-journey.md) on the disk test-install made: the
+      # password typed on the login screen, the lock screen, every application of the menu.
+      - name: just test-journey
+        run: just test-journey
+
       - name: Upload the serial logs and the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -730,6 +789,127 @@ jobs:
           path: |
             distro/tests/output/install*/*/screenshot.png
             distro/tests/output/install*/*/serial.log
+            distro/tests/output/tpm/*/serial.log
+            distro/tests/output/tpm/*/screenshot.png
+            distro/tests/output/install/journey/*.png
+          if-no-files-found: warn
+          retention-days: 3
+
+      # Even on failure: the job's outputs, Docker and the caches bounded.
+      - name: Clean the machine
+        if: always()
+        run: .github/scripts/ci-host.sh cleanup
+
+  # Other machines (lot S-36): the same installation on a disk plugged as real machines' are
+  # (NVMe, SATA through AHCI, USB) and with virtio-gpu, then that disk boots alone the same way,
+  # its initramfs and GRUB finding it. One machine each, beside the job above (docs/installer.md).
+  install-hardware:
+    name: install-${{ matrix.bus }}-${{ matrix.vga }}
+    needs: [repository, image]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { bus: nvme, vga: virtio }
+          - { bus: ahci, vga: std }
+          - { bus: usb, vga: std }
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
+    # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+      # The key installs from the bench's mirror, never from the Internet (ADR 0055).
+      INSTALL_MIRROR: distro/tests/output/upgrade/drive.img
+    steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md). The wait
+      # has its own ceiling, outside the budget of the installations (lot Q-88).
+      - name: Prepare the machine
+        timeout-minutes: 90
+        run: .github/scripts/ci-host.sh prepare
+
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.repository.outputs.artifact }}
+          path: distro/output/repo
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-image
+          path: distro/output/image
+
+      # This run's repository and Arch's packages of the disk at the snapshot's date, behind an
+      # index of a throwaway key: what the key installs from (docs/installer.md).
+      - name: just test-mirror
+        run: just test-mirror
+
+      # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
+      - name: Open KVM to the user, if it exists
+        if: runner.environment == 'github-hosted'
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "no /dev/kvm: QEMU will emulate the processor"
+          fi
+
+      - name: Cache key of the build image
+        id: key
+        run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build image
+        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
+        id: cache-builder
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BUILDER_ARCHIVE }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Load the restored build image
+        if: steps.cache-builder.outputs.cache-hit == 'true'
+        run: zstd -dc "$BUILDER_ARCHIVE" | docker load
+
+      - name: just test-install-hardware
+        run: just test-install-hardware "$(ls distro/output/image/*.iso)" ${{ matrix.bus }} ${{ matrix.vga }}
+
+      - name: Upload the serial logs and the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-${{ matrix.bus }}-${{ matrix.vga }}
+          path: |
+            distro/tests/output/install-${{ matrix.bus }}-${{ matrix.vga }}/*/screenshot.png
+            distro/tests/output/install-${{ matrix.bus }}-${{ matrix.vga }}/*/serial.log
           if-no-files-found: warn
           retention-days: 3
 
@@ -864,7 +1044,7 @@ jobs:
   # contents of sherlock-kernel/packages alone, and is given to this job alone (docs/publishing.md).
   publish:
     name: publish
-    needs: [scripts, repository, image, install, upgrade]
+    needs: [scripts, repository, image, install, install-hardware, upgrade]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&

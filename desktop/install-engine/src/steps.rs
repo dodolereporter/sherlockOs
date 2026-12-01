@@ -21,6 +21,9 @@ pub const FREE_MIB: u64 = 4096;
 pub enum Step {
     /// Reads the disk: large enough, nothing of it mounted.
     Check,
+    /// Without an image: the signed index of the repository downloaded and checked, pacman's
+    /// keyring of the installation made (ADR 0055). Nothing is written on the disk before it.
+    Index,
     /// Windows' NTFS file system, then its partition, shrunk (`ntfsresize`, ADR 0049).
     Shrink,
     /// A new GPT partition table: EFI, then SherlockOS; or, beside another system, a partition
@@ -30,11 +33,13 @@ pub enum Step {
     FormatEfi,
     /// SherlockOS's partition made a LUKS2 container and opened (ADR 0050).
     Encrypt,
-    /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition.
+    /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition; without
+    /// an image, the disk's packages downloaded and installed by `pacstrap` (ADR 0055).
     WriteSystem,
     /// A new UUID for the file system, which then takes the whole partition.
     Identity,
-    /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them.
+    /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them;
+    /// without an image, btrfs and its subvolumes made first.
     Mount,
     /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB, the
     /// migrations marked applied.
@@ -63,8 +68,68 @@ pub struct Operation {
     pub detail: String,
 }
 
-/// The steps of a plan, in the order they run.
+/// What the system is installed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Payload {
+    /// The system's image the key carries (ADR 0048).
+    Image,
+    /// The signed repository and Arch's archive at the date the CI tested (ADR 0055).
+    Network,
+}
+
+/// The steps of a plan, in the order they run, from the key's image.
 pub fn operations(plan: &Plan) -> Vec<Operation> {
+    operations_from(plan, Payload::Image)
+}
+
+/// The steps of a plan from a payload. From the network, the index is read before anything is
+/// written; btrfs is made and mounted, then the packages installed in it.
+pub fn operations_from(plan: &Plan, payload: Payload) -> Vec<Operation> {
+    let list = image_operations(plan);
+    if payload == Payload::Image {
+        return list;
+    }
+    let root = if plan.encryption.is_some() {
+        format!("/dev/mapper/{LUKS_NAME}")
+    } else {
+        match plan.target.layout {
+            Layout::Erase => partition_path(&plan.target.device, 2).display().to_string(),
+            Layout::Beside { .. } => "SherlockOS's partition".to_owned(),
+        }
+    };
+    let mut network = Vec::with_capacity(list.len() + 1);
+    for op in list {
+        match op.step {
+            // The drivers come with the system's packages, from the network: pacstrap installs
+            // what sherlockos-hardware-packages names (run.rs, install_packages).
+            Step::Identity | Step::Mount | Step::Drivers => {}
+            Step::WriteSystem => {
+                network.push(Operation {
+                    step: Step::Mount,
+                    destructive: op.destructive,
+                    detail: format!("make btrfs and its subvolumes on {root}, mount them"),
+                });
+                network.push(Operation {
+                    step: Step::WriteSystem,
+                    destructive: false,
+                    detail: "download the system's packages, install them".to_owned(),
+                });
+            }
+            Step::Check => {
+                network.push(op);
+                network.push(Operation {
+                    step: Step::Index,
+                    destructive: false,
+                    detail: "read the signed index of the repository".to_owned(),
+                });
+            }
+            _ => network.push(op),
+        }
+    }
+    network
+}
+
+fn image_operations(plan: &Plan) -> Vec<Operation> {
     let mut list = layout_operations(plan);
     // Once pacman's keyring is made, and before the initramfs is built with what they bring.
     if let Some(keyring) = list.iter().position(|op| op.step == Step::Keyring) {
@@ -519,6 +584,44 @@ pub fn luks_cmdline(uuid: &str) -> String {
     format!("cryptdevice=UUID={uuid}:{LUKS_NAME}")
 }
 
+/// Where [`AUTODETECT_INITRAMFS`] goes: after the image's `sherlockos.conf`, as `LC_ALL=C` sorts
+/// them, so that its `HOOKS` are those changed.
+pub const AUTODETECT_INITRAMFS_DROP_IN: &str =
+    "/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf";
+
+/// The drop-in of mkinitcpio that gives the initramfs of `linux` this machine's drivers only
+/// (lot S-31, docs/splash.md). The image is built in a container, so its `HOOKS` have no
+/// `autodetect`, which would keep the container's. `keyboard` goes before it, unfiltered: a
+/// keyboard plugged later still types the disk's password. The migration `0003-initramfs` writes
+/// the same text on systems installed before.
+pub const AUTODETECT_INITRAMFS: &str = "\
+# Written by the installer (lot S-31, docs/splash.md): the initramfs holds this machine's own
+# drivers (autodetect), and every keyboard's (keyboard before autodetect). The rescue entry's
+# kernel, linux-lts, keeps every driver: its preset skips autodetect.
+hooks=()
+for hook in \"${HOOKS[@]}\"; do
+    [[ $hook == autodetect || $hook == keyboard ]] && continue
+    hooks+=(\"$hook\")
+    [[ $hook == udev || $hook == systemd ]] && hooks+=(keyboard autodetect)
+done
+HOOKS=(\"${hooks[@]}\")
+unset hook hooks
+";
+
+/// The preset of the rescue entry's kernel, written over the one mkinitcpio makes.
+pub const LTS_PRESET: &str = "/etc/mkinitcpio.d/linux-lts.preset";
+
+/// Its text: one initramfs, which keeps every driver (`-S autodetect`), so that the rescue entry
+/// starts on any machine the disk is moved to, or after a change of hardware.
+pub const LTS_PRESET_TEXT: &str = "\
+# mkinitcpio preset of linux-lts, the kernel of the rescue entry, written by SherlockOS's
+# installer (lot S-31, docs/splash.md): its initramfs keeps every driver, autodetect skipped.
+ALL_kver=\"/boot/vmlinuz-linux-lts\"
+PRESETS=('default')
+default_image=\"/boot/initramfs-linux-lts.img\"
+default_options=\"-S autodetect\"
+";
+
 /// A recovery key from 24 random bytes: eight groups of six digits, as FileVault shows one.
 pub fn recovery_key(random: &[u8]) -> String {
     random
@@ -729,6 +832,64 @@ mod tests {
         assert!(!removable.iter().any(|a| a.starts_with("--bootloader-id")));
     }
 
+    /// The image's `HOOKS`, then the installer's drop-ins and the splash's, as mkinitcpio sources
+    /// them on an installed machine.
+    fn installed_hooks(encrypted: bool) -> String {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let dir = std::env::temp_dir().join(format!("install-engine-hooks-{encrypted}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut files = vec![format!(
+            "{root}/distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf"
+        )];
+        let autodetect = dir.join("zz-sherlockos-autodetect.conf");
+        std::fs::write(&autodetect, AUTODETECT_INITRAMFS).unwrap();
+        files.push(autodetect.display().to_string());
+        if encrypted {
+            let luks = dir.join("zz-sherlockos-luks.conf");
+            std::fs::write(&luks, luks_initramfs()).unwrap();
+            files.push(luks.display().to_string());
+        }
+        files.push(format!(
+            "{root}/distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf"
+        ));
+        let output = std::process::Command::new("bash")
+            .arg("-c")
+            .arg("for f in \"$@\"; do . \"$f\"; done; printf '%s ' \"${HOOKS[@]}\"")
+            .arg("bash")
+            .args(&files)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    }
+
+    #[test]
+    fn the_installed_initramfs_is_for_this_machine_and_every_keyboard() {
+        assert_eq!(
+            installed_hooks(false),
+            "base udev plymouth keyboard autodetect microcode modconf kms keymap block \
+             filesystems grub-btrfs-overlayfs"
+        );
+        assert_eq!(
+            installed_hooks(true),
+            "base udev plymouth keyboard autodetect microcode modconf kms keymap block \
+             sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs"
+        );
+        // After the image's own drop-in, byte by byte as `LC_ALL=C` sorts them.
+        let name = AUTODETECT_INITRAMFS_DROP_IN.rsplit('/').next().unwrap();
+        assert!(name.as_bytes() > "sherlockos.conf".as_bytes());
+        assert!(LTS_PRESET_TEXT.contains("default_options=\"-S autodetect\""));
+        // Systems installed before get the same files from their migration.
+        let migration = include_str!("../../../distro/update/migrations/0003-initramfs");
+        assert!(migration.contains(AUTODETECT_INITRAMFS));
+        assert!(migration.contains(LTS_PRESET_TEXT));
+        assert!(migration.contains(AUTODETECT_INITRAMFS_DROP_IN));
+        assert!(migration.contains(LTS_PRESET));
+    }
+
     #[test]
     fn the_default_subvolume_is_read() {
         assert_eq!(
@@ -858,6 +1019,55 @@ mod tests {
         let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
         assert_eq!(steps[encrypt + 1], Step::WriteSystem);
         assert!(steps[..encrypt].contains(&Step::Partition));
+    }
+
+    /// From the network: the index before anything is written, btrfs made then the packages
+    /// installed in it, no image to give a new UUID to (ADR 0055).
+    #[test]
+    fn from_the_network_the_index_comes_first() {
+        let plan = Plan::parse(EXAMPLE).unwrap();
+        let ops = operations_from(&plan, Payload::Network);
+        let steps: Vec<_> = ops.iter().map(|op| op.step).collect();
+        assert_eq!(
+            steps,
+            [
+                Step::Check,
+                Step::Index,
+                Step::Partition,
+                Step::FormatEfi,
+                Step::Mount,
+                Step::WriteSystem,
+                Step::Configure,
+                Step::Account,
+                Step::Keyring,
+                Step::Initramfs,
+                Step::Bootloader,
+                Step::Finish,
+            ]
+        );
+        let mount = &ops[4];
+        assert!(mount.destructive);
+        assert!(mount.detail.contains("/dev/vdb2"));
+        assert!(!ops[5].destructive);
+        assert_eq!(operations_from(&plan, Payload::Image), operations(&plan));
+    }
+
+    #[test]
+    fn from_the_network_encryption_comes_before_btrfs() {
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.encryption = Some(crate::plan::Encryption {
+            passphrase: "secret phrase".into(),
+        });
+        let ops = operations_from(&plan, Payload::Network);
+        let steps: Vec<_> = ops.iter().map(|op| op.step).collect();
+        let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
+        assert_eq!(steps[encrypt + 1], Step::Mount);
+        assert_eq!(steps[encrypt + 2], Step::WriteSystem);
+        assert!(ops[encrypt + 1].detail.contains("/dev/mapper/sherlockos"));
+        plan.target.layout = Layout::Beside { shrink: None };
+        let ops = operations_from(&plan, Payload::Network);
+        assert!(ops.iter().all(|op| !op.destructive));
+        assert!(!ops.iter().any(|op| op.step == Step::Identity));
     }
 
     #[test]

@@ -1330,7 +1330,8 @@ impl Backend {
         }
         state.forget_intercepted_keys();
         state.cancel_gestures();
-        state.set_lock_console_away(true);
+        // Away from its console, the session locks (ADR 0056).
+        state.console_left();
         self.device.pause();
         for other in self.others.values_mut() {
             other.device.pause();

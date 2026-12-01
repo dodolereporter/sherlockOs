@@ -7,11 +7,20 @@
 #   sherlockos-migrate status     applied=NNNN, then pending=NAME for each migration to apply
 #   sherlockos-migrate run        applies those, in order, each once; stops at the first failure
 #   sherlockos-migrate baseline   marks every migration present as applied (a new installation)
+#   sherlockos-migrate baseline --through NNNN
+#                                 marks those up to NNNN only: the system was made by an install
+#                                 key's recipe that knows them, and the later ones, brought by
+#                                 newer packages, are applied by `run` (ADR 0055)
 #
 # A migration is an executable file /usr/lib/sherlockos/migrations/NNNN-name (four digits, then
 # lower case letters, digits and -), run as root from /, with nothing on its standard input. It
 # must give the same result when run again. The number of the last one applied is kept in
 # /var/lib/sherlockos/migration; the name of a failed one in /var/lib/sherlockos/migration-failed.
+#
+# A migration of a module (ADR 0060) says so in its first lines: `# module: <id>`. It runs only
+# when the module's meta-package, sherlockos-module-<id>, is installed; otherwise it is marked
+# applied without running, and the journal says it was skipped: a module added later reaches the
+# same state through its own packages.
 #
 # Exit status: 0, or 1 when a migration failed or the migrations cannot be read.
 #
@@ -77,14 +86,31 @@ is_pending() {
     [[ $((10#${1%%-*})) -gt $((10#$applied)) ]]
 }
 
+# Written in one piece: sherlockos-update of beta 1 reads it through `grep -q` under pipefail, which
+# stops reading at the first pending line; a line written after that failed on the closed pipe,
+# and the update then saw no migration at all (the upgrade test of lot S-18).
 status() {
-    local name
-    printf 'applied=%s\n' "$applied"
+    local name out
+    out="applied=$applied"$'\n'
     for name in "${list[@]}"; do
         if is_pending "$name"; then
-            printf 'pending=%s\n' "$name"
+            out+="pending=$name"$'\n'
         fi
     done
+    printf '%s' "$out"
+}
+
+# The module a migration belongs to, from its `# module: <id>` line among its first ten, or
+# nothing for a migration of every system.
+module_of() {
+    head -n 10 "$folder/$1" | sed -n 's/^# module: \([a-z][a-z0-9-]*\)$/\1/p' | head -n 1
+}
+# Whether a migration must run here: one of every system always, one of a module when the
+# module's meta-package is installed.
+concerns() {
+    local module
+    module="$(module_of "$1")"
+    [[ -z "$module" ]] || pacman -Q "sherlockos-module-$module" >/dev/null 2>&1
 }
 
 # Each line a migration prints, in the journals, after its name.
@@ -103,6 +129,11 @@ run() {
     rm -f "$state/migration-failed"
     for name in "${list[@]}"; do
         is_pending "$name" || continue
+        if ! concerns "$name"; then
+            mark "${name%%-*}"
+            log "migration $name: skipped: module $(module_of "$name") not installed"
+            continue
+        fi
         log "migration $name: start"
         code=0
         (cd / && SHERLOCKOS_MIGRATION="$name" timeout "$time_limit" "$folder/$name") </dev/null 2>&1 |
@@ -119,15 +150,28 @@ run() {
     log "migrations: $count applied, the last one applied is $applied"
 }
 
-[[ $# -eq 1 ]] || { log "usage: sherlockos-migrate status | run | baseline"; exit 2; }
+usage="usage: sherlockos-migrate status | run | baseline [--through NNNN]"
+through=""
+if [[ "${1:-}" == baseline && $# -eq 3 && "$2" == --through ]]; then
+    [[ "$3" =~ ^[0-9]{4}$ ]] || { log "$usage"; exit 2; }
+    through="$3"
+    set -- baseline
+fi
+[[ $# -eq 1 ]] || { log "$usage"; exit 2; }
 load
 read_state
 case "$1" in
     status) status ;;
     run) run ;;
     baseline)
-        mark "$(if [[ ${#list[@]} -gt 0 ]]; then printf '%s' "${list[-1]%%-*}"; else printf 0000; fi)"
-        log "migrations: a new system, every one marked applied, up to $applied"
+        last="$(if [[ ${#list[@]} -gt 0 ]]; then printf '%s' "${list[-1]%%-*}"; else printf 0000; fi)"
+        if [[ -n "$through" && $((10#$through)) -lt $((10#$last)) ]]; then
+            mark "$through"
+            log "migrations: a new system made by a recipe that knows those up to $through, marked applied; the next ones are pending"
+        else
+            mark "$last"
+            log "migrations: a new system, every one marked applied, up to $applied"
+        fi
         ;;
     *)
         log "unknown command: $1"

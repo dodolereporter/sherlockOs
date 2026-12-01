@@ -43,6 +43,12 @@ pub fn disks() -> Vec<Disk> {
     }
 }
 
+/// Whether one of Intel's disk controllers is in RAID mode or VMD, which may hide the NVMe disk
+/// (`install_engine::controllers`).
+pub fn intel_raid() -> bool {
+    install_engine::controllers::intel_raid(std::path::Path::new("/sys"))
+}
+
 /// The picture behind the card: the lock screen's, blurred and darkened as the login screen
 /// shows the wallpaper, so that the card reads over it.
 pub fn backdrop() -> Option<lock::background::Pictures> {
@@ -227,11 +233,15 @@ pub fn ticks(_: &()) -> impl iced::futures::Stream<Item = ()> + use<> {
     receiver
 }
 
-/// The size of the system's image the key carries, to tell which disks are large enough.
+/// The room the system takes, the image the key carries or its packages installed from the
+/// network, to tell which disks are large enough.
 pub fn image_bytes() -> u64 {
-    std::fs::metadata(install_engine::run::Paths::default().system_image)
-        .map(|m| m.len())
-        .unwrap_or(0)
+    install_engine::run::Paths::default().system_bytes()
+}
+
+/// Whether the system comes from the network: the key carries no image of it (ADR 0055).
+pub fn network_required() -> bool {
+    install_engine::run::Paths::default().payload() == install_engine::Payload::Network
 }
 
 /// What the engine says, one JSON object per line (`install_engine::Event`).

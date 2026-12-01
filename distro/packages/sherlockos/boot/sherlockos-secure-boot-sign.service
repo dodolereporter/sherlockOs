@@ -1,0 +1,6 @@
+[Unit]
+Description=Sign what GRUB reads (Secure Boot, ADR 0059)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sherlockos-secure-boot sign

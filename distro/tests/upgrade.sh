@@ -39,7 +39,8 @@ state() {
 }
 
 printf 'upgrade: a new installation of this run, the reference\n'
-INSTALL_OUTPUT="$output/new" "$here/install.sh" "$iso"
+# This run's key installs from the network, here the drive's mirror (ADR 0055).
+INSTALL_MIRROR="$drive" INSTALL_OUTPUT="$output/new" "$here/install.sh" "$iso"
 boot "$output/new/disk.qcow2" new-state "$here/upgrade/guest-state.sh"
 
 if [[ -n "$previous" ]]; then

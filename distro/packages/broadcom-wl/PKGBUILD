@@ -34,6 +34,22 @@ _release() {
   pacman -Qlq "$1" | sed -n 's|^/usr/lib/modules/\([^/]*\)/build/$|\1|p' | head -n 1
 }
 
+# The module prints the __DATE__ and __TIME__ of its build (« wl0: Dec  1 2026 04:45:16 version
+# 6.30.223.271 »). GCC takes them from SOURCE_DATE_EPOCH, which distro/kernels/build.sh gives as
+# the set's date (lot S-39): the same set builds the same module, which the publication then
+# keeps (S-37). Refused when the module holds another time: built again, it would change.
+_reproducible() {
+  [[ -n "${SOURCE_DATE_EPOCH:-}" ]] || return 0
+  local module
+  module="$(zstd -dcqf "$1" | tr -c '[:print:]' '\n')"
+  local stamp
+  for stamp in '+%H:%M:%S' '+%b %e %Y'; do
+    grep -qxF "$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH" "$stamp")" <<<"$module" && continue
+    printf 'broadcom-wl: %s does not take its date from SOURCE_DATE_EPOCH\n' "$1" >&2
+    return 1
+  done
+}
+
 build() {
   local headers release
   for headers in linux-headers linux-lts-headers; do
@@ -44,6 +60,7 @@ build() {
     # kernel it was built for.
     modinfo -F vermagic "$srcdir/broadcom-wl/$_dkms_version/$release/$CARCH/module/"wl.ko* |
       grep -q "^$release " || return 1
+    _reproducible "$srcdir/broadcom-wl/$_dkms_version/$release/$CARCH/module/"wl.ko* || return 1
   done
 }
 

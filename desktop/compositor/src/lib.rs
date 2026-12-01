@@ -150,7 +150,7 @@ pub enum Error {
     #[error(
         "usage: compositor [--nested [--outputs N]] [--xwayland] [--measure] [--scale S]… \
          [--workspaces N] [--snap-gap PX] [--minimize-effect genie|scale|none] \
-         [--window-animations on|off] [--greeter] [--] [command [arguments…]]"
+         [--window-animations on|off] [--greeter | --kiosk] [--] [command [arguments…]]"
     )]
     Usage,
     #[error("real session: {0}")]

@@ -17,7 +17,7 @@ Escape shows plymouth's details, as on any plymouth theme.
 
 ## Where
 
-`sherlockos-plymouth` is a dependency of `sherlockos-desktop`: it reaches the systems installed
+`sherlockos-plymouth` is a dependency of `sherlockos-base` (of `sherlockos-desktop` before ADR 0060): it reaches the systems installed
 before it at their next update, with plymouth, whose files make mkinitcpio's own pacman hook build
 the initramfs again. The migration `distro/update/migrations/0002-splash` builds it again when
 that hook did not (plymouth was already there), unless the user chose another theme
@@ -45,6 +45,8 @@ is why the theme is not a script.
 | `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |
 | `distro/packages/sherlockos/sherlockos-plymouth.install` | Makes it plymouth's theme (`plymouth-set-default-theme`) |
 | `distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf` | `plymouth` right after `udev` or `systemd` in `HOOKS`, before `encrypt` |
+| `distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf` | The systemd initramfs for `linux`, busybox's for `linux-lts` (below) |
+| `distro/packages/sherlockos/plymouth/ask-password`, `ask-password.install`, `sherlockos-ask-password.path`, `.service` | The disk's question through plymouth in a systemd initramfs |
 
 The pictures are drawn at 1x: on a screen plymouth counts as HiDPI (2560 by 1600 on 14 inches),
 plymouth doubles them. The firmware's logo keeps its own pixels.
@@ -75,10 +77,10 @@ A root encrypted with LUKS is opened in the initramfs by the `encrypt` hook, pla
 The package guarantees the order whatever `HOOKS` the system sets, the installer's included:
 `/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf`, read last (its name sorts after the
 others), takes `plymouth` out of `HOOKS` and puts it back right after `udev` or `systemd`. The
-expected order is therefore, for the installer:
+expected order is therefore, on an encrypted installed system:
 
 ```
-HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs)
+HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs)
 ```
 
 Arch's `encrypt` hook asks in English (« A password is required to access the sherlockos
@@ -93,6 +95,91 @@ to plymouth (`command plymouth`). Arch's hook stays Arch's own. Tested by
 The installer may write `HOOKS` with or without `plymouth`; it must not put `encrypt` before
 `udev`. The boot marker checks the order on the disk, the order with `encrypt` added, and prints
 whether Arch's `encrypt` hook asks through plymouth.
+
+Arch's `encrypt` asks through plymouth when `plymouth --ping` answers, on the kernel's last
+console otherwise. The run hook records which one it was (lot S-31) in one line of the kernel's
+log, `sherlockos-crypt-prompt: asked=plymouth` or `asked=console`, the time since the kernel
+started, the screens' connectors plymouth could draw on at that time (`card1-eDP-1:connected`)
+and the kernel's consoles. Not in `/run`: busybox's `switch_root` leaves the initramfs's `/run`
+behind. The hook has an empty `run_hook`: mkinitcpio lists a hook in the init's `HOOKS`, the
+ones it sources, only when it has one, and without it the question stayed encrypt's own until
+lot S-31. The boot marker prints the line, with the run hooks of the initramfs, and fails on
+`asked=console`; on a machine, `sudo dmesg | grep sherlockos-crypt-prompt` says how the
+last start asked.
+
+## The systemd initramfs of linux (lot S-31d)
+
+The disk unlocked by the TPM2 (ADR 0059) needs `systemd-cryptsetup`, which Arch's busybox
+`encrypt` hook never calls. `linux`'s initramfs is therefore systemd's, and `linux-lts`'s, the
+« Démarrage de secours » entry's, stays busybox's with the password: an initramfs flavour that
+breaks never leaves the machine unable to start (the kernels of an encrypted system are on the
+clear `/boot`, outside the snapshots).
+
+`/etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf` (package `sherlockos-plymouth`), read last,
+turns the hooks the other files set into systemd's, for every kernel whose version does not end in
+`-lts` (mkinitcpio resolves `KERNELVERSION` before it reads its configuration):
+
+| Busybox | systemd |
+| --- | --- |
+| `udev` | `systemd` |
+| `keymap` (and `consolefont`) | `sd-vconsole` |
+| `sherlockos-crypt-prompt encrypt` | `sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt` |
+| `grub-btrfs-overlayfs` | `sd-volatile`, with `systemd.volatile=overlay` on the snapshots' entries |
+
+So, on an encrypted installed system:
+
+```
+linux:     base systemd plymouth keyboard autodetect microcode modconf kms sd-vconsole block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems sd-volatile
+linux-lts: base udev plymouth keyboard autodetect microcode modconf kms keymap block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs
+```
+
+`sd-encrypt` does not read `cryptdevice=`, which the rescue entry's busybox initramfs still needs:
+it opens what `rd.luks.name=` or the initramfs's `/etc/crypttab` names. The install hook
+`sherlockos-ask-password` writes that line in the initramfs from the installer's
+`cryptdevice=UUID=…:sherlockos` of `/etc/kernel/cmdline` (`sherlockos UUID=… none luks`), unless
+the system has its own `/etc/crypttab.initramfs`: one source for both kernels, nothing to change
+on systems installed before, and the place where the TPM2's `tpm2-device=auto` will go.
+
+`systemd-cryptsetup` asks in English through `systemd-ask-password`. SherlockOS's agent,
+`/usr/lib/sherlockos/ask-password` in the initramfs (install hook `sherlockos-ask-password`,
+started by its path unit at the first question), asks each question through
+`plymouth ask-for-password`: the disk's (`Id=cryptsetup:…`) with the text of
+`sherlockos-crypt-prompt` in the system's language, the others with their own; the answer goes
+back through `systemd-reply-password`. Plymouth's own agent, `systemd-ask-password-plymouth`, is
+masked in the initramfs, so that the question is asked once. The agent records how it asked in
+the kernel's log (`sherlockos-crypt-prompt: asked=plymouth …`), as the busybox hook does, and
+writes the question in the journal.
+
+A read-only snapshot (grub-btrfs's entries) starts with a layer in memory: `systemd.volatile=overlay`
+(`GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS`, written by the recipe of an installed system, `distro/disk/sherlockos-install-recipe`) read by
+`systemd-volatile-root` in `linux`'s initramfs; `linux-lts`'s keeps `grub-btrfs-overlayfs`. The
+migration `0008-snapshot-overlay` sets the parameter on systems installed before; mkinitcpio's own
+pacman hook builds the initramfs again when the package brings its files of `/usr/lib/initcpio`.
+
+Tested by `distro/packages/sherlockos/plymouth/tests/test-ask-password.sh` (`just test-update`):
+the hooks of both kernels, the install hook, the agent against a socket. The boot marker checks
+both orders, that `linux`'s initramfs holds systemd and, on an encrypted disk, the agent; the CI's
+encrypted installation types the password in the splash the agent drew.
+
+## The initramfs of an installed machine
+
+The image's initramfs is built in a container (`distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf`),
+so it holds every driver: 120 MB, and each build of it warns about firmware missing for server
+cards. The installer (lot S-31) makes it the machine's:
+
+| Kernel | Initramfs | Why |
+| --- | --- | --- |
+| `linux`, the « SherlockOS » entry | `autodetect`: the machine's own drivers, as udev's `/sys` lists them when it is built; `keyboard` before it, so every keyboard's driver stays (a keyboard plugged later types the disk's password) | Small, fast to load and to build, no warning for others' firmware |
+| `linux-lts`, « Démarrage de secours » | Every driver: its preset, `/etc/mkinitcpio.d/linux-lts.preset`, skips `autodetect` (`-S autodetect`) | The rescue entry starts after a change of hardware, or the disk moved to another machine; then `sudo mkinitcpio -P` makes `linux`'s for it |
+
+`/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf` puts `keyboard autodetect` right after
+`udev` (or `systemd`). Every build of `linux`'s initramfs (a kernel update, `mkinitcpio -P`)
+detects the machine again. The build of `linux-lts`'s still warns about firmware missing for
+server cards: those warnings are harmless. No `consolefont`: no font is set in
+`/etc/vconsole.conf`, and the hook only warned; whoever sets `FONT=` adds it back.
+
+The migration `0003-initramfs` does the same on systems installed before. The boot marker prints
+both sizes and checks the order and the preset.
 
 ## NVIDIA
 
@@ -117,5 +204,5 @@ The copies of the disk that `distro/tests/disk-variant.sh` writes for the boot m
 add `bgrt_disable` to the command line: the one at 800 by 600 runs long enough to show the
 splash without a firmware logo.
 
-Not tried in the bench: the LUKS password (the disk is not encrypted), the reference machine's
-cards.
+Tried in the bench: the LUKS password asked through plymouth (`just test-install-encrypted`,
+`docs/installer.md`, the record above). Not tried: the reference machine's cards.

@@ -24,6 +24,11 @@
 #                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
+#   BOOT_MIRROR    a drive, after BOOT_DRIVE, that the system reads only (the bench's mirror of
+#                  the installations from the network, docs/installer.md); none by default
+#   BOOT_IMAGE_BUS, BOOT_DRIVE_BUS  how the image and the second disk are plugged, as real
+#                  machines' disks (lot S-36): virtio (the default), nvme, ahci (SATA) or usb
+#   BOOT_VGA       the graphics card: std (QEMU's standard VGA, the default) or virtio (virtio-gpu)
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
 #   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
@@ -35,7 +40,14 @@
 #                  passphrase of an encrypted disk, typed in the splash, which may not listen yet);
 #                  once by default
 #   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
-#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
+#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md); the bench
+#                  does what its `sherlockos-bench: keys <key>... end` and `sherlockos-bench:
+#                  screenshot <name> end` lines ask, each once and in order (the user's journey,
+#                  docs/user-journey.md)
+#   BOOT_SECURE_BOOT  1: OVMF's Secure Boot firmware (SMM), its variables in Setup Mode when
+#                  BOOT_VARS is new (the Secure Boot test, docs/secure-boot.md); 0 by default
+#   BOOT_TPM       a folder: a TPM2 emulated by swtpm, its state kept there between boots (the
+#                  TPM test, docs/secure-boot.md); none by default
 #   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
 #                  to a throwaway layer
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
@@ -90,12 +102,36 @@ if [[ -n "${BOOT_KERNEL:-}" ]]; then
     printf 'boot: kernel %s started by QEMU\n' "$BOOT_KERNEL"
 fi
 
+# attach ID FILE FORMAT SNAPSHOT BUS PORT: QEMU's options for a disk plugged as BUS says, in
+# `attached` (lot S-36). PORT is its port on q35's own SATA controller (ide.PORT). Both disks of a
+# virtual machine may be on USB: the controller is added once.
+xhci=()
+attach() {
+    local id="$1" file="$2" format="$3" snapshot="$4" bus="$5" port="$6"
+    local backend="if=none,id=$id,format=$format,file=$file,snapshot=$snapshot"
+    case "$bus" in
+        virtio) attached=(-drive "if=virtio,format=$format,file=$file,snapshot=$snapshot") ;;
+        nvme) attached=(-drive "$backend" -device "nvme,drive=$id,serial=sherlockos-$id") ;;
+        ahci) attached=(-drive "$backend" -device "ide-hd,drive=$id,bus=ide.$port") ;;
+        usb)
+            xhci=(-device "qemu-xhci,id=xhci")
+            attached=(-drive "$backend" -device "usb-storage,drive=$id,bus=xhci.0,removable=off")
+            ;;
+        *) usage "a disk is plugged through virtio, nvme, ahci or usb, not $bus" ;;
+    esac
+}
+
 # The installer's target: written, unlike the image, and kept after QEMU stops.
 drive=()
 if [[ -n "${BOOT_DRIVE:-}" ]]; then
     [[ -f "$BOOT_DRIVE" ]] || usage "BOOT_DRIVE must be a file: $BOOT_DRIVE"
     drive_format="$(qemu-img info --output=json "$BOOT_DRIVE" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
-    drive=(-drive "if=virtio,format=$drive_format,file=$BOOT_DRIVE")
+    attach target "$BOOT_DRIVE" "$drive_format" off "${BOOT_DRIVE_BUS:-virtio}" 1
+    drive=("${attached[@]}")
+fi
+if [[ -n "${BOOT_MIRROR:-}" ]]; then
+    [[ -f "$BOOT_MIRROR" ]] || usage "BOOT_MIRROR must be a file: $BOOT_MIRROR"
+    drive+=(-drive "if=virtio,format=raw,readonly=on,file=$BOOT_MIRROR")
 fi
 if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"
@@ -115,6 +151,13 @@ fi
 
 # The format is read rather than guessed by QEMU, which refuses to write to a guessed raw image.
 format="$(qemu-img info --output=json "$image" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
+attach image "$image" "$format" "$layer" "${BOOT_IMAGE_BUS:-virtio}" 0
+image_drive=("${attached[@]}")
+case "${BOOT_VGA:-std}" in
+    std) vga=(-vga std) ;;
+    virtio) vga=(-vga none -device virtio-vga) ;;
+    *) usage "BOOT_VGA is std or virtio, not $BOOT_VGA" ;;
+esac
 
 temp="$(mktemp -d)"
 qemu_pid=""
@@ -126,6 +169,28 @@ cleanup() {
     rm -rf "$temp"
 }
 trap cleanup EXIT
+
+# Secure Boot (ADR 0059): OVMF's firmware that enforces it, which needs SMM and a secure flash;
+# its empty variables are in Setup Mode.
+machine=q35
+secure=()
+if [[ "${BOOT_SECURE_BOOT:-0}" == 1 ]]; then
+    ovmf_code=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+    [[ -f "$ovmf_code" ]] || usage "no $ovmf_code: OVMF without Secure Boot"
+    machine=q35,smm=on
+    secure=(-global "driver=cfi.pflash01,property=secure,value=on")
+fi
+
+tpm=()
+if [[ -n "${BOOT_TPM:-}" ]]; then
+    mkdir -p "$BOOT_TPM"
+    rm -f "$BOOT_TPM/swtpm.sock"
+    swtpm socket --tpm2 --tpmstate "dir=$BOOT_TPM" --ctrl "type=unixio,path=$BOOT_TPM/swtpm.sock" \
+        --log "file=$BOOT_TPM/swtpm.log" --daemon || usage "swtpm could not start"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -S "$BOOT_TPM/swtpm.sock" ]] && break; sleep 0.5; done
+    tpm=(-chardev "socket,id=chrtpm,path=$BOOT_TPM/swtpm.sock" -tpmdev emulator,id=tpm0,chardev=chrtpm
+        -device tpm-crb,tpmdev=tpm0)
+fi
 
 # The UEFI variables must be writable: a throwaway copy, or the file kept between boots.
 vars="$temp/vars.fd"
@@ -150,14 +215,14 @@ fi
 # snapshot=on: the writes of the booted system do not touch the tested image (unless BOOT_PERSIST).
 # -no-reboot: a reboot or a crash stops QEMU instead of looping until the timeout.
 qemu-system-x86_64 \
-    -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
+    -nodefaults -machine "$machine" "${secure[@]}" "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
     -drive "if=pflash,format=raw,unit=1,file=$vars" \
-    -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
-    -vga std -display none \
+    "${xhci[@]}" "${image_drive[@]}" "${drive[@]}" \
+    "${vga[@]}" -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
-    "${direct[@]}" "${network[@]}" \
+    "${direct[@]}" "${network[@]}" "${tpm[@]}" \
     -no-reboot &
 qemu_pid=$!
 printf 'boot: %s starts, %s s given for the %s line\n' "$name" "$timeout" "$marker"
@@ -174,11 +239,33 @@ marker_seen() {
     return "$code"
 }
 
+# The requests of the script given through fw_cfg, read from the serial port: keys pressed on the
+# virtual keyboard, screenshots named by the script. Only complete lines, of plain words, count.
+requests_done=0
+serve_requests() {
+    local requests request kind words
+    mapfile -t requests < <(tr -d '\r' <"$log" |
+        sed -nE 's/^sherlockos-bench: (keys|screenshot) ([a-z0-9_ -]+) end$/\1 \2/p')
+    for request in "${requests[@]:requests_done}"; do
+        requests_done=$((requests_done + 1))
+        read -r kind words <<<"$request"
+        if [[ "$kind" == keys ]]; then
+            # shellcheck disable=SC2086 # one argument per key.
+            python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $words || true
+        else
+            python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump "$output/${words// /-}.png" || true
+        fi
+        printf 'boot: %s %s after %s s\n' "$kind" "$([[ "$kind" == keys ]] && echo pressed || echo "$words")" \
+            "$((SECONDS - start))"
+    done
+}
+
 result=""
 keys_at=""
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
+    [[ -z "${BOOT_FW_CFG_SCRIPT:-}" ]] || serve_requests
     if ((captures > 0 && SECONDS - start >= next_capture)); then
         python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump \
             "$output/capture-$(printf '%03d' $((SECONDS - start))).png" >/dev/null 2>&1 || true

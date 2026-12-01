@@ -305,9 +305,12 @@ fn uri_path(path: &std::path::Path) -> String {
     out
 }
 
-/// Opens the file with the application that opens images (`xdg-open`), never waiting for it.
+/// Opens the file with the application that opens images (`xdg-open`), never waiting for it:
+/// in a systemd scope of its own, its output in the user's journal (lot D-53).
 fn open(path: PathBuf) {
-    let spawned = std::process::Command::new("xdg-open").arg(&path).spawn();
+    let spawned = mime_apps::launch::command("xdg-open", "xdg-open")
+        .arg(&path)
+        .spawn();
     match spawned {
         Ok(mut child) => {
             let waited = std::thread::Builder::new()

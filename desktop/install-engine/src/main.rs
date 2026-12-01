@@ -12,7 +12,7 @@ use std::{
     process::ExitCode,
 };
 
-use install_engine::{Paths, Plan, install, operations};
+use install_engine::{Paths, Plan, install, operations_from};
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str =
@@ -66,8 +66,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let mut stdout = io::stdout().lock();
     match command.as_str() {
         "check" => {
-            let list =
-                serde_json::to_string_pretty(&operations(&plan)).map_err(|e| e.to_string())?;
+            let list = serde_json::to_string_pretty(&operations_from(&plan, paths.payload()))
+                .map_err(|e| e.to_string())?;
             writeln!(stdout, "{list}").map_err(|err| err.to_string())
         }
         "run" => {

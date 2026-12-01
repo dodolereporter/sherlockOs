@@ -42,6 +42,7 @@ mod tests {
                 month: 11,
                 hour: 18,
                 minute: 5,
+                second: 0,
             }),
             Message::Desktop(desktop),
         ];

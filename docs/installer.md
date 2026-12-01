@@ -14,8 +14,10 @@ and LUKS, come next.
 
 ## The window
 
-It opens by itself in the key's session (`/etc/xdg/autostart/sherlockos-installer.desktop`, the
-package being on the key only), full screen, laid out as the first start of Windows 11 in
+It is the key's screen (ADR 0055): `sherlockos-installer-kiosk.service`, the key's
+`display-manager.service`, starts `compositor --kiosk -- sherlockos-installer` as the key's
+account `live` on the first console, without greetd nor a login, and starts it again if it stops
+(`docs/compositor.md`). The window is full screen, laid out as the first start of Windows 11 in
 SherlockOS's identity: one large card of glass over the lock screen's picture, blurred and
 darkened; on its left a stage where Sherlock stands, animated as on the lock screen
 (`sherlock-3d`, whole body; his still picture in software), with a sentence for each step and a
@@ -42,8 +44,24 @@ The network goes through NetworkManager on the system bus, with the calls of the
 Room (`system_services::network`): `RequestScan`, `AddAndActivateConnection` (or the saved
 connection), followed to its end. The key's account needs polkit's yes for
 `org.freedesktop.NetworkManager.network-control`, `settings.modify.system`, `wifi.scan` and
-`enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
-account of ADR 0055 must keep these four.
+`enable-disable-wifi`: `49-sherlockos-live.rules` gives `live` NetworkManager's actions, `pkexec`
+of the engine and of the installer's update, and powering off and restarting; nothing else.
+`live` has no password, `/usr/bin/nologin` as its shell, and is not in `wheel` (ADR 0055).
+
+**A disk hidden by Intel's RAID mode** (lot S-34). Many laptops leave the factory with their
+SATA controller in « RAID » (Intel Rapid Storage Technology) or with VMD on: the NVMe disk sits
+behind a controller that Linux does not see through, and the Disk page would show nothing, or only
+a second disk. When `/sys` shows one of Intel's PCI devices of the RAID class (`8086`, class
+`0104`: RST's SATA controller or VMD) and `lsblk` shows no NVMe disk
+(`install_engine::controllers`), the page says so in amber, above the list or in place of « Je ne
+trouve aucun disque » (`installer-disk-raid`, `-fix`, `-windows`): set « SATA Mode » to AHCI or
+turn « VMD Controller » off in the BIOS, then start from the key again; with Windows on the disk,
+first suspend BitLocker and run `bcdedit /set {current} safeboot minimal`, let Windows start once
+in safe mode after the change, then `bcdedit /deletevalue {current} safeboot` (Microsoft's way,
+without which Windows no longer starts). When the kernel's `vmd` driver shows the disks behind
+VMD, nothing is said. Text alone until the warning icon reaches `sherlock-ui`. Tests: `cargo test
+-p install-engine controllers` (fake `/sys`: RST, VMD, AHCI, AMD's RAID, none) and `-p installer`
+(the page with and without the NVMe disk).
 
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
@@ -129,10 +147,66 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `configure` | Language, keyboard (console and X11), time zone, host name, grub-btrfs's submenu in the system's language (« Snapshots », or « Instantanés » in French), a new machine id, every migration marked applied (`docs/updates.md`) | |
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
-| `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
-| `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
+| `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`). From the network there is no such step: pacstrap installs them with the system's packages | |
+| `initramfs` | `mkinitcpio -P`, with the chosen keyboard: `linux`'s with the machine's drivers (`zz-sherlockos-autodetect.conf`), `linux-lts`'s with every one (its preset), lot S-31, `docs/splash.md` | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted; with LUKS, the volume closed after every other mount of it is gone (a desktop session may have mounted it as it appeared), tried for a few seconds, a failure only a warning: everything is written by then (lot S-29) | |
+
+### From the network (ADR 0055)
+
+A key without a system image (`/usr/share/sherlockos/installer/system.img`) installs from our
+signed repository and Arch's archive, at the date the CI tested. The steps change so:
+
+| Step | What it does | Destroys data |
+| --- | --- | --- |
+| `index` | After `check`, before anything is written: the signed index downloaded (`curl`, https or file only, 16 KiB at most) and checked as `sherlockos-update check` checks it (`gpgv` with the key of `sherlockos-keyring`, `format=1`, a serial, a tag `repo-YYYY.MM.DD-N`, a date); pacman's keyring of the installation made in `/run/sherlockos-install/network/gnupg` from the key's keyrings (Arch's and ours); a `pacman.conf` for `pacstrap`: the index's release of `[sherlockos]` first, then Arch's archive at its date, packages and our database signed | |
+| `mount` | btrfs on SherlockOS's partition (in its LUKS container when encrypted), the subvolumes `@` (the default one), `@home`, `@log`, `@cache`, `@snapshots`, and Docker's `@docker` (710) and `@containerd` (711) outside the snapshots (lot S-18), mounted as `/etc/fstab` will list them, the EFI partition on `/efi` | yes (erased disk) |
+| `write-system` | The recipe's `prepare`, then one `pacstrap` of the disk's list (`/usr/share/sherlockos/install-recipe/packages.x86_64`) and of the packages `sherlockos-hardware-packages` names for this machine (NVIDIA's modules); the progress is the bytes downloaded, then the packages installed; the downloaded files are removed from the installed system's cache | |
+| `configure` | First the recipe shared with `distro/disk/build.sh` (`docs/disk.md`): `configure` with the index's date and the last migration the key knows; then `/etc/fstab`; then as above, but the migrations newer than the key's are run (`sherlockos-migrate run`) instead of marked | |
+
+There is no `write-system` of an image, and no `identity`: btrfs is new. The window says
+« Installation du système » for `write-system` and « Lecture du dépôt signé de SherlockOS » for
+`index`.
+
+`/run/sherlockos-install/source.conf`, when it exists (the bench's mirror), changes where things
+are read: `index_url`, `releases_url`, `archive_url` (https or file), `keyring` (gpgv's), and
+`trust_key` with `trust_fingerprint`, a key pacman trusts for this installation only. A setting not
+known is refused.
+
+### The key updates its installer (ADR 0055)
+
+A key is written once and kept: before the installer starts, `sherlockos-installer-update.service`
+(package `sherlockos-installer`, before `display-manager.service` and the bench's
+`sherlockos-install-auto.service`) runs `/usr/lib/sherlockos/sherlockos-installer-update`:
+
+1. it waits for NetworkManager's first connection, 10 s at most, then reads the signed index as
+   the engine does (`source.conf` too);
+2. when the index's `installer_key` is greater than the key's generation
+   (`/usr/share/sherlockos/installer-key`, from `distro/image/installer-key`), the key keeps its
+   own installer: a newer key exists;
+3. else, with a keyring of its own (ours, and the bench's throwaway key) and our repository alone,
+   never Arch's, it compares the release's `sherlockos-installer` with the key's (`vercmp`): newer,
+   it is downloaded, then installed into the key's running system, in memory; the same or older,
+   nothing changes;
+4. 30 s at most (the download first, the installation only with 5 s left, so that the unit's own
+   limit of 45 s never stops pacman half way); whatever happens, the installer starts after it.
+
+Its state, for the window: `/run/sherlockos-installer-update.state`, `result=` `updated`,
+`current`, `newer-key`, `offline` or `failed`, a `reason=` and the `version=` that will run.
+
+**The generation.** `distro/image/installer-key` holds a number, written into each key by
+`image/build.sh` and into each index by `publish.sh` (`installer_key=`). Raise it in the pull
+request that makes `sherlockos-installer` need something a key of the generation before does not
+have (a library, a tool, a firmware): older keys then keep their installer.
+
+The bench's mirror holds this run's `sherlockos-installer` one release newer (`pkgrel` + 1, a mark
+`/usr/share/sherlockos/installer-bench-update` beside its files): `sherlockos-install-auto` runs the
+update from the mirror first, its output kept in `/run/sherlockos-installer-update.log` and copied to
+the serial port after (never written there directly: the serial getty hangs the port up as it
+starts, and a redirection that fails skips the command), and `install.sh` fails when the key did
+not bring its installer up to date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
+tries the rest against a fake repository: an older installer never installed, one asking for a
+newer key left, an index of another key or none.
 
 ### Beside Windows (ADR 0049, proposed)
 
@@ -190,14 +264,14 @@ machine), most of it through the recipe it shares with the engine,
 
 | Item | Where | Class |
 | --- | --- | --- |
-| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
-| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots` | btrfs | migration (one may be added; moving data needs care) |
+| The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-base`, or of a module's meta-package, instead: ADR 0060) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots`, `@docker`, `@containerd` | btrfs | migration (one may be added; moving data needs care: `0009-containers` added the last two) |
 | `/etc/fstab` | `@` | migration |
 | `/etc/kernel/cmdline` | `@` | migration |
 | `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
 | `/etc/conf.d/snapper`, `/etc/snapper/configs/root` | `distro/disk/rootfs`, snapper's template | migration |
 | `/etc/default/grub-btrfs/config` (submenu, folders on `/efi/grub`) | edited in place; a `backup` file of `grub-btrfs` | migration |
-| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists) | edited in place; a `backup` file of `pacman` | migration |
+| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists, `[multilib]` uncommented) | edited in place; a `backup` file of `pacman` | migration (`0010-multilib`) |
 | `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
 | Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
 | The key's settings copied from `distro/image/profile/airootfs` (`recipe-files.sh`): `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
@@ -215,10 +289,11 @@ machine), most of it through the recipe it shares with the engine,
 | `mount` | Those UUIDs written in `/etc/fstab`, `/boot/grub/grub.cfg`, `/etc/kernel/cmdline` | migration (the files' format) |
 | `configure` | `/etc/hostname`, `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, a new `/etc/machine-id`, the submenu's name in `/etc/default/grub-btrfs/config` | never |
 | `configure` | Every migration marked applied (`sherlockos-migrate baseline`) | package |
-| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration) |
+| `account` | root locked; the user in `wheel`, with `/bin/bash` and the password hashed | never (a new group for users: migration, or a unit of a package, as `docker` given to the members of `wheel` by `sherlockos-containers`) |
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
 | `drivers` | The packages the machine needs, and their files in `/var/cache/pacman/pkg` | package (systems installed before are offered them by `sherlockos-hardware-offer`) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
+| `initramfs` | `/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf`, `/etc/mkinitcpio.d/linux-lts.preset` | migration |
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
 | `finish` | `/var/log/sherlockos-install.log` | never |
 
@@ -231,15 +306,26 @@ machine), most of it through the recipe it shares with the engine,
 
 ## The system image
 
-`just image` puts the « SherlockOS » partition of `distro/output/disk/sherlockos.img` into the key
-when the disk was built first: `just packages`, `just disk`, then `just image`. Without it the
-key boots, and the engine refuses to install (`no system image`).
+Since ADR 0055 the key carries no image: `just image` no longer puts the disk's partition into it,
+and the engine installs from the network (« From the network » above). An older key that carries
+`/usr/share/sherlockos/installer/system.img` (beta 1) still writes it.
 
 ## The test
 
 ```sh
-just test-install distro/output/image/<file>.iso
+just test-mirror
+INSTALL_MIRROR=distro/tests/output/upgrade/drive.img just test-install distro/output/image/<file>.iso
 ```
+
+**The bench's mirror** (ADR 0055): the virtual machine never reaches GitHub nor Arch's archive.
+`just test-mirror` (`distro/tests/upgrade/prepare.sh`, in the Arch container) writes a drive
+labelled `sherlockos-test`: this run's repository signed again by a throwaway key, as a release
+behind an index of that key, as GitHub serves them; Arch's packages of the disk's list and the
+databases of the date of `distro/arch/snapshot`, as the archive serves them (`arch/<date>/<repo>/os/x86_64`);
+the key itself (`test.asc`, `test.fpr`, `test.gpg`). `INSTALL_MIRROR` gives it to the key read
+only, after the target disk (`BOOT_MIRROR` of `boot.sh`). `sherlockos-install-auto` mounts it and
+writes `/run/sherlockos-install/source.conf` with its `file://` addresses and the throwaway key,
+which the engine trusts for that installation only. The upgrade test uses the same drive.
 
 `distro/tests/install.sh` makes a blank disk of 24 GiB, boots the key in the bench with that disk
 as `/dev/vdb` and `distro/tests/install/erase.json` given through QEMU's fw_cfg
@@ -262,14 +348,28 @@ serial port). The bench types it on the keyboard through QMP, as an AZERTY keybo
 25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
 `BOOT_KEYS_EVERY`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
-and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
-`sherlock`: on the bench's disk only.
+`just test-install-hardware <iso> <bus> [vga]` (lot S-36) installs `erase.json` on a disk plugged
+as real machines' are, then boots it alone plugged the same way: `nvme` (`/dev/nvme0n1`), `ahci`
+(SATA on q35's controller, `/dev/sda`) or `usb` (`usb-storage` on an xHCI controller, `/dev/sda`),
+the plan's target changed to match (`INSTALL_BUS`); with QEMU's standard VGA or `virtio`
+(virtio-gpu, `INSTALL_VGA`). What it proves: the engine names the partitions of each kind of disk
+(`nvme0n1p1`), the initramfs built on the key finds the disk when it is not virtio, and GRUB
+starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA`
+(`distro/tests/boot.sh`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
+the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
+SATA, USB (one installation each, about the time of `test-install`), each from its own copy of the
+bench's mirror (`just test-mirror`, `INSTALL_MIRROR`). `publish` waits for both. The serial logs
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name
+« Camille Martin », password `sherlock`: on the bench's disk only. `just test-journey` then logs in
+with it on that disk (`docs/user-journey.md`).
 
 ## Not done yet
 
+- The window saying that a newer key exists (`result=newer-key`), and offering to start again on
+  the newer installer once the Wi-Fi is joined.
+
 - The Wi-Fi networks listed on the network page (the window says to plug a cable for now).
-- The key's session started by itself (the `live` account): until then the window is started
-  from the applications.
 - Beside an existing system: Windows found, NTFS shrunk (its own ADR), or free space; LUKS.
 - The real machines: ASUS ROG Strix G17 G713IM, ASUS Zephyrus G14 (2024).

@@ -4,9 +4,8 @@
 # (distro/arch/container.sh --privileged, as root). Called by `just image` and by the CI.
 # How to use it: docs/image.md.
 #
-# Writes distro/output/image/sherlockos-<version>-x86_64.iso, an ISO that is also a disk image, and
-# for the boot test of the fallback kernel: fallback/vmlinuz-linux-lts, initramfs-linux-lts.img and
-# cmdline.
+# Writes distro/output/image/sherlockos-<version>-x86_64-net.iso, an ISO that is also a disk image,
+# of one file under 2 GiB (ADR 0055).
 set -euo pipefail
 
 repo=/repo
@@ -32,7 +31,7 @@ give_back() {
 }
 trap give_back EXIT
 
-arch_setup archiso git
+arch_setup archiso git grub
 
 # The kernels, their NVIDIA modules and NVIDIA's libraries come from the kernel set, in our
 # repository: Arch's kernel never gets in first (ADR 0042). The CI's repository has it already.
@@ -51,26 +50,45 @@ rm -rf "$work"
 install -d "$work"
 cp -a "$repo/distro/image/profile" "$work/profile"
 
-# The system the installer writes (docs/installer.md): the btrfs partition of the disk that
-# distro/disk/build.sh made, when it was built first (just disk). The key carries it as a file,
-# which squashfs keeps sparse.
-disk_image="$repo/distro/output/disk/sherlockos.img"
-if [[ -f "$disk_image" ]]; then
-    read -r start sectors < <(sfdisk --dump "$disk_image" |
-        sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\),.*name="SherlockOS".*/\1 \2/p') || true
-    [[ -n "${sectors:-}" ]] || fail "no partition named SherlockOS in $disk_image"
-    system="$work/profile/airootfs/usr/share/sherlockos/installer/system.img"
-    install -d "$(dirname "$system")"
-    dd if="$disk_image" of="$system" bs=4M iflag=skip_bytes,count_bytes skip=$((start * 512)) \
-        count=$((sectors * 512)) conv=sparse status=none
-    printf 'image: the installer carries the system of %s (%s bytes)\n' "$disk_image" "$((sectors * 512))"
-    # And the drivers it adds on a machine that needs them, without a network (lot S-23b).
-    [[ -f "${disk_image%/*}/drivers/nvidia-open.list" ]] || fail "no drivers beside $disk_image: just disk again"
-    cp -r "${disk_image%/*}/drivers" "${system%/*}/drivers"
-    printf 'image: the installer carries the drivers %s\n' "$(du -sh "${system%/*}/drivers" | cut -f1)"
-else
-    printf 'image: no disk in distro/output/disk (just disk first): the installer has nothing to write\n'
-fi
+# The key carries no image of the system: its installer downloads it from our signed repository
+# and Arch's archive, at the date the CI tested (ADR 0055, docs/installer.md).
+# Its generation, which the installers of the repository it may update to must not exceed.
+generation="$(grep -v '^#' "$repo/distro/image/installer-key" | grep -m 1 -E '^[0-9]+$')" ||
+    fail "distro/image/installer-key holds no generation"
+printf '%s\n' "$generation" |
+    install -D -m 644 /dev/stdin "$work/profile/airootfs/usr/share/sherlockos/installer-key"
+printf 'image: a key of generation %s\n' "$generation"
+
+# What the key takes of sherlockos-hardware without its services (ADR 0055): the firmware of the
+# graphics, Wi-Fi and wired cards it lists, so that the network comes up under the key, and the
+# script that names this machine's packages, which the installer downloads with the system.
+hardware=("$packages"/sherlockos-hardware-[0-9]*.pkg.tar.zst)
+[[ -f "${hardware[0]}" ]] || fail "no sherlockos-hardware in distro/output/repo"
+bsdtar -xOf "${hardware[0]}" .PKGINFO | sed -n 's/^depend = \(linux-firmware-[a-z0-9-]*\).*/\1/p' |
+    sort -u >"$work/firmware"
+[[ -s "$work/firmware" ]] || fail "sherlockos-hardware lists no firmware"
+{
+    printf '# The firmware of sherlockos-hardware (image/build.sh).\n'
+    cat "$work/firmware"
+} >>"$work/profile/packages.x86_64"
+install -d "$work/hardware"
+bsdtar -xf "${hardware[0]}" -C "$work/hardware" usr/bin/sherlockos-hardware-packages
+install -D -m 755 "$work/hardware/usr/bin/sherlockos-hardware-packages" \
+    "$work/profile/airootfs/usr/bin/sherlockos-hardware-packages"
+printf 'image: the firmware of %s\n' "$(tr '\n' ' ' <"$work/firmware")"
+# The picture of the lock, behind the installer (the compositor's curtain, docs/lock.md).
+install -D -m 644 -t "$work/profile/airootfs/usr/share/sherlockos/lock" \
+    "$repo/assets/lock/lock-dark.jpg" "$repo/assets/lock/lock-light.jpg"
+
+# The boot menu's theme, from this repository's sherlockos-boot-theme, beside GRUB's menu on the
+# key (profile/grub/grub.cfg, docs/boot-theme.md). GRUB's messages stay in English, as the key.
+theme_package=("$packages"/sherlockos-boot-theme-[0-9]*.pkg.tar.zst)
+[[ -f "${theme_package[0]}" ]] || fail "no sherlockos-boot-theme in distro/output/repo"
+install -d "$work/theme"
+bsdtar -xf "${theme_package[0]}" -C "$work/theme" usr/share/sherlockos/boot-theme
+cp -r "$work/theme/usr/share/sherlockos/boot-theme" "$work/profile/grub/sherlockos"
+[[ -f "$work/profile/grub/sherlockos/theme.cfg" && -f "$work/profile/grub/sherlockos/1x/theme.txt" ]] ||
+    fail "the boot theme of ${theme_package[0]##*/} is not whole"
 
 # Our repository first, so that a package of ours wins over one of Arch with the same name. It is
 # the one this build has just made, read from the disk: its signatures, if any, add nothing here.
@@ -114,27 +132,21 @@ fi
 rm -rf "$output"
 mkarchiso -v -w "$work/build" -o "$output" "$work/profile"
 
-# Our packages must be in the image, at the version of the repository.
+# Our packages must be in the image, at the version of the repository, and never NVIDIA's
+# driver, which the key does not load (ADR 0055).
 pkglist="$(find "$work/build" -name 'pkglist.x86_64.txt' -print -quit)"
 [[ -n "$pkglist" ]] || fail "mkarchiso wrote no package list"
-grep -E '^(sherlockos-|sherlockd )' "$pkglist" || fail "none of our packages is in the image"
-# And the NVIDIA modules of both kernels, which the boot marker tries with each (docs/kernels.md).
-for module in nvidia-open nvidia-open-lts; do
-    grep -E "^$module " "$pkglist" || fail "$module is not in the image"
-done
+grep -E '^sherlockos-(compositor|installer) ' "$pkglist" || fail "the installer is not in the image"
+! grep -E '^(nvidia-open|nvidia-open-lts|nvidia-utils|linux-lts|sherlockos-desktop) ' "$pkglist" ||
+    fail "the key holds packages ADR 0055 leaves out"
 
-# For the boot test of the fallback kernel, the second boot entry, started by QEMU without
-# systemd-boot, as for the disk: its kernel, its initramfs, and the command line of its entry as
-# mkarchiso wrote it (with the key's folder and the UUID its initramfs searches for).
-lts="$(find "$work/build" -name vmlinuz-linux-lts -print -quit)"
-[[ -n "$lts" && -f "${lts%/*}/initramfs-linux-lts.img" ]] || fail "mkarchiso left no linux-lts to start"
-entry="$(find "$work/build" -path '*/loader/entries/02-sherlockos-fallback.conf' -print -quit)"
-[[ -n "$entry" ]] || fail "mkarchiso wrote no entry for the fallback kernel"
-install -d "$output/fallback"
-cp "$lts" "${lts%/*}/initramfs-linux-lts.img" "$output/fallback/"
-sed -n 's/^options *//p' "$entry" >"$output/fallback/cmdline"
-grep -q 'archisosearchuuid=[0-9]' "$output/fallback/cmdline" ||
-    fail "the fallback kernel's command line has no UUID: $(cat "$output/fallback/cmdline")"
+# One file under 2 GiB, which a release publishes whole (docs/releases.md).
+iso=("$output"/*.iso)
+[[ ${#iso[@]} -eq 1 && -f "${iso[0]}" ]] || fail "mkarchiso wrote no ISO"
+size="$(stat -c %s "${iso[0]}")"
+[[ "$size" -lt $((2 << 30)) ]] || fail "the key is $size bytes: 2 GiB or more, which no release holds"
+mv "${iso[0]}" "${iso[0]%.iso}-net.iso"
+printf 'image: the key is %s bytes (%s MiB)\n' "$size" "$((size >> 20))"
 
 rm -rf "$work"
 printf 'image: written in distro/output/image:\n'

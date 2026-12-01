@@ -39,7 +39,8 @@ pub enum Message {
     Stills(Vec<(Mood, image::Handle)>),
     /// The blurred wallpaper behind the card, dark and light, as the lock screen's.
     Background(Pictures),
-    Disks(Vec<Disk>),
+    /// The disks, and whether one of Intel's controllers is in RAID mode or VMD.
+    Disks(Vec<Disk>, bool),
     /// The network page and NetworkManager's answers.
     Net(Net),
     Language(Language),
@@ -82,22 +83,27 @@ pub struct Progress {
     /// Of the step under way, when it says so (the copy of the system).
     pub fraction: f64,
     pub failed: Option<String>,
+    /// The index of the system's step, once it started.
+    pub system_at: Option<usize>,
 }
 
 impl Progress {
-    /// Of the whole installation, from 0 to 1: the copy of the system weighs half of it.
+    /// Of the whole installation, from 0 to 1: the system's step (the copy of the image, or the
+    /// download and installation of its packages) weighs as much as all the others together.
     pub fn overall(&self) -> f32 {
         if self.count == 0 {
             return 0.0;
         }
-        let steps = self.count as f64 + 1.0;
-        let copy = if self.step == Some(Step::WriteSystem) {
-            self.fraction
+        let weight = self.count as f64;
+        let total = (self.count - 1) as f64 + weight;
+        let past = matches!(self.system_at, Some(at) if self.index > at);
+        let before = self.index as f64 + if past { weight - 1.0 } else { 0.0 };
+        let current = if self.step == Some(Step::WriteSystem) {
+            self.fraction * weight
         } else {
             0.0
         };
-        let weight = |i: usize| if i > 3 { i as f64 + 1.0 } else { i as f64 };
-        ((weight(self.index) + copy) / steps).clamp(0.0, 1.0) as f32
+        ((before + current) / total).clamp(0.0, 1.0) as f32
     }
 }
 
@@ -135,6 +141,8 @@ pub struct Installer {
     page: Page,
     pub choices: Choices,
     disks: Vec<Disk>,
+    /// One of Intel's controllers is in RAID mode or VMD (lot S-34).
+    intel_raid: bool,
     /// The smallest disk the system fits on.
     minimum: u64,
     /// The link and the Wi-Fi, on the network page.
@@ -174,6 +182,7 @@ impl Installer {
             page: Page::Welcome,
             choices,
             disks,
+            intel_raid: false,
             minimum,
             net: NetPage {
                 link,
@@ -201,8 +210,12 @@ impl Installer {
         let minimum = install_engine::steps::minimum_disk(system::image_bytes());
         let mut installer = Self::new(Vec::new(), minimum, Link::Offline);
         installer.choices.encrypt = system::is_laptop();
-        let disks =
-            lock::in_background("disks", || Some(system::disks()), |d| d.map(Message::Disks));
+        installer.network_required = system::network_required();
+        let disks = lock::in_background(
+            "disks",
+            || Some((system::disks(), system::intel_raid())),
+            |d| d.map(|(disks, raid)| Message::Disks(disks, raid)),
+        );
         let online = NetPage::first_read();
         let mascot = lock::in_background(
             "mascot",
@@ -252,7 +265,7 @@ impl Installer {
         &self.net
     }
 
-    /// The installation needs the network, as it will once ADR 0055 applies: for the tests.
+    /// The installation needs the network (a key without the system's image): for the tests.
     pub fn require_network(&mut self, required: bool) {
         self.network_required = required;
     }
@@ -339,7 +352,8 @@ impl Installer {
                      }| { image::Handle::from_rgba(width, height, rgba) };
                 self.background = Some((handle(dark), handle(light)));
             }
-            Message::Disks(disks) => {
+            Message::Disks(disks, raid) => {
+                self.intel_raid = raid;
                 // One disk only: it is chosen for you, as macOS does.
                 if disks.len() == 1 && self.choices.disk.is_none() {
                     self.choices.disk = disks.first().cloned();
@@ -480,6 +494,9 @@ impl Installer {
                 self.progress.index = index;
                 self.progress.count = count;
                 self.progress.fraction = 0.0;
+                if step == Step::WriteSystem {
+                    self.progress.system_at = Some(index);
+                }
             }
             Event::Progress { fraction, .. } => self.progress.fraction = fraction,
             Event::Done => self.go(Page::Done),
@@ -781,9 +798,30 @@ impl Installer {
         .into()
     }
 
+    /// Why the NVMe disk may not show, and how to show it, when Intel's RAID mode or VMD hides it
+    /// (lot S-34). Text alone until the warning icon is in `sherlock-ui`.
+    fn raid_mode(&self) -> Option<Element<'_, Message>> {
+        if !install_engine::controllers::hides_disks(self.intel_raid, &self.disks) {
+            return None;
+        }
+        let palette = color::palette();
+        Some(
+            column![
+                text(t!("installer-disk-raid")).color(palette.amber_text),
+                component::body(t!("installer-disk-raid-fix")),
+                component::body(t!("installer-disk-raid-windows")),
+            ]
+            .spacing(ui::ROW_GAP / 2.0)
+            .into(),
+        )
+    }
+
     fn disks(&self) -> Element<'_, Message> {
         if self.disks.is_empty() {
-            return component::body(Tr("installer-disk-none").get()).into();
+            return match self.raid_mode() {
+                Some(raid) => raid,
+                None => component::body(Tr("installer-disk-none").get()).into(),
+            };
         }
         let mut list = column![].spacing(ui::ROW_GAP);
         for (index, disk) in self.disks.iter().enumerate() {
@@ -820,7 +858,12 @@ impl Installer {
                 beside_possible.then_some(Message::Mode(DiskMode::Beside)),
             ),
         ]);
-        let mut page = column![list, modes].spacing(ui::ROW_GAP * 2.0);
+        let mut page = column![].spacing(ui::ROW_GAP * 2.0);
+        // A second disk shows, not the NVMe one: said above the list.
+        if let Some(raid) = self.raid_mode() {
+            page = page.push(raid);
+        }
+        page = page.push(list).push(modes);
         let palette = color::palette();
         let salmon = |line: String| -> Element<'_, Message> {
             row![
@@ -1400,6 +1443,7 @@ fn keyboard_key(id: &str) -> &'static str {
 fn step_key(step: Step) -> &'static str {
     match step {
         Step::Check => "installer-step-check",
+        Step::Index => "installer-step-index",
         Step::Shrink => "installer-step-shrink",
         Step::Partition => "installer-step-partition",
         Step::Encrypt => "installer-step-encrypt",
@@ -1455,6 +1499,26 @@ mod tests {
         assert_eq!(windows, kept);
     }
 
+    /// Intel's RAID mode is explained when it hides the NVMe disk, never when that disk shows
+    /// (lot S-34).
+    #[test]
+    fn the_raid_mode_is_explained_when_the_nvme_disk_is_hidden() {
+        let disk = |path: &str, removable: bool| Disk {
+            path: PathBuf::from(path),
+            model: "Disk".into(),
+            bytes: 512 << 30,
+            removable,
+            partitions: Vec::new(),
+        };
+        let mut installer = Installer::new(Vec::new(), 1 << 30, Link::default());
+        let _ = installer.update(Message::Disks(vec![disk("/dev/sdb", true)], true));
+        assert!(installer.raid_mode().is_some());
+        let _ = installer.update(Message::Disks(vec![disk("/dev/nvme0n1", false)], true));
+        assert!(installer.raid_mode().is_none());
+        let _ = installer.update(Message::Disks(Vec::new(), false));
+        assert!(installer.raid_mode().is_none());
+    }
+
     #[test]
     fn the_progress_grows_with_the_copy() {
         let mut progress = Progress {
@@ -1465,16 +1529,27 @@ mod tests {
         };
         let start = progress.overall();
         progress.step = Some(Step::WriteSystem);
-        progress.index = 3;
+        progress.index = 5;
+        progress.system_at = Some(5);
+        let before = progress.overall();
         progress.fraction = 0.5;
         let middle = progress.overall();
+        progress.fraction = 1.0;
+        let copied = progress.overall();
+        progress.step = Some(Step::Configure);
+        progress.index = 6;
+        progress.fraction = 0.0;
+        let after = progress.overall();
         progress.step = Some(Step::Finish);
         progress.index = 11;
         let end = progress.overall();
         assert!(
-            start < middle && middle < end && end <= 1.0,
-            "{start} {middle} {end}"
+            start < before && before < middle && middle < copied && copied <= after,
+            "{start} {before} {middle} {copied} {after}"
         );
+        assert!(after < end && end <= 1.0, "{after} {end}");
+        // The system's step is half of the bar.
+        assert!((f64::from(copied - before) - 12.0 / 23.0).abs() < 1e-5);
     }
 
     /// The keyboard follows the language until one is picked (English, then US by default).

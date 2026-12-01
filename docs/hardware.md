@@ -188,7 +188,7 @@ installed system without an NVIDIA card, none of NVIDIA's packages. That a chip 
 
 ## Systems installed before
 
-The packages reach them as dependencies of `sherlockos-desktop`. What the installation writes
+The packages reached them as dependencies of `sherlockos-desktop`, now of `sherlockos-base` (ADR 0060). What the installation writes
 reaches them by the migration `0001-hardware` (`docs/updates.md`): the `microcode` hook added to
 `/etc/mkinitcpio.conf.d/sherlockos.conf`, then the initramfs of both kernels built again;
 `bluetooth.service` and `power-profiles-daemon.service` enabled, unless the user masked them.

@@ -443,6 +443,116 @@ fn the_sidebar_goes_from_page_to_page() {
     assert!(!app.sidebar.shown());
 }
 
+/// Every focusable's bounds and every scrollable's (bounds, content), in the order of the
+/// widget tree: depth first, the order the focus goes through them with Tab.
+#[derive(Default)]
+struct Reachable {
+    focusables: Vec<iced::Rectangle>,
+    scrollables: Vec<(iced::Rectangle, iced::Rectangle)>,
+}
+
+struct Collect(Arc<Mutex<Reachable>>);
+
+impl iced_test::selector::Selector for Collect {
+    type Output = ();
+
+    fn select(&mut self, candidate: iced_test::selector::Candidate<'_>) -> Option<()> {
+        use iced_test::selector::Candidate;
+        let mut found = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match candidate {
+            Candidate::Focusable { bounds, .. } => found.focusables.push(bounds),
+            Candidate::Scrollable {
+                bounds,
+                content_bounds,
+                ..
+            } => found.scrollables.push((bounds, content_bounds)),
+            _ => {}
+        }
+        // Never found: the whole tree is gone through.
+        None
+    }
+
+    fn description(&self) -> String {
+        String::from("every focusable and scrollable")
+    }
+}
+
+fn reachable(ui: &mut Simulator<'_, Message>) -> Reachable {
+    let found = Arc::new(Mutex::new(Reachable::default()));
+    let _ = ui.find(Collect(found.clone()));
+    std::mem::take(&mut *found.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Lot D-26t: the sidebar shows its sections under their titles, in both languages; its
+/// entries take the focus in the order shown (Tab goes from one to the next, the titles take
+/// none) and each opens its page; in the default window, the sidebar scrolls. Captures of the
+/// whole sidebar: `sections-{fr,en}`.
+#[test]
+fn the_sidebar_shows_its_sections_and_tab_follows_them() {
+    use sherlock_ui::i18n::{Language, set_thread_language};
+    let _theme = in_theme(Theme::Dark);
+    // Tall enough for the whole sidebar.
+    let tall = (cr::WINDOW.0, 1160.0);
+    for (language, code, connections, system) in [
+        (Language::French, "fr", "CONNEXIONS", "SYSTÈME"),
+        (Language::English, "en", "CONNECTIONS", "SYSTEM"),
+    ] {
+        set_thread_language(Some(language));
+        let (_tmp, mut app) = bench("sections", Vec::new());
+        let _ = app.update(Message::Go(Page::Network));
+        app.settle();
+        let messages: Vec<Message> = {
+            let mut ui = simulator(&app, tall);
+            for title in [connections, system] {
+                ui.find(title).expect("a section's title in capitals");
+            }
+            for (section, _) in Page::sections() {
+                if let Some(title) = section.title() {
+                    ui.find(title.to_uppercase())
+                        .expect("every section's title");
+                }
+            }
+            // The sidebar's entries, below the title bar, in the order of the focus: the search
+            // field first, then the pages.
+            let entries: Vec<_> = reachable(&mut ui)
+                .focusables
+                .into_iter()
+                .filter(|b| b.x + b.width <= cr::SIDEBAR_WIDTH)
+                .filter(|b| b.y > sherlock_ui::metrics::TITLE_BAR_HEIGHT)
+                .skip(1)
+                .collect();
+            assert_eq!(entries.len(), Page::ALL.len(), "one entry per page");
+            assert!(
+                entries.windows(2).all(|w| w[0].y < w[1].y),
+                "the focus goes down the sidebar"
+            );
+            for entry in entries {
+                ui.point_at(entry.center());
+                let _ = ui.simulate(iced_test::simulator::click());
+            }
+            ui.into_messages().collect()
+        };
+        let opened: Vec<Page> = messages
+            .into_iter()
+            .filter_map(|m| match m {
+                Message::Go(page) => Some(page),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, Page::ALL, "each entry opens its page, in order");
+        capture(&app, &format!("sections-{code}"), tall);
+        // The default window is shorter than the sidebar: it scrolls.
+        let mut ui = simulator(&app, cr::WINDOW);
+        let sidebar = reachable(&mut ui)
+            .scrollables
+            .into_iter()
+            .find(|(b, _)| b.x + b.width <= cr::SIDEBAR_WIDTH)
+            .expect("the sidebar scrolls");
+        assert!(sidebar.1.height > sidebar.0.height, "{sidebar:?}");
+        set_thread_language(None);
+    }
+}
+
 /// Thumbnails for the captures: the originals of `assets/wallpapers`, reduced once into a
 /// temporary folder of variants.
 fn wallpapers() -> &'static (TempDir, Vec<PathBuf>) {
@@ -1261,6 +1371,7 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
         Presence::Companion(true),
         Presence::Bar(false),
         Presence::Bar(true),
+        Presence::Seasons(false),
     ] {
         let _ = app.update(Message::Set(Change::Presence(change)));
     }
@@ -1268,11 +1379,15 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
     app.finish_writes();
     let text = fs::read_to_string(&app.paths.sherlock).expect("written");
     // The default left as it is: only what differs is written.
-    for line in ["panel = off", "companion = on"] {
+    for line in ["panel = off", "companion = on", "seasons = off"] {
         assert!(text.contains(line), "{line} in {text}");
     }
     let read = desktop_config::sherlock::Config::read(&app.paths.sherlock).expect("read");
     assert_eq!((read.panel, read.companion, read.bar), (false, true, true));
+    assert!(
+        shown.seasons && !read.seasons,
+        "dressed for the date unless turned off (lot M-02)"
+    );
 }
 
 /// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both
@@ -2062,3 +2177,9 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
     capture(&app, "updates-en-wide-light", SIZES[0].0);
     set_thread_language(None);
 }
+
+mod bar;
+mod containers;
+mod graphics;
+mod modules;
+mod users;

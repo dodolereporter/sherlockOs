@@ -46,6 +46,7 @@ impl Systemd {
             program: program.into(),
             args,
             dir: None,
+            app: None,
         }
     }
 }
@@ -252,6 +253,7 @@ mod refusal_tests {
             program: "sh".into(),
             args: vec!["-c".into(), script.into()],
             dir: None,
+            app: None,
         }
     }
 

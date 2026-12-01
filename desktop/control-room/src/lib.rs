@@ -11,21 +11,26 @@ pub mod apps;
 pub mod arrangement;
 pub mod bluetooth;
 pub mod clipboard;
+pub mod containers;
 pub mod displays;
 pub mod energy;
 pub mod follow;
+pub mod graphics;
 pub mod instance;
 pub(crate) mod lists;
 pub mod memory;
+pub mod modules;
 pub mod network;
 mod pages;
 pub mod scroll;
 pub mod search;
+pub mod security;
 pub mod settings;
 pub mod shell;
 pub mod sound;
 pub mod thumbnails;
 pub mod updates;
+pub mod users;
 mod view;
 
 #[cfg(test)]

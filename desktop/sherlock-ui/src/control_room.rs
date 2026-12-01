@@ -15,6 +15,9 @@ pub const SIDEBAR_PADDING: (f32, f32) = (12.0, 10.0);
 /// Gap between two entries of the sidebar (board), and below the search field.
 pub const NAV_GAP: f32 = metrics::GAP_TIGHT;
 pub const SEARCH_GAP: f32 = 8.0;
+/// Gap above the last section of the sidebar, which has no title (lot D-26t): a section
+/// title's own gap above it, and the one below it.
+pub const SECTION_GAP: f32 = metrics::NAV_SECTION_PADDING.0 + metrics::NAV_SECTION_PADDING.2;
 /// Gap between the cards of a page (board), and between the title and its subtitle.
 pub const CARD_GAP: f32 = metrics::GAP_SECTION;
 pub const TITLE_GAP: f32 = metrics::GAP_TIGHT;
@@ -84,6 +87,9 @@ pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
 pub const COMING_LINES: usize = 5;
 /// Above and below each of those rows, taller than a setting's.
 pub const LIST_ROW_PADDING: f32 = 6.0;
+/// The picture before a row's name or a card's title (lot E-20d): down by this much, level with
+/// the first line of text.
+pub const LEADING_ICON_TOP: f32 = 1.0;
 /// The least battery the updates install on, offered (lot D-26k, `update.conf`).
 pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
 /// Width of the menus of the time and the battery of the updates.
@@ -161,6 +167,16 @@ pub const REGIONS: [(&str, Tr); 10] = [
 /// Most keyboard layouts kept: the bar's menu lists them all.
 pub const MAX_KEYBOARDS: usize = 4;
 
+/// « Utilisateurs » (lot D-26r): the side of an account's picture, its own at the head of the
+/// page and the others' in their list.
+pub const AVATAR_SIZE: f32 = 56.0;
+pub const AVATAR_SMALL: f32 = 36.0;
+/// The share of a picture's side the person's glyph takes when the account has none.
+pub const AVATAR_GLYPH: f32 = 0.5;
+/// Most characters kept in a full name, and in a username (useradd's own limit).
+pub const FULL_NAME_MAX: usize = 128;
+pub const LOGIN_MAX: usize = 32;
+
 /// The interface texts of Control Room, in French.
 pub mod texts {
     use crate::i18n::Tr;
@@ -173,6 +189,13 @@ pub mod texts {
     pub const SEARCH: Tr = Tr("cr-search");
     pub const NO_RESULT: Tr = Tr("cr-no-result");
     pub const SHOW_SIDEBAR: Tr = Tr("cr-show-sidebar");
+    // The sections of the sidebar (lot D-26t).
+    pub const SECTION_CONNECTIONS: Tr = Tr("cr-section-connections");
+    pub const SECTION_DISPLAYS_SOUND: Tr = Tr("cr-section-displays-sound");
+    pub const SECTION_PERSONALIZATION: Tr = Tr("cr-section-personalization");
+    pub const SECTION_INPUT: Tr = Tr("cr-section-input");
+    pub const SECTION_SECURITY: Tr = Tr("cr-section-security");
+    pub const SECTION_SYSTEM: Tr = Tr("cr-section-system");
     /// Under a setting whose file cannot be read or written: it is left alone.
     pub const LOCKED_FILE: Tr = Tr("cr-locked-file");
 
@@ -229,6 +252,10 @@ pub mod texts {
     pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
     pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
     pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+    // « Sherlock » (lot M-02): his outfit by the date.
+    pub const PRESENCE_SEASONS: Tr = Tr("cr-presence-seasons");
+    pub const PRESENCE_SEASONS_HELP: Tr = Tr("cr-presence-seasons-help");
+    pub const PRESENCE_SEASONS_WORDS: Tr = Tr("cr-presence-seasons-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
@@ -826,6 +853,46 @@ pub mod texts {
     pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
     pub const APPS_WORDS: Tr = Tr("cr-apps-words");
 
+    // « Sécurité » (ADR 0059).
+    pub const SECURITY: Tr = Tr("cr-security");
+    pub const SECURITY_ABOUT: Tr = Tr("cr-security-about");
+    pub const SECURITY_LOADING: Tr = Tr("cr-security-loading");
+    pub const SECURE_BOOT_CARD: Tr = Tr("cr-secure-boot-card");
+    pub const SECURE_BOOT: Tr = Tr("cr-secure-boot");
+    pub const SECURE_BOOT_OURS: Tr = Tr("cr-secure-boot-ours");
+    pub const SECURE_BOOT_OURS_HELP: Tr = Tr("cr-secure-boot-ours-help");
+    pub const SECURE_BOOT_OTHERS: Tr = Tr("cr-secure-boot-others");
+    pub const SECURE_BOOT_OFF: Tr = Tr("cr-secure-boot-off");
+    pub const SECURE_BOOT_SETUP_MODE_HELP: Tr = Tr("cr-secure-boot-setup-mode-help");
+    pub const SECURE_BOOT_READY_HELP: Tr = Tr("cr-secure-boot-ready-help");
+    pub const SECURE_BOOT_CONFIRM_HELP: Tr = Tr("cr-secure-boot-confirm-help");
+    pub const SECURE_BOOT_TURN_ON_HELP: Tr = Tr("cr-secure-boot-turn-on-help");
+    pub const SECURE_BOOT_UNSUPPORTED: Tr = Tr("cr-secure-boot-unsupported");
+    pub const SECURE_BOOT_UNSUPPORTED_HELP: Tr = Tr("cr-secure-boot-unsupported-help");
+    pub const OPEN_FIRMWARE: Tr = Tr("cr-open-firmware");
+    pub const TURN_ON: Tr = Tr("cr-turn-on");
+    pub const CONFIRM_SECURE_BOOT: Tr = Tr("cr-confirm-secure-boot");
+    pub const TPM_CARD: Tr = Tr("cr-tpm-card");
+    pub const TPM_UNLOCK: Tr = Tr("cr-tpm-unlock");
+    pub const TPM_SEALED: Tr = Tr("cr-tpm-sealed");
+    pub const TPM_SEALED_HELP: Tr = Tr("cr-tpm-sealed-help");
+    pub const TPM_PASSWORD_ASKED: Tr = Tr("cr-tpm-password-asked");
+    pub const TPM_READY_HELP: Tr = Tr("cr-tpm-ready-help");
+    pub const TPM_NEEDS_SECURE_BOOT_HELP: Tr = Tr("cr-tpm-needs-secure-boot-help");
+    pub const TPM_NO_CHIP_HELP: Tr = Tr("cr-tpm-no-chip-help");
+    pub const DISK_PASSWORD: Tr = Tr("cr-disk-password");
+    pub const UNLOCK_WITH_TPM: Tr = Tr("cr-unlock-with-tpm");
+    pub const RECOVERY_KEY_HELP: Tr = Tr("cr-recovery-key-help");
+    pub const SECURITY_RUNNING: Tr = Tr("cr-security-running");
+    pub const SECURE_BOOT_DONE: Tr = Tr("cr-secure-boot-done");
+    pub const TPM_DONE: Tr = Tr("cr-tpm-done");
+    pub const TPM_REMOVED: Tr = Tr("cr-tpm-removed");
+    pub const SECURITY_REFUSED: Tr = Tr("cr-security-refused");
+    pub const SECURITY_FAILED: Tr = Tr("cr-security-failed");
+    pub const TPM_FAILED: Tr = Tr("cr-tpm-failed");
+    pub const SECURITY_WORDS_BOOT: Tr = Tr("cr-secure-boot-words");
+    pub const TPM_WORDS: Tr = Tr("cr-tpm-words");
+
     // « Mises à jour » (lot D-26k).
     pub const UPDATES: Tr = Tr("cr-updates");
     pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");
@@ -920,6 +987,89 @@ pub mod texts {
     pub const UPDATE_SETTINGS_WORDS: Tr = Tr("cr-update-settings-words");
     pub const SNAPSHOT_WORDS: Tr = Tr("cr-snapshot-words");
 
+    // « Utilisateurs » (lot D-26r).
+    pub const USERS: Tr = Tr("cr-users");
+    pub const USERS_ABOUT: Tr = Tr("cr-users-about");
+    pub const USERS_LOADING: Tr = Tr("cr-users-loading");
+    pub const USERS_UNAVAILABLE: Tr = Tr("cr-users-unavailable");
+    pub const YOUR_ACCOUNT: Tr = Tr("cr-your-account");
+    pub const ADMINISTRATOR: Tr = Tr("cr-administrator");
+    pub const STANDARD: Tr = Tr("cr-standard");
+    pub const FULL_NAME: Tr = Tr("cr-full-name");
+    pub const FULL_NAME_HELP: Tr = Tr("cr-full-name-help");
+    pub const FULL_NAME_INVALID: Tr = Tr("cr-full-name-invalid");
+    pub const EDIT: Tr = Tr("cr-edit");
+    pub const SAVE: Tr = Tr("cr-save");
+    pub const PICTURE: Tr = Tr("cr-picture");
+    pub const PICTURE_HELP: Tr = Tr("cr-picture-help");
+    pub const CHOOSE_PICTURE: Tr = Tr("cr-choose-picture");
+    pub const REMOVE_PICTURE: Tr = Tr("cr-remove-picture");
+    pub const PICTURE_TITLE: Tr = Tr("cr-picture-title");
+    pub const PICTURE_FAILED: Tr = Tr("cr-picture-failed");
+    pub const PASSWORD_HELP: Tr = Tr("cr-password-help");
+    pub const CHANGE_PASSWORD: Tr = Tr("cr-change-password");
+    pub const CURRENT_PASSWORD: Tr = Tr("cr-current-password");
+    pub const NEW_PASSWORD: Tr = Tr("cr-new-password");
+    pub const PASSWORD_AGAIN: Tr = Tr("cr-password-again");
+    pub const PASSWORDS_DIFFER: Tr = Tr("cr-passwords-differ");
+    pub const WRONG_PASSWORD: Tr = Tr("cr-wrong-password");
+    pub const PASSWORD_REJECTED: Tr = Tr("cr-password-rejected");
+    pub const PASSWORD_CHANGED: Tr = Tr("cr-password-changed");
+    pub const OTHER_ACCOUNTS: Tr = Tr("cr-other-accounts");
+    pub const OTHER_ACCOUNTS_HELP: Tr = Tr("cr-other-accounts-help");
+    pub const NO_OTHER_ACCOUNT: Tr = Tr("cr-no-other-account");
+    pub const ADD_ACCOUNT: Tr = Tr("cr-add-account");
+    pub const ADD_ACCOUNT_HELP: Tr = Tr("cr-add-account-help");
+    pub const ADD_ELLIPSIS: Tr = Tr("cr-add-ellipsis");
+    pub const ADD: Tr = Tr("cr-add");
+    pub const LOGIN: Tr = Tr("cr-login");
+    pub const LOGIN_HELP: Tr = Tr("cr-login-help");
+    pub const LOGIN_INVALID: Tr = Tr("cr-login-invalid");
+    pub const LOGIN_TAKEN: Tr = Tr("cr-login-taken");
+    pub const MAKE_ADMIN: Tr = Tr("cr-make-admin");
+    pub const MAKE_ADMIN_HELP: Tr = Tr("cr-make-admin-help");
+    pub const SET_PASSWORD: Tr = Tr("cr-set-password");
+    pub const REMOVE_ACCOUNT: Tr = Tr("cr-remove-account");
+    pub const KEEP_HOME: Tr = Tr("cr-keep-home");
+    pub const DELETE_HOME: Tr = Tr("cr-delete-home");
+    pub const REMOVE_HELP: Tr = Tr("cr-remove-help");
+    pub const CANNOT_REMOVE_SELF: Tr = Tr("cr-cannot-remove-self");
+    pub const CANNOT_REMOVE_LAST_ADMIN: Tr = Tr("cr-cannot-remove-last-admin");
+    pub const USERS_REFUSED: Tr = Tr("cr-users-refused");
+    pub const USERS_FAILED: Tr = Tr("cr-users-failed");
+    pub const USERS_WORDS: Tr = Tr("cr-users-words");
+    pub const ACCOUNT_WORDS: Tr = Tr("cr-account-words");
+    pub const PASSWORD_WORDS: Tr = Tr("cr-password-words");
+    pub const PICTURE_WORDS: Tr = Tr("cr-picture-words");
+    // An account's type (lot D-26u).
+    pub const ACCOUNT_TYPE: Tr = Tr("cr-account-type");
+    pub const ACCOUNT_TYPE_WORDS: Tr = Tr("cr-account-type-words");
+    pub const LAST_ADMIN_SELF: Tr = Tr("cr-last-admin-self");
+    pub const MAKE_STANDARD: Tr = Tr("cr-make-standard");
+    pub const MAKE_ADMINISTRATOR: Tr = Tr("cr-make-administrator");
+    pub const DEMOTE_QUESTION: Tr = Tr("cr-demote-question");
+    pub const DEMOTE_HELP: Tr = Tr("cr-demote-help");
+    pub const DEMOTE: Tr = Tr("cr-demote");
+
+    /// « camille · Administrateur ».
+    pub fn account_line(login: &str, admin: bool) -> String {
+        let kind = match admin {
+            true => ADMINISTRATOR.get(),
+            false => STANDARD.get(),
+        };
+        crate::t!("cr-account-line", login = login, kind = kind)
+    }
+
+    /// « Retirer le compte de Camille Martin ? »
+    pub fn remove_question(name: &str) -> String {
+        crate::t!("cr-remove-question", name = name)
+    }
+
+    /// « Nouveau mot de passe de Camille Martin ».
+    pub fn password_for(name: &str) -> String {
+        crate::t!("cr-password-for", name = name)
+    }
+
     /// « 3 mises à jour disponibles ».
     pub fn updates_available(count: u32) -> String {
         crate::t!("cr-update-available", count = count)
@@ -1006,6 +1156,201 @@ pub mod texts {
     /// The number of a snapshot: « n° 42 ».
     pub fn snapshot_number(number: u32) -> String {
         crate::t!("cr-snapshot-number", number = number)
+    }
+
+    // « Barre » (lot D-26s): what the bar shows beside its icons, in `bar.conf`.
+    pub const BAR: Tr = Tr("cr-bar");
+    pub const BAR_ABOUT: Tr = Tr("cr-bar-about");
+    pub const CLOCK_CARD: Tr = Tr("cr-clock-card");
+    pub const BAR_DATE: Tr = Tr("cr-bar-date");
+    pub const BAR_DATE_HELP: Tr = Tr("cr-bar-date-help");
+    pub const BAR_SECONDS: Tr = Tr("cr-bar-seconds");
+    pub const BAR_SECONDS_HELP: Tr = Tr("cr-bar-seconds-help");
+    pub const BAR_PERCENT: Tr = Tr("cr-bar-percent");
+    pub const BAR_PERCENT_HELP: Tr = Tr("cr-bar-percent-help");
+    pub const BAR_NOTE: Tr = Tr("cr-bar-note");
+    pub const BAR_WORDS: Tr = Tr("cr-bar-words");
+
+    // « Conteneurs » (lot D-26s): Docker through its socket.
+    pub const CONTAINERS: Tr = Tr("cr-containers");
+    pub const CONTAINERS_ABOUT: Tr = Tr("cr-containers-about");
+    pub const DOCKER_LOADING: Tr = Tr("cr-docker-loading");
+    pub const DOCKER_SERVICE: Tr = Tr("cr-docker-service");
+    pub const DOCKER_ABSENT: Tr = Tr("cr-docker-absent");
+    pub const DOCKER_STOPPED: Tr = Tr("cr-docker-stopped");
+    pub const DOCKER_DENIED: Tr = Tr("cr-docker-denied");
+    pub const DOCKER_START_REFUSED: Tr = Tr("cr-docker-start-refused");
+    pub const DOCKER_STATE_RUNNING: Tr = Tr("cr-docker-state-running");
+    pub const DOCKER_STATE_ABSENT: Tr = Tr("cr-docker-state-absent");
+    pub const DOCKER_STATE_STOPPED: Tr = Tr("cr-docker-state-stopped");
+    pub const DOCKER_STATE_DENIED: Tr = Tr("cr-docker-state-denied");
+    pub const START: Tr = Tr("cr-start");
+    pub const STOP: Tr = Tr("cr-stop");
+    pub const CONTAINER_LIST: Tr = Tr("cr-container-list");
+    pub const CONTAINER_LIST_HELP: Tr = Tr("cr-container-list-help");
+    pub const NO_CONTAINER: Tr = Tr("cr-no-container");
+    pub const CONTAINER_RUNNING: Tr = Tr("cr-container-running");
+    pub const CONTAINER_PAUSED: Tr = Tr("cr-container-paused");
+    pub const CONTAINER_RESTARTING: Tr = Tr("cr-container-restarting");
+    pub const CONTAINER_EXITED: Tr = Tr("cr-container-exited");
+    pub const CONTAINER_CREATED: Tr = Tr("cr-container-created");
+    pub const CONTAINER_OTHER: Tr = Tr("cr-container-other");
+    pub const CONTAINER_FAILED: Tr = Tr("cr-container-failed");
+    pub const DOCKER_DISK: Tr = Tr("cr-docker-disk");
+    pub const DOCKER_DISK_LOADING: Tr = Tr("cr-docker-disk-loading");
+    pub const DOCKER_DOCS: Tr = Tr("cr-docker-docs");
+    pub const DOCKER_DOCS_HELP: Tr = Tr("cr-docker-docs-help");
+    pub const CONTAINERS_WORDS: Tr = Tr("cr-containers-words");
+    pub const DOCKER_DISK_WORDS: Tr = Tr("cr-docker-disk-words");
+
+    // « Jeu et carte graphique » (lot D-26s): the cards, their drivers, NVIDIA's modules.
+    pub const GRAPHICS_PAGE: Tr = Tr("cr-graphics-page");
+    pub const GRAPHICS_PAGE_ABOUT: Tr = Tr("cr-graphics-page-about");
+    pub const GPUS: Tr = Tr("cr-gpus");
+    pub const GPUS_HELP: Tr = Tr("cr-gpus-help");
+    pub const GPU_NO_DRIVER: Tr = Tr("cr-gpu-no-driver");
+    pub const GPU_ASLEEP: Tr = Tr("cr-gpu-asleep");
+    pub const GPU_AWAKE: Tr = Tr("cr-gpu-awake");
+    pub const GPU_BUILTIN_SCREEN: Tr = Tr("cr-gpu-builtin-screen");
+    pub const GPU_NO_SCREEN: Tr = Tr("cr-gpu-no-screen");
+    pub const NVIDIA_DRIVER: Tr = Tr("cr-nvidia-driver");
+    pub const NVIDIA_INSTALLED_HELP: Tr = Tr("cr-nvidia-installed-help");
+    pub const NVIDIA_OFFERED_HELP: Tr = Tr("cr-nvidia-offered-help");
+    pub const NVIDIA_OLD_HELP: Tr = Tr("cr-nvidia-old-help");
+    pub const NVIDIA_FIRMWARE_HELP: Tr = Tr("cr-nvidia-firmware-help");
+    pub const NVIDIA_UNKNOWN_HELP: Tr = Tr("cr-nvidia-unknown-help");
+    pub const NVIDIA_NOT_INSTALLED: Tr = Tr("cr-nvidia-not-installed");
+    pub const GPUS_WORDS: Tr = Tr("cr-gpus-words");
+    pub const NVIDIA_WORDS: Tr = Tr("cr-nvidia-words");
+
+    /// « Docker 29.1.0 est en marche. »
+    pub fn docker_running(version: &str) -> String {
+        crate::t!("cr-docker-running", version = version)
+    }
+
+    /// « 4,2 Go d'images, 120 Mo de conteneurs… » (lot D-26s).
+    pub fn docker_disk_help(images: &str, containers: &str, volumes: &str, cache: &str) -> String {
+        crate::t!(
+            "cr-docker-disk-help",
+            images = images,
+            containers = containers,
+            volumes = volumes,
+            cache = cache
+        )
+    }
+
+    /// « Pilote amdgpu ».
+    pub fn gpu_driver(driver: &str) -> String {
+        crate::t!("cr-gpu-driver", driver = driver)
+    }
+
+    // « Modules » (lot S-30e, ADR 0060): the modules added and removed through
+    // `sherlockos-update module`; their names and what they bring are `crate::modules`'.
+    pub const MODULES: Tr = Tr("cr-modules");
+    pub const MODULES_ABOUT: Tr = Tr("cr-modules-about");
+    pub const MODULES_LOADING: Tr = Tr("cr-modules-loading");
+    pub const MODULES_UNAVAILABLE: Tr = Tr("cr-modules-unavailable");
+    pub const MODULES_INTRO: Tr = Tr("cr-modules-intro");
+    pub const MODULE_INSTALLED: Tr = Tr("cr-module-installed");
+    pub const MODULE_SIZE_UNKNOWN: Tr = Tr("cr-module-size-unknown");
+    pub const MODULE_ADD: Tr = Tr("cr-module-add");
+    pub const MODULE_REMOVE: Tr = Tr("cr-module-remove");
+    pub const MODULE_CONFIRM_ADD: Tr = Tr("cr-module-confirm-add");
+    pub const MODULE_CONFIRM_REMOVE: Tr = Tr("cr-module-confirm-remove");
+    pub const MODULE_PLANNING: Tr = Tr("cr-module-planning");
+    pub const MODULE_PLAN_PASSWORD: Tr = Tr("cr-module-plan-password");
+    pub const MODULE_PLAN_NOTHING: Tr = Tr("cr-module-plan-nothing");
+    pub const MODULE_NO_CHECK: Tr = Tr("cr-module-no-check");
+    pub const MODULE_PLAN_FAILED: Tr = Tr("cr-module-plan-failed");
+    pub const MODULE_REFUSED: Tr = Tr("cr-module-refused");
+    pub const MODULE_REMOVING: Tr = Tr("cr-module-removing");
+    pub const MODULE_STEP_CHECK: Tr = Tr("cr-module-step-check");
+    pub const MODULE_STEP_DOWNLOAD: Tr = Tr("cr-module-step-download");
+    pub const MODULE_STEP_INSTALL: Tr = Tr("cr-module-step-install");
+    pub const MODULE_STEP_FLATHUB: Tr = Tr("cr-module-step-flathub");
+    pub const MODULE_ADDED: Tr = Tr("cr-module-added");
+    pub const MODULE_REMOVED: Tr = Tr("cr-module-removed");
+    pub const MODULE_RELOGIN: Tr = Tr("cr-module-relogin");
+    pub const MODULE_RESTART: Tr = Tr("cr-module-restart");
+    pub const MODULE_FAILED_HELD: Tr = Tr("cr-module-failed-held");
+    pub const MODULE_FAILED_NO_RELEASE: Tr = Tr("cr-module-failed-no-release");
+    pub const MODULE_FAILED_DOWNLOAD: Tr = Tr("cr-module-failed-download");
+    pub const MODULE_FAILED_SNAPSHOT: Tr = Tr("cr-module-failed-snapshot");
+    pub const MODULE_FAILED_FLATHUB: Tr = Tr("cr-module-failed-flathub");
+    pub const MODULE_OFFICE_WORDS: Tr = Tr("cr-module-office-words");
+    pub const MODULE_WPS_WORDS: Tr = Tr("cr-module-wps-words");
+    pub const MODULE_GAMING_WORDS: Tr = Tr("cr-module-gaming-words");
+    pub const MODULE_DEVELOPMENT_WORDS: Tr = Tr("cr-module-development-words");
+    pub const MODULE_CREATION_WORDS: Tr = Tr("cr-module-creation-words");
+
+    /// « Environ 233 Mo à télécharger. »
+    pub fn module_download(size: &str) -> String {
+        crate::t!("cr-module-download", size = size)
+    }
+
+    /// « Installé, environ 847 Mo sur le disque. »
+    pub fn module_on_disk(size: &str) -> String {
+        crate::t!("cr-module-on-disk", size = size)
+    }
+
+    /// « 81 paquets ajoutés, 233 Mo à télécharger. »
+    pub fn module_plan_add(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-add", count = count, size = size)
+    }
+
+    /// « Le système se met à jour en même temps : 12 paquets. »
+    pub fn module_plan_updates(count: usize) -> String {
+        crate::t!("cr-module-plan-updates", count = count)
+    }
+
+    /// « Le module Bureautique est ajouté d'abord. »
+    pub fn module_plan_parent(module: &str) -> String {
+        crate::t!("cr-module-plan-parent", module = module)
+    }
+
+    pub fn module_plan_flathub(app: &str) -> String {
+        crate::t!("cr-module-plan-flathub", app = app)
+    }
+
+    /// « 35 paquets retirés, 781 Mo libérés. »
+    pub fn module_plan_remove(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-remove", count = count, size = size)
+    }
+
+    pub fn module_plan_start(units: &str) -> String {
+        crate::t!("cr-module-plan-start", units = units)
+    }
+
+    pub fn module_plan_stop(units: &str) -> String {
+        crate::t!("cr-module-plan-stop", units = units)
+    }
+
+    pub fn module_plan_kept(kept: &str) -> String {
+        crate::t!("cr-module-plan-kept", kept = kept)
+    }
+
+    /// « Retrait impossible : sherlockos-module-office est requis par sherlockos-desktop. »
+    pub fn module_required(package: &str, by: &str) -> String {
+        crate::t!("cr-module-required", package = package, by = by)
+    }
+
+    /// « Ajout en cours. Étape 2 sur 3 : téléchargement. »
+    pub fn module_adding(number: usize, total: usize, step: &str) -> String {
+        crate::t!(
+            "cr-module-adding",
+            number = number,
+            total = total,
+            step = step
+        )
+    }
+
+    pub fn module_failed_pacman(number: u32) -> String {
+        crate::t!("cr-module-failed-pacman", number = number)
+    }
+
+    /// The failure without a sentence of its own: where its journal is.
+    pub fn module_failed(unit: &str) -> String {
+        crate::t!("cr-module-failed", unit = unit)
     }
 
     /// Hour of the day as the menus show it: « 07:30 ».

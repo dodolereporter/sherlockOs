@@ -1,0 +1,20 @@
+// Switching user (ADR 0056): the user of the active local session may start the
+// login screen of a second console, and greetd's user may stop it once its session ended. The
+// units are named exactly, consoles 8 to 12; nothing else goes through this rule.
+polkit.addRule(function (action, subject) {
+    if (action.id != "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    if (!/^sherlockos-greetd@(8|9|10|11|12)\.service$/.test(unit)) {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (verb == "start" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+    if (verb == "stop" && subject.user == "greeter" && subject.local) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -10,6 +10,7 @@
 //! Each call takes the command or the connection it goes through, so that the tests run them
 //! against fake commands and fake services on a private bus. See `docs/media-keys.md`.
 
+pub mod admin;
 pub mod audio;
 pub mod backlight;
 pub mod battery;
@@ -22,6 +23,7 @@ pub mod names;
 pub mod network;
 pub mod notify;
 pub mod power;
+pub mod seats;
 pub mod secret;
 pub mod time;
 pub mod watch;

@@ -4,11 +4,11 @@
 //! the tokens; the color is given at display time. To add one: a variant, its path drawn on
 //! the 24 grid, and an entry in `Icon::ALL`.
 //!
-//! A few are pictures the author drew rather than paths (lot E-20b): `Warning`, `Information`,
-//! `Dock`. Their source is `icons/interface/<name>.png`, 1024 pixels on a transparent ground,
-//! as he drew it; `icon-sizes interface` (`just icons-interface`) reduces it to each side of
-//! `PICTURE_SIDES`, as the icon theme's sizes are made, into `icons/interface/<side>/`. Their
-//! document holds the reduction as a PNG, and the display tints it as it tints a path: its
+//! A few are pictures the author drew rather than paths (lots E-20b, E-20d): `Warning`,
+//! `Information`, `Dock`, `Update`, `Shield`, `Chip`, `Package`, `History`, `Bar`. Their source
+//! is `icons/interface/<name>.png`, 1024 pixels on a transparent ground, as he drew it;
+//! `icon-sizes interface` (`just icons-interface`) reduces it to each side of `PICTURE_SIDES`, as
+//! the icon theme's sizes are made, into `icons/interface/<side>/`. Their document holds the reduction as a PNG, and the display tints it as it tints a path: its
 //! colour is replaced, its alpha kept.
 
 use crate::metrics;
@@ -105,11 +105,24 @@ pub enum Icon {
     Inspector,
     /// A globe: the languages and regions (lot I-07).
     Globe,
+    /// A gamepad: the Reglages board's « Jeu et carte graphique » (lot D-26s), the Panels
+    /// board's game mode.
+    Gamepad,
     /// Pictures of the author (lot E-20b): a triangle and its exclamation mark, the warnings;
     /// an « i » in a circle, the About page; a dock bar with three icons, the Dock page.
     Warning,
     Information,
     Dock,
+    /// The author's sixth lot (lot E-20d): a circular arrow closing downwards, the updates; a
+    /// shield, the security fixes; a chip with its pins, the drivers and the firmware; a parcel,
+    /// the packages and the modules; a clock with an arrow around it, the history; a screen with
+    /// a thin bar at its top, the top bar.
+    Update,
+    Shield,
+    Chip,
+    Package,
+    History,
+    Bar,
 }
 
 /// The sides, in pixels, of the reductions of the picture icons: twice the small, the usual
@@ -143,7 +156,7 @@ macro_rules! pictures {
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 67] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -201,9 +214,16 @@ impl Icon {
         Self::Keyboard,
         Self::Inspector,
         Self::Globe,
+        Self::Gamepad,
         Self::Warning,
         Self::Information,
         Self::Dock,
+        Self::Update,
+        Self::Shield,
+        Self::Chip,
+        Self::Package,
+        Self::History,
+        Self::Bar,
     ];
 
     /// The name of a picture icon, that of its source `icons/interface/<name>.png`; `None` for
@@ -213,6 +233,12 @@ impl Icon {
             Self::Warning => Some("warning"),
             Self::Information => Some("information"),
             Self::Dock => Some("dock"),
+            Self::Update => Some("update"),
+            Self::Shield => Some("shield"),
+            Self::Chip => Some("chip"),
+            Self::Package => Some("package"),
+            Self::History => Some("history"),
+            Self::Bar => Some("bar"),
             _ => None,
         }
     }
@@ -223,6 +249,12 @@ impl Icon {
             Self::Warning => Some(pictures!("warning")),
             Self::Information => Some(pictures!("information")),
             Self::Dock => Some(pictures!("dock")),
+            Self::Update => Some(pictures!("update")),
+            Self::Shield => Some(pictures!("shield")),
+            Self::Chip => Some(pictures!("chip")),
+            Self::Package => Some(pictures!("package")),
+            Self::History => Some(pictures!("history")),
+            Self::Bar => Some(pictures!("bar")),
             _ => None,
         }
     }
@@ -245,7 +277,15 @@ impl Icon {
     pub const fn path(self) -> &'static str {
         match self {
             // Pictures: drawn by `svg_at` only.
-            Self::Warning | Self::Information | Self::Dock => "",
+            Self::Warning
+            | Self::Information
+            | Self::Dock
+            | Self::Update
+            | Self::Shield
+            | Self::Chip
+            | Self::Package
+            | Self::History
+            | Self::Bar => "",
             Self::Chevron => "M9 6l6 6-6 6",
             Self::Check => "M5 12.5l4.5 4.5L19 7.5",
             Self::Search => "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.3 15.3L20 20",
@@ -351,6 +391,10 @@ impl Icon {
                 "M4.5 7h15A1.5 1.5 0 0 1 21 8.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-8A1.5 1.5 0 0 1 4.5 7zM7 10h.01M10 10h.01M14 10h.01M17 10h.01M7 12.5h.01M17 12.5h.01M8.5 15h7"
             }
             Self::Inspector => "M4 5h16v14H4zM14 5v14",
+            // The Reglages and Panels boards'.
+            Self::Gamepad => {
+                "M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.2 2.2 0 0 1-3.9.9L15 15.5H9l-1.4 1.8a2.2 2.2 0 0 1-3.9-.9l-.6-3A4.5 4.5 0 0 1 7.5 8zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01"
+            }
             Self::Globe => {
                 "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9M12 3C9.4 5.4 8.1 8.4 8.1 12s1.3 6.6 3.9 9"
             }
@@ -704,7 +748,20 @@ mod tests {
             .into_iter()
             .filter(|i| i.pictures().is_some())
             .collect();
-        assert_eq!(pictures, [Icon::Warning, Icon::Information, Icon::Dock]);
+        assert_eq!(
+            pictures,
+            [
+                Icon::Warning,
+                Icon::Information,
+                Icon::Dock,
+                Icon::Update,
+                Icon::Shield,
+                Icon::Chip,
+                Icon::Package,
+                Icon::History,
+                Icon::Bar,
+            ]
+        );
         for icon in pictures {
             assert!(icon.picture_name().is_some() && icon.path().is_empty());
             for (png, side) in icon.pictures().into_iter().flatten().zip(PICTURE_SIDES) {

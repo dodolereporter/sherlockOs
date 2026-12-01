@@ -1,0 +1,10 @@
+# grub-btrfs writes its menu of snapshots at each snapshot: signed again then, once Secure Boot is
+# set up (ADR 0059, docs/secure-boot.md). Enabled by `sherlockos-secure-boot setup`.
+[Unit]
+Description=Sign grub-btrfs's menu for GRUB
+
+[Path]
+PathChanged=/efi/grub/grub-btrfs.cfg
+
+[Install]
+WantedBy=paths.target

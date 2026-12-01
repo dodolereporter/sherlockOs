@@ -193,3 +193,56 @@ fn the_skin_follows_the_pose() {
     let head = pose.position(&model, model.node("head").unwrap());
     assert!(head.y > 1.5 && head.y < 2.5, "{head}");
 }
+
+/// The outfits `just mascot` downloads next to the model (lot M-02): each one read, with the
+/// skeleton and the clips of `sherlock.glb`, and no accessory left showing at rest. The CI has
+/// every one of `assets/mascot/seasons.sha256`.
+#[test]
+fn every_outfit_has_the_skeleton_and_clips_of_the_model() {
+    use sherlock_3d::locate;
+    use sherlock_3d::season::Theme;
+    let Some(model) = model() else { return };
+    let Some(path) = locate::find() else { return };
+    let pinned = include_str!("../../../assets/mascot/seasons.sha256");
+    let mut read = 0;
+    for theme in Theme::ALL {
+        let file = locate::season_file(&path, theme);
+        let listed = pinned.contains(&format!("  {}\n", theme.file_name()));
+        if !file.is_file() {
+            assert!(!(listed && support::required()), "{}", file.display());
+            continue;
+        }
+        let outfit = Model::open(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        for &joint in &model.joints {
+            let bone = &model.nodes[joint].name;
+            assert!(
+                outfit.node(bone).is_some(),
+                "{}: no bone {bone}",
+                theme.name()
+            );
+        }
+        for clip in &model.clips {
+            assert!(
+                outfit.clip(&clip.name).is_some(),
+                "{}: {}",
+                theme.name(),
+                clip.name
+            );
+        }
+        let repos = outfit.clip("repos").unwrap();
+        let pose = Pose::sampled(&outfit, repos, 1.0);
+        for (node, transform) in outfit.nodes.iter().zip(&pose.transforms) {
+            if node.name.starts_with("prop_") {
+                let scale = transform.scale.max_element();
+                assert!(
+                    scale < 1e-3,
+                    "{}: {} shows at rest",
+                    theme.name(),
+                    node.name
+                );
+            }
+        }
+        read += 1;
+    }
+    support::say(&format!("{read} outfits read"));
+}

@@ -1,0 +1,18 @@
+# Once Secure Boot is set up with the machine's keys (ADR 0059, docs/secure-boot.md): what GRUB
+# reads signed again after a transaction that changed a kernel, an initramfs, GRUB or the theme.
+# After sbctl's own hook (zz-sbctl.hook), which signs the kernels with the db key first. Does
+# nothing on a machine where `sherlockos-secure-boot setup` never ran.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/initcpio/*
+Target = usr/lib/grub/*
+Target = usr/share/sherlockos/*
+Target = usr/share/plymouth/themes/sherlockos/*
+
+[Action]
+Description = Signing what GRUB reads...
+When = PostTransaction
+Exec = /usr/bin/sherlockos-secure-boot sign

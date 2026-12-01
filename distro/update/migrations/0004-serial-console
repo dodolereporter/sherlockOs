@@ -1,0 +1,34 @@
+#!/bin/sh
+# Lot S-31c, on systems installed before it: the kernel's command line loses the consoles the
+# disk's build gave it, console=tty0 and console=ttyS0,115200. With the serial one, systemd starts
+# a login prompt on ttyS0, which fails and starts again for ever on a machine without that port
+# (docs/disk.md). Then the boot menu is written again from the new line. The same line as a new
+# installation's. Runs again as well: a line without the serial console is left as it is, and so
+# is a console=ttyS0 of another speed, set by hand.
+set -eu
+
+cmdline=/etc/kernel/cmdline
+[ -f "$cmdline" ] || exit 0
+line=$(cat "$cmdline")
+case " $line " in
+*" console=ttyS0,115200 "*) ;;
+*) exit 0 ;;
+esac
+
+new=$(printf '%s\n' "$line" | awk '{
+	out = ""
+	for (i = 1; i <= NF; i++)
+		if ($i != "console=ttyS0,115200" && $i != "console=tty0")
+			out = out (out == "" ? "" : " ") $i
+	print out
+}')
+printf '%s\n' "$new" >"$cmdline.new"
+mv -f "$cmdline.new" "$cmdline"
+echo "serial console taken out of $cmdline: $new"
+
+# The menu on the EFI partition holds the command line: written again by the same script as the
+# installer's and the update's (docs/disk.md). A system whose menu is elsewhere keeps its own.
+if [ -f /efi/grub/grub.cfg ] && command -v sherlockos-grub-config >/dev/null 2>&1; then
+	sherlockos-grub-config
+	echo "boot menu written again"
+fi

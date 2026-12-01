@@ -1,0 +1,16 @@
+# remove from airootfs!
+# Turns Arch's [multilib] repository on in the key's /etc/pacman.conf (lot S-16), which pacman's
+# package leaves commented, while the image is built; removed from the image with its sed script
+# by zzzz99-remove-custom-hooks-from-airootfs.hook. The script is a file: pacman's hooks cut a line
+# at its first number sign. An installed system's pacman.conf is written by distro/disk/build.sh.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = pacman
+
+[Action]
+Description = Turning the [multilib] repository on...
+When = PostTransaction
+Depends = sed
+Exec = /usr/bin/sed -i -f /etc/pacman.d/hooks/40-sherlockos-multilib.sed /etc/pacman.conf
