@@ -41,6 +41,12 @@ step applies at once.
 | Installing | The engine's steps, each with its name, and the progress of the copy |
 | Done | The button that restarts |
 
+| « Modules » (lot S-30d) | |
+| --- | --- |
+| A machine with a dedicated card, in French | ![Modules](installer/modules-fr-dark.png) |
+| In English, light | ![Modules, English](installer/modules-en-light.png) |
+| The summary with the modules | ![Summary](installer/summary-modules-fr-dark.png) |
+
 The network goes through NetworkManager on the system bus, with the calls of the bar and Control
 Room (`system_services::network`): `RequestScan`, `AddAndActivateConnection` (or the saved
 connection), followed to its end. The key's account needs polkit's yes for
