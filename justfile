@@ -58,7 +58,7 @@ wallpapers output="target/wallpapers":
     cargo run --release -p desktop-config --features variants --bin wallpaper-variants -- assets/wallpapers {{ quote(output) }}
 
 # Revision of the public repository dodolereporter/sherlock that holds the mascot's model, and the SHA-256 of its sherlock.glb (ADR 0024)
-mascot_revision := "5af31dc452b52db7046a761667106e24d41dfa13"
+mascot_revision := "68bae98d0fbe1184dd7e0fdd9d933afdc07ff805"
 mascot_sha256 := "a50ec91a1801557333d94920f47c78537a854d5c1659431915b0f2f849ac9229"
 
 # Downloads the mascot's 3D model at the pinned revision and checks its SHA-256, with its seasonal outfits of assets/mascot/seasons.sha256 in seasons/ next to it (lot M-02); they are not in this repository

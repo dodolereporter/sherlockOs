@@ -54,16 +54,17 @@ of the model's boards:
 | Valentine's Day | `saint_valentin` | 14 February |
 | Mardi Gras | `mardi_gras` | Monday to Sunday of Shrove Tuesday's week (Easter less 47 days) |
 | Easter | `paques` | Saturday to Monday of Easter |
-| May Day | `premier_mai` | 1 May (no file yet) |
-| Music Day | `musique` | 21 June (no file yet) |
-| Bastille Day | `quatorze_juillet` | 13 and 14 July (no file yet) |
-| Halloween | `halloween` | 25 to 31 October (no file yet) |
-| Christmas | `noel` | December, then the winter outfit (no file yet) |
+| May Day | `premier_mai` | 1 May |
+| Music Day | `musique` | 21 June |
+| Bastille Day | `quatorze_juillet` | 13 and 14 July |
+| Halloween | `halloween` | 25 to 31 October |
+| Christmas | `noel` | December, then the winter outfit |
 | Spring, summer, autumn, winter | `printemps`, `ete`, `automne`, `hiver` | 20 March, 21 June, 23 September, 21 December |
 
-A feast comes before its season. Christmas falls back to the winter outfit, scarf on, as the
-advent calendar of the model's repository does, rather than to the autumn one: on 1 December,
-Sherlock wears his scarf. A theme without its file gives way to the next one, then to
+A feast comes before its season. The fifteen outfits are in the model's repository since its
+revision `68bae98d`; on 1 December, Sherlock wears his Christmas outfit. Were a file missing,
+Christmas would fall back to the winter outfit, scarf on, as the advent calendar of the model's
+repository does, rather than to the autumn one. A theme without its file gives way to the next one, then to
 `sherlock.glb`; a new outfit of the model's repository only needs its line in
 `assets/mascot/seasons.sha256` once the revision moves.
 
