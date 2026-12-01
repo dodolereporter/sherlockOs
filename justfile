@@ -238,6 +238,10 @@ packages:
     distro/arch/container.sh distro/packages/build.sh
     distro/arch/container.sh distro/packages/build-any.sh
 
+# Replaces each package of distro/output/repo whose content is the one published now by the published package, its version and its signature; --dry-run only says which (docs/publishing.md)
+reuse-packages *options:
+    distro/arch/container.sh distro/packages/reuse.sh {{ options }}
+
 # Signs distro/output/repo with the key given in PACMAN_SIGNING_KEY and PACMAN_SIGNING_KEY_ID (docs/packages.md)
 sign-packages:
     distro/arch/container.sh --signing-key distro/packages/sign.sh
@@ -257,6 +261,10 @@ test-keyring:
 # Tests the publication of the repository against a fake GitHub, in the Arch container (docs/publishing.md)
 test-publish:
     distro/arch/container.sh distro/packages/tests/test-publish.sh
+
+# Tests the reuse of the packages published unchanged, their signature and the check of a mixed release, in the Arch container (docs/publishing.md)
+test-reuse:
+    distro/arch/container.sh distro/packages/tests/test-reuse.sh
 
 # Tests the recipe shared by the disk's build and the installer, on a root of files (docs/disk.md)
 test-recipe:
@@ -288,7 +296,7 @@ test-update:
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
     shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
-    shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
+    shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/reuse.sh distro/packages/sign.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook

@@ -59,7 +59,8 @@ key (`docs/installer.md`). It is heavy, so it
 only runs on a pull request that changes what the packages and the images are made of, on the
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
 Its job `scripts` checks the scripts of the publication with shellcheck and runs their tests in
-the Arch container, `publish.sh` against a fake GitHub; its job `publish`, on `main` only,
+the Arch container, `publish.sh` against a fake GitHub, `reuse.sh` against a fake release; its job
+`repository` reuses each package published unchanged (lot S-37); its job `publish`, on `main` only,
 publishes the signed repository as a release of `sherlock-kernel/packages`, with the secret
 `PACKAGES_TOKEN`, and fails without it (`docs/publishing.md`). The workflow Release
 (`.github/workflows/release.yml`, by hand) cuts a beta, a release candidate or a version from a

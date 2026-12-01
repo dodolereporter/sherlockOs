@@ -121,8 +121,9 @@ Without a key, the repository is a **development build**: no signature, a `DEVEL
 its root, and the CI artifact is called `sherlockos-repo-development`. It is never published as
 the release repository. This is the case of every pull request.
 
-With the key, on `main`, the CI signs every package (`<package>.sig`), the copies of Arch's
-packages of the kernel set too (`docs/kernels.md`), and the database
+With the key, on `main`, the CI signs every package (`<package>.sig`; a package reused from the
+published release keeps its signature when it is one of the signing subkey, lot S-37), the copies
+of Arch's packages of the kernel set too (`docs/kernels.md`), and the database
 (`sherlockos.db.sig`), removes `DEVELOPMENT` and uploads `sherlockos-repo`. `sign.sh` runs in a
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
@@ -177,7 +178,9 @@ do, every Monday (a date of the archive that breaks shows within the week) and b
    longest part), and hands the packages to `repository` (`sherlockos-packages`, kept 1 day);
 2. `kernels`, beside it, builds the kernel set (`docs/kernels.md`), handed on as
    `sherlockos-kernels`;
-3. `repository` adds the set to the repository (`distro/kernels/merge.sh`), then on `main` runs
+3. `repository` adds the set to the repository (`distro/kernels/merge.sh`), takes each package
+   whose content is the one published from the published release, with its version and its
+   signature (`distro/packages/reuse.sh`, `docs/publishing.md`), then on `main` runs
    `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set and `just test-signed-repo`, and
    uploads `distro/output/repo/` as the `sherlockos-repo` or `sherlockos-repo-development`
    artifact, kept 5 days: the repository the images are built from, booted, and published
