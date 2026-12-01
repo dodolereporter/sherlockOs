@@ -790,7 +790,6 @@ cr-secure-boot-others = Activé, autres clés
 cr-secure-boot-off = Désactivé
 cr-secure-boot-setup-mode-help = Dans les réglages du firmware, efface les clés du Secure Boot (mode configuration), puis reviens ici.
 cr-secure-boot-ready-help = Le firmware est prêt : SherlockOS crée les clés de cet ordinateur et signe ce qu'il démarre.
-cr-secure-boot-experimental-help = En test : son activation n'est pas encore proposée dans cette bêta.
 cr-secure-boot-confirm-help = Les clés de Microsoft sont gardées pour Windows. Windows avec BitLocker demandera sa clé de récupération une fois.
 cr-secure-boot-turn-on-help = Les clés sont dans le firmware : active le Secure Boot dans ses réglages.
 cr-secure-boot-unsupported = Indisponible

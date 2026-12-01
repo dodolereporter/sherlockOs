@@ -70,8 +70,9 @@ enabled() {
     [[ -f "$state/enabled" && -s "$pubkey" && -d "$gnupg" ]]
 }
 
+# Without the lock's descriptor: the agent gpg starts would keep it, and the lock with it.
 gpg_() {
-    gpg --homedir "$gnupg" --batch --quiet --no-tty --pinentry-mode loopback --passphrase '' "$@"
+    gpg --homedir "$gnupg" --batch --quiet --no-tty --pinentry-mode loopback --passphrase '' "$@" 9>&-
 }
 
 # FILE.sig, written beside, checked against GRUB's key, then renamed.
@@ -119,6 +120,14 @@ sbctl_sign() {
 flush() {
     sync -f "$esp" 2>/dev/null || true
     sync -f "$boot" 2>/dev/null || true
+    sync -f "$state" 2>/dev/null || true
+}
+
+# One writer of signatures at a time: a file changed while `sign` reads it is signed again by
+# its writer's `sign-file`, which waits here, never before (grub-btrfs's menu and its two path units).
+lock() {
+    exec 9>"$state/lock"
+    flock 9
 }
 
 sign_all() {
@@ -229,9 +238,13 @@ setup() {
     check || fail "a signature does not check: nothing enrolled"
     # Last: the firmware changes only once everything is signed. Microsoft's certificates kept
     # (Windows, the graphics cards' option ROMs).
+    # grub-btrfs's menu is signed again from now on, whatever happens to the machine after the
+    # enrollment: enabled, and on the disk, before it.
+    systemctl enable --now sherlockos-secure-boot-sign.path >/dev/null 2>&1 || true
+    flush
     sbctl enroll-keys --microsoft || fail "sbctl could not enroll the keys"
     touch "$state/enrolled"
-    systemctl enable --now sherlockos-secure-boot-sign.path >/dev/null 2>&1 || true
+    flush
     gpgconf --homedir "$gnupg" --kill gpg-agent 2>/dev/null || true
     say "keys enrolled: turn Secure Boot on in the firmware's settings if it is not on at the next start"
 }
@@ -287,8 +300,8 @@ case "${1:-}" in
     enabled) enabled ;;
     setup) setup ;;
     install-grub) enabled || exit 0; install_grub ;;
-    sign) enabled || exit 0; sign_all ;;
-    sign-file) [[ $# -eq 2 ]] || fail "usage: sign-file FILE"; enabled || exit 0; sign_file "$2"; sync -f "$2.sig" 2>/dev/null || true ;;
+    sign) enabled || exit 0; lock; sign_all ;;
+    sign-file) [[ $# -eq 2 ]] || fail "usage: sign-file FILE"; enabled || exit 0; lock; sign_file "$2"; sync -f "$2.sig" 2>/dev/null || true ;;
     check) enabled || { say "not set up"; exit 0; }; check ;;
     tpm-enroll) tpm_enroll ;;
     tpm-remove) tpm_remove ;;

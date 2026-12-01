@@ -43,6 +43,13 @@ keys »: SherlockOS then no longer starts with Secure Boot on until `setup` runs
 | The kernels | GRUB, then the firmware's `LoadImage` | Both keys |
 | The initramfs | GRUB | GRUB's key |
 
+`setup` and `sign` end with a `sync` of the EFI partition, of `/boot` and of the tool's state,
+`sign-file` with one of its signature: the keys are enrolled only once every signature is on the
+disk and grub-btrfs's path unit is enabled, and the mark of the enrollment is synced after it. A FAT partition
+keeps its writes in memory for some seconds, and a machine stopped then (the bench's, right after
+`setup`) started a signed GRUB that found no `grub.cfg.sig`: with `check_signatures=enforce` it
+reads no menu and stops at its shell, without a word (lot S-31f).
+
 `grubenv`, written at each start, is the one file GRUB reads unsigned (`load_env --skip-sig`).
 The kernels and initramfs of `/boot` keep their signatures beside them, so that a snapshot copies
 them with the kernels. Shim is not used (`--disable-shim-lock`).
@@ -96,13 +103,6 @@ typed. The serial logs are in the `install` artifact.
   backend.
 
 ## Limits of the second beta
-
-- **Experimental.** On the bench, GRUB built with its key starts under Secure Boot but drops to
-  its shell instead of reading its signed menu (CI of lot S-31e). Until the cause is found,
-  Control Room shows Secure Boot's state without offering to turn it on, and the CI's Secure
-  Boot and TPM steps do not fail the job. `sherlockos-secure-boot setup` stays for whoever tests
-  it, with the firmware's « restore factory keys » as the way back. GRUB's early configuration
-  writes where it stops on the console (`sherlockos-grub:` lines).
 
 - **Windows chainloaded by GRUB.** Under Secure Boot, GRUB checks the boot manager of Windows
   as any file it reads, and it has no signature of ours: its entry fails. Windows starts from the
