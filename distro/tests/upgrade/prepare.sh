@@ -75,8 +75,18 @@ pacman --config "$conf" --dbpath "$db" -Sw --noconfirm "${list[@]}" >/dev/null
 count=0
 while read -r repository file; do
     [[ "$repository" != sherlockos ]] || continue
-    install -d "$drive/arch/$date/$repository/os/x86_64"
-    cp "/var/cache/pacman/pkg/$file" "$drive/arch/$date/$repository/os/x86_64/"
+    folder="$drive/arch/$date/$repository/os/x86_64"
+    install -d "$folder"
+    cp "/var/cache/pacman/pkg/$file" "$folder/"
+    # Each package's signature beside it: the key's pacstrap checks them (SigLevel Required), and
+    # Arch's databases no longer carry them, so pacman reads the .sig files. -Sw with SigLevel
+    # Never leaves some out of the cache: those are taken from the archive at the same date.
+    if [[ -f "/var/cache/pacman/pkg/$file.sig" ]]; then
+        cp "/var/cache/pacman/pkg/$file.sig" "$folder/"
+    else
+        curl -fsSL --retry 5 --retry-all-errors -o "$folder/$file.sig" \
+            "https://archive.archlinux.org/repos/$date/$repository/os/x86_64/$file.sig"
+    fi
     count=$((count + 1))
 done < <(pacman --config "$conf" --dbpath "$db" -Sp --noconfirm --print-format '%r %f' "${list[@]}")
 for repository in core extra; do
