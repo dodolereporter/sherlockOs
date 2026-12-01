@@ -44,7 +44,10 @@ mod tests {
     }
 
     fn write_applications() -> PathBuf {
-        let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("dock-app-icons");
+        // One folder per process: nextest runs each test in a process of its own, and two writing the
+        // same folder at once left one reading it before Evidence's entry was there.
+        let data = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("dock-app-icons-{}", std::process::id()));
         let applications = data.join("applications");
         std::fs::create_dir_all(&applications).expect("folder");
         let evidence = manifest().join("../evidence/evidence.desktop");

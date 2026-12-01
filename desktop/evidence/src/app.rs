@@ -2476,7 +2476,7 @@ impl App {
         };
         let launch = match catalog.command(&app, &paths) {
             Some((program, args)) => {
-                let mut command = Process::new(program);
+                let mut command = mime_apps::launch::command(&app.id, program);
                 command.args(args);
                 self.launch(command)
             }
@@ -2827,7 +2827,8 @@ impl App {
             Command::Open => return self.open(),
             Command::OpenTerminal => {
                 if let Some(dir) = self.current_dir() {
-                    let mut terminal = Process::new("x-terminal-emulator");
+                    let terminal = "x-terminal-emulator";
+                    let mut terminal = mime_apps::launch::command(terminal, terminal);
                     terminal.current_dir(dir);
                     return self.launch(terminal);
                 }
@@ -3088,7 +3089,7 @@ impl App {
     /// Opens a file no application was chosen for, with `xdg-open`, unless it is a program or
     /// a launcher: `xdg-open` may run those, depending on the desktop (audit I-14).
     pub(crate) fn open_blind(&mut self, path: PathBuf) -> Task<Message> {
-        let mut command = Process::new("xdg-open");
+        let mut command = mime_apps::launch::command("xdg-open", "xdg-open");
         command.arg(&path);
         if let Some(parent) = path.parent() {
             command.current_dir(parent);
@@ -3116,7 +3117,8 @@ impl App {
     }
 
     /// Starts a program off the interface thread, without waiting for it; a thread reaps
-    /// it when it ends.
+    /// it when it ends. `command` comes from `mime_apps::launch::command`: the program runs in
+    /// a systemd scope of its own, its output in the user's journal (lot D-53).
     fn launch(&mut self, mut command: Process) -> Task<Message> {
         // The program gets the environment Evidence started with, not its renderer choice.
         sherlock_ui::gpu::for_child(&mut command);

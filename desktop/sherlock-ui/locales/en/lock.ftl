@@ -16,6 +16,15 @@ lock-sleep = Sleep
 lock-reboot = Restart
 lock-power-off = Shut down
 lock-confirm = Click again to confirm
+lock-switch-user = Switch user
+lock-switch-no-room = Five other sessions are already open. Close one first.
+lock-switch-failed = Couldn't switch user. Try again.
+lock-admin-power-off = Other sessions are open. Shutting down will close them without saving their work.
+lock-admin-reboot = Other sessions are open. Restarting will close them without saving their work.
+lock-admin-password = Administrator password
+lock-admin-wrong = Password refused: an administrator's is needed.
+lock-admin-failed = Couldn't check the password. Try again.
+lock-admin-cancel = Cancel
 lock-rescue = Rescue lock screen
 lock-weekday = { $weekday ->
     [1] Monday

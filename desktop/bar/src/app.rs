@@ -1116,6 +1116,10 @@ impl Bar {
                 .quick
                 .update(quick::Message::Session(Power::Lock))
                 .map(Message::Quick),
+            Action::SwitchUser => {
+                self.programs.start(crate::programs::SWITCH_USER);
+                Task::none()
+            }
             Action::LogOut => {
                 self.quick.run_now(Power::LogOut);
                 Task::none()
@@ -1755,6 +1759,16 @@ mod tests {
             Action::Settings.trailing(),
             sherlock_ui::component::Trailing::Shortcut("Super+,")
         );
+    }
+
+    /// « Changer d'utilisateur » (ADR 0056) starts `sherlockos-switch-user`, which locks the
+    /// session first, in one click, and the menu closes.
+    #[test]
+    fn switch_user_starts_the_switch_program() {
+        let (mut bar, record) = recorded();
+        let _ = bar.update(Message::Activate(Action::SwitchUser));
+        assert_eq!(ran(&record), ["sherlockos-switch-user"]);
+        assert!(!bar.menu_open());
     }
 
     #[test]

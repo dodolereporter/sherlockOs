@@ -19,11 +19,10 @@ pub fn open_link(url: &str) {
         tracing::info!("a link that is not of the web left closed");
         return;
     }
-    let started = Command::new("xdg-open")
+    // In a systemd scope of its own, its output in the user's journal (lot D-53).
+    let started = mime_apps::launch::command("xdg-open", "xdg-open")
         .arg(url)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
         .spawn();
     match started {
         Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
