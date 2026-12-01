@@ -29,11 +29,13 @@ use sherlock_ui::motion::Animation;
 use sherlock_ui::{strings, typography};
 use system_services::secret::Secret;
 
+use crate::admin::{self, Admin, Effect};
 use crate::background::{Picture, Pictures};
 use crate::form::{self, Form, Input, Outcome};
 use crate::machine::{Armed, Departure, Machine, Runner};
 use crate::pam::{AuthError, Authenticator};
 use crate::status::Status;
+use crate::switch::{Switched, Switcher};
 use crate::view::{self, Avatar, color_of, fade, rise, spinner};
 
 /// The elements of the screen, from the time (0) to the machine buttons.
@@ -61,7 +63,7 @@ fn mask(i: usize) -> char {
 }
 
 /// The masks of a hidden password of `length` characters.
-fn masks(length: usize) -> String {
+pub(crate) fn masks(length: usize) -> String {
     (0..length).map(mask).collect()
 }
 
@@ -98,6 +100,11 @@ pub(crate) fn edited(password: &Secret, shown: &Secret, new: &str) -> Secret {
     Secret::new(text)
 }
 
+/// The id of the button « Changer d'utilisateur ».
+pub fn switch_user_button() -> iced::widget::Id {
+    iced::widget::Id::new("switch-user")
+}
+
 /// The id of the password field.
 pub fn field() -> iced::widget::Id {
     iced::widget::Id::new("password")
@@ -122,6 +129,14 @@ pub enum Message {
     /// The eye: shows or hides the password.
     ShowPassword,
     Machine(Machine),
+    /// « Changer d'utilisateur » (ADR 0056).
+    SwitchUser,
+    /// How the switch ended.
+    Switched(Switched),
+    /// Whether logind wants an administrator's password to do that (ADR 0056 amended).
+    AdminNeeded(Machine, bool),
+    /// The form of the administrator's password.
+    Admin(admin::Message),
     Clock(Clock),
     /// Every second while the form shows: it may leave.
     /// with the time since boot, suspension included (`CLOCK_BOOTTIME`): a jump in it is a
@@ -247,6 +262,16 @@ pub struct Lock {
     /// A check of PAM holds its thread (lot D-25m).
     checking: Arc<AtomicBool>,
     runner: Arc<dyn Runner>,
+    /// What runs « Changer d'utilisateur »; `None`: no button (the rescue mode).
+    switcher: Option<Arc<dyn Switcher>>,
+    /// A switch runs.
+    switching: bool,
+    /// Why the last switch did not happen, under the pill until something is typed.
+    switch_notice: Option<Switched>,
+    /// logind and polkit, asked before a power off or a restart; `None`: never asked.
+    admin_check: Option<Arc<dyn Admin>>,
+    /// The administrator's password asked, other sessions being open.
+    admin: Option<admin::Form>,
 }
 
 impl Lock {
@@ -291,6 +316,11 @@ impl Lock {
             authenticator,
             checking: Arc::default(),
             runner,
+            switcher: None,
+            switching: false,
+            switch_notice: None,
+            admin_check: None,
+            admin: None,
         }
         .with_form()
     }
@@ -316,8 +346,32 @@ impl Lock {
         self
     }
 
+    /// The button « Changer d'utilisateur », run by `switcher` (ADR 0056).
+    pub fn with_switcher(mut self, switcher: Arc<dyn Switcher>) -> Self {
+        self.switcher = Some(switcher);
+        self
+    }
+
+    /// A power off or a restart asks logind first whether it wants an administrator's password
+    /// (other sessions open, ADR 0056 amended).
+    pub fn with_admin(mut self, admin: Arc<dyn Admin>) -> Self {
+        self.admin_check = Some(admin);
+        self
+    }
+
+    /// The form of the administrator's password shows.
+    pub fn admin(&self) -> Option<&admin::Form> {
+        self.admin.as_ref()
+    }
+
+    /// A switch of user runs.
+    pub fn switching(&self) -> bool {
+        self.switching
+    }
+
     pub fn rescue(mut self) -> Self {
         self.rescue = true;
+        self.switcher = None;
         self.entered = true;
         self.form = Form::default();
         self.form.show(Duration::ZERO);
@@ -339,6 +393,9 @@ impl Lock {
     /// the field, the spinner in its place), the next key goes there.
     fn focus_field(&mut self) -> Task<Message> {
         self.focus_requests += 1;
+        if self.admin.is_some() {
+            return iced::widget::operation::focus(admin::field());
+        }
         iced::widget::operation::focus(field())
     }
 
@@ -377,6 +434,9 @@ impl Lock {
         self.password = Secret::default();
         (self.reveal, self.typed) = (false, false);
         self.armed.disarm();
+        self.switch_notice = None;
+        // The administrator's password too: nothing typed waits.
+        self.admin = None;
         if matches!(self.phase, Phase::Refused(..)) {
             self.phase = Phase::Typing;
         }
@@ -570,6 +630,7 @@ impl Lock {
                     self.password = edited(&self.password, &self.shown(), typed.as_str());
                     self.phase = Phase::Typing;
                     self.armed.disarm();
+                    self.switch_notice = None;
                 }
             }
             Message::ShowPassword => {
@@ -596,9 +657,15 @@ impl Lock {
             Message::Machine(machine) => {
                 let now = Instant::now();
                 if self.armed.click(machine, now) && crate::machine::departs(machine) {
-                    // Sherlock waves, the screen fades to black, then the command (`depart`).
-                    tracing::info!(verb = machine.verb(), "machine command, after the wave");
-                    self.departure = Some(Departure::new(machine, self.elapsed()));
+                    if let Some(check) = self.admin_check.clone() {
+                        // Other sessions open: an administrator's password first.
+                        return crate::in_background(
+                            "logind",
+                            move || Some(check.needed(machine)),
+                            move |needed| needed.map(|n| Message::AdminNeeded(machine, n)),
+                        );
+                    }
+                    return self.update(Message::AdminNeeded(machine, false));
                 } else if self.armed.get().is_none() {
                     // Confirmed (a click that only arms leaves the button armed).
                     tracing::info!(verb = machine.verb(), "machine command");
@@ -612,6 +679,37 @@ impl Lock {
                 }
                 if self.form.shown() {
                     return self.focus_field();
+                }
+            }
+            Message::AdminNeeded(_, _) if self.departure.is_some() => {}
+            Message::AdminNeeded(machine, false) => {
+                // Sherlock waves, the screen fades to black, then the command (`depart`).
+                tracing::info!(verb = machine.verb(), "machine command, after the wave");
+                self.departure = Some(Departure::new(machine, self.elapsed()));
+            }
+            Message::AdminNeeded(machine, true) => {
+                tracing::info!(
+                    verb = machine.verb(),
+                    "other sessions open: an administrator?"
+                );
+                self.admin = Some(admin::Form::new(machine));
+                self.form.input(self.elapsed(), Input::Pointer);
+                return self.focus_field();
+            }
+            Message::Admin(message) => return self.admin_message(message),
+            Message::SwitchUser => return self.switch_user(),
+            Message::Switched(switched) => {
+                self.switching = false;
+                tracing::info!(?switched, "switch user");
+                if switched == Switched::Done {
+                    // Another console shows: nothing typed waits here meanwhile.
+                    self.form.hide(self.elapsed());
+                    self.clear();
+                } else {
+                    self.switch_notice = Some(switched);
+                    if self.form.shown() {
+                        return self.focus_field();
+                    }
                 }
             }
             Message::Clock(clock) => {
@@ -634,7 +732,8 @@ impl Lock {
                     self.clear();
                     return Task::none();
                 }
-                let busy = matches!(self.phase, Phase::Checking(_) | Phase::Leaving(_));
+                let busy = matches!(self.phase, Phase::Checking(_) | Phase::Leaving(_))
+                    || self.admin.as_ref().is_some_and(admin::Form::checking);
                 // The rescue screen keeps its field: it has nothing else to show.
                 if !self.rescue && self.form.tick(self.elapsed(), busy) {
                     self.clear();
@@ -683,6 +782,65 @@ impl Lock {
             _ => {}
         }
         Task::none()
+    }
+
+    /// A message of the form of the administrator's password.
+    fn admin_message(&mut self, message: admin::Message) -> Task<Message> {
+        // An input: the form stays (`form::FORM_TIMEOUT` counts from it).
+        let elapsed = self.elapsed();
+        let Some(form) = self.admin.as_mut() else {
+            return Task::none();
+        };
+        let effect = form.update(message);
+        self.form.input(elapsed, Input::Pointer);
+        match effect {
+            Effect::None => self.focus_field(),
+            Effect::Leave(machine, password) => {
+                let Some(check) = self.admin_check.clone() else {
+                    return Task::none();
+                };
+                crate::in_background(
+                    "polkit",
+                    move || Some(check.leave(machine, password)),
+                    |done| done.map(|d| Message::Admin(admin::Message::Done(d))),
+                )
+            }
+            Effect::Close => {
+                self.admin = None;
+                self.focus_field()
+            }
+            Effect::Departed(machine) => {
+                self.admin = None;
+                tracing::info!(verb = machine.verb(), "the administrator allowed it");
+                let departure = Departure::new(machine, self.elapsed()).already_run();
+                self.departure = Some(departure);
+                Task::none()
+            }
+        }
+    }
+
+    /// « Changer d'utilisateur »: `sherlockos-switch-user` on a thread of its own; once at a
+    /// time, never while the machine is leaving.
+    fn switch_user(&mut self) -> Task<Message> {
+        let Some(switcher) = self.switcher.clone() else {
+            return Task::none();
+        };
+        if self.switching || self.departure.is_some() {
+            return Task::none();
+        }
+        tracing::info!("switch user asked");
+        self.switching = true;
+        self.switch_notice = None;
+        self.armed.disarm();
+        let switch = crate::in_background(
+            "switch-user",
+            move || Some(switcher.switch()),
+            |switched| switched.map(Message::Switched),
+        );
+        if self.form.shown() {
+            return Task::batch([switch, self.focus_field()]);
+        }
+        switch
     }
 
     /// Runs the restart or power off once the screen is black, and wakes up when it should have
@@ -739,6 +897,12 @@ impl Lock {
             tracing::info!(key, "input on the lock at rest");
         } else if let Input::Key { key: k, .. } = &input {
             match *k {
+                // Escape in the administrator's form: back to the password of the session.
+                form::Key::Escape if self.admin.as_ref().is_some_and(|a| !a.checking()) => {
+                    self.admin = None;
+                    self.form.input(self.elapsed(), Input::Pointer);
+                    return self.focus_field();
+                }
                 // Escape empties the field and leaves the form; on an empty field, it sends the
                 // form away.
                 form::Key::Escape
@@ -895,13 +1059,24 @@ impl Lock {
                     view::name(self.shown.as_str(), fade(colors.text, presence(2))),
                     presence(2),
                 ))
-                .push(Space::new().height(ui::NAME_GAP))
-                .push(rise(self.pill(&colors), presence(3)))
-                .push(Space::new().height(ui::HINT_GAP))
-                .push(self.hint(&colors))
-                .push(Space::new().height(ui::machine_gap(height)))
-                .push(rise(self.machines(&colors), presence(4)))
-                .push(Space::new().height(ui::bottom(height)));
+                .push(Space::new().height(ui::NAME_GAP));
+            page = match &self.admin {
+                // Other sessions open: the warning and the administrator's password, in place
+                // of the pill and the buttons (ADR 0056 amended).
+                Some(admin) => {
+                    let spinner = spinner(self.elapsed(), colors.text);
+                    let form = admin.view(&colors, presence(3), spinner, Message::Admin);
+                    page.push(rise(form, presence(3)))
+                        .push(Space::new().height(ui::machine_gap(height)))
+                }
+                None => page
+                    .push(rise(self.pill(&colors), presence(3)))
+                    .push(Space::new().height(ui::HINT_GAP))
+                    .push(self.hint(&colors))
+                    .push(Space::new().height(ui::machine_gap(height)))
+                    .push(rise(self.machines(&colors), presence(4))),
+            }
+            .push(Space::new().height(ui::bottom(height)));
         }
         // The pictures, faded in over the compositor's own; never a plain background.
         let opacity = self.background_at.map_or(1.0, |at| {
@@ -1081,7 +1256,11 @@ impl Lock {
             Phase::Refused(_, Refusal::TooMany) => ui::TOO_MANY.get(),
             Phase::Refused(_, Refusal::Unavailable) => ui::UNAVAILABLE.get(),
             Phase::Refused(_, Refusal::Busy) => ui::BUSY.get(),
-            _ => "",
+            _ => match self.switch_notice {
+                Some(Switched::NoRoom) => ui::SWITCH_NO_ROOM.get(),
+                Some(Switched::Failed) => ui::SWITCH_FAILED.get(),
+                _ => "",
+            },
         };
         text(words)
             .size(ui::HINT_SIZE)
@@ -1091,8 +1270,17 @@ impl Lock {
     }
 
     fn machines(&self, colors: &Colors) -> Element<'_, Message> {
-        let presence = self.presence(4);
-        let buttons = Machine::ALL.map(|machine| {
+        let mut buttons = Vec::with_capacity(4);
+        if self.switcher.is_some() {
+            buttons.push(self.round_button(
+                Icon::Person,
+                ui::SWITCH_USER.get(),
+                false,
+                Message::SwitchUser,
+                colors,
+            ));
+        }
+        for machine in Machine::ALL {
             let armed = self.armed.get() == Some(machine);
             let (icon, label) = match machine {
                 Machine::Sleep => (Icon::Sleep, ui::SLEEP.get()),
@@ -1100,48 +1288,60 @@ impl Lock {
                 Machine::PowerOff => (Icon::Power, ui::POWER_OFF.get()),
             };
             let label = if armed { ui::CONFIRM.get() } else { label };
-            let (fill, hover, edge) = (
-                fade(if armed { colors.armed } else { colors.button }, presence),
-                fade(colors.button_hover, presence),
-                fade(colors.field_border, presence),
-            );
-            let round = button(
-                container(component::icon(
-                    icon,
-                    ui::MACHINE_ICON,
-                    color_of(fade(colors.text, presence)),
-                ))
-                .center(ui::MACHINE_BUTTON),
-            )
-            .on_press(Message::Machine(machine))
-            .padding(0)
-            .style(move |_, status| button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered | button::Status::Pressed => hover,
-                    _ => fill,
-                })),
-                border: Border::default()
-                    .rounded(ui::MACHINE_BUTTON / 2.0)
-                    .width(1.0)
-                    .color(edge),
-                ..button::Style::default()
-            });
-            let round = Focusable::new(
-                round,
-                Some(Message::Machine(machine)),
-                ui::MACHINE_BUTTON / 2.0,
-            );
-            column![
-                round,
-                text(label)
-                    .size(ui::MACHINE_LABEL_SIZE)
-                    .color(fade(colors.secondary, presence)),
-            ]
-            .spacing(6)
-            .align_x(Alignment::Center)
-            .into()
-        });
+            buttons.push(self.round_button(icon, label, armed, Message::Machine(machine), colors));
+        }
         row(buttons).spacing(ui::MACHINE_GAP).into()
+    }
+
+    /// A round button of the bottom row, its label under it; amber while `armed`.
+    fn round_button(
+        &self,
+        icon: Icon,
+        label: &'static str,
+        armed: bool,
+        message: Message,
+        colors: &Colors,
+    ) -> Element<'_, Message> {
+        let presence = self.presence(4);
+        let (fill, hover, edge) = (
+            fade(if armed { colors.armed } else { colors.button }, presence),
+            fade(colors.button_hover, presence),
+            fade(colors.field_border, presence),
+        );
+        let round = button(
+            container(component::icon(
+                icon,
+                ui::MACHINE_ICON,
+                color_of(fade(colors.text, presence)),
+            ))
+            .center(ui::MACHINE_BUTTON),
+        )
+        .on_press(message.clone())
+        .padding(0)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(match status {
+                button::Status::Hovered | button::Status::Pressed => hover,
+                _ => fill,
+            })),
+            border: Border::default()
+                .rounded(ui::MACHINE_BUTTON / 2.0)
+                .width(1.0)
+                .color(edge),
+            ..button::Style::default()
+        });
+        let mut round = Focusable::new(round, Some(message.clone()), ui::MACHINE_BUTTON / 2.0);
+        if matches!(message, Message::SwitchUser) {
+            round = round.id(switch_user_button());
+        }
+        column![
+            round,
+            text(label)
+                .size(ui::MACHINE_LABEL_SIZE)
+                .color(fade(colors.secondary, presence)),
+        ]
+        .spacing(6)
+        .align_x(Alignment::Center)
+        .into()
     }
 }
 

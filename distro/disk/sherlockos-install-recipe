@@ -23,8 +23,6 @@ set -euo pipefail
 export LC_ALL=C
 
 files=/usr/share/sherlockos/install-recipe/files
-# The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
-kernel_params="console=tty0 console=ttyS0,115200"
 
 fail() {
     printf 'recipe: %s\n' "$*" >&2
@@ -101,7 +99,11 @@ configure() {
         -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
         -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
         "$root/etc/default/grub-btrfs/config"
-    printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
+    # The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
+    # Without a serial console either (lot S-31c): systemd would start a login prompt on ttyS0,
+    # again and again on a machine without that port. The bench reads the boot marker, which
+    # writes on the port itself, and GRUB's menu, which has its own serial terminal.
+    printf 'rw\n' | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
 
     # root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
     # locked root), so that the boot menu's lock is not undone from there (lot S-19). The

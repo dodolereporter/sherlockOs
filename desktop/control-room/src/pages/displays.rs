@@ -8,18 +8,16 @@ use std::cell::Cell;
 use std::sync::mpsc;
 use std::time::Instant;
 
-use desktop_config::graphics::MainCard;
 use iced::widget::{Column, Row, column, container, mouse_area, pin, row, space, stack};
 use iced::{Alignment, Element, Length, Point, mouse};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
 use sherlock_ui::{color, metrics, theme, typography};
 
-use crate::app::{App, Change as AppChange, MainCardChoice, Message};
+use crate::app::{App, Message};
 use crate::arrangement::{Fit, Rect, snap};
 use crate::displays::{Answer, Event, Lit, Mode, Request, Screen};
 use crate::search::Setting;
-use crate::settings::File;
 
 /// What the page knows of the screens.
 #[derive(Debug, Default)]
@@ -380,34 +378,9 @@ impl App {
     }
 
     pub(crate) fn displays(&self, width: f32) -> Vec<Element<'_, Message>> {
-        let mut cards = self.screen_cards(width);
-        if self.displays.nvidia {
-            cards.push(self.graphics_card(width));
-        }
-        cards
-    }
-
-    /// The card that renders the session (lot D-40, `graphics.conf`): read when the session
-    /// opens.
-    fn graphics_card(&self, width: f32) -> Element<'_, Message> {
-        let main = MainCardChoice(self.settings.graphics.main_card);
-        let menu = match self.can_change(File::Graphics) {
-            true => ui::dropdown(
-                MainCard::ALL.map(MainCardChoice).to_vec(),
-                Some(main),
-                |main| Message::Set(AppChange::MainCard(main)),
-                cr::DISPLAY_MENU_WIDTH,
-            ),
-            false => ui::description(main.to_string()).into(),
-        };
-        let row = self.row(
-            Setting::MainCard,
-            width,
-            t::MAIN_CARD_HELP.get(),
-            menu,
-            false,
-        );
-        self.card(Some(t::GRAPHICS_CARD.get()), vec![row])
+        // The card that renders the session (lot D-40) is on « Jeu et carte graphique » (lot
+        // D-26s).
+        self.screen_cards(width)
     }
 
     fn screen_cards(&self, width: f32) -> Vec<Element<'_, Message>> {

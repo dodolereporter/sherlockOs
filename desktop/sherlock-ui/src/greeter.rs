@@ -93,6 +93,14 @@ pub const UNSUPPORTED: Tr = Tr("greeter-unsupported");
 pub const NO_SESSION: Tr = Tr("greeter-no-session");
 pub const NO_USER: Tr = Tr("greeter-no-user");
 
+/// The login screen of a second console (ADR 0056, lot D-24o): a user whose session is open is
+/// marked by a dot in their pill, and the password pill becomes the way back to that session.
+pub const OPEN_DOT: f32 = 6.0;
+pub const OPEN_DOT_GAP: f32 = 6.0;
+pub const RESUME: Tr = Tr("greeter-resume");
+pub const RESUME_FAILED: Tr = Tr("greeter-resume-failed");
+pub const SESSION_CLOSED: Tr = Tr("greeter-session-closed");
+
 /// The choice of the language and the keyboard (lot I-05): its pill in the bottom left
 /// corner, its menu, the languages each named in its own words, the layouts of
 /// `control_room::KEYBOARD_LAYOUTS` named in the screen's language.

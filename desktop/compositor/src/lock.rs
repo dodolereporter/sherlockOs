@@ -411,6 +411,21 @@ impl State {
         self.lock.away = away;
     }
 
+    /// The console is away (`set_lock_console_away`).
+    pub(crate) fn lock_console_away(&self) -> bool {
+        self.lock.away
+    }
+
+    /// The console was left (lot D-24p, ADR 0056): « Changer d'utilisateur », Ctrl + Alt + Fn,
+    /// or logind activating another session. The session locks at once, its curtain already
+    /// down (nothing can be drawn while away, so nothing of the desktop is frozen): coming back
+    /// shows the lock and nothing else, and only this session's password opens it. The login
+    /// screen has nothing to lock (`lock_session`).
+    pub fn console_left(&mut self) {
+        self.set_lock_console_away(true);
+        self.lock_session();
+    }
+
     /// The images the lock program committed since it was started (lot I-05c).
     pub fn lock_images(&self) -> u64 {
         self.lock.images

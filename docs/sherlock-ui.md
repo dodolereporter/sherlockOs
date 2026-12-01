@@ -228,6 +228,13 @@ them. `component::warning(line)` is a warning: the triangle and the line, both i
 `salmon_text` (darker on the light theme, for its contrast), for the installer's and the
 settings' warnings.
 
+**The sixth lot** (lot E-20d): six more pictures of the author, reduced and tinted the same way:
+`Icon::Update` (a circular arrow closing downwards: « Mises à jour » in Control Room's sidebar
+and at the head of its page), `Icon::Shield` (the security fixes), `Icon::Chip` (the drivers, the
+firmware, NVIDIA's driver), `Icon::Package` (the packages of an update, the applications, the
+modules), `Icon::History` (the history of the updates) and `Icon::Bar` (a screen with a thin bar
+at its top: « Barre », which took the lines of `Icon::Rows` until then).
+
 Folders are not line icons (lot E-16): `folder::Folder` draws them filled, in the manner of the
 Finder, on a 32 grid, a body in `BLUE_BRIGHT` over a back and its tab in `BLUE_LIGHT`, the same
 in both themes. The folders of the user (home, desktop, documents, downloads, pictures, music,
@@ -325,6 +332,9 @@ knobs of the settings icon (`color::TILE_KNOB`), are tokens; the four others wer
 installed SVG is read by any program and cannot refer to a token: the files keep their values,
 and the tests of `app_icon` fail when a tile differs from its token or when a line icon uses a
 color that is not one. Sherlock is an illustration of the mascot: only its tile is checked.
+`sherlock-app`, Sherlock's application (lot E-20d), takes his drawing in hicolor, under its own
+name as its desktop entry wants it; SherlockOS's icon theme, which the session looks in first,
+holds the author's tile for it (`docs/icon-theme.md`).
 Like the dock tiles, the tiles keep their colors in both themes.
 
 **In the code.** `app_icon::AppIcon` gives each icon's `id` (the `Icon` key and desktop file
@@ -744,6 +754,7 @@ Each one in its states, dark then light (`tests/gallery.rs`, `each_component_ren
 | Tooltip | ![](sherlock-ui/components/tooltip.png) | ![](sherlock-ui/components/tooltip-light.png) |
 | Ellipsis | ![](sherlock-ui/components/ellipsis.png) | ![](sherlock-ui/components/ellipsis-light.png) |
 | Picture icons (E-20b) | ![](sherlock-ui/components/pictures.png) | ![](sherlock-ui/components/pictures-light.png) |
+| Picture icons (E-20d) | ![](sherlock-ui/components/pictures-e20d.png) | ![](sherlock-ui/components/pictures-e20d-light.png) |
 
 The gallery shows the new components live (« Composants ajoutés par UI-01 »), and its table of
 states gains the check box, the radio button and the workspace chip.

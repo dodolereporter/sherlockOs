@@ -295,6 +295,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "touch".into(),
         args: vec!["started; touch injected".into()],
         dir: Some(dir.clone()),
+        app: None,
     };
     launcher::launch::spawn(&command).expect("started");
     let marker = dir.join("started; touch injected");
@@ -310,6 +311,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "/nonexistent/program".into(),
         args: Vec::new(),
         dir: None,
+        app: None,
     };
     assert!(matches!(
         launcher::launch::spawn(&missing),
@@ -320,6 +322,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "touch".into(),
         args: vec!["x".into()],
         dir: Some(dir.join("gone")),
+        app: None,
     };
     let error = launcher::launch::spawn(&nowhere).expect_err("no folder");
     assert!(matches!(

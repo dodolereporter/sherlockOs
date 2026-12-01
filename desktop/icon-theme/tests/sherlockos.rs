@@ -224,7 +224,20 @@ mod tests {
         let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("interface");
         let _ = std::fs::remove_dir_all(&out);
         let made = make::interface_icons(&folder, &out).unwrap();
-        assert_eq!(made, ["warning", "information", "dock"]);
+        assert_eq!(
+            made,
+            [
+                "warning",
+                "information",
+                "dock",
+                "update",
+                "shield",
+                "chip",
+                "package",
+                "history",
+                "bar"
+            ]
+        );
         for name in made {
             for side in sherlock_ui::icon::PICTURE_SIDES {
                 let file = format!("{side}/{name}.png");

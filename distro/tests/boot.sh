@@ -40,7 +40,10 @@
 #                  passphrase of an encrypted disk, typed in the splash, which may not listen yet);
 #                  once by default
 #   BOOT_FW_CFG_SCRIPT  a script the boot marker of an installed system runs as root, given as
-#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md)
+#                  opt/org.sherlockos/test-script (the upgrade test, docs/updates.md); the bench
+#                  does what its `sherlockos-bench: keys <key>... end` and `sherlockos-bench:
+#                  screenshot <name> end` lines ask, each once and in order (the user's journey,
+#                  docs/user-journey.md)
 #   BOOT_PERSIST   1: the system's writes go to the image (the upgrade test); by default they go
 #                  to a throwaway layer
 #   BOOT_OUTPUT    folder of the serial log and of the screenshot,
@@ -210,11 +213,33 @@ marker_seen() {
     return "$code"
 }
 
+# The requests of the script given through fw_cfg, read from the serial port: keys pressed on the
+# virtual keyboard, screenshots named by the script. Only complete lines, of plain words, count.
+requests_done=0
+serve_requests() {
+    local requests request kind words
+    mapfile -t requests < <(tr -d '\r' <"$log" |
+        sed -nE 's/^sherlockos-bench: (keys|screenshot) ([a-z0-9_ -]+) end$/\1 \2/p')
+    for request in "${requests[@]:requests_done}"; do
+        requests_done=$((requests_done + 1))
+        read -r kind words <<<"$request"
+        if [[ "$kind" == keys ]]; then
+            # shellcheck disable=SC2086 # one argument per key.
+            python3 -I "$here/qmp.py" "$temp/qmp.sock" keys $words || true
+        else
+            python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump "$output/${words// /-}.png" || true
+        fi
+        printf 'boot: %s %s after %s s\n' "$kind" "$([[ "$kind" == keys ]] && echo pressed || echo "$words")" \
+            "$((SECONDS - start))"
+    done
+}
+
 result=""
 keys_at=""
 start=$SECONDS
 next_capture=0
 while [[ -z "$result" ]]; do
+    [[ -z "${BOOT_FW_CFG_SCRIPT:-}" ]] || serve_requests
     if ((captures > 0 && SECONDS - start >= next_capture)); then
         python3 -I "$here/qmp.py" "$temp/qmp.sock" screendump \
             "$output/capture-$(printf '%03d' $((SECONDS - start))).png" >/dev/null 2>&1 || true

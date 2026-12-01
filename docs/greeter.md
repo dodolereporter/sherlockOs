@@ -63,6 +63,13 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
     (`lock::status`, read on a thread, bounded; `greeter-status-1366x768`).
 - **Sizes follow the screen** (`lock::screen::fit`): tried on 1366 × 768 and 1920 × 1080.
 
+
+**Renderer** (lot D-24r): the lock screen and the login screen take the GPU's Vulkan when the
+machine has one the shell uses, and tiny-skia otherwise, never lavapipe
+(`gpu::Choice::for_login_screens`). On lavapipe, the login screen's time stayed undrawn until
+its minute changed and parts of the lock screen stayed empty (QEMU bench, #699); with tiny-skia
+everything shows from the first frame. `ICED_BACKEND` set by hand is kept.
+
 ## Behavior
 
 - **Background (lot D-24d):** the surfaces are transparent. The compositor shows the picture of
@@ -210,8 +217,8 @@ another checkout, is refused.
 « Changer d'utilisateur » lets a second person log in while the first session keeps running,
 locked; each goes back to their own later. greetd serves one console and one session at a time,
 so the second login screen is **a second greetd on a free console from 8 to 12** (ADR 0056).
-Lot D-24m brings the pieces under it; the lock screen's button, the session menu's entry and the
-`--switch` mode of this program come in the lots after it.
+Lot D-24m brings the pieces under it, D-24n the lock screen's button, D-24o the `--switch` mode
+of this program; the session menu's entry comes after.
 
 - **The unit** `sherlockos-greetd@.service` (package `sherlockos-greeter`, static: never
   enabled). Its instance is the console's number, `sherlockos-greetd@8.service` to `@12`,
@@ -239,8 +246,42 @@ loginctl list-sessions                       # both sessions, one per console
 systemctl status 'sherlockos-greetd@*'
 ```
 
-Nothing needs a migration: the unit, its configuration, the program and the rule are files of the
-package under `/usr`, brought by the update that adds them, and nothing is enabled.
+- **The lock screen's button** (lot D-24n) runs `sherlockos-switch-user` (`docs/lock.md`).
+- **The login screen of a second console** (`--switch`, lot D-24o, `crate::Logind`): the users
+  are listed as on console 1, and those whose session is open are marked by a green dot in their
+  pill (`OPEN_DOT`). For such a user, the password pill becomes « Revenir à ta session » with the
+  arrow, one button that has the keyboard as the field would (Enter, or a click): logind's
+  `ActivateSession` shows their console, and their own lock screen asks their password; nobody
+  is ever logged in a second time (two sessions of one user would share `XDG_RUNTIME_DIR` and its
+  sockets). The open sessions are read at start and again at each way back: a session closed
+  meanwhile gives the password back (« Cette session s'est fermée entre-temps. Connecte-toi. »),
+  a refusal says « Impossible de revenir à cette session. Réessaie. ».
+- **When the session of a second console ends.** A login there writes
+  `/run/sherlockos-greeter/session-<console>` (`tmpfiles.d`, greetd's user, emptied at each
+  boot). greetd starts the login screen again; finding that file, it removes it, activates
+  another open session (the first console's first: its lock screen shows) and stops its own
+  unit (`switch_ended`), which the polkit rule allows to greetd's user. The console is read from
+  `XDG_VTNR`, which `pam_systemd` gives the greeter's session.
+
+- **Powering off with other sessions open** (lot D-24q, ADR 0056 amended): systemd lets the
+  active session do it without a password; `50-sherlockos-multiple-sessions.rules` makes
+  `power-off-multiple-sessions` and `reboot-multiple-sessions` ask an administrator's password
+  (`AUTH_ADMIN_KEEP`), sleep left as it is. In the desktop, the session's polkit agent asks it.
+  The lock screen and this screen ask it themselves (lot D-24r, `lock::admin`, the
+  same form on both; « Éteindre » and « Redémarrer » on this screen as on the lock), then
+  hand it to `system_services::admin`: `can` reads logind's `CanPowerOff` or `CanReboot`
+  (`challenge` with other sessions open); `leave_as_admin` serves a polkit agent on the
+  process's own connection (`/org/sherlockos/AdminAgent`), registers it for this process only
+  (`unix-process`, its pid and start time), calls logind's `PowerOff` or `Reboot` with
+  interaction allowed, and unregisters it. polkit asks that agent
+  (`BeginAuthentication`): it picks the administrator (the screen's own user when polkit lists
+  them, else polkit's first), and answers through polkit's helper, its socket
+  `/run/polkit/agent-helper.socket` (the user, then the cookie, then the password at PAM's
+  prompt), or its program when the socket is missing; the helper says `SUCCESS` or `FAILURE`.
+  The password is used once and wiped; a wrong one is logind's refusal (`Problem::Refused`).
+
+Nothing needs a migration: the unit, its configuration, the program and the rules are files of
+the package under `/usr`, brought by the update that adds them, and nothing is enabled.
 
 ## greetd's IPC (`src/greetd.rs`)
 
@@ -342,6 +383,37 @@ started; a login screen already waiting shown instead (`SwitchTo`), its session 
 its unit started; with five more sessions nothing starts and the program exits with 3; polkit's
 refusal reported, exit 1; a session activated and a unit stopped.
 
+`tests/switch_mode.rs` (lot D-24o), with a fake greetd and a fake logind: a user whose session
+is open is offered the way back, by click or Enter, logind activates their session and greetd is
+never asked; another user logs in and the console's marker is written; a session closed meanwhile
+gives the password back, a refusal says so; the pill in English. Capture
+`switch-open-session.png`. `tests/switch_user.rs` also runs `switch_ended` against the fake
+logind and systemd: nothing without the marker; with it, the first console's session activated
+and this console's unit stopped.
+
+`tests/switch_mode.rs` also powers off from a second console (lot D-24r): the warning and the
+administrator's password in place of the pill, Escape back to the way back to the session, the
+password accepted and the screen leaving (capture `admin-power-off.png`).
+
+**In the QEMU bench** (`sherlockos-boot-marker`, installed disk only, before the check of the
+login screen): `pkcheck` asked about the login screen's process (an active local session) allows
+it to start and stop `sherlockos-greetd@8.service`, not `getty@tty8.service` nor
+`sherlockos-greetd@13.service`, and refuses it `power-off-multiple-sessions` without an
+administrator; then the unit is started and a greeter session of logind appears on console 8,
+with this program in `--switch` mode as greetd's user; the unit is stopped and console 1 shown
+again (`chvt 1`). The serial lines `switch user rules: …` and `login screen of console 8 …` say
+what was seen, and any difference keeps `BOOT-OK` from coming out. Ctrl + Alt + Fn on a real
+keyboard, the screens given back between two compositors and the power buttons refused stay for
+the machine (ADR 0056).
+
+`desktop/system-services/tests/admin.rs` (lot D-24q) runs `system_services::admin` against a
+fake polkit, a fake logind (which asks the registered agent, as polkit does, with two
+administrators) and a fake helper on a socket: `challenge` read; the agent registered for this
+process, the preferred administrator and polkit's cookie handed to the helper, the password
+right, the machine powered off, the agent unregistered; a wrong password refused, nothing
+powered off; without the helper, refused.
+
 ```sh
 cargo test -p greeter
+cargo test -p system-services --test admin
 ```

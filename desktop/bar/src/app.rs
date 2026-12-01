@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use dock_config::bar::BarConfig;
 use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::widget::{container, mouse_area, opaque, row};
 use iced::window::Id;
@@ -42,6 +44,7 @@ use crate::shape::{Geometry, Shape};
 use crate::source::battery::{Battery, Charge, UPower};
 use crate::source::clock::{LocalTime, SystemClock};
 use crate::source::network::{Network, NetworkManager};
+use crate::source::settings::SettingsFile;
 use crate::source::shell::{self, Auto};
 use crate::source::sound::{Pactl, Sound};
 use crate::source::watch;
@@ -149,6 +152,9 @@ pub struct Bar {
     keyboard_button: Option<iced::Rectangle>,
     /// Sherlock's head among the indicators (lot A-24).
     pub head: crate::head::Head,
+    /// What the bar shows beside its icons (`[Bar]` of `bar.conf`, lot D-26s): the date, the
+    /// seconds, the battery's percentage; followed live.
+    pub settings: BarConfig,
 }
 
 /// An indicator of the bar. Together they make one button, which opens the control centre.
@@ -182,6 +188,8 @@ pub enum Target {
 pub enum Message {
     Surface(Id),
     Clock(LocalTime),
+    /// The bar's settings, read again once `bar.conf` changed (lot D-26s).
+    Settings(BarConfig),
     /// Do not disturb read again: whether it holds (D-23e).
     DoNotDisturb(bool),
     Battery(Option<Battery>),
@@ -372,6 +380,7 @@ impl Bar {
             history,
             app_menu,
             Subscription::run(|| watch(SystemClock::default(), "clock")).map(Message::Clock),
+            Subscription::run(|| watch(SettingsFile::default(), "settings")).map(Message::Settings),
             Subscription::run(|| watch(UPower::default(), "battery")).map(Message::Battery),
             Subscription::run(|| watch(NetworkManager::default(), "network")).map(Message::Network),
             Subscription::run(|| watch(Pactl::default(), "sound")).map(Message::Sound),
@@ -443,11 +452,21 @@ impl Bar {
             }
             Message::Surface(id) => self.surface = Some(id),
             Message::Clock(time) => {
+                let minute = |t: &LocalTime| (t.day, t.hour, t.minute);
+                let new_minute = self.clock.as_ref().map(minute) != Some(minute(&time));
                 self.clock = Some(time);
                 // Once a minute, Do not disturb read again off the interface thread: set from
                 // Control Room, or its end reached. Through the quick settings, so that the
-                // moon and the tile agree, and a read never overtakes a click (Q-83).
-                return self.quick.read_do_not_disturb().map(Message::Quick);
+                // moon and the tile agree, and a read never overtakes a click (Q-83). Not at
+                // each second the clock may show.
+                if new_minute {
+                    return self.quick.read_do_not_disturb().map(Message::Quick);
+                }
+            }
+            Message::Settings(settings) => {
+                self.settings = settings;
+                // The clock's thread reads to the second from its next look (within a second).
+                crate::source::clock::SECONDS.store(settings.show_seconds, Ordering::Relaxed);
             }
             Message::DoNotDisturb(on) => self.do_not_disturb = on,
             Message::Battery(battery) => self.battery = Some(battery),
@@ -1116,6 +1135,10 @@ impl Bar {
                 .quick
                 .update(quick::Message::Session(Power::Lock))
                 .map(Message::Quick),
+            Action::SwitchUser => {
+                self.programs.start(crate::programs::SWITCH_USER);
+                Task::none()
+            }
             Action::LogOut => {
                 self.quick.run_now(Power::LogOut);
                 Task::none()
@@ -1439,14 +1462,19 @@ impl Bar {
         }
         if let Some(clock) = self.clock.as_ref() {
             let p = color::palette();
-            let line = row![
-                ui::body(clock.date()).color(p.text_secondary),
-                ui::body(clock.time())
-                    .font(typography::UI_SEMIBOLD)
-                    .color(p.text_primary),
-            ]
-            .spacing(metrics::STATUS_GAP)
-            .align_y(Alignment::Center);
+            // The date and the seconds as `bar.conf` asks (lot D-26s).
+            let date = self
+                .settings
+                .show_date
+                .then(|| ui::body(clock.date()).color(p.text_secondary));
+            let time = ui::body(clock.time(self.settings.show_seconds))
+                .font(typography::UI_SEMIBOLD)
+                .color(p.text_primary);
+            let line = row![]
+                .push(date)
+                .push(time)
+                .spacing(metrics::STATUS_GAP)
+                .align_y(Alignment::Center);
             let open = self.panel_open() == Some(Panel::Calendar);
             let toggle = Some(Message::TogglePanel(Panel::Calendar));
             buttons = buttons.push(ring(panels::bar_button(line, open, toggle), Target::Clock));
@@ -1516,8 +1544,12 @@ impl Bar {
                 Charge::Discharging => BatteryMark::None,
             };
             let tint = if battery.is_low() { p.amber_text } else { tint };
-            let value = strings::percent(battery.percent);
-            let gauge = ui::battery(battery.percent, mark, Some(value), tint);
+            // The percentage beside the gauge, unless `bar.conf` hides it (lot D-26s).
+            let value = self
+                .settings
+                .battery_percent
+                .then(|| strings::percent(battery.percent));
+            let gauge = ui::battery(battery.percent, mark, value, tint);
             items.push((Indicator::Battery, gauge));
         }
         items
@@ -1757,6 +1789,16 @@ mod tests {
         );
     }
 
+    /// « Changer d'utilisateur » (ADR 0056) starts `sherlockos-switch-user`, which locks the
+    /// session first, in one click, and the menu closes.
+    #[test]
+    fn switch_user_starts_the_switch_program() {
+        let (mut bar, record) = recorded();
+        let _ = bar.update(Message::Activate(Action::SwitchUser));
+        assert_eq!(ran(&record), ["sherlockos-switch-user"]);
+        assert!(!bar.menu_open());
+    }
+
     #[test]
     fn the_settings_links_open_control_room() {
         for page in [Some("network"), Some("sound"), Some("bluetooth"), None] {
@@ -1877,6 +1919,54 @@ mod tests {
         assert_eq!(bar.focused(), Some(Target::Workspace(2)));
     }
 
+    /// Lot D-26s: what `bar.conf` asks shows in the bar: the date hidden, the seconds, the
+    /// battery's percentage hidden; and back to the bar as it always was.
+    #[test]
+    fn the_date_the_seconds_and_the_percentage_follow_bar_conf() {
+        use crate::source::battery::{Battery, Charge};
+        use crate::source::clock::SECONDS;
+        let mut bar = with_workspaces();
+        let _ = bar.update(Message::Clock(LocalTime {
+            year: 2026,
+            weekday: 2,
+            day: 24,
+            month: 11,
+            hour: 21,
+            minute: 46,
+            second: 7,
+        }));
+        let _ = bar.update(Message::Battery(Some(Battery {
+            percent: 64,
+            charge: Charge::Discharging,
+            minutes: None,
+        })));
+        let shown = |bar: &Bar, text: &str| {
+            let mut ui = iced_test::simulator::Simulator::with_size(
+                crate::settings(),
+                (1800.0, metrics::TOP_BAR_HEIGHT),
+                bar.view_bar(),
+            );
+            ui.find(text).is_ok()
+        };
+        let percent = strings::percent(64);
+        assert!(shown(&bar, "mar. 24 nov.") && shown(&bar, "21:46") && shown(&bar, &percent));
+        assert!(!shown(&bar, "21:46:07"));
+        let _ = bar.update(Message::Settings(BarConfig {
+            show_date: false,
+            show_seconds: true,
+            battery_percent: false,
+        }));
+        assert!(
+            SECONDS.load(Ordering::Relaxed),
+            "the clock reads the seconds"
+        );
+        assert!(shown(&bar, "21:46:07"));
+        assert!(!shown(&bar, "mar. 24 nov.") && !shown(&bar, &percent));
+        let _ = bar.update(Message::Settings(BarConfig::default()));
+        assert!(!SECONDS.load(Ordering::Relaxed));
+        assert!(shown(&bar, "mar. 24 nov.") && shown(&bar, &percent));
+    }
+
     #[test]
     fn tab_reaches_the_indicators_and_the_clock_which_open_their_panels() {
         let mut bar = with_workspaces();
@@ -1891,6 +1981,7 @@ mod tests {
             month: 11,
             hour: 21,
             minute: 46,
+            second: 0,
         }));
         let _ = bar.update(Message::Focus(Direction::Previous));
         assert_eq!(bar.focused(), Some(Target::Clock));
