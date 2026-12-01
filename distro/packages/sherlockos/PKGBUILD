@@ -164,7 +164,9 @@ package_sherlockos-evidence() {
 package_sherlockos-control-room() {
   pkgdesc='Control Room, the settings of SherlockOS'
   # hwdata: the names of the graphics cards on the About page of Control Room (pci.ids, lot D-26e).
-  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa hwdata)
+  # openssl hashes the password of an account the Users page gives, shadow's passwd changes the
+  # user's own (lot D-26r); AccountsService itself comes with sherlockos-desktop.
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa hwdata openssl shadow)
   cd "sherlockos-$pkgver"
   _install_programs control-room
   # In the PATH, as Evidence: its desktop entry runs `control-room` (Q-105).
@@ -354,6 +356,8 @@ package_sherlockos-desktop() {
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
+    # The accounts of Control Room's Users page, started by D-Bus when asked (lot D-26r).
+    accountsservice
     noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
     # The everyday programs, existing ones packaged by Arch until ours exist (docs/plan.md, lot
     # S-26): a browser, a terminal, Flatpak (Arch's package brings the Flathub remote) to install
