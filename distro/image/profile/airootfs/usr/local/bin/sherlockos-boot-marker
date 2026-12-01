@@ -11,9 +11,10 @@
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
 # answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
-# there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
-# docs/kernels.md, docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md,
-# docs/updates.md).
+# there; Docker runs a container without network on cgroups v2, for the administrators too; the
+# login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/kernels.md,
+# docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md, docs/updates.md,
+# docs/containers.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -121,10 +122,11 @@ if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	[ ! -e /etc/sudoers.d/49-sherlockos-live ] || ok=0
 fi
 
-# NetworkManager brings the wired network up by itself, when the machine has one.
+# NetworkManager brings the wired network up by itself, when the machine has one: a card, not
+# the loopback nor Docker's bridge, which have no device behind them.
 wired=0
 for device in /sys/class/net/*; do
-	[ "${device##*/}" = lo ] || wired=1
+	[ -e "$device/device" ] && wired=1
 done
 if [ "$wired" = 1 ]; then
 	nm-online -q -t 60 || true
@@ -307,20 +309,34 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	asks=$(grep -c plymouth /usr/lib/initcpio/hooks/encrypt 2>/dev/null)
 	printf 'sherlockos: initramfs hooks %s; with encrypt: %s; encrypt asks through plymouth: %s\n' \
 		"$hooks" "$encrypted" "${asks:-0}" >"$serial"
-	case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	# linux's initramfs is systemd's, linux-lts's (the rescue entry's) busybox's (lot S-31d).
+	if [ -f /etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf ]; then
+		rescue=$(bash -c 'KERNELVERSION=6.0.0-1-lts; . /etc/mkinitcpio.conf; for f in /etc/mkinitcpio.conf.d/*.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+		systemd=$(bash -c 'HOOKS=(base udev block encrypt filesystems); for f in /etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf /etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+		printf 'sherlockos: initramfs hooks of linux-lts %s; of linux with encrypt: %s\n' "$rescue" "$systemd" >"$serial"
+		case " $hooks " in *" systemd plymouth "*" sd-vconsole "*) ;; *) ok=0 ;; esac
+		case " $rescue " in *" udev plymouth "*" keymap "*) ;; *) ok=0 ;; esac
+		[ "$systemd" = "base systemd plymouth block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems" ] || ok=0
+		lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -qx 'usr/lib/systemd/systemd' || ok=0
+		[ -f /usr/lib/initcpio/install/sherlockos-ask-password ] || ok=0
+	else
+		case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	fi
 	# The question of the disk's password in the system's language, right before encrypt (S-21h).
 	[ "$encrypted" = "base udev plymouth block sherlockos-crypt-prompt encrypt filesystems" ] || ok=0
 	[ -f /usr/lib/initcpio/hooks/sherlockos-crypt-prompt ] || ok=0
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
-	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31).
+	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31), by
+	# SherlockOS's agent in linux's systemd initramfs (lot S-31d).
 	if grep -q 'cryptdevice=' /proc/cmdline; then
-		# The run hook's line in the kernel's log.
+		lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -qx 'usr/lib/sherlockos/ask-password' || ok=0
+		# The line of the run hook (busybox) or of the agent (systemd) in the kernel's log: now
+		# required (lot S-31d).
 		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
 		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
 			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
-		# Printed only here: the check fails the boot with lot S-31d, once proved on the bench.
-		case "$asked" in asked=console\ *) ok=0 ;; esac
+		case "$asked" in asked=plymouth\ *) ;; *) ok=0 ;; esac
 	fi
 fi
 
@@ -409,6 +425,57 @@ if [ "$key" = 0 ]; then
 	[ "$flathub" = yes ] || ok=0
 	[ "$printing" = active ] || ok=0
 fi
+
+# Docker (lot S-18, ADR 0009): the daemon started with the system, on cgroups v2 through systemd;
+# Compose and Buildx; an image made here from this system's cat and its libraries, nothing
+# downloaded, run without network, sees its own cgroup only; the administrators are in the group
+# docker; its data on its subvolumes on an installed system, in memory on the key. Docker comes
+# with the module Development (ADR 0060): without it, only the subvolumes, which every system has.
+containers=1
+if pacman -Q docker >/dev/null 2>&1; then
+	cgroup=$(stat -fc %T /sys/fs/cgroup 2>&1)
+	daemon=$(systemctl is-active docker.service 2>&1)
+	info=$(timeout 60 docker info --format '{{.CgroupVersion}} {{.CgroupDriver}} {{.Driver}}' 2>&1)
+	compose=$(docker compose version --short 2>&1) || containers=0
+	buildx=$(docker buildx version 2>&1) || containers=0
+	printf 'sherlockos: docker %s on %s, cgroups, driver and storage: %s; compose %s; buildx %s\n' \
+		"$daemon" "$cgroup" "$info" "$compose" "$buildx" >"$serial"
+	[ "$cgroup" = cgroup2fs ] || containers=0
+	[ "$daemon" = active ] || containers=0
+	case "$info" in "2 systemd "*) ;; *) containers=0 ;; esac
+	image=/run/sherlockos-container-test
+	rm -rf "$image"
+	mkdir -p "$image/bin"
+	cp /usr/bin/cat "$image/bin/cat"
+	for library in $(ldd /usr/bin/cat | grep -o '/[^ ]*') /lib64/ld-linux-x86-64.so.2; do
+		install -D "$library" "$image$library"
+	done
+	inside=$(tar -C "$image" -c . | timeout 60 docker import - sherlockos-boot-test:latest 2>"$image.err" >/dev/null &&
+		timeout 60 docker run --rm --network none sherlockos-boot-test:latest /bin/cat /proc/self/cgroup 2>>"$image.err")
+	docker image rm -f sherlockos-boot-test:latest >/dev/null 2>&1 || true
+	printf 'sherlockos: a container without network, its cgroup: %s\n' "$(printf '%s' "$inside" | tr '\n' ' ')" >"$serial"
+	sed 's/^/sherlockos: docker: /' "$image.err" >"$serial"
+	rm -rf "$image" "$image.err"
+	[ "$inside" = 0::/ ] || containers=0
+	for user in $(getent group wheel | cut -d: -f4 | tr ',' ' '); do
+		groups=$(id -nG "$user" 2>&1)
+		printf 'sherlockos: administrator %s, groups %s\n' "$user" "$groups" >"$serial"
+		case " $groups " in *" docker "*) ;; *) containers=0 ;; esac
+	done
+else
+	printf 'sherlockos: docker not installed (module Development)\n' >"$serial"
+fi
+storage=""
+for folder in /var/lib/docker /var/lib/containerd; do
+	storage="$storage $folder $(findmnt -n -o FSTYPE,OPTIONS "$folder" | sed -n 's/^\([a-z0-9]*\) .*subvol=\([^,]*\).*/\1 \2/p; s/^tmpfs .*/tmpfs/p')"
+done
+printf 'sherlockos: docker data on%s\n' "$storage" >"$serial"
+if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
+	[ "$storage" = " /var/lib/docker btrfs /@docker /var/lib/containerd btrfs /@containerd" ] || containers=0
+else
+	[ "$storage" = " /var/lib/docker tmpfs /var/lib/containerd tmpfs" ] || containers=0
+fi
+[ "$containers" = 1 ] || ok=0
 
 # Every application of the menu starts (Q-105): the program its desktop entry runs is found in
 # the PATH the session has, or by its full path. Control Room's entry ran a program that was not

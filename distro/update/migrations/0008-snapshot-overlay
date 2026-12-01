@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lot S-31d, on systems installed before it: linux's initramfs is systemd's (docs/splash.md),
+# whose layer in memory over a read-only snapshot is systemd.volatile=overlay, on the command line
+# of grub-btrfs's entries, as a new installation has it (distro/disk/sherlockos-install-recipe). The entries are
+# written again at the next snapshot (each update takes two). The initramfs itself is built again
+# by mkinitcpio's pacman hook, the package sherlockos-plymouth bringing files of
+# /usr/lib/initcpio. Runs again as well: parameters the user set are left as they are.
+set -eu
+
+config=/etc/default/grub-btrfs/config
+[ -f "$config" ] || exit 0
+grep -q '^GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS=' "$config" && exit 0
+sed 's|^#\{0,1\}GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS=.*|GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"|' \
+	"$config" >"$config.new"
+grep -q '^GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS=' "$config.new" ||
+	printf 'GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"\n' >>"$config.new"
+mv -f "$config.new" "$config"
+echo "grub-btrfs starts a snapshot with systemd.volatile=overlay ($config)"

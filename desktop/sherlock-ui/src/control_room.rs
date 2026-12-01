@@ -15,6 +15,9 @@ pub const SIDEBAR_PADDING: (f32, f32) = (12.0, 10.0);
 /// Gap between two entries of the sidebar (board), and below the search field.
 pub const NAV_GAP: f32 = metrics::GAP_TIGHT;
 pub const SEARCH_GAP: f32 = 8.0;
+/// Gap above the last section of the sidebar, which has no title (lot D-26t): a section
+/// title's own gap above it, and the one below it.
+pub const SECTION_GAP: f32 = metrics::NAV_SECTION_PADDING.0 + metrics::NAV_SECTION_PADDING.2;
 /// Gap between the cards of a page (board), and between the title and its subtitle.
 pub const CARD_GAP: f32 = metrics::GAP_SECTION;
 pub const TITLE_GAP: f32 = metrics::GAP_TIGHT;
@@ -186,6 +189,13 @@ pub mod texts {
     pub const SEARCH: Tr = Tr("cr-search");
     pub const NO_RESULT: Tr = Tr("cr-no-result");
     pub const SHOW_SIDEBAR: Tr = Tr("cr-show-sidebar");
+    // The sections of the sidebar (lot D-26t).
+    pub const SECTION_CONNECTIONS: Tr = Tr("cr-section-connections");
+    pub const SECTION_DISPLAYS_SOUND: Tr = Tr("cr-section-displays-sound");
+    pub const SECTION_PERSONALIZATION: Tr = Tr("cr-section-personalization");
+    pub const SECTION_INPUT: Tr = Tr("cr-section-input");
+    pub const SECTION_SECURITY: Tr = Tr("cr-section-security");
+    pub const SECTION_SYSTEM: Tr = Tr("cr-section-system");
     /// Under a setting whose file cannot be read or written: it is left alone.
     pub const LOCKED_FILE: Tr = Tr("cr-locked-file");
 
@@ -242,6 +252,10 @@ pub mod texts {
     pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
     pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
     pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+    // « Sherlock » (lot M-02): his outfit by the date.
+    pub const PRESENCE_SEASONS: Tr = Tr("cr-presence-seasons");
+    pub const PRESENCE_SEASONS_HELP: Tr = Tr("cr-presence-seasons-help");
+    pub const PRESENCE_SEASONS_WORDS: Tr = Tr("cr-presence-seasons-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");

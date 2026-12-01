@@ -16,9 +16,13 @@ key="$here/../image/profile/airootfs"
 
 # The key's own: archiso's initramfs, the journal in memory, the pacman hooks of its build, its
 # /etc/shadow (the installed system keeps the one of pacstrap), its `live` account and its kiosk
-# (ADR 0055: the installed system's display manager is greetd, which the recipe enables).
+# (ADR 0055: the installed system's display manager is greetd, which the recipe enables), its
+# /etc/fstab (an installed system's is the machine's) and its mask of systemd-networkd-wait-online
+# (lot S-18: an installed system does not enable it).
 key_only=(
     etc/shadow
+    etc/fstab
+    etc/systemd/system/systemd-networkd-wait-online.service
     etc/mkinitcpio.conf.d/archiso.conf
     etc/pacman.d/hooks
     etc/systemd/journald.conf.d/volatile-storage.conf

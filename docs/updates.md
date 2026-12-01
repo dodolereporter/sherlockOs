@@ -322,7 +322,8 @@ anything is published:
    index of that key. The system boots with that drive and `guest-upgrade.sh`, which trusts the
    key and runs the real `sherlockos-update run --now` against that index (Arch's packages come
    from the archive, at this run's date): packages, migrations. Its writes are kept
-   (`BOOT_PERSIST`).
+   (`BOOT_PERSIST`), and synced to the disk before the bench restarts the machine (lot Q-153: the
+   boot menu a migration writes on the EFI partition was lost otherwise).
 4. **The restart**, through the system's own boot menu, to its boot marker, then its state.
 5. **The comparison**: the lines of both states must be the same, but for the patterns of
    `distro/tests/upgrade/expected-differences`: the packages and their versions, the units

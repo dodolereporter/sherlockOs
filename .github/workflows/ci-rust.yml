@@ -131,7 +131,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev libwayland-dev \
             libudev-dev libinput-dev libseat-dev libgbm-dev libdrm-dev xwayland libegl1 libegl-mesa0 \
-            dbus-daemon mesa-vulkan-drivers
+            dbus-daemon mesa-vulkan-drivers bubblewrap
+          # bwrap runs the sandboxes server's tests (lot A-29), which fail on the CI without it.
+          # Ubuntu 24.04 lets AppArmor refuse an unprivileged user namespace: allowed here, as
+          # on SherlockOS.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       # `just verify` runs check-language, a Python script that only uses the standard library.
       - name: Show the Python of check-language

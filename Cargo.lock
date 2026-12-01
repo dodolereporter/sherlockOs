@@ -3723,6 +3723,7 @@ dependencies = [
  "iced_renderer",
  "iced_test",
  "image",
+ "libc",
  "sherlock-state",
  "sherlock-ui",
  "thiserror 2.0.21",
