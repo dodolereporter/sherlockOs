@@ -36,6 +36,10 @@ EXCLUDED = (
     "README.fr.md",
     # The presentation of each release, for the people who install it (docs/releases.md).
     "docs/releases/",
+    # swash as published (lot Q-158): OpenType's `vert` feature and "faux bold" are not French.
+    # Its SHERLOCKOS.md, ours, is checked.
+    "third_party/swash/src/",
+    "third_party/swash/README.md",
 )
 
 # Data, not development text.

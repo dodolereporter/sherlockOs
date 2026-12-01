@@ -376,6 +376,11 @@ impl<'a> ScalerBuilder<'a> {
             index.and_then(|index| skrifa::FontRef::from_index(font.data, index as u32).ok())
         };
         let outlines = skrifa_font.map(|font_ref| font_ref.outline_glyphs());
+        // SherlockOS: the coordinates are the context's, shared by every scaler it builds. Left
+        // as they are, the variation settings of the previous font (or of the previous weight
+        // of this one) would still apply to this one: `variations` only sets the axes it names,
+        // and a font without axes would be drawn and hinted with another font's coordinates.
+        context.coords.clear();
         Self {
             state: &mut context.state,
             hinting_cache: &mut context.hinting_cache,
