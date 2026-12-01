@@ -54,7 +54,7 @@ gpg --batch --export "$KEY_PRIMARY" >"$public/test.gpg"
 # default, which the disk's build fills already for this run's date.
 make_drive() {
     local packages="$1" date="$2" generation="$3" image="$4" cache="${5:-/var/cache/pacman/pkg}"
-    local drive="$work/drive" installer newer version members list repository file folder count db conf
+    local drive="$work/drive" installer newer version members list_file list repository file folder count db conf
     rm -rf "$drive"
     install -d "$drive/$tag" "$drive/repo-current" "$cache"
     cp "$packages"/*.pkg.tar.zst "$drive/$tag/"
@@ -62,14 +62,14 @@ make_drive() {
     # date from the repository before it installs (ADR 0055). The same files, a mark beside them.
     installer=("$drive/$tag"/sherlockos-installer-[0-9]*.pkg.tar.zst)
     # The disk's list the engine reads from that installer, the repository's own when it has none.
-    list="$repo/distro/disk/packages.x86_64"
+    list_file="$repo/distro/disk/packages.x86_64"
     if [[ -f "${installer[0]}" ]]; then
         newer="$work/newer"
         rm -rf "$newer"
         install -d "$newer"
         bsdtar -xpf "${installer[0]}" -C "$newer"
         [[ ! -f "$newer/usr/share/sherlockos/install-recipe/packages.x86_64" ]] ||
-            list="$newer/usr/share/sherlockos/install-recipe/packages.x86_64"
+            list_file="$newer/usr/share/sherlockos/install-recipe/packages.x86_64"
         version="$(sed -n 's/^pkgver = //p' "$newer/.PKGINFO")"
         version="${version%-*}-$((${version##*-} + 1))"
         sed -i "s/^pkgver = .*/pkgver = $version/" "$newer/.PKGINFO"
@@ -109,7 +109,7 @@ make_drive() {
             printf '[%s]\nServer = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n\n' "$repository" "$date"
         fi
     done >>"$conf"
-    mapfile -t list < <(grep -v '^#' "$list" | grep -v '^$')
+    mapfile -t list < <(grep -v '^#' "$list_file" | grep -v '^$')
     pacman --config "$conf" --dbpath "$db" -Sy >/dev/null
     pacman --config "$conf" --dbpath "$db" --cachedir "$cache" -Sw --noconfirm "${list[@]}" >/dev/null
     count=0
