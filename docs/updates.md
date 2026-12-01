@@ -98,7 +98,7 @@ module installed or not, so that the module resolves when it is added, at the in
 later: no package can change `pacman.conf`, and an update's `pacman -Su` runs before its
 migrations. It is read at the same date as
 `[core]` and `[extra]`, through the same mirrorlist. A system installed before turns it on with the
-migration `0006-multilib`, which uncomments the two lines the installation left commented, and
+migration `0010-multilib`, which uncomments the two lines the installation left commented, and
 leaves a `pacman.conf` whose user changed them; its database then comes with the next check of the
 service (or `pacman -Sy`).
 

@@ -212,7 +212,7 @@ machine), most of it through the recipe it shares with the engine,
 | `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |
 | `/etc/conf.d/snapper`, `/etc/snapper/configs/root` | `distro/disk/rootfs`, snapper's template | migration |
 | `/etc/default/grub-btrfs/config` (submenu, folders on `/efi/grub`) | edited in place; a `backup` file of `grub-btrfs` | migration |
-| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists, `[multilib]` uncommented) | edited in place; a `backup` file of `pacman` | migration (`0006-multilib`) |
+| `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists, `[multilib]` uncommented) | edited in place; a `backup` file of `pacman` | migration (`0010-multilib`) |
 | `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
 | Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
 | The key's settings copied from `distro/image/profile/airootfs` (`recipe-files.sh`): `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
