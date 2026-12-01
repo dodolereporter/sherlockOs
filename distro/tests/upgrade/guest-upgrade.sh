@@ -26,5 +26,12 @@ sed 's/^/upgrade: state /' /var/lib/sherlockos-update/state
 sync
 result="$(sed -n 's/^result=//p' /var/lib/sherlockos-update/state)"
 say "sherlockos-update ended with status $code, result $result"
+# The boot marker of this run, for the restart: the bench's own file, in no package, whose checks
+# follow this run's system (a preview's would check the initramfs of before). Renamed into place:
+# the running marker keeps reading its own.
+if [[ -f "$drive/sherlockos-boot-marker" ]]; then
+    install -m 755 "$drive/sherlockos-boot-marker" /usr/local/bin/sherlockos-boot-marker.new &&
+        mv -f /usr/local/bin/sherlockos-boot-marker.new /usr/local/bin/sherlockos-boot-marker
+fi
 # installed: a new release; up-to-date: this run's own key, updated to itself.
 [[ "$code" == 0 && "$result" =~ ^(installed|up-to-date)$ ]]
