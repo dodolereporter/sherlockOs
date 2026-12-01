@@ -128,6 +128,8 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
             "relatif.txt".to_owned(),
             "/a\nb".to_owned(),
         ];
+        // A request is refused while the last one runs (« busy »): its end first.
+        settled(&client, &id);
         client.ask_with(&id, "Et ce fichier ?", &attached).unwrap();
         let answers = client
             .follow(&id)
@@ -152,8 +154,9 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
         let notes = dir.join("notes.txt");
         std::fs::write(&notes, "abc").unwrap();
         let attached = vec![notes.display().to_string()];
+        settled(&client, &id);
         client.ask_with(&id, "Et maintenant ?", &attached).unwrap();
-        let stored = until(&client, &id, "live");
+        let stored = settled(&client, &id);
         let last = stored
             .iter()
             .rev()
@@ -330,6 +333,8 @@ wait
                 .take(asked.get())
                 .count();
             assert_eq!(answers, asked.get());
+            // Its end, before the next request (refused « busy » while it runs).
+            settled(&client, &id);
             serde_json::from_slice::<Value>(&std::fs::read(dir.join("input")).unwrap()).unwrap()
         };
         let input = ask("Lance le site");
