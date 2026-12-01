@@ -532,7 +532,8 @@ game mode here yet: they come with J7.
 
 ### Security (ADR 0059)
 
-« Sécurité » shows how the machine starts and how its disk opens, from `sherlockos-secure-boot
+« Sécurité », in the section « Sécurité et comptes », shows how the machine starts and how its disk
+opens, from `sherlockos-secure-boot
 status` (`security.rs`, read as the page opens, after each action; `docs/secure-boot.md`). It
 uses the sidebar's lock icon, as « Verrouillage » does: a shield is missing from the author's
 icons.
