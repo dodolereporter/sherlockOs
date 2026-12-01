@@ -54,7 +54,11 @@ SHERLOCKOS_MASCOT_REVISION="$(sed -n 's/^mascot_revision := "\(.*\)"$/\1/p' "$re
 SHERLOCKOS_MASCOT_SHA256="$(sed -n 's/^mascot_sha256 := "\(.*\)"$/\1/p' "$repo/justfile")"
 [[ "$SHERLOCKOS_MASCOT_REVISION" =~ ^[0-9a-f]{40}$ && "$SHERLOCKOS_MASCOT_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
     fail "the justfile has no mascot_revision or mascot_sha256"
-export SHERLOCKOS_MASCOT_REVISION SHERLOCKOS_MASCOT_SHA256
+# Its seasonal outfits (lot M-02): `<name>=<SHA-256>` for each line of assets/mascot/seasons.sha256.
+SHERLOCKOS_MASCOT_SEASONS="$(sed -n 's/^\([0-9a-f]\{64\}\)  sherlock-\([a-z_]*\)\.glb$/\2=\1/p' \
+    "$repo/assets/mascot/seasons.sha256" | tr '\n' ' ')"
+[[ -n "$SHERLOCKOS_MASCOT_SEASONS" ]] || fail "assets/mascot/seasons.sha256 lists no outfit"
+export SHERLOCKOS_MASCOT_REVISION SHERLOCKOS_MASCOT_SHA256 SHERLOCKOS_MASCOT_SEASONS
 printf 'packages: version %s\n' "$SHERLOCKOS_PKGVER"
 if [[ -n "$("${git[@]}" status --porcelain --untracked-files=no)" ]]; then
     printf 'packages: changes not committed are left out, the build takes commit %s\n' "$commit"
@@ -82,7 +86,8 @@ as_builder() {
         SHERLOCKOS_CARGO_TARGET_DIR="${SHERLOCKOS_CARGO_TARGET_DIR:-}" \
         SHERLOCKOS_VERSION="$SHERLOCKOS_VERSION" \
         SHERLOCKOS_MASCOT_REVISION="$SHERLOCKOS_MASCOT_REVISION" \
-        SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" "$@"
+        SHERLOCKOS_MASCOT_SHA256="$SHERLOCKOS_MASCOT_SHA256" \
+        SHERLOCKOS_MASCOT_SEASONS="$SHERLOCKOS_MASCOT_SEASONS" "$@"
 }
 mapfile -t needed < <(cd "$work" && as_builder makepkg --printsrcinfo |
     sed -n 's/^\tmakedepends = //p')
@@ -128,5 +133,8 @@ printf '%s\n' "Development build of commit $commit, not signed: never publish it
 for package in "$output"/*.pkg.tar.zst; do
     namcap "$package" || true
 done
+# The base and the modules resolve, each alone and together; the transition without [multilib]
+# (ADR 0060).
+"$repo/distro/packages/check-modules.sh" "$output"
 printf 'packages: repository in distro/output/repo:\n'
 ls -l "$output"

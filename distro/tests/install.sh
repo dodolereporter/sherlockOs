@@ -19,6 +19,9 @@
 #   INSTALL_PASSPHRASE the passphrase of an encrypted plan (ADR 0050), typed on the keyboard in
 #                      the splash that asks it (lowercase letters and -, on the AZERTY keyboard
 #                      of the plans)
+#   INSTALL_MIRROR     the bench's mirror (distro/tests/upgrade/prepare.sh's drive): a key
+#                      without its system's image installs from it, never from the Internet
+#                      (ADR 0055); read only, after the target disk
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
 #   INSTALL_BUS        how the target disk is plugged, during the installation and when it boots
 #                      alone (lot S-36): virtio (/dev/vdb, the default), nvme (/dev/nvme0n1), ahci
@@ -81,8 +84,16 @@ fi
 export BOOT_DRIVE_BUS="$bus" BOOT_IMAGE_BUS=virtio BOOT_VGA="${INSTALL_VGA:-std}"
 
 printf 'install: the key installs SherlockOS (%s, a disk on %s)\n' "$plan" "$bus"
-BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
+BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_MIRROR="${INSTALL_MIRROR:-}" \
+    BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
+
+# From the mirror, the key brought its installer up to date first (ADR 0055).
+if [[ -n "${INSTALL_MIRROR:-}" ]] &&
+    ! grep -q 'the installer was brought up to date from the mirror' "$output/key/serial.log"; then
+    printf "install: FAILED, the key installed without bringing its installer up to date from the mirror\n"
+    exit 1
+fi
 
 if [[ -z "${INSTALL_DISK:-}" ]]; then
     printf 'install: the installed disk boots alone\n'

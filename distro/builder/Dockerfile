@@ -53,6 +53,7 @@ RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/* \
 #   Linux kernel: configuration, compilation, BTF (dwarves), modules, initramfs.
 #   Sources: download and signature checks.
 #   QEMU: qemu-system-x86_64, qemu-img, and the UEFI firmware (the target is UEFI, ADR 0001).
+#   swtpm: a TPM2 for QEMU, the disk unlocked by it (ADR 0059, distro/tests/tpm.sh).
 #   Disk images: GPT table (sfdisk, fdisk package) and EFI partition in FAT written without
 #   root rights nor mounting (mtools). Added in lot Q-04 for the witness image of the boot bench.
 RUN apt-get update \
@@ -61,7 +62,7 @@ RUN apt-get update \
       m4 make patch perl python3 sed tar texinfo xz-utils \
       bc cpio dwarves flex kmod libelf-dev libncurses-dev libssl-dev lz4 openssl rsync zstd \
       ca-certificates curl git gnupg wget \
-      ovmf qemu-system-x86 qemu-utils \
+      ovmf qemu-system-x86 qemu-utils swtpm \
       fdisk mtools \
  && rm -rf /var/lib/apt/lists/*
 

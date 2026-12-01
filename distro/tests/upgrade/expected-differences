@@ -10,3 +10,9 @@
 # The services D-Bus starts on demand and that stop by themselves once idle: running or not
 # depending on what asked them, and when, on the boot the test compares.
 ^active (systemd-hostnamed|systemd-localed|systemd-timedated)\.service$
+# Made subvolumes by systemd-tmpfiles when pacstrap installs on btrfs (a network installation,
+# ADR 0055); plain folders on a system installed from a copy of the image, as the previews were.
+^subvolume var/lib/(machines|portables)$
+# Left by the first preview, a dependency no package needs any more: pacman -Syu removes no
+# orphan, and the update does not either.
+^package abseil-cpp [^ ]+$

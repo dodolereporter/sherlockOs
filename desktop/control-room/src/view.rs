@@ -156,15 +156,24 @@ impl App {
             }),
         );
         if self.query.trim().is_empty() {
-            for page in Page::ALL {
-                let go = Some(Message::Go(page));
-                nav = nav.push(ui::nav_item(
-                    page.icon(),
-                    page.name(),
-                    None,
-                    page == self.page,
-                    go,
-                ));
+            // Section by section (lot D-26t), each under its title in small grey capitals, as
+            // Evidence's « Favoris »; the last one, untitled, keeps the gap of a title.
+            for (i, (section, pages)) in Page::sections().into_iter().enumerate() {
+                match section.title() {
+                    Some(title) => nav = nav.push(ui::nav_section(title)),
+                    None if i > 0 => nav = nav.push(space().height(cr::SECTION_GAP)),
+                    None => {}
+                }
+                for page in pages {
+                    let go = Some(Message::Go(page));
+                    nav = nav.push(ui::nav_item(
+                        page.icon(),
+                        page.name(),
+                        None,
+                        page == self.page,
+                        go,
+                    ));
+                }
             }
         } else if self.hits.is_empty() {
             nav = nav.push(
@@ -307,6 +316,8 @@ impl App {
                 Page::Users => self.users_page(inner),
                 Page::Containers => self.containers_page(inner),
                 Page::Graphics => self.graphics_page(inner),
+                Page::Modules => self.modules_page(inner),
+                Page::Security => self.security_page(inner),
             };
             Column::new()
                 .push(heading)

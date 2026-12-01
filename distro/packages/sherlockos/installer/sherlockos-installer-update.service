@@ -1,0 +1,18 @@
+# The install key brings its installer up to date from the repository before it starts
+# (ADR 0055, docs/installer.md). At most 30 s, by the script's own limit; whatever happens, the
+# installer starts after it.
+[Unit]
+Description=The install key's installer brought up to date
+After=NetworkManager.service
+Before=display-manager.service sherlockos-install-auto.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/sherlockos/sherlockos-installer-update
+# A backstop: the script stops trying at 30 s, before pacman installs.
+TimeoutStartSec=45
+
+# Enabled by the package itself (a link in multi-user.target.wants): only the key has it.
+[Install]
+WantedBy=multi-user.target

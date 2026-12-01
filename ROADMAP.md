@@ -260,8 +260,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26r | « Utilisateurs » on AccountsService: the accounts, a new one, a name, a picture, a password, a removal | Done (#742) |
 | D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | Done (#751) |
-| D-26t | Control Room's sidebar in sections | In review (#756) |
-| D-26u | « Utilisateurs »: an existing account made an administrator or a standard one, never the last administrator | In review (#757) |
+| D-26t | The sidebar in sections (« Connexions », « Écrans et son », « Personnalisation », « Saisie », « Sécurité et comptes », « Système »), each page declaring its own | In review (#756) |
+| D-26u | « Utilisateurs »: an existing account made an administrator or a standard one, never the last administrator | Done (#757) |
 
 ### Design system and icons
 
@@ -282,7 +282,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-30e | Softer lights, the face no longer turns white | Done |
 | Q-33, Q-50 | The still fallback picture stays in its frame; the eyes turn together | Done |
 | M-01 | Sherlock's eyes and head follow the pointer, then rest and glance around | Done (#581) |
-| - | Seasonal variants chosen by the date | Planned |
+| M-02 | Seasonal outfits chosen by the local date: the ten of the model's repository, Christmas in the winter one until its own exists, « Tenues de saison » in Control Room | In review |
 
 ### Hardware
 
@@ -375,9 +375,9 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-13 | NetworkManager (ADR 0043), the account, wheel administrators, French and AZERTY by default | Done |
 | S-14 | `sherlockos-desktop`: the graphics stack, PipeWire, the portals and the fonts | Done (#517) |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
-| S-16 | Multilib: Arch's `[multilib]` repository on the key and on installed systems, no 32-bit package installed | In review (#683), held for the modules (ADR 0060) |
+| S-16 | Multilib: Arch's `[multilib]` repository, on the key and on installed systems (migration `0010-multilib`), no 32-bit package installed until Steam (J-12) | In review |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | Done (#519, #520) |
-| S-18 | Docker Engine, Compose and Buildx started with the system, cgroups v2, the administrators in the group `docker` | In review (#682), held for the modules (ADR 0060) |
+| S-18 | Docker Engine, Compose, cgroups v2: the daemon started with the system, the administrators in the group `docker`, its data in subvolumes of its own | In review |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | Done (#509, #510, #511, #521) |
 | S-25c to S-25j | Updates without installing again: the installed system follows `[sherlockos]`, migrations of what no package owns, the upgrade test from the last preview, GRUB written again, Flatpak, `.pacnew` files, firmware told (ADR 0052, proposed) | Done (#636 to #644) |
 | S-26 | The everyday programs with the desktop: a browser, a terminal, Flatpak and printing | Done (#648) |
@@ -391,7 +391,7 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | Done (#707) |
 | S-33 | The NVIDIA modules' version follows both kernels | Done (#709) |
 | S-34, S-36 | The installer explains Intel's RAID mode (RST, VMD) when it hides the NVMe disk: AHCI in the BIOS, and how to keep Windows starting; the installation tested on NVMe, SATA and USB disks and with virtio-gpu | Done (#743) |
-| - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
+| D-25k | Hardening: `kernel.yama.ptrace_scope=1`, in `/usr/lib/sysctl.d` with `sherlockos-compositor` | Done |
 
 ## J7 and J8: NVIDIA, Steam and game mode
 

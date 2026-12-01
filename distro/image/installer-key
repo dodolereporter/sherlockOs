@@ -1,0 +1,7 @@
+# The generation of the install key's environment (ADR 0055): what an installer of [sherlockos]
+# may count on in a key's running system (its libraries, its tools, its kernel and firmware).
+# publish.sh writes it in the index as installer_key, image/build.sh in the key as
+# /usr/share/sherlockos/installer-key. Raise it in the pull request that makes sherlockos-installer
+# need something a key of the generation before does not have: older keys then keep their own
+# installer, and say that a newer key exists (docs/installer.md).
+1

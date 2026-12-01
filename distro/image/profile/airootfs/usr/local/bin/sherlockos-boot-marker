@@ -5,15 +5,18 @@
 # a language and a keyboard set, English and US on the key; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
 # module built for it when the system has one, a machine without an NVIDIA card is neither
-# offered the modules nor given them by the installer, whose key carries the drivers; on an
-# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot menu
-# follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# offered the modules nor given them by the installer, whose key carries the drivers; pacman reads
+# Arch's [multilib], for the 32-bit libraries; on an installed system (root on btrfs), the root is
+# the @ subvolume and the default one, the boot menu follows it, snapper takes a snapshot and
+# grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
-# answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
-# there; the login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md,
-# docs/kernels.md, docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md,
-# docs/updates.md).
+# answers; the base is installed and the transition's package gone; scx_lavd starts and stops;
+# the everyday programs, Flathub, and with the module Office its programs and the printing socket
+# are there; Docker runs a container without network on cgroups v2, for the administrators too; the
+# login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/kernels.md,
+# docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md, docs/updates.md,
+# docs/containers.md).
 serial=/dev/ttyS0
 ok=1
 
@@ -34,6 +37,11 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
 
+# The install key (ADR 0055) holds the installer alone: what belongs to the desktop is checked on an
+# installed system only.
+key=0
+[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || key=1
+
 # The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
 # laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
 # amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
@@ -48,6 +56,8 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
 	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
 	'/usr/lib/firmware/intel/sof*'; do
+	# The key has the firmware of the network and graphics cards, not the sound's.
+	case "$key:$pattern" in 1:*/intel/sof*) continue ;; esac
 	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
 	set -- $pattern
 	if [ -e "$1" ]; then
@@ -57,10 +67,12 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 		hardware=0
 	fi
 done
-for unit in bluetooth.service power-profiles-daemon.service; do
-	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
-done
-[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+if [ "$key" = 0 ]; then
+	for unit in bluetooth.service power-profiles-daemon.service; do
+		[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+	done
+	[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+fi
 pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
 printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
 	"$(systemctl is-active power-profiles-daemon.service)" \
@@ -101,17 +113,22 @@ if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	done
 fi
 
-# The key's account, an administrator, when the image has one.
+# The key's account, when the image has one: a technical account, never an administrator, without
+# a shell nor a password (ADR 0055).
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	groups=$(id -nG live 2>/dev/null)
-	printf 'sherlockos: account live, groups %s\n' "$groups" >"$serial"
-	case " $groups " in *" wheel "*) ;; *) ok=0 ;; esac
+	shell=$(getent passwd live | cut -d : -f 7)
+	printf 'sherlockos: account live, groups %s, shell %s\n' "$groups" "$shell" >"$serial"
+	case " $groups " in *" wheel "*) ok=0 ;; esac
+	[ "$shell" = /usr/bin/nologin ] || ok=0
+	[ ! -e /etc/sudoers.d/49-sherlockos-live ] || ok=0
 fi
 
-# NetworkManager brings the wired network up by itself, when the machine has one.
+# NetworkManager brings the wired network up by itself, when the machine has one: a card, not
+# the loopback nor Docker's bridge, which have no device behind them.
 wired=0
 for device in /sys/class/net/*; do
-	[ "${device##*/}" = lo ] || wired=1
+	[ -e "$device/device" ] && wired=1
 done
 if [ "$wired" = 1 ]; then
 	nm-online -q -t 60 || true
@@ -171,10 +188,21 @@ if [ -f /usr/share/sherlockos/installer/system.img ]; then
 			[ -f "$drivers/$file" ] || ok=0
 		done <"$list"
 	done
+elif [ -f /etc/sherlockos/nvidia-test-variant ]; then
+	# The disk's NVIDIA variant (distro/disk/build.sh): its modules are installed on purpose, for
+	# the test above, which must have found the running kernel's.
+	printf 'sherlockos: the NVIDIA variant of the disk, its modules tried above\n' >"$serial"
+	[ -n "$module" ] && pacman -Q "$module" >/dev/null 2>&1 || ok=0
 elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
 	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
+
+# Arch's [multilib] (lot S-16), for the 32-bit libraries of Steam and Proton, on the key and on an
+# installed system, at the date of the other repositories; none of its packages is installed.
+repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+printf 'sherlockos: repositories %s\n' "$repositories" >"$serial"
+case " $repositories " in *" multilib "*) ;; *) ok=0 ;; esac
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
@@ -289,20 +317,40 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	asks=$(grep -c plymouth /usr/lib/initcpio/hooks/encrypt 2>/dev/null)
 	printf 'sherlockos: initramfs hooks %s; with encrypt: %s; encrypt asks through plymouth: %s\n' \
 		"$hooks" "$encrypted" "${asks:-0}" >"$serial"
-	case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	# linux's initramfs is systemd's, linux-lts's (the rescue entry's) busybox's (lot S-31d).
+	if [ -f /etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf ]; then
+		rescue=$(bash -c 'KERNELVERSION=6.0.0-1-lts; . /etc/mkinitcpio.conf; for f in /etc/mkinitcpio.conf.d/*.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+		systemd=$(bash -c 'HOOKS=(base udev block encrypt filesystems); for f in /etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf /etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf; do . "$f"; done; echo "${HOOKS[*]}"' 2>&1)
+		printf 'sherlockos: initramfs hooks of linux-lts %s; of linux with encrypt: %s\n' "$rescue" "$systemd" >"$serial"
+		case " $hooks " in *" systemd plymouth "*" sd-vconsole "*) ;; *) ok=0 ;; esac
+		case " $rescue " in *" udev plymouth "*" keymap "*) ;; *) ok=0 ;; esac
+		[ "$systemd" = "base systemd plymouth block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems" ] || ok=0
+		lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -qx 'usr/lib/systemd/systemd' || ok=0
+		[ -f /usr/lib/initcpio/install/sherlockos-ask-password ] || ok=0
+	else
+		case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
+	fi
 	# The question of the disk's password in the system's language, right before encrypt (S-21h).
 	[ "$encrypted" = "base udev plymouth block sherlockos-crypt-prompt encrypt filesystems" ] || ok=0
 	[ -f /usr/lib/initcpio/hooks/sherlockos-crypt-prompt ] || ok=0
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
-	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31).
+	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31), by
+	# SherlockOS's agent in linux's systemd initramfs (lot S-31d).
 	if grep -q 'cryptdevice=' /proc/cmdline; then
-		# The run hook's line in the kernel's log.
+		lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -qx 'usr/lib/sherlockos/ask-password' || ok=0
+		# The line of the run hook (busybox) or of the agent (systemd) in the kernel's log: now
+		# required (lot S-31d).
 		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
 		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
 			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
-		# Printed only here: the check fails the boot with lot S-31d, once proved on the bench.
-		case "$asked" in asked=console\ *) ok=0 ;; esac
+		if [ -z "$asked" ] && cryptsetup luksDump "$(cryptsetup status sherlockos |
+			sed -n 's/^ *device: *//p')" 2>/dev/null | grep -q systemd-tpm2; then
+			# Opened by the TPM2 without a question (ADR 0059, docs/secure-boot.md).
+			printf 'sherlockos: disk password not asked: opened by the TPM2\n' >"$serial"
+		else
+			case "$asked" in asked=plymouth\ *) ;; *) ok=0 ;; esac
+		fi
 	fi
 fi
 
@@ -350,34 +398,58 @@ done
 printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
 [ -z "$pam_missing" ] || ok=0
 
-# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
-# unit starts, and gives it back when it stops.
+# On an installed system only, the key having neither (ADR 0055).
+if [ "$key" = 0 ]; then
+# The base and the modules (ADR 0060): sherlockos-base installed, the meta-package of transition
+# never left (the migration 0011-modules removes it), the modules named.
+modules=$(pacman -Qq 2>/dev/null | sed -n 's/^sherlockos-module-//p' | tr '\n' ' ')
+desktop=no
+pacman -Q sherlockos-desktop >/dev/null 2>&1 && desktop=yes
+printf 'sherlockos: base: %s; modules: %s; transition left: %s\n' \
+	"$(pacman -Q sherlockos-base 2>&1)" "${modules:-none}" "$desktop" >"$serial"
+pacman -Q sherlockos-base >/dev/null 2>&1 || ok=0
+[ "$desktop" = no ] || ok=0
+module() {
+	case " $modules " in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
+# The game scheduler (lot J-19), when it is installed (the module Gaming, or kept by the systems
+# of before the modules): scx_lavd takes the kernel's scheduling through sched_ext when its unit
+# starts, and gives it back when it stops.
 scheduler() {
 	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
 		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
 }
-systemctl start sherlockos-game-scheduler.service
-on=""
-for _ in $(seq 20); do
-	on=$(scheduler)
-	case "$on" in "enabled lavd"*) break ;; esac
-	sleep 1
-done
-systemctl stop sherlockos-game-scheduler.service
-off=""
-for _ in $(seq 20); do
-	off=$(scheduler)
-	case "$off" in disabled*) break ;; esac
-	sleep 1
-done
-printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
-case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
-case "$off" in disabled*) ;; *) ok=0 ;; esac
+if pacman -Q sherlockos-game-scheduler >/dev/null 2>&1; then
+	systemctl start sherlockos-game-scheduler.service
+	on=""
+	for _ in $(seq 20); do
+		on=$(scheduler)
+		case "$on" in "enabled lavd"*) break ;; esac
+		sleep 1
+	done
+	systemctl stop sherlockos-game-scheduler.service
+	off=""
+	for _ in $(seq 20); do
+		off=$(scheduler)
+		case "$off" in disabled*) break ;; esac
+		sleep 1
+	done
+	printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+	case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+	case "$off" in disabled*) ;; *) ok=0 ;; esac
+else
+	printf 'sherlockos: game scheduler not installed\n' >"$serial"
+fi
 
 # The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
-# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
+# rest, in the base; with the module Office, a text editor, a PDF and an image viewer, a player,
+# LibreOffice, and printing listening on its socket.
+programs="firefox kitty flatpak"
+module office && programs="$programs gnome-text-editor papers loupe mpv libreoffice"
 missing=""
-for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
+for program in $programs; do
 	command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
 done
 flathub=no
@@ -387,7 +459,61 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 	"${missing:- none}" "$flathub" "$printing" >"$serial"
 [ -z "$missing" ] || ok=0
 [ "$flathub" = yes ] || ok=0
-[ "$printing" = active ] || ok=0
+if module office; then
+	[ "$printing" = active ] || ok=0
+fi
+fi
+
+# Docker (lot S-18, ADR 0009): the daemon started with the system, on cgroups v2 through systemd;
+# Compose and Buildx; an image made here from this system's cat and its libraries, nothing
+# downloaded, run without network, sees its own cgroup only; the administrators are in the group
+# docker; its data on its subvolumes on an installed system, in memory on the key. Docker comes
+# with the module Development (ADR 0060): without it, only the subvolumes, which every system has.
+containers=1
+if pacman -Q docker >/dev/null 2>&1; then
+	cgroup=$(stat -fc %T /sys/fs/cgroup 2>&1)
+	daemon=$(systemctl is-active docker.service 2>&1)
+	info=$(timeout 60 docker info --format '{{.CgroupVersion}} {{.CgroupDriver}} {{.Driver}}' 2>&1)
+	compose=$(docker compose version --short 2>&1) || containers=0
+	buildx=$(docker buildx version 2>&1) || containers=0
+	printf 'sherlockos: docker %s on %s, cgroups, driver and storage: %s; compose %s; buildx %s\n' \
+		"$daemon" "$cgroup" "$info" "$compose" "$buildx" >"$serial"
+	[ "$cgroup" = cgroup2fs ] || containers=0
+	[ "$daemon" = active ] || containers=0
+	case "$info" in "2 systemd "*) ;; *) containers=0 ;; esac
+	image=/run/sherlockos-container-test
+	rm -rf "$image"
+	mkdir -p "$image/bin"
+	cp /usr/bin/cat "$image/bin/cat"
+	for library in $(ldd /usr/bin/cat | grep -o '/[^ ]*') /lib64/ld-linux-x86-64.so.2; do
+		install -D "$library" "$image$library"
+	done
+	inside=$(tar -C "$image" -c . | timeout 60 docker import - sherlockos-boot-test:latest 2>"$image.err" >/dev/null &&
+		timeout 60 docker run --rm --network none sherlockos-boot-test:latest /bin/cat /proc/self/cgroup 2>>"$image.err")
+	docker image rm -f sherlockos-boot-test:latest >/dev/null 2>&1 || true
+	printf 'sherlockos: a container without network, its cgroup: %s\n' "$(printf '%s' "$inside" | tr '\n' ' ')" >"$serial"
+	sed 's/^/sherlockos: docker: /' "$image.err" >"$serial"
+	rm -rf "$image" "$image.err"
+	[ "$inside" = 0::/ ] || containers=0
+	for user in $(getent group wheel | cut -d: -f4 | tr ',' ' '); do
+		groups=$(id -nG "$user" 2>&1)
+		printf 'sherlockos: administrator %s, groups %s\n' "$user" "$groups" >"$serial"
+		case " $groups " in *" docker "*) ;; *) containers=0 ;; esac
+	done
+else
+	printf 'sherlockos: docker not installed (module Development)\n' >"$serial"
+fi
+storage=""
+for folder in /var/lib/docker /var/lib/containerd; do
+	storage="$storage $folder $(findmnt -n -o FSTYPE,OPTIONS "$folder" | sed -n 's/^\([a-z0-9]*\) .*subvol=\([^,]*\).*/\1 \2/p; s/^tmpfs .*/tmpfs/p')"
+done
+printf 'sherlockos: docker data on%s\n' "$storage" >"$serial"
+if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
+	[ "$storage" = " /var/lib/docker btrfs /@docker /var/lib/containerd btrfs /@containerd" ] || containers=0
+else
+	[ "$storage" = " /var/lib/docker tmpfs /var/lib/containerd tmpfs" ] || containers=0
+fi
+[ "$containers" = 1 ] || ok=0
 
 # Every application of the menu starts (Q-105): the program its desktop entry runs is found in
 # the PATH the session has, or by its full path. Control Room's entry ran a program that was not
@@ -483,12 +609,12 @@ if [ ! -f /etc/sysusers.d/sherlockos-live.conf ]; then
 fi
 
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
-# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
-# window up, the account's password emptied: no login stands between the key and the installer.
+# greeter as greetd's user. On the key, no greetd: its kiosk, the installer's window alone as
+# `live` (sherlockos-installer-kiosk.service, ADR 0055): no login stands before the installer.
 # They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
-	what="the key's session with the installer"
+	what="the key's kiosk with the installer"
 else
 	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
 	what="login screen"
@@ -510,12 +636,15 @@ if [ "$greeter" = 1 ]; then
 fi
 printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	# No password to log in with: locked, as sysusers made it.
 	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
 	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
-	[ "$password" = NP ] || ok=0
+	[ "$password" = L ] || ok=0
 fi
 if [ "$greeter" = 0 ]; then
-	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	unit=greetd
+	[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || unit=sherlockos-installer-kiosk
+	journalctl -b -u "$unit" --no-pager -n 40 2>&1 | sed "s/^/sherlockos: $unit: /" >"$serial"
 	ok=0
 fi
 

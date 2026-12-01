@@ -10,6 +10,8 @@
 //! companion = off
 //! # The head in the bar.
 //! bar = on
+//! # His outfit by the date: the seasons and the feasts of the year (lot M-02).
+//! seasons = on
 //! ```
 
 use std::{
@@ -36,6 +38,8 @@ pub struct Config {
     pub panel: bool,
     pub companion: bool,
     pub bar: bool,
+    /// The mascot dressed for the season or the feast of the day (lot M-02).
+    pub seasons: bool,
 }
 
 impl Default for Config {
@@ -45,6 +49,7 @@ impl Default for Config {
             // Off by default until the companion has been tried on real machines (lot A-25).
             companion: false,
             bar: true,
+            seasons: true,
         }
     }
 }
@@ -71,6 +76,7 @@ impl Config {
                 "panel" => switch(value).map(|on| config.panel = on),
                 "companion" => switch(value).map(|on| config.companion = on),
                 "bar" => switch(value).map(|on| config.bar = on),
+                "seasons" => switch(value).map(|on| config.seasons = on),
                 key => Err(format!("unknown key {key:?}")),
             });
             if let Err(reason) = taken {
@@ -100,10 +106,17 @@ impl Config {
                 ("panel", word(c.panel)),
                 ("companion", word(c.companion)),
                 ("bar", word(c.bar)),
+                ("seasons", word(c.seasons)),
             ]
         };
         crate::conf::update(text, &values(self), &values(&read))
     }
+}
+
+/// Whether the mascot dresses for the date (`seasons`), by the settings file at `path`: yes
+/// without one, or when it cannot be read.
+pub fn seasons(path: Option<&Path>) -> bool {
+    path.is_none_or(|path| Config::read(path).map_or(true, |c| c.seasons))
 }
 
 /// `<config dir>/sherlock.conf`.
@@ -130,5 +143,10 @@ mod tests {
         assert_eq!(Config::parse_lenient(&written).0, off);
         let missing = std::env::temp_dir().join("desktop-config-no-sherlock.conf");
         assert_eq!(Config::read(&missing).unwrap(), Config::default());
+        assert!(seasons(Some(&missing)) && seasons(None));
+        let plain = Config::parse_lenient("seasons = off\n").0;
+        assert!(!plain.seasons && plain.panel);
+        let written = Config::default().write_into("seasons = off\n");
+        assert_eq!(written, "seasons = on\n");
     }
 }

@@ -1,0 +1,309 @@
+#!/bin/bash
+# Secure Boot with the machine's own keys, and the disk unlocked by the TPM2 (ADR 0059,
+# docs/secure-boot.md). Nothing changes on a machine until `setup` runs: every other command
+# that writes does nothing then.
+#
+#   sherlockos-secure-boot status          the state, one key=value per line
+#   sherlockos-secure-boot enabled         exit 0 when this machine's chain is set up
+#   sherlockos-secure-boot setup           the keys (sbctl's and GRUB's OpenPGP one), GRUB built
+#                                          with its key, every file it reads signed, the keys
+#                                          enrolled with Microsoft's (the firmware in Setup Mode)
+#   sherlockos-secure-boot install-grub    GRUB's signed image written again (sherlockos-grub-install)
+#   sherlockos-secure-boot sign            every file GRUB reads signed again when its signature
+#                                          is missing or wrong (the pacman hook, grub-btrfs's path unit)
+#   sherlockos-secure-boot sign-file FILE  FILE.sig, checked (the writers, before they rename)
+#   sherlockos-secure-boot check           every signature checked, those that fail listed
+#   sherlockos-secure-boot tpm-enroll      the disk's key sealed to PCR 7 in the TPM2, the
+#                                          password read on standard input or asked
+#   sherlockos-secure-boot tpm-remove      the TPM2 token taken off: the password at each start
+#
+# Control Room runs setup, tpm-enroll and tpm-remove through pkexec (org.sherlockos.secure-boot);
+# status reads what any user may read: the markers of $state, the TPM2 token's in tpm2-token.
+#
+# Environment variables, for the tests only: SHERLOCKOS_SB_STATE (/var/lib/sherlockos/secure-boot),
+# SHERLOCKOS_SB_ESP (/efi), SHERLOCKOS_SB_BOOT (/boot), SHERLOCKOS_SB_EFIVARS
+# (/sys/firmware/efi/efivars), SHERLOCKOS_SB_LIB (/usr/lib/grub/x86_64-efi),
+# SHERLOCKOS_SB_NOT_FALLBACK (/etc/sherlockos/grub-not-fallback), SHERLOCKOS_SB_TEST (1: run
+# without being root), SHERLOCKOS_SB_KEY (GRUB's key's algorithm, rsa4096).
+set -euo pipefail
+export LC_ALL=C
+
+state="${SHERLOCKOS_SB_STATE:-/var/lib/sherlockos/secure-boot}"
+esp="${SHERLOCKOS_SB_ESP:-/efi}"
+boot="${SHERLOCKOS_SB_BOOT:-/boot}"
+efivars="${SHERLOCKOS_SB_EFIVARS:-/sys/firmware/efi/efivars}"
+lib="${SHERLOCKOS_SB_LIB:-/usr/lib/grub/x86_64-efi}"
+not_fallback="${SHERLOCKOS_SB_NOT_FALLBACK:-/etc/sherlockos/grub-not-fallback}"
+gnupg="$state/gnupg"
+pubkey="$state/grub.pub"
+id=SherlockOS
+# The firmware's global variables' GUID.
+global=8be4df61-93ca-11d2-aa0d-00e098032b8c
+
+# Built into GRUB's image: under Secure Boot GRUB loads no module from the disk. Every command of
+# grub.cfg, the theme (entries.cfg, theme.cfg), grub-btrfs.cfg and other-systems.cfg.
+modules=(
+    part_gpt part_msdos fat ext2 btrfs search search_fs_uuid search_fs_file search_label
+    configfile normal linux boot chain echo test true sleep reboot halt loadenv regexp minicmd
+    probe ls cat help keystatus gzio zstd xzio lzopio serial terminal terminfo
+    all_video efi_gop efi_uga video_bochs video_cirrus video_fb gfxterm gfxterm_background
+    gfxmenu font png jpeg gettext efifwsetup password_pbkdf2 pbkdf2
+    pgp gcry_sha256 gcry_sha512 gcry_rsa gcry_dsa
+)
+
+say() {
+    printf 'sherlockos-secure-boot: %s\n' "$*"
+}
+fail() {
+    printf 'sherlockos-secure-boot: %s\n' "$*" >&2
+    exit 1
+}
+
+# A firmware variable's value: the byte after its four bytes of attributes.
+efi_byte() {
+    local file="$efivars/$1-$global"
+    [[ -r "$file" ]] || { echo none; return; }
+    od -An -t u1 -j 4 -N 1 "$file" | tr -d ' '
+}
+
+enabled() {
+    [[ -f "$state/enabled" && -s "$pubkey" && -d "$gnupg" ]]
+}
+
+# Without the lock's descriptor: the agent gpg starts would keep it, and the lock with it.
+gpg_() {
+    gpg --homedir "$gnupg" --batch --quiet --no-tty --pinentry-mode loopback --passphrase '' "$@" 9>&-
+}
+
+# FILE.sig, written beside, checked against GRUB's key, then renamed.
+sign_file() {
+    local file="$1"
+    [[ -f "$file" ]] || fail "$file: no such file"
+    rm -f "$file.sig.new"
+    gpg_ --digest-algo SHA256 --detach-sign --output "$file.sig.new" "$file" ||
+        fail "$file: signing failed"
+    gpgv --quiet --keyring "$pubkey" "$file.sig.new" "$file" 2>/dev/null ||
+        { rm -f "$file.sig.new"; fail "$file: the signature just made does not check"; }
+    mv -f "$file.sig.new" "$file.sig"
+}
+
+good() {
+    [[ -f "$1.sig" ]] && gpgv --quiet --keyring "$pubkey" "$1.sig" "$1" 2>/dev/null
+}
+
+# Every file GRUB reads: its folder on the EFI partition but the environment block (read with
+# --skip-sig) and the signatures, and the kernels and initramfs of /boot (snapshots copy their
+# signatures with them).
+signed_files() {
+    if [[ -d "$esp/grub" ]]; then
+        find "$esp/grub" -type f ! -name '*.sig' ! -name grubenv ! -name '*.new' ! -name '*.old'
+    fi
+    find "$boot" -maxdepth 1 -type f \( -name 'vmlinuz-*' -o -name 'initramfs-*.img' \) ! -name '*.sig' 2>/dev/null
+}
+
+# The EFI binaries of SherlockOS's GRUB: the firmware's entry, and the fallback path unless it is
+# another system's (ADR 0049).
+efi_binaries() {
+    [[ ! -f "$esp/EFI/$id/grubx64.efi" ]] || echo "$esp/EFI/$id/grubx64.efi"
+    [[ ! -f "$esp/EFI/BOOT/BOOTX64.EFI" || -e "$not_fallback" ]] || echo "$esp/EFI/BOOT/BOOTX64.EFI"
+}
+
+# Signed with the db key for the firmware (LoadImage), and saved in sbctl's list, which its pacman
+# hook signs again at each kernel update; sbctl leaves a file it signed already as it is.
+sbctl_sign() {
+    sbctl sign -s "$1" >/dev/null || fail "$1: sbctl could not sign it"
+}
+
+# What was just written reaches the disk before anything relies on it: the firmware's keys are
+# enrolled, or the machine loses power, only once GRUB can read every signature (a signature still
+# in the kernel's cache when the machine stops leaves GRUB at its shell, lot S-31f).
+flush() {
+    sync -f "$esp" 2>/dev/null || true
+    sync -f "$boot" 2>/dev/null || true
+    sync -f "$state" 2>/dev/null || true
+}
+
+# One writer of signatures at a time: a file changed while `sign` reads it is signed again by
+# its writer's `sign-file`, which waits here, never before (grub-btrfs's menu and its two path units).
+lock() {
+    exec 9>"$state/lock"
+    flock 9
+}
+
+sign_all() {
+    local file count=0
+    # The kernels first with the db key: that changes them, the OpenPGP signature comes after.
+    for file in "$boot"/vmlinuz-*; do
+        [[ -f "$file" && "$file" != *.sig ]] && sbctl_sign "$file"
+    done
+    while IFS= read -r file; do
+        good "$file" && continue
+        sign_file "$file"
+        count=$((count + 1))
+    done < <(signed_files)
+    flush
+    say "$count file(s) signed again"
+}
+
+install_grub() {
+    local uuid work binary module present=()
+    for module in "${modules[@]}"; do
+        [[ -f "$lib/$module.mod" ]] && present+=("$module")
+    done
+    uuid="$(findmnt -n -o UUID --target "$esp")" || fail "$esp is not mounted"
+    [[ "$uuid" =~ ^[0-9A-Fa-f-]+$ ]] || fail "unexpected UUID of $esp: $uuid"
+    work="$(mktemp -d)"
+    # shellcheck disable=SC2064 # the folder of this run.
+    trap "rm -rf '$work'" RETURN
+    # It says where it is on the console (the bench's serial port): a menu it cannot read drops to
+    # GRUB's shell, which clears the screen of the error.
+    # shellcheck disable=SC2016 # $root, $prefix and $check_signatures are GRUB's variables.
+    printf '%s\n' 'echo "sherlockos-grub: early configuration"' \
+        "search --no-floppy --fs-uuid --set=root $uuid || echo \"sherlockos-grub: no partition $uuid\"" \
+        'set prefix=($root)/grub' \
+        'echo "sherlockos-grub: prefix $prefix, check_signatures $check_signatures"' \
+        'configfile $prefix/grub.cfg' \
+        'echo "sherlockos-grub: $prefix/grub.cfg was not read"' \
+        'sleep 10' >"$work/early.cfg"
+    grub-mkimage -O x86_64-efi -d "$lib" -c "$work/early.cfg" -p /grub --pubkey "$pubkey" \
+        --disable-shim-lock -o "$work/grub.efi" "${present[@]}" || fail "grub-mkimage failed"
+    # The modules beside the menu stay those of the package, signed as the rest (lot S-25).
+    mkdir -p "$esp/grub"
+    rm -rf "$esp/grub/x86_64-efi.new"
+    cp -r "$lib" "$esp/grub/x86_64-efi.new"
+    rm -rf "$esp/grub/x86_64-efi"
+    mv "$esp/grub/x86_64-efi.new" "$esp/grub/x86_64-efi"
+    # Signed with the db key once, then put in place by a rename: never an unsigned GRUB there.
+    sbctl sign -o "$work/grub-signed.efi" "$work/grub.efi" >/dev/null || fail "sbctl could not sign GRUB"
+    while IFS= read -r binary; do
+        cp "$work/grub-signed.efi" "$binary.new"
+        mv -f "$binary.new" "$binary"
+    done < <(efi_binaries)
+    sync -f "$esp/EFI" 2>/dev/null || true
+    say "GRUB written with its key and signed: $(efi_binaries | tr '\n' ' ')"
+}
+
+status() {
+    local sb setup tpm encrypted token=no
+    sb="$(efi_byte SecureBoot)"
+    setup="$(efi_byte SetupMode)"
+    tpm=no
+    [[ -e /sys/class/tpm/tpm0 ]] && [[ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" == 2 ]] && tpm=yes
+    encrypted=no
+    if [[ -e /dev/mapper/sherlockos ]]; then
+        encrypted=yes
+        # luksDump needs root: the mark tpm-enroll leaves otherwise.
+        if [[ $EUID -eq 0 ]]; then
+            cryptsetup luksDump "$(luks_device)" 2>/dev/null | grep -q 'systemd-tpm2' && token=yes
+        elif [[ -f "$state/tpm2-token" ]]; then
+            token=yes
+        fi
+    fi
+    case "$sb" in
+        1) sb=on ;;
+        none) sb=unsupported ;;
+        *) sb=off ;;
+    esac
+    printf 'secure_boot=%s\nsetup_mode=%s\nchain=%s\nkeys_enrolled=%s\ntpm2=%s\nencrypted=%s\ntpm2_token=%s\n' \
+        "$sb" \
+        "$([[ $setup == 1 ]] && echo yes || echo no)" "$(enabled && echo yes || echo no)" \
+        "$([[ -f "$state/enrolled" ]] && echo yes || echo no)" "$tpm" "$encrypted" "$token"
+}
+
+# The LUKS container of /dev/mapper/sherlockos (ADR 0050).
+luks_device() {
+    cryptsetup status sherlockos 2>/dev/null | sed -n 's/^ *device: *//p'
+}
+
+setup() {
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    [[ -d "$efivars" ]] || fail "not started through UEFI"
+    [[ "$(efi_byte SetupMode)" == 1 ]] ||
+        fail "the firmware is not in Setup Mode: clear its Secure Boot keys in its settings first"
+    [[ -n "$(efi_binaries)" ]] || fail "no GRUB of SherlockOS on $esp"
+    install -d -m 755 "$state"
+    install -d -m 700 "$gnupg"
+    # sbctl's keys: PK, KEK and db, in /var/lib/sbctl, root's only.
+    sbctl status 2>/dev/null | grep -q 'Owner GUID' || sbctl create-keys || fail "sbctl create-keys failed"
+    # GRUB's key: OpenPGP RSA 4096, a primary key only, for signing.
+    if [[ ! -s "$pubkey" ]]; then
+        gpg_ --quick-generate-key "SherlockOS boot of $(cat /etc/machine-id 2>/dev/null || hostname)" \
+            "${SHERLOCKOS_SB_KEY:-rsa4096}" sign never || fail "GRUB's key could not be made"
+        gpg_ --export >"$pubkey.new"
+        mv "$pubkey.new" "$pubkey"
+    fi
+    touch "$state/enabled"
+    install_grub
+    sign_all
+    check || fail "a signature does not check: nothing enrolled"
+    # Last: the firmware changes only once everything is signed. Microsoft's certificates kept
+    # (Windows, the graphics cards' option ROMs).
+    # grub-btrfs's menu is signed again from now on, whatever happens to the machine after the
+    # enrollment: enabled, and on the disk, before it.
+    systemctl enable --now sherlockos-secure-boot-sign.path >/dev/null 2>&1 || true
+    flush
+    sbctl enroll-keys --microsoft || fail "sbctl could not enroll the keys"
+    touch "$state/enrolled"
+    flush
+    gpgconf --homedir "$gnupg" --kill gpg-agent 2>/dev/null || true
+    say "keys enrolled: turn Secure Boot on in the firmware's settings if it is not on at the next start"
+}
+
+check() {
+    local file bad=0
+    while IFS= read -r file; do
+        good "$file" && continue
+        say "bad or missing signature: $file"
+        bad=1
+    done < <(signed_files)
+    return "$bad"
+}
+
+tpm_enroll() {
+    local device
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    [[ "$(efi_byte SecureBoot)" == 1 && -f "$state/enrolled" ]] ||
+        fail "Secure Boot is not on with this machine's keys: PCR 7 would seal a state anyone can reproduce"
+    [[ -e /sys/class/tpm/tpm0 ]] || fail "no TPM"
+    device="$(luks_device)"
+    [[ -n "$device" ]] || fail "the disk is not encrypted"
+    # A token already there is replaced (sealed again after a change of PCR 7).
+    if [[ ! -t 0 ]]; then
+        IFS= read -r PASSWORD || true
+        export PASSWORD
+    fi
+    systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 --wipe-slot=tpm2 "$device" ||
+        fail "systemd-cryptenroll failed"
+    unset PASSWORD
+    install -d -m 755 "$state"
+    touch "$state/tpm2-token"
+    # The initramfs names the token (sherlockos-ask-password's install hook).
+    mkinitcpio -p linux || fail "linux's initramfs could not be built again"
+    sign_all
+    say "the disk opens with the TPM2 while Secure Boot's state stays the same"
+}
+
+tpm_remove() {
+    local device
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    device="$(luks_device)"
+    [[ -n "$device" ]] || fail "the disk is not encrypted"
+    systemd-cryptenroll --wipe-slot=tpm2 "$device" || fail "systemd-cryptenroll failed"
+    rm -f "$state/tpm2-token"
+    mkinitcpio -p linux || fail "linux's initramfs could not be built again"
+    sign_all
+    say "the TPM2 token is gone: the disk's password is asked at each start"
+}
+
+case "${1:-}" in
+    status) status ;;
+    enabled) enabled ;;
+    setup) setup ;;
+    install-grub) enabled || exit 0; install_grub ;;
+    sign) enabled || exit 0; lock; sign_all ;;
+    sign-file) [[ $# -eq 2 ]] || fail "usage: sign-file FILE"; enabled || exit 0; lock; sign_file "$2"; sync -f "$2.sig" 2>/dev/null || true ;;
+    check) enabled || { say "not set up"; exit 0; }; check ;;
+    tpm-enroll) tpm_enroll ;;
+    tpm-remove) tpm_remove ;;
+    *) fail "usage: sherlockos-secure-boot status|enabled|setup|install-grub|sign|sign-file FILE|check|tpm-enroll|tpm-remove" ;;
+esac

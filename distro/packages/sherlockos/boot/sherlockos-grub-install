@@ -77,20 +77,31 @@ failed() {
     exit 1
 }
 
-options=(--target=x86_64-efi "--efi-directory=$esp" "--boot-directory=$boot")
-for entry in "${entries[@]}"; do
-    if [[ "$entry" == entry ]]; then
-        # The firmware's entry is written when it is missing only, and when its variables can be.
-        nvram=(--no-nvram)
-        if [[ -d "$efivars" ]] && ! efibootmgr 2>/dev/null | grep -qE "^Boot[0-9A-F]{4}\*? $id(\s|\$)"; then
-            nvram=()
+# Once Secure Boot is set up (ADR 0059): GRUB built with its key and every module, signed with the
+# db key, instead of grub-install's.
+secure_boot=0
+if command -v sherlockos-secure-boot >/dev/null && sherlockos-secure-boot enabled; then
+    secure_boot=1
+fi
+if [[ "$secure_boot" == 1 ]]; then
+    sherlockos-secure-boot install-grub || failed "GRUB's signed image could not be written"
+else
+    options=(--target=x86_64-efi "--efi-directory=$esp" "--boot-directory=$boot")
+    for entry in "${entries[@]}"; do
+        if [[ "$entry" == entry ]]; then
+            # The firmware's entry is written when it is missing only, and when its variables can be.
+            nvram=(--no-nvram)
+            if [[ -d "$efivars" ]] && ! efibootmgr 2>/dev/null | grep -qE "^Boot[0-9A-F]{4}\*? $id(\s|\$)"; then
+                nvram=()
+            fi
+            grub-install "${options[@]}" "--bootloader-id=$id" "${nvram[@]}" || failed "grub-install failed"
+        else
+            grub-install "${options[@]}" --removable || failed "grub-install --removable failed"
         fi
-        grub-install "${options[@]}" "--bootloader-id=$id" "${nvram[@]}" || failed "grub-install failed"
-    else
-        grub-install "${options[@]}" --removable || failed "grub-install --removable failed"
-    fi
-done
+    done
+fi
 sherlockos-grub-config "$boot/grub/grub.cfg" || failed "the menu could not be written"
+[[ "$secure_boot" == 0 ]] || sherlockos-secure-boot sign || failed "GRUB's files could not be signed"
 
 # The check: the binaries are there, the modules are the package's, the menu reads.
 [[ ! " ${entries[*]} " =~ " entry " || -s "$esp/EFI/$id/grubx64.efi" ]] || failed "EFI/$id/grubx64.efi is missing"

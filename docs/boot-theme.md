@@ -30,6 +30,28 @@ plymouth.ignore-serial-consoles nvidia-drm.modeset=1 nvidia-drm.fbdev=1` (`sherl
 in `theme.cfg`): no text between the menu and the splash, and a screen on the NVIDIA card that
 the splash can draw on. GRUB keeps the screen's mode for the kernel (`gfxpayload=keep`).
 
+## The language
+
+The menu follows the system's language (lot S-31d, ADR 0059): English by default, like the rest of
+SherlockOS, French when it was chosen at the installation or in Control Room.
+`sherlockos-boot-theme` reads `LANG` in `/etc/locale.conf` and writes `sherlockos_lang` (`en` or
+`fr`) into `settings.cfg`. `theme.cfg` then sets GRUB's `lang` (its own messages, `fr.mo` beside
+the theme), the entries' names (`sherlockos_rescue_title`, `sherlockos_snapshots_title`,
+`sherlockos_firmware_title`, in English in `grub.cfg` by default), and the theme: `theme.txt` in
+English, `theme.fr.txt` with the French texts (`render.sh`, `texts_en` and `texts_fr`). A language
+changed in Control Room shows once `sherlockos-boot-theme` ran again, after the next start that
+reaches the login screen. The names in this page are the French ones.
+
+| English | French |
+| --- | --- |
+| What do you want to start? | « Que veux-tu démarrer ? » |
+| Rescue start (LTS kernel) | « Démarrage de secours (noyau LTS) » |
+| Snapshots | « Instantanés » |
+| Firmware settings | « Réglages du firmware » |
+
+`distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh` (`just test-update`) checks the
+language read and the French texts.
+
 ## Sharp text on every screen
 
 GRUB cannot scale a theme: its fonts are pictures of a size. The theme is rendered three times:
@@ -54,7 +76,10 @@ The menu also shows on the first serial port, for the QEMU bench, which reads «
 GRUB knows a terminal named `serial` only once the `serial` command found a UART, and
 `terminal_output` refuses the whole command when it names a terminal it does not know. So
 `grub.cfg` adds the serial terminal (`terminal_output --append serial`) only when `serial`
-succeeded, and says so in `sherlockos_serial`; `theme.cfg` starts the graphical terminal alone,
+succeeded, and says so in `sherlockos_serial`; GRUB prints « serial port `com0' isn't found » on
+screen when `serial` fails, even inside an `if`, so `grub.cfg` runs `serial` only when the
+firmware's SMBIOS system manufacturer is `QEMU` (`smbios --type 1 --get-string 4`), never on a real
+machine (lot Q-156); `theme.cfg` starts the graphical terminal alone,
 then appends the serial one when there is one (lot S-31b). Before, a machine without a serial
 port (the reference laptop, most laptops) never got the theme: `terminal_output gfxterm serial`
 failed, and GRUB's text menu stayed. The bench always has a serial port and cannot show that
@@ -72,7 +97,18 @@ case; `grub-script-check` reads both files.
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 
 A pacman hook runs `sherlockos-boot-theme` when the package or `grub` change. It does
-nothing where `/efi/grub` does not exist (the install key, which boots with systemd-boot).
+nothing where `/efi/grub` does not exist (the install key, whose menu is made by its build).
+
+## The install key's menu
+
+The key boots GRUB too (archiso's `uefi.grub` boot mode, ADR 0055), with the same theme:
+`distro/image/build.sh` takes it from this run's `sherlockos-boot-theme` and puts it beside the
+key's menu, `distro/image/profile/grub/grub.cfg` (`/boot/grub/sherlockos` on the key). The key is
+in English (lot S-21s): its entries, and GRUB's own messages, whose translation it does not carry. GRUB's binary is archiso's, with every module inside: the menu loads those it
+needs, then reads the theme from the key. The key does not know the screen: the 2x theme is tried
+first, then 1x, then the compact one. Its entries: « Install SherlockOS », « Fallback boot (LTS
+kernel) » while the key has two kernels, « Firmware settings »; 5 s, always shown. The serial port
+is added only when the machine has one, as on an installed system (« The serial port » below).
 
 ## The wordmark
 

@@ -84,4 +84,13 @@ install -d "$(dirname "$output")"
 sed -e "s|@ROOT_UUID@|$root_uuid|g" -e "s|@SUBVOL@|$subvol|g" -e "s|@KERNEL_PARAMS@|$params|g" \
     -e "s|@PASSWORD@|$password|" -e "s|@BOOT_UUID@|$boot_uuid|g" -e "s|@BOOT@|$boot|g" \
     "$template" >"$output.new"
+# Once Secure Boot is set up, GRUB reads only what is signed (ADR 0059): the signature first,
+# checked, then both renamed.
+if command -v sherlockos-secure-boot >/dev/null && sherlockos-secure-boot enabled; then
+    sherlockos-secure-boot sign-file "$output.new"
+    mv -f "$output.new.sig" "$output.sig"
+    signed=1
+fi
 mv "$output.new" "$output"
+# A menu whose signature reached the disk without it would not be read (lot S-31f).
+[[ -z "${signed:-}" ]] || sync -f "$output" 2>/dev/null || true

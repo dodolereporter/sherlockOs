@@ -221,7 +221,7 @@ pull request or `main` could read (GitHub's own rule for the caches of a branch)
 | Entry | Key | Written by | Read by | What it saves |
 | --- | --- | --- | --- | --- |
 | `arch-packages-<hash>` | `distro/arch/snapshot`: Arch's packages at that date never change | `image` on `main`, once per date | `packages` and `image` on GitHub's machines | The disk downloaded 1.6 GiB from `archive.archlinux.org`, about 16 of the 29 minutes of `image`, and the key 360 MiB more; `packages` 220 MiB |
-| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
+| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/packages/broadcom-wl/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
 
 Nothing is published from a cache. `main` always builds its kernel set and downloads what its own
 machines miss: the repository it signs and publishes holds only what that run built, checked and

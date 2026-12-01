@@ -131,6 +131,8 @@ pub enum Presence {
     Panel(bool),
     Companion(bool),
     Bar(bool),
+    /// The outfit by the date (lot M-02).
+    Seasons(bool),
 }
 
 /// A threshold in percent, as the menus show it.
@@ -509,6 +511,11 @@ pub enum Message {
     /// « Jeu et carte graphique » (lot D-26s): the cards and their drivers read, NVIDIA's
     /// modules installed.
     Graphics(crate::graphics::Msg),
+    /// « Modules » (lot S-30e): the modules read, a plan asked, an addition or a removal started
+    /// and followed.
+    Modules(crate::modules::Msg),
+    /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
+    Security(crate::security::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -601,6 +608,7 @@ pub struct App {
     pub(crate) energy: crate::energy::Energy,
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
+    pub(crate) security: crate::security::View,
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
@@ -610,6 +618,8 @@ pub struct App {
     pub(crate) containers: crate::containers::Containers,
     /// The graphics cards and their drivers (lot D-26s).
     pub(crate) graphics: crate::graphics::Graphics,
+    /// The modules, their plans and their runs (lot S-30e).
+    pub(crate) modules: crate::modules::Modules,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -702,11 +712,13 @@ impl App {
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
             about: None,
+            security: crate::security::View::default(),
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
             containers: crate::containers::Containers::default(),
             graphics: crate::graphics::Graphics::default(),
+            modules: crate::modules::Modules::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -808,6 +820,15 @@ impl App {
             Page::Graphics => {
                 let open = crate::graphics::Msg::Open;
                 self.graphics.update(open).map(Message::Graphics)
+            }
+            Page::Modules => {
+                let open = crate::modules::Msg::Open;
+                self.modules.update(open).map(Message::Modules)
+            }
+            // Secure Boot's and the TPM's state, read as the page opens (ADR 0059).
+            Page::Security => {
+                let read = crate::security::Msg::Read;
+                self.security.update(read).map(Message::Security)
             }
             _ => Task::none(),
         }
@@ -939,12 +960,18 @@ impl App {
                 .map(|()| Message::Graphics(crate::graphics::Msg::Tick)),
             false => Subscription::none(),
         };
+        // A module's run, followed while its page is open (lot S-30e).
+        let modules = match self.page == Page::Modules {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Modules(crate::modules::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
             frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
-            updates, containers, graphics, asked, closed,
+            updates, containers, graphics, modules, asked, closed,
         ])
     }
 
@@ -1015,6 +1042,12 @@ impl App {
             }
             Message::Graphics(message) => {
                 return self.graphics.update(message).map(Message::Graphics);
+            }
+            Message::Modules(message) => {
+                return self.modules.update(message).map(Message::Modules);
+            }
+            Message::Security(message) => {
+                return self.security.update(message).map(Message::Security);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1337,8 +1370,12 @@ impl App {
                 let extras = self.updates.update(crate::updates::Msg::ReadExtras);
                 return Task::batch([tick, extras]).map(Message::Updates);
             }
-            // Docker, the graphics cards: read as their page opens (lot D-26s).
-            if matches!(page, Page::Containers | Page::Graphics) {
+            // Docker, the graphics cards (lot D-26s), Secure Boot and the TPM (ADR 0059), the
+            // modules (lot S-30e): read as their page opens.
+            if matches!(
+                page,
+                Page::Containers | Page::Graphics | Page::Security | Page::Modules
+            ) {
                 self.sidebar.show(now, false);
                 return self.opened(page);
             }
@@ -1675,6 +1712,7 @@ fn apply(s: &mut Settings, change: Change) {
         Change::Presence(Presence::Panel(on)) => s.sherlock.panel = on,
         Change::Presence(Presence::Companion(on)) => s.sherlock.companion = on,
         Change::Presence(Presence::Bar(on)) => s.sherlock.bar = on,
+        Change::Presence(Presence::Seasons(on)) => s.sherlock.seasons = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,
