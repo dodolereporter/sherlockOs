@@ -322,9 +322,21 @@ package_sherlockos-plymouth() {
   cp -r target/plymouth "$pkgdir/usr/share/plymouth/themes/sherlockos"
   find "$pkgdir/usr/share/plymouth/themes/sherlockos" -type f -exec chmod 644 {} +
   # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
-  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf)
+  # The systemd initramfs for linux, busybox's for linux-lts, the rescue entry's (lot S-31d).
+  backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf
+    etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf)
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf"
+  # The disk's question through the splash in a systemd initramfs (lot S-31d).
+  install -Dm644 distro/packages/sherlockos/plymouth/ask-password.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-ask-password"
+  install -Dm755 distro/packages/sherlockos/plymouth/ask-password \
+    "$pkgdir/usr/lib/initcpio/sherlockos/ask-password"
+  install -Dm644 -t "$pkgdir/usr/lib/initcpio/sherlockos" \
+    distro/packages/sherlockos/plymouth/sherlockos-ask-password.service \
+    distro/packages/sherlockos/plymouth/sherlockos-ask-password.path
   # The encrypted disk's question in the system's language (lot S-21h).
   # The initramfs built again when the theme changes alone (lot Q-111).
   install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook \
