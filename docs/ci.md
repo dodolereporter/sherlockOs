@@ -55,7 +55,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 `kernels`, which builds the kernel set (`docs/kernels.md`); its job `repository` puts both
 together and signs them on `main`; then its job `image` builds and boots the disk of an installed
 system and the install key (`docs/disk.md`, `docs/image.md`), and `install` installs from that
-key (`docs/installer.md`), and `install-hardware` again on NVMe, SATA and USB disks and with
+key (`docs/installer.md`), then uses the installed system as a user would (`docs/user-journey.md`),
+and `install-hardware` again on NVMe, SATA and USB disks and with
 virtio-gpu, one machine each (lot S-36). It is heavy, so it
 only runs on a pull request that changes what the packages and the images are made of, on the
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.

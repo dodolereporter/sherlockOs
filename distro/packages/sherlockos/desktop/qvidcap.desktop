@@ -1,0 +1,6 @@
+# Left out of the menu of SherlockOS: a webcam test tool of v4l-utils (docs/user-journey.md).
+[Desktop Entry]
+Type=Application
+Name=qvidcap
+Exec=qvidcap
+NoDisplay=true

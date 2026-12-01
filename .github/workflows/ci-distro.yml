@@ -741,6 +741,11 @@ jobs:
       - name: just test-install-encrypted
         run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
 
+      # The user's journey (lot Q-110, docs/user-journey.md) on the disk test-install made: the
+      # password typed on the login screen, the lock screen, every application of the menu.
+      - name: just test-journey
+        run: just test-journey
+
       - name: Upload the serial logs and the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -749,6 +754,7 @@ jobs:
           path: |
             distro/tests/output/install*/*/screenshot.png
             distro/tests/output/install*/*/serial.log
+            distro/tests/output/install/journey/*.png
           if-no-files-found: warn
           retention-days: 3
 

@@ -246,6 +246,8 @@ impl XwmHandler for State {
             .map(|area| decorations::centered(&window, area, size))
             .unwrap_or_default();
         tracing::debug!(title = surface.title(), ?loc, ?size, "X11 window");
+        // The journey of the bench waits for this line (docs/user-journey.md).
+        tracing::info!(app = %surface.class(), "X11 window shown");
         self.space.map_element(window, loc, false);
         configure_x11(&surface, Rectangle::new(loc, size));
     }
