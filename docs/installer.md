@@ -201,8 +201,10 @@ have (a library, a tool, a firmware): older keys then keep their installer.
 
 The bench's mirror holds this run's `sherlockos-installer` one release newer (`pkgrel` + 1, a mark
 `/usr/share/sherlockos/installer-bench-update` beside its files): `sherlockos-install-auto` runs the
-update from the mirror first, and `install.sh` fails when the key did not bring its installer up to
-date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
+update from the mirror first, its output kept in `/run/sherlockos-installer-update.log` and copied to
+the serial port after (never written there directly: the serial getty hangs the port up as it
+starts, and a redirection that fails skips the command), and `install.sh` fails when the key did
+not bring its installer up to date. `distro/packages/sherlockos/installer/tests/test-installer-update.sh` (`just test-update`)
 tries the rest against a fake repository: an older installer never installed, one asking for a
 newer key left, an index of another key or none.
 
@@ -357,7 +359,8 @@ starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA
 
 The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
 the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
-SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
+SATA, USB (one installation each, about the time of `test-install`), each from its own copy of the
+bench's mirror (`just test-mirror`, `INSTALL_MIRROR`). `publish` waits for both. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 
