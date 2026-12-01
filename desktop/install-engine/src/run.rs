@@ -1041,6 +1041,11 @@ impl Runner<'_> {
             self.command("btrfs", &["subvolume", "create", &at("@")])?;
             for (subvolume, _) in source::SUBVOLUMES {
                 self.command("btrfs", &["subvolume", "create", &at(subvolume)])?;
+                if let Some(mode) = source::subvolume_mode(subvolume) {
+                    let path = top.join(subvolume);
+                    fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode))
+                        .map_err(io_error(path.display()))?;
+                }
             }
             self.command("btrfs", &["subvolume", "set-default", &at("@")])
         })();
