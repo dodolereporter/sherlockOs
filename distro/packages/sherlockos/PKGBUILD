@@ -376,19 +376,28 @@ package_sherlockos-desktop() {
 package_sherlockos-greeter() {
   pkgdesc='The login screen of SherlockOS, on greetd'
   depends=(greetd sherlockos-compositor sherlockos-themes libgcc glibc wayland libxkbcommon
-    vulkan-icd-loader mesa)
+    vulkan-icd-loader mesa polkit systemd)
   optdepends=('sherlockos-mascot: Sherlock in 3D instead of his still picture')
   # greetd needs a greeter: this one, instead of Arch's agreety.
   provides=(greetd-greeter)
   backup=(etc/greetd/sherlockos.toml)
   cd "sherlockos-$pkgver"
-  _install_programs sherlockos-greeter
+  _install_programs sherlockos-greeter sherlockos-switch-user
   install -Dm644 distro/packages/sherlockos/greeter/sherlockos.toml \
     "$pkgdir/etc/greetd/sherlockos.toml"
   install -Dm644 distro/packages/sherlockos/greeter/greetd-sherlockos.conf \
     "$pkgdir/usr/lib/systemd/system/greetd.service.d/sherlockos.conf"
   install -Dm644 distro/packages/sherlockos/greeter/sherlockos-greeter.tmpfiles \
     "$pkgdir/usr/lib/tmpfiles.d/sherlockos-greeter.conf"
+  # Switching user (ADR 0056): the login screen of a second console, started on
+  # demand (never enabled), its configuration, and the rule that lets the active session start
+  # it and greetd's user stop it.
+  install -Dm644 "distro/packages/sherlockos/greeter/sherlockos-greetd@.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-greetd@.service"
+  install -Dm644 distro/packages/sherlockos/greeter/greetd-switch.toml \
+    "$pkgdir/usr/lib/sherlockos/greetd-switch.toml"
+  install -Dm644 distro/packages/sherlockos/greeter/50-sherlockos-switch-user.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-switch-user.rules"
 }
 
 package_sherlockos-mascot() {
@@ -414,6 +423,11 @@ package_sherlockos-installer() {
     "$pkgdir/usr/share/applications/sherlockos-installer.desktop"
   install -Dm644 distro/packages/sherlockos/installer/sherlockos-installer.desktop \
     "$pkgdir/etc/xdg/autostart/sherlockos-installer.desktop"
+  # The recipe of an installed system, shared with distro/disk/build.sh (ADR 0055): the engine
+  # runs it around pacstrap, with the files it puts.
+  install -Dm755 distro/disk/sherlockos-install-recipe \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-install-recipe"
+  distro/disk/recipe-files.sh "$pkgdir/usr/share/sherlockos/install-recipe/files"
   # The automated installation of the bench (docs/installer.md), in a virtual machine given a
   # plan only; enabled here, so that the system the key installs never has it.
   install -Dm755 distro/packages/sherlockos/installer/sherlockos-install-auto \
