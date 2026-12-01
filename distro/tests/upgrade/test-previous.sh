@@ -25,6 +25,7 @@ cat >"$root/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$1 $2" in
     "release list") ls -1t "$FAKE_RELEASES" ;;
+    "release view") cat "$FAKE_RELEASES/$3.body" 2>/dev/null ;;
     "release download")
         tag="$3"; shift 3
         while [[ $# -gt 0 ]]; do
@@ -87,6 +88,15 @@ else
 fi
 echo "$(printf "0%.0s" {1..64})  sherlockos-2027.0.0-beta.10-x86_64.iso" >"$root/releases/v2027.0.0-beta.10/SHA256SUMS.new"
 cat "$root/releases/v2027.0.0-beta.10/SHA256SUMS.new" >>"$root/releases/v2027.0.0-beta.10/SHA256SUMS"
+check "a key without the packages it installs: none said" test ! -e "$root/out/packages"
+release v2027.0.0-beta.11 whole
+printf 'Notes\n<!-- sherlockos-packages: tag=repo-2026.12.02-1 arch_snapshot=2026/11/27 -->\n' \
+    >"$root/releases/v2027.0.0-beta.11.body"
+check "a network key: its key" test "$("$previous" "$root/out" 2>/dev/null)" == \
+    "$root/out/sherlockos-2027.0.0-beta.11-x86_64.iso"
+check "  and the release of the packages it installs" test "$(cat "$root/out/packages")" == \
+    "$(printf 'tag=repo-2026.12.02-1\narch_snapshot=2026/11/27')"
+rm -rf "$root/releases/v2027.0.0-beta.11" "$root/releases/v2027.0.0-beta.11.body"
 check "SHA256SUMS changed after its signature: refused" not "$previous" "$root/out"
 gpg --batch --yes --detach-sign --output "$root/releases/v2027.0.0-beta.10/SHA256SUMS.sig" \
     "$root/releases/v2027.0.0-beta.10/SHA256SUMS"

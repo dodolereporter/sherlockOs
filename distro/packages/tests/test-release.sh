@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests release.sh against a fake GitHub (fake-gh), a throwaway key and a small git history:
-# `just test-release`, and the `scripts` job of the CI. Needs git, gpg, jq and zstd; no network,
+# `just test-release`, and the `scripts` job of the CI. Needs git, gpg and jq; no network,
 # no real key, no container (docs/releases.md).
 set -euo pipefail
 
@@ -52,6 +52,8 @@ install -D /dev/stdin "$root/git/docs/releases/2027.0.0-beta.1.md" <<'MD'
 
 ![The boot menu](https://raw.githubusercontent.com/@REPO@/@TAG@/docs/boot-theme/menu-1920x1080.png)
 MD
+# check-language: allow-next-line
+printf '## Nouveau dans @TAG@\n' >"$root/git/docs/releases/2027.0.0-beta.1.fr.md"
 git -C "$root/git" add docs/releases
 commit "S-27: the presentation of the first beta (#10)"
 
@@ -68,7 +70,13 @@ jobs() {
     } >"$FAKE_GH_STATE/jobs.json"
 }
 artifact() {
-    printf '{"artifacts":[{"name":"sherlockos-image","expired":%s}]}\n' "$1" >"$FAKE_GH_STATE/artifacts.json"
+    printf '{"artifacts":[{"name":"sherlockos-image","expired":%s},{"name":"sherlockos-published","expired":%s}]}\n' \
+        "$1" "${2:-false}" >"$FAKE_GH_STATE/artifacts.json"
+}
+# published TAG DATE: the release of the packages the run published, as its job `publish` says it.
+published() {
+    install -d "$FAKE_GH_STATE/artifact-sherlockos-published"
+    printf 'tag=%s\narch_snapshot=%s\n' "$1" "$2" >"$FAKE_GH_STATE/artifact-sherlockos-published/published.txt"
 }
 image() {
     rm -f "$FAKE_GH_STATE"/artifact/*
@@ -78,6 +86,7 @@ image() {
 runs success
 jobs success
 artifact false
+published repo-2026.11.29-3 2026/11/27
 image /dev/urandom 3000
 
 not() {
@@ -102,7 +111,7 @@ checked() {
         (cd "$copy" && shopt -s nullglob && parts=(*.part*) &&
             if [[ ${#parts[@]} -gt 0 ]]; then cat "${parts[@]}" >"${parts[0]%.part*}"; fi &&
             for zst in *.zst; do zstd -q -d "$zst"; done &&
-            sha256sum --quiet -c SHA256SUMS && cmp -s ./*.iso "$root/expected.iso")
+            sha256sum --quiet -c SHA256SUMS && cmp -s ./*-net.iso "$root/expected.iso")
 }
 
 check "a dry run passes" env RELEASE_DRY_RUN=1 "$release" beta
@@ -110,49 +119,59 @@ check "and publishes nothing" test ! -e "$FAKE_GH_STATE/releases/v2027.0.0-beta.
 
 check "the first beta is published" "$release" beta
 check "as v2027.0.0-beta.1" released v2027.0.0-beta.1
-# check-language: allow-next-line
-check "titled with the codename of os-release" grep -qx "SherlockOS 2027.0.0 Lisbon — bêta 1" \
+check "titled with the codename of os-release" grep -qx "SherlockOS 2027.0.0 Lisbon — beta 1" \
     "$FAKE_GH_STATE/title-v2027.0.0-beta.1"
 check "a prerelease of GitHub" flag v2027.0.0-beta.1 --prerelease
 check "never the latest release" flag v2027.0.0-beta.1 --latest=false
-check "with the ISO named after the tag" test -f "$download/v2027.0.0-beta.1/sherlockos-2027.0.0-beta.1-x86_64.iso"
+check "with the ISO named after the tag" test -f "$download/v2027.0.0-beta.1/sherlockos-2027.0.0-beta.1-x86_64-net.iso"
+check "and nothing else but its sums" test "$(find "$download/v2027.0.0-beta.1/" -mindepth 1 -printf '%f ' | tr ' ' '\n' | sort | tr '\n' ' ')" == \
+    "SHA256SUMS SHA256SUMS.sig sherlockos-2027.0.0-beta.1-x86_64-net.iso "
+check "the notes say the installation needs a network" notes v2027.0.0-beta.1 "it needs a network"
+# check-language: allow-next-line
+check "in French too" notes v2027.0.0-beta.1 "il faut un réseau"
+check "they name the release of the packages it installs" notes v2027.0.0-beta.1 \
+    "<!-- sherlockos-packages: tag=repo-2026.11.29-3 arch_snapshot=2026/11/27 -->"
 check "SHA256SUMS and its signature" checked v2027.0.0-beta.1
 check "the notes say how to check the ISO" notes v2027.0.0-beta.1 "gpg --verify SHA256SUMS.sig SHA256SUMS"
 check "with the key's fingerprint" notes v2027.0.0-beta.1 "$KEY_PRIMARY"
 check "the pull requests by domain" notes v2027.0.0-beta.1 "#### Evidence"
 check "their titles without the lot" notes v2027.0.0-beta.1 "- Evidence opens folders (#4)"
-check "the installer apart" notes v2027.0.0-beta.1 "#### Installateur"
+check "the installer apart" notes v2027.0.0-beta.1 "#### Installer"
 check "the functions of Sherlock stay, Claude Code included" notes v2027.0.0-beta.1 "for the agent loop and Claude Code alike"
 check "nothing about how the code is written" not notes v2027.0.0-beta.1 "Generated with"
 check "its presentation first" notes v2027.0.0-beta.1 "## What is new in v2027.0.0-beta.1"
 check "with pictures at its tag" notes v2027.0.0-beta.1 \
     "https://raw.githubusercontent.com/example/sherlockos/v2027.0.0-beta.1/docs/boot-theme/menu-1920x1080.png"
-check "before how to check the ISO" test "$(grep -n -m 1 -e '^## What is new' -e '^### Comment' "$FAKE_GH_STATE/notes-v2027.0.0-beta.1" | head -n 1 | cut -d: -f2-)" == "## What is new in v2027.0.0-beta.1"
-check "the pull requests folded" notes v2027.0.0-beta.1 "<summary>Les "
+check "before how to check the ISO" test "$(grep -m 1 -e '^## What is new' -e '^### How to check' "$FAKE_GH_STATE/notes-v2027.0.0-beta.1")" == "## What is new in v2027.0.0-beta.1"
+# check-language: allow-next-line
+check "then the French one, folded" notes v2027.0.0-beta.1 "<summary>Français</summary>"
+# check-language: allow-next-line
+check "with its tag" notes v2027.0.0-beta.1 "## Nouveau dans v2027.0.0-beta.1"
+# check-language: allow-next-line
+check "after the English" test "$(grep -m 1 -e '^## What is new' -e '^## Nouveau' "$FAKE_GH_STATE/notes-v2027.0.0-beta.1")" == "## What is new in v2027.0.0-beta.1"
+check "the pull requests folded" notes v2027.0.0-beta.1 "<summary>The "
 
 commit "D-11: rounded corners (#6)"
 check "the next beta" "$release" beta
 check "is v2027.0.0-beta.2" released v2027.0.0-beta.2
-# check-language: allow-next-line
-check "its notes start from the beta before" notes v2027.0.0-beta.2 "### Changements depuis v2027.0.0-beta.1"
+check "its notes start from the beta before" notes v2027.0.0-beta.2 "### Changes since v2027.0.0-beta.1"
 check "and hold only what came after it" not notes v2027.0.0-beta.2 "Evidence opens folders"
 check "and no presentation of its own" not notes v2027.0.0-beta.2 "## What is new"
+# check-language: allow-next-line
+check "in either language" not notes v2027.0.0-beta.2 "## Nouveau"
 
-# Over GitHub's limit (here 1000 bytes): compressed if that is enough, in parts if not.
+# Over GitHub's limit (here 1000 bytes): refused, never compressed nor cut (ADR 0055).
 commit "Q-02: the CI (#7)"
 image /dev/zero 5000
-check "a release candidate of a large ISO" env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "an ISO over the limit is refused" not env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "and nothing is published" test ! -e "$FAKE_GH_STATE/releases/v2027.0.0-rc.1"
+image /dev/urandom 1000
+check "an ISO at the limit is published" env RELEASE_ASSET_LIMIT=1000 "$release" rc
 check "is v2027.0.0-rc.1" released v2027.0.0-rc.1
-check "its ISO compressed" test -f "$download/v2027.0.0-rc.1/sherlockos-2027.0.0-rc.1-x86_64.iso.zst"
-check "which decompresses into the ISO of SHA256SUMS" checked v2027.0.0-rc.1
-check "the notes say how to decompress it" notes v2027.0.0-rc.1 "zstd -d"
-
+check "whole" checked v2027.0.0-rc.1
 image /dev/urandom 2500
-check "an ISO that does not compress" env RELEASE_ASSET_LIMIT=1000 "$release" rc
+check "a second release candidate" "$release" rc
 check "is v2027.0.0-rc.2" released v2027.0.0-rc.2
-check "in three parts" test -f "$download/v2027.0.0-rc.2/sherlockos-2027.0.0-rc.2-x86_64.iso.part03"
-check "which put together make the ISO of SHA256SUMS" checked v2027.0.0-rc.2
-check "the notes say how to put them together" notes v2027.0.0-rc.2 "cat sherlockos-2027.0.0-rc.2-x86_64.iso.part*"
 check "no beta after a release candidate" not "$release" beta
 
 image /dev/urandom 3000
@@ -167,7 +186,12 @@ git -C "$root/git" add VERSION
 commit "S-30: the next version (#8)"
 artifact true
 check "an ISO no longer kept is refused" not "$release" beta
+artifact false true
+check "a run whose published release is no longer said is refused" not "$release" beta
 artifact false
+published "" 2026/11/27
+check "a run that names no release of the packages is refused" not "$release" beta
+published repo-2026.11.30-1 2026/11/27
 jobs skipped
 check "a run whose publication was skipped is refused" not "$release" beta
 jobs success
