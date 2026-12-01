@@ -161,6 +161,16 @@ pub const REGIONS: [(&str, Tr); 10] = [
 /// Most keyboard layouts kept: the bar's menu lists them all.
 pub const MAX_KEYBOARDS: usize = 4;
 
+/// « Utilisateurs » (lot D-26r): the side of an account's picture, its own at the head of the
+/// page and the others' in their list.
+pub const AVATAR_SIZE: f32 = 56.0;
+pub const AVATAR_SMALL: f32 = 36.0;
+/// The share of a picture's side the person's glyph takes when the account has none.
+pub const AVATAR_GLYPH: f32 = 0.5;
+/// Most characters kept in a full name, and in a username (useradd's own limit).
+pub const FULL_NAME_MAX: usize = 128;
+pub const LOGIN_MAX: usize = 32;
+
 /// The interface texts of Control Room, in French.
 pub mod texts {
     use crate::i18n::Tr;
@@ -919,6 +929,80 @@ pub mod texts {
     pub const UPDATES_WORDS: Tr = Tr("cr-updates-words");
     pub const UPDATE_SETTINGS_WORDS: Tr = Tr("cr-update-settings-words");
     pub const SNAPSHOT_WORDS: Tr = Tr("cr-snapshot-words");
+
+    // « Utilisateurs » (lot D-26r).
+    pub const USERS: Tr = Tr("cr-users");
+    pub const USERS_ABOUT: Tr = Tr("cr-users-about");
+    pub const USERS_LOADING: Tr = Tr("cr-users-loading");
+    pub const USERS_UNAVAILABLE: Tr = Tr("cr-users-unavailable");
+    pub const YOUR_ACCOUNT: Tr = Tr("cr-your-account");
+    pub const ADMINISTRATOR: Tr = Tr("cr-administrator");
+    pub const STANDARD: Tr = Tr("cr-standard");
+    pub const FULL_NAME: Tr = Tr("cr-full-name");
+    pub const FULL_NAME_HELP: Tr = Tr("cr-full-name-help");
+    pub const FULL_NAME_INVALID: Tr = Tr("cr-full-name-invalid");
+    pub const EDIT: Tr = Tr("cr-edit");
+    pub const SAVE: Tr = Tr("cr-save");
+    pub const PICTURE: Tr = Tr("cr-picture");
+    pub const PICTURE_HELP: Tr = Tr("cr-picture-help");
+    pub const CHOOSE_PICTURE: Tr = Tr("cr-choose-picture");
+    pub const REMOVE_PICTURE: Tr = Tr("cr-remove-picture");
+    pub const PICTURE_TITLE: Tr = Tr("cr-picture-title");
+    pub const PICTURE_FAILED: Tr = Tr("cr-picture-failed");
+    pub const PASSWORD_HELP: Tr = Tr("cr-password-help");
+    pub const CHANGE_PASSWORD: Tr = Tr("cr-change-password");
+    pub const CURRENT_PASSWORD: Tr = Tr("cr-current-password");
+    pub const NEW_PASSWORD: Tr = Tr("cr-new-password");
+    pub const PASSWORD_AGAIN: Tr = Tr("cr-password-again");
+    pub const PASSWORDS_DIFFER: Tr = Tr("cr-passwords-differ");
+    pub const WRONG_PASSWORD: Tr = Tr("cr-wrong-password");
+    pub const PASSWORD_REJECTED: Tr = Tr("cr-password-rejected");
+    pub const PASSWORD_CHANGED: Tr = Tr("cr-password-changed");
+    pub const OTHER_ACCOUNTS: Tr = Tr("cr-other-accounts");
+    pub const OTHER_ACCOUNTS_HELP: Tr = Tr("cr-other-accounts-help");
+    pub const NO_OTHER_ACCOUNT: Tr = Tr("cr-no-other-account");
+    pub const ADD_ACCOUNT: Tr = Tr("cr-add-account");
+    pub const ADD_ACCOUNT_HELP: Tr = Tr("cr-add-account-help");
+    pub const ADD_ELLIPSIS: Tr = Tr("cr-add-ellipsis");
+    pub const ADD: Tr = Tr("cr-add");
+    pub const LOGIN: Tr = Tr("cr-login");
+    pub const LOGIN_HELP: Tr = Tr("cr-login-help");
+    pub const LOGIN_INVALID: Tr = Tr("cr-login-invalid");
+    pub const LOGIN_TAKEN: Tr = Tr("cr-login-taken");
+    pub const MAKE_ADMIN: Tr = Tr("cr-make-admin");
+    pub const MAKE_ADMIN_HELP: Tr = Tr("cr-make-admin-help");
+    pub const SET_PASSWORD: Tr = Tr("cr-set-password");
+    pub const REMOVE_ACCOUNT: Tr = Tr("cr-remove-account");
+    pub const KEEP_HOME: Tr = Tr("cr-keep-home");
+    pub const DELETE_HOME: Tr = Tr("cr-delete-home");
+    pub const REMOVE_HELP: Tr = Tr("cr-remove-help");
+    pub const CANNOT_REMOVE_SELF: Tr = Tr("cr-cannot-remove-self");
+    pub const CANNOT_REMOVE_LAST_ADMIN: Tr = Tr("cr-cannot-remove-last-admin");
+    pub const USERS_REFUSED: Tr = Tr("cr-users-refused");
+    pub const USERS_FAILED: Tr = Tr("cr-users-failed");
+    pub const USERS_WORDS: Tr = Tr("cr-users-words");
+    pub const ACCOUNT_WORDS: Tr = Tr("cr-account-words");
+    pub const PASSWORD_WORDS: Tr = Tr("cr-password-words");
+    pub const PICTURE_WORDS: Tr = Tr("cr-picture-words");
+
+    /// « camille · Administrateur ».
+    pub fn account_line(login: &str, admin: bool) -> String {
+        let kind = match admin {
+            true => ADMINISTRATOR.get(),
+            false => STANDARD.get(),
+        };
+        crate::t!("cr-account-line", login = login, kind = kind)
+    }
+
+    /// « Retirer le compte de Camille Martin ? »
+    pub fn remove_question(name: &str) -> String {
+        crate::t!("cr-remove-question", name = name)
+    }
+
+    /// « Nouveau mot de passe de Camille Martin ».
+    pub fn password_for(name: &str) -> String {
+        crate::t!("cr-password-for", name = name)
+    }
 
     /// « 3 mises à jour disponibles ».
     pub fn updates_available(count: u32) -> String {

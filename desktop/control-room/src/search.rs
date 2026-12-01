@@ -29,12 +29,13 @@ pub enum Page {
     Accessibility,
     DefaultApps,
     Updates,
+    Users,
     Sherlock,
     About,
 }
 
 impl Page {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -50,6 +51,7 @@ impl Page {
         Self::Accessibility,
         Self::DefaultApps,
         Self::Updates,
+        Self::Users,
         Self::Sherlock,
         Self::About,
     ];
@@ -71,6 +73,7 @@ impl Page {
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Updates => t::UPDATES.get(),
+            Self::Users => t::USERS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -94,6 +97,7 @@ impl Page {
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
+            Self::Users => t::USERS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -117,6 +121,7 @@ impl Page {
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
             Self::Updates => "updates",
+            Self::Users => "users",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -143,6 +148,7 @@ impl Page {
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
             Self::Updates => Icon::Restart,
+            Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -245,10 +251,15 @@ pub enum Setting {
     UpdateQuiet,
     Snapshot,
     History,
+    AccountName,
+    AccountPicture,
+    AccountPassword,
+    OtherAccounts,
+    AddAccount,
 }
 
 impl Setting {
-    pub const ALL: [Self; 100] = [
+    pub const ALL: [Self; 105] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -349,6 +360,11 @@ impl Setting {
         Self::UpdateQuiet,
         Self::Snapshot,
         Self::History,
+        Self::AccountName,
+        Self::AccountPicture,
+        Self::AccountPassword,
+        Self::OtherAccounts,
+        Self::AddAccount,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -496,6 +512,11 @@ impl Setting {
             ),
             Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
             Self::History => (Updates, t::HISTORY.get(), t::HISTORY_WORDS.get()),
+            Self::AccountName => (Users, t::FULL_NAME.get(), t::ACCOUNT_WORDS.get()),
+            Self::AccountPicture => (Users, t::PICTURE.get(), t::PICTURE_WORDS.get()),
+            Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
+            Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
+            Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
         }
     }
 
@@ -543,7 +564,8 @@ impl Setting {
             | Page::Network
             | Page::DefaultApps
             | Page::About
-            | Page::Updates => {
+            | Page::Updates
+            | Page::Users => {
                 return None;
             }
         };

@@ -159,7 +159,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`, `users`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -367,6 +367,49 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 | A run under way | ![Updates, progress](control-room/updates-progress-wide-dark.png) |
 | Drivers, firmware armed, applications | ![Updates, firmware](control-room/updates-firmware-wide-dark.png) |
 
+### Users (D-26r)
+
+« Utilisateurs » lists the accounts of the machine through AccountsService on the system bus
+(`src/users.rs`), read in a task as the page opens and after each change: `ListCachedUsers`,
+then each account's properties, its system accounts left out, 64 at most. Each shows its
+picture (`IconFile`, read square off the interface thread, the person's glyph without one), its
+full name, its username and whether it is an administrator (in `wheel`, `AccountType` 1).
+
+- « Ton compte »: the full name (`SetRealName`; no `:` or `,`, which `/etc/passwd` keeps for
+  itself), the picture (« Choisir… » asks the desktop's file chooser, the portal's `OpenFile`,
+  for a PNG or a JPEG; the image is cropped square around its middle and brought to 256 pixels,
+  written as PNG in `$XDG_RUNTIME_DIR` and given to `SetIconFile`, which copies it into
+  `/var/lib/AccountsService/icons`, then removed; « Retirer » gives an empty path), and the
+  password: the current one, the new one twice, through `passwd`, which asks the current one as
+  pam_unix does (each answer written once its question shows, in the C locale): a wrong current
+  password and a new one refused (too short) are said apart.
+- « Autres comptes »: « Mot de passe… » gives another account a password (`SetPassword`, hashed
+  first by `openssl passwd -6`, the password on its standard input only, as the installer does);
+  « Retirer… » asks whether to keep the home folder (`DeleteUser` with `removeFiles` false) or
+  delete it. The user's own account and the last administrator cannot be removed: the button is
+  disabled and the reason said.
+- « Ajouter un compte »: full name, username (suggested from the first word of the name, without
+  case nor accents, until typed; lowercase letters, digits, `-` and `_`, a letter first, 32 at
+  most; one taken is said at once), the password twice, « Administrateur »: `CreateUser`, then
+  `SetPassword` on the new account.
+
+Every change of AccountsService is sent with the flag that lets polkit ask
+(`ALLOW_INTERACTIVE_AUTHORIZATION`): the user's own name and picture need nothing (polkit's
+`change-own-user-data`), anything else an administrator's password (`user-administration`,
+asked by the session's polkit agent). A refusal is said under what it refused; nothing runs as
+root. AccountsService is a dependency of `sherlockos-desktop`, started by D-Bus when first asked;
+an account the installer made is read from `/etc/passwd` like any other.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Users](control-room/users-wide-dark.png) |
+| Wide, light | ![Users, light](control-room/users-wide-light.png) |
+| Narrow, dark | ![Users, narrow](control-room/users-narrow-dark.png) |
+| In English | ![Users, English](control-room/users-en-wide-light.png) |
+| Another account's password | ![Password](control-room/users-password-wide-dark.png) |
+| Adding an account | ![New account](control-room/users-add-wide-dark.png) |
+| Removing an account | ![Removal](control-room/users-remove-wide-dark.png) |
+
 ### Language and region (I-07)
 
 The page keeps the language apart from the formats (ADR 0047): the language goes to `LANG` and
@@ -444,6 +487,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
 | `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |
+| `users` | What « Utilisateurs » shows and changes (lot D-26r): the accounts of AccountsService and their pictures, the forms, the calls with polkit's flag, the portal's file chooser, the picture prepared, `openssl passwd -6` and `passwd` driven question by question | yes (`Users::update`) |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
@@ -494,6 +538,14 @@ configuration:
   `sherlockos-hardware-packages`, `fwupdmgr` and `flatpak`: the drivers listed and installed
   through `pkexec`, the firmware installed only at the second press; a setting through
   `pkexec`, one at a time, a refusal under its row;
+- « Utilisateurs » against a fake AccountsService and a fake file chooser portal on a private
+  bus (`scenarios/users.rs`, its own `dbus-daemon`), with fake `openssl` and `passwd`: the
+  accounts listed without the system ones, the full name, another's password (hashed, given on
+  `openssl`'s input only), a new account (its username suggested, a taken one said), a removal
+  with the folder, never the user's own nor the last administrator; a picture chosen, square
+  and 256 pixels, its scratch file removed; the own password through `passwd` (a wrong current
+  password, a short new one, then done); polkit's refusal said; every call with the flag that
+  lets polkit ask; AccountsService absent;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;
