@@ -259,7 +259,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
 | D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26r | « Utilisateurs » on AccountsService: the accounts, a new one, a name, a picture, a password, a removal | Done (#742) |
-| D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | In review |
+| D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | Done (#751) |
+| D-26t | The sidebar in sections (« Connexions », « Écrans et son », « Personnalisation », « Saisie », « Sécurité et comptes », « Système »), each page declaring its own | In review |
 
 ### Design system and icons
 

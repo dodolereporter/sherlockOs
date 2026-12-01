@@ -11,7 +11,47 @@ use sherlock_ui::icon::Icon;
 use crate::apps::Kind;
 use crate::settings::File;
 
-/// A page of the sidebar, in its order.
+/// A section of the sidebar (lot D-26t), as the settings of macOS and Windows group theirs:
+/// a title in small grey capitals over its pages. The last one has no title: Sherlock and
+/// « À propos », alone at the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Connections,
+    DisplaysAndSound,
+    Personalization,
+    Input,
+    SecurityAndAccounts,
+    System,
+    Last,
+}
+
+impl Section {
+    /// In the sidebar's order.
+    pub const ALL: [Self; 7] = [
+        Self::Connections,
+        Self::DisplaysAndSound,
+        Self::Personalization,
+        Self::Input,
+        Self::SecurityAndAccounts,
+        Self::System,
+        Self::Last,
+    ];
+
+    /// Its title, `None` for the last one.
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Self::Connections => Some(t::SECTION_CONNECTIONS.get()),
+            Self::DisplaysAndSound => Some(t::SECTION_DISPLAYS_SOUND.get()),
+            Self::Personalization => Some(t::SECTION_PERSONALIZATION.get()),
+            Self::Input => Some(t::SECTION_INPUT.get()),
+            Self::SecurityAndAccounts => Some(t::SECTION_SECURITY.get()),
+            Self::System => Some(t::SECTION_SYSTEM.get()),
+            Self::Last => None,
+        }
+    }
+}
+
+/// A page of the sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     Displays,
@@ -38,29 +78,64 @@ pub enum Page {
 }
 
 impl Page {
+    /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
+    /// section the order its pages are shown in. A new page takes its place here and its
+    /// section in `section`.
     pub const ALL: [Self; 21] = [
+        Self::Network,
+        Self::Bluetooth,
         Self::Displays,
         Self::Sound,
-        Self::Bluetooth,
-        Self::Network,
-        Self::Energy,
         Self::Appearance,
         Self::Dock,
         Self::Bar,
         Self::Keyboard,
-        Self::Language,
         Self::Touchpad,
+        Self::Language,
+        Self::Accessibility,
+        Self::Users,
         Self::Lock,
         Self::Clipboard,
-        Self::Accessibility,
-        Self::DefaultApps,
-        Self::Containers,
-        Self::Graphics,
+        Self::Energy,
         Self::Updates,
-        Self::Users,
+        Self::DefaultApps,
+        Self::Graphics,
+        Self::Containers,
         Self::Sherlock,
         Self::About,
     ];
+
+    /// The section of the sidebar it is shown in (lot D-26t).
+    pub fn section(self) -> Section {
+        match self {
+            Self::Network | Self::Bluetooth => Section::Connections,
+            Self::Displays | Self::Sound => Section::DisplaysAndSound,
+            Self::Appearance | Self::Dock | Self::Bar => Section::Personalization,
+            Self::Keyboard | Self::Touchpad | Self::Language | Self::Accessibility => {
+                Section::Input
+            }
+            Self::Users | Self::Lock | Self::Clipboard => Section::SecurityAndAccounts,
+            Self::Energy
+            | Self::Updates
+            | Self::DefaultApps
+            | Self::Graphics
+            | Self::Containers => Section::System,
+            Self::Sherlock | Self::About => Section::Last,
+        }
+    }
+
+    /// The sidebar: each section and its pages, in order; a section without a page is left
+    /// out.
+    pub fn sections() -> Vec<(Section, Vec<Self>)> {
+        Section::ALL
+            .into_iter()
+            .map(|section| {
+                let pages = Self::ALL.into_iter().filter(|p| p.section() == section);
+                (section, pages.collect::<Vec<_>>())
+            })
+            .filter(|(_, pages)| !pages.is_empty())
+            .collect()
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -712,6 +787,38 @@ fn find(text: &str, word: &str) -> Option<Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot D-26t: the sidebar's sections, their pages in order, and `Page::ALL` in the same
+    /// order, so that a page has one place.
+    #[test]
+    fn the_sidebar_groups_the_pages_in_sections() {
+        use Page::*;
+        let sections = Page::sections();
+        let expected = [
+            (Section::Connections, vec![Network, Bluetooth]),
+            (Section::DisplaysAndSound, vec![Displays, Sound]),
+            (Section::Personalization, vec![Appearance, Dock, Bar]),
+            (
+                Section::Input,
+                vec![Keyboard, Touchpad, Language, Accessibility],
+            ),
+            (Section::SecurityAndAccounts, vec![Users, Lock, Clipboard]),
+            (
+                Section::System,
+                vec![Energy, Updates, DefaultApps, Graphics, Containers],
+            ),
+            (Section::Last, vec![Sherlock, About]),
+        ];
+        assert_eq!(sections, expected);
+        let flat: Vec<Page> = sections.into_iter().flat_map(|(_, p)| p).collect();
+        assert_eq!(flat, Page::ALL, "Page::ALL is in the sidebar's order");
+        // Every section but the last has a title; the last, Sherlock and « À propos », none.
+        for section in Section::ALL {
+            let title = section.title();
+            assert_eq!(title.is_none(), section == Section::Last, "{section:?}");
+            assert!(title.is_none_or(|t| !t.is_empty()));
+        }
+    }
 
     fn names(query: &str) -> Vec<&'static str> {
         search(query)
