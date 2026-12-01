@@ -29,9 +29,7 @@
 # ISO holds the packages machines update to.
 release_jobs=(changes scripts packages image install publish)
 # The headings of the notes, in their order, and the group of each lot by its prefix.
-release_groups=(Bureau Evidence Sherlock Distribution Installateur Jeu Labo Langues
-    # check-language: allow-next-line
-    "CI et qualité" Divers)
+release_groups=(Desktop Evidence Sherlock Distribution Installer Gaming Lab Languages "CI and quality" Other)
 # Release notes say nothing of how the code is written (co-authors, generated text and the like):
 # a subject that does is left out, and the notes are checked again once written.
 # What Sherlock does, Claude Code and its agent included, is a function of the system and stays.
@@ -73,12 +71,11 @@ release_tag() {
 }
 
 # release_title TAG CODENAME: the title of a release: the version, its codename, and the kind and
-# number of a prerelease, in French (docs/releases.md).
+# number of a prerelease (docs/releases.md).
 release_title() {
     local version="${1#v}" name="$2" suffix=""
     case "$version" in
-        # check-language: allow-next-line
-        *-beta.*) suffix=" — bêta ${version##*.}" ;;
+        *-beta.*) suffix=" — beta ${version##*.}" ;;
         *-rc.*) suffix=" — RC ${version##*.}" ;;
     esac
     printf 'SherlockOS %s%s%s\n' "${version%%-*}" "${name:+ $name}" "$suffix"
@@ -87,17 +84,16 @@ release_title() {
 # release_group SUBJECT: the heading of the notes a commit of main goes under, by its lot.
 release_group() {
     case "${1%%[:, ]*}" in
-        S-21*) echo Installateur ;;
-        D-* | C-* | P-* | UI-* | CR-*) echo Bureau ;;
+        S-21*) echo Installer ;;
+        D-* | C-* | P-* | UI-* | CR-*) echo Desktop ;;
         E-*) echo Evidence ;;
         A-* | M-*) echo Sherlock ;;
         S-*) echo Distribution ;;
-        J-*) echo Jeu ;;
-        L-*) echo Labo ;;
-        I-*) echo Langues ;;
-        # check-language: allow-next-line
-        Q-*) echo "CI et qualité" ;;
-        *) echo Divers ;;
+        J-*) echo Gaming ;;
+        L-*) echo Lab ;;
+        I-*) echo Languages ;;
+        Q-*) echo "CI and quality" ;;
+        *) echo Other ;;
     esac
 }
 
@@ -236,50 +232,55 @@ fingerprint="$(gpg --batch --with-colons --show-keys "$public_key" | awk -F: '$1
 # The notes: how to check the ISO, then the pull requests merged since the version before.
 previous="$(git -C "$repo" describe --tags --abbrev=0 --match 'v20*' "$commit" 2>/dev/null || true)"
 notes="$work/notes.md"
-# The presentation of this release, when the commit has one (docs/releases/<version>.md: what is
-# new, how to install, what is known not to work), first; @TAG@ and @REPO@ become the tag and the
-# repository, for links and pictures at this release.
-intro="docs/releases/${tag#v}.md"
-# French text for the readers of the release, with its apostrophes, and Markdown's backquotes.
-# shellcheck disable=SC1112,SC2016
-{
-    if git -C "$repo" cat-file -e "$commit:$intro" 2>/dev/null; then
-        git -C "$repo" show "$commit:$intro" | sed -e "s|@TAG@|$tag|g" -e "s|@REPO@|$github|g"
+# The presentation of this release, when the commit has one: in English, docs/releases/<version>.md
+# (what is new, how to install, what is known not to work), first, then in French,
+# docs/releases/<version>.fr.md, folded; @TAG@ and @REPO@ become the tag and the repository, for
+# links and pictures at this release (docs/releases.md).
+intro="docs/releases/${tag#v}"
+presentation() {
+    if git -C "$repo" cat-file -e "$commit:$intro$1.md" 2>/dev/null; then
+        git -C "$repo" show "$commit:$intro$1.md" | sed -e "s|@TAG@|$tag|g" -e "s|@REPO@|$github|g"
         printf '\n'
     fi
-    # check-language: allow-next-line
-    printf '### Comment vérifier l’ISO\n\n'
-    # check-language: allow-next-line
-    printf 'Télécharge `SHA256SUMS`, `SHA256SUMS.sig` et l’ISO, puis, dans leur dossier :\n\n'
+}
+# Text for the readers of the release, English then French, with Markdown's backquotes.
+# shellcheck disable=SC1112,SC2016
+{
+    presentation ""
+    printf '### How to check the ISO\n\n'
+    printf 'Download `SHA256SUMS`, `SHA256SUMS.sig` and the ISO, then, in their folder:\n\n'
     printf '```sh\n'
     printf 'curl -fsSLO https://raw.githubusercontent.com/%s/%s/distro/packages/sherlockos-keyring/sherlockos.key\n' "$github" "$tag"
-    # check-language: allow-next-line
-    printf 'gpg --show-keys sherlockos.key   # empreinte attendue : %s\n' "$fingerprint"
+    printf 'gpg --show-keys sherlockos.key   # expected fingerprint: %s\n' "$fingerprint"
     printf 'gpg --import sherlockos.key\n'
     printf 'gpg --verify SHA256SUMS.sig SHA256SUMS\n'
     printf 'sha256sum -c --ignore-missing SHA256SUMS\n```\n\n'
-    # check-language: allow-next-line
-    printf 'La clé installe SherlockOS depuis Internet : il faut un réseau qui marche sous la clé, par câble ou en Wi-Fi. Elle télécharge environ 1,6 Gio, un peu plus avec une carte NVIDIA.\n\n'
+    printf '`gpg` must say "Good signature", and `sha256sum` `OK` for each file.\n\n'
+    printf 'The key installs SherlockOS from the Internet: it needs a network that works under the key, wired or Wi-Fi. It downloads about 1.6 GiB, a little more with an NVIDIA card.\n\n'
     # Read by publish.sh, which keeps that release, and by the upgrade test (ADR 0055).
     printf '<!-- sherlockos-packages: tag=%s arch_snapshot=%s -->\n\n' "$packages_tag" "$arch_snapshot"
+    printf 'Built and booted by the CI at commit %s ([CI distro](%s)).\n\n' "$commit" "$run_url"
     # check-language: allow-next-line
-    printf '`gpg` doit dire « Good signature » (« Bonne signature »), et `sha256sum` `OK` pour chaque fichier.\n\n'
+    printf '<details>\n<summary>Français</summary>\n\n'
+    presentation .fr
     # check-language: allow-next-line
-    printf 'Construite et démarrée par la CI au commit %s ([CI distro](%s)).\n\n' "$commit" "$run_url"
+    printf '### Comment vérifier l’ISO\n\n'
+    # check-language: allow-next-line
+    printf 'Les commandes plus haut, dans le dossier de `SHA256SUMS`, `SHA256SUMS.sig` et de l’ISO : `gpg` doit dire « Good signature » (« Bonne signature »), et `sha256sum` `OK` pour chaque fichier.\n\n'
+    # check-language: allow-next-line
+    printf 'La clé installe SherlockOS depuis Internet : il faut un réseau qui marche sous la clé, par câble ou en Wi-Fi. Elle télécharge environ 1,6 Gio, un peu plus avec une carte NVIDIA.\n\n'
+    printf '</details>\n\n'
     if [[ -n "$previous" ]]; then
-        # check-language: allow-next-line
-        printf '### Changements depuis %s\n' "$previous"
+        printf '### Changes since %s\n' "$previous"
         changes="$(release_changes "$repo" "$previous..$commit")"
     else
-        printf '### Changements\n'
+        printf '### Changes\n'
         changes="$(release_changes "$repo" "$commit")"
     fi
     # The pull requests, folded: the presentation above says what matters.
     count="$(grep -c '^- ' <<<"$changes" || true)"
-    # check-language: allow-next-line
-    printf '\n<details>\n<summary>Les %s pull requests fusionnées</summary>\n' "$count"
-    # check-language: allow-next-line
-    printf '%s\n' "${changes:-$'\n'Aucun changement.}"
+    printf '\n<details>\n<summary>The %s pull requests merged</summary>\n' "$count"
+    printf '%s\n' "${changes:-$'\n'No change.}"
     printf '\n</details>\n'
 } >"$notes"
 ! grep -qiE "$release_unlisted" "$notes" || fail "the notes speak of how the code is written"

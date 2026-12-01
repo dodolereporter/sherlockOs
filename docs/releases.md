@@ -32,7 +32,7 @@ for a prerelease.
 
 | Kind | Tag | Title | On GitHub |
 | --- | --- | --- | --- |
-| `beta` | `v<VERSION>-beta.<n>`, `n` one more than the greatest | « SherlockOS 2027.0.0 Lisbon — bêta 1 » | Prerelease |
+| `beta` | `v<VERSION>-beta.<n>`, `n` one more than the greatest | « SherlockOS 2027.0.0 Lisbon — beta 1 » | Prerelease |
 | `rc` | `v<VERSION>-rc.<n>` | « SherlockOS 2027.0.0 Lisbon — RC 1 » | Prerelease |
 | `final` | `v<VERSION>` | « SherlockOS 2027.0.0 Lisbon » | Latest release |
 
@@ -41,11 +41,15 @@ made from.
 
 ## The notes
 
-The notes of a release start with its presentation, when the commit has one:
-`docs/releases/<version>.md`, named after the tag without its `v` (`2027.0.0-beta.1.md`). It says,
-in French for its readers, what is new, how to install and what is known not to work; `@TAG@` and
-`@REPO@` become the tag and the repository, for links and pictures at this release. Then come how
-to check the ISO, and the pull requests merged since the version before, folded.
+The notes are in English, then in French (decision of the author, 1 December 2026), as SherlockOS
+is in English by default. A release starts with its presentation, when the commit has one:
+`docs/releases/<version>.md`, named after the tag without its `v` (`2027.0.0-beta.2.md`), in
+English: what is new, how to install and what is known not to work. Then come how to check the
+ISO, then the same presentation in French, `docs/releases/<version>.fr.md`, and how to check the
+ISO in French, folded under « Français », then the pull requests merged since the version before,
+folded too. In both files, `@TAG@` and `@REPO@` become the tag and the repository, for links and
+pictures at this release. Beta 1 was published with its French presentation alone (its title says
+« bêta 1 »); both files are kept for it.
 
 ## Cutting a release
 
@@ -103,14 +107,14 @@ each, without its lot, under a heading given by the lot's prefix.
 
 | Prefix | Heading |
 | --- | --- |
-| `D`, `C`, `P`, `UI`, `CR` | « Bureau » |
+| `D`, `C`, `P`, `UI`, `CR` | « Desktop » |
 | `E` | « Evidence » |
 | `A`, `M` | « Sherlock » |
 | `S`, except `S-21` | « Distribution » |
-| `S-21` | « Installateur » |
-| `J`, `L`, `I` | « Jeu », « Labo », « Langues » |
-| `Q` | « CI et qualité » |
-| Anything else | « Divers » |
+| `S-21` | « Installer » |
+| `J`, `L`, `I` | « Gaming », « Lab », « Languages » |
+| `Q` | « CI and quality » |
+| Anything else | « Other » |
 
 A subject about how the code is written (co-authors, generated text and the like:
 `release_unlisted` in `release.sh`) is left out of the notes, and the notes are checked again
