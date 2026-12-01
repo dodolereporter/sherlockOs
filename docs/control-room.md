@@ -79,6 +79,13 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 
 Each page has its line icon in the sidebar (`search::Page::icon`); « Dock » and « À propos » take
 the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `docs/sherlock-ui.md`).
+« Conteneurs » and « Jeu et carte graphique » take the Reglages board's cube and gamepad
+(`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board). « Barre » and « Mises à jour »
+take the author's sixth lot (lot E-20d): `Icon::Bar`, a screen with its bar, and `Icon::Update`,
+a circular arrow, also at the head of « Mises à jour ». The rows that list what an update brings
+have the lot's pictures before their name (`view::row_icon`): the shield for « Sécurité », the
+parcel for « SherlockOS », « Arch Linux » and « Applications », the chip for « Pilotes »,
+« Firmwares » and « Pilote NVIDIA » (« Jeu et carte graphique »); « Historique » has the clock.
 
 | Page | Setting | File | Read by |
 | --- | --- | --- | --- |
@@ -86,6 +93,8 @@ the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `doc
 | « Apparence » | Theme: Sombre, Clair, Auto, and the hours of Auto (half-hour steps) | `$XDG_CONFIG_HOME/appearance/appearance.conf` | Every program (`appearance-config`) |
 | « Apparence » | Wallpaper among the installed ones, « Suivre le thème » | `$XDG_CONFIG_HOME/sherlockos/wallpaper.conf` | Compositor |
 | « Dock » | Size, magnification and its strength, hiding, edge (on « Apparence » until D-26l); Sherlock in the dock; the downloads stack in the dock, how it opens (fan, grid, list, automatic), shows (its files stacked or the folder) and sorts | `$XDG_CONFIG_HOME/dock/dock.conf` (`IconSize`… `ShowSherlock`, `Stack`, `StackView`, `StackDisplay`, `StackSort`) | Dock, live |
+| « Barre » | The date before the time, the seconds, the battery's percentage (D-26s) | `$XDG_CONFIG_HOME/bar/bar.conf` (`[Bar]`: `ShowDate`, `ShowSeconds`, `BatteryPercent`) | Bar, live (500 ms) |
+| « Jeu et carte graphique » | The card that draws the desktop (on « Écrans » until D-26s) | `$XDG_CONFIG_HOME/sherlockos/graphics.conf` (`main-card`) | Compositor, at the next session (D-40) |
 | « Clavier » | Layout (a menu of common xkb layouts, or « Celle du système »), delay before repetition (150 to 1000 ms) and repeats per second (2 to 50), a field to try them, the desktop's shortcuts listed | `$XDG_CONFIG_HOME/sherlockos/keyboard.conf` | Compositor |
 | « Pavé tactile et souris » | Right click: « Appuyer à deux doigts » (default) or « Coin en bas à droite »; tap to click; natural scrolling; speed; off while typing | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
 | « Pavé tactile et souris » | Gestures: three fingers down (« Rien » or « Réduire la fenêtre »), tap and drag, drag lock; the gestures that do not change are listed | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
@@ -159,7 +168,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`, `users`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `bar`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `containers`, `graphics`, `about`, `updates`, `users`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -237,9 +246,7 @@ dans le Dock » (`ShowSherlock`), « Afficher les téléchargements dans le Dock
 three choices of the stack's own menu (D-21k2), under the names that menu gives them:
 « Présenter le contenu comme », « Afficher comme », « Trier par ». While the stack is out of
 the dock, its three choices are disabled. The dock reads the file again within a moment of a
-change, as for the other settings. The bar has no setting of its own yet: Sherlock's head in it is
-on the « Sherlock » page (A-24c), and the icons kept beside the notification area are dragged
-there, not chosen here (the bar reads `bar.conf` only when it starts).
+change, as for the other settings. The bar's own settings are on « Barre » (D-26s).
 
 | Captures | |
 | --- | --- |
@@ -410,6 +417,84 @@ an account the installer made is read from `/etc/passwd` like any other.
 | Adding an account | ![New account](control-room/users-add-wide-dark.png) |
 | Removing an account | ![Removal](control-room/users-remove-wide-dark.png) |
 
+### Bar (D-26s)
+
+« Barre » sets what the top bar shows beside its icons, in `[Bar]` of `bar.conf`
+(`dock_config::bar`), which the bar follows live (`docs/bar.md`): « Afficher la date » (the short
+date before the time), « Afficher les secondes » (the clock ticks each second; the 12 or 24 hour
+format follows the region), « Afficher le pourcentage de la batterie ». Only the key that changes
+is written; the icons kept in the bar (`[Tray]`) stay as they are. A note says where the bar's
+other settings are: an icon of the notification area is kept by dragging it into the bar,
+Sherlock's head is on « Sherlock ».
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Bar](control-room/bar-wide-dark.png) |
+| Narrow, dark | ![Bar, narrow](control-room/bar-narrow-dark.png) |
+| In English | ![Bar, English](control-room/bar-en-wide-light.png) |
+
+### Containers (D-26s)
+
+« Conteneurs » reads Docker through the Engine API on the system's socket, `/run/docker.sock`
+(group `docker`, #682), with a small HTTP/1.1 client of its own (`src/containers.rs`: one request
+per connection, 5 s for a read, 40 s for a start or a stop, 60 s for the room taken, 8 MiB at
+most, chunked answers read; the same bounds as sherlockd's containers server), in a task as the
+page opens and every 5 s while it stays open. No `docker` command, no shell.
+
+- « Service Docker »: its version and « En marche ». Docker missing is a state of its own (ADR
+  0060), told apart: no `/usr/bin/dockerd`, « Docker n'est pas installé », with the module that
+  brings it (Development); the socket absent or refusing, « Arrêté », and « Démarrer »
+  (`systemctl start --no-block docker.service`, polkit asks an administrator's password); the
+  socket closed to the user, « Sans accès »: the account is not in `docker`, or was added since
+  the login.
+- « Tes conteneurs »: every container (`GET /containers/json?all=1`, 256 at most), running ones
+  first, each with its image, its Compose project (`com.docker.compose.project`) and its state;
+  « Arrêter » (`POST /containers/<id>/stop?t=10`) or « Démarrer » (`…/start`). Only an id of 64
+  hexadecimal digits Docker gave goes into a request. One container at a time; a refusal is said
+  in salmon on its line.
+- « Espace disque » (`GET /system/df`, read as the page opens): the images' layers, the
+  containers' own layers, the volumes Docker could measure, the build cache not shared with an
+  image, and their total. Nothing is deleted from here.
+- « Documentation de Docker » opens `docs.docker.com/get-started` in the default browser.
+
+The test answers as Docker on a socket of its own (`scenarios/containers.rs`).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Containers](control-room/containers-wide-dark.png) |
+| Narrow, light | ![Containers, narrow](control-room/containers-narrow-light.png) |
+| In English | ![Containers, English](control-room/containers-en-wide-light.png) |
+| Without the Development module | ![Containers, absent](control-room/containers-absent-wide-dark.png) |
+
+### Games and graphics card (D-26s)
+
+« Jeu et carte graphique » shows the graphics cards (`src/graphics.rs`), read from
+`/sys/class/drm/card*` (never a render node, nothing that wakes a card), the one the firmware
+booted on first: each named by hwdata's `pci.ids` as « À propos » names it, with its kernel driver
+(`amdgpu`, `i915`, `xe`, `nvidia`, `nouveau`, or none), whether a dedicated card sleeps
+(`power/runtime_status`: « En veille » or « Active »), and the screens plugged into it (its
+connectors whose `status` is `connected`; `eDP`, `LVDS` and `DSI` are « Écran intégré »). The
+cards are read again every 5 s while the page is open. With an NVIDIA card beside another chip,
+« Carte qui dessine le bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
+does not say which card it renders on, so the page shows the setting and which card each screen
+is plugged into.
+
+« Pilote NVIDIA », with an NVIDIA card: the version of `nvidia-utils` when NVIDIA's modules are
+installed (`pacman -Q`); else what `sherlockos-hardware-packages` names for the machine
+(`docs/hardware.md`): NVIDIA's open modules for a card from Turing on, with « Installer », or
+nouveau for an older card, with its firmware to install when missing. « Installer » runs the
+helper the session's offer and « Mises à jour » run, `pkexec sherlockos-hardware-install`
+(`updates::install_drivers`), which reads the list again itself; a refusal of polkit, a kernel
+that would come with them (status 3) and the restart needed are said. Nothing of Steam or of the
+game mode here yet: they come with J7.
+
+| Captures | |
+| --- | --- |
+| Wide, dark: NVIDIA's modules offered | ![Graphics](control-room/graphics-wide-dark.png) |
+| Narrow, dark | ![Graphics, narrow](control-room/graphics-narrow-dark.png) |
+| In English | ![Graphics, English](control-room/graphics-en-wide-light.png) |
+| NVIDIA's modules installed | ![Graphics, installed](control-room/graphics-installed-wide-dark.png) |
+
 ### Language and region (I-07)
 
 The page keeps the language apart from the formats (ADR 0047): the language goes to `LANG` and
@@ -485,6 +570,8 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `apps` | The kinds of default applications, their choices, writing them | no |
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
+| `containers` | « Conteneurs » (lot D-26s): Docker's Engine API on its socket, the containers, the room taken, a start or a stop, the service started through `systemctl` | yes (`Containers::update`) |
+| `graphics` | « Jeu et carte graphique » (lot D-26s): the cards of `/sys/class/drm`, their driver, sleep and screens; NVIDIA's modules from `sherlockos-hardware-packages` and pacman, installed through `pkexec` | yes (`Graphics::update`) |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
 | `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |
 | `users` | What « Utilisateurs » shows and changes (lot D-26r): the accounts of AccountsService and their pictures, the forms, the calls with polkit's flag, the portal's file chooser, the picture prepared, `openssl passwd -6` and `passwd` driven question by question | yes (`Users::update`) |

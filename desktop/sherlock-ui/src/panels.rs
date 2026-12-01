@@ -202,9 +202,7 @@ impl Glyph {
             Self::Wifi => Icon::Network.path(),
             Self::Bluetooth => "M7 7l10 10-5 4V3l5 4L7 17",
             Self::Moon => "M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z",
-            Self::Gamepad => {
-                "M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.2 2.2 0 0 1-3.9.9L15 15.5H9l-1.4 1.8a2.2 2.2 0 0 1-3.9-.9l-.6-3A4.5 4.5 0 0 1 7.5 8zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01"
-            }
+            Self::Gamepad => Icon::Gamepad.path(),
             Self::Volume => Icon::Sound.path(),
             Self::Muted => Icon::SoundMuted.path(),
             Self::Sun => {

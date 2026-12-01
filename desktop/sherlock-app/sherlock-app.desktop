@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sherlock
+GenericName=Assistant
+Comment=Demande à Sherlock, reprends tes conversations
+Exec=sherlock-app --attach %f
+Icon=sherlock-app
+Terminal=false
+Categories=Utility;
+MimeType=text/plain;text/markdown;text/csv;text/x-log;text/x-script.python;text/x-shellscript;application/json;application/x-yaml;application/toml;application/xml;application/pdf;image/png;image/jpeg;
+StartupWMClass=sherlock-app

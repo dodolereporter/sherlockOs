@@ -21,6 +21,7 @@ pub enum Page {
     Energy,
     Appearance,
     Dock,
+    Bar,
     Keyboard,
     Language,
     Touchpad,
@@ -28,6 +29,8 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Containers,
+    Graphics,
     Updates,
     Users,
     Sherlock,
@@ -35,7 +38,7 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 21] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -43,6 +46,7 @@ impl Page {
         Self::Energy,
         Self::Appearance,
         Self::Dock,
+        Self::Bar,
         Self::Keyboard,
         Self::Language,
         Self::Touchpad,
@@ -50,6 +54,8 @@ impl Page {
         Self::Clipboard,
         Self::Accessibility,
         Self::DefaultApps,
+        Self::Containers,
+        Self::Graphics,
         Self::Updates,
         Self::Users,
         Self::Sherlock,
@@ -65,6 +71,7 @@ impl Page {
             Self::Energy => t::ENERGY.get(),
             Self::Appearance => t::APPEARANCE.get(),
             Self::Dock => t::DOCK.get(),
+            Self::Bar => t::BAR.get(),
             Self::Keyboard => t::KEYBOARD.get(),
             Self::Language => t::LANGUAGE_PAGE.get(),
             Self::Touchpad => t::TOUCHPAD.get(),
@@ -72,6 +79,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD.get(),
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Containers => t::CONTAINERS.get(),
+            Self::Graphics => t::GRAPHICS_PAGE.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
@@ -89,6 +98,7 @@ impl Page {
             Self::Energy => t::ENERGY_ABOUT.get(),
             Self::Appearance => t::APPEARANCE_ABOUT.get(),
             Self::Dock => t::DOCK_ABOUT.get(),
+            Self::Bar => t::BAR_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
             Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
             Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
@@ -96,6 +106,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Containers => t::CONTAINERS_ABOUT.get(),
+            Self::Graphics => t::GRAPHICS_PAGE_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
@@ -113,6 +125,7 @@ impl Page {
             Self::Energy => "energy",
             Self::Appearance => "appearance",
             Self::Dock => "dock",
+            Self::Bar => "bar",
             Self::Keyboard => "keyboard",
             Self::Language => "language",
             Self::Touchpad => "touchpad",
@@ -120,6 +133,8 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Containers => "containers",
+            Self::Graphics => "graphics",
             Self::Updates => "updates",
             Self::Users => "users",
             Self::Sherlock => "sherlock",
@@ -140,6 +155,8 @@ impl Page {
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
             Self::Dock => Icon::Dock,
+            // The author's sixth lot (lot E-20d): a screen with its bar, the circular arrow.
+            Self::Bar => Icon::Bar,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -147,7 +164,10 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
-            Self::Updates => Icon::Restart,
+            // The Reglages board's.
+            Self::Containers => Icon::Cube,
+            Self::Graphics => Icon::Gamepad,
+            Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
@@ -189,6 +209,9 @@ pub enum Setting {
     StackView,
     StackDisplay,
     StackSort,
+    BarDate,
+    BarSeconds,
+    BarPercent,
     RightClick,
     TapToClick,
     NaturalScroll,
@@ -256,10 +279,16 @@ pub enum Setting {
     AccountPassword,
     OtherAccounts,
     AddAccount,
+    DockerService,
+    Containers,
+    DockerDisk,
+    DockerDocs,
+    Gpus,
+    NvidiaDriver,
 }
 
 impl Setting {
-    pub const ALL: [Self; 105] = [
+    pub const ALL: [Self; 114] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -291,6 +320,9 @@ impl Setting {
         Self::StackView,
         Self::StackDisplay,
         Self::StackSort,
+        Self::BarDate,
+        Self::BarSeconds,
+        Self::BarPercent,
         Self::RightClick,
         Self::TapToClick,
         Self::NaturalScroll,
@@ -365,6 +397,12 @@ impl Setting {
         Self::AccountPassword,
         Self::OtherAccounts,
         Self::AddAccount,
+        Self::DockerService,
+        Self::Containers,
+        Self::DockerDisk,
+        Self::DockerDocs,
+        Self::Gpus,
+        Self::NvidiaDriver,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -377,7 +415,7 @@ impl Setting {
             Self::Scale => (Displays, t::SCALE.get(), t::DISPLAY_WORDS.get()),
             Self::Rotation => (Displays, t::ROTATION.get(), t::DISPLAY_WORDS.get()),
             Self::MainDisplay => (Displays, t::MAIN_DISPLAY.get(), t::DISPLAY_WORDS.get()),
-            Self::MainCard => (Displays, t::MAIN_CARD.get(), t::GRAPHICS_WORDS.get()),
+            Self::MainCard => (Graphics, t::MAIN_CARD.get(), t::GRAPHICS_WORDS.get()),
             Self::DisplayOn => (Displays, t::DISPLAY_ON.get(), t::DISPLAY_WORDS.get()),
             Self::Wifi => (Network, t::WIFI.get(), t::NETWORK_WORDS.get()),
             Self::Networks => (Network, t::NETWORKS.get(), t::NETWORK_WORDS.get()),
@@ -406,6 +444,9 @@ impl Setting {
             Self::StackView => (Dock, dock::VIEW_AS.get(), t::STACK_WORDS.get()),
             Self::StackDisplay => (Dock, dock::DISPLAY_AS.get(), t::STACK_WORDS.get()),
             Self::StackSort => (Dock, dock::SORT_BY.get(), t::STACK_WORDS.get()),
+            Self::BarDate => (Bar, t::BAR_DATE.get(), t::BAR_WORDS.get()),
+            Self::BarSeconds => (Bar, t::BAR_SECONDS.get(), t::BAR_WORDS.get()),
+            Self::BarPercent => (Bar, t::BAR_PERCENT.get(), t::BAR_WORDS.get()),
             Self::RightClick => (Touchpad, t::RIGHT_CLICK.get(), t::CLICK_WORDS.get()),
             Self::TapToClick => (Touchpad, t::TAP_TO_CLICK.get(), t::CLICK_WORDS.get()),
             Self::NaturalScroll => (Touchpad, t::NATURAL_SCROLL.get(), t::SCROLL_WORDS.get()),
@@ -517,6 +558,20 @@ impl Setting {
             Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
             Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
             Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
+            Self::DockerService => (
+                Containers,
+                t::DOCKER_SERVICE.get(),
+                t::CONTAINERS_WORDS.get(),
+            ),
+            Self::Containers => (
+                Containers,
+                t::CONTAINER_LIST.get(),
+                t::CONTAINERS_WORDS.get(),
+            ),
+            Self::DockerDisk => (Containers, t::DOCKER_DISK.get(), t::DOCKER_DISK_WORDS.get()),
+            Self::DockerDocs => (Containers, t::DOCKER_DOCS.get(), t::CONTAINERS_WORDS.get()),
+            Self::Gpus => (Graphics, t::GPUS.get(), t::GPUS_WORDS.get()),
+            Self::NvidiaDriver => (Graphics, t::NVIDIA_DRIVER.get(), t::NVIDIA_WORDS.get()),
         }
     }
 
@@ -533,6 +588,11 @@ impl Setting {
                 _ => File::Wallpaper,
             },
             Page::Dock => File::Dock,
+            Page::Bar => File::Bar,
+            Page::Graphics => match self {
+                Self::MainCard => File::Graphics,
+                _ => return None,
+            },
             Page::Touchpad => match self {
                 Self::ShowClicks => File::Pointer,
                 _ => File::Touchpad,
@@ -557,8 +617,8 @@ impl Setting {
                 _ => File::Alerts,
             },
             Page::Accessibility => File::Appearance,
-            Page::Displays if self == Self::MainCard => File::Graphics,
             Page::Displays
+            | Page::Containers
             | Page::Sound
             | Page::Bluetooth
             | Page::Network
