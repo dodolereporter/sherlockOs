@@ -454,7 +454,7 @@ package_sherlockos-desktop() {
   pkgdesc='The systems of SherlockOS installed before its modules: the base, Office, Development and the game scheduler'
   arch=('any')
   # A meta-package of transition (ADR 0060), kept as long as a preview may update: at the update
-  # that brings the modules, it pulls what those systems keep, then the migration 0007-modules
+  # that brings the modules, it pulls what those systems keep, then the migration 0011-modules
   # marks it explicitly installed and removes this package alone. Never the module Gaming, whose
   # [multilib] packages an old pacman.conf cannot resolve; the game scheduler it had stays.
   depends=(sherlockos-base sherlockos-module-office sherlockos-module-development

@@ -83,7 +83,7 @@ They keep what they had. `sherlockos-desktop` stays in the repository as a meta-
 transition: it depends on `sherlockos-base`, `sherlockos-module-office`,
 `sherlockos-module-development` and `sherlockos-game-scheduler`. The update that brings the modules
 installs them as its dependencies (LibreOffice comes with Office); then the migration
-`0007-modules`:
+`0011-modules`:
 
 1. marks those four packages explicitly installed (`pacman -D --asexplicit`), as a new
    installation has them;

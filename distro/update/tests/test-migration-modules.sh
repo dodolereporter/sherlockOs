@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the migration 0007-modules on any machine, with pacman stood in for (a file of the
+# Tests the migration 0011-modules on any machine, with pacman stood in for (a file of the
 # packages installed, each with its reason): a system of before the modules keeps the base, Office,
 # Development and the game scheduler, marked explicitly installed, and loses sherlockos-desktop
 # alone; run twice; a system without it, or with the sherlockos-desktop of before, left. `just
@@ -9,7 +9,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=distro/packages/tests/fake-repo.sh
 . "$here/../../packages/tests/fake-repo.sh"
-migration="$here/../migrations/0007-modules"
+migration="$here/../migrations/0011-modules"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export FAKE_PACMAN_DB="$work/installed" FAKE_PACMAN_LOG="$work/log"

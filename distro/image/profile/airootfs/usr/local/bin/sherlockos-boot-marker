@@ -375,7 +375,7 @@ printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
 [ -z "$pam_missing" ] || ok=0
 
 # The base and the modules (ADR 0060): sherlockos-base installed, the meta-package of transition
-# never left (the migration 0007-modules removes it), the modules named.
+# never left (the migration 0011-modules removes it), the modules named.
 modules=$(pacman -Qq 2>/dev/null | sed -n 's/^sherlockos-module-//p' | tr '\n' ' ')
 desktop=no
 pacman -Q sherlockos-desktop >/dev/null 2>&1 && desktop=yes

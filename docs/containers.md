@@ -31,10 +31,11 @@ container. It is given to the administrators only, who already are root through 
 ## Systems installed before
 
 The packages come with the module Development, which `sherlockos-desktop` pulls at their update
-(`docs/modules.md`); the group is given by the unit at the next boot. The migration `0009-containers` (`docs/updates.md`) makes the subvolumes `@docker` and
-`@containerd`, adds their lines to `/etc/fstab` after the others, as a new installation has them,
-and mounts them; what Docker wrote before (a system updated by hand, then started) is moved into
-them, Docker stopped meanwhile. A folder `/etc/fstab` already mounts, or a root that is not
+(`docs/modules.md`); the group is given by the unit at the next boot. The migration
+`0009-containers` (`docs/updates.md`) makes the subvolumes `@docker` and `@containerd`, adds their
+lines to `/etc/fstab` after the others, as a new installation has them, and mounts them; what
+Docker wrote before (a system updated by hand, then started) is moved into them, Docker stopped
+meanwhile. A folder `/etc/fstab` already mounts, or a root that is not
 SherlockOS's layout, is left as it is.
 
 ## The tests
