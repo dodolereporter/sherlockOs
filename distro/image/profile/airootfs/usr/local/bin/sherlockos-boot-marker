@@ -5,13 +5,15 @@
 # a language and a keyboard set, English and US on the key; the key's account is an administrator; the network is up when the machine
 # has a card; the firmware and the hardware services are there; the kernel accepts our NVIDIA
 # module built for it when the system has one, a machine without an NVIDIA card is neither
-# offered the modules nor given them by the installer, whose key carries the drivers; on an
-# installed system (root on btrfs), the root is the @ subvolume and the default one, the boot menu
-# follows it, snapper takes a snapshot and grub-btrfs lists it, the boot menu's
+# offered the modules nor given them by the installer, whose key carries the drivers; pacman reads
+# Arch's [multilib], for the 32-bit libraries; on an installed system (root on btrfs), the root is
+# the @ subvolume and the default one, the boot menu follows it, snapper takes a snapshot and
+# grub-btrfs lists it, the boot menu's
 # theme is there and was used, the boot menu is locked, the splash is plymouth's theme and in the
 # initramfs, before the disk's password, pacman reads our repository and the update service
-# answers; scx_lavd starts and stops; the everyday programs, Flathub and the printing socket are
-# there; Docker runs a container without network on cgroups v2, for the administrators too; the
+# answers; the base is installed and the transition's package gone; scx_lavd starts and stops;
+# the everyday programs, Flathub, and with the module Office its programs and the printing socket
+# are there; Docker runs a container without network on cgroups v2, for the administrators too; the
 # login screen is up (docs/boot-tests.md, docs/image.md, docs/disk.md, docs/kernels.md,
 # docs/game-scheduler.md, docs/hardware.md, docs/boot-theme.md, docs/splash.md, docs/updates.md,
 # docs/containers.md).
@@ -177,6 +179,12 @@ elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lt
 	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
 	ok=0
 fi
+
+# Arch's [multilib] (lot S-16), for the 32-bit libraries of Steam and Proton, on the key and on an
+# installed system, at the date of the other repositories; none of its packages is installed.
+repositories=$(pacman-conf --repo-list 2>&1 | tr '\n' ' ')
+printf 'sherlockos: repositories %s\n' "$repositories" >"$serial"
+case " $repositories " in *" multilib "*) ;; *) ok=0 ;; esac
 
 if [ "$(findmnt -n -o FSTYPE /)" = btrfs ]; then
 	root=$(findmnt -n -o OPTIONS / | tr ',' '\n' | sed -n 's/^subvol=//p')
@@ -372,34 +380,56 @@ done
 printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
 [ -z "$pam_missing" ] || ok=0
 
-# The game scheduler (lot J-19): scx_lavd takes the kernel's scheduling through sched_ext when its
-# unit starts, and gives it back when it stops.
+# The base and the modules (ADR 0060): sherlockos-base installed, the meta-package of transition
+# never left (the migration 0011-modules removes it), the modules named.
+modules=$(pacman -Qq 2>/dev/null | sed -n 's/^sherlockos-module-//p' | tr '\n' ' ')
+desktop=no
+pacman -Q sherlockos-desktop >/dev/null 2>&1 && desktop=yes
+printf 'sherlockos: base: %s; modules: %s; transition left: %s\n' \
+	"$(pacman -Q sherlockos-base 2>&1)" "${modules:-none}" "$desktop" >"$serial"
+pacman -Q sherlockos-base >/dev/null 2>&1 || ok=0
+[ "$desktop" = no ] || ok=0
+module() {
+	case " $modules " in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
+# The game scheduler (lot J-19), when it is installed (the module Gaming, or kept by the systems
+# of before the modules): scx_lavd takes the kernel's scheduling through sched_ext when its unit
+# starts, and gives it back when it stops.
 scheduler() {
 	printf '%s %s' "$(cat /sys/kernel/sched_ext/state 2>/dev/null)" \
 		"$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null)"
 }
-systemctl start sherlockos-game-scheduler.service
-on=""
-for _ in $(seq 20); do
-	on=$(scheduler)
-	case "$on" in "enabled lavd"*) break ;; esac
-	sleep 1
-done
-systemctl stop sherlockos-game-scheduler.service
-off=""
-for _ in $(seq 20); do
-	off=$(scheduler)
-	case "$off" in disabled*) break ;; esac
-	sleep 1
-done
-printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
-case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
-case "$off" in disabled*) ;; *) ok=0 ;; esac
+if pacman -Q sherlockos-game-scheduler >/dev/null 2>&1; then
+	systemctl start sherlockos-game-scheduler.service
+	on=""
+	for _ in $(seq 20); do
+		on=$(scheduler)
+		case "$on" in "enabled lavd"*) break ;; esac
+		sleep 1
+	done
+	systemctl stop sherlockos-game-scheduler.service
+	off=""
+	for _ in $(seq 20); do
+		off=$(scheduler)
+		case "$off" in disabled*) break ;; esac
+		sleep 1
+	done
+	printf 'sherlockos: game scheduler started: %s; stopped: %s\n' "$on" "$off" >"$serial"
+	case "$on" in "enabled lavd"*) ;; *) ok=0 ;; esac
+	case "$off" in disabled*) ;; *) ok=0 ;; esac
+else
+	printf 'sherlockos: game scheduler not installed\n' >"$serial"
+fi
 
 # The everyday programs (lot S-26): a browser, a terminal, Flatpak with Flathub to install the
-# rest, a text editor, a PDF and an image viewer, a player; printing listens on its socket.
+# rest, in the base; with the module Office, a text editor, a PDF and an image viewer, a player,
+# LibreOffice, and printing listening on its socket.
+programs="firefox kitty flatpak"
+module office && programs="$programs gnome-text-editor papers loupe mpv libreoffice"
 missing=""
-for program in firefox kitty flatpak gnome-text-editor papers loupe mpv; do
+for program in $programs; do
 	command -v "$program" >/dev/null 2>&1 || missing="$missing $program"
 done
 flathub=no
@@ -409,7 +439,9 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 	"${missing:- none}" "$flathub" "$printing" >"$serial"
 [ -z "$missing" ] || ok=0
 [ "$flathub" = yes ] || ok=0
-[ "$printing" = active ] || ok=0
+if module office; then
+	[ "$printing" = active ] || ok=0
+fi
 
 # Docker (lot S-18, ADR 0009): the daemon started with the system, on cgroups v2 through systemd;
 # Compose and Buildx; an image made here from this system's cat and its libraries, nothing

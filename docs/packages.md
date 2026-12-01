@@ -20,8 +20,9 @@ that repository is built, versioned and signed (lot S-12).
 
 ## The packages
 
-All built from the same commit, all in the `sherlockos` group: `pacman -S sherlockos` installs
-them all.
+All built from the same commit, all in the `sherlockos` group (`pacman -S sherlockos` would
+install them all, every module included: nothing uses it). The base and the modules (ADR 0060) are
+in `docs/modules.md`.
 
 | Package | Content |
 | --- | --- |
@@ -40,7 +41,9 @@ them all.
 | `sherlockos-boot` | `sherlockos-grub-config`, which writes GRUB's menu for the default btrfs subvolume, and its template (`docs/disk.md`); installed systems only |
 | `sherlockos-boot-theme` | GRUB's theme at scales 1 and 2, the other systems found by os-prober, the menu hidden after a boot that reached the login screen (`docs/boot-theme.md`); installed systems only |
 | `sherlockos-plymouth` | plymouth's theme (two-step): the firmware's logo kept, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown, the LUKS password; `plymouth quit --retain-splash` (`docs/splash.md`) |
-| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, `accountsservice` (the accounts of Control Room's Users page, lot D-26r), the Noto fonts with emoji, Inter and JetBrains Mono; and the everyday programs packaged by Arch until ours exist (lot S-26): Firefox, Kitty, Flatpak with the Flathub remote, GNOME Text Editor, Papers, Loupe, mpv, and CUPS, whose socket is enabled by a link the package ships; Docker through `sherlockos-containers` (lot S-18). As dependencies, they also reach systems already installed at their next update. The images install this one |
+| `sherlockos-base` | Nothing of its own: the base of ADR 0060. Depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, `accountsservice` (the accounts of Control Room's Users page, lot D-26r), the Noto fonts with emoji, Inter and JetBrains Mono; Firefox, Kitty, and Flatpak with the Flathub remote (lot S-26). As dependencies, they also reach systems already installed at their next update. The images install this one. Nothing of it comes from `[multilib]` |
+| `sherlockos-module-office`, `-gaming`, `-development`, `-creation` | The modules: one meta-package each, on top of the base (`docs/modules.md`). Office ships the link that enables CUPS's socket |
+| `sherlockos-desktop` | The meta-package of transition of the systems installed before the modules: the base, Office, Development and the game scheduler; removed by the migration `0011-modules` once they are marked installed (`docs/modules.md`) |
 | `sherlockos-containers` | Docker Engine, Compose and Buildx (Arch's `docker`, `docker-compose`, `docker-buildx`), the daemon started with the system, the administrators put in the group `docker` by `sherlockos-docker-group.service` (`docs/containers.md`) |
 | `sherlockos-hardware` | Microcode, firmware, sound, Bluetooth, power profiles, firmware updates, and `sherlockos-hardware-packages` (`docs/hardware.md`) |
 | `sherlockos-hw-asus` | `asusctl` (Arch) and `supergfxctl` (ours), for ASUS machines (`docs/hardware.md`) |

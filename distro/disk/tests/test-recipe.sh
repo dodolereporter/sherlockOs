@@ -79,7 +79,7 @@ check "the mirrorlist is Arch's archive at the date" grep -qx 'Server = https://
 check "[sherlockos] comes before [core]" bash -c "grep -n '^\[' '$root/etc/pacman.conf' | sed -n 2p | grep -q sherlockos"
 check "  signed" grep -qx 'SigLevel = Required DatabaseRequired' "$root/etc/pacman.conf"
 check "Arch's repositories read the mirrors of the index" bash -c "! grep -q '/etc/pacman.d/mirrorlist' '$root/etc/pacman.conf'"
-check "  [multilib] stays commented" grep -qx '#Include = /etc/pacman.d/sherlockos-mirrors/arch' "$root/etc/pacman.conf"
+check "  [multilib] turned on, through the same mirrors" bash -c "sed -n '/^\\[multilib\\]\$/{n;p}' '$root/etc/pacman.conf' | grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch'"
 check "the mirrors link to the folder 0" test "$(readlink "$root/etc/pacman.d/sherlockos-mirrors")" = sherlockos-mirrors.d/0
 check "  no release named yet" bash -c "! grep -q '^Server' '$root/etc/pacman.d/sherlockos-mirrors.d/0/sherlockos'"
 check "  Arch at the date" grep -q 'repos/2026/11/27/' "$root/etc/pacman.d/sherlockos-mirrors.d/0/arch"

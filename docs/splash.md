@@ -17,7 +17,7 @@ Escape shows plymouth's details, as on any plymouth theme.
 
 ## Where
 
-`sherlockos-plymouth` is a dependency of `sherlockos-desktop`: it reaches the systems installed
+`sherlockos-plymouth` is a dependency of `sherlockos-base` (of `sherlockos-desktop` before ADR 0060): it reaches the systems installed
 before it at their next update, with plymouth, whose files make mkinitcpio's own pacman hook build
 the initramfs again. The migration `distro/update/migrations/0002-splash` builds it again when
 that hook did not (plymouth was already there), unless the user chose another theme
