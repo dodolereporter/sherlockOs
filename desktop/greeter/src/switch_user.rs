@@ -13,6 +13,11 @@ use system_services::seats::{self, Seats};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
+    // It draws nothing, but its crate reaches iced: like every program of such a crate, the
+    // renderer is chosen first (ADR 0018, `renderer_choice.rs`).
+    let renderer = sherlock_ui::gpu::Choice::detect();
+    // SAFETY: first statements of `main`, no other thread exists yet.
+    unsafe { renderer.apply() };
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
