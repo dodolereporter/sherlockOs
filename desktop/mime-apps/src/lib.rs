@@ -5,12 +5,16 @@
 //! Evidence uses it for "Open with" and default applications; the "Default applications"
 //! page of Control Room (D-26a) uses it too, and `terminals` for the default terminal. It reads and writes plain files only: no
 //! D-Bus, no `xdg-mime` process. See `docs/mime-apps.md`.
+//!
+//! `launch` builds the command every program of the session starts an application with: in a
+//! systemd scope of its own, its output in the user's journal (lot D-53, `docs/app-logs.md`).
 
 use std::ffi::OsString;
 
 pub mod dirs;
 pub mod entry;
 pub mod file;
+pub mod launch;
 pub mod list;
 pub mod mime;
 pub mod terminals;

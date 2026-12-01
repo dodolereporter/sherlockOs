@@ -375,7 +375,8 @@ or click closes the menu; Escape closes it alone.
 As in the dock: the `Exec` line is split and expanded by `mime-apps` (no files given, so file
 field codes disappear), run without a shell, with the environment the launcher started with
 minus its renderer choice (`sherlock_ui::gpu::for_child`, ADR 0018), in its own process group,
-with no standard streams, in the entry's `Path` when it has one. `Terminal=true` entries run
+in its own systemd scope with its output in the user's journal (`docs/app-logs.md`, lot D-53),
+in the entry's `Path` when it has one. `Terminal=true` entries run
 in the terminal `mime-apps` picks (`$TERMINAL`, then the usual ones). The launcher closes
 right after, and ignores any further Enter or click meanwhile, so a repeated key starts nothing
 twice. The program starts once the compositor gave the `xdg-activation-v1` token of the click

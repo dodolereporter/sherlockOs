@@ -23,14 +23,23 @@ pub enum LaunchError {
 }
 
 /// Starts `command` and returns at once with its process id. The program outlives the
-/// launcher, which closes right after: its own process group, no standard streams.
+/// launcher, which closes right after: its own process group. An application (`Command::app`)
+/// runs in a systemd scope of its own, its output in the user's journal (`mime_apps::launch`,
+/// lot D-53); a helper (`wl-copy`) has no output.
 pub fn spawn(command: &Command) -> Result<u32, LaunchError> {
     spawn_with(command, None)
 }
 
 /// `spawn`, the program given the activation `token` of the click that starts it (lot Q-52).
 pub fn spawn_with(command: &Command, token: Option<&str>) -> Result<u32, LaunchError> {
-    let mut process = std::process::Command::new(&command.program);
+    let mut process = match &command.app {
+        Some(id) => mime_apps::launch::command(id, &command.program),
+        None => {
+            let mut process = std::process::Command::new(&command.program);
+            process.stdout(Stdio::null()).stderr(Stdio::null());
+            process
+        }
+    };
     give_token(&mut process, token);
     // The program gets the environment the launcher started with, not its renderer choice: a
     // game started from here must still see the NVIDIA card (ADR 0018).
@@ -38,8 +47,6 @@ pub fn spawn_with(command: &Command, token: Option<&str>) -> Result<u32, LaunchE
     process
         .args(&command.args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
         .process_group(0);
     let program = || command.program.to_string_lossy().into_owned();
     if let Some(dir) = &command.dir {
@@ -127,6 +134,7 @@ mod tests {
                 .into(),
             ],
             dir: None,
+            app: None,
         };
         spawn_with(&command, Some("click-token")).unwrap();
         let mut read = String::new();

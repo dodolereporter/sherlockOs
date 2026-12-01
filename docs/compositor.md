@@ -2737,6 +2737,7 @@ reduce, fast ones keep, on a machine with enough memory and threads).
 | `sherlockos-session` (SDDM or a console) | `~/.local/state/sherlockos/session.log`; the previous session, or the first 5 MiB of a long one, in `session.log.old` |
 | SDDM, before the script runs | `~/.local/share/sddm/wayland-session.log`, and `journalctl -b -u sddm` |
 | greetd, the login screen (`--greeter`) | The journal: `journalctl -b -t sherlockos-greeter`, the compositor and the greeter (lot D-24i) |
+| An application the session started (dock, launcher, Evidence…) | The user's journal under its name: `journalctl --user -t <desktop id>` (lot D-53, `docs/app-logs.md`) |
 
 The level follows `RUST_LOG`; the start-up lines name the card (`real session card=/dev/dri/…`),
 each screen with its mode and scale (`screen plugged in`), the input devices and the cursor
