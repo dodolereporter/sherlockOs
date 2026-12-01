@@ -113,6 +113,14 @@ sbctl_sign() {
     sbctl sign -s "$1" >/dev/null || fail "$1: sbctl could not sign it"
 }
 
+# What was just written reaches the disk before anything relies on it: the firmware's keys are
+# enrolled, or the machine loses power, only once GRUB can read every signature (a signature still
+# in the kernel's cache when the machine stops leaves GRUB at its shell, lot S-31f).
+flush() {
+    sync -f "$esp" 2>/dev/null || true
+    sync -f "$boot" 2>/dev/null || true
+}
+
 sign_all() {
     local file count=0
     # The kernels first with the db key: that changes them, the OpenPGP signature comes after.
@@ -124,6 +132,7 @@ sign_all() {
         sign_file "$file"
         count=$((count + 1))
     done < <(signed_files)
+    flush
     say "$count file(s) signed again"
 }
 
@@ -279,7 +288,7 @@ case "${1:-}" in
     setup) setup ;;
     install-grub) enabled || exit 0; install_grub ;;
     sign) enabled || exit 0; sign_all ;;
-    sign-file) [[ $# -eq 2 ]] || fail "usage: sign-file FILE"; enabled || exit 0; sign_file "$2" ;;
+    sign-file) [[ $# -eq 2 ]] || fail "usage: sign-file FILE"; enabled || exit 0; sign_file "$2"; sync -f "$2.sig" 2>/dev/null || true ;;
     check) enabled || { say "not set up"; exit 0; }; check ;;
     tpm-enroll) tpm_enroll ;;
     tpm-remove) tpm_remove ;;
