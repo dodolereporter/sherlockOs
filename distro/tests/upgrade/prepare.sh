@@ -38,6 +38,9 @@ printf 'format=1\nserial=%s\ntag=%s\ncommit=%s\narch_snapshot=%s\n' "$(date -u +
 cp "$KEY_PUBLIC" "$drive/test.asc"
 printf '%s\n' "$KEY_PRIMARY" >"$drive/test.fpr"
 gpg --batch --export "$KEY_PRIMARY" >"$drive/test.gpg"
+# The boot marker of this run: it belongs to no package, and the system of the last preview keeps
+# its own, whose checks may be those of before (guest-upgrade.sh).
+install -m 755 "$repo/distro/image/profile/airootfs/usr/local/bin/sherlockos-boot-marker" "$drive/"
 
 rm -f "$output/drive.img"
 truncate -s "$(($(du -sm "$drive" | cut -f 1) * 5 / 4 + 64))M" "$output/drive.img"
