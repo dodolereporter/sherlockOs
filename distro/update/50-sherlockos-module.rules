@@ -1,0 +1,13 @@
+// Adding or removing a module (ADR 0060) installs or removes software for every user: the user of
+// the active local session may start sherlockos-module@<verb>-<module>.service with the
+// administrator's password, kept a few minutes, and nothing else of it (docs/modules.md).
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        /^sherlockos-module@(add|remove)-[a-z][a-z0-9-]*\.service$/.test(action.lookup("unit")) &&
+        action.lookup("verb") == "start") {
+        if (subject.local && subject.active) {
+            return polkit.Result.AUTH_ADMIN_KEEP;
+        }
+        return polkit.Result.NO;
+    }
+});

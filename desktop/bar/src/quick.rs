@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use iced::futures::stream::{self, BoxStream};
 use iced::futures::{Future, StreamExt};
+use iced::widget::text::LineHeight;
 use iced::widget::{Column, column, container, row, space, text};
 use iced::{Alignment, Element, Length, Padding, Task};
 use launcher::source::Power as Command;
@@ -1412,7 +1413,8 @@ impl Quick {
         );
         let title = text(words::WIFI.get())
             .font(typography::TITLE)
-            .size(panels::TITLE_SIZE);
+            .size(panels::TITLE_SIZE)
+            .line_height(LineHeight::Relative(typography::LINE_HEIGHT));
         let switch: Option<fn(bool) -> Message> = wifi.map(|_| switch_wifi as fn(bool) -> _);
         let head = row![
             back,
@@ -1444,6 +1446,7 @@ impl Quick {
                 text(failed)
                     .font(typography::UI)
                     .size(typography::SMALL_SIZE)
+                    .line_height(LineHeight::Relative(typography::LINE_HEIGHT))
                     .style(panels::error_text),
             );
         }
@@ -1548,6 +1551,7 @@ impl Quick {
                 text(words::WRONG_PASSWORD.get())
                     .font(typography::UI)
                     .size(typography::SMALL_SIZE)
+                    .line_height(LineHeight::Relative(typography::LINE_HEIGHT))
                     .style(panels::error_text),
             );
         }
@@ -1644,6 +1648,7 @@ fn group<'a>(
         text(label)
             .font(typography::UI)
             .size(typography::SMALL_SIZE)
+            .line_height(LineHeight::Relative(typography::LINE_HEIGHT))
             .style(panels::secondary_text)
     ];
     if let Some(note) = note {
@@ -1651,6 +1656,7 @@ fn group<'a>(
             text(note)
                 .font(typography::UI)
                 .size(typography::SMALL_SIZE)
+                .line_height(LineHeight::Relative(typography::LINE_HEIGHT))
                 .style(panels::weekday_text),
         );
     }

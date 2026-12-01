@@ -1,0 +1,28 @@
+#!/bin/sh
+# ADR 0060, on systems installed before the modules: they keep what they had. The update brought
+# the meta-package of transition sherlockos-desktop, which pulls sherlockos-base, the modules
+# Office and Development and the game scheduler; this marks those explicitly installed, as a new
+# installation has them, then removes sherlockos-desktop alone (without -s: nothing else goes).
+# The system is then one with the modules Office and Development, as Control Room and Sherlock
+# read them, and either can be removed. The module Gaming is offered, never added here: its
+# packages need a download. Runs again as well: without sherlockos-desktop, nothing to do.
+#
+# No snapshot of snap-pac for this removal: those of the update are taken around the migrations.
+set -eu
+
+pacman -Q sherlockos-desktop >/dev/null 2>&1 || exit 0
+if ! pacman -Q sherlockos-base >/dev/null 2>&1; then
+	echo "sherlockos-desktop of before the modules, without sherlockos-base: left as it is"
+	exit 0
+fi
+kept=""
+for package in sherlockos-base sherlockos-module-office sherlockos-module-development \
+	sherlockos-game-scheduler; do
+	if pacman -Q "$package" >/dev/null 2>&1; then
+		kept="$kept $package"
+	fi
+done
+# shellcheck disable=SC2086 # One package per word.
+pacman -D --asexplicit $kept >/dev/null
+SNAP_PAC_SKIP=y pacman -R --noconfirm sherlockos-desktop >/dev/null
+echo "kept as installed:$kept; sherlockos-desktop removed"

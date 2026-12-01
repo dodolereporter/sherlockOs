@@ -65,7 +65,8 @@ install -d "$work" "$root"
     printf '[options]\nHoldPkg = pacman glibc\nArchitecture = auto\n%s\n' "$SHERLOCKOS_XFER"
     printf 'SigLevel = Required DatabaseOptional\nLocalFileSigLevel = Optional\n\n'
     printf '[sherlockos]\nSigLevel = Optional TrustAll\nServer = file://%s\n\n' "$packages"
-    printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n'
+    printf '[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n\n'
+    printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n'
 } >"$conf"
 
 # The recipe shared with the installer's engine (ADR 0055): the initramfs's settings before the

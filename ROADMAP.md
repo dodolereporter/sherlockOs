@@ -375,7 +375,7 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-13 | NetworkManager (ADR 0043), the account, wheel administrators, French and AZERTY by default | Done |
 | S-14 | `sherlockos-desktop`: the graphics stack, PipeWire, the portals and the fonts | Done (#517) |
 | S-15 | Image factory with archiso: minimal install key, built in CI and booted in the bench | Done |
-| S-16 | Multilib: Arch's `[multilib]` repository on the key and on installed systems, no 32-bit package installed | In review (#683), held for the modules (ADR 0060) |
+| S-16 | Multilib: Arch's `[multilib]` repository, on the key and on installed systems (migration `0010-multilib`), no 32-bit package installed until Steam (J-12) | In review |
 | S-17a, S-17b | Our desktop in packages: greeter and mascot packaged, greetd set up, `/usr/lib/sherlockos`; the key and the disk boot to our login screen | Done (#519, #520) |
 | S-18 | Docker Engine, Compose, cgroups v2: the daemon started with the system, the administrators in the group `docker`, its data in subvolumes of its own | In review |
 | S-19a to S-19d | Automatic updates: `sherlockos-update` follows the signed index, installs at the time set with snapshots before and after, its service and notifications, the weekly move of the Arch archive date | Done (#509, #510, #511, #521) |

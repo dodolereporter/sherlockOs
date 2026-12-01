@@ -62,7 +62,9 @@ boot() {
     env BOOT_OUTPUT="$output/$name" BOOT_FW_CFG_SCRIPT="$script" BOOT_SECURE_BOOT=1 BOOT_TPM="$output/swtpm" \
         BOOT_PERSIST=1 BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" "$@" "$here/boot.sh" "$layer"
 }
-typed=(BOOT_KEYS="$keys" BOOT_KEYS_AFTER="GNU GRUB" BOOT_KEYS_DELAY=25 BOOT_KEYS_EVERY=20)
+# GRUB is there: its text menu on the serial port, or, once it is built with its key and draws its
+# menu on the screen alone, its early configuration's line (sherlockos-secure-boot).
+typed=(BOOT_KEYS="$keys" BOOT_KEYS_AFTER='GNU GRUB\|sherlockos-grub: prefix' BOOT_KEYS_DELAY=25 BOOT_KEYS_EVERY=20)
 
 printf 'tpm: Setup Mode, Secure Boot set up (password typed)\n'
 boot setup "$output/setup.sh" BOOT_VARS="$output/vars.fd" "${typed[@]}"

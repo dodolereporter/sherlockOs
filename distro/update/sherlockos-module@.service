@@ -1,0 +1,19 @@
+# Adds or removes a module of SherlockOS (ADR 0060, docs/modules.md): the instance is the verb and
+# the module, add-office, remove-development. Started by Control Room or Sherlock through systemd's
+# D-Bus API, after the administrator's password (50-sherlockos-module.rules): in the system's
+# service manager, so that closing the window never stops pacman in the middle of a transaction.
+[Unit]
+Description=SherlockOS: module %i
+Documentation=https://github.com/sherlock-kernel/SherlockOS/blob/main/docs/modules.md
+Wants=network-online.target
+After=network-online.target time-sync.target
+ConditionPathExists=/etc/pacman.d
+# Never on the install key, which runs from memory.
+ConditionPathExists=!/run/archiso
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/sherlockos/sherlockos-update module unit %i
+SyslogIdentifier=sherlockos-module
+# A large module takes time; pacman is never stopped by a timeout in the middle of a transaction.
+TimeoutStartSec=4h

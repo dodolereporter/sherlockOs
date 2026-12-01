@@ -9,7 +9,7 @@
 #       machine (no autodetect)
 #   sherlockos-install-recipe [--files DIR] configure ROOT ARCH_DATE [MIGRATION]
 #       after pacstrap: the system's files, pacman reading [sherlockos] first and Arch's archive
-#       at ARCH_DATE (YYYY/MM/DD), snapper and grub-btrfs, the kernel's command line, root locked,
+#       at ARCH_DATE (YYYY/MM/DD) with [multilib], snapper and grub-btrfs, the kernel's command line, root locked,
 #       the locales, the migrations marked applied, the units enabled. With MIGRATION (NNNN, the
 #       last one this recipe knows), only those up to it: the packages installed may be newer
 #       than the recipe, and bring migrations it does not make (ADR 0055)
@@ -77,6 +77,11 @@ configure() {
         -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
         "$root/etc/pacman.conf"
     grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the system's pacman.conf has no [core] to put [sherlockos] before"
+    # Arch's 32-bit libraries, for Steam and Proton (lot S-16): [multilib], which Arch's
+    # pacman.conf leaves commented, through the same mirrorlist as [core] and [extra].
+    sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#Include/Include/}' "$root/etc/pacman.conf"
+    grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch' <(sed -n '/^\[multilib\]$/{n;p}' "$root/etc/pacman.conf") ||
+        fail "the system's pacman.conf has no [multilib] to turn on"
     mirrors="$root/etc/pacman.d/sherlockos-mirrors"
     install -d "$mirrors.d/0"
     printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \

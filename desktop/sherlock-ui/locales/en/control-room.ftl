@@ -777,6 +777,65 @@ cr-nvidia-unknown-help = The drivers offered for your machine couldn't be read.
 cr-nvidia-not-installed = Not installed
 cr-gpus-words = card cards graphics gpu amd intel nvidia radeon geforce driver screen sleep game games
 cr-nvidia-words = driver nvidia modules nouveau install version game games geforce rtx
+cr-modules = Modules
+cr-modules-about = What you add to the system: office, games, development, creation.
+cr-modules-loading = Reading the modules…
+cr-modules-unavailable = The modules could not be read.
+cr-modules-intro = The base is always there: the desktop, Evidence, Control Room, Sherlock, Firefox and Kitty. Add what you use, remove what you no longer use: your data stays.
+cr-module-installed = Installed
+cr-module-download = About { $size } to download.
+cr-module-on-disk = Installed, about { $size } on the disk.
+cr-module-size-unknown = Its size is known after a check for updates.
+cr-module-add = Add…
+cr-module-remove = Remove…
+cr-module-confirm-add = Add
+cr-module-confirm-remove = Remove
+cr-module-planning = Working out what changes…
+cr-module-plan-add = { $count ->
+    [one] One package added, { $size } to download.
+   *[other] { $count } packages added, { $size } to download.
+}
+cr-module-plan-updates = { $count ->
+    [one] The system is updated at the same time: one package.
+   *[other] The system is updated at the same time: { $count } packages.
+}
+cr-module-plan-parent = The { $module } module is added first.
+cr-module-plan-flathub = From Flathub: { $app }.
+cr-module-plan-remove = { $count ->
+    [one] One package removed, { $size } freed.
+   *[other] { $count } packages removed, { $size } freed.
+}
+cr-module-plan-start = Services started: { $units }.
+cr-module-plan-stop = Services stopped: { $units }.
+cr-module-plan-kept = What stays: { $kept }.
+cr-module-plan-password = Your administrator password is asked to confirm.
+cr-module-plan-nothing = Nothing changes: it is already done.
+cr-module-no-check = Check for updates first in « Updates »: what changes is worked out from the last check.
+cr-module-required = It cannot be removed: { $package } is required by { $by }.
+cr-module-plan-failed = What changes could not be worked out.
+cr-module-refused = Refused: nothing changed.
+cr-module-adding = Adding. Step { $number } of { $total }: { $step }.
+cr-module-removing = Removing…
+cr-module-step-check = checking for updates
+cr-module-step-download = downloading
+cr-module-step-install = installing, with a restore point
+cr-module-step-flathub = installing from Flathub
+cr-module-added = Module added.
+cr-module-removed = Module removed. Your data stays.
+cr-module-relogin = Module added. Log in again to use Docker: your account joins the docker group at the next login.
+cr-module-restart = Module added, with an update of the system: restart to finish.
+cr-module-failed-held = An update waits for the NVIDIA modules of its kernel: the module is added once it has gone through.
+cr-module-failed-no-release = The system has not followed any release yet: check for updates first.
+cr-module-failed-download = The packages could not be downloaded. Check your connection, then try again.
+cr-module-failed-snapshot = No restore point could be taken: nothing changed.
+cr-module-failed-pacman = pacman failed. The system can go back to restore point { $number } from the boot menu.
+cr-module-failed-flathub = Flathub did not answer: WPS Office is not installed. Try again later.
+cr-module-failed = It did not go through. The journal says more: journalctl -u { $unit }
+cr-module-office-words = office libreoffice text word processor spreadsheet presentation pdf printing printer images video module software add remove install uninstall
+cr-module-wps-words = wps office flathub proprietary word excel module software add remove install uninstall
+cr-module-gaming-words = games game steam proton 32-bit gamepad module software add remove install uninstall
+cr-module-development-words = development docker compose git compile gcc make containers programming code module software add remove install uninstall
+cr-module-creation-words = creation gimp krita kdenlive audacity inkscape drawing photo video sound editing graphics module software add remove install uninstall
 
 # "Security" (ADR 0059).
 cr-security = Security
@@ -790,7 +849,6 @@ cr-secure-boot-others = On, other keys
 cr-secure-boot-off = Off
 cr-secure-boot-setup-mode-help = In the firmware's settings, clear the Secure Boot keys (setup mode), then come back here.
 cr-secure-boot-ready-help = The firmware is ready: SherlockOS makes this computer's keys and signs what it starts.
-cr-secure-boot-experimental-help = Being tested: turning it on is not offered yet in this beta.
 cr-secure-boot-confirm-help = Microsoft's keys are kept for Windows. Windows with BitLocker will ask for its recovery key once.
 cr-secure-boot-turn-on-help = The keys are in the firmware: turn Secure Boot on in its settings.
 cr-secure-boot-unsupported = Not available

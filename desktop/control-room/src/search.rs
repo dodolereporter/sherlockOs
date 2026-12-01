@@ -9,6 +9,7 @@ use sherlock_ui::dock::text as dock;
 use sherlock_ui::icon::Icon;
 
 use crate::apps::Kind;
+use crate::modules::Module;
 use crate::settings::File;
 
 /// A section of the sidebar (lot D-26t), as the settings of macOS and Windows group theirs:
@@ -71,6 +72,7 @@ pub enum Page {
     DefaultApps,
     Containers,
     Graphics,
+    Modules,
     Updates,
     Users,
     Security,
@@ -82,7 +84,7 @@ impl Page {
     /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
     /// section the order its pages are shown in. A new page takes its place here and its
     /// section in `section`.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Network,
         Self::Bluetooth,
         Self::Displays,
@@ -100,6 +102,7 @@ impl Page {
         Self::Clipboard,
         Self::Energy,
         Self::Updates,
+        Self::Modules,
         Self::DefaultApps,
         Self::Graphics,
         Self::Containers,
@@ -121,6 +124,7 @@ impl Page {
             }
             Self::Energy
             | Self::Updates
+            | Self::Modules
             | Self::DefaultApps
             | Self::Graphics
             | Self::Containers => Section::System,
@@ -160,6 +164,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Containers => t::CONTAINERS.get(),
             Self::Graphics => t::GRAPHICS_PAGE.get(),
+            Self::Modules => t::MODULES.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
             Self::Security => t::SECURITY.get(),
@@ -188,6 +193,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Containers => t::CONTAINERS_ABOUT.get(),
             Self::Graphics => t::GRAPHICS_PAGE_ABOUT.get(),
+            Self::Modules => t::MODULES_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
             Self::Security => t::SECURITY_ABOUT.get(),
@@ -216,6 +222,7 @@ impl Page {
             Self::DefaultApps => "apps",
             Self::Containers => "containers",
             Self::Graphics => "graphics",
+            Self::Modules => "modules",
             Self::Updates => "updates",
             Self::Users => "users",
             Self::Security => "security",
@@ -249,9 +256,11 @@ impl Page {
             // The Reglages board's.
             Self::Containers => Icon::Cube,
             Self::Graphics => Icon::Gamepad,
+            // The author's parcel (lot E-20d).
+            Self::Modules => Icon::Package,
             Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
-            Self::Security => Icon::Lock,
+            Self::Security => Icon::Shield,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -370,12 +379,14 @@ pub enum Setting {
     DockerDocs,
     Gpus,
     NvidiaDriver,
+    /// A module, added or removed on « Modules » (lot S-30e).
+    Module(Module),
     SecureBoot,
     TpmUnlock,
 }
 
 impl Setting {
-    pub const ALL: [Self; 118] = [
+    pub const ALL: [Self; 123] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -492,6 +503,11 @@ impl Setting {
         Self::DockerDocs,
         Self::Gpus,
         Self::NvidiaDriver,
+        Self::Module(Module::Office),
+        Self::Module(Module::OfficeWps),
+        Self::Module(Module::Gaming),
+        Self::Module(Module::Development),
+        Self::Module(Module::Creation),
         Self::SecureBoot,
         Self::TpmUnlock,
     ];
@@ -669,6 +685,16 @@ impl Setting {
             Self::DockerDocs => (Containers, t::DOCKER_DOCS.get(), t::CONTAINERS_WORDS.get()),
             Self::Gpus => (Graphics, t::GPUS.get(), t::GPUS_WORDS.get()),
             Self::NvidiaDriver => (Graphics, t::NVIDIA_DRIVER.get(), t::NVIDIA_WORDS.get()),
+            Self::Module(module) => {
+                let words = match module {
+                    Module::Office => t::MODULE_OFFICE_WORDS,
+                    Module::OfficeWps => t::MODULE_WPS_WORDS,
+                    Module::Gaming => t::MODULE_GAMING_WORDS,
+                    Module::Development => t::MODULE_DEVELOPMENT_WORDS,
+                    Module::Creation => t::MODULE_CREATION_WORDS,
+                };
+                (Modules, module.name().get(), words.get())
+            }
             Self::SecureBoot => (Security, t::SECURE_BOOT.get(), t::SECURITY_WORDS_BOOT.get()),
             Self::TpmUnlock => (Security, t::TPM_UNLOCK.get(), t::TPM_WORDS.get()),
         }
@@ -721,6 +747,7 @@ impl Setting {
             Page::Accessibility => File::Appearance,
             Page::Displays
             | Page::Containers
+            | Page::Modules
             | Page::Sound
             | Page::Bluetooth
             | Page::Network
@@ -836,7 +863,7 @@ mod tests {
             ),
             (
                 Section::System,
-                vec![Energy, Updates, DefaultApps, Graphics, Containers],
+                vec![Energy, Updates, Modules, DefaultApps, Graphics, Containers],
             ),
             (Section::Last, vec![Sherlock, About]),
         ];

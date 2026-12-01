@@ -15,6 +15,7 @@ mod graphics;
 mod keyboard;
 mod language;
 mod lock;
+mod modules;
 pub(crate) mod network;
 mod security;
 mod sherlock;
