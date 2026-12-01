@@ -280,7 +280,7 @@ on the desktop, is still to be checked on the reference laptop.
 | D-30e | Softer lights, the face no longer turns white | Done |
 | Q-33, Q-50 | The still fallback picture stays in its frame; the eyes turn together | Done |
 | M-01 | Sherlock's eyes and head follow the pointer, then rest and glance around | Done (#581) |
-| - | Seasonal variants chosen by the date | Planned |
+| M-02 | Seasonal outfits chosen by the local date: the ten of the model's repository, Christmas in the winter one until its own exists, « Tenues de saison » in Control Room | In review |
 
 ### Hardware
 
@@ -388,7 +388,7 @@ multilib and Docker are in review, held for the base and its modules (S-30, ADR 
 | S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | Done (#707) |
 | S-33 | The NVIDIA modules' version follows both kernels | Done (#709) |
 | S-34, S-36 | The installer explains Intel's RAID mode (RST, VMD) when it hides the NVMe disk: AHCI in the BIOS, and how to keep Windows starting; the installation tested on NVMe, SATA and USB disks and with virtio-gpu | Done (#743) |
-| - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
+| D-25k | Hardening: `kernel.yama.ptrace_scope=1`, in `/usr/lib/sysctl.d` with `sherlockos-compositor` | Done |
 
 ## J7 and J8: NVIDIA, Steam and game mode
 

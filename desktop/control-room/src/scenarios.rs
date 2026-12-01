@@ -1261,6 +1261,7 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
         Presence::Companion(true),
         Presence::Bar(false),
         Presence::Bar(true),
+        Presence::Seasons(false),
     ] {
         let _ = app.update(Message::Set(Change::Presence(change)));
     }
@@ -1268,11 +1269,15 @@ fn sherlock_s_presences_are_written_where_they_are_read() {
     app.finish_writes();
     let text = fs::read_to_string(&app.paths.sherlock).expect("written");
     // The default left as it is: only what differs is written.
-    for line in ["panel = off", "companion = on"] {
+    for line in ["panel = off", "companion = on", "seasons = off"] {
         assert!(text.contains(line), "{line} in {text}");
     }
     let read = desktop_config::sherlock::Config::read(&app.paths.sherlock).expect("read");
     assert_eq!((read.panel, read.companion, read.bar), (false, true, true));
+    assert!(
+        shown.seasons && !read.seasons,
+        "dressed for the date unless turned off (lot M-02)"
+    );
 }
 
 /// Lot A-23b: Sherlock's memory on its page, its facts, then one being changed, in both

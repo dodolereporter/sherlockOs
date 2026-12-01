@@ -33,6 +33,59 @@ picture. The checksum of the file is not checked.
 
 Never change the model here: it is produced by Blender scripts in its own repository.
 
+## Seasonal outfits
+
+Lot M-02. The model's repository dresses Sherlock for the seasons and the feasts of the year:
+one file per theme in its folder `saisons/`, `sherlock-<theme>.glb`, with the skeleton and the
+clips of `sherlock.glb` (plus two clips of the theme, `theme_objet` and `theme_special`, not
+played yet) and its outfit: boots, sunglasses, a vest, the knitted scarf, a crown, a chef's hat…
+`assets/mascot/seasons.sha256` lists the ones the OS ships, with their SHA-256 at the pinned
+revision: `just mascot` downloads them to `seasons/` next to the model, and the package
+`sherlockos-mascot` installs them in `/usr/share/sherlockos/mascot/seasons/`.
+
+`season::themes(date)` gives the outfits wanted on a day, the first one first, by the calendar
+of the model's boards:
+
+| Theme | File | Days |
+| --- | --- | --- |
+| New Year | `nouvel_an` | 31 December to 2 January |
+| Epiphany | `epiphanie` | 3 to 15 January |
+| Candlemas | `chandeleur` | 2 February |
+| Valentine's Day | `saint_valentin` | 14 February |
+| Mardi Gras | `mardi_gras` | Monday to Sunday of Shrove Tuesday's week (Easter less 47 days) |
+| Easter | `paques` | Saturday to Monday of Easter |
+| May Day | `premier_mai` | 1 May (no file yet) |
+| Music Day | `musique` | 21 June (no file yet) |
+| Bastille Day | `quatorze_juillet` | 13 and 14 July (no file yet) |
+| Halloween | `halloween` | 25 to 31 October (no file yet) |
+| Christmas | `noel` | December, then the winter outfit (no file yet) |
+| Spring, summer, autumn, winter | `printemps`, `ete`, `automne`, `hiver` | 20 March, 21 June, 23 September, 21 December |
+
+A feast comes before its season. Christmas falls back to the winter outfit, scarf on, as the
+advent calendar of the model's repository does, rather than to the autumn one: on 1 December,
+Sherlock wears his scarf. A theme without its file gives way to the next one, then to
+`sherlock.glb`; a new outfit of the model's repository only needs its line in
+`assets/mascot/seasons.sha256` once the revision moves.
+
+`locate::find_dressed(date)` looks for the file of each theme in `seasons/` next to every
+candidate above, in their order, and `locate::open(date)` reads it, or `sherlock.glb` when it
+cannot be read. Without a date, or with `SHERLOCKOS_MASCOT`, the file is taken as it is.
+`season::today()` is the local date, or the one of `SHERLOCKOS_MASCOT_DATE` (`2027-04-05`), to
+look at another outfit. The outfit is chosen when a program reads the model: the lock screen at
+each lock, the login screen when it starts, the launcher's panel and the companion at their
+first showing.
+
+The lock screen, the launcher's panel and the companion dress him unless `seasons = off` in the
+user's `sherlock.conf` (Control Room, « Sherlock », « Tenues de saison »). The login screen has
+no user yet: it always does. The installer and the tests keep `sherlock.glb`.
+
+The tests: `season`'s unit tests, on given dates (December, the turns of the seasons, the
+feasts, Easter and Mardi Gras of 2027); `locate`'s, on given files; `tests/model.rs` reads every
+outfit and checks its bones, its clips, and that no accessory shows at rest; `tests/captures.rs`
+draws each at rest, `season-<theme>.png`, and `seasons.png`, all of them:
+
+![The outfits at rest](../desktop/sherlock-3d/screenshots/seasons.png)
+
 ## What is in it
 
 | Part | Content |

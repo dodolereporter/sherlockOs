@@ -252,6 +252,7 @@ pub enum Setting {
     PresencePanel,
     PresenceCompanion,
     PresenceBar,
+    PresenceSeasons,
     Version,
     Build,
     Kernel,
@@ -288,7 +289,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 114] = [
+    pub const ALL: [Self; 115] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -370,6 +371,7 @@ impl Setting {
         Self::PresencePanel,
         Self::PresenceCompanion,
         Self::PresenceBar,
+        Self::PresenceSeasons,
         Self::Version,
         Self::Build,
         Self::Kernel,
@@ -515,6 +517,11 @@ impl Setting {
                 t::PRESENCE_WORDS.get(),
             ),
             Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
+            Self::PresenceSeasons => (
+                Sherlock,
+                t::PRESENCE_SEASONS.get(),
+                t::PRESENCE_SEASONS_WORDS.get(),
+            ),
             Self::Version => (About, t::VERSION.get(), t::VERSION_WORDS.get()),
             Self::Build => (About, t::BUILD.get(), t::VERSION_WORDS.get()),
             Self::Kernel => (About, t::KERNEL.get(), t::VERSION_WORDS.get()),
@@ -613,7 +620,10 @@ impl Setting {
             },
             Page::Clipboard => File::Clipboard,
             Page::Sherlock => match self {
-                Self::PresencePanel | Self::PresenceCompanion | Self::PresenceBar => File::Sherlock,
+                Self::PresencePanel
+                | Self::PresenceCompanion
+                | Self::PresenceBar
+                | Self::PresenceSeasons => File::Sherlock,
                 _ => File::Alerts,
             },
             Page::Accessibility => File::Appearance,
