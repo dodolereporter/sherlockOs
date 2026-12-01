@@ -82,7 +82,8 @@ the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `doc
 « Conteneurs » and « Jeu et carte graphique » take the Reglages board's cube and gamepad
 (`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board). « Barre » and « Mises à jour »
 take the author's sixth lot (lot E-20d): `Icon::Bar`, a screen with its bar, and `Icon::Update`,
-a circular arrow, also at the head of « Mises à jour ». The rows that list what an update brings
+a circular arrow, also at the head of « Mises à jour »; « Modules » (S-30e) its parcel,
+`Icon::Package`. The rows that list what an update brings
 have the lot's pictures before their name (`view::row_icon`): the shield for « Sécurité », the
 parcel for « SherlockOS », « Arch Linux » and « Applications », the chip for « Pilotes »,
 « Firmwares » and « Pilote NVIDIA » (« Jeu et carte graphique »); « Historique » has the clock.
