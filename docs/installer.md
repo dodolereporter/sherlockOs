@@ -145,7 +145,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
-| `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
+| `initramfs` | `mkinitcpio -P`, with the chosen keyboard: `linux`'s with the machine's drivers (`zz-sherlockos-autodetect.conf`), `linux-lts`'s with every one (its preset), lot S-31, `docs/splash.md` | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted; with LUKS, the volume closed after every other mount of it is gone (a desktop session may have mounted it as it appeared), tried for a few seconds, a failure only a warning: everything is written by then (lot S-29) | |
 
@@ -234,6 +234,7 @@ machine), most of it through the recipe it shares with the engine,
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
 | `drivers` | The packages the machine needs, and their files in `/var/cache/pacman/pkg` | package (systems installed before are offered them by `sherlockos-hardware-offer`) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
+| `initramfs` | `/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf`, `/etc/mkinitcpio.d/linux-lts.preset` | migration |
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
 | `finish` | `/var/log/sherlockos-install.log` | never |
 
