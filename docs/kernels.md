@@ -25,9 +25,14 @@ carried for when `[multilib]` is enabled (S-16); the images do not install them 
 Our modules (`distro/packages/nvidia-open/PKGBUILD`) are built as Arch builds its own: `dkms
 build` on NVIDIA's sources (Arch's `nvidia-open-dkms` at the same version), against the headers
 of each kernel, in the build container. Each package depends on the **exact** version of its
-kernel and of `nvidia-utils`. They carry no epoch (Arch's `nvidia-open-lts` has one): the CI's
-artifacts and GitHub's release assets refuse a colon in a file's name, and ours win by the order
-of the repositories anyway.
+kernel and of `nvidia-utils`. Their version is NVIDIA's followed by both kernels'
+(`620.73.04_7.3.6.arch1.1_6.18.65.1-1`, lot S-33): when a kernel moves alone, the module built for
+it is still a newer package, which pacman installs with the kernel. With NVIDIA's version alone,
+it had the number of the one installed: pacman did not take it, and the installed module's
+dependency on the old kernel refused the new one. `distro/kernels/tests/test-versions.sh` (`just test-update`) checks with pacman's `vercmp`
+that each line of the set moving gives a newer version. They carry no epoch (Arch's
+`nvidia-open-lts` has one): the CI's artifacts and GitHub's release assets refuse a colon in a
+file's name, and ours win by the order of the repositories anyway.
 
 `distro/packages/broadcom-wl/PKGBUILD` builds the same way, from Broadcom's sources as Arch patches
 them for its kernels. Its version is Broadcom's followed by both kernels'
