@@ -123,6 +123,9 @@ jobs:
       - name: just test-release
         run: just test-release
 
+      - name: just test-recipe
+        run: just test-recipe
+
       - name: just test-update
         run: just test-update
 
