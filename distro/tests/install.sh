@@ -20,6 +20,10 @@
 #                      the splash that asks it (lowercase letters and -, on the AZERTY keyboard
 #                      of the plans)
 #   INSTALL_OUTPUT     folder of the logs, screenshots and disk, distro/tests/output/install
+#   INSTALL_BUS        how the target disk is plugged, during the installation and when it boots
+#                      alone (lot S-36): virtio (/dev/vdb, the default), nvme (/dev/nvme0n1), ahci
+#                      or usb (/dev/sda); the plan's target is changed to match
+#   INSTALL_VGA        the graphics card of both boots: std (the default) or virtio
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,7 +63,24 @@ else
     qemu-img create -q -f qcow2 "$disk" "${INSTALL_DISK_SIZE:-24G}"
 fi
 
-printf 'install: the key installs SherlockOS (%s)\n' "$plan"
+# The target as the key's kernel names it, written into a copy of the plan.
+bus="${INSTALL_BUS:-virtio}"
+case "$bus" in
+    virtio) target=/dev/vdb ;;
+    nvme) target=/dev/nvme0n1 ;;
+    ahci | usb) target=/dev/sda ;;
+    *) printf 'install: INSTALL_BUS is virtio, nvme, ahci or usb, not %s\n' "$bus" >&2; exit 2 ;;
+esac
+if [[ "$bus" != virtio ]]; then
+    python3 -I -c 'import json, sys
+plan = json.load(open(sys.argv[1]))
+plan["target"]["device"] = sys.argv[2]
+json.dump(plan, open(sys.argv[3], "w"), indent=2)' "$plan" "$target" "$output/plan.json"
+    plan="$output/plan.json"
+fi
+export BOOT_DRIVE_BUS="$bus" BOOT_IMAGE_BUS=virtio BOOT_VGA="${INSTALL_VGA:-std}"
+
+printf 'install: the key installs SherlockOS (%s, a disk on %s)\n' "$plan" "$bus"
 BOOT_MARKER=INSTALL-OK BOOT_FAIL_MARKER=INSTALL-FAILED BOOT_DRIVE="$disk" BOOT_FW_CFG="$plan" BOOT_VARS="$output/vars.fd" \
     BOOT_TIMEOUT="${INSTALL_TIMEOUT:-900}" BOOT_OUTPUT="$output/key" "$here/boot.sh" "$iso"
 
@@ -72,7 +93,7 @@ if [[ -z "${INSTALL_DISK:-}" ]]; then
         keys=(BOOT_KEYS="$(azerty_keys "$INSTALL_PASSPHRASE")" BOOT_KEYS_AFTER="GNU GRUB"
             BOOT_KEYS_DELAY=25 BOOT_KEYS_EVERY=20)
     fi
-    env "${keys[@]}" BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
+    env "${keys[@]}" BOOT_IMAGE_BUS="$bus" BOOT_OUTPUT="$output/installed" "$here/boot.sh" "$disk"
     exit 0
 fi
 

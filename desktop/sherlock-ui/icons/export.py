@@ -7,8 +7,8 @@ versions for 16 px, drawn on a 16 grid with every line on whole pixels. This scr
 SVGs to `hicolor/scalable/apps/` and renders each optical version to
 `hicolor/16x16/apps/<id>.png`. The other PNGs of `16x16` and `32x32` are the author's, copied as
 they are. It also writes `legibility-16.png`: each icon at 16 px as drawn, then its optical
-version, enlarged eight times without smoothing. The renders go through librsvg (Debian
-packages gir1.2-rsvg-2.0 and python3-gi), like the logo.
+version, enlarged eight times without smoothing. The renders go through librsvg (Arch packages
+librsvg and python-gobject), like the logo.
 """
 import os
 import shutil

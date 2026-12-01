@@ -54,6 +54,25 @@ pub trait Login: Send + Sync + 'static {
     fn log_in(&self, user: &str, password: Secret, session: &Session) -> Result<Report, String>;
 }
 
+/// The sessions open on the other consoles, for the login screen of a second console (ADR
+/// 0056): logind (`crate::Logind`), or a fake in the tests.
+pub trait Seat: Send + Sync + 'static {
+    /// The users with a session open on a console: login name, then that session's id.
+    fn open(&self) -> HashMap<String, String>;
+    /// Makes the session `id` the active one: its console shows, its lock screen asks.
+    fn activate(&self, id: &str) -> Result<(), String>;
+}
+
+/// How going back to an open session ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resumed {
+    /// Its console shows.
+    Done,
+    /// It closed meanwhile: the user logs in.
+    Closed,
+    Failed(String),
+}
+
 /// Where the screen writes what it remembers: the file, or nothing in the tests.
 pub trait Remember: Send + Sync + 'static {
     fn save(&self, memory: &Memory);
@@ -98,6 +117,14 @@ pub enum Message {
     Typed(Secret),
     Submit,
     LoggedIn(Result<Report, String>),
+    /// Whether logind wants an administrator's password to do that (ADR 0056 amended).
+    AdminNeeded(Machine, bool),
+    /// The form of the administrator's password.
+    Admin(lock::admin::Message),
+    /// Back to the open session of the selected user (`--switch`, ADR 0056).
+    Resume,
+    /// How it ended, with the sessions open now.
+    Resumed(Resumed, HashMap<String, String>),
     ShowPassword,
     /// A session of the list.
     Session(usize),
@@ -207,6 +234,17 @@ pub struct Greeter {
     /// Where the screen writes the layout, which the compositor of the login screen follows
     /// (the `keyboard.conf` of greetd's user); none in the tests unless they give one.
     keyboard_file: Option<PathBuf>,
+    /// The login screen of a second console (`--switch`, ADR 0056): logind, and the users with
+    /// a session open, by login name.
+    seat: Option<Arc<dyn Seat>>,
+    open: HashMap<String, String>,
+    /// Written once someone logs in on this console: the screen started again then knows that
+    /// the session ended (`crate::switch_ended`).
+    marker: Option<PathBuf>,
+    /// logind and polkit, asked before a power off or a restart; `None`: never asked.
+    admin_check: Option<Arc<dyn lock::admin::Admin>>,
+    /// The administrator's password asked, other sessions being open.
+    admin: Option<lock::admin::Form>,
 }
 
 impl Greeter {
@@ -271,11 +309,46 @@ impl Greeter {
             },
             region_menu: false,
             keyboard_file: None,
+            seat: None,
+            open: HashMap::new(),
+            marker: None,
+            admin_check: None,
+            admin: None,
         };
         greeter.session = greeter.remembered_session();
         greeter.take_remembered_region();
         greeter.stage = greeter.field_stage();
         greeter
+    }
+
+    /// The login screen of a second console (ADR 0056): the users whose session is open are
+    /// marked, and choosing one goes back to that session instead of logging in again; a login
+    /// writes `marker`.
+    pub fn with_switch(mut self, seat: Arc<dyn Seat>, marker: Option<PathBuf>) -> Self {
+        self.open = seat.open();
+        self.seat = Some(seat);
+        self.marker = marker;
+        self
+    }
+
+    /// A power off or a restart asks logind first whether it wants an administrator's password
+    /// (other sessions open, ADR 0056 amended).
+    pub fn with_admin(mut self, admin: Arc<dyn lock::admin::Admin>) -> Self {
+        self.admin_check = Some(admin);
+        self
+    }
+
+    /// The form of the administrator's password shows.
+    pub fn admin(&self) -> Option<&lock::admin::Form> {
+        self.admin.as_ref()
+    }
+
+    /// The session open of the selected user, if any.
+    pub fn open_session(&self) -> Option<&str> {
+        if self.other() {
+            return None;
+        }
+        self.open.get(self.user_name()).map(String::as_str)
     }
 
     /// The layout is written to `path` from now on, read first to show the one in use.
@@ -558,6 +631,9 @@ impl Greeter {
     /// The id of what has the keyboard: the pill of the selected user, the name or the
     /// password.
     pub fn focus_target(&self) -> iced::widget::Id {
+        if self.admin.is_some() {
+            return lock::admin::field();
+        }
         match self.stage {
             Stage::Users => user_pill(self.selected),
             Stage::Name => name_field(),
@@ -781,6 +857,11 @@ impl Greeter {
                         self.region_menu = false;
                         return self.focus();
                     }
+                    // Back from the administrator's password.
+                    Some(Step::Escape) if self.admin.as_ref().is_some_and(|a| !a.checking()) => {
+                        self.admin = None;
+                        return self.focus();
+                    }
                     // Escape empties the password first; on an empty one, it goes back to the
                     // choice of the user; from the name of « Autre… », back to the pills.
                     Some(Step::Escape)
@@ -842,8 +923,25 @@ impl Greeter {
                 self.reveal = !self.reveal;
                 return self.focus();
             }
+            Message::Submit if self.open_session().is_some() => return self.resume(),
             Message::Submit => return self.submit(),
             Message::LoggedIn(result) => return self.logged_in(result),
+            Message::Resume => return self.resume(),
+            Message::Resumed(resumed, open) => {
+                self.open = open;
+                let now = self.elapsed();
+                self.phase = Phase::Typing;
+                match resumed {
+                    Resumed::Done => self.note = None,
+                    Resumed::Closed => self.note = Some(ui::SESSION_CLOSED.get().into()),
+                    Resumed::Failed(reason) => {
+                        tracing::warn!(reason, "cannot go back to the open session");
+                        self.note = Some(ui::RESUME_FAILED.get().into());
+                        self.phase = Phase::Refused(now, Refusal::Unavailable);
+                    }
+                }
+                return self.focus();
+            }
             Message::Session(index) => {
                 if index < self.sessions.len() && Some(index) != self.session {
                     self.session_switched = Some((self.elapsed(), self.thumb()));
@@ -859,9 +957,15 @@ impl Greeter {
             Message::Machine(machine) => {
                 if self.armed.click(machine, Instant::now()) {
                     if lock::machine::departs(machine) {
-                        // Sherlock waves, the screen fades to black, then the command.
-                        tracing::info!(verb = machine.verb(), "machine command, after the wave");
-                        self.departure = Some(Departure::new(machine, self.elapsed()));
+                        if let Some(check) = self.admin_check.clone() {
+                            // Other sessions open: an administrator's password first.
+                            return lock::in_background(
+                                "logind",
+                                move || Some(check.needed(machine)),
+                                move |needed| needed.map(|n| Message::AdminNeeded(machine, n)),
+                            );
+                        }
+                        return self.update(Message::AdminNeeded(machine, false));
                     } else {
                         tracing::info!(verb = machine.verb(), "machine command");
                         self.runner.run(machine);
@@ -869,6 +973,22 @@ impl Greeter {
                 }
                 return self.focus();
             }
+            Message::AdminNeeded(_, _) if self.departure.is_some() => {}
+            Message::AdminNeeded(machine, false) => {
+                // Sherlock waves, the screen fades to black, then the command.
+                tracing::info!(verb = machine.verb(), "machine command, after the wave");
+                self.departure = Some(Departure::new(machine, self.elapsed()));
+            }
+            Message::AdminNeeded(machine, true) => {
+                tracing::info!(
+                    verb = machine.verb(),
+                    "other sessions open: an administrator?"
+                );
+                self.end_entrance();
+                self.admin = Some(lock::admin::Form::new(machine));
+                return self.focus();
+            }
+            Message::Admin(message) => return self.admin_message(message),
             Message::Status(status) => self.status = Some(status),
             Message::GiveUp => {
                 if self.departure.is_some_and(|d| d.given_up(self.elapsed())) {
@@ -977,6 +1097,80 @@ impl Greeter {
         })
     }
 
+    /// A message of the form of the administrator's password.
+    fn admin_message(&mut self, message: lock::admin::Message) -> Task<Message> {
+        use lock::admin::{Effect, Message as Admin};
+        let Some(form) = self.admin.as_mut() else {
+            return Task::none();
+        };
+        match form.update(message) {
+            Effect::None => self.focus(),
+            Effect::Leave(machine, password) => {
+                let Some(check) = self.admin_check.clone() else {
+                    return Task::none();
+                };
+                lock::in_background(
+                    "polkit",
+                    move || Some(check.leave(machine, password)),
+                    |done| done.map(|d| Message::Admin(Admin::Done(d))),
+                )
+            }
+            Effect::Close => {
+                self.admin = None;
+                self.focus()
+            }
+            Effect::Departed(machine) => {
+                self.admin = None;
+                tracing::info!(verb = machine.verb(), "the administrator allowed it");
+                let departure = Departure::new(machine, self.elapsed()).already_run();
+                self.departure = Some(departure);
+                Task::none()
+            }
+        }
+    }
+
+    /// Back to the open session of the selected user: logind activates it, on a thread of its
+    /// own; their own lock screen asks their password. A user is never logged in twice: two
+    /// sessions of one user would share `XDG_RUNTIME_DIR` and its sockets.
+    fn resume(&mut self) -> Task<Message> {
+        let Some(seat) = self.seat.clone() else {
+            return Task::none();
+        };
+        if !matches!(self.phase, Phase::Typing | Phase::Refused(..)) {
+            return Task::none();
+        }
+        let user = self.user_name().to_owned();
+        tracing::info!(user, "back to the open session");
+        self.end_entrance();
+        self.clear_password();
+        self.note = None;
+        self.phase = Phase::Checking(self.elapsed());
+        let (sender, receiver) = oneshot::channel();
+        let spawned = std::thread::Builder::new()
+            .name("logind".into())
+            .spawn(move || {
+                // Read again: the session may have closed since the screen showed.
+                let open = seat.open();
+                let resumed = match open.get(&user) {
+                    Some(id) => match seat.activate(id) {
+                        Ok(()) => Resumed::Done,
+                        Err(reason) => Resumed::Failed(reason),
+                    },
+                    None => Resumed::Closed,
+                };
+                let _ = sender.send(Message::Resumed(resumed, open));
+            });
+        if let Err(err) = spawned {
+            let open = self.open.clone();
+            return Task::done(Message::Resumed(Resumed::Failed(err.to_string()), open));
+        }
+        Task::perform(receiver, |message| {
+            message.unwrap_or_else(|_| {
+                Message::Resumed(Resumed::Failed("no answer".into()), HashMap::new())
+            })
+        })
+    }
+
     fn logged_in(&mut self, result: Result<Report, String>) -> Task<Message> {
         let now = self.elapsed();
         let report = match result {
@@ -999,6 +1193,13 @@ impl Greeter {
                     self.memory.logged_in(&user, &id);
                     self.memory.set_region(&user, self.region.clone());
                     self.remember.save(&self.memory);
+                }
+                // On a second console, the screen started again once this session ends goes
+                // back to another one (ADR 0056).
+                if let Some(marker) = &self.marker
+                    && let Err(err) = std::fs::write(marker, user.as_bytes())
+                {
+                    tracing::warn!(path = %marker.display(), "cannot mark the session: {err}");
                 }
                 self.phase = Phase::Leaving(now);
                 return Task::none();
@@ -1105,15 +1306,26 @@ impl Greeter {
                 .push(rise(self.bubble(size, &colors), presence(1)))
                 .push(Space::new().height(screen::BUBBLE_GAP))
                 .push(rise(self.identity(&colors), presence(2)))
-                .push(Space::new().height(screen::NAME_GAP))
-                .push(rise(self.pill(&colors), presence(3)))
-                .push(Space::new().height(screen::HINT_GAP))
-                .push(self.hint(&colors))
-                .push(Space::new().height(ui::SESSION_GAP))
-                .push(rise(self.sessions(&colors), presence(4)))
-                .push(Space::new().height(screen::machine_gap(height)))
-                .push(rise(self.machines(&colors), presence(5)))
-                .push(Space::new().height(screen::bottom(height)));
+                .push(Space::new().height(screen::NAME_GAP));
+            page = match &self.admin {
+                // Other sessions open: the warning and the administrator's password, in place
+                // of the pill, the sessions and the buttons (ADR 0056 amended).
+                Some(admin) => {
+                    let spinner = spinner(self.elapsed(), colors.text);
+                    let form = admin.view(&colors, presence(3), spinner, Message::Admin);
+                    page.push(rise(form, presence(3)))
+                        .push(Space::new().height(screen::machine_gap(height)))
+                }
+                None => page
+                    .push(rise(self.pill(&colors), presence(3)))
+                    .push(Space::new().height(screen::HINT_GAP))
+                    .push(self.hint(&colors))
+                    .push(Space::new().height(ui::SESSION_GAP))
+                    .push(rise(self.sessions(&colors), presence(4)))
+                    .push(Space::new().height(screen::machine_gap(height)))
+                    .push(rise(self.machines(&colors), presence(5))),
+            }
+            .push(Space::new().height(screen::bottom(height)));
         }
         // The pictures, faded in over the compositor's own; never a plain background.
         let opacity = self.background_at.map_or(1.0, |at| {
@@ -1358,6 +1570,31 @@ impl Greeter {
             let label = ellipsis(label)
                 .size(ui::CHIP_TEXT_SIZE)
                 .color(color_of(tint));
+            // A dot before the name of a user whose session is open (ADR 0056).
+            let open = self
+                .users
+                .get(index)
+                .is_some_and(|user| self.open.contains_key(&user.name));
+            let label: Element<'_, Message> = match open {
+                true => {
+                    let dot = fade(color::palette().accent, presence);
+                    row![
+                        container(Space::new())
+                            .width(ui::OPEN_DOT)
+                            .height(ui::OPEN_DOT)
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(dot)),
+                                border: Border::default().rounded(ui::OPEN_DOT / 2.0),
+                                ..container::Style::default()
+                            }),
+                        label
+                    ]
+                    .spacing(ui::OPEN_DOT_GAP)
+                    .align_y(Alignment::Center)
+                    .into()
+                }
+                false => label.into(),
+            };
             let pill = button(
                 container(label)
                     .max_width(ui::CHIP_MAX_WIDTH - 2.0 * ui::CHIP_PADDING)
@@ -1448,6 +1685,7 @@ impl Greeter {
                 color_of(fade(colors.text, presence)),
             )
             .into(),
+            _ if self.open_session().is_some() => self.resume_button(colors),
             _ => {
                 let input = text_input(screen::PASSWORD.get(), self.password.as_str())
                     .id(password_field())
@@ -1499,6 +1737,42 @@ impl Greeter {
             Space::new().width(screen::SHAKE_AMPLITUDE - dx),
         ]
         .into()
+    }
+
+    /// The pill of a user whose session is open: « Revenir à ta session » and the arrow, one
+    /// button, which has the keyboard as the field would.
+    fn resume_button(&self, colors: &Colors) -> Element<'_, Message> {
+        let presence = self.presence(3);
+        let tint = fade(colors.text, presence);
+        let hover = colors.button_hover;
+        let content = row![
+            text(ui::RESUME.get())
+                .size(screen::FIELD_TEXT_SIZE)
+                .color(tint)
+                .width(Length::Fill),
+            container(component::icon(
+                Icon::ArrowRight,
+                screen::FIELD_ICON,
+                color_of(tint)
+            ))
+            .center(screen::FIELD_BUTTON),
+        ]
+        .align_y(Alignment::Center)
+        .padding(Padding::default().left(screen::FIELD_RADIUS).right(4.0));
+        let pressed = button(content)
+            .on_press(Message::Resume)
+            .padding(0)
+            .width(Length::Fill)
+            .height(screen::FIELD_HEIGHT)
+            .style(move |_, status| button::Style {
+                background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+                    .then(|| Background::Color(hover.into())),
+                border: Border::default().rounded(screen::FIELD_RADIUS),
+                ..button::Style::default()
+            });
+        Focusable::new(pressed, Some(Message::Resume), screen::FIELD_RADIUS)
+            .id(password_field())
+            .into()
     }
 
     fn field_button(&self, icon: Icon, message: Message, colors: &Colors) -> Element<'_, Message> {

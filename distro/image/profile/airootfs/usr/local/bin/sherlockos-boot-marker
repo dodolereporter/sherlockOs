@@ -289,6 +289,24 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	[ -f /usr/lib/initcpio/hooks/sherlockos-crypt-prompt ] || ok=0
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
+	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31).
+	if grep -q 'cryptdevice=' /proc/cmdline; then
+		# The run hook's line in the kernel's log.
+		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
+		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
+			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
+		# Printed only here: the check fails the boot with lot S-31d, once proved on the bench.
+		case "$asked" in asked=console\ *) ok=0 ;; esac
+	fi
+fi
+
+# An installed machine's initramfs (lot S-31): linux's with its own drivers and every keyboard's,
+# linux-lts's, the rescue entry's, with every driver; their sizes, to compare.
+if [ -f /etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf ]; then
+	printf 'sherlockos: initramfs sizes linux %s, linux-lts %s\n' \
+		"$(du -h /boot/initramfs-linux.img | cut -f 1)" "$(du -h /boot/initramfs-linux-lts.img | cut -f 1)" >"$serial"
+	case " $hooks " in *" keyboard autodetect "*) ;; *) ok=0 ;; esac
+	grep -qx 'default_options="-S autodetect"' /etc/mkinitcpio.d/linux-lts.preset || ok=0
 fi
 
 # The boot menu's lock (lot S-19): GRUB has a superuser, so that editing an entry or opening the
@@ -386,6 +404,77 @@ for entry in /usr/share/applications/*.desktop; do
 done
 printf 'sherlockos: applications whose program is missing:%s\n' "${unrunnable:- none}" >"$serial"
 [ -z "$unrunnable" ] || ok=0
+
+# The command the release notes give (lot Q-113): in the PATH a terminal has, where its program
+# is installed (an installed system; the key has no sherlockos-update).
+if [ -e /usr/lib/sherlockos/sherlockos-update ] &&
+	! PATH=/usr/local/bin:/usr/bin command -v sherlockos-update >/dev/null 2>&1; then
+	printf 'sherlockos: command not in the PATH: %s\n' sherlockos-update >"$serial"
+	ok=0
+fi
+
+# The window buttons (Q-143): the programs that draw their own title bar, Firefox first, read
+# GNOME's button layout, whose default showed a close button only.
+if pacman -Q sherlockos-themes >/dev/null 2>&1; then
+	buttons=$(gsettings get org.gnome.desktop.wm.preferences button-layout 2>/dev/null)
+	printf 'sherlockos: window buttons: %s\n' "${buttons:-unknown}" >"$serial"
+	case "$buttons" in
+	*minimize,maximize,close*) ;;
+	*) ok=0 ;;
+	esac
+fi
+
+# Switching user (ADR 0056, lot D-24r), on the installed disk only: polkit's rules, asked about the
+# login screen's process (an active local session), let it start the login screen of console 8 and
+# nothing else, and make powering off with another user's session open ask an administrator; the
+# unit then runs our login screen in its --switch mode on console 8, as greetd's user, in a greeter
+# session of logind, and stops. Console 1 is shown again afterwards.
+if [ ! -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	subject=""
+	for _ in $(seq 90); do
+		subject=$(pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter | head -n 1)
+		[ -n "$subject" ] && break
+		sleep 1
+	done
+	allowed() {
+		action=$1
+		shift
+		pkcheck --action-id "$action" --process "$subject" "$@" >/dev/null 2>&1 && echo yes || echo no
+	}
+	units=org.freedesktop.systemd1.manage-units
+	start8=$(allowed "$units" --detail unit sherlockos-greetd@8.service --detail verb start)
+	stop8=$(allowed "$units" --detail unit sherlockos-greetd@8.service --detail verb stop)
+	getty8=$(allowed "$units" --detail unit getty@tty8.service --detail verb start)
+	start13=$(allowed "$units" --detail unit sherlockos-greetd@13.service --detail verb start)
+	poweroff=$(allowed org.freedesktop.login1.power-off-multiple-sessions)
+	printf 'sherlockos: switch user rules: start@8 %s, stop@8 %s, getty@tty8 %s, start@13 %s, power off with others %s\n' \
+		"$start8" "$stop8" "$getty8" "$start13" "$poweroff" >"$serial"
+	[ "$start8 $stop8 $getty8 $start13 $poweroff" = "yes yes no no no" ] || ok=0
+	systemctl start sherlockos-greetd@8.service
+	second=missing
+	for _ in $(seq 60); do
+		for id in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{ print $1 }'); do
+			session=$(for property in VTNr Class Name; do
+				loginctl show-session "$id" -p "$property" --value 2>/dev/null
+			done | paste -sd ' ')
+			[ "$session" = "8 greeter greeter" ] && second=shown
+		done
+		if [ "$second" = shown ] && pgrep -u greeter -f 'sherlockos-greeter --switch' >/dev/null; then
+			break
+		fi
+		second=missing
+		sleep 1
+	done
+	systemctl stop sherlockos-greetd@8.service
+	chvt 1 2>/dev/null || true
+	stopped=$(systemctl is-active sherlockos-greetd@8.service 2>/dev/null)
+	printf 'sherlockos: login screen of console 8 %s, then %s\n' "$second" "${stopped:-unknown}" >"$serial"
+	[ "$second" = shown ] || ok=0
+	case "$stopped" in inactive | failed) ;; *) ok=0 ;; esac
+	if [ "$second" != shown ]; then
+		journalctl -b -u sherlockos-greetd@8 --no-pager -n 30 2>&1 | sed 's/^/sherlockos: greetd@8: /' >"$serial"
+	fi
+fi
 
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
 # greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's

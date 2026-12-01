@@ -10,10 +10,15 @@ insmod gzio
 insmod part_gpt
 insmod btrfs
 insmod ext2
-# The menu on the screen and on the serial port.
-serial --unit=0 --speed=115200
-terminal_input console serial
-terminal_output console serial
+# The menu on the screen, and on the serial port when the machine has one (the bench's). GRUB
+# knows the terminal `serial` only once `serial` found a UART, and refuses a whole
+# `terminal_output` that names a terminal it does not know: on a laptop without a serial port,
+# `terminal_output gfxterm serial` started no theme at all (lot S-31b, docs/boot-theme.md).
+if serial --unit=0 --speed=115200; then
+    set sherlockos_serial=1
+    terminal_input --append serial
+    terminal_output --append serial
+fi
 # Editing an entry and GRUB's console ask for the administrator's password, which the installer
 # writes (/etc/sherlockos/grub-password); the entries boot without it (--unrestricted). Without a
 # password, nobody can edit an entry nor open the console. docs/boot-theme.md, "Security".

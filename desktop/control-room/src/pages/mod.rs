@@ -16,3 +16,5 @@ pub(crate) mod network;
 mod sherlock;
 mod sound;
 mod touchpad;
+mod updates;
+mod users;

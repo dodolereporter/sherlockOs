@@ -629,7 +629,7 @@ are ours (application icons, line icons as symbolic ones, a round pixmap): no ot
 
 Checked on the reference laptop:
 
-- **AnyDesk 7.1.4** (its Debian package) only knows the X11 tray: `GtkStatusIcon`
+- **AnyDesk 7.1.4** (its Linux package) only knows the X11 tray: `GtkStatusIcon`
   (`gtk_status_icon_*`, `_NET_SYSTEM_TRAY_S%d`, `_XEMBED_INFO` in the binary), no
   libappindicator. Its icon needs XEmbed.
 - **Steam** carries its own `libappindicator.so.1`, which looks for
@@ -639,8 +639,8 @@ Checked on the reference laptop:
 
 So XEmbed is needed, for AnyDesk at least. The old X11 tray icons go through KDE's
 `xembedsniproxy`, which the session starts when it is installed (lot D-45b, see "Everyday
-services" in `docs/compositor.md`): on Debian 13 it comes with the `plasma-workspace` package (no
-package of its own), and it is on the reference laptop (`/usr/bin/xembedsniproxy`). It owns the
+services" in `docs/compositor.md`): it comes with Arch's `plasma-workspace` package (no package
+of its own), and it is on the reference laptop (`/usr/bin/xembedsniproxy`). It owns the
 X11 tray of XWayland and gives each icon to the bar's watcher as a `StatusNotifierItem`, so they
 show in the popup like the others. A proxy of our own, or the same inside the compositor, may
 come later if needed.
@@ -673,7 +673,8 @@ that is neither the old one nor the new one.
 
 It has the entries of the Menus board: a header with the user name and « Session ouverte »,
 then « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
-(Super+L), the compositor's shortcuts, « Fermer la session », « Éteindre ». Since D-36d they act. The
+(Super+L), « Changer d'utilisateur » (lot D-24p, ADR 0056), the compositor's shortcuts,
+« Fermer la session », « Éteindre ». Since D-36d they act. The
 board's « Mises à jour » and « Passer en mode jeu » are not shown since D-20f: nothing is behind
 them yet, and an entry that does nothing misleads.
 
@@ -681,6 +682,7 @@ them yet, and an entry that does nothing misleads.
 | --- | --- |
 | « À propos de cet ordinateur », « Réglages » | Starts Control Room (`control-room`, beside the session's programs in `$SHERLOCKOS_BIN` when it is there, else in the `PATH`: lot Q-39), without a shell, with the renderer variables the bar was given (`sherlock_ui::gpu::for_child`), and waits for it on a thread of its own: no zombie. Control Room has no « À propos » page yet, nor a way to be opened on a page: both open its first page |
 | « Verrouiller » | The command of the « Verrouiller » button of the control centre (`loginctl lock-session`), at once |
+| « Changer d'utilisateur » | Starts `sherlockos-switch-user` (`$SHERLOCKOS_BIN`, as Control Room), in one click: it locks the session, then shows a login screen on a free console from 8 to 12 (`docs/greeter.md`). With a session on every console, the session is locked all the same, and its lock screen's own button says why |
 | « Fermer la session », « Éteindre » | A first click arms the entry, which reads « Reclique pour confirmer » under the veil, and the menu stays open; a second click at least 400 ms later (`CONFIRM_DELAY`, a double click only arms) runs the control centre's command. Another entry, Escape or a click elsewhere disarms it. A Mac asks before it logs out or powers off; this asks in the menu itself, where the click was |
 
 Every other entry closes the menu once it has run.

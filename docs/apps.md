@@ -167,7 +167,8 @@ fades out.
 ### Starting an application
 
 As in the launcher: its `Exec` expanded by `mime-apps`, no shell, the environment without the
-renderer choice (ADR 0018), its own process group, no standard streams, its `Path`, and the
+renderer choice (ADR 0018), its own process group, its own systemd scope with its output in
+the user's journal (`docs/app-logs.md`, lot D-53), its `Path`, and the
 activation token of the click (`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`, lot Q-52; see
 `docs/launcher.md`). Then the view fades out and the program ends. A failed start is logged.
 The application goes first among the recent ones (`recents::record`, on the pool).

@@ -8,8 +8,33 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Shell toolkit (ADR 0014): `thread-pool` runs the calls to the conversations' service off the
+# interface thread. The version Control Room pins.
+iced = { version = "=0.14.0", default-features = false, features = ["markdown", "thread-pool"] }
+# Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Control Room's. Same version.
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+sherlock-ui = { path = "../sherlock-ui" }
+# The conversations, their service and its client (workspace crate, ADR 0058).
+sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
+# A project's memory, read and changed in its settings as Control Room does the general one
+# (workspace crate, lot A-28g).
+sherlock-memory = { path = "../../sherlock/sherlock-memory" }
+# The journal's times in the local time zone, as the launcher shows them (workspace crate).
+appearance-config = { path = "../appearance-config" }
+# A link opened in a systemd scope of its own, its output in the journal (workspace crate, lot
+# D-53): standard library only.
+mime-apps = { path = "../mime-apps" }
 # The events of a conversation: the version the workspace pins.
 serde_json = "=1.0.154"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
+
+[dev-dependencies]
+# Headless rendering for the captures, as Control Room.
+iced_test = "=0.14.0"
 
 [lints]
 workspace = true

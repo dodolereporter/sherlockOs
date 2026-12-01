@@ -188,7 +188,7 @@ impl Choice {
                 }
                 variables.extend([
                     // Vulkan only: wgpu's OpenGL backend would go through EGL vendor libraries,
-                    // NVIDIA's first on Debian. (Only Vulkan is compiled anyway.)
+                    // NVIDIA's first when its driver is installed. (Only Vulkan is compiled anyway.)
                     set("WGPU_BACKEND", "vulkan".into()),
                     set("WGPU_POWER_PREF", "low".into()),
                     // The loader sees Mesa's AMD driver and nothing else.
@@ -205,11 +205,20 @@ impl Choice {
         }
     }
 
-    /// Software for the rescue lock screen when `rescue`, this choice otherwise (lot D-25c).
-    pub fn or_rescue(self, rescue: bool) -> Self {
-        match rescue {
-            true => Self::Software(Reason::Rescue),
-            false => self,
+    /// The choice of the lock screen and the login screen: software for the rescue lock screen
+    /// when `rescue` (lot D-25c), and tiny-skia rather than Vulkan on the processor. On
+    /// lavapipe, wgpu's text left the login screen's time undrawn until its minute changed,
+    /// and parts of the lock screen empty (lot D-24r): what asks a password must show it all,
+    /// and these screens have no glass that needs Vulkan. `ICED_BACKEND` set by the user stays.
+    pub fn for_login_screens(self, rescue: bool) -> Self {
+        match self {
+            _ if rescue => Self::Software(Reason::Rescue),
+            Self::Vulkan {
+                user_backend: false,
+                software: Some(reason),
+                ..
+            } => Self::Software(reason),
+            other => other,
         }
     }
 
@@ -377,7 +386,8 @@ mod tests {
         }
     }
 
-    /// The manifests of the reference laptop (Debian), plus Arch's naming (with lib32).
+    /// Manifests named without the architecture, as NVIDIA's is, and with it, as Mesa's are on
+    /// Arch (with lib32's).
     fn manifests() -> Vec<PathBuf> {
         [
             "/usr/share/vulkan/icd.d/intel_hasvk_icd.json",
@@ -617,5 +627,25 @@ mod tests {
             vec![chip(AMD, AMDGPU, true), chip(0x10de, "nvidia", false)]
         );
         Ok(())
+    }
+
+    /// The lock screen and the login screen (lot D-24r): tiny-skia rather than lavapipe, the
+    /// GPU kept when there is one, the rescue in software, the user's `ICED_BACKEND` kept.
+    #[test]
+    fn the_login_screens_render_in_software_rather_than_on_lavapipe() {
+        let cpu = Choice::choose(None, &[], &manifests());
+        assert_eq!(
+            cpu.clone().for_login_screens(false),
+            Choice::Software(Reason::NoScreenChip)
+        );
+        let gpu = Choice::choose(None, &[chip(AMD, AMDGPU, true)], &manifests());
+        assert!(matches!(gpu, Choice::Vulkan { software: None, .. }));
+        assert_eq!(gpu.clone().for_login_screens(false), gpu);
+        assert_eq!(
+            gpu.for_login_screens(true),
+            Choice::Software(Reason::Rescue)
+        );
+        let user = Choice::choose(Some("wgpu"), &[], &manifests());
+        assert_eq!(user.clone().for_login_screens(false), user);
     }
 }

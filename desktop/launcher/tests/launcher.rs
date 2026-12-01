@@ -295,6 +295,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "touch".into(),
         args: vec!["started; touch injected".into()],
         dir: Some(dir.clone()),
+        app: None,
     };
     launcher::launch::spawn(&command).expect("started");
     let marker = dir.join("started; touch injected");
@@ -310,6 +311,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "/nonexistent/program".into(),
         args: Vec::new(),
         dir: None,
+        app: None,
     };
     assert!(matches!(
         launcher::launch::spawn(&missing),
@@ -320,6 +322,7 @@ fn a_program_starts_without_a_shell_in_its_directory() {
         program: "touch".into(),
         args: vec!["x".into()],
         dir: Some(dir.join("gone")),
+        app: None,
     };
     let error = launcher::launch::spawn(&nowhere).expect_err("no folder");
     assert!(matches!(
@@ -600,9 +603,7 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
         ("launcher-sherlock-1366", (1366.0, 768.0)),
     ] {
         let (launcher, _) = recorded();
-        let mut launcher = launcher
-            .with_screen(screen)
-            .with_sherlockd("/nonexistent/sherlockd".into());
+        let mut launcher = launcher.with_screen(screen).with_conversations(None);
         let _ = launcher.update(Message::Query("Relance front-next".into()));
         let _ = launcher.update(Message::Key(app::Key::Tab));
         assert!(launcher.sherlock);
@@ -657,7 +658,7 @@ fn the_journal_shows_what_sherlock_did_by_conversation_or_all() {
     let (launcher, _) = recorded();
     let mut launcher = launcher
         .with_screen((1920.0, 1080.0))
-        .with_sherlockd("/nonexistent/sherlockd".into())
+        .with_conversations(None)
         .with_journal(path.clone());
     let _ = launcher.update(Message::Query("Relance front-next".into()));
     let _ = launcher.update(Message::Key(app::Key::Tab));
@@ -708,7 +709,7 @@ fn the_plan_announced_first_shows_with_its_states() {
     let (launcher, _) = recorded();
     let mut launcher = launcher
         .with_screen((1920.0, 1080.0))
-        .with_sherlockd("/nonexistent/sherlockd".into());
+        .with_conversations(None);
     let _ = launcher.update(Message::Query("Installe Steam".into()));
     let _ = launcher.update(Message::Key(app::Key::Tab));
     launcher.conversation.exchanges.clear();

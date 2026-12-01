@@ -1,7 +1,8 @@
 //! Starting applications from their desktop entry, without a shell.
 //!
 //! Unlike the bar's monitoring commands, an application must outlive the dock: it gets its own
-//! process group, no death signal, and a thread reaps it when it exits.
+//! process group, no death signal, and a thread reaps it when it exits. It runs in a systemd
+//! scope of its own, its output in the user's journal (`mime_apps::launch`, lot D-53).
 
 use std::ffi::OsString;
 use std::io::{self, Read as _, Write as _};
@@ -67,7 +68,7 @@ pub fn launch_with(
         .split_first()
         .ok_or_else(|| LaunchError::NoCommand(app.id.clone()))?;
     let dir = app.path.as_deref().map(Path::new);
-    spawn(Path::new(program), args, dir, token)
+    spawn(Path::new(program), args, dir, token, Some(&app.id))
 }
 
 /// Program of the applications view (D-41, `docs/apps.md`).
@@ -85,7 +86,7 @@ pub fn applications_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 /// Opens the applications view, or closes it when it is open: a second one closes the first.
 pub fn toggle_applications() -> Result<u32, LaunchError> {
     let program = applications_program(|key| std::env::var_os(key));
-    spawn::<&str>(&program, &[], None, None)
+    spawn::<&str>(&program, &[], None, None, None)
 }
 
 /// Opens the trash in Evidence (`trash:///`, lot D-21j), found beside the session's programs or
@@ -100,7 +101,7 @@ pub fn open_in_evidence(what: &str) -> Result<u32, LaunchError> {
         .map(|dir| Path::new(&dir).join("evidence"))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| "evidence".into());
-    spawn(&program, &[what.to_owned()], None, None)
+    spawn(&program, &[what.to_owned()], None, None, Some(EVIDENCE))
 }
 
 /// The file manager: « Afficher dans Evidence » (lot D-21i).
@@ -112,7 +113,13 @@ pub fn show_in_evidence(folder: &Path) -> Result<u32, LaunchError> {
         .map(|dir| Path::new(&dir).join(EVIDENCE))
         .filter(|path| path.is_file())
         .unwrap_or_else(|| EVIDENCE.into());
-    spawn(&program, &[folder.display().to_string()], None, None)
+    spawn(
+        &program,
+        &[folder.display().to_string()],
+        None,
+        None,
+        Some(EVIDENCE),
+    )
 }
 
 /// Program of the launcher, Super + Space (`docs/launcher.md`).
@@ -131,7 +138,31 @@ pub fn launcher_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
 /// launcher closes, as with the shortcut.
 pub fn open_launcher() -> Result<u32, LaunchError> {
     let program = launcher_program(|key| std::env::var_os(key));
-    spawn::<&str>(&program, &[], None, None)
+    spawn::<&str>(&program, &[], None, None, None)
+}
+
+/// Sherlock's application, found as the launcher is: beside the session's programs, else in
+/// the `PATH`.
+pub fn sherlock_app_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    var("SHERLOCKOS_BIN")
+        .map(|dir| Path::new(&dir).join(crate::items::SHERLOCK_APP))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| crate::items::SHERLOCK_APP.into())
+}
+
+/// Opens Sherlock's application (ADR 0058, lot A-28h) with the activation `token` of the click:
+/// started again while open, it hands `show` to the one open and leaves. Without it (not
+/// installed), his panel in the launcher, as before (`open_sherlock`, lot D-21o).
+pub fn open_sherlock_app(token: Option<&str>) {
+    let program = sherlock_app_program(|key| std::env::var_os(key));
+    let id = Some(crate::items::SHERLOCK_APP);
+    match spawn::<&str>(&program, &[], None, token, id) {
+        Ok(pid) => tracing::info!(pid, "Sherlock's application"),
+        Err(error) => {
+            tracing::warn!(%error, "no Sherlock's application: his panel instead");
+            open_sherlock();
+        }
+    }
 }
 
 /// What a click on Sherlock did.
@@ -144,7 +175,7 @@ pub enum Opened {
 }
 
 /// Opens Sherlock's panel through the launcher's resident service, `sherlock` (lot D-21o): the
-/// click on Sherlock's icon until Sherlock has an application of its own (ADR 0058). Each
+/// click on Sherlock's icon when his application is missing (ADR 0058). Each
 /// click used to start a new launcher (lot P-02 made it resident), which handed `toggle` to
 /// the service and left; the panel of the search showed, or nothing when two clicks crossed.
 /// A second click closes the panel. On a thread: a click never waits for the service.
@@ -228,14 +259,24 @@ pub fn ask_service(path: &Path, line: &str) -> io::Result<()> {
     }
 }
 
-/// Starts `program` with `args`, in `dir`, and returns at once.
+/// Starts `program` with `args`, in `dir`, and returns at once. `app`: the application's id,
+/// for its scope and its journal (`mime_apps::launch`); without one (the launcher and the
+/// applications view, which hand the request to the one open and leave), no output.
 pub(crate) fn spawn<S: AsRef<std::ffi::OsStr>>(
     program: &Path,
     args: &[S],
     dir: Option<&Path>,
     token: Option<&str>,
+    app: Option<&str>,
 ) -> Result<u32, LaunchError> {
-    let mut command = Command::new(program);
+    let mut command = match app {
+        Some(id) => mime_apps::launch::command(id, program),
+        None => {
+            let mut command = Command::new(program);
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+            command
+        }
+    };
     give_token(&mut command, token);
     // The application gets the environment the dock started with, not its renderer choice:
     // a game launched from the dock must still see the NVIDIA card (ADR 0018).
@@ -243,8 +284,6 @@ pub(crate) fn spawn<S: AsRef<std::ffi::OsStr>>(
     command
         .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
         // Its own group: a Ctrl+C or a signal sent to the dock's group spares it.
         .process_group(0);
     if let Some(dir) = dir {

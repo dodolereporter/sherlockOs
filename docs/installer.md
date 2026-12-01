@@ -45,6 +45,21 @@ connection), followed to its end. The key's account needs polkit's yes for
 `enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
 account of ADR 0055 must keep these four.
 
+**A disk hidden by Intel's RAID mode** (lot S-34). Many laptops leave the factory with their
+SATA controller in « RAID » (Intel Rapid Storage Technology) or with VMD on: the NVMe disk sits
+behind a controller that Linux does not see through, and the Disk page would show nothing, or only
+a second disk. When `/sys` shows one of Intel's PCI devices of the RAID class (`8086`, class
+`0104`: RST's SATA controller or VMD) and `lsblk` shows no NVMe disk
+(`install_engine::controllers`), the page says so in amber, above the list or in place of « Je ne
+trouve aucun disque » (`installer-disk-raid`, `-fix`, `-windows`): set « SATA Mode » to AHCI or
+turn « VMD Controller » off in the BIOS, then start from the key again; with Windows on the disk,
+first suspend BitLocker and run `bcdedit /set {current} safeboot minimal`, let Windows start once
+in safe mode after the change, then `bcdedit /deletevalue {current} safeboot` (Microsoft's way,
+without which Windows no longer starts). When the kernel's `vmd` driver shows the disks behind
+VMD, nothing is said. Text alone until the warning icon reaches `sherlock-ui`. Tests: `cargo test
+-p install-engine controllers` (fake `/sys`: RST, VMD, AHCI, AMD's RAID, none) and `-p installer`
+(the page with and without the NVMe disk).
+
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
 a file.
@@ -130,7 +145,7 @@ One JSON object per line: `{"event":"step","step":"write-system","index":3,"coun
 | `account` | root locked, the user's account in `wheel`, its password through `chpasswd` | |
 | `keyring` | pacman's keyring made on the machine | |
 | `drivers` | What `sherlockos-hardware-packages` names for the machine (NVIDIA's modules, ASUS's tools), from the key's `/usr/share/sherlockos/installer/drivers`: copied into the system's pacman cache, then `pacman -U --needed`; nothing on a machine that needs nothing; a failure is said in the journal, never stops the installation (`docs/hardware.md`) | |
-| `initramfs` | `mkinitcpio -P`, with the chosen keyboard | |
+| `initramfs` | `mkinitcpio -P`, with the chosen keyboard: `linux`'s with the machine's drivers (`zz-sherlockos-autodetect.conf`), `linux-lts`'s with every one (its preset), lot S-31, `docs/splash.md` | |
 | `bootloader` | As the disk image (lot S-11c, `docs/disk.md`): the menu written on the EFI partition, `/efi/grub/grub.cfg`, by `sherlockos-grub-config` for the default subvolume; `grub-install --boot-directory=/efi` for the firmware's entry « SherlockOS » and the fallback path `EFI/BOOT/BOOTX64.EFI`; then the menu's theme, `sherlockos-boot-theme --no-probe` (lot S-19: the key is not listed as another system, the first boot that reaches the login screen probes) | |
 | `finish` | The journal copied, everything unmounted; with LUKS, the volume closed after every other mount of it is gone (a desktop session may have mounted it as it appeared), tried for a few seconds, a failure only a warning: everything is written by then (lot S-29) | |
 
@@ -185,7 +200,8 @@ The workflow Migrations refuses a pull request that changes the paths below with
 a line `no-migration: <why>` (`distro/update/check-migrations.sh`).
 
 **Written into the system image** by `distro/disk/build.sh` (the first installation of every
-machine):
+machine), most of it through the recipe it shares with the engine,
+`distro/disk/sherlockos-install-recipe` (`docs/disk.md`):
 
 | Item | Where | Class |
 | --- | --- | --- |
@@ -199,7 +215,7 @@ machine):
 | `/etc/pacman.conf` (`[sherlockos]`, the `Include` of the mirrorlists) | edited in place; a `backup` file of `pacman` | migration |
 | `/etc/pacman.d/sherlockos-mirrors` and its folder `0` | then rewritten by `sherlockos-update` | package (`sherlockos-update`) |
 | Units enabled: `snapper-timeline.timer`, `snapper-cleanup.timer`, `grub-btrfsd.service`, `greetd.service` | `/etc/systemd/system` | migration |
-| The key's settings copied from `distro/image/profile/airootfs`: `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
+| The key's settings copied from `distro/image/profile/airootfs` (`recipe-files.sh`): `/etc/locale.gen`, `/etc/sudoers.d/10-wheel`, `/etc/resolv.conf`, NetworkManager and systemd-resolved enabled, `display-manager.service`, the boot marker and its unit | `@` | migration (the boot marker: to leave installed systems) |
 | `/etc/locale.conf`, `/etc/vconsole.conf`, `/etc/X11/xorg.conf.d/00-keyboard.conf`, `/etc/localtime`, `/etc/hostname` | then rewritten by the installer | never (the user's choices) |
 | The locales generated, the initramfs of both kernels | `locale-gen`, `mkinitcpio -P` | package (pacman's hooks build them again) |
 | The migrations marked applied | `/var/lib/sherlockos/migration` | package (`sherlockos-migrate baseline`) |
@@ -218,6 +234,7 @@ machine):
 | `keyring` | pacman's keyring of the machine, filled with the keys of the keyring packages | package (the keyring packages fill it again) |
 | `drivers` | The packages the machine needs, and their files in `/var/cache/pacman/pkg` | package (systems installed before are offered them by `sherlockos-hardware-offer`) |
 | `initramfs` | Both kernels' initramfs, with the chosen keyboard | package (pacman's hooks) |
+| `initramfs` | `/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf`, `/etc/mkinitcpio.d/linux-lts.preset` | migration |
 | `bootloader` | `grub-install`: `EFI/SherlockOS/grubx64.efi` with the firmware's entry « SherlockOS », the fallback `EFI/BOOT/BOOTX64.EFI` | package (GRUB written again by its hook with the same options, lot S-25); the firmware's entry: never |
 | `finish` | `/var/log/sherlockos-install.log` | never |
 
@@ -261,10 +278,20 @@ serial port). The bench types it on the keyboard through QMP, as an AZERTY keybo
 25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
 `BOOT_KEYS_EVERY`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
-and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name
-« Camille Martin », password `sherlock`: on the bench's disk only. `just test-journey` then logs in
-with it on that disk (`docs/user-journey.md`).
+`just test-install-hardware <iso> <bus> [vga]` (lot S-36) installs `erase.json` on a disk plugged
+as real machines' are, then boots it alone plugged the same way: `nvme` (`/dev/nvme0n1`), `ahci`
+(SATA on q35's controller, `/dev/sda`) or `usb` (`usb-storage` on an xHCI controller, `/dev/sda`),
+the plan's target changed to match (`INSTALL_BUS`); with QEMU's standard VGA or `virtio`
+(virtio-gpu, `INSTALL_VGA`). What it proves: the engine names the partitions of each kind of disk
+(`nvme0n1p1`), the initramfs built on the key finds the disk when it is not virtio, and GRUB
+starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA`
+(`distro/tests/boot.sh`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
+the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
+SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name « Camille Martin », password `sherlock`: on the bench's disk
+only. `just test-journey` then logs in with it on that disk (`docs/user-journey.md`).
 
 ## Not done yet
 

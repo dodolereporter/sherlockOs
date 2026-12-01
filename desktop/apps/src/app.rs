@@ -1135,6 +1135,7 @@ impl View {
                 program,
                 args,
                 dir: None,
+                app: Some(evidence.entry.id.clone()),
             })
         });
         let Some(command) = command else {

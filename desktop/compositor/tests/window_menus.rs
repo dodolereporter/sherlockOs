@@ -44,7 +44,7 @@ mod tests {
     };
     use wayland_protocols::xdg::shell::client::{
         xdg_popup::{self, XdgPopup},
-        xdg_positioner::{Anchor as PopupAnchor, Gravity, XdgPositioner},
+        xdg_positioner::{Anchor as PopupAnchor, ConstraintAdjustment, Gravity, XdgPositioner},
         xdg_surface::{self, XdgSurface},
         xdg_toplevel::{self, XdgToplevel},
         xdg_wm_base::{self, XdgWmBase},
@@ -72,6 +72,8 @@ mod tests {
         entered: Option<u32>,
         /// The surface the pointer was on at each press.
         pressed: Vec<Option<u32>>,
+        /// The last place and size given to a menu, from its parent's geometry.
+        popup: Option<(i32, i32, i32, i32)>,
     }
 
     impl Dispatch<wl_registry::WlRegistry, ()> for Seen {
@@ -165,13 +167,22 @@ mod tests {
 
     impl Dispatch<XdgPopup, ()> for Seen {
         fn event(
-            _: &mut Self,
+            seen: &mut Self,
             _: &XdgPopup,
-            _: xdg_popup::Event,
+            event: xdg_popup::Event,
             _: &(),
             _: &Connection,
             _: &QueueHandle<Self>,
         ) {
+            if let xdg_popup::Event::Configure {
+                x,
+                y,
+                width,
+                height,
+            } = event
+            {
+                seen.popup = Some((x, y, width, height));
+            }
         }
     }
 
@@ -329,6 +340,11 @@ mod tests {
 
         /// A window of 600 × 500 and its xdg_surface.
         fn window(&mut self) -> (WlSurface, XdgSurface) {
+            self.window_sized((600, 500))
+        }
+
+        /// A window of `size` and its xdg_surface.
+        fn window_sized(&mut self, size: (i32, i32)) -> (WlSurface, XdgSurface) {
             let qh = self.queue.handle();
             let surface = self.bind::<WlCompositor>().create_surface(&qh, ());
             let xdg = self.bind::<XdgWmBase>().get_xdg_surface(&surface, &qh, ());
@@ -336,7 +352,7 @@ mod tests {
             let before = self.seen.configures;
             surface.commit();
             self.run_until("the window configure", |h| h.seen.configures > before);
-            self.draw(&surface, (600, 500), WINDOW_COLOR);
+            self.draw(&surface, size, WINDOW_COLOR);
             self.run_until("the window shown", |h| h.state.focused_window().is_some());
             self.settle();
             (surface, xdg)
@@ -368,6 +384,34 @@ mod tests {
             self.draw(&surface, (240, height), MENU_COLOR);
             self.settle();
             surface
+        }
+
+        /// A menu of 300 × 300 asked for at the bottom right corner of the window, going right
+        /// and down, which the positioner allows to `adjust`: where the compositor places it,
+        /// on the screen.
+        fn corner_menu(
+            &mut self,
+            parent: &XdgSurface,
+            adjust: ConstraintAdjustment,
+        ) -> Rectangle<i32, Logical> {
+            let window = self.state.focused_window().unwrap();
+            let area = self.state.space.element_geometry(&window).unwrap();
+            let qh = self.queue.handle();
+            let wm_base = self.bind::<XdgWmBase>();
+            let positioner = wm_base.create_positioner(&qh, ());
+            positioner.set_size(300, 300);
+            positioner.set_anchor_rect(area.size.w - 1, area.size.h - 1, 1, 1);
+            positioner.set_anchor(PopupAnchor::BottomRight);
+            positioner.set_gravity(Gravity::BottomRight);
+            positioner.set_constraint_adjustment(adjust);
+            let surface = self.bind::<WlCompositor>().create_surface(&qh, ());
+            let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+            let _popup = xdg.get_popup(Some(parent), &positioner, &qh, ());
+            self.seen.popup = None;
+            surface.commit();
+            self.run_until("the menu configure", |h| h.seen.popup.is_some());
+            let (x, y, w, h) = self.seen.popup.unwrap();
+            Rectangle::new((area.loc.x + x, area.loc.y + y).into(), (w, h).into())
         }
 
         /// The screen as the session draws it, once the window has opened; `None` without a
@@ -519,5 +563,50 @@ mod tests {
         let context = EGLContext::new(&display).ok()?;
         // SAFETY: the context was just created and is used by this thread only.
         unsafe { GlesRenderer::new(context) }.ok()
+    }
+
+    #[test]
+    fn a_window_menu_near_the_bottom_right_corner_stays_on_the_screen() {
+        let screen: Rectangle<i32, Logical> = Rectangle::from_size(SCREEN.into());
+        let both = |x, y| x | y;
+        for (adjust, how) in [
+            (
+                both(ConstraintAdjustment::FlipX, ConstraintAdjustment::FlipY),
+                "flipped",
+            ),
+            (
+                both(ConstraintAdjustment::SlideX, ConstraintAdjustment::SlideY),
+                "slid",
+            ),
+        ] {
+            let mut h = Harness::start();
+            let (_, xdg) = h.window_sized((1300, 800));
+            let window = h.state.focused_window().unwrap();
+            let area = h.state.space.element_geometry(&window).unwrap();
+            // Asked for, it would leave the screen on the right and at the bottom.
+            assert!(area.loc.x + area.size.w + 300 > SCREEN.0, "{area:?}");
+            assert!(area.loc.y + area.size.h + 300 > SCREEN.1, "{area:?}");
+            let menu = h.corner_menu(&xdg, adjust);
+            assert_eq!(menu.size, (300, 300).into(), "{how}");
+            assert!(
+                screen.contains_rect(menu),
+                "{how}: {menu:?} leaves the screen"
+            );
+            let corner = area.loc + area.size;
+            match how {
+                // On the other side of the corner: above it and on its left.
+                "flipped" => assert_eq!(
+                    menu.loc + menu.size,
+                    corner - Point::<i32, Logical>::from((1, 1))
+                ),
+                // Pushed against the edges of the screen.
+                _ => assert_eq!(menu.loc + menu.size, screen.size.to_point()),
+            }
+        }
+        // A menu that allows nothing stays where it asked, as the protocol wants.
+        let mut h = Harness::start();
+        let (_, xdg) = h.window_sized((1300, 800));
+        let menu = h.corner_menu(&xdg, ConstraintAdjustment::empty());
+        assert!(!screen.contains_rect(menu), "{menu:?}");
     }
 }
