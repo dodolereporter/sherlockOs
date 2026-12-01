@@ -74,6 +74,19 @@ done
 pacman -U --noconfirm --needed --asdeps "$output"/linux-headers-*.pkg.tar.zst \
     "$output"/linux-lts-headers-*.pkg.tar.zst "$output"/nvidia-utils-*.pkg.tar.zst \
     "$output"/nvidia-open-dkms-*.pkg.tar.zst "$output"/broadcom-wl-dkms-*.pkg.tar.zst
+
+# The date the modules are built at (lot S-39): the newest build date of the Arch packages they
+# are built from, so the same for the same set. Broadcom's sources print __DATE__ and __TIME__,
+# which GCC takes from SOURCE_DATE_EPOCH; with makepkg's default (now), each build of the same set
+# gave a different wl.ko, and the publication republished it under the same version (S-37).
+epoch="$(for package in "$output"/linux-headers-*.pkg.tar.zst \
+    "$output"/linux-lts-headers-*.pkg.tar.zst "$output"/nvidia-open-dkms-*.pkg.tar.zst \
+    "$output"/broadcom-wl-dkms-*.pkg.tar.zst; do
+    bsdtar -xOf "$package" .PKGINFO | sed -n 's/^builddate = //p'
+done | sort -n | tail -n 1)"
+[[ "$epoch" =~ ^[0-9]+$ ]] || fail "no build date in Arch's packages of the set"
+printf 'kernels: built as of %s (SOURCE_DATE_EPOCH=%s)\n' "$(date -u -d "@$epoch" '+%F %T')" "$epoch"
+
 # Only build dependencies: not published.
 rm -f "$output"/nvidia-open-dkms-* "$output"/broadcom-wl-dkms-*
 
@@ -81,7 +94,8 @@ for recipe in nvidia-open broadcom-wl; do
     rm -rf "${work:?}/$recipe"
     install -d -o builder -g builder "$work" "$work/$recipe"
     install -m 644 -o builder -g builder "$recipes/$recipe/PKGBUILD" "$work/$recipe/"
-    (cd "$work/$recipe" && runuser -u builder -- env SHERLOCKOS_LINUX="${set[linux]}" \
+    (cd "$work/$recipe" && runuser -u builder -- env SOURCE_DATE_EPOCH="$epoch" \
+        SHERLOCKOS_LINUX="${set[linux]}" \
         SHERLOCKOS_LINUX_LTS="${set[linux_lts]}" SHERLOCKOS_NVIDIA="${set[nvidia]}" \
         SHERLOCKOS_BROADCOM_WL="${set[broadcom_wl]}" makepkg --force --noconfirm --nodeps)
     cp "$work/$recipe"/*.pkg.tar.zst "$output/"
