@@ -7,6 +7,7 @@ use iced::widget::{Row, column, container, row, space};
 use iced::{Alignment, Element, Length, Padding};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::{self as cr, texts as t};
+use sherlock_ui::icon::Icon;
 use sherlock_ui::theme::Tone;
 use sherlock_ui::{color, metrics, typography};
 
@@ -344,7 +345,7 @@ impl App {
         if rows.is_empty() {
             rows.push(ui::description(t::HISTORY_EMPTY).into());
         }
-        let card = self.card(Some(t::HISTORY.get()), rows);
+        let card = self.card_with_icon(Icon::History, t::HISTORY.get(), rows);
         container(card)
             .id(crate::scroll::row(Setting::History))
             .into()
@@ -409,6 +410,11 @@ impl App {
                 .align_y(Alignment::Center)
                 .into(),
         };
+        // The author's circular arrow, as in the sidebar (lot E-20d).
+        let icon = crate::view::leading_icon(Icon::Update);
+        let line = row![icon, line]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Center);
         let line =
             row![space().height(metrics::SETTING_ROW_HEIGHT), line].align_y(Alignment::Center);
         let head = container(line)

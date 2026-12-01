@@ -105,7 +105,7 @@ a reduced picture blurs), compressed as much as the PNG encoder can, and `index.
 the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not square, is refused. 120 names are expected and all 120 have their picture, which a test
+is not square, is refused. 121 names are expected and all 121 have their picture, which a test
 checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
 `application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
 `application-x-sqlite3`) comes from his originals of 1254 pixels with a margin. His third lot
@@ -129,6 +129,12 @@ on Debian's 2.4), and a key keeps `application-pgp-keys`.
 
 ![Before: unknown or a blank sheet](evidence/types-before-e20b.png)
 ![After: each file with its badge](evidence/types-after-e20b.png)
+
+**The sixth lot** (lot E-20d): `sherlock-app`, the tile of Sherlock's application (his head on a
+blue rounded square, as `evidence` and `control-room`), in `apps` and the squircle family: its
+desktop entry names it, and hicolor keeps Sherlock's drawing under the same name for a session
+without SherlockOS's theme (`docs/sherlock-ui.md`). The six other pictures of the lot are
+interface icons of sherlock-ui, not of the theme.
 
 **The developer's files** (lot UI-13e): the author's fourth lot, 40 icons on the same sheet,
 each with a badge: a language, a format or a tool (Java, `.class`, `.jar`, Kotlin, Gradle,

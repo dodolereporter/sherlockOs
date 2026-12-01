@@ -118,3 +118,15 @@ consent-retenir = { $portee ->
     } : { $phrase }
 consent-lire-presse-papiers = Lire les derniers éléments que tu as copiés
 consent-chercher-presse-papiers = Chercher { $texte } dans ce que tu as copié
+consent-lister-bacs = Lister les bacs à sable de Sherlock
+consent-creer-bac = Créer un bac à sable fermé, sans réseau ni dossier à toi
+consent-donner-dossier-bac = Donner ton dossier { $projet } au bac à sable { $bac }, { $ecriture ->
+        [true] qu'il pourra modifier
+       *[other] en lecture seule
+    }
+consent-donner-reseau-bac = Donner Internet et le réseau de la machine au bac à sable { $bac }
+consent-executer-dans-bac = Exécuter { $commande } dans le bac à sable fermé { $bac }
+consent-executer-dans-bac-ouvert = Exécuter { $commande } dans le bac à sable { $bac }, qui a ton dossier ou le réseau
+consent-lire-fichier-bac = Lire { $chemin } dans le bac à sable { $bac }
+consent-ecrire-fichier-bac = Écrire { $chemin } dans le bac à sable { $bac }
+consent-jeter-bac = Jeter le bac à sable { $bac }

@@ -77,29 +77,66 @@ back read by the compositor; another application's text comes into the field (Ct
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
 D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page.
 
+### Sections of the sidebar (lot D-26t)
+
+The sidebar groups its pages in sections, as the settings of macOS and Windows do, each under
+its title in small grey capitals (sherlock-ui's `nav_section`, the one of Evidence's
+« Favoris »). The Reglages board has no sections (its twelve pages are flat): the grouping
+follows the rules of the board.
+
+| Section | Pages |
+| --- | --- |
+| « Connexions » ("Connections") | « Réseau », « Bluetooth » |
+| « Écrans et son » ("Displays and sound") | « Écrans », « Son » |
+| « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
+| « Saisie » ("Input") | « Clavier », « Pavé tactile et souris », « Langue et région », « Accessibilité » |
+| « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Presse-papiers » |
+| « Système » ("System") | « Énergie », « Mises à jour », « Applications par défaut », « Jeu et carte graphique », « Conteneurs » |
+| no title, at the bottom | « Sherlock », « À propos » |
+
+Each page says its section (`search::Page::section`, a `match` the compiler wants whole), and
+`Page::ALL` holds the pages in the sidebar's order, section by section: a new page is a variant,
+its place in `Page::ALL` and its arm in `section`. `Page::sections()` gives the sidebar, a section
+without a page left out. The titles are `cr-section-*` in `control-room.ftl`. The search is
+unchanged: while a query is typed, the sidebar shows its results, without sections. The titles
+take no focus: Tab goes down the entries in the order shown. The sidebar scrolls when the window
+is shorter than it, which the default window is.
+
+![Sections, in French](control-room/sections-fr.png)
+![Sections, in English](control-room/sections-en.png)
+
 Each page has its line icon in the sidebar (`search::Page::icon`); « Dock » and « À propos » take
 the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `docs/sherlock-ui.md`).
+« Conteneurs » and « Jeu et carte graphique » take the Reglages board's cube and gamepad
+(`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board). « Barre » and « Mises à jour »
+take the author's sixth lot (lot E-20d): `Icon::Bar`, a screen with its bar, and `Icon::Update`,
+a circular arrow, also at the head of « Mises à jour ». The rows that list what an update brings
+have the lot's pictures before their name (`view::row_icon`): the shield for « Sécurité », the
+parcel for « SherlockOS », « Arch Linux » and « Applications », the chip for « Pilotes »,
+« Firmwares » and « Pilote NVIDIA » (« Jeu et carte graphique »); « Historique » has the clock.
 
 | Page | Setting | File | Read by |
 | --- | --- | --- | --- |
-| « Écrans » | Arrangement (dragged), resolution, refresh, scale (100 to 200 %), rotation, main screen, on or off | `$XDG_CONFIG_HOME/sherlockos/displays.conf`, per screen (EDID), written by the compositor | Compositor, through `wlr-output-management` (ADR 0025) |
-| « Apparence » | Theme: Sombre, Clair, Auto, and the hours of Auto (half-hour steps) | `$XDG_CONFIG_HOME/appearance/appearance.conf` | Every program (`appearance-config`) |
-| « Apparence » | Wallpaper among the installed ones, « Suivre le thème » | `$XDG_CONFIG_HOME/sherlockos/wallpaper.conf` | Compositor |
-| « Dock » | Size, magnification and its strength, hiding, edge (on « Apparence » until D-26l); Sherlock in the dock; the downloads stack in the dock, how it opens (fan, grid, list, automatic), shows (its files stacked or the folder) and sorts | `$XDG_CONFIG_HOME/dock/dock.conf` (`IconSize`… `ShowSherlock`, `Stack`, `StackView`, `StackDisplay`, `StackSort`) | Dock, live |
-| « Clavier » | Layout (a menu of common xkb layouts, or « Celle du système »), delay before repetition (150 to 1000 ms) and repeats per second (2 to 50), a field to try them, the desktop's shortcuts listed | `$XDG_CONFIG_HOME/sherlockos/keyboard.conf` | Compositor |
-| « Pavé tactile et souris » | Right click: « Appuyer à deux doigts » (default) or « Coin en bas à droite »; tap to click; natural scrolling; speed; off while typing | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
-| « Pavé tactile et souris » | Gestures: three fingers down (« Rien » or « Réduire la fenêtre »), tap and drag, drag lock; the gestures that do not change are listed | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | Compositor |
-| « Pavé tactile et souris » | « Montrer les clics » | `$XDG_CONFIG_HOME/sherlockos/pointer.conf` | Compositor |
-| « Langue et région » | Language of the interface, region of the formats (an example under it), the keyboards in their order (added, moved, removed, `MAX_KEYBOARDS` at most), the time zone, found by a city or a country | `$XDG_CONFIG_HOME/locale.conf`, `$XDG_CONFIG_HOME/sherlockos/keyboard.conf`; the zone through `timedated` | The session (at the next login), the compositor, the system |
-| « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | Every application |
-| « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | Compositor (D-25a, D-25o) |
-| « Énergie » | When the screens go off without input: 1 to 60 minutes, or never (D-32); the brightness, the energy profile and the battery are not files (below) | `$XDG_CONFIG_HOME/sherlockos/power.conf` (`screen-off-minutes`) | Compositor (D-38) |
-| « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
-| « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | the launcher as its panel opens, the companion, the bar within 250 ms |
-| « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), updates waiting, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
-| « Sherlock », « Mémoire » | Sherlock's memory (lot A-23b): each fact read, changed in place (`sherlock_memory::sentence`'s rules: one line, 180 bytes, nothing hidden, no Markdown mark at its start, the reason shown otherwise) or forgotten, and « Tout oublier », pressed twice; read again each time the page opens, read and written off the interface thread; each change made on the file as it is when written, by the fact's text, so that a fact Sherlock kept meanwhile stays (lot A-23c) | `$XDG_STATE_HOME/sherlock/memoire.md` (`sherlock-memory`) | sherlockd's memory server (A-23) |
-| « Mises à jour » | The mode of the automatic updates (« Installer », « Me prévenir », « Jamais »), their time (half-hour steps) and the least battery they install on (lot D-26k3) | `/etc/sherlockos/update.conf` (`mode`, `time`, `min_battery`), through `pkexec sherlockos-update-settings` | `sherlockos-update` (S-19) |
-| « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | Every program that opens a file or a link |
+| « Écrans » | Arrangement (dragged), resolution, refresh, scale (100 to 200 %), rotation, main screen, on or off | `$XDG_CONFIG_HOME/sherlockos/displays.conf`, per screen (EDID), written by the compositor | « Compositor », « through `wlr-output-management` (ADR 0025) » |
+| « Apparence » | Theme: Sombre, Clair, Auto, and the hours of Auto (half-hour steps) | `$XDG_CONFIG_HOME/appearance/appearance.conf` | « Every program (`appearance-config`) » |
+| « Apparence » | Wallpaper among the installed ones, « Suivre le thème » | `$XDG_CONFIG_HOME/sherlockos/wallpaper.conf` | « Compositor » |
+| « Dock » | Size, magnification and its strength, hiding, edge (on « Apparence » until D-26l); Sherlock in the dock; the downloads stack in the dock, how it opens (fan, grid, list, automatic), shows (its files stacked or the folder) and sorts | `$XDG_CONFIG_HOME/dock/dock.conf` (`IconSize`… `ShowSherlock`, `Stack`, `StackView`, `StackDisplay`, `StackSort`) | « Dock », « live » |
+| « Barre » | The date before the time, the seconds, the battery's percentage (D-26s) | `$XDG_CONFIG_HOME/bar/bar.conf` (`[Bar]`: `ShowDate`, `ShowSeconds`, `BatteryPercent`) | « Bar », « live (500 ms) » |
+| « Jeu et carte graphique » | The card that draws the desktop (on « Écrans » until D-26s) | `$XDG_CONFIG_HOME/sherlockos/graphics.conf` (`main-card`) | « Compositor », « at the next session (D-40) » |
+| « Clavier » | Layout (a menu of common xkb layouts, or « Celle du système »), delay before repetition (150 to 1000 ms) and repeats per second (2 to 50), a field to try them, the desktop's shortcuts listed | `$XDG_CONFIG_HOME/sherlockos/keyboard.conf` | « Compositor » |
+| « Pavé tactile et souris » | Right click: « Appuyer à deux doigts » (default) or « Coin en bas à droite »; tap to click; natural scrolling; speed; off while typing | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | « Compositor » |
+| « Pavé tactile et souris » | Gestures: three fingers down (« Rien » or « Réduire la fenêtre »), tap and drag, drag lock; the gestures that do not change are listed | `$XDG_CONFIG_HOME/sherlockos/touchpad.conf` | « Compositor » |
+| « Pavé tactile et souris » | « Montrer les clics » | `$XDG_CONFIG_HOME/sherlockos/pointer.conf` | « Compositor » |
+| « Langue et région » | Language of the interface, region of the formats (an example under it), the keyboards in their order (added, moved, removed, `MAX_KEYBOARDS` at most), the time zone, found by a city or a country | `$XDG_CONFIG_HOME/locale.conf`, `$XDG_CONFIG_HOME/sherlockos/keyboard.conf`; the zone through `timedated` | « The session (at the next login) », « the compositor », « the system » |
+| « Son » | Output and microphone to use, the volume of each | PipeWire, through `pactl` | « Every application » |
+| « Verrouillage » | Delay before the lock: 1 to 60 minutes, or never; « Prévenir avant de verrouiller »: 5, 10, 15 or 30 s of darkened screens with a countdown, or « Non » (D-25o) | `$XDG_CONFIG_HOME/sherlockos/lock.conf` (`idle-minutes`, `warn-seconds`) | « Compositor (D-25a », « D-25o) » |
+| « Énergie » | When the screens go off without input: 1 to 60 minutes, or never (D-32); the brightness, the energy profile and the battery are not files (below) | `$XDG_CONFIG_HOME/sherlockos/power.conf` (`screen-off-minutes`) | « Compositor (D-38) » |
+| « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | « Compositor (D-42) » |
+| « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | « the launcher as its panel opens », « the companion », « the bar within 250 ms » |
+| « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), updates waiting, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | « `sherlockd --watch` », « at its next round (A-22) » |
+| « Sherlock », « Mémoire » | Sherlock's memory (lot A-23b): each fact read, changed in place (`sherlock_memory::sentence`'s rules: one line, 180 bytes, nothing hidden, no Markdown mark at its start, the reason shown otherwise) or forgotten, and « Tout oublier », pressed twice; read again each time the page opens, read and written off the interface thread; each change made on the file as it is when written, by the fact's text, so that a fact Sherlock kept meanwhile stays (lot A-23c) | `$XDG_STATE_HOME/sherlock/memoire.md` (`sherlock-memory`) | « sherlockd's memory server (A-23) » |
+| « Mises à jour » | The mode of the automatic updates (« Installer », « Me prévenir », « Jamais »), their time (half-hour steps) and the least battery they install on (lot D-26k3) | `/etc/sherlockos/update.conf` (`mode`, `time`, `min_battery`), through `pkexec sherlockos-update-settings` | « `sherlockos-update` (S-19) » |
+| « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | « Every program that opens a file or a link » |
 
 A file is only written once a setting changes: until then, the programs keep their own
 defaults. Writing never starts from what Control Room read when it opened: the file is read
@@ -159,7 +196,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`, `users`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `bar`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `containers`, `graphics`, `about`, `updates`, `users`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -237,9 +274,7 @@ dans le Dock » (`ShowSherlock`), « Afficher les téléchargements dans le Dock
 three choices of the stack's own menu (D-21k2), under the names that menu gives them:
 « Présenter le contenu comme », « Afficher comme », « Trier par ». While the stack is out of
 the dock, its three choices are disabled. The dock reads the file again within a moment of a
-change, as for the other settings. The bar has no setting of its own yet: Sherlock's head in it is
-on the « Sherlock » page (A-24c), and the icons kept beside the notification area are dragged
-there, not chosen here (the bar reads `bar.conf` only when it starts).
+change, as for the other settings. The bar's own settings are on « Barre » (D-26s).
 
 | Captures | |
 | --- | --- |
@@ -382,12 +417,18 @@ full name, its username and whether it is an administrator (in `wheel`, `Account
   `/var/lib/AccountsService/icons`, then removed; « Retirer » gives an empty path), and the
   password: the current one, the new one twice, through `passwd`, which asks the current one as
   pam_unix does (each answer written once its question shows, in the C locale): a wrong current
-  password and a new one refused (too short) are said apart.
+  password and a new one refused (too short) are said apart. « Type de compte » (lot D-26u):
+  « Administrateur » or « Standard » (`SetAccountType`, 1 or 0: AccountsService adds the account
+  to `wheel` or takes it out). Becoming standard is asked first, under the row (« Ne plus être
+  administrateur ? »): only another administrator can give the rights back.
 - « Autres comptes »: « Mot de passe… » gives another account a password (`SetPassword`, hashed
   first by `openssl passwd -6`, the password on its standard input only, as the installer does);
-  « Retirer… » asks whether to keep the home folder (`DeleteUser` with `removeFiles` false) or
-  delete it. The user's own account and the last administrator cannot be removed: the button is
-  disabled and the reason said.
+  « Rendre administrateur » or « Rendre standard » changes its type at once (`SetAccountType`,
+  polkit asking); « Retirer… » asks whether to keep the home folder (`DeleteUser` with
+  `removeFiles` false) or delete it. The user's own account and the last administrator cannot be
+  removed, and the last administrator, the user or another, cannot be made standard: the button
+  (or the segment) is disabled and the reason said; `Users::update` checks it again on what was
+  read last.
 - « Ajouter un compte »: full name, username (suggested from the first word of the name, without
   case nor accents, until typed; lowercase letters, digits, `-` and `_`, a letter first, 32 at
   most; one taken is said at once), the password twice, « Administrateur »: `CreateUser`, then
@@ -409,6 +450,85 @@ an account the installer made is read from `/etc/passwd` like any other.
 | Another account's password | ![Password](control-room/users-password-wide-dark.png) |
 | Adding an account | ![New account](control-room/users-add-wide-dark.png) |
 | Removing an account | ![Removal](control-room/users-remove-wide-dark.png) |
+| Becoming standard | ![Becoming standard](control-room/users-demote-wide-dark.png) |
+
+### Bar (D-26s)
+
+« Barre » sets what the top bar shows beside its icons, in `[Bar]` of `bar.conf`
+(`dock_config::bar`), which the bar follows live (`docs/bar.md`): « Afficher la date » (the short
+date before the time), « Afficher les secondes » (the clock ticks each second; the 12 or 24 hour
+format follows the region), « Afficher le pourcentage de la batterie ». Only the key that changes
+is written; the icons kept in the bar (`[Tray]`) stay as they are. A note says where the bar's
+other settings are: an icon of the notification area is kept by dragging it into the bar,
+Sherlock's head is on « Sherlock ».
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Bar](control-room/bar-wide-dark.png) |
+| Narrow, dark | ![Bar, narrow](control-room/bar-narrow-dark.png) |
+| In English | ![Bar, English](control-room/bar-en-wide-light.png) |
+
+### Containers (D-26s)
+
+« Conteneurs » reads Docker through the Engine API on the system's socket, `/run/docker.sock`
+(group `docker`, #682), with a small HTTP/1.1 client of its own (`src/containers.rs`: one request
+per connection, 5 s for a read, 40 s for a start or a stop, 60 s for the room taken, 8 MiB at
+most, chunked answers read; the same bounds as sherlockd's containers server), in a task as the
+page opens and every 5 s while it stays open. No `docker` command, no shell.
+
+- « Service Docker »: its version and « En marche ». Docker missing is a state of its own (ADR
+  0060), told apart: no `/usr/bin/dockerd`, « Docker n'est pas installé », with the module that
+  brings it (Development); the socket absent or refusing, « Arrêté », and « Démarrer »
+  (`systemctl start --no-block docker.service`, polkit asks an administrator's password); the
+  socket closed to the user, « Sans accès »: the account is not in `docker`, or was added since
+  the login.
+- « Tes conteneurs »: every container (`GET /containers/json?all=1`, 256 at most), running ones
+  first, each with its image, its Compose project (`com.docker.compose.project`) and its state;
+  « Arrêter » (`POST /containers/<id>/stop?t=10`) or « Démarrer » (`…/start`). Only an id of 64
+  hexadecimal digits Docker gave goes into a request. One container at a time; a refusal is said
+  in salmon on its line.
+- « Espace disque » (`GET /system/df`, read as the page opens): the images' layers, the
+  containers' own layers, the volumes Docker could measure, the build cache not shared with an
+  image, and their total. Nothing is deleted from here.
+- « Documentation de Docker » opens `docs.docker.com/get-started` in the default browser.
+
+The test answers as Docker on a socket of its own (`scenarios/containers.rs`).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Containers](control-room/containers-wide-dark.png) |
+| Narrow, light | ![Containers, narrow](control-room/containers-narrow-light.png) |
+| In English | ![Containers, English](control-room/containers-en-wide-light.png) |
+| Without the Development module | ![Containers, absent](control-room/containers-absent-wide-dark.png) |
+
+### Games and graphics card (D-26s)
+
+« Jeu et carte graphique » shows the graphics cards (`src/graphics.rs`), read from
+`/sys/class/drm/card*` (never a render node, nothing that wakes a card), the one the firmware
+booted on first: each named by hwdata's `pci.ids` as « À propos » names it, with its kernel driver
+(`amdgpu`, `i915`, `xe`, `nvidia`, `nouveau`, or none), whether a dedicated card sleeps
+(`power/runtime_status`: « En veille » or « Active »), and the screens plugged into it (its
+connectors whose `status` is `connected`; `eDP`, `LVDS` and `DSI` are « Écran intégré »). The
+cards are read again every 5 s while the page is open. With an NVIDIA card beside another chip,
+« Carte qui dessine le bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
+does not say which card it renders on, so the page shows the setting and which card each screen
+is plugged into.
+
+« Pilote NVIDIA », with an NVIDIA card: the version of `nvidia-utils` when NVIDIA's modules are
+installed (`pacman -Q`); else what `sherlockos-hardware-packages` names for the machine
+(`docs/hardware.md`): NVIDIA's open modules for a card from Turing on, with « Installer », or
+nouveau for an older card, with its firmware to install when missing. « Installer » runs the
+helper the session's offer and « Mises à jour » run, `pkexec sherlockos-hardware-install`
+(`updates::install_drivers`), which reads the list again itself; a refusal of polkit, a kernel
+that would come with them (status 3) and the restart needed are said. Nothing of Steam or of the
+game mode here yet: they come with J7.
+
+| Captures | |
+| --- | --- |
+| Wide, dark: NVIDIA's modules offered | ![Graphics](control-room/graphics-wide-dark.png) |
+| Narrow, dark | ![Graphics, narrow](control-room/graphics-narrow-dark.png) |
+| In English | ![Graphics, English](control-room/graphics-en-wide-light.png) |
+| NVIDIA's modules installed | ![Graphics, installed](control-room/graphics-installed-wide-dark.png) |
 
 ### Language and region (I-07)
 
@@ -479,12 +599,14 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | Module | Role | iced |
 | --- | --- | --- |
 | `settings` | Where the files are, reading them all, writing one: the `settings-files` crate (lot A-17), shared with Sherlock's settings server, which sets a key the same way (`Settings::set_key`) | no |
-| `search` | The pages, the settings of each, the search | no |
+| `search` | The pages and their sections, the settings of each, the search | no |
 | `thumbnails` | The installed wallpapers and their thumbnails | no |
 | `sound` | Outputs, microphones and volumes through `pactl` | no |
 | `apps` | The kinds of default applications, their choices, writing them | no |
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
+| `containers` | « Conteneurs » (lot D-26s): Docker's Engine API on its socket, the containers, the room taken, a start or a stop, the service started through `systemctl` | yes (`Containers::update`) |
+| `graphics` | « Jeu et carte graphique » (lot D-26s): the cards of `/sys/class/drm`, their driver, sleep and screens; NVIDIA's modules from `sherlockos-hardware-packages` and pacman, installed through `pkexec` | yes (`Graphics::update`) |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
 | `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |
 | `users` | What « Utilisateurs » shows and changes (lot D-26r): the accounts of AccountsService and their pictures, the forms, the calls with polkit's flag, the portal's file chooser, the picture prepared, `openssl passwd -6` and `passwd` driven question by question | yes (`Users::update`) |
@@ -513,6 +635,9 @@ configuration:
   two hours of the automatic theme never meet;
 - the search, without case nor accents, its order and its marks; a setting opened from the
   search opens its page and lights it;
+- the sidebar's sections and their order; in both languages, every title shown, one entry per
+  page, focused down the sidebar in the order shown, each opening its page; the sidebar scrolls
+  in the default window (`the_sidebar_shows_its_sections_and_tab_follows_them`, lot D-26t);
 - a click in the sidebar opens a page; in a narrow window the sidebar is folded, its button
   unfolds it, choosing a page folds it;
 - sound through a fake `pactl` that logs what it is asked: devices read without the monitors,
@@ -545,7 +670,9 @@ configuration:
   with the folder, never the user's own nor the last administrator; a picture chosen, square
   and 256 pixels, its scratch file removed; the own password through `passwd` (a wrong current
   password, a short new one, then done); polkit's refusal said; every call with the flag that
-  lets polkit ask; AccountsService absent;
+  lets polkit ask; AccountsService absent; an account's type (lot D-26u): another made an
+  administrator at once, the user made standard once asked (cancelled, then confirmed), never
+  the last administrator, the user or another, a refusal of polkit said;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

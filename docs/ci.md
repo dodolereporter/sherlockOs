@@ -55,7 +55,8 @@ Our packages and the `[sherlockos]` pacman repository are built by a third workf
 `kernels`, which builds the kernel set (`docs/kernels.md`); its job `repository` puts both
 together and signs them on `main`; then its job `image` builds and boots the disk of an installed
 system and the install key (`docs/disk.md`, `docs/image.md`), and `install` installs from that
-key (`docs/installer.md`), and `install-hardware` again on NVMe, SATA and USB disks and with
+key (`docs/installer.md`), then uses the installed system as a user would (`docs/user-journey.md`),
+and `install-hardware` again on NVMe, SATA and USB disks and with
 virtio-gpu, one machine each (lot S-36). It is heavy, so it
 only runs on a pull request that changes what the packages and the images are made of, on the
 commits of `main` that do, every Monday and by hand; when it runs, it must be green too.
@@ -180,7 +181,9 @@ log, and the check is green in a few seconds on GitHub's machines.
   test fails on the CI without it. `dbus-daemon` runs the private session buses of the
   notification daemon's tests (`desktop/notifications/tests/dbus.rs`). `mesa-vulkan-drivers`
   gives Mesa's software Vulkan driver (lavapipe), on which `sherlock-3d` renders the mascot off
-  screen (lot D-30). Any system library added here is also added to the prerequisites of the
+  screen (lot D-30). `bubblewrap` gives `bwrap`, which the sandboxes server's tests run
+  (`sherlock/sherlockd/tests/sandboxes_server.rs`, lot A-29), the user namespaces that Ubuntu
+  24.04's AppArmor restricts being allowed by `sysctl` first. Any system library added here is also added to the prerequisites of the
   local machine.
 - **Mascot.** `just mascot` downloads the 3D model of Sherlock (`sherlock.glb`, 1.4 MiB) from
   the public repository `dodolereporter/sherlock`, at the revision and SHA-256 pinned in the
@@ -218,7 +221,7 @@ pull request or `main` could read (GitHub's own rule for the caches of a branch)
 | Entry | Key | Written by | Read by | What it saves |
 | --- | --- | --- | --- | --- |
 | `arch-packages-<hash>` | `distro/arch/snapshot`: Arch's packages at that date never change | `image` on `main`, once per date | `packages` and `image` on GitHub's machines | The disk downloaded 1.6 GiB from `archive.archlinux.org`, about 16 of the 29 minutes of `image`, and the key 360 MiB more; `packages` 220 MiB |
-| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
+| `kernels-<hash>` | `distro/kernels/`, `distro/packages/nvidia-open/`, `distro/packages/broadcom-wl/`, `distro/arch/` | `kernels` on `main`, when its key is missing | `kernels` on a pull request | About 12 minutes of a machine: the kernels downloaded and their signatures checked, the NVIDIA modules built |
 
 Nothing is published from a cache. `main` always builds its kernel set and downloads what its own
 machines miss: the repository it signs and publishes holds only what that run built, checked and
@@ -458,7 +461,8 @@ Prerequisites of the local machine: `rustup`, `just`, `python3`, a C compiler (`
 Debian), the compositor libraries (`libxkbcommon-dev`, `libwayland-dev`, `libudev-dev`,
 `libinput-dev`, `libseat-dev`, `libgbm-dev` and `libdrm-dev` on Debian), the `Xwayland` server
 (`xwayland` package on Debian), Mesa's EGL (`libegl-mesa0`, without which the genie test only
-says it has nothing to draw with), `dbus-daemon` (package of the same name) and, for the
+says it has nothing to draw with), `dbus-daemon` (package of the same name), `bwrap` (`bubblewrap`; without it the sandboxes
+server's tests say so and pass) and, for the
 mascot's off-screen render on a machine without an AMD chip, Mesa's Vulkan drivers
 (`mesa-vulkan-drivers`). The tests of `sherlock-3d` need `just mascot` first; without the model
 they say so and pass.

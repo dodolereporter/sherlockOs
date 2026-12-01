@@ -227,6 +227,10 @@ test-install-hardware image bus vga="std":
 test-install-encrypted image:
     export INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted; {{ install_test }} {{ quote(image) }} distro/tests/install/encrypted.json
 
+# The user's journey on the disk test-install made: logged in on the login screen with the keyboard, locked and unlocked, every application of the menu started (docs/user-journey.md)
+test-journey disk="distro/tests/output/install/disk.qcow2":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}" distro/tests/journey.sh {{ quote(disk) }}
+
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
     distro/arch/container.sh distro/tests/upgrade/prepare.sh
@@ -316,6 +320,7 @@ check-scripts:
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
+    shellcheck -x distro/tests/journey.sh distro/tests/journey/*.sh
     shellcheck -x distro/disk/build.sh distro/disk/sherlockos-install-recipe distro/disk/recipe-files.sh distro/disk/tests/*.sh
     shellcheck -s sh distro/tests/laptop/guest-sleep.sh
 

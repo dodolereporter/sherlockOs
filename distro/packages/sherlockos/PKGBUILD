@@ -144,6 +144,12 @@ package_sherlockos-shell() {
   install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"
   install -Dm644 -t "$pkgdir/usr/share/sherlockos/lock" assets/lock/lock-dark.jpg \
     assets/lock/lock-light.jpg
+  # Sherlock's application, in the PATH as Evidence: its desktop entry runs `sherlock-app`
+  # (Q-105); its icon is the author's tile in SherlockOS's icon theme (lot E-20d).
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/sherlock-app "$pkgdir/usr/bin/sherlock-app"
+  install -Dm644 desktop/sherlock-app/sherlock-app.desktop \
+    "$pkgdir/usr/share/applications/sherlock-app.desktop"
   # The application icons, a hicolor theme that only the session sees.
   install -d "$pkgdir/usr/share/sherlockos/icons"
   cp -r --no-preserve=ownership desktop/sherlock-ui/icons/hicolor \
@@ -383,6 +389,11 @@ package_sherlockos-desktop() {
   cd "sherlockos-$pkgver"
   install -Dm644 distro/packages/sherlockos/laptop/logind.conf \
     "$pkgdir/usr/lib/systemd/logind.conf.d/50-sherlockos.conf"
+  # The webcam test tools of v4l-utils (ffmpeg's, for mpv) left out of the menu: qv4l2 cannot start
+  # without Qt's compatibility library, qvidcap shows nothing without a camera (lot Q-110). The
+  # session reads /usr/share/sherlockos before /usr/share (sherlockos-session).
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/applications" \
+    distro/packages/sherlockos/desktop/qv4l2.desktop distro/packages/sherlockos/desktop/qvidcap.desktop
 }
 
 package_sherlockos-greeter() {

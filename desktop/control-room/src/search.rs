@@ -11,7 +11,47 @@ use sherlock_ui::icon::Icon;
 use crate::apps::Kind;
 use crate::settings::File;
 
-/// A page of the sidebar, in its order.
+/// A section of the sidebar (lot D-26t), as the settings of macOS and Windows group theirs:
+/// a title in small grey capitals over its pages. The last one has no title: Sherlock and
+/// « À propos », alone at the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Connections,
+    DisplaysAndSound,
+    Personalization,
+    Input,
+    SecurityAndAccounts,
+    System,
+    Last,
+}
+
+impl Section {
+    /// In the sidebar's order.
+    pub const ALL: [Self; 7] = [
+        Self::Connections,
+        Self::DisplaysAndSound,
+        Self::Personalization,
+        Self::Input,
+        Self::SecurityAndAccounts,
+        Self::System,
+        Self::Last,
+    ];
+
+    /// Its title, `None` for the last one.
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Self::Connections => Some(t::SECTION_CONNECTIONS.get()),
+            Self::DisplaysAndSound => Some(t::SECTION_DISPLAYS_SOUND.get()),
+            Self::Personalization => Some(t::SECTION_PERSONALIZATION.get()),
+            Self::Input => Some(t::SECTION_INPUT.get()),
+            Self::SecurityAndAccounts => Some(t::SECTION_SECURITY.get()),
+            Self::System => Some(t::SECTION_SYSTEM.get()),
+            Self::Last => None,
+        }
+    }
+}
+
+/// A page of the sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     Displays,
@@ -21,6 +61,7 @@ pub enum Page {
     Energy,
     Appearance,
     Dock,
+    Bar,
     Keyboard,
     Language,
     Touchpad,
@@ -28,6 +69,8 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Containers,
+    Graphics,
     Updates,
     Users,
     Sherlock,
@@ -35,26 +78,64 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Self; 18] = [
+    /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
+    /// section the order its pages are shown in. A new page takes its place here and its
+    /// section in `section`.
+    pub const ALL: [Self; 21] = [
+        Self::Network,
+        Self::Bluetooth,
         Self::Displays,
         Self::Sound,
-        Self::Bluetooth,
-        Self::Network,
-        Self::Energy,
         Self::Appearance,
         Self::Dock,
+        Self::Bar,
         Self::Keyboard,
-        Self::Language,
         Self::Touchpad,
+        Self::Language,
+        Self::Accessibility,
+        Self::Users,
         Self::Lock,
         Self::Clipboard,
-        Self::Accessibility,
-        Self::DefaultApps,
+        Self::Energy,
         Self::Updates,
-        Self::Users,
+        Self::DefaultApps,
+        Self::Graphics,
+        Self::Containers,
         Self::Sherlock,
         Self::About,
     ];
+
+    /// The section of the sidebar it is shown in (lot D-26t).
+    pub fn section(self) -> Section {
+        match self {
+            Self::Network | Self::Bluetooth => Section::Connections,
+            Self::Displays | Self::Sound => Section::DisplaysAndSound,
+            Self::Appearance | Self::Dock | Self::Bar => Section::Personalization,
+            Self::Keyboard | Self::Touchpad | Self::Language | Self::Accessibility => {
+                Section::Input
+            }
+            Self::Users | Self::Lock | Self::Clipboard => Section::SecurityAndAccounts,
+            Self::Energy
+            | Self::Updates
+            | Self::DefaultApps
+            | Self::Graphics
+            | Self::Containers => Section::System,
+            Self::Sherlock | Self::About => Section::Last,
+        }
+    }
+
+    /// The sidebar: each section and its pages, in order; a section without a page is left
+    /// out.
+    pub fn sections() -> Vec<(Section, Vec<Self>)> {
+        Section::ALL
+            .into_iter()
+            .map(|section| {
+                let pages = Self::ALL.into_iter().filter(|p| p.section() == section);
+                (section, pages.collect::<Vec<_>>())
+            })
+            .filter(|(_, pages)| !pages.is_empty())
+            .collect()
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -65,6 +146,7 @@ impl Page {
             Self::Energy => t::ENERGY.get(),
             Self::Appearance => t::APPEARANCE.get(),
             Self::Dock => t::DOCK.get(),
+            Self::Bar => t::BAR.get(),
             Self::Keyboard => t::KEYBOARD.get(),
             Self::Language => t::LANGUAGE_PAGE.get(),
             Self::Touchpad => t::TOUCHPAD.get(),
@@ -72,6 +154,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD.get(),
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Containers => t::CONTAINERS.get(),
+            Self::Graphics => t::GRAPHICS_PAGE.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
@@ -89,6 +173,7 @@ impl Page {
             Self::Energy => t::ENERGY_ABOUT.get(),
             Self::Appearance => t::APPEARANCE_ABOUT.get(),
             Self::Dock => t::DOCK_ABOUT.get(),
+            Self::Bar => t::BAR_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
             Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
             Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
@@ -96,6 +181,8 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Containers => t::CONTAINERS_ABOUT.get(),
+            Self::Graphics => t::GRAPHICS_PAGE_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
@@ -113,6 +200,7 @@ impl Page {
             Self::Energy => "energy",
             Self::Appearance => "appearance",
             Self::Dock => "dock",
+            Self::Bar => "bar",
             Self::Keyboard => "keyboard",
             Self::Language => "language",
             Self::Touchpad => "touchpad",
@@ -120,6 +208,8 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Containers => "containers",
+            Self::Graphics => "graphics",
             Self::Updates => "updates",
             Self::Users => "users",
             Self::Sherlock => "sherlock",
@@ -140,6 +230,8 @@ impl Page {
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
             Self::Dock => Icon::Dock,
+            // The author's sixth lot (lot E-20d): a screen with its bar, the circular arrow.
+            Self::Bar => Icon::Bar,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -147,7 +239,10 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
-            Self::Updates => Icon::Restart,
+            // The Reglages board's.
+            Self::Containers => Icon::Cube,
+            Self::Graphics => Icon::Gamepad,
+            Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
@@ -189,6 +284,9 @@ pub enum Setting {
     StackView,
     StackDisplay,
     StackSort,
+    BarDate,
+    BarSeconds,
+    BarPercent,
     RightClick,
     TapToClick,
     NaturalScroll,
@@ -254,12 +352,19 @@ pub enum Setting {
     AccountName,
     AccountPicture,
     AccountPassword,
+    AccountType,
     OtherAccounts,
     AddAccount,
+    DockerService,
+    Containers,
+    DockerDisk,
+    DockerDocs,
+    Gpus,
+    NvidiaDriver,
 }
 
 impl Setting {
-    pub const ALL: [Self; 105] = [
+    pub const ALL: [Self; 115] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -291,6 +396,9 @@ impl Setting {
         Self::StackView,
         Self::StackDisplay,
         Self::StackSort,
+        Self::BarDate,
+        Self::BarSeconds,
+        Self::BarPercent,
         Self::RightClick,
         Self::TapToClick,
         Self::NaturalScroll,
@@ -363,8 +471,15 @@ impl Setting {
         Self::AccountName,
         Self::AccountPicture,
         Self::AccountPassword,
+        Self::AccountType,
         Self::OtherAccounts,
         Self::AddAccount,
+        Self::DockerService,
+        Self::Containers,
+        Self::DockerDisk,
+        Self::DockerDocs,
+        Self::Gpus,
+        Self::NvidiaDriver,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -377,7 +492,7 @@ impl Setting {
             Self::Scale => (Displays, t::SCALE.get(), t::DISPLAY_WORDS.get()),
             Self::Rotation => (Displays, t::ROTATION.get(), t::DISPLAY_WORDS.get()),
             Self::MainDisplay => (Displays, t::MAIN_DISPLAY.get(), t::DISPLAY_WORDS.get()),
-            Self::MainCard => (Displays, t::MAIN_CARD.get(), t::GRAPHICS_WORDS.get()),
+            Self::MainCard => (Graphics, t::MAIN_CARD.get(), t::GRAPHICS_WORDS.get()),
             Self::DisplayOn => (Displays, t::DISPLAY_ON.get(), t::DISPLAY_WORDS.get()),
             Self::Wifi => (Network, t::WIFI.get(), t::NETWORK_WORDS.get()),
             Self::Networks => (Network, t::NETWORKS.get(), t::NETWORK_WORDS.get()),
@@ -406,6 +521,9 @@ impl Setting {
             Self::StackView => (Dock, dock::VIEW_AS.get(), t::STACK_WORDS.get()),
             Self::StackDisplay => (Dock, dock::DISPLAY_AS.get(), t::STACK_WORDS.get()),
             Self::StackSort => (Dock, dock::SORT_BY.get(), t::STACK_WORDS.get()),
+            Self::BarDate => (Bar, t::BAR_DATE.get(), t::BAR_WORDS.get()),
+            Self::BarSeconds => (Bar, t::BAR_SECONDS.get(), t::BAR_WORDS.get()),
+            Self::BarPercent => (Bar, t::BAR_PERCENT.get(), t::BAR_WORDS.get()),
             Self::RightClick => (Touchpad, t::RIGHT_CLICK.get(), t::CLICK_WORDS.get()),
             Self::TapToClick => (Touchpad, t::TAP_TO_CLICK.get(), t::CLICK_WORDS.get()),
             Self::NaturalScroll => (Touchpad, t::NATURAL_SCROLL.get(), t::SCROLL_WORDS.get()),
@@ -515,8 +633,23 @@ impl Setting {
             Self::AccountName => (Users, t::FULL_NAME.get(), t::ACCOUNT_WORDS.get()),
             Self::AccountPicture => (Users, t::PICTURE.get(), t::PICTURE_WORDS.get()),
             Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
+            Self::AccountType => (Users, t::ACCOUNT_TYPE.get(), t::ACCOUNT_TYPE_WORDS.get()),
             Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
             Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
+            Self::DockerService => (
+                Containers,
+                t::DOCKER_SERVICE.get(),
+                t::CONTAINERS_WORDS.get(),
+            ),
+            Self::Containers => (
+                Containers,
+                t::CONTAINER_LIST.get(),
+                t::CONTAINERS_WORDS.get(),
+            ),
+            Self::DockerDisk => (Containers, t::DOCKER_DISK.get(), t::DOCKER_DISK_WORDS.get()),
+            Self::DockerDocs => (Containers, t::DOCKER_DOCS.get(), t::CONTAINERS_WORDS.get()),
+            Self::Gpus => (Graphics, t::GPUS.get(), t::GPUS_WORDS.get()),
+            Self::NvidiaDriver => (Graphics, t::NVIDIA_DRIVER.get(), t::NVIDIA_WORDS.get()),
         }
     }
 
@@ -533,6 +666,11 @@ impl Setting {
                 _ => File::Wallpaper,
             },
             Page::Dock => File::Dock,
+            Page::Bar => File::Bar,
+            Page::Graphics => match self {
+                Self::MainCard => File::Graphics,
+                _ => return None,
+            },
             Page::Touchpad => match self {
                 Self::ShowClicks => File::Pointer,
                 _ => File::Touchpad,
@@ -557,8 +695,8 @@ impl Setting {
                 _ => File::Alerts,
             },
             Page::Accessibility => File::Appearance,
-            Page::Displays if self == Self::MainCard => File::Graphics,
             Page::Displays
+            | Page::Containers
             | Page::Sound
             | Page::Bluetooth
             | Page::Network
@@ -652,6 +790,38 @@ fn find(text: &str, word: &str) -> Option<Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot D-26t: the sidebar's sections, their pages in order, and `Page::ALL` in the same
+    /// order, so that a page has one place.
+    #[test]
+    fn the_sidebar_groups_the_pages_in_sections() {
+        use Page::*;
+        let sections = Page::sections();
+        let expected = [
+            (Section::Connections, vec![Network, Bluetooth]),
+            (Section::DisplaysAndSound, vec![Displays, Sound]),
+            (Section::Personalization, vec![Appearance, Dock, Bar]),
+            (
+                Section::Input,
+                vec![Keyboard, Touchpad, Language, Accessibility],
+            ),
+            (Section::SecurityAndAccounts, vec![Users, Lock, Clipboard]),
+            (
+                Section::System,
+                vec![Energy, Updates, DefaultApps, Graphics, Containers],
+            ),
+            (Section::Last, vec![Sherlock, About]),
+        ];
+        assert_eq!(sections, expected);
+        let flat: Vec<Page> = sections.into_iter().flat_map(|(_, p)| p).collect();
+        assert_eq!(flat, Page::ALL, "Page::ALL is in the sidebar's order");
+        // Every section but the last has a title; the last, Sherlock and « À propos », none.
+        for section in Section::ALL {
+            let title = section.title();
+            assert_eq!(title.is_none(), section == Section::Last, "{section:?}");
+            assert!(title.is_none_or(|t| !t.is_empty()));
+        }
+    }
 
     fn names(query: &str) -> Vec<&'static str> {
         search(query)
