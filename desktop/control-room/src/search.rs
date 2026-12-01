@@ -260,7 +260,7 @@ impl Page {
             Self::Modules => Icon::Package,
             Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
-            Self::Security => Icon::Lock,
+            Self::Security => Icon::Shield,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
