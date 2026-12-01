@@ -434,7 +434,7 @@ package_sherlockos-hardware() {
     linux-firmware-mediatek linux-firmware-realtek linux-firmware-atheros
     linux-firmware-broadcom linux-firmware-cirrus linux-firmware-ti linux-firmware-other
     sof-firmware alsa-ucm-conf bluez bluez-utils power-profiles-daemon fwupd
-    libnotify polkit
+    libnotify polkit pciutils usbutils xdg-user-dirs
   )
   cd "sherlockos-$pkgver"
   local folder=distro/packages/sherlockos/hardware
@@ -447,6 +447,11 @@ package_sherlockos-hardware() {
     "$pkgdir/etc/xdg/autostart/sherlockos-hardware-offer.desktop"
   install -Dm644 "$folder/org.sherlockos.hardware.policy" \
     "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.hardware.policy"
+  # The hardware report, and the notification of the devices without a driver (lot S-35).
+  install -Dm755 "$folder/sherlockos-hardware" "$pkgdir/usr/bin/sherlockos-hardware"
+  install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-notify"
+  install -Dm644 "$folder/sherlockos-hardware-notify.desktop" \
+    "$pkgdir/etc/xdg/autostart/sherlockos-hardware-notify.desktop"
 }
 
 package_sherlockos-hw-asus() {
