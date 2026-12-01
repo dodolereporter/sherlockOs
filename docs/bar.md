@@ -673,7 +673,8 @@ that is neither the old one nor the new one.
 
 It has the entries of the Menus board: a header with the user name and « Session ouverte »,
 then « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
-(Super+L), the compositor's shortcuts, « Fermer la session », « Éteindre ». Since D-36d they act. The
+(Super+L), « Changer d'utilisateur » (lot D-24p, ADR 0056), the compositor's shortcuts,
+« Fermer la session », « Éteindre ». Since D-36d they act. The
 board's « Mises à jour » and « Passer en mode jeu » are not shown since D-20f: nothing is behind
 them yet, and an entry that does nothing misleads.
 
@@ -681,6 +682,7 @@ them yet, and an entry that does nothing misleads.
 | --- | --- |
 | « À propos de cet ordinateur », « Réglages » | Starts Control Room (`control-room`, beside the session's programs in `$SHERLOCKOS_BIN` when it is there, else in the `PATH`: lot Q-39), without a shell, with the renderer variables the bar was given (`sherlock_ui::gpu::for_child`), and waits for it on a thread of its own: no zombie. Control Room has no « À propos » page yet, nor a way to be opened on a page: both open its first page |
 | « Verrouiller » | The command of the « Verrouiller » button of the control centre (`loginctl lock-session`), at once |
+| « Changer d'utilisateur » | Starts `sherlockos-switch-user` (`$SHERLOCKOS_BIN`, as Control Room), in one click: it locks the session, then shows a login screen on a free console from 8 to 12 (`docs/greeter.md`). With a session on every console, the session is locked all the same, and its lock screen's own button says why |
 | « Fermer la session », « Éteindre » | A first click arms the entry, which reads « Reclique pour confirmer » under the veil, and the menu stays open; a second click at least 400 ms later (`CONFIRM_DELAY`, a double click only arms) runs the control centre's command. Another entry, Escape or a click elsewhere disarms it. A Mac asks before it logs out or powers off; this asks in the menu itself, where the click was |
 
 Every other entry closes the menu once it has run.

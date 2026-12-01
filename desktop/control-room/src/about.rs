@@ -286,9 +286,11 @@ fn disk(place: &Path) -> Option<(u64, u64)> {
 }
 
 /// Starts `program` with `args` (the browser on the release notes), and waits for it on a
-/// thread of its own, so that it never stays a zombie. Its failure goes to the log.
+/// thread of its own, so that it never stays a zombie. Its failure goes to the log; the
+/// program runs in a systemd scope of its own, its output in the user's journal (lot D-53).
 pub fn launch(program: std::ffi::OsString, args: Vec<std::ffi::OsString>) {
-    let mut command = std::process::Command::new(&program);
+    let id = program.to_string_lossy().into_owned();
+    let mut command = mime_apps::launch::command(&id, &program);
     command.args(&args);
     sherlock_ui::gpu::for_child(&mut command);
     match command.spawn() {

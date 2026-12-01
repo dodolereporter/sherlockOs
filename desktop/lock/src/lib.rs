@@ -4,6 +4,7 @@
 //! user. The compositor keeps the session locked whatever happens to this program. See
 //! `docs/lock.md`.
 
+pub mod admin;
 pub mod app;
 pub mod background;
 pub mod form;
@@ -11,6 +12,7 @@ pub mod machine;
 pub mod moving;
 pub mod pam;
 pub mod status;
+pub mod switch;
 pub mod throttle;
 pub mod view;
 
@@ -122,7 +124,13 @@ pub fn run(rescue: bool) -> Result<(), Error> {
             Arc::new(throttle::Throttled::new(pam::Pam)),
             Arc::new(machine::Systemctl),
         )
-        .with_shown_name(&user.real_name);
+        .with_shown_name(&user.real_name)
+        // « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, beside this program.
+        .with_switcher(Arc::new(switch::Program::default()))
+        // Other sessions open: an administrator's password before a power off (ADR 0056).
+        .with_admin(Arc::new(admin::Logind {
+            preferred: Some(rustix::process::getuid().as_raw()),
+        }));
         if rescue { lock.rescue() } else { lock }
     };
     let first = Mutex::new(Some(make(user.clone())));

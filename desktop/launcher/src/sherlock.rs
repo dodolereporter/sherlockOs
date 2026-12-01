@@ -658,12 +658,15 @@ pub struct Journal<'a, M> {
     pub filter: Box<dyn Fn(bool) -> M + 'a>,
 }
 
+/// Sherlock's application, its program and its desktop id.
+pub const APP_ID: &str = "sherlock-app";
+
 /// Sherlock's application: beside the session's programs, or in the `PATH`.
 pub fn app_program() -> PathBuf {
     std::env::var_os("SHERLOCKOS_BIN")
-        .map(|dir| PathBuf::from(dir).join("sherlock-app"))
+        .map(|dir| PathBuf::from(dir).join(APP_ID))
         .filter(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from("sherlock-app"))
+        .unwrap_or_else(|| PathBuf::from(APP_ID))
 }
 
 /// The service's word for a refusal, as a `failed` event gives it: `no-service` when it cannot

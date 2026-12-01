@@ -534,9 +534,9 @@ not reach the thread (a drag right after the window opened). Lot E-21 adds what 
 the author's laptop, where a drag seemed to select instead: the thread says once what the
 compositor offers (`drag and drop ready`, with the seat, the data device and the primary
 selection), and warns when there is no data device, when the interface has no thread to send
-the drag to (not on Wayland), or when the thread is gone. Started from the dock or the
-launcher, Evidence has its standard error thrown away, so these lines go to its own log (see
-"Log").
+the drag to (not on Wayland), or when the thread is gone. These lines go to its own log (see
+"Log"), and to the journal when the session started it (`journalctl --user -t evidence`, lot
+D-53).
 
 The thread is the interface's from the start (lot Q-87): the application takes its link as it is
 built, not once the window's `Opened` has come back with the window's handles. The compositor
@@ -767,8 +767,9 @@ on the AMD chip) is the next suspect, not D-Bus.
 
 Lot E-21. Evidence writes its log to `$XDG_STATE_HOME/sherlockos/evidence.log`
 (`~/.local/state/sherlockos/evidence.log`), beside the session's `session.log`, as well as to
-its standard error: the dock and the launcher throw that away, and Evidence's lines never
-reached the session's log. Without `RUST_LOG`, the filter is `warn,evidence=info`: the start's
+its standard error: the dock and the launcher used to throw that away, and Evidence's lines
+never reached the session's log. Since lot D-53 the standard error of an Evidence the session
+started is in the user's journal (`journalctl --user -t evidence`, `docs/app-logs.md`). Without `RUST_LOG`, the filter is `warn,evidence=info`: the start's
 steps, each step of a drag and drop, what failed. The file is kept from one start to the next,
 created readable by its owner only (it names files); past 2 MiB (`log_file::MAX`) it moves to
 `evidence.log.old` and starts again, at a start as along the way. A panic is logged there before

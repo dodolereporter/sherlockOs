@@ -111,7 +111,7 @@ pub fn open_with(app: &DesktopEntry, paths: &[PathBuf]) {
         return;
     };
     let dir = app.path.as_deref().map(Path::new);
-    match crate::launch::spawn(Path::new(&program), &args, dir, None) {
+    match crate::launch::spawn(Path::new(&program), &args, dir, None, Some(&app.id)) {
         Ok(pid) => tracing::info!(app = %app.id, pid, count = paths.len(), "files opened"),
         Err(error) => tracing::warn!(%error, app = %app.id, "files not opened"),
     }

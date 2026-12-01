@@ -93,6 +93,7 @@ impl Apps {
             program,
             args,
             dir: app.working_dir.clone(),
+            app: Some(app.id.clone()),
         })
     }
 

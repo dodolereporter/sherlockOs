@@ -104,6 +104,13 @@ impl Departure {
         }
     }
 
+    /// Its command already ran (logind stops the machine after an administrator's password,
+    /// ADR 0056): the screen only leaves.
+    pub fn already_run(mut self) -> Self {
+        self.ran = true;
+        self
+    }
+
     /// How black the screen is at `now`, from 0 to 1.
     pub fn black(&self, now: Duration) -> f32 {
         let since = now.saturating_sub(self.at);

@@ -420,6 +420,9 @@ package_sherlockos-greeter() {
     "$pkgdir/usr/lib/sherlockos/greetd-switch.toml"
   install -Dm644 distro/packages/sherlockos/greeter/50-sherlockos-switch-user.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-switch-user.rules"
+  # Powering off with other sessions open asks an administrator's password (ADR 0056 amended).
+  install -Dm644 distro/packages/sherlockos/greeter/50-sherlockos-multiple-sessions.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-multiple-sessions.rules"
 }
 
 package_sherlockos-mascot() {

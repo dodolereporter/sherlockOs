@@ -1033,6 +1033,7 @@ impl Launcher {
                     program: program.clone(),
                     args: vec!["--".into(), value.into()],
                     dir: None,
+                    app: None,
                 };
                 self.start(&command)
             }
@@ -1133,6 +1134,7 @@ impl Launcher {
             program: crate::sherlock::app_program().into_os_string(),
             args: vec!["--open".into(), id.as_str().into()],
             dir: None,
+            app: Some(String::from(crate::sherlock::APP_ID)),
         };
         self.start(&command)
     }
