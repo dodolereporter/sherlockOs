@@ -9,7 +9,7 @@
 //! - [`claude_code`]: the provider that hands the conversation to Claude Code.
 //! - [`process`]: started processes never outlive sherlockd.
 //! - [`notifications_server`]: the MCP server of the desktop's notifications (A-27).
-//! - [`packages_server`], [`apt`]: the MCP server of the packages, on APT (A-15).
+//! - [`packages_server`], [`pacman`]: the MCP server of the packages, on pacman (A-15, A-15p).
 //! - [`games_server`], [`games`]: the MCP server of the games and their launchers (A-18).
 //! - [`services_server`]: the MCP server of the systemd units and their journal (A-16).
 //! - [`settings_server`]: the MCP server of the settings, by Control Room's functions (A-17).
@@ -27,7 +27,6 @@
 //! Architecture and rules: `docs/sherlockd.md`.
 
 pub mod agent;
-pub mod apt;
 pub mod attachments;
 pub mod broker;
 pub mod claude_code;
@@ -44,6 +43,7 @@ pub mod model;
 pub mod notifications_server;
 pub mod own_server;
 pub mod packages_server;
+pub mod pacman;
 pub mod process;
 pub mod project;
 pub mod proxy;

@@ -65,8 +65,8 @@ cr-alert-battery = Batterie usée
 cr-alert-battery-help = Quand ta batterie ne tient plus sa charge d'origine.
 cr-alert-battery-percent = Seuil de la batterie
 cr-alert-battery-percent-help = La part de sa charge d'origine en dessous de laquelle Sherlock te prévient.
-cr-alert-updates = Mises à jour de sécurité
-cr-alert-updates-help = Quand des correctifs de sécurité attendent d'être installés.
+cr-alert-updates = Mises à jour en attente
+cr-alert-updates-help = Quand des mises à jour trouvées attendent que tu les installes.
 cr-alert-words = sherlock alertes surveillance prévenir disque plein service panne batterie usée mises à jour sécurité
 
 cr-memory = Mémoire

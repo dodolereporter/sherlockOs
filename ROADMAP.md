@@ -296,13 +296,14 @@ daemon, and is to be tried with the real Claude Code and Docker.
 | A-13 | MCP server: files, limited to the allowed folders | Done |
 | A-14 | MCP server: containers, on the Docker API; the "restart front-next" scenario | Done |
 | A-15 | MCP server: packages (read, plan, apply through polkit) (ADR 0038) | Done |
+| A-15p | The packages server on pacman, the system updated whole by sherlockos-update; the updates watcher on its state (ADR 0057, proposed) | Done |
 | A-16 | MCP server: services and system logs | Done |
 | A-17 | MCP server: settings, network, sound | Done |
 | A-18 | MCP server: games, and the compositor's activation token (ADR 0044) | Done |
 | A-19a to A-19e2 | "Ask Sherlock" panel in the launcher: the conversation, the plan and the state of its steps, the journal | Done |
 | A-20a to A-20g | Security review: a corpus of hidden instructions, the consent window's arguments, consent fatigue, sessions in the journal | Done |
 | A-21 | One plan, one consent: the whole plan shown once, each destructive step held on its own (ADR 0031 amended) | Done |
-| A-22a to A-22c | Useful alerts only: full disk, failed unit, worn battery, security updates; set in Control Room's Sherlock page | Done |
+| A-22a to A-22c | Useful alerts only: full disk, failed unit, worn battery, updates waiting; set in Control Room's Sherlock page | Done |
 | A-23 | Local memory: a file of the user's, a fact kept with a consent on its exact sentence (ADR 0041) | Done |
 | A-24a, A-24b | Sherlock's single state, published by `sherlockd`; his head in the bar shows it | In review (#491, #492) |
 | A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | The companion (A-24d) done; the panel following the state (A-24e) in review |
