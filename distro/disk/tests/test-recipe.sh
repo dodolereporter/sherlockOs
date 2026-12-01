@@ -89,7 +89,7 @@ if grep -q '^LANG=fr' "$files/etc/locale.conf"; then submenu="Instantanés"; fi
 check "grub-btrfs's submenu in the system's language" grep -qx "GRUB_BTRFS_SUBMENUNAME=\"$submenu\"" \
     "$root/etc/default/grub-btrfs/config"
 check "grub-btrfs writes in /efi/grub" grep -qx 'GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"' "$root/etc/default/grub-btrfs/config"
-check "the kernel's command line names no subvolume" grep -qx 'rw console=tty0 console=ttyS0,115200' "$root/etc/kernel/cmdline"
+check "the kernel's command line names no subvolume nor console" grep -qx 'rw' "$root/etc/kernel/cmdline"
 for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migrate baseline' \
     'systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service greetd.service'; do
     check "runs in the system: $command" grep -qxF "$command" "$work/chroot.log"
