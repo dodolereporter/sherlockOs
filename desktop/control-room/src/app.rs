@@ -496,6 +496,8 @@ pub enum Message {
     /// « Mises à jour » (lot D-26k): the settings and the state read, a change, an action of
     /// the service asked.
     Updates(crate::updates::Msg),
+    /// « Utilisateurs » (lot D-26r): the accounts read, a form, a change asked or ended.
+    Users(crate::users::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -591,6 +593,8 @@ pub struct App {
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
+    /// The accounts and what is changed of them (lot D-26r).
+    pub(crate) users: crate::users::Users,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -685,6 +689,7 @@ impl App {
             about: None,
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
+            users: crate::users::Users::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -742,10 +747,15 @@ impl App {
             false => Task::none(),
         };
         let updates = updates.map(Message::Updates);
+        let users = match app.page == Page::Users {
+            true => app.users.update(crate::users::Msg::Tick),
+            false => Task::none(),
+        };
+        let users = users.map(Message::Users);
         (
             app,
             Task::batch([
-                load, audio, catalog, bluetooth, network, about, energy, updates,
+                load, audio, catalog, bluetooth, network, about, energy, updates, users,
             ]),
         )
     }
@@ -938,6 +948,9 @@ impl App {
             }
             Message::Updates(message) => {
                 return self.updates.update(message).map(Message::Updates);
+            }
+            Message::Users(message) => {
+                return self.users.update(message).map(Message::Users);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1259,6 +1272,13 @@ impl App {
                 let tick = self.updates.update(crate::updates::Msg::Tick);
                 let extras = self.updates.update(crate::updates::Msg::ReadExtras);
                 return Task::batch([tick, extras]).map(Message::Updates);
+            }
+            // The accounts, read as the page opens (lot D-26r); a form left is closed.
+            if page == Page::Users {
+                self.sidebar.show(now, false);
+                self.users.form = crate::users::Form::None;
+                let tick = self.users.update(crate::users::Msg::Tick);
+                return tick.map(Message::Users);
             }
         }
         self.sidebar.show(now, false);
