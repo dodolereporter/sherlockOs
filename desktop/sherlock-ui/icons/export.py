@@ -19,7 +19,7 @@ gi.require_version("Rsvg", "2.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf, Rsvg  # noqa: E402
 
-IDS = ("evidence", "inquiry", "control-room", "sherlock", "lab", "games", "installer")
+IDS = ("evidence", "inquiry", "control-room", "sherlock", "lab", "games", "installer", "sherlock-app")
 OPTICAL = "-16"
 # Night blue of the desktop, behind the legibility board.
 DESKTOP = 0x0E1A2EFF

@@ -80,6 +80,8 @@ pub const CONTEXTS: [Context; 4] = [
             "games",
             "installer",
             "inquiry",
+            // The Sherlock application (lot A-28), its tile from the author's sixth lot (E-20d).
+            "sherlock-app",
             // The Applications view of the dock.
             "view-app-grid",
             // The pages of Control Room, as macOS's Settings draws them.

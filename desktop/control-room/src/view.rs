@@ -344,6 +344,30 @@ impl App {
         ui::card(column).width(Length::Fill).into()
     }
 
+    /// `card` whose title has `icon` before it (lot E-20d).
+    pub(crate) fn card_with_icon<'a>(
+        &self,
+        icon: Icon,
+        title: &'a str,
+        rows: Vec<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        let title = row![
+            leading_icon(icon),
+            ui::body(title)
+                .size(typography::CARD_TITLE_SIZE)
+                .font(typography::UI_SEMIBOLD),
+        ]
+        .spacing(metrics::GAP_ICON);
+        let mut column = Column::new().push(title);
+        for (i, line) in rows.into_iter().enumerate() {
+            if i > 0 {
+                column = column.push(ui::divider());
+            }
+            column = column.push(line);
+        }
+        ui::card(column).width(Length::Fill).into()
+    }
+
     /// A setting: its name and help on the left, its control on the right; in a narrow page,
     /// a wide control goes under them, full width. Lit when the search opened it.
     pub(crate) fn row<'a>(
@@ -376,6 +400,13 @@ impl App {
                 .color(color::palette().text_secondary),
         ]
         .width(Length::Fill);
+        // The author's pictures before the rows that list what an update brings (lot E-20d).
+        let label: Element<'a, Message> = match row_icon(setting) {
+            Some(icon) => row![leading_icon(icon), label]
+                .spacing(metrics::GAP_ICON)
+                .into(),
+            None => label.into(),
+        };
         let stacked = wide && width < cr::STACK_WIDTH;
         let line: Element<'a, Message> = if stacked {
             column![label, control]
@@ -412,4 +443,26 @@ impl App {
             })
             .into()
     }
+}
+
+/// The picture before a row's name, for the rows that have one (lot E-20d): the shield of the
+/// security fixes, the parcel of the packages, the chip of the drivers and the firmware.
+pub(crate) fn row_icon(setting: Setting) -> Option<Icon> {
+    match setting {
+        Setting::SecurityFixes => Some(Icon::Shield),
+        Setting::OurPackages | Setting::ArchPackages | Setting::FlatpakApps => Some(Icon::Package),
+        Setting::Drivers | Setting::Firmware | Setting::NvidiaDriver => Some(Icon::Chip),
+        _ => None,
+    }
+}
+
+/// `icon` before a name, level with its first line.
+pub(crate) fn leading_icon<'a>(icon: Icon) -> Element<'a, Message> {
+    let tint = color::palette().text_secondary;
+    container(ui::icon(icon, metrics::ICON_SIZE, tint))
+        .padding(Padding {
+            top: cr::LEADING_ICON_TOP,
+            ..Padding::ZERO
+        })
+        .into()
 }
