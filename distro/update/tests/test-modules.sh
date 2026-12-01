@@ -107,7 +107,7 @@ check "the data it keeps" grep -qx 'keep /var/lib/docker' "$root/out"
 modules module_plan add office >"$root/out"
 check "a module installed: nothing to add" grep -qx 'installed=yes' "$root/out"
 modules module_plan remove office >"$root/out"
-check "the plan of a removal: pacman -Rsp" called 'pacman -Rsp --noconfirm --print-format remove %n %v sherlockos-module-office'
+check "the plan of a removal: pacman -Rsp" called 'pacman -Rsp --noconfirm --print-format remove %n %v %s sherlockos-module-office'
 
 fresh
 modules module_add development >"$root/out"

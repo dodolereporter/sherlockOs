@@ -30,7 +30,7 @@ One path for Control Room and Sherlock, in `sherlockos-update` (its functions in
 | Command | Who | What it does |
 | --- | --- | --- |
 | `sherlockos-update module list` | Anyone | Each module and option, `installed` or `absent` |
-| `sherlockos-update module plan add\|remove <id>` | Anyone | What would change: `install` and `remove` lines from pacman (an addition on the databases of the last check, the upgrade waiting included), the units started or stopped, the Flathub application, the data kept; nothing is locked nor changed |
+| `sherlockos-update module plan add\|remove <id>` | Anyone | What would change: `install <name> <version> <download size>` and `remove <name> <version> <installed size>` lines from pacman (an addition on the databases of the last check, the upgrade waiting included), the units started or stopped, the Flathub application, the data kept; nothing is locked nor changed |
 | `sherlockos-update module add\|remove <id>` | root | What the unit runs |
 
 Control Room and Sherlock start `sherlockos-module@add-<id>.service` or `@remove-<id>` through
@@ -114,6 +114,7 @@ the systems installed before, so that the upgrade test compares like with like
 
 ## Next
 
-In order (ADR 0060): the installer's page « Modules » and the engine's `pacstrap` of the modules;
-Control Room's page « Modules »; the CI's installs of the base alone and of every module, and the
+Control Room's page « Modules » is there (lot S-30e, `docs/control-room.md`): the list, the plan
+before the password, the unit, the run followed. In order (ADR 0060): the installer's page
+« Modules » and the engine's `pacstrap` of the modules; the CI's installs of the base alone and of every module, and the
 module added then removed; Sherlock's module tools and offers.

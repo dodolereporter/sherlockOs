@@ -110,7 +110,8 @@ the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `doc
 « Conteneurs » and « Jeu et carte graphique » take the Reglages board's cube and gamepad
 (`Icon::Cube`, `Icon::Gamepad`, the gamepad of the Panels board). « Barre » and « Mises à jour »
 take the author's sixth lot (lot E-20d): `Icon::Bar`, a screen with its bar, and `Icon::Update`,
-a circular arrow, also at the head of « Mises à jour ». The rows that list what an update brings
+a circular arrow, also at the head of « Mises à jour »; « Modules » (S-30e) its parcel,
+`Icon::Package`. The rows that list what an update brings
 have the lot's pictures before their name (`view::row_icon`): the shield for « Sécurité », the
 parcel for « SherlockOS », « Arch Linux » and « Applications », the chip for « Pilotes »,
 « Firmwares » and « Pilote NVIDIA » (« Jeu et carte graphique »); « Historique » has the clock.
@@ -196,7 +197,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `bar`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `containers`, `graphics`, `about`, `updates`, `users`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `bar`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `containers`, `graphics`, `modules`, `about`, `updates`, `users`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -530,6 +531,52 @@ game mode here yet: they come with J7.
 | In English | ![Graphics, English](control-room/graphics-en-wide-light.png) |
 | NVIDIA's modules installed | ![Graphics, installed](control-room/graphics-installed-wide-dark.png) |
 
+### Modules (S-30e)
+
+« Modules », in « Système » after « Mises à jour », adds and removes the modules of ADR 0060
+(`docs/modules.md`), through the one path
+Sherlock takes too, `sherlockos-update module` (`src/modules.rs`). Nothing runs as root in
+Control Room, and nothing is read off the interface thread.
+
+- **The list**, as the page opens: `sherlockos-update module list` (the meta-packages installed are
+  the only truth), the modules this Control Room knows in their order, WPS Office under Office.
+  Each with its name and what it brings (sherlock-ui's `modules.ftl`, shared with the installer)
+  and its size: what its own packages download when it is absent (`module plan add`, the packages
+  already installed left out: they are the system's update), what removing it would free when it
+  is there (`module plan remove`, installed sizes). Without a check of the updates yet, the plan
+  cannot be made and the page says the size comes after one. WPS Office, from Flathub, has none.
+- **« Ajouter… » or « Retirer… » first shows the plan**, under the module: the packages added and
+  how much they download, the system's update made in the same transaction, what comes from
+  Flathub, the services started or stopped, the packages removed and what they free, what stays
+  (Docker's data, the Steam library), and that the administrator's password is asked. A removal
+  pacman refuses, because another package requires one of the module (`sherlockos-desktop` of
+  the transition on a system not migrated yet), says which and by what, in salmon, and offers no
+  confirmation.
+- **The confirmation** starts `sherlockos-module@<verb>-<id>.service` with
+  `systemctl start --no-block`, as « Mises à jour » starts its units: its polkit rule asks the
+  administrator's password (`auth_admin_keep`). A refusal is said on the module's line. The run
+  is the system's: closing the window never stops pacman.
+- **The run**, read every 5 s while the page is open from `/var/lib/sherlockos-update/module`:
+  its step and a bar (« Ajout en cours. Étape 2 sur 3 : téléchargement. »), whoever started it
+  (Sherlock too): nothing else is offered meanwhile. Its end, on its line: « Module ajouté. »,
+  « Reconnecte-toi pour utiliser Docker » after Development, « Redémarre pour finir » with
+  « Redémarrer » when the system's update made with it asks it, « Module retiré. Tes données
+  restent. ». A failure in a sentence of its own: an update held back, no release followed yet,
+  the download, no snapshot, pacman (with the snapshot to go back to), Flathub; else the unit's
+  journal. A run said running whose unit is no longer active, or a unit that failed before it
+  wrote anything, is said failed.
+
+The search finds each module by its name and by what it brings (« steam », « docker », « gimp »).
+The test answers as `sherlockos-update`, pacman and systemctl (`scenarios/modules.rs`).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Modules](control-room/modules-wide-dark.png) |
+| Narrow, light | ![Modules, narrow](control-room/modules-narrow-light.png) |
+| In English | ![Modules, English](control-room/modules-en-wide-light.png) |
+| The plan of an addition | ![Plan](control-room/modules-plan-wide-dark.png) |
+| An addition under way | ![Progress](control-room/modules-progress-wide-dark.png) |
+| A removal refused | ![Refused](control-room/modules-required-wide-dark.png) |
 ### Security (ADR 0059)
 
 « Sécurité », in the section « Sécurité et comptes », shows how the machine starts and how its disk
@@ -624,6 +671,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `containers` | « Conteneurs » (lot D-26s): Docker's Engine API on its socket, the containers, the room taken, a start or a stop, the service started through `systemctl` | yes (`Containers::update`) |
+| `modules` | « Modules » (lot S-30e): `sherlockos-update module list` and `plan`, the module's packages told from the system's update, a removal pacman refuses, the unit started through `systemctl`, the state of the run | yes (`Modules::update`) |
 | `graphics` | « Jeu et carte graphique » (lot D-26s): the cards of `/sys/class/drm`, their driver, sleep and screens; NVIDIA's modules from `sherlockos-hardware-packages` and pacman, installed through `pkexec` | yes (`Graphics::update`) |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
 | `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |

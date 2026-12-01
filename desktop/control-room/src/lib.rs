@@ -19,6 +19,7 @@ pub mod graphics;
 pub mod instance;
 pub(crate) mod lists;
 pub mod memory;
+pub mod modules;
 pub mod network;
 mod pages;
 pub mod scroll;

@@ -316,6 +316,7 @@ impl App {
                 Page::Users => self.users_page(inner),
                 Page::Containers => self.containers_page(inner),
                 Page::Graphics => self.graphics_page(inner),
+                Page::Modules => self.modules_page(inner),
                 Page::Security => self.security_page(inner),
             };
             Column::new()

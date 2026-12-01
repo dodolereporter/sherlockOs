@@ -131,7 +131,7 @@ module_plan() {
             return 0
         fi
         mapfile -t targets < <(module_removed "$id")
-        pacman -Rsp --noconfirm --print-format 'remove %n %v' "${targets[@]}"
+        pacman -Rsp --noconfirm --print-format 'remove %n %v %s' "${targets[@]}"
         for unit in $(module_value "$id" stop); do
             printf 'stop %s\n' "$unit"
         done

@@ -777,6 +777,65 @@ cr-nvidia-unknown-help = Les pilotes proposés pour ta machine n’ont pas pu ê
 cr-nvidia-not-installed = Pas installé
 cr-gpus-words = carte cartes graphique gpu amd intel nvidia radeon geforce pilote écran veille jeu jeux
 cr-nvidia-words = pilote nvidia driver modules nouveau installer version jeu jeux geforce rtx
+cr-modules = Modules
+cr-modules-about = Ce que tu ajoutes au système : bureautique, jeux, développement, création.
+cr-modules-loading = Lecture des modules…
+cr-modules-unavailable = Les modules n’ont pas pu être lus.
+cr-modules-intro = Le socle est toujours là : le bureau, Evidence, Control Room, Sherlock, Firefox et Kitty. Ajoute ce qui te sert, retire ce qui ne te sert plus : tes données restent.
+cr-module-installed = Installé
+cr-module-download = Environ { $size } à télécharger.
+cr-module-on-disk = Installé, environ { $size } sur le disque.
+cr-module-size-unknown = Sa taille se calcule après une recherche de mises à jour.
+cr-module-add = Ajouter…
+cr-module-remove = Retirer…
+cr-module-confirm-add = Ajouter
+cr-module-confirm-remove = Retirer
+cr-module-planning = Calcul de ce qui change…
+cr-module-plan-add = { $count ->
+    [one] Un paquet ajouté, { $size } à télécharger.
+   *[other] { $count } paquets ajoutés, { $size } à télécharger.
+}
+cr-module-plan-updates = { $count ->
+    [one] Le système se met à jour en même temps : un paquet.
+   *[other] Le système se met à jour en même temps : { $count } paquets.
+}
+cr-module-plan-parent = Le module { $module } est ajouté d’abord.
+cr-module-plan-flathub = Depuis Flathub : { $app }.
+cr-module-plan-remove = { $count ->
+    [one] Un paquet retiré, { $size } libérés.
+   *[other] { $count } paquets retirés, { $size } libérés.
+}
+cr-module-plan-start = Services démarrés : { $units }.
+cr-module-plan-stop = Services arrêtés : { $units }.
+cr-module-plan-kept = Ce qui reste : { $kept }.
+cr-module-plan-password = Ton mot de passe d’administrateur est demandé pour confirmer.
+cr-module-plan-nothing = Rien ne change : c’est déjà fait.
+cr-module-no-check = Recherche d’abord des mises à jour dans « Mises à jour » : ce qui change se calcule sur la dernière recherche.
+cr-module-required = Retrait impossible : { $package } est requis par { $by }.
+cr-module-plan-failed = Ce qui change n’a pas pu être calculé.
+cr-module-refused = Refusé : rien n’a changé.
+cr-module-adding = Ajout en cours. Étape { $number } sur { $total } : { $step }.
+cr-module-removing = Retrait en cours…
+cr-module-step-check = recherche des mises à jour
+cr-module-step-download = téléchargement
+cr-module-step-install = installation et point de retour
+cr-module-step-flathub = installation depuis Flathub
+cr-module-added = Module ajouté.
+cr-module-removed = Module retiré. Tes données restent.
+cr-module-relogin = Module ajouté. Reconnecte-toi pour utiliser Docker : ton compte rejoint le groupe docker à la prochaine connexion.
+cr-module-restart = Module ajouté, avec une mise à jour du système : redémarre pour finir.
+cr-module-failed-held = Une mise à jour attend les modules NVIDIA de son noyau : le module sera ajouté quand elle sera passée.
+cr-module-failed-no-release = Le système n’a encore suivi aucune version : recherche d’abord des mises à jour.
+cr-module-failed-download = Les paquets n’ont pas pu être téléchargés. Vérifie ta connexion, puis réessaie.
+cr-module-failed-snapshot = Aucun point de retour n’a pu être pris : rien n’a changé.
+cr-module-failed-pacman = pacman a échoué. Le système peut revenir au point de retour { $number } depuis le menu de démarrage.
+cr-module-failed-flathub = Flathub n’a pas répondu : WPS Office n’est pas installé. Réessaie plus tard.
+cr-module-failed = Ça n’a pas abouti. Le journal en dit plus : journalctl -u { $unit }
+cr-module-office-words = bureautique libreoffice texte traitement tableur présentation pdf impression imprimante images vidéo module logiciel ajouter retirer installer désinstaller
+cr-module-wps-words = wps office bureautique flathub propriétaire word excel module logiciel ajouter retirer installer désinstaller
+cr-module-gaming-words = jeux jeu steam proton 32 bits manette module logiciel ajouter retirer installer désinstaller
+cr-module-development-words = développement docker compose git compiler gcc make conteneurs programmation code module logiciel ajouter retirer installer désinstaller
+cr-module-creation-words = création gimp krita kdenlive audacity inkscape dessin photo vidéo son montage graphisme module logiciel ajouter retirer installer désinstaller
 
 # "Security" (ADR 0059).
 cr-security = Sécurité
