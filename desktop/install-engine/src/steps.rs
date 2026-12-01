@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plan::{Layout, Plan, Shrink};
+use crate::plan::{Language, Layout, Plan, Shrink};
 
 /// Size of the EFI partition made when the disk is erased: GRUB, and room for the firmware
 /// updates of fwupd.
@@ -665,6 +665,29 @@ pub fn x11_keyboard(layout: &str, variant: &str) -> String {
     text
 }
 
+/// grub-btrfs's configuration with the name of its submenu in the system's language: the
+/// image's is English, the default; the other lines kept.
+pub fn grub_btrfs_config(current: &str, language: Language) -> String {
+    let name = match language {
+        Language::En => "Snapshots",
+        // Shown in the menu, in French (check-language: allow-next-line)
+        Language::Fr => "Instantanés",
+    };
+    current
+        .lines()
+        .map(|line| {
+            if line
+                .trim_start_matches('#')
+                .starts_with("GRUB_BTRFS_SUBMENUNAME=")
+            {
+                format!("GRUB_BTRFS_SUBMENUNAME=\"{name}\"\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect()
+}
+
 /// `/etc/vconsole.conf` with its `KEYMAP` set, the other lines (the font) kept.
 pub fn vconsole(current: &str, keymap: &str) -> String {
     let mut out: String = current
@@ -678,6 +701,18 @@ pub fn vconsole(current: &str, keymap: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// grub-btrfs's submenu in the system's language: « Snapshots », « Instantanés ».
+    #[test]
+    fn the_snapshots_submenu_speaks_the_system_language() {
+        let image = "#GRUB_BTRFS_TITLE_FORMAT=(\"date\")\nGRUB_BTRFS_SUBMENUNAME=\"Snapshots\"\nGRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n";
+        let fr = grub_btrfs_config(image, Language::Fr);
+        // check-language: allow-next-line
+        assert!(fr.contains("GRUB_BTRFS_SUBMENUNAME=\"Instantanés\"\n"));
+        assert!(fr.contains("GRUB_BTRFS_GRUB_DIRNAME=\"/efi/grub\"\n"));
+        assert!(fr.starts_with("#GRUB_BTRFS_TITLE_FORMAT"));
+        assert_eq!(grub_btrfs_config(&fr, Language::En), image);
+    }
+
     use super::*;
 
     #[test]
@@ -1005,15 +1040,17 @@ mod tests {
             .join("../../distro/packages/sherlockos/hardware/sherlockos-hardware-packages");
         let root =
             std::env::temp_dir().join(format!("install-engine-drivers-{}", std::process::id()));
-        let machine = |name: &str, vendor: &str, devices: &[(&str, &str)]| {
+        // Each device: its vendor, class and device ID (an RTX 3060 is 2520, lot S-32).
+        let machine = |name: &str, vendor: &str, devices: &[(&str, &str, &str)]| {
             let sys = root.join(name);
             std::fs::create_dir_all(sys.join("class/dmi/id")).unwrap();
             std::fs::write(sys.join("class/dmi/id/sys_vendor"), format!("{vendor}\n")).unwrap();
-            for (number, (id, class)) in devices.iter().enumerate() {
+            for (number, (id, class, model)) in devices.iter().enumerate() {
                 let device = sys.join(format!("bus/pci/devices/0000:0{number}:00.0"));
                 std::fs::create_dir_all(&device).unwrap();
                 std::fs::write(device.join("vendor"), format!("{id}\n")).unwrap();
                 std::fs::write(device.join("class"), format!("{class}\n")).unwrap();
+                std::fs::write(device.join("device"), format!("{model}\n")).unwrap();
             }
             let out = std::process::Command::new("sh")
                 .arg(&script)
@@ -1025,15 +1062,18 @@ mod tests {
             driver_files(&String::from_utf8(out.stdout).unwrap(), lists).0
         };
         let reference = [
-            ("0x1002", "0x030000"),
-            ("0x10de", "0x030200"),
-            ("0x10de", "0x040300"),
+            ("0x1002", "0x030000", "0x1636"),
+            ("0x10de", "0x030200", "0x2520"),
+            ("0x10de", "0x040300", "0x228e"),
         ];
         let files = machine("g713im", "ASUSTeK COMPUTER INC.", &reference);
         let qemu = machine(
             "qemu",
             "QEMU",
-            &[("0x8086", "0x060000"), ("0x1234", "0x030000")],
+            &[
+                ("0x8086", "0x060000", "0x29c0"),
+                ("0x1234", "0x030000", "0x1111"),
+            ],
         );
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(

@@ -656,6 +656,18 @@ impl ClaudeCode {
         self.memory = data;
     }
 
+    /// The files the user attached (lot A-28f, `attachments::as_data`), as data after the
+    /// memory, never in the system instructions.
+    pub fn with_attachments(&mut self, data: String) {
+        if data.is_empty() {
+            return;
+        }
+        if !self.memory.is_empty() {
+            self.memory.push_str("\n\n");
+        }
+        self.memory.push_str(&data);
+    }
+
     pub fn prompt(&self, request: &str) -> String {
         if self.memory.is_empty() {
             return self.prompt_without_memory(request);

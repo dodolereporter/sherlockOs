@@ -1,0 +1,63 @@
+#!/bin/sh
+# In the user's session (/etc/xdg/autostart): when devices of this machine have no driver
+# (`sherlockos-hardware unbound`, lot S-35), says which in a notification, once for the same list,
+# and offers to save the hardware report to join to the report of a problem. Never on the install
+# key. Its texts are interface text, in French. SHERLOCKOS_KEY stands for /run/archiso in its
+# test.
+set -u
+[ -e "${SHERLOCKOS_KEY:-/run/archiso}" ] && exit 0
+devices=$(sherlockos-hardware unbound)
+[ -n "$devices" ] || exit 0
+state=${XDG_STATE_HOME:-$HOME/.local/state}/sherlockos
+[ "$(cat "$state/hardware-unbound" 2>/dev/null)" = "$devices" ] && exit 0
+mkdir -p "$state"
+printf '%s\n' "$devices" >"$state/hardware-unbound"
+
+# What each device is, from its class, in words.
+names=$(echo "$devices" | while read -r bus _ class id; do
+	case "$bus:$class" in
+	# check-language: allow-next-line
+	pci:0280 | pci:0d*) what="ta carte Wi-Fi" ;;
+	# check-language: allow-next-line
+	pci:02*) what="ta carte réseau" ;;
+	# check-language: allow-next-line
+	pci:03*) what="ta carte graphique" ;;
+	# check-language: allow-next-line
+	pci:04*) what="ta puce son" ;;
+	# check-language: allow-next-line
+	pci:0805) what="ton lecteur de cartes" ;;
+	# check-language: allow-next-line
+	pci:01*) what="un contrôleur de disques" ;;
+	# check-language: allow-next-line
+	pci:0c03) what="un contrôleur USB" ;;
+	# check-language: allow-next-line
+	usb:e0) what="un adaptateur Bluetooth" ;;
+	# check-language: allow-next-line
+	usb:0e) what="une caméra" ;;
+	# check-language: allow-next-line
+	usb:01) what="un appareil audio USB" ;;
+	# check-language: allow-next-line
+	usb:08) what="un disque USB" ;;
+	# check-language: allow-next-line
+	*) what="un appareil USB réseau" ;;
+	esac
+	printf '%s (%s), ' "$what" "$id"
+done)
+names=${names%, }
+
+notify() { notify-send --app-name=SherlockOS --icon=dialog-information "$@"; }
+# check-language: allow-next-line
+title="Certains appareils n'ont pas de pilote"
+# check-language: allow-next-line
+body="Aucun pilote ne fait marcher $names. Enregistre le rapport du matériel et joins-le à ton signalement."
+answer=$(notify --wait --action=save="Enregistrer le rapport" --action=later="Plus tard" "$title" "$body")
+[ "$answer" = save ] || exit 0
+folder=$(xdg-user-dir DOCUMENTS 2>/dev/null)
+[ -d "$folder" ] || folder=$HOME
+# check-language: allow-next-line
+file="$folder/rapport-materiel.txt"
+if sherlockos-hardware report >"$file" 2>/dev/null; then
+	# check-language: allow-next-line
+	notify "Rapport du matériel enregistré" "Il est dans $file."
+fi
+exit 0

@@ -503,3 +503,140 @@ cr-disk = Disque du système
 cr-free-room = { $size } libres.
 cr-version-words = version build noyau linux mise à jour notes nouveautés nom de code sherlockos
 cr-machine-words = ordinateur matériel modèle processeur cpu mémoire ram carte graphique gpu disque stockage
+
+# « Mises à jour » (lot D-26k).
+cr-updates = Mises à jour
+cr-updates-about = SherlockOS, ses pilotes et tes applications, à jour, avec un retour possible.
+cr-updates-loading = Lecture…
+cr-update-status = État des mises à jour
+cr-update-never-checked = Pas encore vérifié
+cr-update-never-checked-help = La première vérification se fait quelques minutes après le démarrage.
+cr-update-no-release = Pas encore de version suivie
+cr-update-no-release-help = La prochaine vérification la trouvera, dès que le réseau répond.
+cr-update-up-to-date = Ton système est à jour
+cr-update-up-to-date-help = Rien à installer pour l’instant.
+cr-update-available = { $count ->
+    [one] Une mise à jour disponible
+   *[other] { $count } mises à jour disponibles
+}
+cr-update-auto-help = Elles s’installent toutes seules à { $time }, ou maintenant si tu veux.
+cr-update-manual-help = Elles s’installent quand tu le décides.
+cr-update-ready-help = Téléchargées, prêtes à installer quand tu le décides.
+cr-update-waiting-battery = Elles attendent le secteur : la batterie est trop basse.
+cr-update-waiting-game = Elles attendent la fin de ton jeu.
+cr-update-waiting-screen = Elles attendent la fin de ta vidéo ou de ta présentation.
+cr-update-held = Une mise à jour attend son pilote
+cr-update-held-help = Un nouveau noyau n’arrive jamais sans son pilote NVIDIA : elle s’installera avec lui.
+cr-update-restart = Redémarrage nécessaire
+cr-update-restart-help = La mise à jour est installée : redémarre pour la finir.
+cr-update-problems = Installée, avec un problème
+cr-update-problems-help = Un service ne tourne plus comme avant : le point de retour te ramène au système d’avant.
+cr-update-rolled-back = Mise à jour annulée
+cr-update-rolled-back-help = Elle n’a pas pu finir : redémarre pour revenir au système d’avant.
+cr-update-error = La dernière mise à jour a échoué
+cr-update-error-help = Elle sera retentée à la prochaine heure prévue, ou maintenant si tu veux.
+cr-update-checking = Recherche de mises à jour…
+cr-update-installing = Installation en cours…
+cr-update-installing-help = Tu peux continuer à travailler : tu seras prévenu à la fin.
+cr-update-last-check = Dernière vérification : { $when }
+cr-update-start-refused = Refusé : la demande n’a pas pu être lancée.
+cr-history = Historique
+cr-history-empty = Rien d’installé pour l’instant.
+cr-history-upgraded = { $count ->
+    [one] Un paquet mis à jour
+   *[other] { $count } paquets mis à jour
+}
+cr-history-installed = { $count ->
+    [one] un ajouté
+   *[other] { $count } ajoutés
+}
+cr-history-removed = { $count ->
+    [one] un retiré
+   *[other] { $count } retirés
+}
+cr-history-words = historique journal installé installées pacman précédentes date quand
+cr-drivers = Pilotes
+cr-drivers-help = Des pilotes sont disponibles pour ta machine. Rien n’est installé sans ton accord.
+cr-drivers-done = Pilotes installés : redémarre pour les utiliser.
+cr-drivers-update-first = Installe d’abord les mises à jour du système : un nouveau noyau arrive avec eux.
+cr-drivers-words = pilote pilotes driver nvidia carte graphique asus matériel
+cr-install = Installer
+cr-install-ellipsis = Installer…
+cr-confirm-install = Confirmer l’installation
+cr-install-refused = Refusé : rien n’a été installé.
+cr-install-failed = L’installation n’a pas abouti.
+cr-firmware-confirm-help = Celui de la machine s’installe au prochain démarrage : garde l’ordinateur branché et ne l’éteins pas pendant. Confirme pour commencer.
+cr-firmware-done = Firmware installé : redémarre pour l’appliquer.
+cr-flatpak-apps = Applications
+cr-flatpak-apps-help = { $count ->
+    [one] Une application a une nouvelle version : elle se met à jour avec le système.
+   *[other] { $count } applications ont une nouvelle version : elles se mettent à jour avec le système.
+}
+cr-flatpak-words = applications application flatpak logiciels apps
+cr-coming-card = Ce qui arrive
+cr-security-fixes = Sécurité
+cr-security-badge = Important
+cr-coming-security-help = { $count ->
+    [one] Une faille connue corrigée, signalée par l’équipe de sécurité d’Arch Linux.
+   *[other] { $count } failles connues corrigées, signalées par l’équipe de sécurité d’Arch Linux.
+}
+cr-advisory-line = { $package } : gravité { $severity } ({ $id })
+cr-severity-critical = critique
+cr-severity-high = élevée
+cr-severity-medium = moyenne
+cr-severity-low = faible
+cr-severity-unknown = inconnue
+cr-our-packages = SherlockOS
+cr-coming-ours-help = { $count ->
+    [one] Un paquet de SherlockOS : le bureau, Sherlock et leurs outils.
+   *[other] { $count } paquets de SherlockOS : le bureau, Sherlock et leurs outils.
+}
+cr-arch-packages = Arch Linux
+cr-coming-arch-help = { $count ->
+    [one] Un paquet du système de base, à la date que SherlockOS a testée.
+   *[other] { $count } paquets du système de base, à la date que SherlockOS a testée.
+}
+cr-package-line = { $name } { $old } → { $new }
+cr-more = { $count ->
+    [one] et un autre
+   *[other] et { $count } autres
+}
+cr-firmware = Firmwares
+cr-coming-firmware-help = Jamais installés tout seuls : lis ce qu’ils changent, puis installe-les avec fwupd.
+cr-security-words = sécurité faille failles correctif correctifs vulnérabilité cve avis mise à jour
+cr-packages-words = paquets mise à jour mises à jour système version nouveautés
+cr-firmware-words = firmware firmwares micrologiciel bios uefi fwupd matériel périphérique
+cr-update-step = Étape { $number } sur { $total } : { $step }.
+cr-step-check = recherche des mises à jour
+cr-step-download = téléchargement
+cr-step-snapshot = point de retour avant la mise à jour
+cr-step-install = installation des paquets
+cr-step-migrations = adaptation du système
+cr-step-checks = vérifications
+cr-step-applications = mise à jour des applications
+cr-check-now = Rechercher des mises à jour
+cr-install-now = Installer maintenant
+cr-restart-now = Redémarrer
+cr-update-settings-card = Réglages
+cr-update-mode = Mises à jour automatiques
+cr-update-mode-auto = Installer
+cr-update-mode-notify = Me prévenir
+cr-update-mode-never = Jamais
+cr-update-mode-auto-help = Installées toutes seules, à l’heure choisie.
+cr-update-mode-notify-help = Téléchargées, puis installées quand tu le décides.
+cr-update-mode-never-help = Rien n’est téléchargé : pense à les installer toi-même.
+cr-update-time = Heure d’installation
+cr-update-time-help = Éteint à cette heure-là, l’ordinateur se met à jour au démarrage suivant.
+cr-update-battery = Sur batterie, au moins
+cr-update-battery-help = En dessous, l’installation attend le secteur.
+cr-update-quiet = Sans te déranger
+cr-update-quiet-help = Rien ne s’installe pendant un jeu, une vidéo ou une présentation, ni sur batterie sous { $percent } % : elle attend que ce soit fini.
+cr-update-refused = Refusé : le réglage n’a pas changé.
+cr-update-failed = Le réglage n’a pas pu être écrit.
+cr-back-card = Revenir en arrière
+cr-snapshot = Point de retour
+cr-snapshot-help = Pris avant la dernière mise à jour. Au démarrage, choisis-le dans « Instantanés » pour revenir au système d’avant.
+cr-snapshot-number = n° { $number }
+cr-updates-words = mise à jour mises à jour système paquets installer rechercher vérifier vérification redémarrer version
+cr-update-settings-words = mise à jour mises à jour automatique heure batterie jeu présentation installer
+cr-snapshot-words = instantané retour arrière restaurer snapper sauvegarde démarrage annuler

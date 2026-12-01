@@ -34,7 +34,7 @@ mod tests {
         let spawn: app::Spawn = Arc::new(|_, _| Ok(1));
         Launcher::new(vec![Box::new(apps)], spawn)
             .with_screen((1920.0, 1080.0))
-            .with_sherlockd("/nonexistent/sherlockd".into())
+            .with_conversations(None)
     }
 
     /// A conversation of `count` ended exchanges, each as long as a real one: a request, three

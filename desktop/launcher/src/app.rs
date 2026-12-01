@@ -91,9 +91,12 @@ pub enum Message {
     Screen(Option<(i32, i32)>),
     /// An icon drawn by the worker thread (`raster::drawn`): it shows at the next frame.
     IconDrawn,
-    /// An event of `sherlockd --ask` (lot A-19), then the end of its output.
+    /// An event of a request, from the conversations' service (lots A-19, A-28h), then the
+    /// end of its following.
     Sherlock(serde_json::Value),
     SherlockEnded,
+    /// « Continuer dans Sherlock »: the conversation goes on in the application (lot A-28h).
+    ContinueInApp,
     /// The field of the next request, typed in.
     Request(String),
     /// Enter in that field.
@@ -233,7 +236,8 @@ pub struct Launcher {
     pub sherlock: bool,
     pub conversation: crate::sherlock::Conversation,
     pub request: String,
-    sherlockd: std::path::PathBuf,
+    /// The conversations' service of the session (lot A-28h); none without a runtime folder.
+    conversations: Option<sherlock_conversations::client::Client>,
     /// Where Sherlock's state is published (lot A-24): `listening` while the panel waits for a
     /// request. None in the tests.
     state: Option<std::path::PathBuf>,
@@ -286,7 +290,7 @@ impl Launcher {
             sherlock: false,
             conversation: crate::sherlock::Conversation::default(),
             request: String::new(),
-            sherlockd: crate::sherlock::program(),
+            conversations: sherlock_conversations::client::Client::of_session(),
             state: None,
             mascot: None,
             presences: None,
@@ -312,9 +316,13 @@ impl Launcher {
         Task::perform(async move { crate::journal::read(&path) }, Message::Journal)
     }
 
-    /// Asks `program` instead of the session's `sherlockd` (the tests: never the real one).
-    pub fn with_sherlockd(mut self, program: std::path::PathBuf) -> Self {
-        self.sherlockd = program;
+    /// Asks the conversations' service at `client` instead of the session's (the tests: one
+    /// of their own, answered by a fake sherlockd, or none).
+    pub fn with_conversations(
+        mut self,
+        client: Option<sherlock_conversations::client::Client>,
+    ) -> Self {
+        self.conversations = client;
         self
     }
 
@@ -608,6 +616,17 @@ impl Launcher {
             Message::Sherlock(event) => {
                 let now = self.clock();
                 self.conversation.apply(&event, now);
+                // At the first plan or call of a request, the application takes the
+                // conversation over, the request still running (ADR 0058, section 6).
+                if let Some(id) = self.conversation.hand_over() {
+                    return self.continue_in_app(&id);
+                }
+                return Task::none();
+            }
+            Message::ContinueInApp => {
+                if let Some(id) = self.conversation.id.clone() {
+                    return self.continue_in_app(&id);
+                }
                 return Task::none();
             }
             Message::SherlockEnded => {
@@ -1094,12 +1113,28 @@ impl Launcher {
             return Task::none();
         }
         let now = self.clock();
-        match self.conversation.ask(&self.sherlockd, request, now) {
+        match self
+            .conversation
+            .ask(self.conversations.as_ref(), request, now)
+        {
             Some(events) => {
                 Task::run(events, Message::Sherlock).chain(Task::done(Message::SherlockEnded))
             }
             None => Task::none(),
         }
+    }
+
+    /// Opens conversation `id` in Sherlock's application, given the activation token of the
+    /// last press when the compositor grants one: `sherlock-app --open <id>`, which hands it to
+    /// the application already open, if any. The launcher closes; the request keeps running in
+    /// the service.
+    fn continue_in_app(&mut self, id: &sherlock_conversations::Id) -> Task<Message> {
+        let command = Command {
+            program: crate::sherlock::app_program().into_os_string(),
+            args: vec!["--open".into(), id.as_str().into()],
+            dir: None,
+        };
+        self.start(&command)
     }
 
     /// Back to the search, the conversation kept.
@@ -1209,6 +1244,7 @@ impl Launcher {
                     on_input: Box::new(Message::Request),
                     on_submit: Message::Submit,
                     id: iced::widget::Id::new(REQUEST),
+                    on_continue: Message::ContinueInApp,
                 },
                 crate::sherlock::Journal {
                     entries: self.journal.as_deref(),
