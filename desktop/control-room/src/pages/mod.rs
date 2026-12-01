@@ -13,6 +13,7 @@ mod keyboard;
 mod language;
 mod lock;
 pub(crate) mod network;
+mod security;
 mod sherlock;
 mod sound;
 mod touchpad;

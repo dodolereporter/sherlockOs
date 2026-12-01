@@ -410,6 +410,23 @@ an account the installer made is read from `/etc/passwd` like any other.
 | Adding an account | ![New account](control-room/users-add-wide-dark.png) |
 | Removing an account | ![Removal](control-room/users-remove-wide-dark.png) |
 
+### Security (ADR 0059)
+
+« Sécurité » shows how the machine starts and how its disk opens, from `sherlockos-secure-boot
+status` (`security.rs`, read as the page opens, after each action; `docs/secure-boot.md`). It
+uses the sidebar's lock icon, as « Verrouillage » does: a shield is missing from the author's
+icons.
+
+| Row | What it says | What it offers |
+| --- | --- | --- |
+| Secure Boot | « Activé » with this machine's keys; « Activé, autres clés »; « Désactivé »; « Indisponible » without UEFI | Off in Setup Mode: « Activer », then « Confirmer » with what it changes (Microsoft's keys kept, BitLocker's recovery key asked once): `pkexec sherlockos-secure-boot setup`. Off or on with other keys outside Setup Mode, or our keys enrolled but Secure Boot still off: « Redémarrer dans le firmware » (`systemctl reboot --firmware-setup`), with what to do there |
+| TPM unlocking (an encrypted disk only) | « Activé » or « Désactivé » | Secure Boot on with this machine's keys and a TPM 2.0: the disk's password and « Activer » (`pkexec sherlockos-secure-boot tpm-enroll`, the password on its standard input, never kept by the page); sealed: « Retirer » (`tpm-remove`). Otherwise why not |
+
+A line under each card says that an action runs, then how it ended: done, refused by polkit
+(the administrator's password not given), or failed (a wrong disk password says so). The TPM
+card ends with a reminder of the recovery key (ADR 0050). Sherlock reaching the same actions,
+the enrollment of keys with the reinforced consent (ADR 0059), comes with its MCP server.
+
 ### Language and region (I-07)
 
 The page keeps the language apart from the formats (ADR 0047): the language goes to `LANG` and

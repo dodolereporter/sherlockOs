@@ -498,6 +498,8 @@ pub enum Message {
     Updates(crate::updates::Msg),
     /// « Utilisateurs » (lot D-26r): the accounts read, a form, a change asked or ended.
     Users(crate::users::Msg),
+    /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
+    Security(crate::security::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -590,6 +592,7 @@ pub struct App {
     pub(crate) energy: crate::energy::Energy,
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
+    pub(crate) security: crate::security::View,
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
@@ -687,6 +690,7 @@ impl App {
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
             about: None,
+            security: crate::security::View::default(),
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
@@ -752,10 +756,15 @@ impl App {
             false => Task::none(),
         };
         let users = users.map(Message::Users);
+        let security = match app.page == Page::Security {
+            true => app.security.update(crate::security::Msg::Read),
+            false => Task::none(),
+        };
+        let security = security.map(Message::Security);
         (
             app,
             Task::batch([
-                load, audio, catalog, bluetooth, network, about, energy, updates, users,
+                load, audio, catalog, bluetooth, network, about, energy, updates, users, security,
             ]),
         )
     }
@@ -951,6 +960,9 @@ impl App {
             }
             Message::Users(message) => {
                 return self.users.update(message).map(Message::Users);
+            }
+            Message::Security(message) => {
+                return self.security.update(message).map(Message::Security);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1265,6 +1277,12 @@ impl App {
                 self.sidebar.show(now, false);
                 let tick = crate::energy::Msg::Tick;
                 return self.energy.update(tick).map(Message::Energy);
+            }
+            // Secure Boot's and the TPM's state, read as the page opens (ADR 0059).
+            if page == Page::Security {
+                self.sidebar.show(now, false);
+                let read = self.security.update(crate::security::Msg::Read);
+                return read.map(Message::Security);
             }
             // The settings and the state of the updates, read as the page opens (lot D-26k).
             if page == Page::Updates {

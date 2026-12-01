@@ -836,6 +836,46 @@ pub mod texts {
     pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
     pub const APPS_WORDS: Tr = Tr("cr-apps-words");
 
+    // « Sécurité » (ADR 0059).
+    pub const SECURITY: Tr = Tr("cr-security");
+    pub const SECURITY_ABOUT: Tr = Tr("cr-security-about");
+    pub const SECURITY_LOADING: Tr = Tr("cr-security-loading");
+    pub const SECURE_BOOT_CARD: Tr = Tr("cr-secure-boot-card");
+    pub const SECURE_BOOT: Tr = Tr("cr-secure-boot");
+    pub const SECURE_BOOT_OURS: Tr = Tr("cr-secure-boot-ours");
+    pub const SECURE_BOOT_OURS_HELP: Tr = Tr("cr-secure-boot-ours-help");
+    pub const SECURE_BOOT_OTHERS: Tr = Tr("cr-secure-boot-others");
+    pub const SECURE_BOOT_OFF: Tr = Tr("cr-secure-boot-off");
+    pub const SECURE_BOOT_SETUP_MODE_HELP: Tr = Tr("cr-secure-boot-setup-mode-help");
+    pub const SECURE_BOOT_READY_HELP: Tr = Tr("cr-secure-boot-ready-help");
+    pub const SECURE_BOOT_CONFIRM_HELP: Tr = Tr("cr-secure-boot-confirm-help");
+    pub const SECURE_BOOT_TURN_ON_HELP: Tr = Tr("cr-secure-boot-turn-on-help");
+    pub const SECURE_BOOT_UNSUPPORTED: Tr = Tr("cr-secure-boot-unsupported");
+    pub const SECURE_BOOT_UNSUPPORTED_HELP: Tr = Tr("cr-secure-boot-unsupported-help");
+    pub const OPEN_FIRMWARE: Tr = Tr("cr-open-firmware");
+    pub const TURN_ON: Tr = Tr("cr-turn-on");
+    pub const CONFIRM_SECURE_BOOT: Tr = Tr("cr-confirm-secure-boot");
+    pub const TPM_CARD: Tr = Tr("cr-tpm-card");
+    pub const TPM_UNLOCK: Tr = Tr("cr-tpm-unlock");
+    pub const TPM_SEALED: Tr = Tr("cr-tpm-sealed");
+    pub const TPM_SEALED_HELP: Tr = Tr("cr-tpm-sealed-help");
+    pub const TPM_PASSWORD_ASKED: Tr = Tr("cr-tpm-password-asked");
+    pub const TPM_READY_HELP: Tr = Tr("cr-tpm-ready-help");
+    pub const TPM_NEEDS_SECURE_BOOT_HELP: Tr = Tr("cr-tpm-needs-secure-boot-help");
+    pub const TPM_NO_CHIP_HELP: Tr = Tr("cr-tpm-no-chip-help");
+    pub const DISK_PASSWORD: Tr = Tr("cr-disk-password");
+    pub const UNLOCK_WITH_TPM: Tr = Tr("cr-unlock-with-tpm");
+    pub const RECOVERY_KEY_HELP: Tr = Tr("cr-recovery-key-help");
+    pub const SECURITY_RUNNING: Tr = Tr("cr-security-running");
+    pub const SECURE_BOOT_DONE: Tr = Tr("cr-secure-boot-done");
+    pub const TPM_DONE: Tr = Tr("cr-tpm-done");
+    pub const TPM_REMOVED: Tr = Tr("cr-tpm-removed");
+    pub const SECURITY_REFUSED: Tr = Tr("cr-security-refused");
+    pub const SECURITY_FAILED: Tr = Tr("cr-security-failed");
+    pub const TPM_FAILED: Tr = Tr("cr-tpm-failed");
+    pub const SECURITY_WORDS_BOOT: Tr = Tr("cr-secure-boot-words");
+    pub const TPM_WORDS: Tr = Tr("cr-tpm-words");
+
     // « Mises à jour » (lot D-26k).
     pub const UPDATES: Tr = Tr("cr-updates");
     pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");

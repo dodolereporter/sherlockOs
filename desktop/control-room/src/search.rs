@@ -30,12 +30,13 @@ pub enum Page {
     DefaultApps,
     Updates,
     Users,
+    Security,
     Sherlock,
     About,
 }
 
 impl Page {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -52,6 +53,7 @@ impl Page {
         Self::DefaultApps,
         Self::Updates,
         Self::Users,
+        Self::Security,
         Self::Sherlock,
         Self::About,
     ];
@@ -74,6 +76,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
+            Self::Security => t::SECURITY.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -98,6 +101,7 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
+            Self::Security => t::SECURITY_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -122,6 +126,7 @@ impl Page {
             Self::DefaultApps => "apps",
             Self::Updates => "updates",
             Self::Users => "users",
+            Self::Security => "security",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -149,6 +154,7 @@ impl Page {
             Self::DefaultApps => Icon::Grid,
             Self::Updates => Icon::Restart,
             Self::Users => Icon::Person,
+            Self::Security => Icon::Lock,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -256,10 +262,12 @@ pub enum Setting {
     AccountPassword,
     OtherAccounts,
     AddAccount,
+    SecureBoot,
+    TpmUnlock,
 }
 
 impl Setting {
-    pub const ALL: [Self; 105] = [
+    pub const ALL: [Self; 107] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -365,6 +373,8 @@ impl Setting {
         Self::AccountPassword,
         Self::OtherAccounts,
         Self::AddAccount,
+        Self::SecureBoot,
+        Self::TpmUnlock,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -517,6 +527,8 @@ impl Setting {
             Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
             Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
             Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
+            Self::SecureBoot => (Security, t::SECURE_BOOT.get(), t::SECURITY_WORDS_BOOT.get()),
+            Self::TpmUnlock => (Security, t::TPM_UNLOCK.get(), t::TPM_WORDS.get()),
         }
     }
 
@@ -565,7 +577,8 @@ impl Setting {
             | Page::DefaultApps
             | Page::About
             | Page::Updates
-            | Page::Users => {
+            | Page::Users
+            | Page::Security => {
                 return None;
             }
         };
