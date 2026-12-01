@@ -1,0 +1,10 @@
+// Powering off or restarting while another user's session is open asks an administrator's
+// password, whoever asks (ADR 0056, amended 2026-12-01): systemd's own policy lets the active
+// session do it without one. Sleep stays as systemd has it.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.login1.power-off-multiple-sessions" ||
+        action.id == "org.freedesktop.login1.reboot-multiple-sessions") {
+        return polkit.Result.AUTH_ADMIN_KEEP;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

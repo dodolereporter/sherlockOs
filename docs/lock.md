@@ -61,6 +61,13 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   is plain enough: no veil is laid behind the time or the field. The plain background of the
   system screens shows until the picture is ready.
 
+
+**Renderer** (lot D-24r): the lock screen and the login screen take the GPU's Vulkan when the
+machine has one the shell uses, and tiny-skia otherwise, never lavapipe
+(`gpu::Choice::for_login_screens`). On lavapipe, the login screen's time stayed undrawn until
+its minute changed and parts of the lock screen stayed empty (QEMU bench, #699); with tiny-skia
+everything shows from the first frame. `ICED_BACKEND` set by hand is kept.
+
 ## Behavior
 
 - **Background (lot D-24d):** the surfaces are transparent; the compositor shows the picture
@@ -105,6 +112,29 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   apart, each in 220 ms (`screen::exit`), the bubble shrinking; the picture stays. Then the
   program ends the lock (`unlock_and_destroy`) and leaves, and the compositor raises its
   curtain off the desktop.
+- **« Changer d'utilisateur »** (lot D-24n, ADR 0056): the first round button of the bottom
+  row, with the person icon (`Icon::Person`), one click. It runs `sherlockos-switch-user`, found
+  beside this program (`src/switch.rs`), on a thread of its own: the program shows a login screen
+  on a free console from 8 to 12 (`docs/greeter.md`), and this session stays open and locked.
+  Once it is done, the form leaves and the field empties, as for « Veille »: coming back, this
+  screen asks the password again. With a session open on every console (exit code 3), « Cinq
+  autres sessions sont déjà ouvertes. Fermes-en une d'abord. » shows under the pill; refused or
+  missing, « Impossible de changer d'utilisateur. Réessaie. »; either line goes with the next
+  key. One switch at a time, none while the machine is leaving, and none in the rescue mode,
+  which has no button.
+- **Powering off with other sessions open** (lot D-24r, ADR 0056 amended, `src/admin.rs`, shared
+  with the login screen): once « Éteindre » or « Redémarrer » is confirmed, logind is asked
+  first (`CanPowerOff`, `CanReboot`, on a thread). `challenge` (another user's session is open,
+  and SherlockOS's polkit rule wants an administrator): in place of the pill and the buttons,
+  in amber, « D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur
+  travail. », a field « Mot de passe administrateur » with its arrow, the line of a refusal
+  (« Mot de passe refusé : il faut celui d'un administrateur. ») and « Annuler ». The field
+  holds masks only, as the password's (lot D-25m); the password goes once to
+  `system_services::admin` (an agent of this process answers polkit through its helper; the
+  session's own user is tried first when an administrator), and is wiped. Accepted, logind
+  stops the machine and the screen leaves as for any power off, without running `systemctl`
+  again; refused, the field empties and says so; Escape, « Annuler », the form leaving after
+  20 s or a sleep close it. Without other sessions, nothing changes.
 - **Machine buttons:** a first click arms the button (amber, « Reclique pour confirmer »), a
   second click at least 400 ms later runs `systemctl suspend`, `reboot` or `poweroff`; the button
   disarms after 4 seconds or when the password is typed. logind decides whether it is allowed.
@@ -209,6 +239,17 @@ Every color, size, duration and text is in `sherlock_ui::lock::screen`.
   then the elements one by one, 8 frames) and of the unlock (6 frames), composed as the
   compositor shows them: `cargo test -p lock --test render -- --ignored boards`. Sherlock
   looking down at the field is in the captures of `sherlock-3d` (`seq-frappe-*.png`).
+- `src/admin.rs`: the password typed into masks, sent once, the refusal kept, « Annuler » not while
+  polkit checks. `tests/render.rs` (lot D-24r): the warning and the field in place of the pill,
+  a refusal shown, Escape back, the password accepted and the screen leaving without running the
+  command again; alone, no form; the form in English. Captures `admin-power-off.png`,
+  `admin-refused.png`.
+- `src/switch.rs`: the exit code of the program (0, 3, 1, or the program missing) gives how the
+  switch ended. `tests/render.rs` (lot D-24n): the button, found by its id and clicked in the
+  simulator, asks for the switch, once at a time; « no room » and the refusal show under the
+  pill until a key; a switch done sends the form away and empties the field; none while the
+  machine leaves, no button in the rescue mode; the button in English. Captures
+  `switch-no-room.png` and `switch-user-en.png`.
 - `src/form.rs` and `tests/render.rs` also check that Sherlock looks at the field while keys
   come in it, and ahead again 1.5 s after the last one.
 

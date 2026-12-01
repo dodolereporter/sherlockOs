@@ -9,6 +9,9 @@ use std::sync::Arc;
 
 /// The settings application.
 pub const CONTROL_ROOM: &str = "control-room";
+/// « Changer d'utilisateur » (ADR 0056): locks the session, then shows a login screen on a
+/// free console.
+pub const SWITCH_USER: &str = "sherlockos-switch-user";
 /// Its network page, for a network the bar cannot join (lot D-26n).
 pub const NETWORK_PAGE: [&str; 2] = ["--page", "network"];
 

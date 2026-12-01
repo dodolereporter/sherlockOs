@@ -14,15 +14,18 @@ pub enum Action {
     About,
     Settings,
     Lock,
+    /// « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, which locks first.
+    SwitchUser,
     LogOut,
     PowerOff,
 }
 
 impl Action {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::About,
         Self::Settings,
         Self::Lock,
+        Self::SwitchUser,
         Self::LogOut,
         Self::PowerOff,
     ];
@@ -32,6 +35,7 @@ impl Action {
             Self::About => text::ABOUT.get(),
             Self::Settings => text::SETTINGS.get(),
             Self::Lock => text::LOCK.get(),
+            Self::SwitchUser => text::SWITCH_USER.get(),
             Self::LogOut => text::LOG_OUT.get(),
             Self::PowerOff => text::POWER_OFF.get(),
         }
@@ -180,24 +184,25 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous), Some(4));
+        assert_eq!(move_cursor(None, Key::Previous), Some(5));
         assert_eq!(move_cursor(Some(0), Key::Next), Some(1));
-        assert_eq!(move_cursor(Some(4), Key::Next), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous), Some(4));
+        assert_eq!(move_cursor(Some(5), Key::Next), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous), Some(5));
         assert_eq!(move_cursor(Some(3), Key::First), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last), Some(4));
+        assert_eq!(move_cursor(Some(3), Key::Last), Some(5));
     }
 
     #[test]
     fn the_menu_follows_the_design_board() {
         let labels: Vec<_> = Action::ALL.iter().map(|a| a.label()).collect();
         assert_eq!(labels[0], "À propos de cet ordinateur");
-        assert_eq!(labels[4], "Éteindre");
+        assert_eq!(labels[3], "Changer d'utilisateur");
+        assert_eq!(labels[5], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
-        // Menus board: 256 wide; header of 54, two separators of 9, five entries of 30 (the
-        // board's seven but the two not there yet), padding of 6, plus the gap of 6 below the
-        // bar.
-        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 18 + 150));
+        // Menus board: 256 wide; header of 54, two separators of 9, six entries of 30 (the
+        // board's seven but the two not there yet, and « Changer d'utilisateur », ADR 0056),
+        // padding of 6, plus the gap of 6 below the bar.
+        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 18 + 180));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.

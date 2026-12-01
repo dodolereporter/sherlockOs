@@ -8,8 +8,9 @@ use tracing_subscriber::EnvFilter;
 fn main() -> ExitCode {
     // Before anything else: the renderer is chosen through the environment (ADR 0018).
     // `--rescue`: the rescue mode, which the compositor starts once the lock screen failed
-    // three times; in software, whatever the machine (lot D-25c).
-    let renderer = sherlock_ui::gpu::Choice::detect().or_rescue(lock::rescue_asked());
+    // three times; in software, whatever the machine (lot D-25c). Without a usable GPU,
+    // tiny-skia rather than lavapipe (lot D-24r).
+    let renderer = sherlock_ui::gpu::Choice::detect().for_login_screens(lock::rescue_asked());
     // SAFETY: first statements of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
     // The session's language and regional formats (ADR 0047, lot I-04).
