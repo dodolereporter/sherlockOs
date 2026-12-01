@@ -26,7 +26,7 @@ Prerequisites (Debian or Ubuntu names):
 ```sh
 sudo apt install gcc libc6-dev python3 \
   libxkbcommon-dev libwayland-dev libudev-dev libinput-dev libseat-dev libgbm-dev libdrm-dev \
-  xwayland libegl1 libegl-mesa0 dbus-daemon mesa-vulkan-drivers
+  xwayland libegl1 libegl-mesa0 dbus-daemon mesa-vulkan-drivers bubblewrap
 ```
 
 Then `rustup` and [`just`](https://github.com/casey/just). The Rust version comes from

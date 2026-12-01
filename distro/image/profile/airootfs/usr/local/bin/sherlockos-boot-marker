@@ -555,7 +555,10 @@ for _ in $(seq 90); do
 	sleep 1
 done
 if [ "$greeter" = 1 ]; then
-	sleep 15
+	# Its screen 3 s in, before any input, for a bench given a test script (docs/user-journey.md).
+	sleep 3
+	printf 'sherlockos-bench: screenshot greeter-3s end\n' >"$serial"
+	sleep 12
 	shown_by || greeter=0
 fi
 printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
