@@ -155,8 +155,8 @@ impl Page {
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
             Self::Dock => Icon::Dock,
-            // No picture of a bar yet: the lines of a menu.
-            Self::Bar => Icon::Rows,
+            // The author's sixth lot (lot E-20d): a screen with its bar, the circular arrow.
+            Self::Bar => Icon::Bar,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -167,7 +167,7 @@ impl Page {
             // The Reglages board's.
             Self::Containers => Icon::Cube,
             Self::Graphics => Icon::Gamepad,
-            Self::Updates => Icon::Restart,
+            Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
