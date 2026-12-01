@@ -328,6 +328,7 @@ test-update:
     distro/update/tests/test-modules.sh
     distro/update/tests/test-settings.sh
     distro/update/tests/test-migration-multilib.sh
+    distro/update/tests/test-migration-multilib-database.sh
     distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)

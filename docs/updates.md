@@ -102,8 +102,11 @@ later: no package can change `pacman.conf`, and an update's `pacman -Su` runs be
 migrations. It is read at the same date as
 `[core]` and `[extra]`, through the same mirrorlist. A system installed before turns it on with the
 migration `0010-multilib`, which uncomments the two lines the installation left commented, and
-leaves a `pacman.conf` whose user changed them; its database then comes with the next check of the
-service (or `pacman -Sy`).
+leaves a `pacman.conf` whose user changed them. Its database was left to the next check, so the
+migration `0012-multilib-database` (lot Q-159) downloads the sync databases when `[multilib]` is on
+and its database is missing: not a partial upgrade, the mirrorlists name the archive of the date of
+the index the system was just updated to, so only the missing database comes in. It never fails
+(offline, pacman busy): the plan of a module refreshes the databases itself (`docs/modules.md`).
 
 Until the first index is read, `/etc/pacman.d/sherlockos-mirrors` points at the folder `0`, made
 by the build: `sherlockos` without a server (no release is known when the disk is built: it is

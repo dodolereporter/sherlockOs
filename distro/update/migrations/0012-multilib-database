@@ -1,0 +1,21 @@
+#!/bin/sh
+# Lot Q-159, on systems that ran 0010-multilib: [multilib] is on in /etc/pacman.conf but its sync
+# database was never downloaded, so `pacman -Q` warns and anything that reads the sync databases
+# (Control Room's plan of a module) stops with "could not find database". The databases are
+# downloaded now. This is not a partial upgrade: the migrations run after the update, and the
+# mirrorlists of the update service name the archive of the date of the index, the one the system
+# was just updated to, so only the missing database comes in. Best effort: a pacman busy or a
+# machine offline is said, never an error (the plan of a module refreshes the databases itself).
+#
+# SHERLOCKOS_ROOT, for the tests only: the folder that stands for /.
+set -eu
+
+root="${SHERLOCKOS_ROOT:-}"
+[ -f "$root/etc/pacman.conf" ] || exit 0
+grep -q '^\[multilib\]' "$root/etc/pacman.conf" || exit 0
+[ ! -f "$root/var/lib/pacman/sync/multilib.db" ] || exit 0
+if pacman -Sy --noconfirm >/dev/null 2>&1; then
+	echo "the sync databases downloaded, [multilib] included"
+else
+	echo "the sync databases could not be downloaded: left to the next check"
+fi
