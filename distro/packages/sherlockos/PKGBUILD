@@ -51,6 +51,13 @@ source=("sherlockos-$pkgver.tar.gz"
   "sherlock-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/sherlock.glb")
 sha256sums=('SKIP' "${SHERLOCKOS_MASCOT_SHA256:-SKIP}")
 noextract=("sherlock-$_mascot.glb")
+# Its seasonal outfits (lot M-02), `<name>=<SHA-256>` each, from assets/mascot/seasons.sha256.
+read -ra _seasons <<<"${SHERLOCKOS_MASCOT_SEASONS:-}"
+for _season in "${_seasons[@]}"; do
+  source+=("sherlock-${_season%%=*}-$_mascot.glb::https://raw.githubusercontent.com/dodolereporter/sherlock/$_mascot/saisons/sherlock-${_season%%=*}.glb")
+  sha256sums+=("${_season#*=}")
+  noextract+=("sherlock-${_season%%=*}-$_mascot.glb")
+done
 
 # Cargo's target folder: in the sources, or one kept from the builds before, outside them, when
 # build.sh is given one (the CI's runners, docs/packages.md).
@@ -437,12 +444,18 @@ package_sherlockos-greeter() {
 }
 
 package_sherlockos-mascot() {
-  pkgdesc="Sherlock's 3D model, for the login and lock screens"
+  pkgdesc="Sherlock's 3D model and his seasonal outfits, for the login and lock screens"
   arch=('any')
   # The model of the author's repository dodolereporter/sherlock: all rights reserved, outside the
   # license of the code (TRADEMARKS.md, ADR 0024: the image installs it).
   license=('LicenseRef-SherlockOS-all-rights-reserved')
   install -Dm644 "$srcdir/sherlock-$_mascot.glb" "$pkgdir/usr/share/sherlockos/mascot/sherlock.glb"
+  # Dressed for the date by the programs that show him (lot M-02, docs/sherlock-3d.md).
+  local season
+  for season in "${_seasons[@]}"; do
+    install -Dm644 "$srcdir/sherlock-${season%%=*}-$_mascot.glb" \
+      "$pkgdir/usr/share/sherlockos/mascot/seasons/sherlock-${season%%=*}.glb"
+  done
   install -Dm644 "$srcdir/sherlockos-$pkgver/TRADEMARKS.md" \
     "$pkgdir/usr/share/licenses/sherlockos-mascot/TRADEMARKS.md"
 }
