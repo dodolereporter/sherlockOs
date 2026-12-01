@@ -30,6 +30,7 @@ pkgname=(
   sherlockos-installer
   sherlockos-hardware
   sherlockos-hw-asus
+  sherlockos-containers
 )
 pkgver="${SHERLOCKOS_PKGVER:-0}"
 pkgrel=1
@@ -371,13 +372,14 @@ package_sherlockos-desktop() {
   # PipeWire with WirePlumber for the sound and the screen sharing; the portals, the keyring and
   # the polkit agent the session starts; Noto for the applications, and the families of
   # sherlock-ui (Inter, JetBrains Mono) for GTK and Qt applications. sherlockos-hardware and
-  # sherlockos-plymouth too (lots S-23a, S-20): a dependency reaches the systems already installed
-  # at their next update, a line of the images' package lists only the new ones.
+  # sherlockos-plymouth and sherlockos-containers too (lots S-23a, S-20, S-18): a dependency
+  # reaches the systems already installed at their next update, a line of the images' package
+  # lists only the new ones.
   depends=(
     sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
     sherlockos-mascot sherlockos-game-scheduler sherlockos-hardware sherlockos-boot-theme
-    sherlockos-plymouth
+    sherlockos-plymouth sherlockos-containers
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
     pipewire pipewire-pulse pipewire-alsa wireplumber
     xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring polkit-kde-agent
@@ -525,4 +527,23 @@ package_sherlockos-hw-asus() {
   # machines: docs/hardware.md).
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../supergfxd.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/supergfxd.service"
+}
+
+package_sherlockos-containers() {
+  pkgdesc='Docker Engine, Compose and Buildx, the daemon started with the system, the administrators in the group docker'
+  arch=('any')
+  # Arch's Docker as it is (ADR 0009, lot S-18): the system's daemon, on cgroups v2 through
+  # systemd, its socket open to the group docker (docs/containers.md).
+  depends=(docker docker-compose docker-buildx sh shadow)
+  cd "sherlockos-$pkgver"
+  local dir=distro/packages/sherlockos/containers
+  install -Dm755 "$dir/sherlockos-docker-group" "$pkgdir/usr/lib/sherlockos/sherlockos-docker-group"
+  install -Dm644 "$dir/sherlockos-docker-group.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-docker-group.service"
+  # Started with the system, as ADR 0009 decides: containers that restart by themselves come back
+  # after a boot. The administrators put in the group docker before the logins.
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../docker.service "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/docker.service"
+  ln -s ../sherlockos-docker-group.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-docker-group.service"
 }
