@@ -61,7 +61,7 @@ runs the recipe on a root made of files, `arch-chroot` stood in for (`distro/dis
 | Partitions | GPT: EFI (FAT32, 256 MiB, mounted on `/efi`), then btrfs |
 | Subvolumes | `@`, the **default** subvolume, on `/` (mounted without `subvol=`), `@home`, `@log` on `/var/log`, `@cache` on `/var/cache`, `@snapshots` on `/.snapshots`; zstd compression |
 | Kernels | Arch's `linux` and `linux-lts` of the kernel set (`docs/kernels.md`), in `/boot` of `@`: a snapshot holds the kernel that goes with its modules. Their NVIDIA modules are not on the disk: only a machine with an NVIDIA card gets them (`docs/hardware.md`) |
-| Initramfs | udev hooks without `autodetect` (built in a container), French keyboard, btrfs, grub-btrfs's overlay hook to boot a read-only snapshot |
+| Initramfs | Without `autodetect` (built in a container), the keyboard, btrfs; `linux`'s systemd's, with `systemd.volatile=overlay` to boot a read-only snapshot, `linux-lts`'s busybox's, with grub-btrfs's overlay hook (`docs/splash.md`, lot S-31d) |
 | GRUB | On the EFI partition: `EFI/BOOT/BOOTX64.EFI`, made by `grub-mkimage`, finds `/grub` (its modules and menu, `/efi/grub` once booted) by the partition's UUID |
 | Menu | « SherlockOS » (`linux`, default, 3 s), « Démarrage de secours » (`linux-lts`), grub-btrfs's « Snapshots » (« Instantanés » on a French system) once it listed snapshots, the other systems, « Réglages du firmware »; themed by `sherlockos-boot-theme` (`docs/boot-theme.md`); on the screen and on the serial port |
 | Snapshots | snapper's `root` configuration from its default template, `snap-pac` (before and after each pacman transaction), its timeline and cleanup timers, `grub-btrfsd` |

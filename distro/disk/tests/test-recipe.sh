@@ -50,7 +50,7 @@ printf 'root:!*:20000::::::\nbench-system:!*:20000::::::\n' >"$root/etc/shadow"
 printf '[options]\nHoldPkg = pacman glibc\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n' \
     >"$root/etc/pacman.conf"
 printf 'SUBVOLUME="/home"\nTIMELINE_CREATE="yes"\n' >"$root/usr/share/snapper/config-templates/default"
-printf '#GRUB_BTRFS_SUBMENUNAME="Arch Linux snapshots"\n#GRUB_BTRFS_GRUB_DIRNAME="/boot/grub"\n#GRUB_BTRFS_GBTRFS_DIRNAME="/boot/grub"\n' \
+printf '#GRUB_BTRFS_SUBMENUNAME="Arch Linux snapshots"\n#GRUB_BTRFS_GRUB_DIRNAME="/boot/grub"\n#GRUB_BTRFS_GBTRFS_DIRNAME="/boot/grub"\n#GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="rd.live.overlay.overlayfs=1"\n' \
     >"$root/etc/default/grub-btrfs/config"
 
 # arch-chroot stood in for: each command it is given, one line.
@@ -89,6 +89,8 @@ if grep -q '^LANG=fr' "$files/etc/locale.conf"; then submenu="Instantanés"; fi
 check "grub-btrfs's submenu in the system's language" grep -qx "GRUB_BTRFS_SUBMENUNAME=\"$submenu\"" \
     "$root/etc/default/grub-btrfs/config"
 check "grub-btrfs writes in /efi/grub" grep -qx 'GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"' "$root/etc/default/grub-btrfs/config"
+check "a snapshot starts with systemd's layer in memory (S-31d)" \
+    grep -qx 'GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"' "$root/etc/default/grub-btrfs/config"
 check "the kernel's command line names no subvolume nor console" grep -qx 'rw' "$root/etc/kernel/cmdline"
 for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migrate baseline' \
     'systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service greetd.service'; do

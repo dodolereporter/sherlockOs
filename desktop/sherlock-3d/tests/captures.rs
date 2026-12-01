@@ -1,6 +1,7 @@
 //! Captures of the moods the lock screen uses, in the round bubble, dark and light, at two
 //! sizes, and three sequences of 8 frames: eyes closing, eyes closing while the head bends
-//! toward the field below as a key is typed, and peeking at the field. They go
+//! toward the field below as a key is typed, and peeking at the field; and each seasonal outfit
+//! found next to the model, at rest, with a sheet of them all (lot M-02). They go
 //! to `target/tmp/sherlock-3d/captures/`, never into the repository.
 //!
 //! Picking the Vulkan driver changes the environment, which needs a single thread: this test
@@ -198,6 +199,44 @@ fn main() -> Result {
                 }
             }
         }
+    }
+    // The seasonal outfits (lot M-02), at rest, dark, each in its bubble and all on a sheet.
+    let side = SIDES[0];
+    let mut outfits = Vec::new();
+    let plain = sherlock_3d::locate::find().ok_or("no model")?;
+    for theme in sherlock_3d::season::Theme::ALL {
+        let file = sherlock_3d::locate::season_file(&plain, theme);
+        if !file.is_file() {
+            continue;
+        }
+        let outfit = Arc::new(sherlock_3d::Model::open(&file)?);
+        let mut renderer = Renderer::new(&device, &queue, &outfit, wgpu::TextureFormat::Rgba8Unorm);
+        let mut animator = Animator::new(outfit);
+        for _ in 0..30 {
+            animator.advance(1.0 / 30.0);
+        }
+        let joints = animator.joints();
+        let frame = Frame {
+            size: [side, side],
+            joints: &joints,
+            camera: Camera::UPPER_BODY,
+            cut: Cut::Circle { radius: 1.0 },
+            background: srgb(palette.system_discs[1]),
+        };
+        let image = renderer.capture(&device, &queue, &frame, srgb(palette.system_screen))?;
+        image.save(dir.join(format!("season-{}.png", theme.name())))?;
+        outfits.push(image);
+    }
+    if !outfits.is_empty() {
+        let columns = outfits.len().min(5) as u32;
+        let rows = (outfits.len() as u32).div_ceil(columns);
+        let mut sheet = image::RgbaImage::new(columns * side, rows * side);
+        for (index, outfit) in outfits.iter().enumerate() {
+            let index = index as u32;
+            let (x, y) = ((index % columns) * side, (index / columns) * side);
+            image::imageops::replace(&mut sheet, outfit, x.into(), y.into());
+        }
+        sheet.save(dir.join("seasons.png"))?;
     }
     support::say(&format!("captures in {}", dir.display()));
     Ok(())

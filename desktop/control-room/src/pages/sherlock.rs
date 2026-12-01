@@ -98,7 +98,8 @@ impl App {
         ]
     }
 
-    /// « Présences » (lot A-24c): Sherlock in its panel, the companion, the head in the bar.
+    /// « Présences » (lot A-24c): Sherlock in its panel, the companion, the head in the bar; and
+    /// his outfit by the date (lot M-02).
     fn presences_card(&self, width: f32) -> Element<'_, Message> {
         let config = self.settings.sherlock;
         let switch = |on: bool, change: fn(bool) -> Message| -> Element<'_, Message> {
@@ -129,6 +130,15 @@ impl App {
                 t::PRESENCE_BAR_HELP.get(),
                 switch(config.bar, |on| {
                     Message::Set(SettingChange::Presence(Presence::Bar(on)))
+                }),
+                false,
+            ),
+            self.row(
+                Setting::PresenceSeasons,
+                width,
+                t::PRESENCE_SEASONS_HELP.get(),
+                switch(config.seasons, |on| {
+                    Message::Set(SettingChange::Presence(Presence::Seasons(on)))
                 }),
                 false,
             ),
