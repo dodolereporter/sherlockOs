@@ -186,9 +186,8 @@ Le fonctionnement : [docs/updates.md](docs/updates.md). La publication du dépô
 ## Un socle et des modules
 
 L'[ADR 0060](docs/adr/0060-a-base-and-modules.md) découpe SherlockOS en **un socle**, toujours
-installé, et des **modules** que tu ajoutes ou retires dans la page Modules de Control Room ; une
-nouvelle installation reçoit Bureautique et Développement, et l'installateur proposera le choix
-dans une prochaine préversion :
+installé, et des **modules** que tu ajoutes ou retires dans la page Modules de Control Room ; l'installateur
+te les propose, Bureautique cochée :
 
 | Partie | Ce qu'elle apporte |
 | --- | --- |
