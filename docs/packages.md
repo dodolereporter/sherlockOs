@@ -28,19 +28,19 @@ them all.
 | `sherlockos-compositor` | `compositor`, and the `ptrace_scope` setting (`/usr/lib/sysctl.d`) |
 | `sherlockos-shell` | `sherlockos-session` and its entry for the login screen, bar, dock, launcher, applications view, clipboard panel, notifications, lock screen and its PAM service, autostart, application icons, lock pictures, portal setting; depends on `xdg-user-dirs`, with which the session creates the user's folders in its language (Q-105) |
 | `sherlockos-evidence` | Evidence, linked into `/usr/bin`, and its desktop entry |
-| `sherlockos-control-room` | Control Room, linked into `/usr/bin` as `control-room`, which its desktop entry runs (Q-105), and that entry |
+| `sherlockos-control-room` | Control Room, linked into `/usr/bin` as `control-room`, which its desktop entry runs (Q-105), and that entry; it depends on `openssl` and `shadow`, which its Users page runs (D-26r) |
 | `sherlockos-portal` | `sherlock-portal`, its portal file and its D-Bus service |
 | `sherlockos-themes` | The icon theme (`/usr/share/icons/SherlockOS`), the cursor themes (`/usr/share/icons/sherlockos`, `sherlockos-light`), `toolkit-theme` |
 | `sherlockos-release` | The name: `os-release` (`NAME="SherlockOS"`, `ID=sherlockos`, `ID_LIKE=arch`, `LOGO=sherlockos`), the logo in the hicolor theme and in `/usr/share/pixmaps` |
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
-| `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`). It provides `greetd-greeter`, instead of Arch's `agreety` |
+| `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`); « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, the unit `sherlockos-greetd@.service` of the second login screens, its configuration and its polkit rule. It provides `greetd-greeter`, instead of Arch's `agreety` |
 | `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
 | `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
 | `sherlockos-boot` | `sherlockos-grub-config`, which writes GRUB's menu for the default btrfs subvolume, and its template (`docs/disk.md`); installed systems only |
 | `sherlockos-boot-theme` | GRUB's theme at scales 1 and 2, the other systems found by os-prober, the menu hidden after a boot that reached the login screen (`docs/boot-theme.md`); installed systems only |
 | `sherlockos-plymouth` | plymouth's theme (two-step): the firmware's logo kept, SherlockOS's below it, a discreet bar, from the boot to the login screen and at shutdown, the LUKS password; `plymouth quit --retain-splash` (`docs/splash.md`) |
-| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, the Noto fonts with emoji, Inter and JetBrains Mono; and the everyday programs packaged by Arch until ours exist (lot S-26): Firefox, Kitty, Flatpak with the Flathub remote, GNOME Text Editor, Papers, Loupe, mpv, and CUPS, whose socket is enabled by a link the package ships; Docker through `sherlockos-containers` (lot S-18). As dependencies, they also reach systems already installed at their next update. The images install this one |
+| `sherlockos-desktop` | Nothing of its own: depends on all the packages above, and on what the desktop needs from Arch (lot S-14): Mesa and the Vulkan drivers (`vulkan-radeon`, `vulkan-intel`, `vulkan-swrast`), libinput, XWayland, PipeWire with WirePlumber and its PulseAudio and ALSA sides, `xdg-desktop-portal` and its GTK backend, `gnome-keyring`, `polkit-kde-agent`, `accountsservice` (the accounts of Control Room's Users page, lot D-26r), the Noto fonts with emoji, Inter and JetBrains Mono; and the everyday programs packaged by Arch until ours exist (lot S-26): Firefox, Kitty, Flatpak with the Flathub remote, GNOME Text Editor, Papers, Loupe, mpv, and CUPS, whose socket is enabled by a link the package ships; Docker through `sherlockos-containers` (lot S-18). As dependencies, they also reach systems already installed at their next update. The images install this one |
 | `sherlockos-containers` | Docker Engine, Compose and Buildx (Arch's `docker`, `docker-compose`, `docker-buildx`), the daemon started with the system, the administrators put in the group `docker` by `sherlockos-docker-group.service` (`docs/containers.md`) |
 | `sherlockos-hardware` | Microcode, firmware, sound, Bluetooth, power profiles, firmware updates, and `sherlockos-hardware-packages` (`docs/hardware.md`) |
 | `sherlockos-hw-asus` | `asusctl` (Arch) and `supergfxctl` (ours), for ASUS machines (`docs/hardware.md`) |
@@ -122,8 +122,9 @@ Without a key, the repository is a **development build**: no signature, a `DEVEL
 its root, and the CI artifact is called `sherlockos-repo-development`. It is never published as
 the release repository. This is the case of every pull request.
 
-With the key, on `main`, the CI signs every package (`<package>.sig`), the copies of Arch's
-packages of the kernel set too (`docs/kernels.md`), and the database
+With the key, on `main`, the CI signs every package (`<package>.sig`; a package reused from the
+published release keeps its signature when it is one of the signing subkey, lot S-37), the copies
+of Arch's packages of the kernel set too (`docs/kernels.md`), and the database
 (`sherlockos.db.sig`), removes `DEVELOPMENT` and uploads `sherlockos-repo`. `sign.sh` runs in a
 container of its own, after the build: the key never enters the container where the recipe's
 code runs, and lives in a throwaway keyring.
@@ -178,7 +179,9 @@ do, every Monday (a date of the archive that breaks shows within the week) and b
    longest part), and hands the packages to `repository` (`sherlockos-packages`, kept 1 day);
 2. `kernels`, beside it, builds the kernel set (`docs/kernels.md`), handed on as
    `sherlockos-kernels`;
-3. `repository` adds the set to the repository (`distro/kernels/merge.sh`), then on `main` runs
+3. `repository` adds the set to the repository (`distro/kernels/merge.sh`), takes each package
+   whose content is the one published from the published release, with its version and its
+   signature (`distro/packages/reuse.sh`, `docs/publishing.md`), then on `main` runs
    `just sign-packages` if the `PACMAN_SIGNING_KEY` secret is set and `just test-signed-repo`, and
    uploads `distro/output/repo/` as the `sherlockos-repo` or `sherlockos-repo-development`
    artifact, kept 5 days: the repository the images are built from, booted, and published

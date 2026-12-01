@@ -519,6 +519,44 @@ pub fn luks_cmdline(uuid: &str) -> String {
     format!("cryptdevice=UUID={uuid}:{LUKS_NAME}")
 }
 
+/// Where [`AUTODETECT_INITRAMFS`] goes: after the image's `sherlockos.conf`, as `LC_ALL=C` sorts
+/// them, so that its `HOOKS` are those changed.
+pub const AUTODETECT_INITRAMFS_DROP_IN: &str =
+    "/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf";
+
+/// The drop-in of mkinitcpio that gives the initramfs of `linux` this machine's drivers only
+/// (lot S-31, docs/splash.md). The image is built in a container, so its `HOOKS` have no
+/// `autodetect`, which would keep the container's. `keyboard` goes before it, unfiltered: a
+/// keyboard plugged later still types the disk's password. The migration `0003-initramfs` writes
+/// the same text on systems installed before.
+pub const AUTODETECT_INITRAMFS: &str = "\
+# Written by the installer (lot S-31, docs/splash.md): the initramfs holds this machine's own
+# drivers (autodetect), and every keyboard's (keyboard before autodetect). The rescue entry's
+# kernel, linux-lts, keeps every driver: its preset skips autodetect.
+hooks=()
+for hook in \"${HOOKS[@]}\"; do
+    [[ $hook == autodetect || $hook == keyboard ]] && continue
+    hooks+=(\"$hook\")
+    [[ $hook == udev || $hook == systemd ]] && hooks+=(keyboard autodetect)
+done
+HOOKS=(\"${hooks[@]}\")
+unset hook hooks
+";
+
+/// The preset of the rescue entry's kernel, written over the one mkinitcpio makes.
+pub const LTS_PRESET: &str = "/etc/mkinitcpio.d/linux-lts.preset";
+
+/// Its text: one initramfs, which keeps every driver (`-S autodetect`), so that the rescue entry
+/// starts on any machine the disk is moved to, or after a change of hardware.
+pub const LTS_PRESET_TEXT: &str = "\
+# mkinitcpio preset of linux-lts, the kernel of the rescue entry, written by SherlockOS's
+# installer (lot S-31, docs/splash.md): its initramfs keeps every driver, autodetect skipped.
+ALL_kver=\"/boot/vmlinuz-linux-lts\"
+PRESETS=('default')
+default_image=\"/boot/initramfs-linux-lts.img\"
+default_options=\"-S autodetect\"
+";
+
 /// A recovery key from 24 random bytes: eight groups of six digits, as FileVault shows one.
 pub fn recovery_key(random: &[u8]) -> String {
     random
@@ -727,6 +765,64 @@ mod tests {
         assert!(removable.contains(&"--boot-directory=/efi"));
         assert!(removable.contains(&"--removable"));
         assert!(!removable.iter().any(|a| a.starts_with("--bootloader-id")));
+    }
+
+    /// The image's `HOOKS`, then the installer's drop-ins and the splash's, as mkinitcpio sources
+    /// them on an installed machine.
+    fn installed_hooks(encrypted: bool) -> String {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let dir = std::env::temp_dir().join(format!("install-engine-hooks-{encrypted}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut files = vec![format!(
+            "{root}/distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf"
+        )];
+        let autodetect = dir.join("zz-sherlockos-autodetect.conf");
+        std::fs::write(&autodetect, AUTODETECT_INITRAMFS).unwrap();
+        files.push(autodetect.display().to_string());
+        if encrypted {
+            let luks = dir.join("zz-sherlockos-luks.conf");
+            std::fs::write(&luks, luks_initramfs()).unwrap();
+            files.push(luks.display().to_string());
+        }
+        files.push(format!(
+            "{root}/distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf"
+        ));
+        let output = std::process::Command::new("bash")
+            .arg("-c")
+            .arg("for f in \"$@\"; do . \"$f\"; done; printf '%s ' \"${HOOKS[@]}\"")
+            .arg("bash")
+            .args(&files)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    }
+
+    #[test]
+    fn the_installed_initramfs_is_for_this_machine_and_every_keyboard() {
+        assert_eq!(
+            installed_hooks(false),
+            "base udev plymouth keyboard autodetect microcode modconf kms keymap block \
+             filesystems grub-btrfs-overlayfs"
+        );
+        assert_eq!(
+            installed_hooks(true),
+            "base udev plymouth keyboard autodetect microcode modconf kms keymap block \
+             sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs"
+        );
+        // After the image's own drop-in, byte by byte as `LC_ALL=C` sorts them.
+        let name = AUTODETECT_INITRAMFS_DROP_IN.rsplit('/').next().unwrap();
+        assert!(name.as_bytes() > "sherlockos.conf".as_bytes());
+        assert!(LTS_PRESET_TEXT.contains("default_options=\"-S autodetect\""));
+        // Systems installed before get the same files from their migration.
+        let migration = include_str!("../../../distro/update/migrations/0003-initramfs");
+        assert!(migration.contains(AUTODETECT_INITRAMFS));
+        assert!(migration.contains(LTS_PRESET_TEXT));
+        assert!(migration.contains(AUTODETECT_INITRAMFS_DROP_IN));
+        assert!(migration.contains(LTS_PRESET));
     }
 
     #[test]

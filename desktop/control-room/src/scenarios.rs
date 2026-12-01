@@ -2062,3 +2062,5 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
     capture(&app, "updates-en-wide-light", SIZES[0].0);
     set_thread_language(None);
 }
+
+mod users;

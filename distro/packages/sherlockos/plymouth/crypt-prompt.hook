@@ -2,14 +2,37 @@
 # mkinitcpio's run hook sherlockos-crypt-prompt (lot S-21h, docs/splash.md). The init sources
 # every hook in one shell before it runs them: the function plymouth defined here is then the one
 # Arch's encrypt hook calls. For `ask-for-password` it puts the question of the installed system's
-# language (written by the install hook) in place of encrypt's English one; everything else goes
-# to plymouth as it is.
+# language (written by the install hook) in place of encrypt's English one, and `--ping`, by which
+# encrypt chooses plymouth or the console, is recorded; everything else goes to plymouth as it is.
 
 # Written by the install hook into the initramfs.
 # shellcheck source=/dev/null
 [ -r /etc/sherlockos-crypt-prompt ] && . /etc/sherlockos-crypt-prompt
 
+# What the boot marker, or someone looking at the machine, reads after the boot (lot S-31,
+# docs/splash.md): how the password was asked, the screens plymouth could draw on at that time,
+# the kernel's consoles. One line in the kernel's log, which the system keeps: busybox's
+# switch_root leaves the initramfs's /run behind.
+sherlockos_crypt_record() {
+    local screens='' connector
+    for connector in /sys/class/drm/card*-*; do
+        [ -r "$connector/status" ] && screens="$screens${connector##*/}:$(cat "$connector/status") "
+    done
+    printf 'sherlockos-crypt-prompt: asked=%s uptime=%s screens=%s consoles=%s\n' "$1" \
+        "$(cut -d ' ' -f 1 /proc/uptime)" "${screens% }" "$(cat /sys/class/tty/console/active 2>/dev/null)" \
+        >>"${SHERLOCKOS_CRYPT_RECORD:-/dev/kmsg}" 2>/dev/null
+}
+
 plymouth() {
+    # encrypt asks through plymouth when it answers, on the console otherwise.
+    if [ "$1" = --ping ]; then
+        if command plymouth --ping; then
+            sherlockos_crypt_record plymouth
+            return 0
+        fi
+        sherlockos_crypt_record console
+        return 1
+    fi
     if [ "$1" = ask-for-password ] && [ -n "${SHERLOCKOS_CRYPT_PROMPT:-}" ]; then
         local count=$# argument
         while [ "$count" -gt 0 ]; do
@@ -23,4 +46,11 @@ plymouth() {
         done
     fi
     command plymouth "$@"
+}
+
+# mkinitcpio lists a hook in the init's HOOKS only when it has a run_hook (add_runscript): without
+# it this file was never sourced, and encrypt asked with its own English text (found by lot S-31).
+# Sourced before encrypt's, it has nothing else to do.
+run_hook() {
+    :
 }

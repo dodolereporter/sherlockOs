@@ -75,10 +75,10 @@ A root encrypted with LUKS is opened in the initramfs by the `encrypt` hook, pla
 The package guarantees the order whatever `HOOKS` the system sets, the installer's included:
 `/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf`, read last (its name sorts after the
 others), takes `plymouth` out of `HOOKS` and puts it back right after `udev` or `systemd`. The
-expected order is therefore, for the installer:
+expected order is therefore, on an encrypted installed system:
 
 ```
-HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs)
+HOOKS=(base udev plymouth keyboard autodetect microcode modconf kms keymap block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs)
 ```
 
 Arch's `encrypt` hook asks in English (« A password is required to access the sherlockos
@@ -93,6 +93,37 @@ to plymouth (`command plymouth`). Arch's hook stays Arch's own. Tested by
 The installer may write `HOOKS` with or without `plymouth`; it must not put `encrypt` before
 `udev`. The boot marker checks the order on the disk, the order with `encrypt` added, and prints
 whether Arch's `encrypt` hook asks through plymouth.
+
+Arch's `encrypt` asks through plymouth when `plymouth --ping` answers, on the kernel's last
+console otherwise. The run hook records which one it was (lot S-31) in one line of the kernel's
+log, `sherlockos-crypt-prompt: asked=plymouth` or `asked=console`, the time since the kernel
+started, the screens' connectors plymouth could draw on at that time (`card1-eDP-1:connected`)
+and the kernel's consoles. Not in `/run`: busybox's `switch_root` leaves the initramfs's `/run`
+behind. The hook has an empty `run_hook`: mkinitcpio lists a hook in the init's `HOOKS`, the
+ones it sources, only when it has one, and without it the question stayed encrypt's own until
+lot S-31. The boot marker prints the line, with the run hooks of the initramfs, and fails on
+`asked=console`; on a machine, `sudo dmesg | grep sherlockos-crypt-prompt` says how the
+last start asked.
+
+## The initramfs of an installed machine
+
+The image's initramfs is built in a container (`distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf`),
+so it holds every driver: 120 MB, and each build of it warns about firmware missing for server
+cards. The installer (lot S-31) makes it the machine's:
+
+| Kernel | Initramfs | Why |
+| --- | --- | --- |
+| `linux`, the « SherlockOS » entry | `autodetect`: the machine's own drivers, as udev's `/sys` lists them when it is built; `keyboard` before it, so every keyboard's driver stays (a keyboard plugged later types the disk's password) | Small, fast to load and to build, no warning for others' firmware |
+| `linux-lts`, « Démarrage de secours » | Every driver: its preset, `/etc/mkinitcpio.d/linux-lts.preset`, skips `autodetect` (`-S autodetect`) | The rescue entry starts after a change of hardware, or the disk moved to another machine; then `sudo mkinitcpio -P` makes `linux`'s for it |
+
+`/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf` puts `keyboard autodetect` right after
+`udev` (or `systemd`). Every build of `linux`'s initramfs (a kernel update, `mkinitcpio -P`)
+detects the machine again. The build of `linux-lts`'s still warns about firmware missing for
+server cards: those warnings are harmless. No `consolefont`: no font is set in
+`/etc/vconsole.conf`, and the hook only warned; whoever sets `FONT=` adds it back.
+
+The migration `0003-initramfs` does the same on systems installed before. The boot marker prints
+both sizes and checks the order and the preset.
 
 ## NVIDIA
 
@@ -117,5 +148,5 @@ The copies of the disk that `distro/tests/disk-variant.sh` writes for the boot m
 add `bgrt_disable` to the command line: the one at 800 by 600 runs long enough to show the
 splash without a firmware logo.
 
-Not tried in the bench: the LUKS password (the disk is not encrypted), the reference machine's
-cards.
+Tried in the bench: the LUKS password asked through plymouth (`just test-install-encrypted`,
+`docs/installer.md`, the record above). Not tried: the reference machine's cards.
