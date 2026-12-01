@@ -18,6 +18,7 @@
 //! default and a `Problem` that the caller logs: a bad file never stops the dock. See
 //! `docs/dock.md`.
 
+pub mod bar;
 pub mod keyfile;
 
 use std::fmt;

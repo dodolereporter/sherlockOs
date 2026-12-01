@@ -292,6 +292,7 @@ impl App {
                 Page::Network => self.network_page(inner),
                 Page::Appearance => self.appearance(inner),
                 Page::Dock => self.dock_page(inner),
+                Page::Bar => self.bar_page(inner),
                 Page::Keyboard => self.keyboard(inner),
                 Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
@@ -304,6 +305,8 @@ impl App {
                 Page::About => self.about_page(inner),
                 Page::Updates => self.updates_page(inner),
                 Page::Users => self.users_page(inner),
+                Page::Containers => self.containers_page(inner),
+                Page::Graphics => self.graphics_page(inner),
             };
             Column::new()
                 .push(heading)

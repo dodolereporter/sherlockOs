@@ -353,7 +353,7 @@ fn serve(bus: &mut Bus, state: &Shared) {
 }
 
 /// Runs the tasks as iced would, until none is left.
-fn drain(app: &mut App, task: Task<Message>) {
+pub(super) fn drain(app: &mut App, task: Task<Message>) {
     let mut queue = vec![task];
     while let Some(task) = queue.pop() {
         let Some(stream) = iced_runtime::task::into_stream(task) else {

@@ -15,6 +15,7 @@ use desktop_config::{
     wallpaper,
 };
 use dock_config::DockConfig;
+use dock_config::bar::BarConfig;
 
 /// Where each file is, and where the installed wallpapers are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +42,8 @@ pub struct Paths {
     /// time zone follows the location (lot I-07).
     pub locale: PathBuf,
     pub time: PathBuf,
+    /// What the bar shows beside its icons (lot D-26s), in the bar's own file.
+    pub bar: PathBuf,
     /// Where the applications and `mimeapps.list` are, the current desktops (lower case,
     /// for `<desktop>-mimeapps.list`) and the locales of the application names.
     pub apps: mime_apps::Dirs,
@@ -71,6 +74,7 @@ impl Paths {
             graphics: desktop.join(graphics::FILE),
             locale: config_home.join(locale::FILE),
             time: desktop.join(time::FILE),
+            bar: config_home.join("bar/bar.conf"),
             wallpaper_dirs,
             apps: mime_apps::Dirs {
                 config_home: config_home.into(),
@@ -106,6 +110,7 @@ impl Paths {
                 .unwrap_or_else(|| home.join(".config"))
                 .join(locale::FILE),
             time: desktop_config::config_dir(var)?.join(time::FILE),
+            bar: dock_config::bar::path()?,
             apps: mime_apps::Dirs::from_env(&home),
             desktops,
             locales: locales(),
@@ -138,6 +143,7 @@ pub enum File {
     Locale,
     Time,
     Sherlock,
+    Bar,
 }
 
 impl Paths {
@@ -158,6 +164,7 @@ impl Paths {
             File::Locale => &self.locale,
             File::Time => &self.time,
             File::Sherlock => &self.sherlock,
+            File::Bar => &self.bar,
         }
     }
 }
@@ -168,11 +175,12 @@ impl File {
         match self {
             Self::Appearance => Some("Appearance"),
             Self::Dock => Some("Dock"),
+            Self::Bar => Some(dock_config::bar::GROUP),
             _ => None,
         }
     }
 
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Appearance,
         Self::Dock,
         Self::Wallpaper,
@@ -187,6 +195,7 @@ impl File {
         Self::Locale,
         Self::Time,
         Self::Sherlock,
+        Self::Bar,
     ];
 }
 
@@ -207,6 +216,7 @@ pub struct Settings {
     pub locale: locale::Config,
     pub time: time::Config,
     pub sherlock: sherlock::Config,
+    pub bar: BarConfig,
 }
 
 impl Settings {
@@ -306,6 +316,11 @@ impl Settings {
                 self.sherlock = config;
                 problems.iter().map(ToString::to_string).collect()
             }
+            File::Bar => {
+                let (config, problems) = BarConfig::parse(text);
+                self.bar = config;
+                problems.iter().map(ToString::to_string).collect()
+            }
         };
         for problem in &problems {
             tracing::warn!(%problem, path = %path.display(), "settings line left aside");
@@ -330,6 +345,7 @@ impl Settings {
             File::Locale => self.locale = other.locale.clone(),
             File::Time => self.time = other.time,
             File::Sherlock => self.sherlock = other.sherlock,
+            File::Bar => self.bar = other.bar,
         }
     }
 
@@ -382,6 +398,7 @@ impl Settings {
             File::Locale => self.locale.write_into(text),
             File::Time => self.time.write_into(text),
             File::Sherlock => self.sherlock.write_into(text),
+            File::Bar => self.bar.write_into(text),
         }
     }
 
