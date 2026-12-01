@@ -4,6 +4,8 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -200,9 +202,14 @@ impl Client {
         let mut stream = self.connect()?;
         stream
             .write_all(format!("{}\n", json!({ "op": "follow", "id": id.as_str() })).as_bytes())?;
-        let handle = Following(stream.try_clone()?);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let handle = Following(stream.try_clone()?, Arc::clone(&stopped));
         let mut reader = BufReader::new(stream);
         let events = std::iter::from_fn(move || {
+            // Stopped: no next event, even one the socket or the buffer still holds.
+            if stopped.load(Ordering::Acquire) {
+                return None;
+            }
             let mut line = Vec::new();
             match (&mut reader)
                 .take(MAX_EVENT as u64)
@@ -237,12 +244,15 @@ fn start_service() {
     }
 }
 
-/// Ends a following: its iterator ends at once.
+/// Ends a following: its iterator ends at once. The socket's shutdown wakes a read that waits,
+/// and the flag keeps the events already received from coming after it (they are still in the
+/// socket after a shutdown, and were given at times in tests).
 #[derive(Debug)]
-pub struct Following(UnixStream);
+pub struct Following(UnixStream, Arc<AtomicBool>);
 
 impl Following {
     pub fn stop(&self) {
+        self.1.store(true, Ordering::Release);
         let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
