@@ -97,6 +97,13 @@ typed. The serial logs are in the `install` artifact.
 
 ## Limits of the second beta
 
+- **Experimental.** On the bench, GRUB built with its key starts under Secure Boot but drops to
+  its shell instead of reading its signed menu (CI of lot S-31e). Until the cause is found,
+  Control Room shows Secure Boot's state without offering to turn it on, and the CI's Secure
+  Boot and TPM steps do not fail the job. `sherlockos-secure-boot setup` stays for whoever tests
+  it, with the firmware's « restore factory keys » as the way back. GRUB's early configuration
+  writes where it stops on the console (`sherlockos-grub:` lines).
+
 - **Windows chainloaded by GRUB.** Under Secure Boot, GRUB checks the boot manager of Windows
   as any file it reads, and it has no signature of ours: its entry fails. Windows starts from the
   firmware's boot menu (F8 or Esc at power-on, depending on the maker), which checks it against

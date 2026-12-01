@@ -137,9 +137,16 @@ install_grub() {
     work="$(mktemp -d)"
     # shellcheck disable=SC2064 # the folder of this run.
     trap "rm -rf '$work'" RETURN
-    # shellcheck disable=SC2016 # $root and $prefix are GRUB's variables.
-    printf 'search --no-floppy --fs-uuid --set=root %s\nset prefix=($root)/grub\nconfigfile $prefix/grub.cfg\n' \
-        "$uuid" >"$work/early.cfg"
+    # It says where it is on the console (the bench's serial port): a menu it cannot read drops to
+    # GRUB's shell, which clears the screen of the error.
+    # shellcheck disable=SC2016 # $root, $prefix and $check_signatures are GRUB's variables.
+    printf '%s\n' 'echo "sherlockos-grub: early configuration"' \
+        "search --no-floppy --fs-uuid --set=root $uuid || echo \"sherlockos-grub: no partition $uuid\"" \
+        'set prefix=($root)/grub' \
+        'echo "sherlockos-grub: prefix $prefix, check_signatures $check_signatures"' \
+        'configfile $prefix/grub.cfg' \
+        'echo "sherlockos-grub: $prefix/grub.cfg was not read"' \
+        'sleep 10' >"$work/early.cfg"
     grub-mkimage -O x86_64-efi -d "$lib" -c "$work/early.cfg" -p /grub --pubkey "$pubkey" \
         --disable-shim-lock -o "$work/grub.efi" "${present[@]}" || fail "grub-mkimage failed"
     # The modules beside the menu stay those of the package, signed as the rest (lot S-25).

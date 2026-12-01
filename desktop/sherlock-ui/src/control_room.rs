@@ -865,6 +865,7 @@ pub mod texts {
     pub const SECURE_BOOT_OFF: Tr = Tr("cr-secure-boot-off");
     pub const SECURE_BOOT_SETUP_MODE_HELP: Tr = Tr("cr-secure-boot-setup-mode-help");
     pub const SECURE_BOOT_READY_HELP: Tr = Tr("cr-secure-boot-ready-help");
+    pub const SECURE_BOOT_EXPERIMENTAL_HELP: Tr = Tr("cr-secure-boot-experimental-help");
     pub const SECURE_BOOT_CONFIRM_HELP: Tr = Tr("cr-secure-boot-confirm-help");
     pub const SECURE_BOOT_TURN_ON_HELP: Tr = Tr("cr-secure-boot-turn-on-help");
     pub const SECURE_BOOT_UNSUPPORTED: Tr = Tr("cr-secure-boot-unsupported");

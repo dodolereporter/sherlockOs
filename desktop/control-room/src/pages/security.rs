@@ -88,18 +88,13 @@ impl App {
                         ui::secondary_button(t::OPEN_FIRMWARE.get(), ask(Action::Firmware)).into(),
                     ),
                 ),
-                Boot::Ready => {
-                    let (label, help) = match view.armed {
-                        true => (t::CONFIRM_SECURE_BOOT, t::SECURE_BOOT_CONFIRM_HELP),
-                        false => (t::TURN_ON, t::SECURE_BOOT_READY_HELP),
-                    };
-                    let button = ui::primary_button(label.get(), ask(Action::SetUp));
-                    (
-                        t::SECURE_BOOT_OFF.get(),
-                        help.get().into(),
-                        Some(button.into()),
-                    )
-                }
+                // Experimental in the second beta (docs/secure-boot.md): the firmware's state is
+                // said, the setup is not offered yet.
+                Boot::Ready => (
+                    t::SECURE_BOOT_OFF.get(),
+                    t::SECURE_BOOT_EXPERIMENTAL_HELP.get().into(),
+                    None,
+                ),
                 Boot::Locked => (
                     t::SECURE_BOOT_OFF.get(),
                     t::SECURE_BOOT_SETUP_MODE_HELP.get().into(),
