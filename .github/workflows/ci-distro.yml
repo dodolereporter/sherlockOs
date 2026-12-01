@@ -248,7 +248,7 @@ jobs:
       # the cache; a pull request never publishes.
       - name: Cache key of the kernel set
         id: kernels-key
-        run: echo "key=kernels-${{ hashFiles('distro/kernels/**', 'distro/packages/nvidia-open/**', 'distro/arch/**') }}" >>"$GITHUB_OUTPUT"
+        run: echo "key=kernels-${{ hashFiles('distro/kernels/**', 'distro/packages/nvidia-open/**', 'distro/packages/broadcom-wl/**', 'distro/arch/**') }}" >>"$GITHUB_OUTPUT"
 
       - name: Restore main's kernel set
         if: github.event_name == 'pull_request'
@@ -333,7 +333,8 @@ jobs:
           {
             echo '### Packages reused from the release published'
             echo '```text'
-            grep -v '^::' "$RUNNER_TEMP/reuse.log"
+            # Only the warning when the release cannot be read: grep finds nothing, which is fine.
+            grep -v '^::' "$RUNNER_TEMP/reuse.log" || true
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 

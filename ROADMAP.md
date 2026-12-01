@@ -260,8 +260,8 @@ on the desktop, is still to be checked on the reference laptop.
 | D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26r | « Utilisateurs » on AccountsService: the accounts, a new one, a name, a picture, a password, a removal | Done (#742) |
 | D-26s | « Barre » (date, seconds, battery percentage, followed live by the bar), « Conteneurs » (Docker through its socket: service, containers started and stopped, disk space), « Jeu et carte graphique » (cards, drivers, sleep, screens, NVIDIA's modules installed, the card that draws the desktop) | Done (#751) |
-| D-26t | Control Room's sidebar in sections | In review (#756) |
-| D-26u | « Utilisateurs »: an existing account made an administrator or a standard one, never the last administrator | In review (#757) |
+| D-26t | The sidebar in sections (« Connexions », « Écrans et son », « Personnalisation », « Saisie », « Sécurité et comptes », « Système »), each page declaring its own | In review (#756) |
+| D-26u | « Utilisateurs »: an existing account made an administrator or a standard one, never the last administrator | Done (#757) |
 
 ### Design system and icons
 
