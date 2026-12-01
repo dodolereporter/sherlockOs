@@ -9,9 +9,50 @@ use sherlock_ui::dock::text as dock;
 use sherlock_ui::icon::Icon;
 
 use crate::apps::Kind;
+use crate::modules::Module;
 use crate::settings::File;
 
-/// A page of the sidebar, in its order.
+/// A section of the sidebar (lot D-26t), as the settings of macOS and Windows group theirs:
+/// a title in small grey capitals over its pages. The last one has no title: Sherlock and
+/// « À propos », alone at the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Connections,
+    DisplaysAndSound,
+    Personalization,
+    Input,
+    SecurityAndAccounts,
+    System,
+    Last,
+}
+
+impl Section {
+    /// In the sidebar's order.
+    pub const ALL: [Self; 7] = [
+        Self::Connections,
+        Self::DisplaysAndSound,
+        Self::Personalization,
+        Self::Input,
+        Self::SecurityAndAccounts,
+        Self::System,
+        Self::Last,
+    ];
+
+    /// Its title, `None` for the last one.
+    pub fn title(self) -> Option<&'static str> {
+        match self {
+            Self::Connections => Some(t::SECTION_CONNECTIONS.get()),
+            Self::DisplaysAndSound => Some(t::SECTION_DISPLAYS_SOUND.get()),
+            Self::Personalization => Some(t::SECTION_PERSONALIZATION.get()),
+            Self::Input => Some(t::SECTION_INPUT.get()),
+            Self::SecurityAndAccounts => Some(t::SECTION_SECURITY.get()),
+            Self::System => Some(t::SECTION_SYSTEM.get()),
+            Self::Last => None,
+        }
+    }
+}
+
+/// A page of the sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     Displays,
@@ -31,36 +72,78 @@ pub enum Page {
     DefaultApps,
     Containers,
     Graphics,
+    Modules,
     Updates,
     Users,
+    Security,
     Sherlock,
     About,
 }
 
 impl Page {
-    pub const ALL: [Self; 21] = [
+    /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
+    /// section the order its pages are shown in. A new page takes its place here and its
+    /// section in `section`.
+    pub const ALL: [Self; 23] = [
+        Self::Network,
+        Self::Bluetooth,
         Self::Displays,
         Self::Sound,
-        Self::Bluetooth,
-        Self::Network,
-        Self::Energy,
         Self::Appearance,
         Self::Dock,
         Self::Bar,
         Self::Keyboard,
-        Self::Language,
         Self::Touchpad,
-        Self::Lock,
-        Self::Clipboard,
+        Self::Language,
         Self::Accessibility,
-        Self::DefaultApps,
-        Self::Containers,
-        Self::Graphics,
-        Self::Updates,
         Self::Users,
+        Self::Lock,
+        Self::Security,
+        Self::Clipboard,
+        Self::Energy,
+        Self::Updates,
+        Self::Modules,
+        Self::DefaultApps,
+        Self::Graphics,
+        Self::Containers,
         Self::Sherlock,
         Self::About,
     ];
+
+    /// The section of the sidebar it is shown in (lot D-26t).
+    pub fn section(self) -> Section {
+        match self {
+            Self::Network | Self::Bluetooth => Section::Connections,
+            Self::Displays | Self::Sound => Section::DisplaysAndSound,
+            Self::Appearance | Self::Dock | Self::Bar => Section::Personalization,
+            Self::Keyboard | Self::Touchpad | Self::Language | Self::Accessibility => {
+                Section::Input
+            }
+            Self::Users | Self::Lock | Self::Security | Self::Clipboard => {
+                Section::SecurityAndAccounts
+            }
+            Self::Energy
+            | Self::Updates
+            | Self::Modules
+            | Self::DefaultApps
+            | Self::Graphics
+            | Self::Containers => Section::System,
+            Self::Sherlock | Self::About => Section::Last,
+        }
+    }
+
+    /// The sidebar: each section and its pages, in order; a section without a page is left
+    /// out.
+    pub fn sections() -> Vec<(Section, Vec<Self>)> {
+        Section::ALL
+            .into_iter()
+            .map(|section| {
+                let pages = Self::ALL.into_iter().filter(|p| p.section() == section);
+                (section, pages.collect::<Vec<_>>())
+            })
+            .filter(|(_, pages)| !pages.is_empty())
+            .collect()
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -81,8 +164,10 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS.get(),
             Self::Containers => t::CONTAINERS.get(),
             Self::Graphics => t::GRAPHICS_PAGE.get(),
+            Self::Modules => t::MODULES.get(),
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
+            Self::Security => t::SECURITY.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -108,8 +193,10 @@ impl Page {
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
             Self::Containers => t::CONTAINERS_ABOUT.get(),
             Self::Graphics => t::GRAPHICS_PAGE_ABOUT.get(),
+            Self::Modules => t::MODULES_ABOUT.get(),
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
+            Self::Security => t::SECURITY_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -135,8 +222,10 @@ impl Page {
             Self::DefaultApps => "apps",
             Self::Containers => "containers",
             Self::Graphics => "graphics",
+            Self::Modules => "modules",
             Self::Updates => "updates",
             Self::Users => "users",
+            Self::Security => "security",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -167,8 +256,11 @@ impl Page {
             // The Reglages board's.
             Self::Containers => Icon::Cube,
             Self::Graphics => Icon::Gamepad,
+            // The author's parcel (lot E-20d).
+            Self::Modules => Icon::Package,
             Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
+            Self::Security => Icon::Shield,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -252,6 +344,7 @@ pub enum Setting {
     PresencePanel,
     PresenceCompanion,
     PresenceBar,
+    PresenceSeasons,
     Version,
     Build,
     Kernel,
@@ -277,6 +370,7 @@ pub enum Setting {
     AccountName,
     AccountPicture,
     AccountPassword,
+    AccountType,
     OtherAccounts,
     AddAccount,
     DockerService,
@@ -285,10 +379,14 @@ pub enum Setting {
     DockerDocs,
     Gpus,
     NvidiaDriver,
+    /// A module, added or removed on « Modules » (lot S-30e).
+    Module(Module),
+    SecureBoot,
+    TpmUnlock,
 }
 
 impl Setting {
-    pub const ALL: [Self; 114] = [
+    pub const ALL: [Self; 123] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -370,6 +468,7 @@ impl Setting {
         Self::PresencePanel,
         Self::PresenceCompanion,
         Self::PresenceBar,
+        Self::PresenceSeasons,
         Self::Version,
         Self::Build,
         Self::Kernel,
@@ -395,6 +494,7 @@ impl Setting {
         Self::AccountName,
         Self::AccountPicture,
         Self::AccountPassword,
+        Self::AccountType,
         Self::OtherAccounts,
         Self::AddAccount,
         Self::DockerService,
@@ -403,6 +503,13 @@ impl Setting {
         Self::DockerDocs,
         Self::Gpus,
         Self::NvidiaDriver,
+        Self::Module(Module::Office),
+        Self::Module(Module::OfficeWps),
+        Self::Module(Module::Gaming),
+        Self::Module(Module::Development),
+        Self::Module(Module::Creation),
+        Self::SecureBoot,
+        Self::TpmUnlock,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -515,6 +622,11 @@ impl Setting {
                 t::PRESENCE_WORDS.get(),
             ),
             Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
+            Self::PresenceSeasons => (
+                Sherlock,
+                t::PRESENCE_SEASONS.get(),
+                t::PRESENCE_SEASONS_WORDS.get(),
+            ),
             Self::Version => (About, t::VERSION.get(), t::VERSION_WORDS.get()),
             Self::Build => (About, t::BUILD.get(), t::VERSION_WORDS.get()),
             Self::Kernel => (About, t::KERNEL.get(), t::VERSION_WORDS.get()),
@@ -556,6 +668,7 @@ impl Setting {
             Self::AccountName => (Users, t::FULL_NAME.get(), t::ACCOUNT_WORDS.get()),
             Self::AccountPicture => (Users, t::PICTURE.get(), t::PICTURE_WORDS.get()),
             Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
+            Self::AccountType => (Users, t::ACCOUNT_TYPE.get(), t::ACCOUNT_TYPE_WORDS.get()),
             Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
             Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
             Self::DockerService => (
@@ -572,6 +685,18 @@ impl Setting {
             Self::DockerDocs => (Containers, t::DOCKER_DOCS.get(), t::CONTAINERS_WORDS.get()),
             Self::Gpus => (Graphics, t::GPUS.get(), t::GPUS_WORDS.get()),
             Self::NvidiaDriver => (Graphics, t::NVIDIA_DRIVER.get(), t::NVIDIA_WORDS.get()),
+            Self::Module(module) => {
+                let words = match module {
+                    Module::Office => t::MODULE_OFFICE_WORDS,
+                    Module::OfficeWps => t::MODULE_WPS_WORDS,
+                    Module::Gaming => t::MODULE_GAMING_WORDS,
+                    Module::Development => t::MODULE_DEVELOPMENT_WORDS,
+                    Module::Creation => t::MODULE_CREATION_WORDS,
+                };
+                (Modules, module.name().get(), words.get())
+            }
+            Self::SecureBoot => (Security, t::SECURE_BOOT.get(), t::SECURITY_WORDS_BOOT.get()),
+            Self::TpmUnlock => (Security, t::TPM_UNLOCK.get(), t::TPM_WORDS.get()),
         }
     }
 
@@ -613,19 +738,24 @@ impl Setting {
             },
             Page::Clipboard => File::Clipboard,
             Page::Sherlock => match self {
-                Self::PresencePanel | Self::PresenceCompanion | Self::PresenceBar => File::Sherlock,
+                Self::PresencePanel
+                | Self::PresenceCompanion
+                | Self::PresenceBar
+                | Self::PresenceSeasons => File::Sherlock,
                 _ => File::Alerts,
             },
             Page::Accessibility => File::Appearance,
             Page::Displays
             | Page::Containers
+            | Page::Modules
             | Page::Sound
             | Page::Bluetooth
             | Page::Network
             | Page::DefaultApps
             | Page::About
             | Page::Updates
-            | Page::Users => {
+            | Page::Users
+            | Page::Security => {
                 return None;
             }
         };
@@ -712,6 +842,41 @@ fn find(text: &str, word: &str) -> Option<Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot D-26t: the sidebar's sections, their pages in order, and `Page::ALL` in the same
+    /// order, so that a page has one place.
+    #[test]
+    fn the_sidebar_groups_the_pages_in_sections() {
+        use Page::*;
+        let sections = Page::sections();
+        let expected = [
+            (Section::Connections, vec![Network, Bluetooth]),
+            (Section::DisplaysAndSound, vec![Displays, Sound]),
+            (Section::Personalization, vec![Appearance, Dock, Bar]),
+            (
+                Section::Input,
+                vec![Keyboard, Touchpad, Language, Accessibility],
+            ),
+            (
+                Section::SecurityAndAccounts,
+                vec![Users, Lock, Security, Clipboard],
+            ),
+            (
+                Section::System,
+                vec![Energy, Updates, Modules, DefaultApps, Graphics, Containers],
+            ),
+            (Section::Last, vec![Sherlock, About]),
+        ];
+        assert_eq!(sections, expected);
+        let flat: Vec<Page> = sections.into_iter().flat_map(|(_, p)| p).collect();
+        assert_eq!(flat, Page::ALL, "Page::ALL is in the sidebar's order");
+        // Every section but the last has a title; the last, Sherlock and « À propos », none.
+        for section in Section::ALL {
+            let title = section.title();
+            assert_eq!(title.is_none(), section == Section::Last, "{section:?}");
+            assert!(title.is_none_or(|t| !t.is_empty()));
+        }
+    }
 
     fn names(query: &str) -> Vec<&'static str> {
         search(query)

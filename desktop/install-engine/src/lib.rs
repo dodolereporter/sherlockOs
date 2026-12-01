@@ -7,8 +7,9 @@ pub mod disks;
 pub mod plan;
 pub mod probe;
 pub mod run;
+pub mod source;
 pub mod steps;
 
 pub use plan::{Plan, PlanError};
 pub use run::{Event, Paths, RunError, install};
-pub use steps::{Operation, Step, operations};
+pub use steps::{Operation, Payload, Step, operations, operations_from};

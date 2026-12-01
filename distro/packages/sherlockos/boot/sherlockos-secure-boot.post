@@ -1,0 +1,4 @@
+#!/bin/bash
+# mkinitcpio's post hook (ADR 0059, docs/secure-boot.md): the initramfs just built, and its kernel,
+# signed for GRUB once Secure Boot is set up; nothing otherwise. $1 is the kernel, $2 the image.
+exec /usr/bin/sherlockos-secure-boot sign

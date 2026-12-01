@@ -10,4 +10,9 @@ file="${1:-/efi/grub/grub-btrfs.cfg}"
 # Only when an entry lacks the option: the rewrite would otherwise wake the path unit again.
 if grep -E "^[[:space:]]*(menuentry|submenu) '" "$file" | grep -vq -- "' --unrestricted"; then
     sed -i -E "s/^([[:space:]]*(menuentry|submenu) '[^']*')( --unrestricted)?/\1 --unrestricted/" "$file"
+    # Once Secure Boot is set up, GRUB reads only what is signed (ADR 0059): signed here, after the
+    # rewrite, since the path unit that signs may be reading the file grub-btrfs wrote (lot S-31f).
+    if command -v sherlockos-secure-boot >/dev/null; then
+        sherlockos-secure-boot sign-file "$file"
+    fi
 fi

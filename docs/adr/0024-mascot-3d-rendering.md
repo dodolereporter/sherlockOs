@@ -36,7 +36,7 @@ an iced program. Two questions:
   the widget shows a still image instead.
 
 **Model.** `sherlock.glb` is not committed. `just mascot` downloads it from
-`dodolereporter/sherlock` at a pinned revision (`5af31dc4`) and checks its SHA-256. The crate
+`dodolereporter/sherlock` at a pinned revision (`68bae98d` since lot M-02) and checks its SHA-256. The crate
 looks for it, in order, in `SHERLOCKOS_MASCOT`, `$XDG_DATA_HOME/sherlockos/mascot/`,
 `~/.local/share/sherlockos/mascot/`, then `sherlockos/mascot/` under every folder of
 `$XDG_DATA_DIRS`, where the OS package will install it. Without the file, the program shows the

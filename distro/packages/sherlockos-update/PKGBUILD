@@ -26,6 +26,7 @@ for _file in "${startdir:-.}"/[0-9][0-9][0-9][0-9]-*; do
 done
 source=(
   sherlockos-update
+  sherlockos-update-modules
   sherlockos-update-notify
   sherlockos-update-settings
   sherlockos-migrate
@@ -33,14 +34,16 @@ source=(
   sherlockos-update.service
   sherlockos-update-now.service
   sherlockos-update-check.service
+  sherlockos-module@.service
   sherlockos-update.timer
   50-sherlockos-update.rules
+  50-sherlockos-module.rules
   org.sherlockos.update.policy
   update.conf
   update.schema.json
   "${_migrations[@]}"
 )
-sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 for _file in "${_migrations[@]}"; do
   sha256sums+=(SKIP)
 done
@@ -52,6 +55,8 @@ package() {
   # said `sherlockos-update check`, which a terminal did not find.
   install -d "$pkgdir/usr/bin"
   ln -s ../lib/sherlockos/sherlockos-update "$pkgdir/usr/bin/sherlockos-update"
+  # The modules' functions (ADR 0060), sourced by sherlockos-update: not a program of its own.
+  install -D -m 644 sherlockos-update-modules "$pkgdir/usr/lib/sherlockos/sherlockos-update-modules"
   install -d "$pkgdir/usr/lib/sherlockos/migrations"
   local migration
   for migration in "${_migrations[@]}"; do
@@ -59,12 +64,15 @@ package() {
   done
   install -D -m 644 -t "$pkgdir/usr/lib/systemd/system" \
     sherlockos-update.service sherlockos-update-now.service sherlockos-update-check.service \
-    sherlockos-update.timer
+    sherlockos-update.timer sherlockos-module@.service
   # The timer is part of the system, not a choice of the machine: the mode of the settings is.
   install -d "$pkgdir/usr/lib/systemd/system/timers.target.wants"
   ln -s ../sherlockos-update.timer "$pkgdir/usr/lib/systemd/system/timers.target.wants/"
   install -D -m 644 50-sherlockos-update.rules \
     "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-update.rules"
+  # Adding and removing a module: the administrator's password (docs/modules.md).
+  install -D -m 644 50-sherlockos-module.rules \
+    "$pkgdir/usr/share/polkit-1/rules.d/50-sherlockos-module.rules"
   # Control Room's settings of the updates, through pkexec: the administrator's password.
   install -D -m 644 org.sherlockos.update.policy \
     "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.update.policy"

@@ -61,7 +61,10 @@ key="${PACMAN_SIGNING_KEY_ID:-}"
 # The date of the Arch Linux Archive this commit builds and boots with: machines take Arch's
 # packages at that date, with this release (ADR 0045).
 arch_snapshot="$(grep -v '^#' "$here/../arch/snapshot" | head -n 1)"
+# The oldest generation of install key the release's installer runs on (ADR 0055).
+installer_key="$(grep -v '^#' "$here/../image/installer-key" | grep -m 1 -E '^[0-9]+$' || true)"
 [[ "$arch_snapshot" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] || fail "distro/arch/snapshot holds no date"
+[[ -n "$installer_key" ]] || fail "distro/image/installer-key holds no generation"
 
 # A keyring of its own, thrown away at the end: the project's public key, then the subkey.
 GNUPGHOME="$(mktemp -d)"
@@ -122,6 +125,7 @@ point_index() {
         printf 'tag=%s\n' "$tag"
         printf 'commit=%s\n' "$commit"
         printf 'arch_snapshot=%s\n' "$arch_snapshot"
+        printf 'installer_key=%s\n' "$installer_key"
     } >"$index"
     printf '%s\n' "$PACMAN_SIGNING_KEY" | gpg --batch --quiet --import
     gpg --batch --yes --local-user "$key!" --output "$work/$index_name" --clearsign "$index"

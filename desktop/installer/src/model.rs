@@ -84,8 +84,9 @@ impl Link {
     }
 }
 
-/// The installation needs the network: false while the key carries the system, true once it
-/// installs from the network (ADR 0055, proposed). « Continuer sans réseau » then goes.
+/// The installation needs the network: false by default, as when the key carries the system's
+/// image; the window asks the engine at its start (`system::network_required`, ADR 0055).
+/// « Continuer sans réseau » then goes.
 pub const NETWORK_REQUIRED: bool = false;
 
 /// Whether the network page may be left forward, by « Suivant ».

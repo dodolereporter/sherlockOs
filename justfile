@@ -58,10 +58,10 @@ wallpapers output="target/wallpapers":
     cargo run --release -p desktop-config --features variants --bin wallpaper-variants -- assets/wallpapers {{ quote(output) }}
 
 # Revision of the public repository dodolereporter/sherlock that holds the mascot's model, and the SHA-256 of its sherlock.glb (ADR 0024)
-mascot_revision := "5af31dc452b52db7046a761667106e24d41dfa13"
+mascot_revision := "68bae98d0fbe1184dd7e0fdd9d933afdc07ff805"
 mascot_sha256 := "a50ec91a1801557333d94920f47c78537a854d5c1659431915b0f2f849ac9229"
 
-# Downloads the mascot's 3D model at the pinned revision and checks its SHA-256; it is not in this repository
+# Downloads the mascot's 3D model at the pinned revision and checks its SHA-256, with its seasonal outfits of assets/mascot/seasons.sha256 in seasons/ next to it (lot M-02); they are not in this repository
 mascot output="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -69,19 +69,27 @@ mascot output="":
     if [[ -z "$output" ]]; then
         output="${XDG_DATA_HOME:-$HOME/.local/share}/sherlockos/mascot/sherlock.glb"
     fi
-    if [[ -f "$output" ]] && echo "{{ mascot_sha256 }}  $output" | sha256sum --check --status; then
-        echo "already there: $output"
-        exit 0
-    fi
-    mkdir -p "$(dirname "$output")"
-    partial=$(mktemp "$output.XXXXXX")
-    trap 'rm -f "$partial"' EXIT
-    curl --fail --silent --show-error --location --retry 3 --output "$partial" \
-        "https://raw.githubusercontent.com/dodolereporter/sherlock/{{ mascot_revision }}/sherlock.glb"
-    echo "{{ mascot_sha256 }}  $partial" | sha256sum --check --quiet
-    chmod 644 "$partial"
-    mv "$partial" "$output"
-    echo "downloaded: $output"
+    # Downloads $2 of the model's repository to $3, unless it is there with the SHA-256 $1.
+    fetch() {
+        local sha="$1" path="$2" file="$3" partial
+        if [[ -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
+            echo "already there: $file"
+            return
+        fi
+        mkdir -p "$(dirname "$file")"
+        partial=$(mktemp "$file.XXXXXX")
+        curl --fail --silent --show-error --location --retry 3 --output "$partial" \
+            "https://raw.githubusercontent.com/dodolereporter/sherlock/{{ mascot_revision }}/$path" ||
+            { rm -f "$partial"; exit 1; }
+        echo "$sha  $partial" | sha256sum --check --quiet || { rm -f "$partial"; exit 1; }
+        chmod 644 "$partial"
+        mv "$partial" "$file"
+        echo "downloaded: $file"
+    }
+    fetch "{{ mascot_sha256 }}" sherlock.glb "$output"
+    while read -r sha name; do
+        fetch "$sha" "saisons/$name" "$(dirname "$output")/seasons/$name"
+    done < assets/mascot/seasons.sha256
 
 # Generates the cursor themes sherlockos and sherlockos-light from the SVGs of assets/cursors
 cursors output="target/cursors":
@@ -208,9 +216,13 @@ test-boot image="distro/tests/output/witness.img":
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on
 # the machine while a job runs, and the path of the running one then no longer exists.
-install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" INSTALL_BUS="${INSTALL_BUS:-}" INSTALL_VGA="${INSTALL_VGA:-}" distro/tests/install.sh'
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" INSTALL_MIRROR="${INSTALL_MIRROR:-}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" INSTALL_BUS="${INSTALL_BUS:-}" INSTALL_VGA="${INSTALL_VGA:-}" distro/tests/install.sh'
 
-# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+# The bench's mirror: this run's repository and Arch's packages of the disk behind an index of a throwaway key, distro/tests/output/upgrade/drive.img (docs/installer.md)
+test-mirror:
+    distro/arch/container.sh distro/tests/upgrade/prepare.sh
+
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk; with INSTALL_MIRROR, from that mirror (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
     {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
 
@@ -223,14 +235,26 @@ test-install-beside image:
 test-install-hardware image bus vga="std":
     export INSTALL_BUS={{ quote(bus) }} INSTALL_VGA={{ quote(vga) }} INSTALL_OUTPUT=distro/tests/output/install-{{ bus }}-{{ vga }}; {{ install_test }} {{ quote(image) }}
 
+# Sets Secure Boot up on the disk of an installed system in OVMF's Setup Mode, then starts it with Secure Boot on (ADR 0059, docs/secure-boot.md)
+test-secure-boot disk="distro/output/disk/sherlockos.img":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-2048}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" SECURE_BOOT_OUTPUT="${SECURE_BOOT_OUTPUT:-}" distro/tests/secure-boot.sh {{ quote(disk) }}
+
+# Starts the disk test-install-encrypted left with Secure Boot and a TPM2: sealed, then opened without the password (ADR 0059, docs/secure-boot.md)
+test-tpm disk="distro/tests/output/install-encrypted/disk.qcow2":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" TPM_OUTPUT="${TPM_OUTPUT:-}" distro/tests/tpm.sh {{ quote(disk) }} sherlock-bench
+
 # Installs on an encrypted disk (ADR 0050), then types the passphrase the initramfs asks (docs/installer.md)
 test-install-encrypted image:
     export INSTALL_PASSPHRASE=sherlock-bench INSTALL_OUTPUT=distro/tests/output/install-encrypted; {{ install_test }} {{ quote(image) }} distro/tests/install/encrypted.json
 
+# The user's journey on the disk test-install made: logged in on the login screen with the keyboard, locked and unlocked, every application of the menu started (docs/user-journey.md)
+test-journey disk="distro/tests/output/install/disk.qcow2":
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-1200}" distro/tests/journey.sh {{ quote(disk) }}
+
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
     distro/arch/container.sh distro/tests/upgrade/prepare.sh
-    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
@@ -282,35 +306,53 @@ test-release:
 # Tests the automatic updates against a fake signed repository, in the Arch container (docs/updates.md)
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    distro/packages/sherlockos/boot/tests/test-secure-boot.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
+    distro/packages/sherlockos/plymouth/tests/test-ask-password.sh
+    distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-offer.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-report.sh
+    distro/packages/sherlockos/containers/tests/test-docker-group.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
     distro/arch/container.sh distro/update/tests/test-package.sh
+    distro/arch/container.sh distro/packages/sherlockos/installer/tests/test-installer-update.sh
     distro/arch/container.sh distro/kernels/tests/test-versions.sh
     distro/update/tests/test-advance.sh
     distro/update/tests/test-check-migrations.sh
     distro/update/tests/test-migrate.sh
+    distro/update/tests/test-migration-containers.sh
+    distro/update/tests/test-migration-modules.sh
+    distro/update/tests/test-modules.sh
     distro/update/tests/test-settings.sh
+    distro/update/tests/test-migration-multilib.sh
     distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
 check-scripts:
     shellcheck -x .github/scripts/changes.sh .github/scripts/ci-host.sh
-    shellcheck -x distro/packages/check-published.sh distro/packages/publish.sh distro/packages/reuse.sh distro/packages/sign.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate
+    shellcheck -x distro/packages/check-modules.sh distro/packages/check-published.sh distro/packages/publish.sh distro/packages/reuse.sh distro/packages/sign.sh distro/packages/release.sh distro/packages/build-any.sh distro/packages/tests/*.sh distro/packages/tests/fake-gh distro/packages/sherlockos-keyring/PKGBUILD distro/update/sherlockos-update distro/update/sherlockos-update-notify distro/update/sherlockos-update-settings distro/update/advance-arch-snapshot.sh distro/update/check-migrations.sh distro/update/tests/*.sh distro/packages/sherlockos-update/PKGBUILD distro/update/sherlockos-migrate distro/update/sherlockos-update-modules
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
+    shellcheck -x distro/packages/sherlockos/boot/sherlockos-secure-boot distro/packages/sherlockos/boot/sherlockos-secure-boot.post distro/packages/sherlockos/boot/tests/test-secure-boot.sh distro/tests/secure-boot.sh distro/tests/tpm.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
+    shellcheck -x distro/packages/sherlockos/boot-theme/sherlockos-boot-theme distro/packages/sherlockos/boot-theme/render.sh distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
+    shellcheck -x distro/packages/sherlockos/plymouth/tests/test-ask-password.sh distro/packages/sherlockos/plymouth/ask-password.install
+    shellcheck -s dash distro/packages/sherlockos/plymouth/ask-password
+    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/kernels/tests/test-versions.sh distro/packages/sherlockos/hardware/tests/*.sh distro/disk/drivers.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages distro/packages/sherlockos/hardware/sherlockos-hardware-offer distro/packages/sherlockos/hardware/sherlockos-hardware-install distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify
+    shellcheck -x distro/packages/sherlockos/containers/sherlockos-docker-group distro/packages/sherlockos/containers/tests/test-docker-group.sh
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install
     shellcheck distro/update/migrations/[0-9]*
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
+    shellcheck -x distro/tests/journey.sh distro/tests/journey/*.sh
     shellcheck -x distro/disk/build.sh distro/disk/sherlockos-install-recipe distro/disk/recipe-files.sh distro/disk/tests/*.sh
+    shellcheck -x distro/packages/sherlockos/installer/sherlockos-installer-update distro/packages/sherlockos/installer/tests/*.sh
+    shellcheck -s sh distro/packages/sherlockos/installer/sherlockos-install-auto
     shellcheck -s sh distro/tests/laptop/guest-sleep.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)

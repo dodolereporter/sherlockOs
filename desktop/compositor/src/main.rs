@@ -18,7 +18,9 @@
 //! `--window-animations on|off` turns the opening and closing of the windows on (by default)
 //! or off. `--greeter` makes it the compositor of the login screen, which greetd starts as
 //! `compositor --greeter -- sherlockos-greeter` (lot D-24, ADR 0026): one program shown
-//! fullscreen, no shortcut of the desktop, and the compositor stops with it.
+//! fullscreen, no shortcut of the desktop, and the compositor stops with it. `--kiosk` does the
+//! same for the install key's installer, started by `sherlockos-installer-kiosk.service`
+//! (ADR 0055).
 
 use std::{
     ffi::{OsStr, OsString},
@@ -77,6 +79,7 @@ fn main() -> Result<(), Error> {
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         greeter = options.greeter,
+        kiosk = options.kiosk,
         journal,
         "compositor starting"
     );
@@ -102,6 +105,8 @@ fn main() -> Result<(), Error> {
     }
     if options.greeter {
         state.enter_greeter_mode();
+    } else if options.kiosk {
+        state.enter_kiosk_mode();
     }
     let socket = state.listen(&event_loop)?;
     // The real session's devices are released before the seat when leaving, whatever happens.
@@ -135,7 +140,7 @@ fn main() -> Result<(), Error> {
         .then(|| state.loop_signal.clone());
     // The login screen fades its curtain to black once its greeter has left, then stops
     // (lot D-24e).
-    let left = if options.greeter {
+    let left = if options.one_program() {
         let (sender, ended) = channel::channel::<()>();
         event_loop
             .handle()

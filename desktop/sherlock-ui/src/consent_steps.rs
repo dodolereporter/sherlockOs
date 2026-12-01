@@ -84,7 +84,7 @@ const fn t(tool: &'static str, family: Family, values: &'static [&'static str]) 
 const ON_OFF: &[&str] = &["true", "false"];
 
 /// Every tool of Sherlock's servers (`sherlockd`'s files, games, services, containers,
-/// packages, windows, settings, memory and clipboard): a test of `sherlockd` checks that none
+/// packages, windows, settings, memory, clipboard and sandboxes): a test of `sherlockd` checks that none
 /// is missing.
 pub const TEMPLATES: &[Template] = &[
     t("dossiers_autorises", Family::Folder, &[]),
@@ -214,6 +214,25 @@ pub const TEMPLATES: &[Template] = &[
     },
     t("lire_presse_papiers", Family::Clipboard, &[]),
     t("chercher_presse_papiers", Family::Clipboard, &["texte"]),
+    // The throwaway sandboxes (lot A-29): what the user grants one, a command in an open one.
+    t("lister_bacs", Family::Container, &[]),
+    t("creer_bac", Family::Container, &[]),
+    Template {
+        tool: "donner_dossier_bac",
+        family: Family::Folder,
+        values: &["bac", "projet"],
+        choices: &[("ecriture", ON_OFF)],
+    },
+    t("donner_reseau_bac", Family::Network, &["bac"]),
+    t("executer_dans_bac", Family::Container, &["commande", "bac"]),
+    t(
+        "executer_dans_bac_ouvert",
+        Family::Container,
+        &["commande", "bac"],
+    ),
+    t("lire_fichier_bac", Family::File, &["chemin", "bac"]),
+    t("ecrire_fichier_bac", Family::File, &["chemin", "bac"]),
+    t("jeter_bac", Family::Trash, &["bac"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.

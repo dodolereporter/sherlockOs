@@ -14,10 +14,16 @@ insmod ext2
 # knows the terminal `serial` only once `serial` found a UART, and refuses a whole
 # `terminal_output` that names a terminal it does not know: on a laptop without a serial port,
 # `terminal_output gfxterm serial` started no theme at all (lot S-31b, docs/boot-theme.md).
-if serial --unit=0 --speed=115200; then
-    set sherlockos_serial=1
-    terminal_input --append serial
-    terminal_output --append serial
+# GRUB also prints "serial port `com0' isn't found" on the screen when `serial` fails, even
+# inside an `if`: the port is probed only on QEMU, the bench's machine (lot Q-156).
+insmod smbios
+smbios --type 1 --get-string 4 --set sherlockos_vendor
+if [ "${sherlockos_vendor}" = "QEMU" ]; then
+    if serial --unit=0 --speed=115200; then
+        set sherlockos_serial=1
+        terminal_input --append serial
+        terminal_output --append serial
+    fi
 fi
 # Editing an entry and GRUB's console ask for the administrator's password, which the installer
 # writes (/etc/sherlockos/grub-password); the entries boot without it (--unrestricted). Without a
@@ -25,6 +31,11 @@ fi
 set superusers="sherlockos"
 export superusers
 @PASSWORD@
+# The entries' names in English, the system's default language; theme.cfg gives them in the
+# system's language (lot S-31d, docs/boot-theme.md).
+set sherlockos_rescue_title="Rescue start (LTS kernel)"
+set sherlockos_snapshots_title="Snapshots"
+set sherlockos_firmware_title="Firmware settings"
 # The theme, the quiet boot and the splash, when sherlockos-boot-theme put them beside this file
 # (lot S-19, docs/boot-theme.md).
 if [ -f "${prefix}/sherlockos/theme.cfg" ]; then
@@ -37,8 +48,7 @@ menuentry "SherlockOS" --class boot-sherlockos --unrestricted --id sherlockos {
     initrd @BOOT@/initramfs-linux.img
 }
 
-# Shown in the menu, in French (check-language: allow-next-line)
-menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --unrestricted --id sherlockos-fallback {
+menuentry "${sherlockos_rescue_title}" --class boot-secours --unrestricted --id sherlockos-fallback {
     search --no-floppy --fs-uuid --set=root @BOOT_UUID@
     linux @BOOT@/vmlinuz-linux-lts root=UUID=@ROOT_UUID@ @KERNEL_PARAMS@
     initrd @BOOT@/initramfs-linux-lts.img
@@ -47,8 +57,7 @@ menuentry "Démarrage de secours (noyau LTS)" --class boot-secours --unrestricte
 ### BEGIN /etc/grub.d/41_snapshots-btrfs ###
 # The snapshots, listed by grub-btrfs in grub-btrfs.cfg beside this file.
 if [ -e "${prefix}/grub-btrfs.cfg" ]; then
-# check-language: allow-next-line
-submenu "Instantanés" --class boot-snapshot --unrestricted {
+submenu "${sherlockos_snapshots_title}" --class boot-snapshot --unrestricted {
     configfile "${prefix}/grub-btrfs.cfg"
 }
 fi

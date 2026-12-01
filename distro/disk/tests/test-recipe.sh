@@ -33,9 +33,10 @@ for path in etc/locale.gen etc/vconsole.conf etc/sudoers.d/10-wheel usr/local/bi
     check "the files hold $path" test -e "$files/$path"
 done
 check "the files keep the links of the units" test -L "$files/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
-for path in etc/shadow etc/greetd/sherlockos.toml etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
-    etc/sudoers.d/49-sherlockos-live usr/share/polkit-1/rules.d/49-sherlockos-live.rules \
-    etc/sysusers.d/sherlockos-live.conf etc/systemd/system/sherlockos-live-password.service; do
+for path in etc/shadow etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
+    usr/share/polkit-1/rules.d/49-sherlockos-live.rules etc/sysusers.d/sherlockos-live.conf \
+    etc/systemd/system/display-manager.service etc/fstab \
+    etc/systemd/system/systemd-networkd-wait-online.service; do
     check "the files leave out the key's $path" test ! -e "$files/$path"
 done
 
@@ -50,7 +51,7 @@ printf 'root:!*:20000::::::\nbench-system:!*:20000::::::\n' >"$root/etc/shadow"
 printf '[options]\nHoldPkg = pacman glibc\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n\n[extra]\nInclude = /etc/pacman.d/mirrorlist\n\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n' \
     >"$root/etc/pacman.conf"
 printf 'SUBVOLUME="/home"\nTIMELINE_CREATE="yes"\n' >"$root/usr/share/snapper/config-templates/default"
-printf '#GRUB_BTRFS_SUBMENUNAME="Arch Linux snapshots"\n#GRUB_BTRFS_GRUB_DIRNAME="/boot/grub"\n#GRUB_BTRFS_GBTRFS_DIRNAME="/boot/grub"\n' \
+printf '#GRUB_BTRFS_SUBMENUNAME="Arch Linux snapshots"\n#GRUB_BTRFS_GRUB_DIRNAME="/boot/grub"\n#GRUB_BTRFS_GBTRFS_DIRNAME="/boot/grub"\n#GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="rd.live.overlay.overlayfs=1"\n' \
     >"$root/etc/default/grub-btrfs/config"
 
 # arch-chroot stood in for: each command it is given, one line.
@@ -78,7 +79,7 @@ check "the mirrorlist is Arch's archive at the date" grep -qx 'Server = https://
 check "[sherlockos] comes before [core]" bash -c "grep -n '^\[' '$root/etc/pacman.conf' | sed -n 2p | grep -q sherlockos"
 check "  signed" grep -qx 'SigLevel = Required DatabaseRequired' "$root/etc/pacman.conf"
 check "Arch's repositories read the mirrors of the index" bash -c "! grep -q '/etc/pacman.d/mirrorlist' '$root/etc/pacman.conf'"
-check "  [multilib] stays commented" grep -qx '#Include = /etc/pacman.d/sherlockos-mirrors/arch' "$root/etc/pacman.conf"
+check "  [multilib] turned on, through the same mirrors" bash -c "sed -n '/^\\[multilib\\]\$/{n;p}' '$root/etc/pacman.conf' | grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch'"
 check "the mirrors link to the folder 0" test "$(readlink "$root/etc/pacman.d/sherlockos-mirrors")" = sherlockos-mirrors.d/0
 check "  no release named yet" bash -c "! grep -q '^Server' '$root/etc/pacman.d/sherlockos-mirrors.d/0/sherlockos'"
 check "  Arch at the date" grep -q 'repos/2026/11/27/' "$root/etc/pacman.d/sherlockos-mirrors.d/0/arch"
@@ -89,11 +90,18 @@ if grep -q '^LANG=fr' "$files/etc/locale.conf"; then submenu="Instantanés"; fi
 check "grub-btrfs's submenu in the system's language" grep -qx "GRUB_BTRFS_SUBMENUNAME=\"$submenu\"" \
     "$root/etc/default/grub-btrfs/config"
 check "grub-btrfs writes in /efi/grub" grep -qx 'GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"' "$root/etc/default/grub-btrfs/config"
+check "a snapshot starts with systemd's layer in memory (S-31d)" \
+    grep -qx 'GRUB_BTRFS_SNAPSHOT_KERNEL_PARAMETERS="systemd.volatile=overlay"' "$root/etc/default/grub-btrfs/config"
 check "the kernel's command line names no subvolume nor console" grep -qx 'rw' "$root/etc/kernel/cmdline"
 for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migrate baseline' \
     'systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service greetd.service'; do
     check "runs in the system: $command" grep -qxF "$command" "$work/chroot.log"
 done
+
+: >"$work/chroot.log"
+check "configure refuses a migration that is not NNNN" bash -c '! "$@"' _ "${recipe[@]}" configure "$root" 2026/11/27 12
+check "configure with the last migration the recipe knows" "${recipe[@]}" configure "$root" 2026/11/27 0002
+check "  marks those up to it only" grep -qxF '/usr/lib/sherlockos/sherlockos-migrate baseline --through 0002' "$work/chroot.log"
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'test-recipe: %d failure(s)\n' "$failures"

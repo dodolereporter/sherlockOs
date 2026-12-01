@@ -15,6 +15,9 @@ pub const SIDEBAR_PADDING: (f32, f32) = (12.0, 10.0);
 /// Gap between two entries of the sidebar (board), and below the search field.
 pub const NAV_GAP: f32 = metrics::GAP_TIGHT;
 pub const SEARCH_GAP: f32 = 8.0;
+/// Gap above the last section of the sidebar, which has no title (lot D-26t): a section
+/// title's own gap above it, and the one below it.
+pub const SECTION_GAP: f32 = metrics::NAV_SECTION_PADDING.0 + metrics::NAV_SECTION_PADDING.2;
 /// Gap between the cards of a page (board), and between the title and its subtitle.
 pub const CARD_GAP: f32 = metrics::GAP_SECTION;
 pub const TITLE_GAP: f32 = metrics::GAP_TIGHT;
@@ -186,6 +189,13 @@ pub mod texts {
     pub const SEARCH: Tr = Tr("cr-search");
     pub const NO_RESULT: Tr = Tr("cr-no-result");
     pub const SHOW_SIDEBAR: Tr = Tr("cr-show-sidebar");
+    // The sections of the sidebar (lot D-26t).
+    pub const SECTION_CONNECTIONS: Tr = Tr("cr-section-connections");
+    pub const SECTION_DISPLAYS_SOUND: Tr = Tr("cr-section-displays-sound");
+    pub const SECTION_PERSONALIZATION: Tr = Tr("cr-section-personalization");
+    pub const SECTION_INPUT: Tr = Tr("cr-section-input");
+    pub const SECTION_SECURITY: Tr = Tr("cr-section-security");
+    pub const SECTION_SYSTEM: Tr = Tr("cr-section-system");
     /// Under a setting whose file cannot be read or written: it is left alone.
     pub const LOCKED_FILE: Tr = Tr("cr-locked-file");
 
@@ -242,6 +252,10 @@ pub mod texts {
     pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
     pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
     pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+    // « Sherlock » (lot M-02): his outfit by the date.
+    pub const PRESENCE_SEASONS: Tr = Tr("cr-presence-seasons");
+    pub const PRESENCE_SEASONS_HELP: Tr = Tr("cr-presence-seasons-help");
+    pub const PRESENCE_SEASONS_WORDS: Tr = Tr("cr-presence-seasons-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
@@ -839,6 +853,46 @@ pub mod texts {
     pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
     pub const APPS_WORDS: Tr = Tr("cr-apps-words");
 
+    // « Sécurité » (ADR 0059).
+    pub const SECURITY: Tr = Tr("cr-security");
+    pub const SECURITY_ABOUT: Tr = Tr("cr-security-about");
+    pub const SECURITY_LOADING: Tr = Tr("cr-security-loading");
+    pub const SECURE_BOOT_CARD: Tr = Tr("cr-secure-boot-card");
+    pub const SECURE_BOOT: Tr = Tr("cr-secure-boot");
+    pub const SECURE_BOOT_OURS: Tr = Tr("cr-secure-boot-ours");
+    pub const SECURE_BOOT_OURS_HELP: Tr = Tr("cr-secure-boot-ours-help");
+    pub const SECURE_BOOT_OTHERS: Tr = Tr("cr-secure-boot-others");
+    pub const SECURE_BOOT_OFF: Tr = Tr("cr-secure-boot-off");
+    pub const SECURE_BOOT_SETUP_MODE_HELP: Tr = Tr("cr-secure-boot-setup-mode-help");
+    pub const SECURE_BOOT_READY_HELP: Tr = Tr("cr-secure-boot-ready-help");
+    pub const SECURE_BOOT_CONFIRM_HELP: Tr = Tr("cr-secure-boot-confirm-help");
+    pub const SECURE_BOOT_TURN_ON_HELP: Tr = Tr("cr-secure-boot-turn-on-help");
+    pub const SECURE_BOOT_UNSUPPORTED: Tr = Tr("cr-secure-boot-unsupported");
+    pub const SECURE_BOOT_UNSUPPORTED_HELP: Tr = Tr("cr-secure-boot-unsupported-help");
+    pub const OPEN_FIRMWARE: Tr = Tr("cr-open-firmware");
+    pub const TURN_ON: Tr = Tr("cr-turn-on");
+    pub const CONFIRM_SECURE_BOOT: Tr = Tr("cr-confirm-secure-boot");
+    pub const TPM_CARD: Tr = Tr("cr-tpm-card");
+    pub const TPM_UNLOCK: Tr = Tr("cr-tpm-unlock");
+    pub const TPM_SEALED: Tr = Tr("cr-tpm-sealed");
+    pub const TPM_SEALED_HELP: Tr = Tr("cr-tpm-sealed-help");
+    pub const TPM_PASSWORD_ASKED: Tr = Tr("cr-tpm-password-asked");
+    pub const TPM_READY_HELP: Tr = Tr("cr-tpm-ready-help");
+    pub const TPM_NEEDS_SECURE_BOOT_HELP: Tr = Tr("cr-tpm-needs-secure-boot-help");
+    pub const TPM_NO_CHIP_HELP: Tr = Tr("cr-tpm-no-chip-help");
+    pub const DISK_PASSWORD: Tr = Tr("cr-disk-password");
+    pub const UNLOCK_WITH_TPM: Tr = Tr("cr-unlock-with-tpm");
+    pub const RECOVERY_KEY_HELP: Tr = Tr("cr-recovery-key-help");
+    pub const SECURITY_RUNNING: Tr = Tr("cr-security-running");
+    pub const SECURE_BOOT_DONE: Tr = Tr("cr-secure-boot-done");
+    pub const TPM_DONE: Tr = Tr("cr-tpm-done");
+    pub const TPM_REMOVED: Tr = Tr("cr-tpm-removed");
+    pub const SECURITY_REFUSED: Tr = Tr("cr-security-refused");
+    pub const SECURITY_FAILED: Tr = Tr("cr-security-failed");
+    pub const TPM_FAILED: Tr = Tr("cr-tpm-failed");
+    pub const SECURITY_WORDS_BOOT: Tr = Tr("cr-secure-boot-words");
+    pub const TPM_WORDS: Tr = Tr("cr-tpm-words");
+
     // « Mises à jour » (lot D-26k).
     pub const UPDATES: Tr = Tr("cr-updates");
     pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");
@@ -987,6 +1041,15 @@ pub mod texts {
     pub const ACCOUNT_WORDS: Tr = Tr("cr-account-words");
     pub const PASSWORD_WORDS: Tr = Tr("cr-password-words");
     pub const PICTURE_WORDS: Tr = Tr("cr-picture-words");
+    // An account's type (lot D-26u).
+    pub const ACCOUNT_TYPE: Tr = Tr("cr-account-type");
+    pub const ACCOUNT_TYPE_WORDS: Tr = Tr("cr-account-type-words");
+    pub const LAST_ADMIN_SELF: Tr = Tr("cr-last-admin-self");
+    pub const MAKE_STANDARD: Tr = Tr("cr-make-standard");
+    pub const MAKE_ADMINISTRATOR: Tr = Tr("cr-make-administrator");
+    pub const DEMOTE_QUESTION: Tr = Tr("cr-demote-question");
+    pub const DEMOTE_HELP: Tr = Tr("cr-demote-help");
+    pub const DEMOTE: Tr = Tr("cr-demote");
 
     /// « camille · Administrateur ».
     pub fn account_line(login: &str, admin: bool) -> String {
@@ -1179,6 +1242,115 @@ pub mod texts {
     /// « Pilote amdgpu ».
     pub fn gpu_driver(driver: &str) -> String {
         crate::t!("cr-gpu-driver", driver = driver)
+    }
+
+    // « Modules » (lot S-30e, ADR 0060): the modules added and removed through
+    // `sherlockos-update module`; their names and what they bring are `crate::modules`'.
+    pub const MODULES: Tr = Tr("cr-modules");
+    pub const MODULES_ABOUT: Tr = Tr("cr-modules-about");
+    pub const MODULES_LOADING: Tr = Tr("cr-modules-loading");
+    pub const MODULES_UNAVAILABLE: Tr = Tr("cr-modules-unavailable");
+    pub const MODULES_INTRO: Tr = Tr("cr-modules-intro");
+    pub const MODULE_INSTALLED: Tr = Tr("cr-module-installed");
+    pub const MODULE_SIZE_UNKNOWN: Tr = Tr("cr-module-size-unknown");
+    pub const MODULE_ADD: Tr = Tr("cr-module-add");
+    pub const MODULE_REMOVE: Tr = Tr("cr-module-remove");
+    pub const MODULE_CONFIRM_ADD: Tr = Tr("cr-module-confirm-add");
+    pub const MODULE_CONFIRM_REMOVE: Tr = Tr("cr-module-confirm-remove");
+    pub const MODULE_PLANNING: Tr = Tr("cr-module-planning");
+    pub const MODULE_PLAN_PASSWORD: Tr = Tr("cr-module-plan-password");
+    pub const MODULE_PLAN_NOTHING: Tr = Tr("cr-module-plan-nothing");
+    pub const MODULE_NO_CHECK: Tr = Tr("cr-module-no-check");
+    pub const MODULE_PLAN_FAILED: Tr = Tr("cr-module-plan-failed");
+    pub const MODULE_REFUSED: Tr = Tr("cr-module-refused");
+    pub const MODULE_REMOVING: Tr = Tr("cr-module-removing");
+    pub const MODULE_STEP_CHECK: Tr = Tr("cr-module-step-check");
+    pub const MODULE_STEP_DOWNLOAD: Tr = Tr("cr-module-step-download");
+    pub const MODULE_STEP_INSTALL: Tr = Tr("cr-module-step-install");
+    pub const MODULE_STEP_FLATHUB: Tr = Tr("cr-module-step-flathub");
+    pub const MODULE_ADDED: Tr = Tr("cr-module-added");
+    pub const MODULE_REMOVED: Tr = Tr("cr-module-removed");
+    pub const MODULE_RELOGIN: Tr = Tr("cr-module-relogin");
+    pub const MODULE_RESTART: Tr = Tr("cr-module-restart");
+    pub const MODULE_FAILED_HELD: Tr = Tr("cr-module-failed-held");
+    pub const MODULE_FAILED_NO_RELEASE: Tr = Tr("cr-module-failed-no-release");
+    pub const MODULE_FAILED_DOWNLOAD: Tr = Tr("cr-module-failed-download");
+    pub const MODULE_FAILED_SNAPSHOT: Tr = Tr("cr-module-failed-snapshot");
+    pub const MODULE_FAILED_FLATHUB: Tr = Tr("cr-module-failed-flathub");
+    pub const MODULE_OFFICE_WORDS: Tr = Tr("cr-module-office-words");
+    pub const MODULE_WPS_WORDS: Tr = Tr("cr-module-wps-words");
+    pub const MODULE_GAMING_WORDS: Tr = Tr("cr-module-gaming-words");
+    pub const MODULE_DEVELOPMENT_WORDS: Tr = Tr("cr-module-development-words");
+    pub const MODULE_CREATION_WORDS: Tr = Tr("cr-module-creation-words");
+
+    /// « Environ 233 Mo à télécharger. »
+    pub fn module_download(size: &str) -> String {
+        crate::t!("cr-module-download", size = size)
+    }
+
+    /// « Installé, environ 847 Mo sur le disque. »
+    pub fn module_on_disk(size: &str) -> String {
+        crate::t!("cr-module-on-disk", size = size)
+    }
+
+    /// « 81 paquets ajoutés, 233 Mo à télécharger. »
+    pub fn module_plan_add(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-add", count = count, size = size)
+    }
+
+    /// « Le système se met à jour en même temps : 12 paquets. »
+    pub fn module_plan_updates(count: usize) -> String {
+        crate::t!("cr-module-plan-updates", count = count)
+    }
+
+    /// « Le module Bureautique est ajouté d'abord. »
+    pub fn module_plan_parent(module: &str) -> String {
+        crate::t!("cr-module-plan-parent", module = module)
+    }
+
+    pub fn module_plan_flathub(app: &str) -> String {
+        crate::t!("cr-module-plan-flathub", app = app)
+    }
+
+    /// « 35 paquets retirés, 781 Mo libérés. »
+    pub fn module_plan_remove(count: usize, size: &str) -> String {
+        crate::t!("cr-module-plan-remove", count = count, size = size)
+    }
+
+    pub fn module_plan_start(units: &str) -> String {
+        crate::t!("cr-module-plan-start", units = units)
+    }
+
+    pub fn module_plan_stop(units: &str) -> String {
+        crate::t!("cr-module-plan-stop", units = units)
+    }
+
+    pub fn module_plan_kept(kept: &str) -> String {
+        crate::t!("cr-module-plan-kept", kept = kept)
+    }
+
+    /// « Retrait impossible : sherlockos-module-office est requis par sherlockos-desktop. »
+    pub fn module_required(package: &str, by: &str) -> String {
+        crate::t!("cr-module-required", package = package, by = by)
+    }
+
+    /// « Ajout en cours. Étape 2 sur 3 : téléchargement. »
+    pub fn module_adding(number: usize, total: usize, step: &str) -> String {
+        crate::t!(
+            "cr-module-adding",
+            number = number,
+            total = total,
+            step = step
+        )
+    }
+
+    pub fn module_failed_pacman(number: u32) -> String {
+        crate::t!("cr-module-failed-pacman", number = number)
+    }
+
+    /// The failure without a sentence of its own: where its journal is.
+    pub fn module_failed(unit: &str) -> String {
+        crate::t!("cr-module-failed", unit = unit)
     }
 
     /// Hour of the day as the menus show it: « 07:30 ».
