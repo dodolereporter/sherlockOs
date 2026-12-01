@@ -34,9 +34,10 @@ step applies at once.
 | Welcome | The language: English (chosen first, the key's own) or French |
 | Keyboard | The layout (`KEYBOARDS`), with a field to try it: the language's own until one is picked, US for English, French AZERTY for French; every layout stays offered |
 | Network | Left out when a cable (or any link but Wi-Fi) reaches the network. The Wi-Fi networks around, strongest first, with their signal and a padlock when protected; one picked asks its password (hidden, or shown by the eye), unless it is open or saved; « Réseau masqué… » joins one by its name; a wrong password, a short one (under 8 characters, never sent), an enterprise network, polkit's refusal and a time out each have their sentence. Read again every 3 s while shown, a new scan every 15 s. « Continuer sans réseau » while the key carries the system (`NETWORK_REQUIRED`, ADR 0055) |
+| Modules | From the network only (left out when the key carries the system's image): the modules of ADR 0060 as cards, each with what it brings and about what it downloads (ADR 0060's estimate, in whole megabytes); Office checked, Gaming checked on a machine with a dedicated card (`controllers::dedicated_card`: an NVIDIA display controller, or two display controllers or more), Development and Creation unchecked; WPS Office's box under Office, unchecked, with its sentence (proprietary, from Flathub, not tested). Checking WPS Office checks Office; unchecking Office takes WPS Office with it. The modules chosen make the smallest disk larger (lot S-30d) |
 | Disk | The disks `lsblk` lists, nothing of them mounted (the key is never offered), removable ones last; how (« Tout effacer », « À côté de Windows » once ADR 0049 is in); what will be erased, in salmon, on the page itself; the disk before and after, with a legend of names and sizes |
 | Account | Full name, user name (drawn from the full name until typed), password twice, 6 characters at least, and the computer's name, each under its label: proposed as macOS does from the first name and the model the firmware gives (`product_family`, else `product_name`, placeholders such as « To be filled by O.E.M. » left out): `alex-rog-strix-g17`, `alex-sherlockos` without a model, `sherlockos` without a name; typed in lower case, a host name (letters, digits, dashes, 1 to 63, no dash at either end); it goes to the plan's `system.hostname` |
-| Summary | What will be erased, in salmon, then the settings and the computer's name; « Effacer et installer » (« Installer » beside Windows) is the only button that writes |
+| Summary | What will be erased, in salmon, then the settings, the computer's name and the modules (« Le socle seul » without any, « Ceux de la clé » from the key's image); « Effacer et installer » (« Installer » beside Windows) is the only button that writes |
 | Installing | The engine's steps, each with its name, and the progress of the copy |
 | Done | The button that restarts |
 
@@ -124,6 +125,8 @@ sherlockos-install run -                # the plan on the standard input (the wi
 | `account.password_hash` | The password hashed by crypt(5), yescrypt (`$y$`) or SHA-512 (`$6$`) |
 
 | `encryption` | Optional: `{ "passphrase" }`, SherlockOS's partition in a LUKS2 container (ADR 0050, proposed); the window gives the account's password |
+| `modules` | Optional (lot S-30d, ADR 0060): the modules installed with the base, `office`, `gaming`, `development`, `creation`, each once; absent, the base alone. From the network only: a key with an image refuses them |
+| `options` | Optional: the options of the modules chosen, `office-wps` (with `office`) |
 | `account.grub_password_hash` | Optional: the password for GRUB's superuser, from `grub-mkpasswd-pbkdf2`, written to `/etc/sherlockos/grub-password` (0600) where `sherlockos-grub-config` reads it (lot S-19) |
 
 A field the engine does not know is refused, as is a plan of another version.
@@ -161,8 +164,14 @@ signed repository and Arch's archive, at the date the CI tested. The steps chang
 | --- | --- | --- |
 | `index` | After `check`, before anything is written: the signed index downloaded (`curl`, https or file only, 16 KiB at most) and checked as `sherlockos-update check` checks it (`gpgv` with the key of `sherlockos-keyring`, `format=1`, a serial, a tag `repo-YYYY.MM.DD-N`, a date); pacman's keyring of the installation made in `/run/sherlockos-install/network/gnupg` from the key's keyrings (Arch's and ours); a `pacman.conf` for `pacstrap`: the index's release of `[sherlockos]` first, then Arch's archive at its date, packages and our database signed | |
 | `mount` | btrfs on SherlockOS's partition (in its LUKS container when encrypted), the subvolumes `@` (the default one), `@home`, `@log`, `@cache`, `@snapshots`, and Docker's `@docker` (710) and `@containerd` (711) outside the snapshots (lot S-18), mounted as `/etc/fstab` will list them, the EFI partition on `/efi` | yes (erased disk) |
-| `write-system` | The recipe's `prepare`, then one `pacstrap` of the disk's list (`/usr/share/sherlockos/install-recipe/packages.x86_64`) and of the packages `sherlockos-hardware-packages` names for this machine (NVIDIA's modules); the progress is the bytes downloaded, then the packages installed; the downloaded files are removed from the installed system's cache | |
+| `write-system` | The recipe's `prepare`, then one `pacstrap` of the disk's list (`/usr/share/sherlockos/install-recipe/packages.x86_64`) less the modules it names for the systems installed before them (its `sherlockos-module-*` and the game scheduler), the meta-packages of the modules chosen, and the packages `sherlockos-hardware-packages` names for this machine (NVIDIA's modules), with `lib32-nvidia-utils` when Gaming goes with NVIDIA's driver (`install_engine::modules`); then each option from Flathub in the new system (`arch-chroot … flatpak install --system flathub com.wps.Office`), whose failure the journal says without stopping the installation; the progress is the bytes downloaded, then the packages installed; the downloaded files are removed from the installed system's cache | |
 | `configure` | First the recipe shared with `distro/disk/build.sh` (`docs/disk.md`): `configure` with the index's date and the last migration the key knows; then `/etc/fstab`; then as above, but the migrations newer than the key's are run (`sherlockos-migrate run`) instead of marked | |
+
+The check counts the modules chosen against the disk: `SYSTEM_BYTES` holds the disk's list of
+the systems installed before the modules (Office and Development in it) and NVIDIA's driver;
+Gaming adds 559 MiB and NVIDIA's 32-bit libraries 576, Creation 1,805 (ADR 0060's estimates).
+The migrations of the new system, a module's included, are marked applied: a module's units run
+at its first start, as on any boot.
 
 There is no `write-system` of an image, and no `identity`: btrfs is new. The window says
 « Installation du système » for `write-system` and « Lecture du dépôt signé de SherlockOS » for
