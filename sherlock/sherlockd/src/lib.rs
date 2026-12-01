@@ -20,6 +20,7 @@
 //! - [`files_server`], [`folders`]: the MCP server of the files, in the allowed folders (A-13).
 //! - [`memory`]: Sherlock's local memory and its MCP server (A-23).
 //! - [`own_server`]: what Sherlock's own MCP servers share.
+//! - [`sandboxes_server`]: the MCP server of the throwaway sandboxes, under bubblewrap (A-29).
 //! - [`project`]: the project of a conversation, as `--ask` gets it (A-28g).
 //! - [`windows_server`]: the MCP server of the session's windows (A-12).
 //! - [`watch`]: the watchers and their alerts (A-22).
@@ -47,6 +48,7 @@ pub mod pacman;
 pub mod process;
 pub mod project;
 pub mod proxy;
+pub mod sandboxes_server;
 pub mod scripted;
 pub mod services_server;
 pub mod settings_server;
@@ -75,6 +77,7 @@ mod consent_sentences {
             crate::packages_server::tools(),
             crate::memory::tools(true),
             crate::clipboard_server::tools(),
+            crate::sandboxes_server::tools(),
         ];
         let names: Vec<String> = tools
             .iter()

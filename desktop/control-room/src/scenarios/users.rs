@@ -3,7 +3,8 @@
 //! `openssl` and `passwd`: the accounts listed (a system account left out), the full name
 //! changed, a password given, an account added (its username suggested, a taken one refused),
 //! removed with its folder, a picture chosen and taken away, the user's own password changed
-//! through `passwd`, a refusal of polkit said. Every person is fictitious.
+//! through `passwd`, a refusal of polkit said; an account made an administrator or a standard
+//! one (lot D-26u), never the last administrator. Every person is fictitious.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -257,6 +258,20 @@ impl User {
         Ok(())
     }
 
+    fn set_account_type(
+        &self,
+        kind: i32,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<(), Refusal> {
+        asked(
+            &self.0,
+            &header,
+            format!("SetAccountType {} {kind}", self.1),
+        )?;
+        self.change(|p| p.admin = kind == 1);
+        Ok(())
+    }
+
     /// Copies the file at once, as AccountsService: the caller may remove it afterwards.
     fn set_icon_file(
         &self,
@@ -353,7 +368,7 @@ fn serve(bus: &mut Bus, state: &Shared) {
 }
 
 /// Runs the tasks as iced would, until none is left.
-fn drain(app: &mut App, task: Task<Message>) {
+pub(super) fn drain(app: &mut App, task: Task<Message>) {
     let mut queue = vec![task];
     while let Some(task) = queue.pop() {
         let Some(stream) = iced_runtime::task::into_stream(task) else {
@@ -770,4 +785,124 @@ fn the_last_administrator_and_the_user_stay() {
     assert!(matches!(app.users.read, Some(Err(_))));
     let mut ui = simulator(&app, SIZES[0].0);
     assert!(ui.find(t::USERS_UNAVAILABLE.get()).is_ok());
+}
+
+#[test]
+fn an_account_becomes_an_administrator_or_a_standard_one() {
+    let (_tmp, _bus, state, mut app) = users_bench("users-type");
+    let camille = path_of(&app, "camille");
+    let lucas = path_of(&app, "lucas");
+    let admin = |app: &App, path: &str| app.users.account(path).expect("an account").admin;
+
+    // Camille, the user, is the only administrator: she stays one.
+    let me = app.users.account(&camille).cloned().expect("Camille");
+    assert_eq!(app.users.cannot_demote(&me), Some(t::LAST_ADMIN_SELF.get()));
+    act(
+        &mut app,
+        Msg::SetAdmin {
+            path: camille.clone(),
+            admin: false,
+        },
+    );
+    assert!(matches!(app.users.form, Form::None) && admin(&app, &camille));
+
+    // The button asks what it says; Lucas becomes an administrator at once, polkit asking.
+    let messages = clicked(&app, t::MAKE_ADMINISTRATOR.get());
+    assert!(
+        matches!(messages.as_slice(),
+            [Message::Users(Msg::SetAdmin { path, admin: true })] if *path == lucas),
+        "{messages:?}"
+    );
+    act(
+        &mut app,
+        Msg::SetAdmin {
+            path: lucas.clone(),
+            admin: true,
+        },
+    );
+    assert!(admin(&app, &lucas));
+
+    // Now Camille can become standard, asked first; cancelled, then confirmed.
+    let demote = Msg::SetAdmin {
+        path: camille.clone(),
+        admin: false,
+    };
+    act(&mut app, demote.clone());
+    assert!(matches!(&app.users.form, Form::Demote { path } if *path == camille));
+    assert!(admin(&app, &camille), "nothing changes before the answer");
+    {
+        let _theme = in_theme(Theme::Dark);
+        app.settle();
+        capture(&app, "users-demote-wide-dark", SIZES[0].0);
+    }
+    act(&mut app, Msg::Cancel);
+    assert!(matches!(app.users.form, Form::None) && admin(&app, &camille));
+    act(&mut app, demote);
+    let messages = clicked(&app, t::DEMOTE.get());
+    assert!(matches!(messages.as_slice(), [Message::Users(Msg::Submit)]));
+    act(&mut app, Msg::Submit);
+    assert!(matches!(app.users.form, Form::None) && !admin(&app, &camille));
+
+    // Lucas is the last administrator now: he stays one, whoever asks.
+    let last = app.users.account(&lucas).cloned().expect("Lucas");
+    assert_eq!(
+        app.users.cannot_demote(&last),
+        Some(t::CANNOT_REMOVE_LAST_ADMIN.get())
+    );
+    act(
+        &mut app,
+        Msg::SetAdmin {
+            path: lucas.clone(),
+            admin: false,
+        },
+    );
+    assert!(app.users.busy.is_none() && admin(&app, &lucas));
+
+    // Becoming an administrator again asks nothing more than polkit.
+    act(
+        &mut app,
+        Msg::SetAdmin {
+            path: camille.clone(),
+            admin: true,
+        },
+    );
+    assert!(matches!(app.users.form, Form::None) && admin(&app, &camille));
+
+    // polkit says no: said under the account, nothing changes.
+    lock(&state).refuse = true;
+    act(
+        &mut app,
+        Msg::SetAdmin {
+            path: lucas.clone(),
+            admin: false,
+        },
+    );
+    let refused = Some((Target::Account(lucas.clone()), Err(Failure::Refused)));
+    assert_eq!(app.users.outcome, refused);
+    assert!(admin(&app, &lucas));
+
+    // The search finds the type.
+    assert_eq!(
+        crate::search::search("type de compte")[0].setting,
+        Setting::AccountType
+    );
+    assert!(
+        crate::search::search("sudo")
+            .iter()
+            .any(|h| h.setting == Setting::AccountType)
+    );
+    let state = lock(&state);
+    assert_eq!(
+        state.asked,
+        [
+            "SetAccountType 1001 1",
+            "SetAccountType 1000 0",
+            "SetAccountType 1000 1",
+        ]
+    );
+    assert!(
+        state.not_interactive.is_empty(),
+        "{:?}",
+        state.not_interactive
+    );
 }

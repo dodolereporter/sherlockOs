@@ -22,6 +22,9 @@ pub enum AppIcon {
     Games,
     /// The installer. Its name is not chosen yet: never shown.
     Installer,
+    /// Sherlock's application (lot A-28), named by its desktop entry: in hicolor, his tile of the
+    /// dock; SherlockOS's icon theme, looked in first, holds the author's own tile (lot E-20d).
+    SherlockApp,
 }
 
 /// Sizes the theme holds as PNG, besides the scalable SVG.
@@ -31,7 +34,7 @@ pub const PNG_SIZES: [u32; 2] = [16, 32];
 pub const OPTICAL_SIZE: f32 = 16.0;
 
 impl AppIcon {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Evidence,
         Self::Inquiry,
         Self::ControlRoom,
@@ -39,6 +42,7 @@ impl AppIcon {
         Self::Lab,
         Self::Games,
         Self::Installer,
+        Self::SherlockApp,
     ];
 
     /// Its name in the icon theme: the `Icon` key of the application's desktop entry, and the
@@ -52,6 +56,7 @@ impl AppIcon {
             Self::Lab => "lab",
             Self::Games => "games",
             Self::Installer => "installer",
+            Self::SherlockApp => "sherlock-app",
         }
     }
 
@@ -65,6 +70,7 @@ impl AppIcon {
             Self::Lab => color::TILE_LAB,
             Self::Games => color::TILE_GAMES,
             Self::Installer => color::TILE_INSTALLER,
+            Self::SherlockApp => color::TILE_SHERLOCK,
         }
     }
 
@@ -78,6 +84,7 @@ impl AppIcon {
             Self::Lab => include_str!("../icons/apps/lab.svg"),
             Self::Games => include_str!("../icons/apps/games.svg"),
             Self::Installer => include_str!("../icons/apps/installer.svg"),
+            Self::SherlockApp => include_str!("../icons/apps/sherlock-app.svg"),
         }
     }
 
@@ -228,10 +235,11 @@ mod tests {
             color::DEEPEST,
         ]
         .map(hex);
-        // Sherlock is an illustration of the mascot: its tile only is a token (above).
+        // Sherlock is an illustration of the mascot, so is his application's tile: their tile
+        // only is a token (above).
         let lines = drawings()
             .into_iter()
-            .filter(|(icon, _)| *icon != AppIcon::Sherlock);
+            .filter(|(icon, _)| !matches!(icon, AppIcon::Sherlock | AppIcon::SherlockApp));
         for (icon, svg) in lines {
             for value in svg.split('"').filter(|v| v.starts_with('#')) {
                 assert!(allowed.contains(&value.to_owned()), "{icon:?}: {value}");

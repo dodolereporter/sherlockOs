@@ -49,6 +49,7 @@ fn sample() -> Bar {
             month: 11,
             hour: 21,
             minute: 46,
+            second: 0,
         }),
         Message::Battery(Some(Battery {
             percent: 82,

@@ -55,13 +55,19 @@ impl Asked {
         }
     }
 
-    /// What the command line asks: `--new`, `--open <id>`, or nothing (show).
+    /// What the command line asks: `--new`, `--open <id>`, `--attach <path>`, or nothing (show);
+    /// `--attach` alone shows the window too.
     pub fn from_args(mut args: impl Iterator<Item = String>) -> Option<Self> {
         match args.next().as_deref() {
             None => Some(Self::Show),
             Some("--new") => Some(Self::New),
             Some("--open") => args.next().as_deref().and_then(Id::parse).map(Self::Open),
-            Some("--attach") => args.next().as_deref().and_then(attach),
+            // The desktop entry's `--attach %f`: started from the menu, without a file, `%f` is
+            // dropped and the window shows itself.
+            Some("--attach") => match args.next() {
+                None => Some(Self::Show),
+                Some(path) => attach(&path),
+            },
             Some(_) => None,
         }
     }
@@ -158,6 +164,8 @@ mod tests {
         );
         assert_eq!(Asked::parse(&notes.line()), Some(notes));
         assert_eq!(args(&["--attach", "relatif.txt"]), None);
+        // The menu's start of `Exec=sherlock-app --attach %f`, without a file.
+        assert_eq!(args(&["--attach"]), Some(Asked::Show));
         assert_eq!(Asked::parse("attach /a\u{1b}b"), None);
     }
 }

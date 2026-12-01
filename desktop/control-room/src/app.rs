@@ -394,6 +394,10 @@ pub enum Change {
     StackView(dock_config::stack::View),
     StackDisplay(dock_config::stack::Display),
     StackSort(dock_config::stack::Sort),
+    /// What the bar shows beside its icons (« Barre », lot D-26s).
+    BarDate(bool),
+    BarSeconds(bool),
+    BarPercent(bool),
     Click(Click),
     TapToClick(bool),
     NaturalScroll(bool),
@@ -498,6 +502,13 @@ pub enum Message {
     Updates(crate::updates::Msg),
     /// « Utilisateurs » (lot D-26r): the accounts read, a form, a change asked or ended.
     Users(crate::users::Msg),
+    /// « Conteneurs » (lot D-26s): Docker read, a container started or stopped; its
+    /// documentation opened.
+    Containers(crate::containers::Msg),
+    OpenDockerDocs,
+    /// « Jeu et carte graphique » (lot D-26s): the cards and their drivers read, NVIDIA's
+    /// modules installed.
+    Graphics(crate::graphics::Msg),
     /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
     Security(crate::security::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
@@ -598,6 +609,10 @@ pub struct App {
     pub(crate) updates: crate::updates::View,
     /// The accounts and what is changed of them (lot D-26r).
     pub(crate) users: crate::users::Users,
+    /// Docker and its containers (lot D-26s).
+    pub(crate) containers: crate::containers::Containers,
+    /// The graphics cards and their drivers (lot D-26s).
+    pub(crate) graphics: crate::graphics::Graphics,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -694,6 +709,8 @@ impl App {
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
+            containers: crate::containers::Containers::default(),
+            graphics: crate::graphics::Graphics::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -756,15 +773,11 @@ impl App {
             false => Task::none(),
         };
         let users = users.map(Message::Users);
-        let security = match app.page == Page::Security {
-            true => app.security.update(crate::security::Msg::Read),
-            false => Task::none(),
-        };
-        let security = security.map(Message::Security);
+        let opened = app.opened(app.page);
         (
             app,
             Task::batch([
-                load, audio, catalog, bluetooth, network, about, energy, updates, users, security,
+                load, audio, catalog, bluetooth, network, about, energy, updates, users, opened,
             ]),
         )
     }
@@ -788,6 +801,27 @@ impl App {
         )
     }
 
+    /// What the pages of lot D-26s read as they open: Docker, its containers and the room
+    /// they take; the graphics cards and their drivers.
+    fn opened(&mut self, page: Page) -> Task<Message> {
+        match page {
+            Page::Containers => {
+                let open = crate::containers::Msg::Open;
+                self.containers.update(open).map(Message::Containers)
+            }
+            Page::Graphics => {
+                let open = crate::graphics::Msg::Open;
+                self.graphics.update(open).map(Message::Graphics)
+            }
+            // Secure Boot's and the TPM's state, read as the page opens (ADR 0059).
+            Page::Security => {
+                let read = crate::security::Msg::Read;
+                self.security.update(read).map(Message::Security)
+            }
+            _ => Task::none(),
+        }
+    }
+
     /// Reads the system and the machine off the interface thread.
     fn read_about(&self) -> Task<Message> {
         let roots = self.about_roots.clone();
@@ -799,7 +833,11 @@ impl App {
     /// The default browser's command that opens the release notes of the system whose home
     /// is `home` (`HOME_URL` of `os-release`): none without a home or a browser.
     pub(crate) fn browser_for(&self, home: Option<&str>) -> Option<(OsString, Vec<OsString>)> {
-        let url = format!("{}/releases", home?.trim_end_matches('/'));
+        self.browser_on(&format!("{}/releases", home?.trim_end_matches('/')))
+    }
+
+    /// The default browser's command that opens `url`: none without a browser.
+    pub(crate) fn browser_on(&self, url: &str) -> Option<(OsString, Vec<OsString>)> {
         let catalog = self.catalog.as_ref()?;
         let browser = catalog.default_for("x-scheme-handler/https")?;
         catalog.command(browser, &[std::path::PathBuf::from(url)])
@@ -898,12 +936,24 @@ impl App {
                 .map(|()| Message::Updates(crate::updates::Msg::Tick)),
             false => Subscription::none(),
         };
+        // Docker's containers and the cards' sleep, read again while their page is open (lot
+        // D-26s).
+        let containers = match self.page == Page::Containers {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Containers(crate::containers::Msg::Tick)),
+            false => Subscription::none(),
+        };
+        let graphics = match self.page == Page::Graphics {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Graphics(crate::graphics::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
             frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
-            updates, asked, closed,
+            updates, containers, graphics, asked, closed,
         ])
     }
 
@@ -960,6 +1010,20 @@ impl App {
             }
             Message::Users(message) => {
                 return self.users.update(message).map(Message::Users);
+            }
+            Message::Containers(message) => {
+                return self.containers.update(message).map(Message::Containers);
+            }
+            Message::OpenDockerDocs => {
+                if let Some((program, args)) = self.browser_on(crate::containers::DOCS) {
+                    return Task::future(async move {
+                        crate::about::launch(program, args);
+                    })
+                    .discard();
+                }
+            }
+            Message::Graphics(message) => {
+                return self.graphics.update(message).map(Message::Graphics);
             }
             Message::Security(message) => {
                 return self.security.update(message).map(Message::Security);
@@ -1278,18 +1342,18 @@ impl App {
                 let tick = crate::energy::Msg::Tick;
                 return self.energy.update(tick).map(Message::Energy);
             }
-            // Secure Boot's and the TPM's state, read as the page opens (ADR 0059).
-            if page == Page::Security {
-                self.sidebar.show(now, false);
-                let read = self.security.update(crate::security::Msg::Read);
-                return read.map(Message::Security);
-            }
             // The settings and the state of the updates, read as the page opens (lot D-26k).
             if page == Page::Updates {
                 self.sidebar.show(now, false);
                 let tick = self.updates.update(crate::updates::Msg::Tick);
                 let extras = self.updates.update(crate::updates::Msg::ReadExtras);
                 return Task::batch([tick, extras]).map(Message::Updates);
+            }
+            // Docker, the graphics cards (lot D-26s), Secure Boot and the TPM (ADR 0059): read as
+            // their page opens.
+            if matches!(page, Page::Containers | Page::Graphics | Page::Security) {
+                self.sidebar.show(now, false);
+                return self.opened(page);
             }
             // The accounts, read as the page opens (lot D-26r); a form left is closed.
             if page == Page::Users {
@@ -1488,6 +1552,7 @@ pub(crate) fn file_of(change: Change) -> File {
         | Change::StackView(_)
         | Change::StackDisplay(_)
         | Change::StackSort(_) => File::Dock,
+        Change::BarDate(_) | Change::BarSeconds(_) | Change::BarPercent(_) => File::Bar,
         Change::ShowClicks(_) => File::Pointer,
         Change::LockAfter(_) | Change::LockWarning(_) => File::Lock,
         Change::ScreenOff(_) => File::Power,
@@ -1538,6 +1603,9 @@ fn apply(s: &mut Settings, change: Change) {
         Change::StackView(view) => s.dock.stack.view = view,
         Change::StackDisplay(display) => s.dock.stack.display = display,
         Change::StackSort(sort) => s.dock.stack.sort = sort,
+        Change::BarDate(on) => s.bar.show_date = on,
+        Change::BarSeconds(on) => s.bar.show_seconds = on,
+        Change::BarPercent(on) => s.bar.battery_percent = on,
         Change::Click(click) => s.touchpad.click = click,
         Change::TapToClick(on) => s.touchpad.tap_to_click = on,
         Change::NaturalScroll(on) => s.touchpad.natural_scroll = on,

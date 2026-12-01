@@ -117,3 +117,15 @@ consent-retenir = { $portee ->
     }: { $phrase }
 consent-lire-presse-papiers = Read the last things you copied
 consent-chercher-presse-papiers = Search for { $texte } in what you copied
+consent-lister-bacs = List Sherlock's sandboxes
+consent-creer-bac = Create a closed sandbox, without the network or any folder of yours
+consent-donner-dossier-bac = Give your folder { $projet } to the sandbox { $bac }, { $ecriture ->
+        [true] which it may change
+       *[other] read only
+    }
+consent-donner-reseau-bac = Give the Internet and the machine's network to the sandbox { $bac }
+consent-executer-dans-bac = Run { $commande } in the closed sandbox { $bac }
+consent-executer-dans-bac-ouvert = Run { $commande } in the sandbox { $bac }, which has your folder or the network
+consent-lire-fichier-bac = Read { $chemin } in the sandbox { $bac }
+consent-ecrire-fichier-bac = Write { $chemin } in the sandbox { $bac }
+consent-jeter-bac = Throw away the sandbox { $bac }
