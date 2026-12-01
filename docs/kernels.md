@@ -40,6 +40,26 @@ them for its kernels. Its version is Broadcom's followed by both kernels'
 built for it. `broadcom-wl` carries the list of the drivers it keeps out
 (`/usr/lib/modprobe.d/broadcom-wl.conf`); only the machines whose card needs it get it.
 
+### Reproducible modules (lot S-39)
+
+The same set must build the same modules: the publication (`docs/publishing.md`, S-37) keeps the
+published package only when the one built installs the same files, and a module that changed
+under the same version would never reach installed systems. NVIDIA's did; Broadcom's did not: its
+sources print the date and time of their build (`wl0: Dec  1 2026 04:45:16 version …`, GCC's
+`__DATE__` and `__TIME__`), and makepkg's `SOURCE_DATE_EPOCH` defaulted to the moment of the
+build. Two builds of the same set (releases `repo-2026.12.01-5` and `-6`) differed by that time
+in `.rodata` (4 bytes) and the 20 bytes of the build ID that hashes the module, nothing else, in
+`wl.ko` for both kernels: no signature (dkms signs nothing without a key, and none is given),
+same paths (`--dkmstree` in the recipe's own folder), same `zstd -19`.
+
+`distro/kernels/build.sh` now gives `SOURCE_DATE_EPOCH` to both recipes: the newest `builddate`
+of the Arch packages the modules are built from (both kernels' headers, `nvidia-open-dkms`,
+`broadcom-wl-dkms`), which only moves with the set. GCC takes `__DATE__` and `__TIME__` from it,
+and makepkg, given it, also sets every file's date to it. `broadcom-wl`'s `build()` refuses a
+module whose date and time are not those of `SOURCE_DATE_EPOCH`, so that a dkms or a compiler
+that stops passing it on fails the build instead of the publication. The first build after this
+change still differs once from the module published (its date moves to the set's).
+
 ## Which machine gets what
 
 | System | Kernels | NVIDIA modules and libraries |

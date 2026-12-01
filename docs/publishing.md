@@ -134,7 +134,9 @@ wallpapers included, although most had not changed. Since then the job `reposito
      `.INSTALL` count); `.BUILDINFO` and `.MTREE` describe the build and are left out. The same:
      the published package replaces the one built, **with its version and its signature**.
      Different: the one built is kept; a package that changed without a new version gets a
-     warning, since installed systems will not take it;
+     warning, since installed systems will not take it (`broadcom-wl` and `broadcom-wl-lts` got
+     it at each build of the kernel set until lot S-39: `docs/kernels.md`, « Reproducible
+     modules »);
    - a package with extended attributes (file capabilities, which the comparison does not read)
      is never reused; none of ours has one;
 3. a package that asks one of ours at a version the repository no longer has stops the job (none

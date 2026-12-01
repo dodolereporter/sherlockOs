@@ -538,6 +538,15 @@ jobs:
             just test-boot distro/output/disk/sherlockos-nvidia.img
           rm -f distro/output/disk/sherlockos-nvidia.img
 
+      # Secure Boot with the machine's own keys (ADR 0059): set up from Setup Mode, then GRUB with
+      # its key checks every file it reads (distro/tests/secure-boot.sh, docs/secure-boot.md).
+      # Experimental in the second beta (docs/secure-boot.md): its failure does not fail the job.
+      - name: just test-secure-boot
+        continue-on-error: true
+        env:
+          BOOT_MEMORY: "2048"
+        run: just test-secure-boot distro/output/disk/sherlockos.img
+
       # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
       # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
       - name: Screenshots of the boot at other sizes
@@ -591,6 +600,8 @@ jobs:
             distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/shutdown-*.png
             distro/tests/output/boot-disk*/serial.log
+            distro/tests/output/secure-boot/*/serial.log
+            distro/tests/output/secure-boot/*/screenshot.png
           if-no-files-found: warn
           retention-days: 3
 
@@ -762,6 +773,12 @@ jobs:
       - name: just test-install-encrypted
         run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
 
+      # That encrypted disk with Secure Boot and a TPM2 (ADR 0059): sealed to PCR 7, it starts
+      # without the password, then asks for it once Secure Boot's state changed.
+      - name: just test-tpm
+        continue-on-error: true
+        run: just test-tpm distro/tests/output/install-encrypted/disk.qcow2
+
       # The user's journey (lot Q-110, docs/user-journey.md) on the disk test-install made: the
       # password typed on the login screen, the lock screen, every application of the menu.
       - name: just test-journey
@@ -775,6 +792,8 @@ jobs:
           path: |
             distro/tests/output/install*/*/screenshot.png
             distro/tests/output/install*/*/serial.log
+            distro/tests/output/tpm/*/serial.log
+            distro/tests/output/tpm/*/screenshot.png
             distro/tests/output/install/journey/*.png
           if-no-files-found: warn
           retention-days: 3
