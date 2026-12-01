@@ -45,6 +45,21 @@ connection), followed to its end. The key's account needs polkit's yes for
 `enable-disable-wifi`: today `49-sherlockos-live.rules` allows `live` everything; the narrowed
 account of ADR 0055 must keep these four.
 
+**A disk hidden by Intel's RAID mode** (lot S-34). Many laptops leave the factory with their
+SATA controller in « RAID » (Intel Rapid Storage Technology) or with VMD on: the NVMe disk sits
+behind a controller that Linux does not see through, and the Disk page would show nothing, or only
+a second disk. When `/sys` shows one of Intel's PCI devices of the RAID class (`8086`, class
+`0104`: RST's SATA controller or VMD) and `lsblk` shows no NVMe disk
+(`install_engine::controllers`), the page says so in amber, above the list or in place of « Je ne
+trouve aucun disque » (`installer-disk-raid`, `-fix`, `-windows`): set « SATA Mode » to AHCI or
+turn « VMD Controller » off in the BIOS, then start from the key again; with Windows on the disk,
+first suspend BitLocker and run `bcdedit /set {current} safeboot minimal`, let Windows start once
+in safe mode after the change, then `bcdedit /deletevalue {current} safeboot` (Microsoft's way,
+without which Windows no longer starts). When the kernel's `vmd` driver shows the disks behind
+VMD, nothing is said. Text alone until the warning icon reaches `sherlock-ui`. Tests: `cargo test
+-p install-engine controllers` (fake `/sys`: RST, VMD, AHCI, AMD's RAID, none) and `-p installer`
+(the page with and without the NVMe disk).
+
 The password is hashed by `openssl passwd -6` (on its standard input) before the plan is made;
 the plan goes to `pkexec sherlockos-install run -` on its standard input, and is never written in
 a file.
@@ -262,7 +277,18 @@ serial port). The bench types it on the keyboard through QMP, as an AZERTY keybo
 25 s after GRUB's menu and again every 20 s until `BOOT-OK` (`BOOT_KEYS_DELAY`,
 `BOOT_KEYS_EVERY`).
 
-The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three. The serial logs
+`just test-install-hardware <iso> <bus> [vga]` (lot S-36) installs `erase.json` on a disk plugged
+as real machines' are, then boots it alone plugged the same way: `nvme` (`/dev/nvme0n1`), `ahci`
+(SATA on q35's controller, `/dev/sda`) or `usb` (`usb-storage` on an xHCI controller, `/dev/sda`),
+the plan's target changed to match (`INSTALL_BUS`); with QEMU's standard VGA or `virtio`
+(virtio-gpu, `INSTALL_VGA`). What it proves: the engine names the partitions of each kind of disk
+(`nvme0n1p1`), the initramfs built on the key finds the disk when it is not virtio, and GRUB
+starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA`
+(`distro/tests/boot.sh`).
+
+The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
+the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
+SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
 and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
 `sherlock`: on the bench's disk only.
 

@@ -24,6 +24,9 @@
 #                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
+#   BOOT_IMAGE_BUS, BOOT_DRIVE_BUS  how the image and the second disk are plugged, as real
+#                  machines' disks (lot S-36): virtio (the default), nvme, ahci (SATA) or usb
+#   BOOT_VGA       the graphics card: std (QEMU's standard VGA, the default) or virtio (virtio-gpu)
 #   BOOT_FW_CFG    a file the system reads as opt/org.sherlockos/install-plan through QEMU's
 #                  fw_cfg (the plan of an automated installation, docs/installer.md)
 #   BOOT_VARS      a file of UEFI variables kept between boots (the installer's firmware entry),
@@ -90,12 +93,32 @@ if [[ -n "${BOOT_KERNEL:-}" ]]; then
     printf 'boot: kernel %s started by QEMU\n' "$BOOT_KERNEL"
 fi
 
+# attach ID FILE FORMAT SNAPSHOT BUS PORT: QEMU's options for a disk plugged as BUS says, in
+# `attached` (lot S-36). PORT is its port on q35's own SATA controller (ide.PORT). Both disks of a
+# virtual machine may be on USB: the controller is added once.
+xhci=()
+attach() {
+    local id="$1" file="$2" format="$3" snapshot="$4" bus="$5" port="$6"
+    local backend="if=none,id=$id,format=$format,file=$file,snapshot=$snapshot"
+    case "$bus" in
+        virtio) attached=(-drive "if=virtio,format=$format,file=$file,snapshot=$snapshot") ;;
+        nvme) attached=(-drive "$backend" -device "nvme,drive=$id,serial=sherlockos-$id") ;;
+        ahci) attached=(-drive "$backend" -device "ide-hd,drive=$id,bus=ide.$port") ;;
+        usb)
+            xhci=(-device "qemu-xhci,id=xhci")
+            attached=(-drive "$backend" -device "usb-storage,drive=$id,bus=xhci.0,removable=off")
+            ;;
+        *) usage "a disk is plugged through virtio, nvme, ahci or usb, not $bus" ;;
+    esac
+}
+
 # The installer's target: written, unlike the image, and kept after QEMU stops.
 drive=()
 if [[ -n "${BOOT_DRIVE:-}" ]]; then
     [[ -f "$BOOT_DRIVE" ]] || usage "BOOT_DRIVE must be a file: $BOOT_DRIVE"
     drive_format="$(qemu-img info --output=json "$BOOT_DRIVE" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
-    drive=(-drive "if=virtio,format=$drive_format,file=$BOOT_DRIVE")
+    attach target "$BOOT_DRIVE" "$drive_format" off "${BOOT_DRIVE_BUS:-virtio}" 1
+    drive=("${attached[@]}")
 fi
 if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"
@@ -115,6 +138,13 @@ fi
 
 # The format is read rather than guessed by QEMU, which refuses to write to a guessed raw image.
 format="$(qemu-img info --output=json "$image" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
+attach image "$image" "$format" "$layer" "${BOOT_IMAGE_BUS:-virtio}" 0
+image_drive=("${attached[@]}")
+case "${BOOT_VGA:-std}" in
+    std) vga=(-vga std) ;;
+    virtio) vga=(-vga none -device virtio-vga) ;;
+    *) usage "BOOT_VGA is std or virtio, not $BOOT_VGA" ;;
+esac
 
 temp="$(mktemp -d)"
 qemu_pid=""
@@ -153,8 +183,8 @@ qemu-system-x86_64 \
     -nodefaults -machine q35 "${acceleration[@]}" -smp 2 -m "$memory" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$ovmf_code" \
     -drive "if=pflash,format=raw,unit=1,file=$vars" \
-    -drive "if=virtio,format=$format,file=$image,snapshot=$layer" "${drive[@]}" \
-    -vga std -display none \
+    "${xhci[@]}" "${image_drive[@]}" "${drive[@]}" \
+    "${vga[@]}" -display none \
     -chardev "file,id=serial,path=$log" -serial chardev:serial \
     -qmp "unix:$temp/qmp.sock,server=on,wait=off" \
     "${direct[@]}" "${network[@]}" \
