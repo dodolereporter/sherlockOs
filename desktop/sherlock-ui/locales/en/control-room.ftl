@@ -65,8 +65,8 @@ cr-alert-battery = Worn battery
 cr-alert-battery-help = When your battery no longer holds its original charge.
 cr-alert-battery-percent = Battery threshold
 cr-alert-battery-percent-help = The share of its original charge below which Sherlock lets you know.
-cr-alert-updates = Security updates
-cr-alert-updates-help = When security fixes are waiting to be installed.
+cr-alert-updates = Updates waiting
+cr-alert-updates-help = When updates found are waiting for you to install them.
 cr-alert-words = sherlock alerts watch warn disk full service failed battery worn updates security
 
 cr-memory = Memory
@@ -503,3 +503,140 @@ cr-disk = System disk
 cr-free-room = { $size } free.
 cr-version-words = version build kernel linux update notes release codename sherlockos
 cr-machine-words = computer hardware model processor cpu memory ram graphics card gpu disk storage
+
+# "Updates" (lot D-26k).
+cr-updates = Updates
+cr-updates-about = SherlockOS, its drivers and your applications, up to date, with a way back.
+cr-updates-loading = Reading…
+cr-update-status = Update status
+cr-update-never-checked = Not checked yet
+cr-update-never-checked-help = The first check happens a few minutes after the computer starts.
+cr-update-no-release = No release followed yet
+cr-update-no-release-help = The next check will find one, as soon as the network answers.
+cr-update-up-to-date = Your system is up to date
+cr-update-up-to-date-help = Nothing to install for now.
+cr-update-available = { $count ->
+    [one] One update available
+   *[other] { $count } updates available
+}
+cr-update-auto-help = They install by themselves at { $time }, or now if you like.
+cr-update-manual-help = They install when you decide.
+cr-update-ready-help = Downloaded, ready to install when you decide.
+cr-update-waiting-battery = They're waiting for mains power: the battery is too low.
+cr-update-waiting-game = They're waiting for your game to end.
+cr-update-waiting-screen = They're waiting for your video or presentation to end.
+cr-update-held = An update is waiting for its driver
+cr-update-held-help = A new kernel never comes without its NVIDIA driver: it will install with it.
+cr-update-restart = Restart needed
+cr-update-restart-help = The update is installed: restart to finish it.
+cr-update-problems = Installed, with a problem
+cr-update-problems-help = A service no longer runs as before: the restore point takes you back to the system from before.
+cr-update-rolled-back = Update undone
+cr-update-rolled-back-help = It couldn't finish: restart to go back to the system from before.
+cr-update-error = The last update failed
+cr-update-error-help = It will be tried again at the next planned time, or now if you like.
+cr-update-checking = Checking for updates…
+cr-update-installing = Installing…
+cr-update-installing-help = You can keep working: you'll be told when it's done.
+cr-update-last-check = Last check: { $when }
+cr-update-start-refused = Refused: the request couldn't be started.
+cr-history = History
+cr-history-empty = Nothing installed yet.
+cr-history-upgraded = { $count ->
+    [one] One package updated
+   *[other] { $count } packages updated
+}
+cr-history-installed = { $count ->
+    [one] one added
+   *[other] { $count } added
+}
+cr-history-removed = { $count ->
+    [one] one removed
+   *[other] { $count } removed
+}
+cr-history-words = history log installed pacman previous date when
+cr-drivers = Drivers
+cr-drivers-help = Drivers are available for your machine. Nothing is installed without your consent.
+cr-drivers-done = Drivers installed: restart to use them.
+cr-drivers-update-first = Install the system's updates first: a new kernel comes with them.
+cr-drivers-words = driver drivers nvidia graphics card asus hardware
+cr-install = Install
+cr-install-ellipsis = Install…
+cr-confirm-install = Confirm the installation
+cr-install-refused = Refused: nothing was installed.
+cr-install-failed = The installation didn't finish.
+cr-firmware-confirm-help = The machine's own installs at the next start: keep the computer plugged in and don't turn it off meanwhile. Confirm to begin.
+cr-firmware-done = Firmware installed: restart to apply it.
+cr-flatpak-apps = Applications
+cr-flatpak-apps-help = { $count ->
+    [one] One application has a new version: it updates with the system.
+   *[other] { $count } applications have a new version: they update with the system.
+}
+cr-flatpak-words = applications application flatpak software apps
+cr-coming-card = What's coming
+cr-security-fixes = Security
+cr-security-badge = Important
+cr-coming-security-help = { $count ->
+    [one] One known flaw fixed, reported by Arch Linux's security team.
+   *[other] { $count } known flaws fixed, reported by Arch Linux's security team.
+}
+cr-advisory-line = { $package }: { $severity } severity ({ $id })
+cr-severity-critical = critical
+cr-severity-high = high
+cr-severity-medium = medium
+cr-severity-low = low
+cr-severity-unknown = unknown
+cr-our-packages = SherlockOS
+cr-coming-ours-help = { $count ->
+    [one] One SherlockOS package: the desktop, Sherlock and their tools.
+   *[other] { $count } SherlockOS packages: the desktop, Sherlock and their tools.
+}
+cr-arch-packages = Arch Linux
+cr-coming-arch-help = { $count ->
+    [one] One package of the base system, at the date SherlockOS tested.
+   *[other] { $count } packages of the base system, at the date SherlockOS tested.
+}
+cr-package-line = { $name } { $old } → { $new }
+cr-more = { $count ->
+    [one] and one more
+   *[other] and { $count } more
+}
+cr-firmware = Firmware
+cr-coming-firmware-help = Never installed by themselves: read what they change, then install them with fwupd.
+cr-security-words = security flaw flaws fix fixes vulnerability cve advisory update
+cr-packages-words = packages update updates system version news
+cr-firmware-words = firmware bios uefi fwupd hardware device
+cr-update-step = Step { $number } of { $total }: { $step }.
+cr-step-check = checking for updates
+cr-step-download = downloading
+cr-step-snapshot = restore point before the update
+cr-step-install = installing the packages
+cr-step-migrations = adapting the system
+cr-step-checks = checks
+cr-step-applications = updating the applications
+cr-check-now = Check for updates
+cr-install-now = Install now
+cr-restart-now = Restart
+cr-update-settings-card = Settings
+cr-update-mode = Automatic updates
+cr-update-mode-auto = Install
+cr-update-mode-notify = Tell me
+cr-update-mode-never = Never
+cr-update-mode-auto-help = Installed by themselves, at the time you chose.
+cr-update-mode-notify-help = Downloaded, then installed when you decide.
+cr-update-mode-never-help = Nothing is downloaded: remember to install them yourself.
+cr-update-time = Install time
+cr-update-time-help = If the computer is off then, it updates at its next start.
+cr-update-battery = On battery, at least
+cr-update-battery-help = Below that, the installation waits for mains power.
+cr-update-quiet = Without disturbing you
+cr-update-quiet-help = Nothing installs during a game, a video or a presentation, nor on battery below { $percent }%: it waits until they're over.
+cr-update-refused = Refused: the setting didn't change.
+cr-update-failed = The setting couldn't be written.
+cr-back-card = Going back
+cr-snapshot = Restore point
+cr-snapshot-help = Taken before the last update. At startup, choose it in "Instantanés" to go back to the system from before.
+cr-snapshot-number = No. { $number }
+cr-updates-words = update updates system packages install check search restart version upgrade
+cr-update-settings-words = update updates automatic time hour battery game presentation install
+cr-snapshot-words = snapshot restore go back rollback snapper backup boot undo

@@ -173,10 +173,12 @@ This test therefore lasts a little more than 90 seconds.
 
 ## In the CI
 
-The workflow `.github/workflows/ci-boot.yml`, job `boot-bench`, runs on `main` and on every pull
-request that changes the bench: `distro/builder/`, `distro/tests/`, the `justfile`, `ci-boot.yml`
-or `.github/scripts/` (lot Q-94, `docs/ci.md`). The required check `test-boot` is a light job
-after it, on every pull request: green when the bench passed or had nothing to test. The bench:
+The workflow `.github/workflows/ci-boot.yml` is one job since lot Q-141, the required check
+`test-boot`. Its first steps run `.github/scripts/changes.sh`: on a pull request that does not change
+the bench (`distro/builder/`, `distro/tests/`, the `justfile`, `ci-boot.yml` or `.github/scripts/`),
+every step of the bench shows as skipped and the check is green within seconds (`docs/ci.md`). On
+`main` the workflow runs only for the commits that change those paths, and always boots; the disk
+and the key of every other commit boot through the same bench in `ci-distro.yml`. The bench:
 
 1. makes `/dev/kvm` openable by the user of the machine, so that QEMU benefits from it;
 2. restores the build image from the cache, or builds it;

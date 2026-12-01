@@ -8,7 +8,7 @@
 //! | Request | Answer |
 //! | --- | --- |
 //! | `{"op": "create", "source", "project"}` | `{"ok": true, "conversation": {...}}` |
-//! | `{"op": "ask", "id", "text"}` | `{"ok": true}`, or `busy` while one runs there or three run |
+//! | `{"op": "ask", "id", "text", "attachments"}` | `{"ok": true}`, or `busy` while one runs there or three run |
 //! | `{"op": "follow", "id"}` | Its events, one per line, `{"event": "live", "running"}` between the stored and the live ones, until the client goes |
 //! | `{"op": "stop", "id"}` | `{"ok": true}`: the request's group killed, `stopped` stored |
 //! | `{"op": "list"}`, `{"op": "search", "query"}` | `conversations`, `hits` |
@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::projects::{Fields, Projects};
 use crate::store::{MAX_EVENT, Source, Store, StoreError};
 use crate::{Id, epoch_now};
 
@@ -59,6 +60,8 @@ struct State {
 #[derive(Clone)]
 pub struct Service {
     store: Store,
+    /// The projects (lot A-28g), when the service keeps them.
+    projects: Option<Projects>,
     sherlockd: PathBuf,
     state: Arc<Mutex<State>>,
 }
@@ -67,9 +70,81 @@ impl Service {
     pub fn new(store: Store, sherlockd: PathBuf) -> Self {
         Self {
             store,
+            projects: None,
             sherlockd,
             state: Arc::default(),
         }
+    }
+
+    /// The same, keeping `projects` (lot A-28g).
+    pub fn with_projects(mut self, projects: Projects) -> Self {
+        self.projects = Some(projects);
+        self
+    }
+
+    /// The answer to a request about the projects (lot A-28g).
+    fn project(&self, op: &str, request: &Value) -> Result<Value, &'static str> {
+        let projects = self.projects.as_ref().ok_or("unknown")?;
+        let id = request["id"].as_str().and_then(Id::parse);
+        let fields = || {
+            Fields {
+                name: request["name"].as_str().unwrap_or_default().to_owned(),
+                folder: request["folder"].as_str().map(str::to_owned),
+                instructions: request["instructions"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            }
+            .checked(home().as_deref())
+            .map_err(|e| word(&e))
+        };
+        match (op, id) {
+            ("project-list", _) => projects.list().map(|p| json!({ "projects": p })),
+            ("project-create", _) => projects
+                .create(&fields()?, epoch_now())
+                .map(|p| json!({ "project": p })),
+            ("project-update", Some(id)) => projects
+                .update(&id, &fields()?)
+                .map(|p| json!({ "project": p })),
+            ("project-delete", Some(id)) => {
+                // Its conversations go with it, or leave it, as the user chose.
+                let together = request["conversations"] == true;
+                for summary in self.store.list().map_err(|e| word(&e))? {
+                    if summary.project.as_deref() != Some(id.as_str()) {
+                        continue;
+                    }
+                    let Some(conversation) = Id::parse(&summary.id) else {
+                        continue;
+                    };
+                    if together {
+                        let _ = self.stop(&conversation);
+                        self.store.delete(&conversation).map_err(|e| word(&e))?;
+                    } else {
+                        let out = json!({ "event": "project", "project": null });
+                        self.store
+                            .append(&conversation, out, epoch_now())
+                            .map_err(|e| word(&e))?;
+                    }
+                }
+                projects.delete(&id).map(|()| json!({}))
+            }
+            _ => return Err("unknown"),
+        }
+        .map_err(|e| word(&e))
+    }
+
+    /// Moves conversation `id` into `project`, or out of any.
+    fn move_to(&self, id: &Id, project: Option<&str>) -> Result<Value, &'static str> {
+        if let Some(project) = project {
+            let projects = self.projects.as_ref().ok_or("unknown")?;
+            let project = Id::parse(project).ok_or("unknown")?;
+            projects.get(&project).map_err(|e| word(&e))?;
+        }
+        let event = json!({ "event": "project", "project": project });
+        self.store
+            .append(id, event, epoch_now())
+            .map(|()| json!({}))
+            .map_err(|e| word(&e))
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -126,7 +201,11 @@ impl Service {
                     .map(|c| json!({ "conversation": c }))
                     .map_err(|e| word(&e))
             }
-            ("ask", Some(id)) => self.ask(&id, request["text"].as_str().unwrap_or_default()),
+            ("ask", Some(id)) => self.ask(
+                &id,
+                request["text"].as_str().unwrap_or_default(),
+                &attachments(&request["attachments"]),
+            ),
             ("stop", Some(id)) => self.stop(&id),
             ("list", _) => self
                 .store
@@ -160,6 +239,8 @@ impl Service {
                     .map(|()| json!({}))
                     .map_err(|e| word(&e))
             }
+            (op, _) if op.starts_with("project-") => self.project(op, request),
+            ("move", Some(id)) => self.move_to(&id, request["project"].as_str()),
             ("delete-all", _) => {
                 let ids: Vec<Id> = self.state().running.keys().cloned().collect();
                 for id in ids {
@@ -194,18 +275,26 @@ impl Service {
         }
     }
 
-    /// Starts the request `text` in conversation `id`.
-    fn ask(&self, id: &Id, text: &str) -> Result<Value, &'static str> {
+    /// Starts the request `text` in conversation `id`, with the files the user attached
+    /// (lot A-28f): their paths go to sherlockd, which reads them; the store keeps their
+    /// paths, names, sizes and SHA-256 (`fingerprint`), never their content.
+    fn ask(&self, id: &Id, text: &str, attached: &[String]) -> Result<Value, &'static str> {
         let text = text.trim();
         if text.is_empty() || text.len() > MAX_TEXT {
             return Err("invalid");
         }
+        // Their fingerprints, before the lock: hashing a file never holds the other clients.
+        let files: Vec<Value> = attached.iter().map(|p| crate::fingerprint::of(p)).collect();
         let mut state = self.state();
         if state.running.contains_key(id) || state.running.len() >= MAX_RUNNING {
             return Err("busy");
         }
-        let input = self.input(id, text).map_err(|e| word(&e))?;
-        let request = json!({ "event": "request", "text": text });
+        let input = self.input(id, text, attached).map_err(|e| word(&e))?;
+        let mut request = json!({ "event": "request", "text": text });
+        if !attached.is_empty() {
+            request["attachments"] = json!(attached);
+            request["files"] = json!(files);
+        }
         // Stored first: a full or newer conversation takes no more requests.
         self.store
             .append(id, request.clone(), epoch_now())
@@ -228,15 +317,41 @@ impl Service {
     }
 
     /// What `sherlockd --ask` reads: the request, the recap that fits beside it, the session.
-    fn input(&self, id: &Id, text: &str) -> Result<String, StoreError> {
+    fn input(&self, id: &Id, text: &str, attached: &[String]) -> Result<String, StoreError> {
         let mut history = self.store.recap(id)?;
+        let project = self.project_of(id);
         loop {
-            let input = json!({ "request": text, "history": history, "session": id.as_str() });
+            let input = json!({ "request": text, "history": history, "session": id.as_str(),
+                                "attachments": attached, "project": project });
             let input = input.to_string();
             if input.len() <= MAX_INPUT || history.is_empty() {
                 return Ok(input);
             }
             history.remove(0);
+        }
+    }
+
+    /// What sherlockd is told of the project of conversation `id` (lot A-28g): its folder,
+    /// its instructions and its memory's file; `null` outside a project.
+    fn project_of(&self, id: &Id) -> Value {
+        let projects = self.projects.as_ref();
+        let summary = self
+            .store
+            .list()
+            .ok()
+            .and_then(|list| list.into_iter().find(|s| s.id == id.as_str()));
+        let project = summary
+            .and_then(|s| s.project)
+            .and_then(|p| Id::parse(&p))
+            .and_then(|p| Some((projects?.get(&p).ok()?, projects?.memory(&p))));
+        match project {
+            Some((project, memory)) => json!({
+                "name": project.name,
+                "folder": project.folder,
+                "instructions": project.instructions,
+                "memory": memory.display().to_string(),
+            }),
+            None => Value::Null,
         }
     }
 
@@ -358,6 +473,31 @@ impl Service {
         }
         Ok(())
     }
+}
+
+/// Files attached to one request at most, as sherlockd reads them.
+pub const MAX_ATTACHMENTS: usize = 4;
+/// Bytes of an attached file's path at most.
+const MAX_PATH: usize = 4096;
+
+/// The attached files of a request: absolute paths, plain, bounded; anything else is left out.
+fn attachments(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|p| p.starts_with('/') && p.len() <= MAX_PATH && !p.chars().any(char::is_control))
+        .take(MAX_ATTACHMENTS)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The user's home folder, which a project's folder may not be.
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|h| h.is_absolute())
 }
 
 /// One word for a store's error, for the clients.

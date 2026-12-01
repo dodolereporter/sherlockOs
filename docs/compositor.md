@@ -15,8 +15,9 @@ touchpad its setting and its gestures (see "Touchpad"). Lot D-33 adds Mission Co
 (`docs/media-keys.md`), and takes screenshots (`docs/screenshots.md`). Lot D-25a locks the
 session (see "Session lock").
 
-Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (`xwayland` package
-on Debian). Tried with version 24.1.6 from Debian 13; the CI installs the one from Ubuntu 24.04.
+Machine prerequisites, on top of those in `CONTRIBUTING.md`: the `Xwayland` server (Arch's
+`xorg-xwayland` package). Tried with version 24.1.6; the CI installs Arch's, at the date of
+`distro/arch/snapshot`.
 Without it, the compositor still starts, and only Wayland applications show up.
 
 ## Architecture
@@ -107,7 +108,7 @@ Behavior:
 - The keyboard is French AZERTY, unless the keyboard setting names a layout (see "Keyboard"),
   `XKB_DEFAULT_LAYOUT` is set (xkbcommon then reads the `XKB_DEFAULT_*` variables), or the
   system sets a layout: `XKBLAYOUT`, `XKBVARIANT`, `XKBOPTIONS` and `XKBMODEL` in
-  `/etc/vconsole.conf` (written by `localectl`) or else in `/etc/default/keyboard` (Debian).
+  `/etc/vconsole.conf` (written by `localectl` and by the installer).
 
 Moving and resizing:
 
@@ -1388,9 +1389,10 @@ front to back, as Smithay expects them:
 
 1. anchored surfaces of the overlay layer (the lock, the critical notifications), each with
    its menus in front;
-2. the menus of the windows (`xdg_popup`, neither clipped nor scaled), those of the topmost
-   window first: in front of the bar and the dock, as on GNOME, KDE and macOS, so that a
-   context menu opened near the dock shows over it (lot D-24k);
+2. the menus of the windows (`xdg_popup`, neither clipped nor scaled) and the X11 menus and
+   tooltips (override-redirect windows, lot D-24l), those of the topmost window first: in
+   front of the bar and the dock, as on GNOME, KDE and macOS, so that a context menu opened
+   near the dock shows over it (lot D-24k);
 3. anchored surfaces of the top layer, each with its menus in front; on a screen with a
    fullscreen window, the top layer goes just behind that window, unless an edge brought it
    back (see "Fullscreen covers the bar and the dock");
@@ -1408,11 +1410,23 @@ front to back, as Smithay expects them:
 layer, then the menus of the windows, then the top layer, then the windows. Before this lot the
 dock was drawn in front of a window's menu and took its clicks: the author's report, « le dock
 est devant le menu contextuel au clic droit d'Evidence ». X11 menus (override-redirect windows)
-still stack with the windows, under the dock. Test (`tests/window_menus.rs`): a dock along the
+go with them since lot D-24l. Test (`tests/window_menus.rs`): a dock along the
 bottom, a window, its menu reaching across the dock: drawn in front of it (the order of the
 items, and the menu's color over the dock on a capture by Mesa's software renderer,
 `target/tmp/window-menus/menu-over-dock.png`), the right click where they cross reaching the
 menu, the dock still under the pointer beside it; both failing before the lot.
+`tests/x11_menus.rs` does the same with an X11 menu (an x11rb client on XWayland) across a
+dock: drawn in front of it, and the click reaching the X11 menu, which says it got it.
+
+**A window's menu stays on its screen (lot D-24l).** A menu of a window is placed by its
+positioner inside the window's screen (`get_unconstrained_geometry`, at its creation and at
+each `reposition`): flipped, slid or resized as the client allows, as the menus of the bar
+already were (`layer.rs`). Before, it was placed where it asked, and a menu opened near the
+bottom or the right edge left the screen. A menu that allows no adjustment stays where it
+asked, as the protocol wants. Test (`tests/window_menus.rs`): a window of 1300 × 800 on a
+screen of 1440 × 900, a menu of 300 × 300 asked for at its bottom right corner, going right
+and down: flipped above and on the left of the corner, or slid against the edges of the
+screen, always whole on the screen (failing before the lot); allowed nothing, it stays out.
 
 **Screens and scale (lot D-12).** Each screen has its own list of elements, built in pixels of
 the frame by its `View`: its area of the space, its slice of the frame, its scale. Rectangles are
@@ -1852,7 +1866,7 @@ in `src/decorations/`; colors, measures and the double click delay in `sherlock_
 | GTK 4, libadwaita (Zenity) | Neither | Its own |
 | X11 window (xterm, xeyes, Konsole on X11) | `_MOTIF_WM_HINTS`, window type | A bar, unless it asks for none (Firefox on X11), places itself (override-redirect), or is a menu, tooltip, notification or splash screen |
 
-Tried on the author's machine (Debian 13, Qt 6.8.2, GTK 4.18.6, GTK 3.24.49), with the compositor
+Tried on the author's machine (Qt 6.8.2, GTK 4.18.6, GTK 3.24.49), with the compositor
 running without a screen: each application above asked what the table says. Electron was not
 tried: none is installed.
 
@@ -2343,7 +2357,7 @@ How it works (`src/udev.rs`):
 - **EGL.** Before anything else, the compositor sets `__EGL_VENDOR_LIBRARY_FILENAMES` to Mesa's
   vendor file (`50_mesa.json`, looked for in `/etc/glvnd/egl_vendor.d` and
   `/usr/share/glvnd/egl_vendor.d`), unless the user set it: libglvnd never loads NVIDIA's EGL
-  library, which comes first on Debian. The programs it launches keep it (Konsole, Firefox and
+  library, which it would try first. The programs it launches keep it (Konsole, Firefox and
   every EGL client would otherwise load NVIDIA's first); a user who set the variable keeps
   their own value. A game meant for the NVIDIA card has to be launched with the variable unset,
   for now by hand.
@@ -3894,7 +3908,7 @@ On the reference laptop, the compositor must run on the AMD chip:
 - Smithay's log names the renderer at startup, `GL Renderer: "AMD Radeon Graphics
   (radeonsi, …)"`;
 - `__EGL_VENDOR_LIBRARY_FILENAMES` only lets libglvnd load Mesa's EGL: NVIDIA's, which takes
-  priority on Debian (`10_nvidia.json`), is not even opened;
+  priority when its driver is installed (`10_nvidia.json`), is not even opened;
 - `cat /sys/bus/pci/devices/0000:01:00.0/power/runtime_status` must stay `suspended` before,
   during and after. The address of the NVIDIA card is the device whose `vendor` is `0x10de`
   and whose `class` starts with `0x03` (display):
@@ -3965,7 +3979,7 @@ just verify
 | `desktop-config` | Settings read and written back, wrong lines refused with their number, missing file, XDG folders, choice per theme (default pair, fixed wallpaper, wallpaper without a pendant, user's path), variant choice (16:9, 16:10, scales 1 and 2, contain), cover / contain / center geometry, dither of a dark gradient (mean kept, reproducible), 4K variant identical to its original |
 | `sherlock-ui/src/wallpapers.rs` | Every wallpaper of the index has its original, unique ids, pairs that point back to each other across themes, `for_theme` |
 | `src/card.rs` | Card choice on a fake `/sys/class/drm`: AMD alone, AMD and NVIDIA (the NVIDIA card never chosen, even alone or `boot_vga`), Intel and a dedicated AMD card, no screen plugged in, no `boot_vga` |
-| `src/keyboard.rs` | AZERTY without a setting, Debian's `/etc/default/keyboard` and `vconsole.conf` read, `XKB_DEFAULT_LAYOUT` left to xkbcommon, an unknown layout refused by xkb where AZERTY is accepted (the fallback) |
+| `src/keyboard.rs` | AZERTY without a setting, `vconsole.conf` read, `XKB_DEFAULT_LAYOUT` left to xkbcommon, an unknown layout refused by xkb where AZERTY is accepted (the fallback) |
 | `src/options.rs` | Real session without `--nested`, scales repeated, the command and its own options, wrong options refused; the real session refused under `DISPLAY` or `WAYLAND_DISPLAY` with a message naming `--nested`; XWayland only with `--xwayland` in the real session; `--greeter` stops with its command, given after `--` |
 | `src/input.rs` | Ctrl + Alt + Fn and Ctrl + Alt + Backspace in a real session, nothing in nested mode |
 | `src/mesa.rs` | Mesa's EGL vendor file found and NVIDIA's left out; Xwayland's environment: the EGL restriction and a GBM folder without NVIDIA's backend (an older link to it removed), nothing more without a runtime folder |

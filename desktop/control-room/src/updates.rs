@@ -19,11 +19,22 @@ use sherlock_ui::texts::LocalTime;
 pub struct Paths {
     pub conf: PathBuf,
     pub state: PathBuf,
+    /// The step a run is at, while it runs (`sherlockos-update`'s `step`).
+    pub progress: PathBuf,
+    /// Where a process's folder is: a progress whose process is gone is over.
+    pub proc: PathBuf,
     /// The identifier of this boot: a restart asked from another boot is done.
     pub boot_id: PathBuf,
+    /// pacman's own log, where the history is read.
+    pub pacman_log: PathBuf,
     pub pkexec: OsString,
     pub helper: OsString,
     pub systemctl: OsString,
+    /// What this machine lacks of its drivers (`--missing`), and what installs them as root.
+    pub hardware_packages: OsString,
+    pub hardware_install: OsString,
+    pub fwupdmgr: OsString,
+    pub flatpak: OsString,
 }
 
 impl Default for Paths {
@@ -31,10 +42,17 @@ impl Default for Paths {
         Self {
             conf: PathBuf::from("/etc/sherlockos/update.conf"),
             state: PathBuf::from("/var/lib/sherlockos-update/state"),
+            progress: PathBuf::from("/var/lib/sherlockos-update/progress"),
+            proc: PathBuf::from("/proc"),
             boot_id: PathBuf::from("/proc/sys/kernel/random/boot_id"),
+            pacman_log: PathBuf::from("/var/log/pacman.log"),
             pkexec: OsString::from("pkexec"),
             helper: OsString::from("/usr/lib/sherlockos/sherlockos-update-settings"),
             systemctl: OsString::from("systemctl"),
+            hardware_packages: OsString::from("sherlockos-hardware-packages"),
+            hardware_install: OsString::from("/usr/lib/sherlockos/sherlockos-hardware-install"),
+            fwupdmgr: OsString::from("fwupdmgr"),
+            flatpak: OsString::from("flatpak"),
         }
     }
 }
@@ -75,6 +93,37 @@ pub struct View {
     pub started: Option<Started>,
     /// systemd or polkit refused the last action or the restart.
     pub start_refused: bool,
+    /// The drivers and the applications, read when the page opens and after an installation.
+    pub extras: Option<Extras>,
+    /// An installation of the drivers or of the firmware under way, or how the last one ended.
+    pub drivers: Install,
+    pub firmware: Install,
+    /// « Installer » of the firmware pressed once: the second press confirms.
+    pub firmware_armed: bool,
+}
+
+/// What the service does not list: the drivers this machine lacks, the applications of Flatpak
+/// with a new version.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Extras {
+    pub drivers: Vec<String>,
+    /// Their names, then their versions when Flatpak says them.
+    pub applications: Vec<String>,
+}
+
+/// An installation asked from the page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Install {
+    #[default]
+    Idle,
+    Running,
+    /// Done: a restart makes it count.
+    Done,
+    /// polkit said no, or its window was dismissed.
+    Refused,
+    /// The drivers would bring a kernel: the system's update comes first.
+    UpdateFirst,
+    Failed,
 }
 
 /// The page's messages.
@@ -89,6 +138,14 @@ pub enum Msg {
     Started(Action, bool),
     Restart,
     Restarted(bool),
+    /// The drivers and the applications, read off the interface thread.
+    ReadExtras,
+    Extras(Box<Extras>),
+    InstallDrivers,
+    DriversInstalled(Install),
+    /// The firmware: the first press arms, the second installs.
+    InstallFirmware,
+    FirmwareInstalled(Install),
 }
 
 impl View {
@@ -157,6 +214,45 @@ impl View {
                 return Task::perform(async move { restart(&paths) }, Msg::Restarted);
             }
             Msg::Restarted(ok) => self.start_refused = !ok,
+            Msg::ReadExtras => {
+                let paths = self.paths.clone();
+                return Task::perform(async move { read_extras(&paths) }, |extras| {
+                    Msg::Extras(Box::new(extras))
+                });
+            }
+            Msg::Extras(extras) => self.extras = Some(*extras),
+            Msg::InstallDrivers => {
+                if self.drivers == Install::Running {
+                    return Task::none();
+                }
+                self.drivers = Install::Running;
+                let paths = self.paths.clone();
+                return Task::perform(
+                    async move { install_drivers(&paths) },
+                    Msg::DriversInstalled,
+                );
+            }
+            Msg::DriversInstalled(how) => {
+                self.drivers = how;
+                return self.update(Msg::ReadExtras);
+            }
+            Msg::InstallFirmware => {
+                if self.firmware == Install::Running {
+                    return Task::none();
+                }
+                if !self.firmware_armed {
+                    self.firmware_armed = true;
+                    return Task::none();
+                }
+                self.firmware_armed = false;
+                self.firmware = Install::Running;
+                let paths = self.paths.clone();
+                return Task::perform(
+                    async move { install_firmware(&paths) },
+                    Msg::FirmwareInstalled,
+                );
+            }
+            Msg::FirmwareInstalled(how) => self.firmware = how,
         }
         Task::none()
     }
@@ -168,7 +264,7 @@ pub fn done(started: Started, status: Option<&Status>) -> bool {
     let Some(status) = status else {
         return false;
     };
-    if status.checked == started.before {
+    if status.checked == started.before || status.step.is_some() {
         return false;
     }
     match started.action {
@@ -323,6 +419,251 @@ pub struct Status {
     pub reason: Option<String>,
     /// The boot the restart was asked from.
     pub boot: Option<String>,
+    /// The step of the run under way, if one runs (`progress` beside the state).
+    pub step: Option<Step>,
+    /// What the last check planned (`plan` beside the state), ours told from Arch's (`ours`).
+    pub plan: Vec<Planned>,
+    /// The advisories of Arch's security tracker the plan fixes (`security`).
+    pub advisories: Vec<Advisory>,
+    /// The devices with a new firmware, as fwupd names them (`firmware`): never installed by
+    /// the service.
+    pub firmware: Vec<String>,
+    /// The last transactions of pacman, the latest first.
+    pub history: Vec<Transaction>,
+}
+
+/// A transaction of pacman, as its log tells it: when it started, what it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transaction {
+    /// On the clock of the machine then, as the log writes it.
+    pub when: LocalTime,
+    /// `name old new`.
+    pub upgraded: Vec<(String, String, String)>,
+    pub installed: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// The end of pacman's log read: its last transactions are there.
+pub const PACMAN_LOG_TAIL: u64 = 256 * 1024;
+/// The transactions kept, the latest.
+pub const HISTORY: usize = 5;
+
+/// The transactions of `log` that changed something, the latest first, `HISTORY` at most.
+/// `[2026-11-30T03:05:12+0100] [ALPM] upgraded openssl (3.4.0-1 -> 3.4.1-1)`, between
+/// `transaction started` and `transaction completed`; one never completed is left out.
+pub fn parse_history(log: &str) -> Vec<Transaction> {
+    let mut done = Vec::new();
+    let mut open: Option<Transaction> = None;
+    for line in log.lines() {
+        let Some((when, rest)) = line
+            .strip_prefix('[')
+            .and_then(|l| l.split_once("] [ALPM] "))
+        else {
+            continue;
+        };
+        match rest.trim_end() {
+            "transaction started" => {
+                open = log_time(when).map(|when| Transaction {
+                    when,
+                    upgraded: Vec::new(),
+                    installed: Vec::new(),
+                    removed: Vec::new(),
+                });
+            }
+            "transaction completed" => {
+                if let Some(t) = open.take()
+                    && !(t.upgraded.is_empty() && t.installed.is_empty() && t.removed.is_empty())
+                {
+                    done.push(t);
+                }
+            }
+            change => {
+                let Some(t) = &mut open else { continue };
+                let Some((verb, what)) = change.split_once(' ') else {
+                    continue;
+                };
+                let Some((name, versions)) = what.split_once(" (") else {
+                    continue;
+                };
+                let versions = versions.trim_end_matches(')');
+                match verb {
+                    "upgraded" | "downgraded" => {
+                        if let Some((old, new)) = versions.split_once(" -> ") {
+                            t.upgraded.push((name.into(), old.into(), new.into()));
+                        }
+                    }
+                    "installed" => t.installed.push(name.into()),
+                    "removed" => t.removed.push(name.into()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    done.into_iter().rev().take(HISTORY).collect()
+}
+
+/// `2026-11-30T03:05:12+0100`, on the clock it was written with.
+fn log_time(text: &str) -> Option<LocalTime> {
+    let (date, time) = text.split_once('T')?;
+    let mut date = date.split('-').map(str::parse::<u16>);
+    let mut time = time.get(..8)?.split(':').map(str::parse::<u8>);
+    Some(LocalTime {
+        year: i32::from(date.next()?.ok()?),
+        month: u8::try_from(date.next()?.ok()?).ok()?,
+        day: u8::try_from(date.next()?.ok()?).ok()?,
+        hour: time.next()?.ok()?,
+        minute: time.next()?.ok()?,
+        second: time.next()?.ok()?,
+    })
+}
+
+/// The last `max` bytes of `path`, from the first whole line.
+fn read_tail(path: &std::path::Path, max: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let from = size.saturating_sub(max);
+    file.seek(SeekFrom::Start(from)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(max).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    match from {
+        0 => Some(text),
+        _ => text.split_once('\n').map(|(_, rest)| rest.to_owned()),
+    }
+}
+
+/// A package the update brings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    pub name: String,
+    pub old: String,
+    pub new: String,
+    /// Of our repository, `[sherlockos]`; Arch's otherwise.
+    pub ours: bool,
+}
+
+/// An advisory of Arch's security tracker that the update fixes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Advisory {
+    pub package: String,
+    /// `AVG-2847`.
+    pub id: String,
+    pub severity: Severity,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+    Unknown,
+}
+
+/// Most lines of the plan, of the advisories and of the firmware read: a bounded file anyway.
+const MOST_LINES: usize = 4096;
+
+/// `name old new` per line, ours being the names of `ours`.
+pub fn parse_plan(plan: &str, ours: &str) -> Vec<Planned> {
+    let ours: std::collections::HashSet<&str> = ours.lines().map(str::trim).collect();
+    plan.lines()
+        .take(MOST_LINES)
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (name, old, new) = (words.next()?, words.next()?, words.next()?);
+            Some(Planned {
+                name: name.to_owned(),
+                old: old.to_owned(),
+                new: new.to_owned(),
+                ours: ours.contains(name),
+            })
+        })
+        .collect()
+}
+
+/// `package advisory severity type…` per line, the gravest first.
+pub fn parse_advisories(text: &str) -> Vec<Advisory> {
+    let mut found: Vec<Advisory> = text
+        .lines()
+        .take(MOST_LINES)
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let (package, id) = (words.next()?, words.next()?);
+            let severity = match words.next()? {
+                "Critical" => Severity::Critical,
+                "High" => Severity::High,
+                "Medium" => Severity::Medium,
+                "Low" => Severity::Low,
+                _ => Severity::Unknown,
+            };
+            Some(Advisory {
+                package: package.to_owned(),
+                id: id.to_owned(),
+                severity,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.severity.cmp(&b.severity).then(a.package.cmp(&b.package)));
+    found
+}
+
+/// The steps of a run, in their order (`step` of `sherlockos-update`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Check,
+    Download,
+    Snapshot,
+    Install,
+    Migrations,
+    Checks,
+    Applications,
+}
+
+impl Step {
+    pub const ALL: [Self; 7] = [
+        Self::Check,
+        Self::Download,
+        Self::Snapshot,
+        Self::Install,
+        Self::Migrations,
+        Self::Checks,
+        Self::Applications,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Download => "download",
+            Self::Snapshot => "snapshot",
+            Self::Install => "install",
+            Self::Migrations => "migrations",
+            Self::Checks => "checks",
+            Self::Applications => "applications",
+        }
+    }
+
+    /// Its place, from 1.
+    pub fn number(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|s| *s == self)
+            .map_or(1, |at| at + 1)
+    }
+}
+
+/// The step of `progress`, when the process that wrote it still runs.
+pub fn parse_progress(text: &str, proc: &std::path::Path) -> Option<Step> {
+    let mut pid = None;
+    let mut step = None;
+    for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
+        match key {
+            "pid" => pid = value.parse::<u32>().ok().filter(|p| *p > 0),
+            "step" => step = Step::ALL.into_iter().find(|s| s.key() == value),
+            _ => {}
+        }
+    }
+    proc.join(pid?.to_string()).is_dir().then_some(step?)
 }
 
 /// What an update waits for (`reason` of `waiting`).
@@ -428,6 +769,26 @@ pub fn read(paths: &Paths) -> (Settings, Option<Status>) {
         .map(|t| parse_settings(&t))
         .unwrap_or_default();
     let mut status = text(&paths.state).map(|t| parse_state(&t));
+    if let Some(status) = &mut status {
+        let beside = |name: &str| text(&paths.state.with_file_name(name)).unwrap_or_default();
+        status.plan = parse_plan(&beside("plan"), &beside("ours"));
+        status.advisories = parse_advisories(&beside("security"));
+        let firmware = beside("firmware");
+        let devices = firmware
+            .lines()
+            .take(MOST_LINES)
+            .filter(|l| !l.trim().is_empty());
+        // « name: version -> new version », the arrow as the page writes it.
+        status.firmware = devices.map(|l| l.replace(" -> ", " → ")).collect();
+    }
+    if let Some(status) = &mut status {
+        let log = read_tail(&paths.pacman_log, PACMAN_LOG_TAIL).unwrap_or_default();
+        status.history = parse_history(&log);
+    }
+    let step = text(&paths.progress).and_then(|t| parse_progress(&t, &paths.proc));
+    if step.is_some() {
+        status.get_or_insert_with(Status::default).step = step;
+    }
     if let Some(status) = &mut status
         && let Some(asked) = &status.boot
         && text(&paths.boot_id).is_some_and(|now| now.trim() != asked)
@@ -464,6 +825,87 @@ pub fn write(paths: &Paths, pair: Pair) -> Result<(), Refusal> {
         code => {
             tracing::warn!(?code, "the update settings were not written");
             Err(Refusal::Failed)
+        }
+    }
+}
+
+/// The output of `program args`, `None` when it does not run or fails.
+fn output(program: &OsString, args: &[&str]) -> Option<String> {
+    let out = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Most drivers and applications listed: the commands' own output, bounded anyway.
+const MOST_EXTRAS: usize = 256;
+
+/// The drivers this machine lacks, as `sherlockos-hardware-packages --missing` says them (it
+/// reads pacman's databases, no root needed), and the applications of Flatpak with a new
+/// version (`flatpak remote-ls --updates --app`, the system's and the user's).
+pub fn read_extras(paths: &Paths) -> Extras {
+    let lines = |text: Option<String>| -> Vec<String> {
+        text.unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(MOST_EXTRAS)
+            .map(|l| {
+                l.split('\t')
+                    .filter(|w| !w.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+    };
+    Extras {
+        drivers: lines(output(&paths.hardware_packages, &["--missing"])),
+        applications: lines(output(
+            &paths.flatpak,
+            &["remote-ls", "--updates", "--app", "--columns=name,version"],
+        )),
+    }
+}
+
+/// Installs the drivers through `pkexec sherlockos-hardware-install`: it reads the list itself,
+/// and polkit asks the administrator's password (lot S-23b).
+pub fn install_drivers(paths: &Paths) -> Install {
+    let status = Command::new(&paths.pkexec)
+        .arg(&paths.hardware_install)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status();
+    match status.map(|s| s.code()) {
+        Ok(Some(0)) => Install::Done,
+        Ok(Some(3)) => Install::UpdateFirst,
+        Ok(Some(126 | 127)) => Install::Refused,
+        other => {
+            tracing::warn!(?other, "the drivers were not installed");
+            Install::Failed
+        }
+    }
+}
+
+/// Installs the new firmware with fwupd, once the user confirmed: fwupd asks polkit for the
+/// administrator's password itself; a firmware of the machine is applied at the next start.
+pub fn install_firmware(paths: &Paths) -> Install {
+    let args = ["update", "--assume-yes", "--no-reboot-check"];
+    let status = Command::new(&paths.fwupdmgr)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status();
+    match status.map(|s| s.code()) {
+        // 2: nothing was left to install.
+        Ok(Some(0 | 2)) => Install::Done,
+        other => {
+            tracing::warn!(?other, "the firmware was not installed");
+            Install::Failed
         }
     }
 }
@@ -578,6 +1020,8 @@ mod tests {
             conf: dir.join("update.conf"),
             state: dir.join("state"),
             boot_id: dir.join("boot_id"),
+            progress: dir.join("progress"),
+            pacman_log: dir.join("pacman.log"),
             ..Paths::default()
         };
         std::fs::write(&paths.state, "result=installed\nrestart=yes\nboot=1234\n").expect("state");
@@ -631,6 +1075,92 @@ mod tests {
         assert!(view.started.is_none() && view.start_refused);
         let _ = view.update(Msg::Restarted(restart(&view.paths)));
         assert!(view.start_refused);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_progress_counts_while_its_process_runs() {
+        let proc = std::path::Path::new("/proc");
+        let ours = format!("pid={}\nstep=install\n", std::process::id());
+        assert_eq!(parse_progress(&ours, proc), Some(Step::Install));
+        assert_eq!(Step::Install.number(), 4);
+        // A process gone (killed, the machine stopped): nothing runs.
+        assert_eq!(parse_progress("pid=999999999\nstep=install\n", proc), None);
+        let unknown = format!("pid={}\nstep=dance\n", std::process::id());
+        assert_eq!(parse_progress(&unknown, proc), None);
+        let check = Started {
+            action: Action::Check,
+            before: None,
+        };
+        let running = Status {
+            checked: Some(1),
+            step: Some(Step::Check),
+            ..Status::default()
+        };
+        assert!(!done(check, Some(&running)), "the run is not over");
+    }
+
+    #[test]
+    fn the_plan_tells_ours_from_arch_s_and_the_gravest_advisory_comes_first() {
+        let plan = parse_plan(
+            "sherlockos-desktop 2027.0.0-1 2027.0.1-1\nopenssl 3.4.0-1 3.4.1-1\nbroken\n",
+            "sherlockos-desktop\nsherlockos-update\n",
+        );
+        assert_eq!(plan.len(), 2);
+        assert!(plan[0].ours && !plan[1].ours);
+        assert_eq!(
+            (plan[1].old.as_str(), plan[1].new.as_str()),
+            ("3.4.0-1", "3.4.1-1")
+        );
+        let advisories = parse_advisories(
+            "zlib AVG-9 Low denial of service\nopenssl AVG-2847 Critical arbitrary code execution\n",
+        );
+        assert_eq!(advisories[0].id, "AVG-2847");
+        assert_eq!(advisories[0].severity, Severity::Critical);
+        assert_eq!(advisories[1].severity, Severity::Low);
+    }
+
+    #[test]
+    fn the_history_is_read_from_pacman_s_log_the_latest_first() {
+        let log = "\
+[2026-11-28T10:00:00+0100] [PACMAN] Running 'pacman -S foo'
+[2026-11-28T10:00:01+0100] [ALPM] transaction started
+[2026-11-28T10:00:02+0100] [ALPM] installed foo (1.0-1)
+[2026-11-28T10:00:03+0100] [ALPM] transaction completed
+[2026-11-29T09:00:00+0100] [ALPM] transaction started
+[2026-11-29T09:00:01+0100] [ALPM] transaction completed
+[2026-11-30T03:05:12+0100] [ALPM] transaction started
+[2026-11-30T03:05:13+0100] [ALPM] upgraded openssl (3.4.0-1 -> 3.4.1-1)
+[2026-11-30T03:05:14+0100] [ALPM] removed bar (2.0-1)
+[2026-11-30T03:05:15+0100] [ALPM] downgraded baz (2-1 -> 1-1)
+[2026-11-30T03:05:16+0100] [ALPM-SCRIPTLET] upgraded nothing (1 -> 2)
+[2026-11-30T03:05:20+0100] [ALPM] transaction completed
+[2026-11-30T04:00:00+0100] [ALPM] transaction started
+[2026-11-30T04:00:01+0100] [ALPM] upgraded cut (1-1 -> 2-1)
+";
+        let history = parse_history(log);
+        assert_eq!(
+            history.len(),
+            2,
+            "the empty one and the one never completed left out"
+        );
+        let last = &history[0];
+        assert_eq!(
+            (last.when.day, last.when.hour, last.when.minute),
+            (30, 3, 5)
+        );
+        assert_eq!(last.upgraded.len(), 2);
+        assert_eq!(last.upgraded[0].0, "openssl");
+        assert_eq!(last.removed, ["bar"]);
+        assert_eq!(history[1].installed, ["foo"]);
+
+        let dir = std::env::temp_dir().join(format!("control-room-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let path = dir.join("pacman.log");
+        std::fs::write(&path, log).expect("log");
+        let tail = read_tail(&path, 100).expect("tail");
+        assert!(tail.len() < 100 && tail.starts_with('['), "{tail}");
+        assert_eq!(read_tail(&path, 1 << 20).as_deref(), Some(log));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

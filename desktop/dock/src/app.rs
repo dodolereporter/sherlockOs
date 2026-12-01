@@ -1495,13 +1495,8 @@ impl Dock {
                 });
                 // A press on the dock hides the launcher, as a click on the Dock closes
                 // Spotlight (lot D-51): the compositor keeps the dock in front of the
-                // launcher's surface. A click on Sherlock opens or closes it by itself.
-                let sherlock = target
-                    .and_then(|i| self.items.get(i))
-                    .is_some_and(|i| i.kind == Kind::Sherlock);
-                if !(sherlock && button == mouse::Button::Left) {
-                    self.sources.control.hide_launcher();
-                }
+                // launcher's surface. Sherlock's icon too: it opens his application.
+                self.sources.control.hide_launcher();
                 match (button, target, self.pointer) {
                     (mouse::Button::Left, Some(index), Some(point)) => {
                         let target = self.items[index].target();
@@ -1871,10 +1866,17 @@ impl Dock {
             .get(index)
             .is_some_and(|i| i.kind == Kind::Sherlock)
         {
-            // Sherlock has no application yet (ADR 0058): his panel in the resident launcher,
-            // through its service (lot D-21o), never a new launcher at each click.
-            launch::open_sherlock();
-            return;
+            // Sherlock's application (ADR 0058, lot A-28h): started when it shows no window
+            // the dock can act on, with the activation token of the click; else its windows,
+            // as any application's.
+            if self.windows_of(index).is_empty() || !self.controllable() {
+                let start = |token: Option<String>| launch::open_sherlock_app(token.as_deref());
+                match self.surface {
+                    Some(_) => self.asks.push(launch::after_token(start)),
+                    None => start(None),
+                }
+                return;
+            }
         }
         let windows = self.windows_of(index);
         let owned: Vec<&Window> = windows.iter().collect();

@@ -599,15 +599,15 @@ pub mod alerts {
         )
     }
 
-    pub const UPDATES_TITLE: &str = "Des mises à jour de sécurité attendent";
+    pub const UPDATES_TITLE: &str = "Des mises à jour attendent";
     pub fn updates_body(count: usize) -> String {
         match count {
-            1 => String::from("Un correctif de sécurité attend d'être installé."),
-            n => format!("{n} correctifs de sécurité attendent d'être installés."),
+            1 => String::from("Une mise à jour attend que tu l'installes."),
+            n => format!("{n} mises à jour attendent que tu les installes."),
         }
     }
     pub const UPDATES_REQUEST: &str =
-        "Des mises à jour de sécurité attendent : montre-moi lesquelles et installe-les.";
+        "Des mises à jour attendent : montre-moi lesquelles et installe-les.";
 
     pub const BATTERY_TITLE: &str = "Ta batterie s'use";
     pub fn battery_body(percent: u32) -> String {
