@@ -57,7 +57,7 @@ finish() {
     say "$2"
     {
         printf 'result=%s\nreason=%s\n' "$1" "$2"
-        printf 'version=%s\n' "$(pacman --root "$root" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
+        printf 'version=%s\n' "$(pacman --root "$root" --dbpath "$root/var/lib/pacman" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
     } >"$state.new" && mv -f "$state.new" "$state"
     exit 0
 }
@@ -121,7 +121,7 @@ printf '[options]\nArchitecture = auto\nGPGDir = %s\nCacheDir = %s\nSigLevel = R
 pacman=(pacman --config "$work/pacman.conf" --root "$root" --dbpath "$root/var/lib/pacman" --noconfirm)
 
 "${pacman[@]}" -Sy >/dev/null 2>&1 || finish offline "the release $tag cannot be read: the key's own installer"
-installed="$(pacman --root "$root" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
+installed="$(pacman --root "$root" --dbpath "$root/var/lib/pacman" -Q "$package" 2>/dev/null | awk '{ print $2 }')"
 offered="$("${pacman[@]}" -Sp --print-format '%v' "$package" 2>/dev/null | tail -n 1)"
 [[ -n "$offered" ]] || finish failed "$tag has no $package"
 if [[ -n "$installed" && "$(vercmp "$offered" "$installed")" -le 0 ]]; then

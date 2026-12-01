@@ -34,11 +34,13 @@ printf '# generation\n1\n' >"$work/generation"
 # release VERSION INSTALLER_KEY [KEY_ID]: the release holds that installer, behind an index asking
 # for that generation, signed by the test key (or another).
 release() {
+    # The release's folder is named by the index's tag: the script reads releases_url/<tag>.
+    local tag=repo-2026.11.30-1
     rm -rf "$work/mirror"
-    install -d "$work/mirror/repo-1" "$work/mirror/repo-current"
-    cp "$work/v$1"/*.pkg.tar.zst "$work/mirror/repo-1/"
-    sign_repo "$work/mirror/repo-1" >/dev/null
-    printf 'format=1\nserial=20261130000000\ntag=repo-2026.11.30-1\ncommit=0\narch_snapshot=2026/11/27\ninstaller_key=%s\n' "$2" |
+    install -d "$work/mirror/$tag" "$work/mirror/repo-current"
+    cp "$work/v$1"/*.pkg.tar.zst "$work/mirror/$tag/"
+    sign_repo "$work/mirror/$tag" >/dev/null
+    printf 'format=1\nserial=20261130000000\ntag=%s\ncommit=0\narch_snapshot=2026/11/27\ninstaller_key=%s\n' "$tag" "$2" |
         gpg --batch --yes --clearsign --local-user "${3:-$KEY_ID}!" --output "$work/mirror/repo-current/sherlockos-index.asc"
 }
 cat >"$work/source.conf" <<EOF
@@ -52,6 +54,10 @@ run() {
     SHERLOCKOS_SOURCE_CONF="$work/source.conf" SHERLOCKOS_INSTALLER_KEY="$work/generation" \
         SHERLOCKOS_INSTALLER_ROOT="$root" SHERLOCKOS_INSTALLER_STATE="$work/state" \
         SHERLOCKOS_INSTALLER_WORK="$work/run" "$update" >"$work/out" 2>&1
+    local code=$?
+    # What the script said, for the log of a failing check.
+    sed 's/^/      | /' "$work/out"
+    return "$code"
 }
 result() {
     grep -qx "result=$1" "$work/state"
