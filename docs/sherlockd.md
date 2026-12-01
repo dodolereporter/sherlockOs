@@ -1011,7 +1011,7 @@ its own: asked each time at the action level and journaled, an injection a value
 refused, the history is not even bound; turned off, said; a compositor that never ends its
 batch, said unreachable).
 
-## The sandboxes server (lot A-29, ADR 0061, proposed)
+## The sandboxes server (lot A-29, ADR 0061, accepted)
 
 `sherlockd --sandboxes-server` is one of Sherlock's own servers, started by `servers()`:
 throwaway places where Sherlock runs commands, under bubblewrap (`bwrap`, flatpak's dependency).

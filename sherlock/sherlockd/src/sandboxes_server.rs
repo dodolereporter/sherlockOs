@@ -1,4 +1,4 @@
-//! Sherlock's sandboxes server (lot A-29, ADR 0061, proposed), started by `sherlockd
+//! Sherlock's sandboxes server (lot A-29, ADR 0061, accepted), started by `sherlockd
 //! --sandboxes-server` as one of Sherlock's own MCP servers: throwaway places where Sherlock runs
 //! commands, under bubblewrap (`bwrap`, which flatpak brings to the system).
 //!

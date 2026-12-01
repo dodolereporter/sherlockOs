@@ -1,6 +1,6 @@
 # ADR 0061: Sherlock's sandboxes: throwaway, under bubblewrap, opened only with a consent
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-01
 - Lot: A-29
 

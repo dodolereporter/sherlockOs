@@ -342,7 +342,7 @@ Code and Docker.
 | A-24 | The mascot's other presences: animated in the panel, a small companion on screen, each with its switch in Control Room | Done (A-24c to A-24e; #593, #669) |
 | A-25 | Real trials on the laptop: Claude Code, Docker (front-next), pacman, games, the showcase scenarios | Planned (the companion off by default until then, #647) |
 | A-27 | MCP server: notifications, the recent ones read and one sent as Sherlock, each with a consent (ADR 0054, proposed) | Done (#667) |
-| A-29 | MCP server: sandboxes, throwaway, under bubblewrap: sealed by default, a folder or the network only with a consent, each command of an open one asked (ADR 0061, proposed) | Done |
+| A-29 | MCP server: sandboxes, throwaway, under bubblewrap: sealed by default, a folder or the network only with a consent, each command of an open one asked (ADR 0061, accepted) | Done |
 | A-26 | Sherlock searches the clipboard history, with a consent each time (ADR 0053, proposed) | Done |
 | A-23b, A-23c | Control Room's page to see, change and erase Sherlock's memory, on the Sherlock page; a change made on the file as it is, a fact kept meanwhile left | Done |
 | A-28 | Sherlock's application: conversations kept and searched, attached files, projects, the hand-over from the launcher (ADR 0058, accepted) | Done (A-28a to A-28f, #704 to #733) |
