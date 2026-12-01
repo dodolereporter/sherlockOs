@@ -333,7 +333,8 @@ jobs:
           {
             echo '### Packages reused from the release published'
             echo '```text'
-            grep -v '^::' "$RUNNER_TEMP/reuse.log"
+            # Only the warning when the release cannot be read: grep finds nothing, which is fine.
+            grep -v '^::' "$RUNNER_TEMP/reuse.log" || true
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
