@@ -23,6 +23,11 @@ code=0
 SHERLOCKOS_UPDATE_CONF=/run/sherlockos-upgrade.conf SHERLOCKOS_UPDATE_KEYRING="$drive/test.gpg" \
     /usr/lib/sherlockos/sherlockos-update run --now || code=$?
 sed 's/^/upgrade: state /' /var/lib/sherlockos-update/state
+# What the migrations say once the packages are in, for a run whose migrations did not apply.
+migrations="$(/usr/lib/sherlockos/sherlockos-migrate status 2>&1)"
+say "migrations: status $? said: $(tr '\n' ' ' <<<"$migrations")"
+say "migrations shipped: $(find /usr/lib/sherlockos/migrations -mindepth 1 -printf "%m %f " 2>&1)"
+say "journal of the migrations: $(tail -n 8 /var/log/sherlockos/migrations.log 2>&1 | tr '\n' ' ')"
 sync
 result="$(sed -n 's/^result=//p' /var/lib/sherlockos-update/state)"
 say "sherlockos-update ended with status $code, result $result"
