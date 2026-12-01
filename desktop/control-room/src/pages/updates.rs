@@ -275,6 +275,16 @@ impl App {
             rows.push(self.row(setting, width, listed(summary, lines), count.into(), false));
         }
         let extras = view.extras.clone().unwrap_or_default();
+        // An installation under way: a turning arc and « Installation… » instead of the button.
+        let installing = || -> Element<'_, Message> {
+            row![
+                ui::spinner(metrics::SPINNER),
+                ui::body(t::UPDATE_INSTALLING.get())
+            ]
+            .spacing(metrics::GAP_ICON)
+            .align_y(Alignment::Center)
+            .into()
+        };
         // The drivers this machine lacks: installed only when asked, with the password.
         if !extras.drivers.is_empty() || view.drivers != Install::Idle {
             let summary = match view.drivers {
@@ -282,18 +292,23 @@ impl App {
                 Install::Refused => t::INSTALL_REFUSED.get(),
                 Install::UpdateFirst => t::DRIVERS_UPDATE_FIRST.get(),
                 Install::Failed => t::INSTALL_FAILED.get(),
-                Install::Idle | Install::Running => t::DRIVERS_HELP.get(),
+                Install::Running => t::UPDATE_INSTALLING.get(),
+                Install::Idle => t::DRIVERS_HELP.get(),
             };
             let help = listed(summary.to_owned(), extras.drivers.iter().cloned());
             let ask = (view.drivers != Install::Running && !extras.drivers.is_empty())
                 .then_some(Message::Updates(Msg::InstallDrivers));
-            let button = ui::primary_button(t::INSTALL.get(), ask);
-            rows.push(self.row(Setting::Drivers, width, help, button.into(), false));
+            let button = match view.drivers {
+                Install::Running => installing(),
+                _ => ui::primary_button(t::INSTALL.get(), ask).into(),
+            };
+            rows.push(self.row(Setting::Drivers, width, help, button, false));
         }
         // The firmware: never by itself, two presses, what happens next said before.
         if !status.firmware.is_empty() || view.firmware != Install::Idle {
             let summary = match (view.firmware, view.firmware_armed) {
                 (_, true) => t::FIRMWARE_CONFIRM_HELP.get(),
+                (Install::Running, _) => t::UPDATE_INSTALLING.get(),
                 (Install::Done, _) => t::FIRMWARE_DONE.get(),
                 (Install::Failed | Install::Refused, _) => t::INSTALL_FAILED.get(),
                 _ => t::COMING_FIRMWARE_HELP.get(),
@@ -305,11 +320,12 @@ impl App {
             };
             let ask = (view.firmware != Install::Running && !status.firmware.is_empty())
                 .then_some(Message::Updates(Msg::InstallFirmware));
-            let button = match view.firmware_armed {
-                true => ui::primary_button(label, ask),
-                false => ui::secondary_button(label, ask),
+            let button: Element<'_, Message> = match (view.firmware, view.firmware_armed) {
+                (Install::Running, _) => installing(),
+                (_, true) => ui::primary_button(label, ask).into(),
+                (_, false) => ui::secondary_button(label, ask).into(),
             };
-            rows.push(self.row(Setting::Firmware, width, help, button.into(), false));
+            rows.push(self.row(Setting::Firmware, width, help, button, false));
         }
         // Flatpak's applications: updated with the system by the service.
         if !extras.applications.is_empty() {

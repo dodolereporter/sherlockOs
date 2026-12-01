@@ -95,7 +95,7 @@ pub fn width(content: &str, font: Font, size: f32) -> f32 {
         content,
         bounds: Size::new(f32::INFINITY, f32::INFINITY),
         size: Pixels(at_least_a_pixel(size)),
-        line_height: LineHeight::default(),
+        line_height: LineHeight::Relative(typography::LINE_HEIGHT),
         font,
         align_x: text::Alignment::Default,
         align_y: alignment::Vertical::Top,
@@ -150,7 +150,7 @@ pub fn ellipsis<'a>(content: impl Into<Cow<'a, str>>) -> Ellipsis<'a> {
         content: content.into(),
         font: typography::UI,
         size: typography::UI_SIZE,
-        line_height: LineHeight::default(),
+        line_height: LineHeight::Relative(typography::LINE_HEIGHT),
         width: Length::Shrink,
         style: None,
     }
