@@ -72,10 +72,12 @@ fn start(rescue: bool) -> iced::Task<Message> {
     let mascot = in_background(
         "mascot",
         || {
-            let path = sherlock_3d::locate::find()?;
-            sherlock_3d::Model::open(&path)
-                .inspect_err(|err| tracing::warn!(path = %path.display(), "mascot: {err}"))
-                .ok()
+            // Dressed for the date, unless `seasons = off` in the user's settings (lot M-02).
+            let settings = desktop_config::sherlock::config_file(|key| std::env::var_os(key));
+            let date = desktop_config::sherlock::seasons(settings.as_deref())
+                .then(sherlock_3d::season::today)
+                .flatten();
+            sherlock_3d::locate::open(date)
         },
         |model| Some(Message::Mascot(model.map(|m| Mascot(Arc::new(m))))),
     );

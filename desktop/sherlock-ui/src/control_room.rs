@@ -252,6 +252,10 @@ pub mod texts {
     pub const PRESENCE_BAR: Tr = Tr("cr-presence-bar");
     pub const PRESENCE_BAR_HELP: Tr = Tr("cr-presence-bar-help");
     pub const PRESENCE_WORDS: Tr = Tr("cr-presence-words");
+    // « Sherlock » (lot M-02): his outfit by the date.
+    pub const PRESENCE_SEASONS: Tr = Tr("cr-presence-seasons");
+    pub const PRESENCE_SEASONS_HELP: Tr = Tr("cr-presence-seasons-help");
+    pub const PRESENCE_SEASONS_WORDS: Tr = Tr("cr-presence-seasons-words");
 
     // « Sherlock » (lot A-22): its alerts, each a notification it can take care of.
     pub const ALERTS: Tr = Tr("cr-alerts");
