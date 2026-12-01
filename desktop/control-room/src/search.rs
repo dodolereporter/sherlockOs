@@ -278,6 +278,7 @@ pub enum Setting {
     AccountName,
     AccountPicture,
     AccountPassword,
+    AccountType,
     OtherAccounts,
     AddAccount,
     DockerService,
@@ -397,6 +398,7 @@ impl Setting {
         Self::AccountName,
         Self::AccountPicture,
         Self::AccountPassword,
+        Self::AccountType,
         Self::OtherAccounts,
         Self::AddAccount,
         Self::DockerService,
@@ -563,6 +565,7 @@ impl Setting {
             Self::AccountName => (Users, t::FULL_NAME.get(), t::ACCOUNT_WORDS.get()),
             Self::AccountPicture => (Users, t::PICTURE.get(), t::PICTURE_WORDS.get()),
             Self::AccountPassword => (Users, t::PASSWORD.get(), t::PASSWORD_WORDS.get()),
+            Self::AccountType => (Users, t::ACCOUNT_TYPE.get(), t::ACCOUNT_TYPE_WORDS.get()),
             Self::OtherAccounts => (Users, t::OTHER_ACCOUNTS.get(), t::USERS_WORDS.get()),
             Self::AddAccount => (Users, t::ADD_ACCOUNT.get(), t::USERS_WORDS.get()),
             Self::DockerService => (

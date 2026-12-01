@@ -290,8 +290,8 @@ starts from it. The bench takes `BOOT_DRIVE_BUS`, `BOOT_IMAGE_BUS` and `BOOT_VGA
 The CI job `install` (`.github/workflows/ci-distro.yml`, after `image`) runs the three first ones;
 the job `install-hardware`, beside it, three more on their own machines: NVMe with virtio-gpu,
 SATA, USB (one installation each, about the time of `test-install`). `publish` waits for both. The serial logs
-and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, password
-`sherlock`: on the bench's disk only.
+and screenshots are in the `install` artifact, kept 3 days. The test account is `bench`, full name « Camille Martin », password `sherlock`: on the bench's disk
+only. `just test-journey` then logs in with it on that disk (`docs/user-journey.md`).
 
 ## Not done yet
 

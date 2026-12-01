@@ -384,6 +384,11 @@ package_sherlockos-desktop() {
   cd "sherlockos-$pkgver"
   install -Dm644 distro/packages/sherlockos/laptop/logind.conf \
     "$pkgdir/usr/lib/systemd/logind.conf.d/50-sherlockos.conf"
+  # The webcam test tools of v4l-utils (ffmpeg's, for mpv) left out of the menu: qv4l2 cannot start
+  # without Qt's compatibility library, qvidcap shows nothing without a camera (lot Q-110). The
+  # session reads /usr/share/sherlockos before /usr/share (sherlockos-session).
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/applications" \
+    distro/packages/sherlockos/desktop/qv4l2.desktop distro/packages/sherlockos/desktop/qvidcap.desktop
 }
 
 package_sherlockos-greeter() {

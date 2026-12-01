@@ -29,8 +29,9 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/notifications_server.rs` | The notifications server: the daemon's history read, a notification sent as Sherlock with a consent (A-27) |
 | `src/memory.rs` | The memory server, on the `sherlock-memory` crate: read, a fact kept with a consent (A-23) |
 | `src/clipboard_server.rs` | The clipboard server: the compositor's clipboard history on the shell socket, each read asked (A-26) |
+| `src/sandboxes_server.rs` | The sandboxes server: throwaway sandboxes under bubblewrap, a folder or the network only with a consent (A-29) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server`, `--games-server`, `--memory-server` and `--clipboard-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server`, `--games-server`, `--memory-server`, `--clipboard-server` and `--sandboxes-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -1009,6 +1010,58 @@ with their secrets masked, the arguments checked before the history is read) and
 its own: asked each time at the action level and journaled, an injection a value of the JSON;
 refused, the history is not even bound; turned off, said; a compositor that never ends its
 batch, said unreachable).
+
+## The sandboxes server (lot A-29, ADR 0061, accepted)
+
+`sherlockd --sandboxes-server` is one of Sherlock's own servers, started by `servers()`:
+throwaway places where Sherlock runs commands, under bubblewrap (`bwrap`, flatpak's dependency).
+They live in `$XDG_CACHE_HOME/sherlock/sandboxes/bac-<n>` (8 at most, thrown away after a day
+unused): `travail/`, the folder of work, and `bac.json`, what the user granted, out of its reach.
+
+- **Sealed by default**: new namespaces (user, PID, network, IPC, UTS, cgroup), nested user
+  namespaces refused, no capability, an empty environment (`HOME=/bac`, `USER=sherlock`); `/usr`,
+  a short list of `/etc` and `/opt` read only, the root read only, a `passwd` of its own, `/proc`
+  of its own processes, `/tmp` of its own; no home folder, no `/run` (no session bus, Wayland nor
+  Docker socket), no network but its loopback. It writes only in `/bac`.
+- **Opened with a consent**: `donner_dossier_bac` mounts a folder of the home folder at
+  `/projet`, read only or writable (`.git` stays read only); `donner_reseau_bac` gives the
+  machine's network. A folder in a place of secrets (`folders::Places::forbidden`), out of the
+  home folder or across the sandboxes' place is refused, when given and before each command; it
+  is opened without following any link (`openat2(RESOLVE_NO_SYMLINKS)`) and bubblewrap mounts
+  that descriptor (`--bind-fd`), never a path.
+- **Levels** measure what a call changes out of the sandbox: everything is a read in a sealed
+  sandbox (a folder read only keeps it sealed), run freely and journaled with its outcome, the
+  command in the arguments. In an open one (network, or a writable folder), a command goes
+  through `executer_dans_bac_ouvert`, asked each time and shown whole (a call longer than
+  `broker::MAX_SHOWN` is refused); `executer_dans_bac` refuses it.
+- **Bounds**: `sh -c` in `/bac`, 60 s by default and 600 at most, then the process group is
+  killed (`systemd-run`, `prlimit` and `bwrap` are one process) and the PID namespace with it;
+  leftover processes die with the command. Memory 2 GiB, swap 0, 256 tasks in a scope of the
+  user's systemd when the kernel enforces it (read back once from inside a probe scope),
+  otherwise the address space and the user's processes by `prlimit`; files of 1 GiB, 1024 open,
+  no core; a folder of work over 2 GiB thrown away. 16 KiB of each stream kept, the rest read
+  and dropped. `bwrap` dies with the server (`PR_SET_PDEATHSIG`).
+- **Data**: what a command prints, and a file read, is given as one line of JSON after a
+  sentence that says so, hidden characters escaped, what looks like a secret masked. The file
+  tools reach only `/bac`, through `openat2(RESOLVE_BENEATH)` and a last name never followed: a
+  `..`, an absolute path or a link out is refused.
+
+| Tool | Level |
+| --- | --- |
+| `lister_bacs`, `creer_bac` | read |
+| `executer_dans_bac` (`bac`, `commande`, `delai`) | read: a sealed sandbox only |
+| `lire_fichier_bac`, `ecrire_fichier_bac` (`bac`, `chemin`, `contenu`), `jeter_bac` | read: `/bac` only |
+| `donner_dossier_bac` (`bac`, `projet`, `ecriture`), `donner_reseau_bac` (`bac`) | action |
+| `executer_dans_bac_ouvert` (`bac`, `commande`, `delai`) | action: each command asked |
+
+Tests: `src/sandboxes_server.rs` (names, the folders given, the paths of `/bac`, the command
+line, the arguments checked before anything runs, 8 sandboxes and the old ones thrown away) and
+`tests/sandboxes_server.rs` (a real process with the real `bwrap`, behind the broker: nothing of
+the home folder, the secrets, the session nor the network seen; links, `..` and the system
+refused, `/proc` its own; a folder and the network only after a consent, `.git` read only, each
+open command asked; refused, it stays sealed; the delay, leftover processes, the output, the
+memory bounded; thrown away whole). They need `bwrap` (`SHERLOCK_TEST_BWRAP` or `PATH`): without
+it they say so and pass, except on the CI.
 
 ## What will come next
 

@@ -1,6 +1,6 @@
-//! The « Utilisateurs » page (lot D-26r): the user's own account (its full name, picture and
-//! password), the other accounts (a password given, removed with or without their folder) and
-//! a new account added. One form open at a time, under what it changes; what went wrong is said
+//! The « Utilisateurs » page (lot D-26r): the user's own account (its full name, picture,
+//! password and type), the other accounts (a password given, made an administrator or a
+//! standard account, removed with or without their folder) and a new account added. One form open at a time, under what it changes; what went wrong is said
 //! under it. No board draws this page: it follows the rules of the others.
 
 use iced::widget::{Column, column, container, image, row, space};
@@ -255,10 +255,56 @@ impl App {
         {
             lines.push(form);
         }
+        lines.extend(self.own_type(account, width));
         if let Some(outcome) = self.outcome(&Target::Account(path.clone())) {
             lines.push(outcome);
         }
         self.card(Some(t::YOUR_ACCOUNT.get()), lines)
+    }
+
+    /// The user's own type (lot D-26u): « Administrateur » or « Standard », never standard when
+    /// the last administrator; becoming standard asked first.
+    fn own_type<'a>(&'a self, account: &'a Account, width: f32) -> Vec<Element<'a, Message>> {
+        let users = &self.users;
+        let free = users.busy.is_none();
+        let path = &account.path;
+        let cannot = users.cannot_demote(account);
+        let set = |admin| {
+            let change = Msg::SetAdmin {
+                path: path.clone(),
+                admin,
+            };
+            // The chosen one stays pressable (nothing changes), so that it does not look off.
+            (free && (admin || !account.admin || cannot.is_none())).then(|| us(change))
+        };
+        let kinds = vec![
+            (t::ADMINISTRATOR.get(), account.admin, set(true)),
+            (t::STANDARD.get(), !account.admin, set(false)),
+        ];
+        let help = t::MAKE_ADMIN_HELP.get();
+        let mut lines = vec![self.row(
+            Setting::AccountType,
+            width,
+            help,
+            ui::segmented(kinds),
+            true,
+        )];
+        if let Some(reason) = cannot {
+            lines.push(note(reason, color::palette().text_secondary));
+        }
+        if matches!(&users.form, Form::Demote { path: asked } if asked == path) {
+            let ask = column![
+                ui::body(t::DEMOTE_QUESTION.get()),
+                note(t::DEMOTE_HELP.get(), color::palette().text_secondary),
+                buttons(vec![
+                    ui::danger_button(t::DEMOTE.get(), free.then(|| us(Msg::Submit))).into(),
+                    ui::secondary_button(t::CANCEL.get(), Some(us(Msg::Cancel))).into(),
+                ]),
+            ]
+            .spacing(metrics::GAP_TIGHT * 2.0);
+            lines.push(ask.into());
+        }
+        lines
     }
 
     /// The other accounts, each with its password and its removal, then a new account.
@@ -279,18 +325,29 @@ impl App {
         self.card(None, lines)
     }
 
-    /// Another account: its head, « Mot de passe… » and « Retirer… », and the form open on it.
+    /// Another account: its head, « Mot de passe… », « Rendre administrateur » or « Rendre
+    /// standard » and « Retirer… », and the form open on it.
     fn other_account<'a>(&'a self, read: &'a Read, account: &'a Account) -> Element<'a, Message> {
         let users = &self.users;
         let free = users.busy.is_none();
         let path = &account.path;
         let cannot = users.cannot_remove(account);
+        let (kind, admin) = match account.admin {
+            true => (t::MAKE_STANDARD.get(), false),
+            false => (t::MAKE_ADMINISTRATOR.get(), true),
+        };
+        let demotable = admin || users.cannot_demote(account).is_none();
+        let set = Msg::SetAdmin {
+            path: path.clone(),
+            admin,
+        };
         let actions = buttons(vec![
             ui::secondary_button(
                 t::SET_PASSWORD.get(),
                 free.then(|| us(Msg::EditPassword(path.clone()))),
             )
             .into(),
+            ui::secondary_button(kind, (free && demotable).then(|| us(set))).into(),
             ui::secondary_button(
                 t::REMOVE_ACCOUNT.get(),
                 (free && cannot.is_none()).then(|| us(Msg::AskRemove(path.clone()))),
