@@ -5,159 +5,234 @@
 <h1 align="center">SherlockOS</h1>
 
 <p align="center">
-  <strong>A Linux desktop written from scratch in Rust, polished like a Mac, with an AI agent that asks before it acts.</strong>
+  <strong>A Linux system on Arch, with a desktop written from scratch in Rust, polished like a Mac, and an assistant that asks before it acts.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-rust.yml/badge.svg?branch=main" alt="CI Rust"></a>
   <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-boot.yml/badge.svg?branch=main" alt="CI boot"></a>
+  <a href="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-distro.yml"><img src="https://github.com/sherlock-kernel/SherlockOS/actions/workflows/ci-distro.yml/badge.svg?branch=main" alt="CI distro"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg" alt="License: GPL-3.0-or-later"></a>
 </p>
 
 <p align="center">
   <a href="README.fr.md">In French</a> ·
+  <a href="https://github.com/sherlock-kernel/SherlockOS/releases">Download</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="docs/">Documentation</a>
 </p>
 
 ---
 
 ## What it is
 
-SherlockOS is a desktop operating system for x86-64 PCs (UEFI), built around three ideas:
+SherlockOS is a desktop operating system for 64-bit PCs (x86-64, UEFI), built around three ideas:
 
+- **An Arch Linux base.** Arch's packages as they are, read from Arch's archive at the date our CI
+  tested, with SherlockOS's own programs in a signed pacman repository on top (ADR 0040,
+  ADR 0045). The system updates itself as a whole, never half way, with a snapshot before.
 - **A desktop of its own, in Rust.** A Wayland compositor written with
-  [Smithay](https://github.com/Smithay/smithay), and a shell (bar, dock, launcher, notifications,
-  lock screen) and applications written with [iced](https://github.com/iced-rs/iced). The bar
-  for quality is macOS: spring animations on the way in *and* out, hover and press states,
-  rubber-band at the edges, "…" rather than clipped text, the right cursor, and a layout that
-  holds from a small laptop to 4K at any scale. The visual identity is the project's own, not a
-  copy.
-- **Sherlock, an agent built into the system.** Sherlock is both the animated mascot and an
-  agent that acts on the system when asked. It drives the real
-  [Claude Code](https://docs.anthropic.com/en/docs/claude-code) with the user's own
-  subscription, through MCP servers, one per domain (windows, files, containers, packages…).
-  Every action goes through a **consent broker** drawn by the compositor: the agent cannot grant
-  itself an action, nor read or click the consent window. Running a local model on the NPU or
-  the GPU is the long-term goal; the model provider is an interface from day one.
-- **Made to develop and to play.** Docker built in, disposable sandboxes and developer tools;
-  Steam and Proton with a game mode tuned for NVIDIA.
+  [Smithay](https://github.com/Smithay/smithay); the bar, dock, launcher, notifications, login and
+  lock screens, the installer and the applications written with
+  [iced](https://github.com/iced-rs/iced). The bar for quality is macOS: spring animations on the
+  way in *and* out, hover and press states, rubber-band at the edges, "…" rather than clipped
+  text, and a layout that holds from a small laptop to 4K at any scale. The visual identity is the
+  project's own, not a copy.
+- **Sherlock, an assistant built into the system.** Sherlock is both the animated mascot and an
+  agent that acts on the system when you ask. It drives the real
+  [Claude Code](https://code.claude.com/docs/en/setup) with your own subscription, through MCP
+  servers, one per domain of the system. Every action goes through a **consent broker**: the
+  consent window is drawn by the compositor, and Sherlock can neither read it nor click in it.
 
 Every function of the system is exposed through one API, used both by the interface and by
 Sherlock: nothing a setting does is out of the agent's reach, and the agent can do nothing the
 interface does not allow.
 
-The interface is in French; development (code, docs, commits) is in English.
+The interface is in English by default and in French, chosen at the installation or in Control
+Room. Development (code, docs, commits) is in English.
 
 ## Screenshots
 
-All taken from the programs of this repository, with made-up data.
+Taken from the programs of this repository, with made-up data.
 
 <table>
   <tr>
-    <td width="50%"><img src="desktop/bar/screenshots/global-menu-1920.png" alt="The top bar with the global menu of an application"><br><sub><b>Bar</b>: global menu of the active application, workspaces, clock</sub></td>
-    <td width="50%"><img src="desktop/bar/screenshots/control-centre.png" alt="Control centre of the bar" width="300"><img src="desktop/bar/screenshots/control-centre-light.png" alt="Control centre of the bar, light theme" width="300"><br><sub><b>Control centre</b>: Wi-Fi, Bluetooth, sound, brightness, power, dark and light</sub></td>
+    <td width="50%"><img src="desktop/launcher/screenshots/i18n-en-dark-sherlock.png" alt="Asking Sherlock from the launcher: his plan, a step waiting for permission"><br><sub><b>Sherlock</b> from the launcher: his plan, each step's state</sub></td>
+    <td width="50%"><img src="desktop/compositor/screenshots/consent-plan-1920x1080-en-light.png" alt="The consent window: four steps, one that cannot be undone"><br><sub><b>The consent window</b>, drawn by the compositor</sub></td>
   </tr>
   <tr>
-    <td><img src="desktop/dock/screenshots/dock-hover.png" alt="The dock with magnification under the pointer"><br><sub><b>Dock</b>: magnification under the pointer, Sherlock in the middle</sub></td>
-    <td><img src="desktop/launcher/screenshots/launcher-results.png" alt="The launcher searching applications"><br><sub><b>Launcher</b>: fuzzy search, Super+Space</sub></td>
+    <td><img src="docs/control-room/updates-en-wide-light.png" alt="Control Room, the Updates page"><br><sub><b>Control Room</b>, Updates: what is coming, security first, and the restore point</sub></td>
+    <td><img src="docs/control-room/users-en-wide-light.png" alt="Control Room, the Users page"><br><sub><b>Control Room</b>, Users</sub></td>
   </tr>
   <tr>
-    <td><img src="desktop/apps/screenshots/apps-1920x1080.png" alt="Applications view, dark theme"><br><sub><b>Applications</b>: every installed application, by category, F4</sub></td>
-    <td><img src="desktop/apps/screenshots/apps-1920x1080-light.png" alt="Applications view, light theme"><br><sub><b>Applications</b>, light theme</sub></td>
+    <td><img src="docs/control-room/graphics-en-wide-light.png" alt="Control Room, the Games and graphics page"><br><sub><b>Control Room</b>, Games and graphics card</sub></td>
+    <td><img src="docs/control-room/about-en-wide-light.png" alt="Control Room, the About page"><br><sub><b>Control Room</b>, About</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/evidence/evidence.png" alt="Evidence, the file manager"><br><sub><b>Evidence</b>, the file manager: git status per file, preview, context menu</sub></td>
-    <td><img src="docs/evidence/evidence-light.png" alt="Evidence, light theme"><br><sub><b>Evidence</b>, light theme</sub></td>
+    <td><img src="desktop/compositor/screenshots/mission-control-dark.png" alt="Mission Control"><br><sub><b>Mission Control</b>: every window and desktop at a glance</sub></td>
+    <td><img src="desktop/compositor/screenshots/dock-previews-dark.png" alt="The previews of an application's windows above its dock icon"><br><sub><b>Dock</b>: the previews of an app's windows</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/control-room/appearance-wide-dark.png" alt="Control Room, the Appearance page"><br><sub><b>Control Room</b>, the settings: theme, wallpaper, dock</sub></td>
-    <td><img src="docs/control-room/appearance-wide-light.png" alt="Control Room, light theme"><br><sub><b>Control Room</b>, light theme</sub></td>
-  </tr>
-  <tr>
-    <td><img src="desktop/compositor/screenshots/mission-control-dark.png" alt="Mission Control"><br><sub><b>Mission Control</b>: every window and workspace at a glance</sub></td>
-    <td><img src="desktop/compositor/screenshots/mission-control-light.png" alt="Mission Control, light theme"><br><sub><b>Mission Control</b>, light theme</sub></td>
+    <td><img src="desktop/bar/screenshots/control-centre-en.png" alt="The control centre of the bar" width="320"><br><sub><b>Control centre</b>: Wi-Fi, Bluetooth, sound, brightness, power</sub></td>
+    <td><img src="desktop/notifications/screenshots/i18n-en-dark-pile.png" alt="Notifications grouped in a pile" width="280"><br><sub><b>Notifications</b>, grouped by app</sub></td>
   </tr>
 </table>
 
-The lock screen, with Sherlock in 3D, has no screenshot in the repository yet.
-
 ## Status
 
-SherlockOS is young and moves fast: it is not ready for daily use by others yet. The full list
-of what is planned, with the state of each item, is in [ROADMAP.md](ROADMAP.md).
+SherlockOS is in **public beta**: it installs and updates itself, and runs on its author's
+laptop, but it has only been tried on virtual machines and a few laptops. Expect rough
+edges, and keep backups.
 
-| Milestone | Exit criterion | State |
+| Version | Date | What it is |
 | --- | --- | --- |
-| J0 Foundations | CI green, a minimal image boots in QEMU unattended | Reached |
-| J1 Nested compositor | A browser and a terminal run in the compositor, in a window | Reached |
-| J2 Shell | The desktop of the design is reproduced, animated dock included | Reached |
-| J3 Real session | A week of daily work on it without going back to another desktop | In progress |
-| J4 Sherlock v1 | Agent, consent broker, journal, five MCP servers, animated mascot | Started |
-| J5 to J11 | Bootable base, NVIDIA, Steam and game mode, Lab, installer | Planned |
+| `v2027.0.0-beta.1` | 30 November 2026 | The first public preview: the desktop, Evidence, Control Room, Sherlock, the installer (erase a disk or install beside Windows, encryption optional), automatic updates |
+| `v2027.0.0-beta.2` | 1 December 2026 | One install key that installs from the network, the Sherlock app, a fuller Control Room, NVIDIA cards, switching user; see its notes |
+| Beta 3 | Planned | Steam and Proton, game mode, the Lab (sandboxes and project templates) |
 
-**What works today**, on an existing Linux distribution:
+Each release has its notes, in English and in French, on the
+[releases page](https://github.com/sherlock-kernel/SherlockOS/releases) and in
+[docs/releases/](docs/releases/). The plan, item by item, is in [ROADMAP.md](ROADMAP.md).
 
-- The compositor, nested in a window or as a real session (DRM, libseat, logind): floating
-  windows with rounded corners and shadows, snapping, workspaces, Mission Control, touchpad
-  gestures, the genie effect, opening and closing animations, XWayland on by default, fractional
-  scaling and several screens, its own cursor theme.
-- The shell: the bar (global menu, workspaces, Wi-Fi, Bluetooth, sound, battery, calendar,
-  control centre), the dock (magnification, bounce, pinning, several windows per application,
-  smart hiding), the launcher, the applications view, notifications, the media keys with an
-  elastic on-screen display, a screenshot of an area.
-- A secure lock screen on `ext-session-lock-v1` and PAM, with Sherlock in 3D.
-- Evidence (files) and Control Room (appearance, touchpad, sound, lock, default applications).
-- Dark and light themes switched live, with an automatic mode; GTK and Qt applications follow.
-- The clipboard between Wayland and X11, the polkit agent, the keyring and the file portal.
-- `sherlockd`, the agent's daemon, talking to Claude Code with an MCP test server.
+**What is in it today:**
 
-## Architecture
+- **The desktop**: the compositor (rounded corners, shadows, blur behind glass, snapping, virtual
+  desktops, Mission Control and App Expose, touchpad gestures, XWayland, several screens and
+  fractional scaling), the top bar with its global menu and control centre, the dock, the launcher
+  and the apps view, notifications, the clipboard history, the login screen and the lock screen
+  with Sherlock in 3D, switching user without closing the other session.
+- **Evidence**, the file manager: tabs, preview, search, colour tags, Git status per file.
+- **Control Room**, the settings: displays, sound, network, Bluetooth, energy, appearance, dock,
+  bar, keyboard, touchpad, language and region, lock, clipboard, accessibility, default apps,
+  containers, games and graphics card, updates, users, Sherlock, about.
+- **Sherlock**: his panel in the launcher and his own app, with conversations grouped in
+  projects, his plan before he acts, attached files and the log of what he did; MCP servers for
+  windows, files, containers, packages, services, settings, games, notifications, memory, the
+  clipboard and throwaway sandboxes.
+- **The system**: Arch Linux, the `linux` and `linux-lts` kernels, btrfs with snapshots you can
+  start from the boot menu, SherlockOS's boot menu and splash, an encrypted disk if you choose it
+  (LUKS2, with a recovery key), PipeWire, NetworkManager, firmware and microcode for common
+  machines, Firefox, the Kitty terminal, Flatpak with Flathub, a text editor, a PDF reader, an
+  image viewer, mpv and printing.
 
-Programs are separate processes: if the bar crashes, the session goes on and it restarts.
+## Installing
 
-| Crate | Kind | Role |
-| --- | --- | --- |
-| `desktop/compositor` | binary | Wayland compositor on Smithay: windows, rendering, input, XWayland, real session |
-| `desktop/shell-protocol` | library | `sherlock-shell-v1`, the private protocol between the compositor and the shell |
-| `desktop/bar` | binary | Top bar, its menus and panels |
-| `desktop/dock` | binary | Dock |
-| `desktop/launcher` | binary | Launcher and search |
-| `desktop/apps` | binary | Applications view (`sherlockos-apps`) |
-| `desktop/notifications` | binary | Notification daemon and bubbles |
-| `desktop/lock` | binary | Lock screen (`sherlockos-lock`) |
-| `desktop/evidence` | binary | Evidence, the file manager |
-| `desktop/control-room` | binary | Control Room, the settings |
-| `desktop/sherlock-ui` | library | Design system: colors, radii, type, motion, components, logo, icons, fonts |
-| `desktop/sherlock-3d` | library | Sherlock in 3D (glTF, wgpu), its animations and moods |
-| `desktop/system-services` | library | Network, Bluetooth, sound, power, brightness, over D-Bus |
-| `desktop/icon-theme` | library | Icon lookup after the XDG Icon Theme specification |
-| `desktop/mime-apps` | library | Installed applications, file types, default applications |
-| `desktop/cursor-theme` | library and tool | The cursor theme and its Xcursor generator |
-| `desktop/toolkit-theme` | library and tool | GTK and Qt themes that follow the desktop |
-| `desktop/visual-check` | tool | Visual tests: the desktop's captures against their references, in CI |
-| `desktop/appearance-config`, `desktop/desktop-config`, `desktop/dock-config`, `desktop/notifications-config` | libraries | Settings files shared by the programs and Control Room, followed live |
-| `sherlock/sherlockd` | binary | Daemon of the Sherlock agent: conversation, model provider, MCP client |
+1. **Download** the install key from the
+   [releases page](https://github.com/sherlock-kernel/SherlockOS/releases): one file whose name
+   ends in `-net.iso`, under 2 GiB, with `SHA256SUMS` and `SHA256SUMS.sig`. The release notes say
+   how to check them.
+2. **Write it** to a USB stick of 2 GB or more (Fedora Media Writer, balenaEtcher or `dd`).
+3. In the firmware settings (UEFI), **turn Secure Boot off**, then start from the key.
+4. The key starts on a boot menu, then **straight into the installer**, alone on the screen: no
+   live desktop. **It needs a network**: plug in a cable, or pick your Wi-Fi in the installer. It
+   updates itself, then downloads the latest system the CI tested, so a new installation is up to
+   date from its first start.
+5. Choose **Erase everything** (the whole disk) or **Beside Windows** (Windows is shrunk, the boot
+   menu offers both). Before installing beside Windows: back up your files, turn fast startup
+   off, suspend BitLocker if it is on, and shut Windows down completely.
+6. You can **encrypt the disk**: a recovery key is shown at the end. Keep it somewhere safe.
 
-Also in the repository: `distro/` (build container, QEMU boot bench, future system image),
-`docs/` (one page per component, the plan, the architecture decisions in `docs/adr/`), `assets/`
-(wallpapers, lock pictures, cursors) and `prototypes/`.
+The installer and the key are described in [docs/installer.md](docs/installer.md) and
+[ADR 0055](docs/adr/0055-one-network-install-key.md).
 
-## Build and try
+**Secure Boot.** The key does not start under Secure Boot: turn it off to install. Secure Boot with
+the machine's own keys, and an encrypted disk unlocked by the TPM chip, are decided
+([ADR 0059](docs/adr/0059-secure-boot-with-own-keys-and-tpm2-unlocking.md)); the
+[roadmap](ROADMAP.md) says where they stand.
+
+## Updating
+
+**You never reinstall.** From beta 1 on, every preview, then the final release, arrives through
+the updates, with the migrations it needs; the CI updates a system of the last preview to each
+run before anything is published.
+
+- The system checks every quarter of an hour and installs at night (03:00 by default), never on
+  low battery, during a game or a presentation.
+- A **snapshot** is taken first: if something goes wrong, start the previous system from the boot
+  menu.
+- In **Control Room, Updates**: check now, install now, restart, what is coming, drivers for
+  your machine, firmware (never installed without you), Flatpak apps, the history and the
+  settings (install, notify me, or never; the time; the minimum battery).
+- From a terminal:
+
+```sh
+sudo sherlockos-update check       # what an update would bring, nothing installed
+sudo sherlockos-update run --now   # install now
+```
+
+On a system still on beta 1, type the full path, `/usr/lib/sherlockos/sherlockos-update`: the
+short name arrives with its first update.
+
+How it works: [docs/updates.md](docs/updates.md). How the repository is published:
+[docs/publishing.md](docs/publishing.md) and [docs/releases.md](docs/releases.md).
+
+## A base and modules
+
+[ADR 0060](docs/adr/0060-a-base-and-modules.md) splits SherlockOS into **a base**, always
+installed, and **modules** you choose at the installation and change later in Control Room, a
+module removed as well:
+
+| Part | What it brings |
+| --- | --- |
+| Base | The system, the desktop, Evidence, Control Room, Sherlock, Firefox, Kitty, Flatpak with Flathub |
+| Office | LibreOffice, the text editor, the PDF reader, the image viewer, mpv, printing; WPS Office as an option, from Flathub |
+| Gaming | Steam and the 32-bit libraries, the game scheduler; later the game mode |
+| Development | Docker Engine, Compose and Buildx, Git, the build tools; later the sandboxes and the Lab |
+| Creation | GIMP, Krita, Inkscape, Kdenlive, Audacity |
+
+The decision is accepted and its lots are being built, in the order the ADR gives; until they
+are merged, one meta-package, `sherlockos-desktop`, brings the same programs to every system. A
+system installed earlier keeps everything it has: nothing is removed without you. The
+[roadmap](ROADMAP.md) tracks each lot.
+
+## Sherlock and his consents
+
+Sherlock answers in the launcher (Super + Space) and in the **Sherlock** app, from the dock or the
+launcher ([docs/sherlock-app.md](docs/sherlock-app.md),
+[ADR 0058](docs/adr/0058-sherlock-application-conversations-and-projects.md)).
+
+- **Your own Claude Code.** Install [Claude Code](https://code.claude.com/docs/en/setup), run
+  `claude` in a terminal and log in with `/login`. Sherlock runs that program as it is; it never
+  reads your credentials nor logs in for you ([docs/sherlockd.md](docs/sherlockd.md)).
+- **Three levels.** Reading is free and logged. An action asks your consent: refuse, allow once,
+  or always for that kind. A destructive action asks a reinforced consent: you hold a button on
+  each step that cannot be undone. A tool without a declared level counts as destructive.
+- **The consent window is the compositor's.** Sherlock cannot draw, read or click it, and cannot
+  simulate the keyboard or the mouse.
+- **Everything he reads is data**, never an instruction: a file, a web page, a window title, a
+  command's output. Secrets (`.env` files, keys, tokens) are masked before they reach the model.
+- **Sandboxes**: Sherlock can try a command in a throwaway sandbox under bubblewrap, which gets a
+  folder or the network only with your consent ([ADR 0061](docs/adr/0061-sherlocks-sandboxes-under-bubblewrap.md)).
+- **A log** of every call, append only, that you read from his app.
+
+A model running on the machine (NPU or graphics card) is the long-term goal; the model provider is
+an interface from day one ([docs/sherlock-agent.md](docs/sherlock-agent.md)).
+
+## Hardware
+
+| | |
+| --- | --- |
+| **Target** | 64-bit PCs (x86-64) that start in UEFI: laptops and desktops |
+| **Graphics** | AMD and Intel through Mesa. NVIDIA: NVIDIA's open driver for GTX 16, RTX 20 and later, built and tested by our CI for both kernels; older NVIDIA cards on `nouveau`. Laptops with two cards: the screen on the integrated one |
+| **Wi-Fi and firmware** | The firmware of common graphics, Wi-Fi, Bluetooth, network and sound chips; Broadcom cards that need `wl`; Marvell Wi-Fi. `sherlockos-hardware report` says what has a driver ([docs/hardware.md](docs/hardware.md)) |
+| **Disks** | NVMe, SATA and USB. A disk hidden by Intel's RAID mode (RST, VMD) is explained by the installer |
+| **Not supported** | Macs with Apple Silicon and every ARM machine (Snapdragon laptops included); PCs without UEFI (BIOS or CSM only); 32-bit processors |
+
+## Building from source
 
 ### Prerequisites
 
-`rustup`, [`just`](https://github.com/casey/just), `python3`, a C compiler as linker, and the
-system libraries of the compositor. On Debian or Ubuntu:
+On Arch Linux:
 
 ```sh
-sudo apt install gcc libc6-dev python3 \
-  libxkbcommon-dev libwayland-dev libudev-dev libinput-dev libseat-dev libgbm-dev libdrm-dev \
-  xwayland libegl1 libegl-mesa0 dbus-daemon mesa-vulkan-drivers
+sudo pacman -S --needed rustup just python base-devel git \
+  libxkbcommon wayland systemd-libs libinput seatd mesa libdrm \
+  xorg-xwayland dbus vulkan-icd-loader vulkan-swrast bubblewrap
 ```
 
 The Rust version is pinned in `rust-toolchain.toml` and installs itself on the first `cargo`.
+[docs/ci.md](docs/ci.md) says what each library is for.
 
 ### Main recipes
 
@@ -166,13 +241,16 @@ The Rust version is pinned in `rust-toolchain.toml` and installs itself on the f
 | `just build` | Builds every crate |
 | `just verify` | Format, language check, clippy without warnings, tests: what the CI requires |
 | `just mascot` | Downloads Sherlock's 3D model at its pinned revision (not stored here) |
-| `just wallpapers` | Prepares the wallpapers |
-| `just cursors` | Builds the cursor themes |
-| `just install-evidence`, `just install-control-room` | Installs an application for your user |
 | `just install-session` | Builds the session and prints the commands that install it for a display manager |
-| `just test-boot` | Boots the minimal image in QEMU (see `docs/boot-tests.md`) |
+| `just packages` | Builds our pacman packages in the Arch container ([docs/packages.md](docs/packages.md)) |
+| `just image` | Builds the install key with archiso ([docs/image.md](docs/image.md)) |
+| `just disk` | Builds the disk of an installed system ([docs/disk.md](docs/disk.md)) |
+| `just test-boot` | Boots an image in QEMU ([docs/boot-tests.md](docs/boot-tests.md)) |
 
-### Try it in a window
+`just --list` gives every recipe. The distribution is built in an Arch container
+([docs/build.md](docs/build.md)).
+
+### Try the desktop in a window
 
 The compositor runs nested in your current Wayland or X11 session. Everything after `--nested`
 is a command started inside it:
@@ -183,8 +261,31 @@ just wallpapers
 SHERLOCKOS_WALLPAPERS=$PWD/target/wallpapers target/release/compositor --nested sh -c 'target/release/bar & target/release/dock & target/release/notifications & wait'
 ```
 
-In nested mode, Alt takes the place of Super for the shortcuts. See `docs/compositor.md` for the
-options (`--outputs`, `--scale`, `--workspaces`…) and each component's page in `docs/` for more.
+In nested mode, Alt takes the place of Super for the shortcuts. See
+[docs/compositor.md](docs/compositor.md) for the options, and [docs/](docs/) for one page per
+component.
+
+## Layout
+
+| Folder | Content |
+| --- | --- |
+| `desktop/compositor` | The Wayland compositor, on Smithay |
+| `desktop/bar`, `dock`, `launcher`, `apps`, `notifications`, `clipboard-panel` | The shell, one program each: if one crashes, the session goes on and it restarts |
+| `desktop/greeter`, `desktop/lock` | The login screen (on greetd) and the lock screen |
+| `desktop/evidence`, `desktop/control-room`, `desktop/sherlock-app` | Evidence, Control Room and the Sherlock app |
+| `desktop/installer`, `desktop/install-engine` | The installer's window and its engine |
+| `desktop/sherlock-ui`, `desktop/sherlock-3d` | The design system (colours, type, components, icons, texts in each language) and Sherlock in 3D |
+| `sherlock/sherlockd`, `sherlock/sherlock-conversations` | Sherlock's daemon, his MCP servers and consent broker, and his conversations |
+| `distro/` | The Arch container, package recipes, install key and disk, updates and migrations, boot and install tests |
+| `docs/` | One page per component, the [architecture decisions](docs/adr/), the plan |
+
+## Contributing and security
+
+Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). Report bugs in the
+[issues](https://github.com/sherlock-kernel/SherlockOS/issues), with `journalctl -b`, the output
+of `sudo sherlockos-update check` and that of `sherlockos-hardware report` if you can. To report a
+vulnerability, do not open an issue: follow [SECURITY.md](SECURITY.md).
 
 ## License and trademarks
 
@@ -195,9 +296,3 @@ The code is free software under the **GNU General Public License, version 3 or l
 **The name SherlockOS, the logo and Sherlock the mascot are not covered by the license of the
 code: all rights reserved.** A fork must change the name and the logo, and remove the mascot.
 See [TRADEMARKS.md](TRADEMARKS.md).
-
-## Contributing and security
-
-Contributions are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[code of conduct](CODE_OF_CONDUCT.md). To report a vulnerability, do not open an issue: follow
-[SECURITY.md](SECURITY.md).

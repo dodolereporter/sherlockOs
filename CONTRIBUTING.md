@@ -21,15 +21,15 @@ By taking part, you agree to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Build
 
-Prerequisites (Debian or Ubuntu names):
+Prerequisites, on Arch Linux:
 
 ```sh
-sudo apt install gcc libc6-dev python3 \
-  libxkbcommon-dev libwayland-dev libudev-dev libinput-dev libseat-dev libgbm-dev libdrm-dev \
-  xwayland libegl1 libegl-mesa0 dbus-daemon mesa-vulkan-drivers bubblewrap
+sudo pacman -S --needed rustup just python base-devel git \
+  libxkbcommon wayland systemd-libs libinput seatd mesa libdrm \
+  xorg-xwayland dbus vulkan-icd-loader vulkan-swrast bubblewrap
 ```
 
-Then `rustup` and [`just`](https://github.com/casey/just). The Rust version comes from
+The Rust version comes from
 `rust-toolchain.toml` and installs itself; do not change it (it is copied into `rust-version` of
 the root `Cargo.toml`, both change together). `just mascot` fetches Sherlock's 3D model, which
 the mascot's tests need.
@@ -48,7 +48,7 @@ the mascot's tests need.
 `just witness`, `just test-bench` (see `docs/boot-tests.md`). `docs/ci.md` says what each
 prerequisite is for.
 
-See the [README](README.md#try-it-in-a-window) to run the desktop nested in a window.
+See the [README](README.md#try-the-desktop-in-a-window) to run the desktop nested in a window.
 
 ## Layout
 
