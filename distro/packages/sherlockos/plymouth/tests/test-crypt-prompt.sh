@@ -56,6 +56,8 @@ printf '#!/bin/sh\nexit 1\n' >"$root/bin/plymouth"
 check "a ping plymouth does not answer fails" not run --ping
 check "  and is recorded as asked on the console" grep -q '^sherlockos-crypt-prompt: asked=console ' "$root/record"
 unset SHERLOCKOS_CRYPT_RECORD
+check "a run_hook, so that mkinitcpio lists the hook in the init's HOOKS" \
+    sh -c ". '$here/../crypt-prompt.hook'; command -v run_hook >/dev/null"
 
 # The drop-in, read by mkinitcpio after the installer's (zz-sherlockos-luks.conf).
 hooks() {

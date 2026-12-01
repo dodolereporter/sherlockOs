@@ -47,3 +47,10 @@ plymouth() {
     fi
     command plymouth "$@"
 }
+
+# mkinitcpio lists a hook in the init's HOOKS only when it has a run_hook (add_runscript): without
+# it this file was never sourced, and encrypt asked with its own English text (found by lot S-31).
+# Sourced before encrypt's, it has nothing else to do.
+run_hook() {
+    :
+}

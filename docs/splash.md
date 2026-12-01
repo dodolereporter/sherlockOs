@@ -99,8 +99,10 @@ console otherwise. The run hook records which one it was (lot S-31) in one line 
 log, `sherlockos-crypt-prompt: asked=plymouth` or `asked=console`, the time since the kernel
 started, the screens' connectors plymouth could draw on at that time (`card1-eDP-1:connected`)
 and the kernel's consoles. Not in `/run`: busybox's `switch_root` leaves the initramfs's `/run`
-behind. The boot marker prints it, with the run hooks of the initramfs, and fails on anything
-but `asked=plymouth`; on a machine, `sudo dmesg | grep sherlockos-crypt-prompt` says how the
+behind. The hook has an empty `run_hook`: mkinitcpio lists a hook in the init's `HOOKS`, the
+ones it sources, only when it has one, and without it the question stayed encrypt's own until
+lot S-31. The boot marker prints the line, with the run hooks of the initramfs, and fails on
+`asked=console`; on a machine, `sudo dmesg | grep sherlockos-crypt-prompt` says how the
 last start asked.
 
 ## The initramfs of an installed machine
