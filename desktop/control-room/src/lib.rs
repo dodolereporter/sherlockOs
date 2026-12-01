@@ -23,6 +23,7 @@ pub mod network;
 mod pages;
 pub mod scroll;
 pub mod search;
+pub mod security;
 pub mod settings;
 pub mod shell;
 pub mod sound;
