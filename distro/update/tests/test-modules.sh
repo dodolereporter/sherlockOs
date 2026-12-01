@@ -58,6 +58,7 @@ export PATH="$root/bin:$PATH"
 
 # modules ARGS...: the functions, with stand-ins of sherlockos-update's own, in a shell of their own.
 # FAKE_CHECK is what the check answers (0 up to date, 10 an update, 20 held, 30 no release).
+# shellcheck disable=SC2317 # The stand-ins are called by the modules' functions.
 modules() {
     (
         # shellcheck disable=SC2034 # read by the modules' functions.

@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck disable=SC2154 # state, migrated and restart_packages are sherlockos-update's.
 # The modules of SherlockOS (ADR 0060, docs/modules.md), added and removed on an installed system:
 # sourced by sherlockos-update for its `module` command, whose functions it uses (the lock, the
 # index, the plan, the kernel guard, the snapshots, the migrations, the .pacnew, the state).

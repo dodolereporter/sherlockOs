@@ -83,6 +83,7 @@ check "an unknown command: refused" not "$migrate" apply
 # applied elsewhere. pacman stood in for, with the module Office installed.
 echo 0012 >"$root/state/migration"
 mkdir -p "$root/bin"
+# shellcheck disable=SC2016 # $1 and $2 are the fake pacman's own.
 printf '#!/bin/sh
 [ "$1" = -Q ] && [ "$2" = sherlockos-module-office ]
 ' >"$root/bin/pacman"
