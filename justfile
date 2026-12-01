@@ -216,9 +216,13 @@ test-boot image="distro/tests/output/witness.img":
 # The installation test in the build container, its settings from the environment (docs/installer.md).
 # Called by the recipes below rather than through just itself: the CI's just may be replaced on
 # the machine while a job runs, and the path of the running one then no longer exists.
-install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" INSTALL_BUS="${INSTALL_BUS:-}" INSTALL_VGA="${INSTALL_VGA:-}" distro/tests/install.sh'
+install_test := 'distro/builder/builder.sh run env BOOT_TIMEOUT="${BOOT_TIMEOUT:-240}" BOOT_MEMORY="${BOOT_MEMORY:-3072}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" INSTALL_MIRROR="${INSTALL_MIRROR:-}" INSTALL_OUTPUT="${INSTALL_OUTPUT:-}" INSTALL_DISK="${INSTALL_DISK:-}" INSTALL_PASSPHRASE="${INSTALL_PASSPHRASE:-}" INSTALL_BUS="${INSTALL_BUS:-}" INSTALL_VGA="${INSTALL_VGA:-}" distro/tests/install.sh'
 
-# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk (docs/installer.md)
+# The bench's mirror: this run's repository and Arch's packages of the disk behind an index of a throwaway key, distro/tests/output/upgrade/drive.img (docs/installer.md)
+test-mirror:
+    distro/arch/container.sh distro/tests/upgrade/prepare.sh
+
+# Installs the key's system on a blank virtual disk from a plan (erase.json by default), then boots that disk; with INSTALL_MIRROR, from that mirror (docs/installer.md)
 test-install image plan="distro/tests/install/erase.json":
     {{ install_test }} {{ quote(image) }} {{ quote(plan) }}
 
@@ -250,7 +254,7 @@ test-journey disk="distro/tests/output/install/disk.qcow2":
 # Updates a system installed from the last preview (or from this key) to this run's repository with sherlockos-update, restarts it and compares it with a new installation (docs/updates.md)
 test-upgrade image previous="":
     distro/arch/container.sh distro/tests/upgrade/prepare.sh
-    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-900}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
+    distro/builder/builder.sh run env BOOT_MEMORY="${BOOT_MEMORY:-3072}" BOOT_TIMEOUT="${BOOT_TIMEOUT:-300}" INSTALL_TIMEOUT="${INSTALL_TIMEOUT:-1800}" UPGRADE_TIMEOUT="${UPGRADE_TIMEOUT:-1800}" UPGRADE_OUTPUT="${UPGRADE_OUTPUT:-}" distro/tests/upgrade.sh {{ quote(image) }} distro/tests/output/upgrade/drive.img {{ quote(previous) }}
 
 # Checks that the bench fails cleanly: initramfs without BOOT-OK, missing image
 test-bench:
@@ -314,6 +318,7 @@ test-update:
     distro/arch/container.sh distro/update/tests/test-check.sh
     distro/arch/container.sh distro/update/tests/test-run.sh
     distro/arch/container.sh distro/update/tests/test-package.sh
+    distro/arch/container.sh distro/packages/sherlockos/installer/tests/test-installer-update.sh
     distro/arch/container.sh distro/kernels/tests/test-versions.sh
     distro/update/tests/test-advance.sh
     distro/update/tests/test-check-migrations.sh
@@ -346,6 +351,8 @@ check-scripts:
     shellcheck -x distro/tests/upgrade.sh distro/tests/upgrade/*.sh
     shellcheck -x distro/tests/journey.sh distro/tests/journey/*.sh
     shellcheck -x distro/disk/build.sh distro/disk/sherlockos-install-recipe distro/disk/recipe-files.sh distro/disk/tests/*.sh
+    shellcheck -x distro/packages/sherlockos/installer/sherlockos-installer-update distro/packages/sherlockos/installer/tests/*.sh
+    shellcheck -s sh distro/packages/sherlockos/installer/sherlockos-install-auto
     shellcheck -s sh distro/tests/laptop/guest-sleep.sh
 
 # Builds the disk image of an installed system (GRUB, btrfs, snapper) from distro/output/repo, in the privileged Arch container: distro/output/disk (docs/disk.md)

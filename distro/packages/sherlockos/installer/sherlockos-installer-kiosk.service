@@ -1,0 +1,30 @@
+# The install key's screen (ADR 0055): its installer alone, fullscreen, in the compositor's kiosk
+# mode, as the key's account `live`, on the first console: no greetd, no login, no desktop. The
+# key's display manager (display-manager.service links to it, distro/image/profile/airootfs);
+# started again when the installer or the compositor stops. docs/installer.md.
+[Unit]
+Description=The install key's installer, alone on the screen
+After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
+After=NetworkManager.service sherlockos-installer-update.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=live
+# A session of logind on the seat: the compositor takes the screens and the input through it.
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+ExecStart=/usr/lib/sherlockos/compositor --kiosk -- /usr/lib/sherlockos/sherlockos-installer
+Restart=always
+RestartSec=1
+
+[Install]
+Alias=display-manager.service

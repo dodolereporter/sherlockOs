@@ -71,6 +71,16 @@ check "a new system: baseline marks every migration applied" "$migrate" baseline
 check "up to the last one" test "$(cat "$root/state/migration")" == 0012
 check "and nothing is pending" test "$("$migrate" status 2>/dev/null)" == applied=0012
 
+rm -f "$root/state/migration"
+check "baseline --through: marked up to the number given" "$migrate" baseline --through 0010
+check "  the state holds it" test "$(cat "$root/state/migration")" == 0010
+check "  the next ones are pending" test "$("$migrate" status 2>/dev/null)" == \
+    "$(printf 'applied=0010\npending=0011-broken\npending=0012-after')"
+check "baseline --through a number after the last: up to the last" "$migrate" baseline --through 0099
+check "  the state holds the last one" test "$(cat "$root/state/migration")" == 0012
+check "baseline --through without four digits: refused" not "$migrate" baseline --through 12
+check "baseline with another option: refused" not "$migrate" baseline --upto 0010
+
 migration 0012-twin
 check "two migrations of one number: refused" not "$migrate" status
 check "and nothing runs" not "$migrate" run

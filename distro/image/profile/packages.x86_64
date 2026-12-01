@@ -1,27 +1,30 @@
-# Arch's packages, at the date of distro/arch/snapshot.
+# The install key (ADR 0055): a minimal environment that starts into the installer, and installs
+# the system from the network. Arch's packages at the date of distro/arch/snapshot; one kernel.
 base
 linux
-linux-lts
 mkinitcpio
-networkmanager
-polkit
-sudo
 mkinitcpio-archiso
-# The kernel set of [sherlockos] (ADR 0042, docs/kernels.md), which also gives the two kernels
-# above: their NVIDIA modules and NVIDIA's libraries, for the key's own session on a machine with an
-# NVIDIA card; an installed system gets them only on such a machine (sherlockos-hardware-packages).
-nvidia-open
-nvidia-open-lts
-nvidia-utils
-# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the base, which
-# brings our programs and the graphics stack, the sound and the portals (lot S-14, ADR 0060).
-sherlockos-base
-# The modules of the systems installed before the modules, and the game scheduler they kept (ADR
-# 0060's transition): what an installation gives until the installer installs from the network
-# with the modules chosen (ADR 0055).
-sherlockos-module-office
-sherlockos-module-development
-sherlockos-game-scheduler
-sherlockos-hardware
-# The installer, on the key only (lot S-21).
+amd-ucode
+intel-ucode
+# The network: wired, and Wi-Fi with the firmware of the cards sherlockos-hardware lists, which
+# image/build.sh adds from that package (all its linux-firmware-*).
+networkmanager
+wireless-regdb
+polkit
+# The installer's window: Mesa (Vulkan for AMD and Intel cards, lavapipe in software, also on an
+# NVIDIA-only machine, whose driver the key never loads), and the fonts of sherlock-ui.
+mesa
+vulkan-radeon
+vulkan-intel
+vulkan-swrast
+noto-fonts
+inter-font
+ttf-jetbrains-mono
+# Ours, from the [sherlockos] repository built by the CI (docs/packages.md): the compositor, the
+# installer and its engine (which bring the engine's tools: btrfs-progs, cryptsetup, grub…), the
+# mascot, the key that signs the repository, the release's name.
+sherlockos-compositor
 sherlockos-installer
+sherlockos-mascot
+sherlockos-keyring
+sherlockos-release

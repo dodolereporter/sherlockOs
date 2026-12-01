@@ -24,6 +24,8 @@
 #                  default
 #   BOOT_DRIVE     a second disk, after the image, which the system may write (the installer's
 #                  target); none by default
+#   BOOT_MIRROR    a drive, after BOOT_DRIVE, that the system reads only (the bench's mirror of
+#                  the installations from the network, docs/installer.md); none by default
 #   BOOT_IMAGE_BUS, BOOT_DRIVE_BUS  how the image and the second disk are plugged, as real
 #                  machines' disks (lot S-36): virtio (the default), nvme, ahci (SATA) or usb
 #   BOOT_VGA       the graphics card: std (QEMU's standard VGA, the default) or virtio (virtio-gpu)
@@ -126,6 +128,10 @@ if [[ -n "${BOOT_DRIVE:-}" ]]; then
     drive_format="$(qemu-img info --output=json "$BOOT_DRIVE" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["format"])')"
     attach target "$BOOT_DRIVE" "$drive_format" off "${BOOT_DRIVE_BUS:-virtio}" 1
     drive=("${attached[@]}")
+fi
+if [[ -n "${BOOT_MIRROR:-}" ]]; then
+    [[ -f "$BOOT_MIRROR" ]] || usage "BOOT_MIRROR must be a file: $BOOT_MIRROR"
+    drive+=(-drive "if=virtio,format=raw,readonly=on,file=$BOOT_MIRROR")
 fi
 if [[ -n "${BOOT_FW_CFG:-}" ]]; then
     [[ -f "$BOOT_FW_CFG" ]] || usage "BOOT_FW_CFG must be a file: $BOOT_FW_CFG"

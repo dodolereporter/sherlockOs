@@ -33,10 +33,10 @@ for path in etc/locale.gen etc/vconsole.conf etc/sudoers.d/10-wheel usr/local/bi
     check "the files hold $path" test -e "$files/$path"
 done
 check "the files keep the links of the units" test -L "$files/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
-for path in etc/shadow etc/greetd/sherlockos.toml etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
-    etc/sudoers.d/49-sherlockos-live usr/share/polkit-1/rules.d/49-sherlockos-live.rules \
-    etc/sysusers.d/sherlockos-live.conf etc/systemd/system/sherlockos-live-password.service \
-    etc/fstab etc/systemd/system/systemd-networkd-wait-online.service; do
+for path in etc/shadow etc/mkinitcpio.conf.d/archiso.conf etc/pacman.d/hooks \
+    usr/share/polkit-1/rules.d/49-sherlockos-live.rules etc/sysusers.d/sherlockos-live.conf \
+    etc/systemd/system/display-manager.service etc/fstab \
+    etc/systemd/system/systemd-networkd-wait-online.service; do
     check "the files leave out the key's $path" test ! -e "$files/$path"
 done
 
@@ -97,6 +97,11 @@ for command in 'passwd -l root' locale-gen '/usr/lib/sherlockos/sherlockos-migra
     'systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service greetd.service'; do
     check "runs in the system: $command" grep -qxF "$command" "$work/chroot.log"
 done
+
+: >"$work/chroot.log"
+check "configure refuses a migration that is not NNNN" bash -c '! "$@"' _ "${recipe[@]}" configure "$root" 2026/11/27 12
+check "configure with the last migration the recipe knows" "${recipe[@]}" configure "$root" 2026/11/27 0002
+check "  marks those up to it only" grep -qxF '/usr/lib/sherlockos/sherlockos-migrate baseline --through 0002' "$work/chroot.log"
 
 if [[ "$failures" -gt 0 ]]; then
     printf 'test-recipe: %d failure(s)\n' "$failures"

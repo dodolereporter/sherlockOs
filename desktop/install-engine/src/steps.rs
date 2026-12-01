@@ -21,6 +21,9 @@ pub const FREE_MIB: u64 = 4096;
 pub enum Step {
     /// Reads the disk: large enough, nothing of it mounted.
     Check,
+    /// Without an image: the signed index of the repository downloaded and checked, pacman's
+    /// keyring of the installation made (ADR 0055). Nothing is written on the disk before it.
+    Index,
     /// Windows' NTFS file system, then its partition, shrunk (`ntfsresize`, ADR 0049).
     Shrink,
     /// A new GPT partition table: EFI, then SherlockOS; or, beside another system, a partition
@@ -30,11 +33,13 @@ pub enum Step {
     FormatEfi,
     /// SherlockOS's partition made a LUKS2 container and opened (ADR 0050).
     Encrypt,
-    /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition.
+    /// The system's image (btrfs in subvolumes, `docs/disk.md`) written on its partition; without
+    /// an image, the disk's packages downloaded and installed by `pacstrap` (ADR 0055).
     WriteSystem,
     /// A new UUID for the file system, which then takes the whole partition.
     Identity,
-    /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them.
+    /// The subvolumes and the EFI partition mounted, as the installed `/etc/fstab` lists them;
+    /// without an image, btrfs and its subvolumes made first.
     Mount,
     /// Language, keyboard, time zone, host name, machine id, the new UUIDs in fstab and GRUB, the
     /// migrations marked applied.
@@ -63,8 +68,68 @@ pub struct Operation {
     pub detail: String,
 }
 
-/// The steps of a plan, in the order they run.
+/// What the system is installed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Payload {
+    /// The system's image the key carries (ADR 0048).
+    Image,
+    /// The signed repository and Arch's archive at the date the CI tested (ADR 0055).
+    Network,
+}
+
+/// The steps of a plan, in the order they run, from the key's image.
 pub fn operations(plan: &Plan) -> Vec<Operation> {
+    operations_from(plan, Payload::Image)
+}
+
+/// The steps of a plan from a payload. From the network, the index is read before anything is
+/// written; btrfs is made and mounted, then the packages installed in it.
+pub fn operations_from(plan: &Plan, payload: Payload) -> Vec<Operation> {
+    let list = image_operations(plan);
+    if payload == Payload::Image {
+        return list;
+    }
+    let root = if plan.encryption.is_some() {
+        format!("/dev/mapper/{LUKS_NAME}")
+    } else {
+        match plan.target.layout {
+            Layout::Erase => partition_path(&plan.target.device, 2).display().to_string(),
+            Layout::Beside { .. } => "SherlockOS's partition".to_owned(),
+        }
+    };
+    let mut network = Vec::with_capacity(list.len() + 1);
+    for op in list {
+        match op.step {
+            // The drivers come with the system's packages, from the network: pacstrap installs
+            // what sherlockos-hardware-packages names (run.rs, install_packages).
+            Step::Identity | Step::Mount | Step::Drivers => {}
+            Step::WriteSystem => {
+                network.push(Operation {
+                    step: Step::Mount,
+                    destructive: op.destructive,
+                    detail: format!("make btrfs and its subvolumes on {root}, mount them"),
+                });
+                network.push(Operation {
+                    step: Step::WriteSystem,
+                    destructive: false,
+                    detail: "download the system's packages, install them".to_owned(),
+                });
+            }
+            Step::Check => {
+                network.push(op);
+                network.push(Operation {
+                    step: Step::Index,
+                    destructive: false,
+                    detail: "read the signed index of the repository".to_owned(),
+                });
+            }
+            _ => network.push(op),
+        }
+    }
+    network
+}
+
+fn image_operations(plan: &Plan) -> Vec<Operation> {
     let mut list = layout_operations(plan);
     // Once pacman's keyring is made, and before the initramfs is built with what they bring.
     if let Some(keyring) = list.iter().position(|op| op.step == Step::Keyring) {
@@ -954,6 +1019,55 @@ mod tests {
         let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
         assert_eq!(steps[encrypt + 1], Step::WriteSystem);
         assert!(steps[..encrypt].contains(&Step::Partition));
+    }
+
+    /// From the network: the index before anything is written, btrfs made then the packages
+    /// installed in it, no image to give a new UUID to (ADR 0055).
+    #[test]
+    fn from_the_network_the_index_comes_first() {
+        let plan = Plan::parse(EXAMPLE).unwrap();
+        let ops = operations_from(&plan, Payload::Network);
+        let steps: Vec<_> = ops.iter().map(|op| op.step).collect();
+        assert_eq!(
+            steps,
+            [
+                Step::Check,
+                Step::Index,
+                Step::Partition,
+                Step::FormatEfi,
+                Step::Mount,
+                Step::WriteSystem,
+                Step::Configure,
+                Step::Account,
+                Step::Keyring,
+                Step::Initramfs,
+                Step::Bootloader,
+                Step::Finish,
+            ]
+        );
+        let mount = &ops[4];
+        assert!(mount.destructive);
+        assert!(mount.detail.contains("/dev/vdb2"));
+        assert!(!ops[5].destructive);
+        assert_eq!(operations_from(&plan, Payload::Image), operations(&plan));
+    }
+
+    #[test]
+    fn from_the_network_encryption_comes_before_btrfs() {
+        let mut plan = Plan::parse(EXAMPLE).unwrap();
+        plan.encryption = Some(crate::plan::Encryption {
+            passphrase: "secret phrase".into(),
+        });
+        let ops = operations_from(&plan, Payload::Network);
+        let steps: Vec<_> = ops.iter().map(|op| op.step).collect();
+        let encrypt = steps.iter().position(|s| *s == Step::Encrypt).unwrap();
+        assert_eq!(steps[encrypt + 1], Step::Mount);
+        assert_eq!(steps[encrypt + 2], Step::WriteSystem);
+        assert!(ops[encrypt + 1].detail.contains("/dev/mapper/sherlockos"));
+        plan.target.layout = Layout::Beside { shrink: None };
+        let ops = operations_from(&plan, Payload::Network);
+        assert!(ops.iter().all(|op| !op.destructive));
+        assert!(!ops.iter().any(|op| op.step == Step::Identity));
     }
 
     #[test]

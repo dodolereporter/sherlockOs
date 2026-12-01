@@ -524,6 +524,20 @@ jobs:
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
 
+      # NVIDIA's modules of the kernel set, with each kernel (ADR 0042, J-10): the disk's NVIDIA
+      # variant, as a machine with an NVIDIA card gets them; the boot marker checks that each
+      # kernel accepts its module. The key no longer carries them (ADR 0055, docs/kernels.md).
+      - name: just test-boot the NVIDIA variant of the disk, with each kernel
+        env:
+          BOOT_TIMEOUT: "240"
+          BOOT_MEMORY: "2048"
+        run: |
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia just test-boot distro/output/disk/sherlockos-nvidia.img
+          BOOT_OUTPUT=distro/tests/output/boot-disk-nvidia-lts BOOT_KERNEL=distro/output/disk/vmlinuz-linux-lts \
+            BOOT_INITRD=distro/output/disk/initramfs-linux-lts.img BOOT_APPEND="$(cat distro/output/disk/cmdline)" \
+            just test-boot distro/output/disk/sherlockos-nvidia.img
+          rm -f distro/output/disk/sherlockos-nvidia.img
+
       # Secure Boot with the machine's own keys (ADR 0059): set up from Setup Mode, then GRUB with
       # its key checks every file it reads (distro/tests/secure-boot.sh, docs/secure-boot.md).
       - name: just test-secure-boot
@@ -550,7 +564,7 @@ jobs:
           done
           rm -f distro/output/disk/variant.img
 
-      # The key's installer writes the btrfs partition of the disk above (docs/installer.md).
+      # The key carries no system: its installer downloads it (ADR 0055, docs/installer.md).
       - name: just image
         run: just image
 
@@ -563,25 +577,16 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      # The key boots from its EFI partition like a USB stick; archiso's systemd-boot waits 3 s.
+      # The key boots from its EFI partition like a USB stick; its GRUB menu, in SherlockOS's
+      # theme, waits 5 s: the screenshots show it (ADR 0055, docs/boot-theme.md).
       - name: just test-boot the image
         env:
           BOOT_TIMEOUT: "240"
           BOOT_MEMORY: "2048"
           BOOT_OUTPUT: distro/tests/output/boot-sherlockos
           BOOT_NETWORK: "1"
+          BOOT_CAPTURES: "1"
         run: just test-boot "$(ls distro/output/image/*.iso)"
-
-      # The key's fallback kernel, its second boot entry (linux-lts and nvidia-open-lts), started
-      # by QEMU with the command line of its entry: the module of each kernel is tried (ADR 0042).
-      - name: just test-boot the image, fallback kernel
-        env:
-          BOOT_TIMEOUT: "240"
-          BOOT_MEMORY: "2048"
-          BOOT_OUTPUT: distro/tests/output/boot-sherlockos-lts
-          BOOT_KERNEL: distro/output/image/fallback/vmlinuz-linux-lts
-          BOOT_INITRD: distro/output/image/fallback/initramfs-linux-lts.img
-        run: BOOT_APPEND="$(cat distro/output/image/fallback/cmdline)" just test-boot "$(ls distro/output/image/*.iso)"
 
       - name: Upload the serial logs and the screenshots of the disk
         if: always()
@@ -605,6 +610,7 @@ jobs:
           name: image-boot
           path: |
             distro/tests/output/boot-sherlockos*/screenshot.png
+            distro/tests/output/boot-sherlockos*/capture-*.png
             distro/tests/output/boot-sherlockos*/serial.log
           if-no-files-found: warn
           retention-days: 3
@@ -662,18 +668,21 @@ jobs:
         run: .github/scripts/ci-host.sh cleanup
 
   # The installer (lot S-21): the key installs SherlockOS on a blank virtual disk from a plan,
-  # without its window, then that disk boots alone (docs/installer.md).
+  # without its window, from the bench's mirror of this run's repository and Arch's packages
+  # (ADR 0055), then that disk boots alone (docs/installer.md).
   install:
     name: install
-    needs: image
+    needs: [repository, image]
     # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
     # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
     # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 150
+    timeout-minutes: 180
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+      # The key installs from the bench's mirror, never from the Internet (ADR 0055).
+      INSTALL_MIRROR: distro/tests/output/upgrade/drive.img
     steps:
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
       # and the checkout below would fail on them (« Permission denied », then « not a git
@@ -704,11 +713,22 @@ jobs:
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.repository.outputs.artifact }}
+          path: distro/output/repo
+
       - name: Download the image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sherlockos-image
           path: distro/output/image
+
+      # This run's repository and Arch's packages of the disk at the snapshot's date, behind an
+      # index of a throwaway key: what the key installs from (docs/installer.md).
+      - name: just test-mirror
+        run: just test-mirror
 
       # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists
@@ -785,7 +805,7 @@ jobs:
   # its initramfs and GRUB finding it. One machine each, beside the job above (docs/installer.md).
   install-hardware:
     name: install-${{ matrix.bus }}-${{ matrix.vga }}
-    needs: image
+    needs: [repository, image]
     strategy:
       fail-fast: false
       matrix:
@@ -798,9 +818,11 @@ jobs:
     # is off (lot Q-95, docs/ci.md).
     # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
     runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+      # The key installs from the bench's mirror, never from the Internet (ADR 0055).
+      INSTALL_MIRROR: distro/tests/output/upgrade/drive.img
     steps:
       # A job stopped from outside can leave root-owned files in the workspace of this runner,
       # and the checkout below would fail on them (« Permission denied », then « not a git
@@ -831,11 +853,22 @@ jobs:
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
+      - name: Download the repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.repository.outputs.artifact }}
+          path: distro/output/repo
+
       - name: Download the image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sherlockos-image
           path: distro/output/image
+
+      # This run's repository and Arch's packages of the disk at the snapshot's date, behind an
+      # index of a throwaway key: what the key installs from (docs/installer.md).
+      - name: just test-mirror
+        run: just test-mirror
 
       # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists

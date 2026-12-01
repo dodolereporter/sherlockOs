@@ -3,11 +3,12 @@
 //! `compositor [--nested [--outputs N] | --headless] [--xwayland] [--measure] [--scale S]…
 //! [--workspaces N]
 //! [--snap-gap PX] [--minimize-effect genie|scale|none] [--window-animations on|off]
-//! [--greeter] [--] [command [arguments…]]`.
+//! [--greeter | --kiosk] [--] [command [arguments…]]`.
 //! Without `--nested`, it is the real session (lot D-14), started from a text console or by
 //! the login screen, never inside another graphical session. `--greeter` makes it the
-//! compositor of the login screen (lot D-24, ADR 0026). `--` ends the options: what follows is
-//! the command, even if it starts with `--`.
+//! compositor of the login screen (lot D-24, ADR 0026), `--kiosk` the install key's, which shows
+//! its installer alone (ADR 0055). `--` ends the options: what follows is the command, even if it
+//! starts with `--`.
 
 use std::ffi::OsString;
 
@@ -41,6 +42,9 @@ pub struct Options {
     /// The compositor of the login screen (`--greeter`, lot D-24, ADR 0026): one client shown
     /// fullscreen, no shortcut of the desktop, and the compositor stops with the command.
     pub greeter: bool,
+    /// The install key's compositor (`--kiosk`, ADR 0055): one program shown fullscreen, as the
+    /// login screen's (`greeter.rs`), started by a unit of the key rather than by greetd.
+    pub kiosk: bool,
     /// Command launched once XWayland is ready.
     pub command: Vec<OsString>,
 }
@@ -56,6 +60,7 @@ impl Options {
         let (mut measure, mut xwayland, mut screens, mut scales) = (false, false, None, Vec::new());
         let (mut workspaces, mut snap_gap, mut minimize_effect) = (None, None, None);
         let (mut window_animations, mut headless, mut greeter) = (None, false, false);
+        let mut kiosk = false;
         loop {
             match command.first().and_then(|a| a.to_str()) {
                 Some("--") => {
@@ -63,6 +68,7 @@ impl Options {
                     break;
                 }
                 Some("--greeter") => greeter = true,
+                Some("--kiosk") => kiosk = true,
                 Some("--headless") if !nested => headless = true,
                 Some("--measure") => measure = true,
                 Some("--xwayland") => xwayland = true,
@@ -76,6 +82,9 @@ impl Options {
                 _ => break,
             }
             command.remove(0);
+        }
+        if greeter && kiosk {
+            return Err(Error::Usage);
         }
         if headless && scales.is_empty() {
             scales.push(1.0);
@@ -97,6 +106,7 @@ impl Options {
             minimize_effect,
             window_animations,
             greeter,
+            kiosk,
             command,
         })
     }
@@ -112,7 +122,13 @@ impl Options {
     /// login screen with `--greeter` (greetd starts the chosen session once its greeter, this
     /// compositor, has left).
     pub fn stops_with_command(&self) -> bool {
-        self.measure || self.greeter
+        self.measure || self.one_program()
+    }
+
+    /// One program shown fullscreen, nothing of the desktop: the login screen (`--greeter`) or
+    /// the install key's installer (`--kiosk`). Not both: `parse` refuses it.
+    pub fn one_program(&self) -> bool {
+        self.greeter || self.kiosk
     }
 
     /// The real session takes the screens and the input devices of the seat: it refuses to
@@ -243,6 +259,18 @@ mod tests {
         assert_eq!(options.command, ["--", "x"]);
         assert!(parse(&["--headless", "--greeter", "x"]).unwrap().greeter);
         assert!(parse(&["--nested", "--greeter"]).unwrap().greeter);
+    }
+
+    /// The install key's compositor (ADR 0055): one program, as the login screen's, that it
+    /// stops with; never both at once.
+    #[test]
+    fn the_kiosk_shows_one_program_and_stops_with_it() {
+        let options = parse(&["--kiosk", "--", "sherlockos-installer"]).unwrap();
+        assert!(options.kiosk && !options.greeter);
+        assert!(options.one_program() && options.stops_with_command());
+        assert_eq!(options.command, ["sherlockos-installer"]);
+        assert!(!parse(&["x"]).unwrap().one_program());
+        assert!(parse(&["--kiosk", "--greeter", "x"]).is_err());
     }
 
     #[test]

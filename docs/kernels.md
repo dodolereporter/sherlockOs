@@ -64,7 +64,7 @@ change still differs once from the module published (its date moves to the set's
 
 | System | Kernels | NVIDIA modules and libraries |
 | --- | --- | --- |
-| The install key | Both, from the set | Both modules and `nvidia-utils`: the key's own session uses an NVIDIA card |
+| The install key | `linux`, from the set | None: the key never loads NVIDIA's driver; the installer downloads the modules with the system when the card is there (ADR 0055) |
 | An installed system, any machine | Both, from the set | None |
 | An installed system with an NVIDIA graphics card | Both, from the set | `nvidia-open` and `nvidia-open-lts`, which bring `nvidia-utils`: installed by the installer from the key, or proposed in the session (`docs/hardware.md`) |
 
@@ -99,10 +99,15 @@ database. The set goes in first, then `sign.sh` signs everything.
 In the CI (`.github/workflows/ci-distro.yml`), the job `kernels` builds the set beside `packages`;
 the job `repository` adds it to our packages and, on `main`, signs them all; the job `image`
 builds the disk and the install key from that repository and boots them: the disk with `linux`
-through GRUB and with `linux-lts`; the key with `linux` through its menu, then with `linux-lts`,
-started by QEMU with the command line of « Démarrage de secours ». On each boot of the key, the
-boot marker (`docs/image.md`) checks that the version magic of `nvidia` is the running kernel's,
-loads it with `modprobe`, and reads the kernel's log:
+through GRUB and with `linux-lts`, started by QEMU with the command line of « Démarrage de
+secours ». The modules are tried on the disk's NVIDIA variant (`distro/output/disk/sherlockos-nvidia.img`,
+written by `distro/disk/build.sh`: the same disk with `nvidia-open` and `nvidia-open-lts`
+installed, as a machine with an NVIDIA card gets them, and `/etc/sherlockos/nvidia-test-variant`,
+which tells the boot marker that these packages without an NVIDIA card are on purpose and that the
+running kernel's module must be there), booted the same two ways; the reference
+disk and the install key carry none (ADR 0055: the key never loads NVIDIA's driver). On each boot
+of the variant, the boot marker (`docs/image.md`) checks that the version magic of `nvidia` is the
+running kernel's, loads it with `modprobe`, and reads the kernel's log:
 
 - `Invalid module format`, `Unknown symbol` or `disagrees about version`: the module was built for
   another kernel, no `BOOT-OK`;

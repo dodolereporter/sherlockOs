@@ -25,7 +25,7 @@ Without it, the compositor still starts, and only Wayland applications show up.
 | File | Role |
 | --- | --- |
 | `src/main.rs` | Picks the backend, creates the event loop, starts XWayland, launches the given command |
-| `src/options.rs` | Command line: `--nested`, `--measure`, `--outputs`, `--scale`, `--workspaces`, `--snap-gap`, `--minimize-effect`, `--window-animations`, `--greeter`, `--`, the command |
+| `src/options.rs` | Command line: `--nested`, `--measure`, `--outputs`, `--scale`, `--workspaces`, `--snap-gap`, `--minimize-effect`, `--window-animations`, `--greeter`, `--kiosk`, `--`, the command |
 | `src/udev.rs` | Real session: libseat session, the card, one `DrmCompositor` per screen, libinput, console switches, the frame cycle of each screen |
 | `src/pacing.rs` | When a screen of the real session draws: only after a change or during an animation, at the pace of its vertical blank (lot P-01) |
 | `src/damage.rs` | Stable identity of the elements the compositor draws itself, so that only what changed is redrawn (lot P-01) |
@@ -56,7 +56,7 @@ Without it, the compositor still starts, and only Wayland applications show up.
 | `src/mission_control/` | Mission Control (lot D-33): its state, keys, pointer and gesture (`mod.rs`), the grid (`layout.rs`, pure computation), the titles drawn into textures (`label.rs`) |
 | `src/lock.rs` | Session lock (lot D-25a, ADR 0023): `ext-session-lock-v1` with its checks, what a locked screen shows, the lock program started again |
 | `src/arrival.rs` | The bar and the dock arriving once the session opens (lot D-24) |
-| `src/greeter.rs` | The compositor of the login screen (`--greeter`, lot D-24, ADR 0026): one program fullscreen, no shortcut of the desktop |
+| `src/greeter.rs` | The compositor of the login screen (`--greeter`, lot D-24, ADR 0026) and of the install key (`--kiosk`, ADR 0055): one program fullscreen, no shortcut of the desktop |
 | `src/layout.rs` | Layout: place, move, resize, grab band, snap zones, return to the previous size. Pure computation, without Wayland or rendering |
 | `src/winit.rs` | Windowed backend: the host window, its virtual screens side by side, its cursor. Starts the rendering of each frame and its measurement. Offers linux-dmabuf for the chip it renders on |
 | `src/render.rs` | Rendering: what each screen shows (`items`, plain data), then its elements: wallpaper or background and discs, shadows, content clipped to a rounded rectangle, borders, snap preview |
@@ -3725,6 +3725,15 @@ line, its halo and black; nothing animates once dark; the waking key is not type
 before the sleep, the lock, then the animation, then the inhibitor released once dark) and
 `tests/screen_off.rs` (the board of eight frames, drawn by Mesa's software renderer, in
 `target/tmp/screen-off-board.png`; the last frame is black).
+
+## The install key's installer (`--kiosk`, ADR 0055)
+
+The install key starts `compositor --kiosk -- sherlockos-installer` from its own unit
+(`sherlockos-installer-kiosk.service`, as its `live` account, on the first console), in place of
+greetd and a session: the installer alone, as the login screen's greeter is shown below, with the
+same rules (one program fullscreen, no shortcut of the desktop, the volume and brightness keys
+kept, nothing locks, the picture of the lock behind). The compositor stops with the installer, and
+the unit starts it again if it failed. `--kiosk` and `--greeter` are not given together.
 
 ## Login screen (`--greeter`, lot D-24)
 

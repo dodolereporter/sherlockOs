@@ -42,6 +42,14 @@ impl State {
         tracing::info!("login screen: one program, fullscreen, no shortcut of the desktop");
     }
 
+    /// Makes this compositor the install key's (`--kiosk`, ADR 0055): its installer shown as the
+    /// login screen is, alone and fullscreen, the picture of the lock behind; the compositor
+    /// stops with it, and the key's unit starts it again if it failed. Call it before `listen`.
+    pub fn enter_kiosk_mode(&mut self) {
+        self.enter_greeter_mode();
+        tracing::info!("install key: its installer alone, as the login screen");
+    }
+
     /// The greeter has left: the curtain fades to black, then the compositor stops.
     pub fn greeter_left(&mut self) {
         tracing::info!("the greeter has left: fading to black, then stopping");

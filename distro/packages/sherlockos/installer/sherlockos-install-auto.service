@@ -3,7 +3,7 @@
 [Unit]
 Description=Automated installation of SherlockOS for the QEMU bench
 ConditionVirtualization=vm
-After=multi-user.target
+After=multi-user.target sherlockos-installer-update.service
 
 [Service]
 Type=exec

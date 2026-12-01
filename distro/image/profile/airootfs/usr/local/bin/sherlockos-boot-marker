@@ -37,6 +37,11 @@ packages=$(pacman -Qqg sherlockos 2>/dev/null | xargs -r pacman -Q 2>/dev/null)
 	printf '%s\n' "$packages" | sed 's/^/sherlockos: package /'
 } >"$serial"
 
+# The install key (ADR 0055) holds the installer alone: what belongs to the desktop is checked on an
+# installed system only.
+key=0
+[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || key=1
+
 # The hardware (lot S-23a): microcode of both makers, the firmware of the chips of the author's
 # laptops (Radeon 780M and Renoir, MediaTek MT7922 and MT7921 Wi-Fi and Bluetooth, Cirrus CS35L41
 # amplifiers, Realtek Ethernet, Intel's sound DSPs), the services enabled; the packages of a
@@ -51,6 +56,8 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 	'/usr/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin*' \
 	'/usr/lib/firmware/cirrus/cs35l41*' '/usr/lib/firmware/rtl_nic/rtl8168*' \
 	'/usr/lib/firmware/intel/sof*'; do
+	# The key has the firmware of the network and graphics cards, not the sound's.
+	case "$key:$pattern" in 1:*/intel/sof*) continue ;; esac
 	# shellcheck disable=SC2086 # The pattern is expanded on purpose.
 	set -- $pattern
 	if [ -e "$1" ]; then
@@ -60,10 +67,12 @@ for pattern in '/usr/lib/firmware/amdgpu/gc_11_0_1_*' '/usr/lib/firmware/amdgpu/
 		hardware=0
 	fi
 done
-for unit in bluetooth.service power-profiles-daemon.service; do
-	[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
-done
-[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+if [ "$key" = 0 ]; then
+	for unit in bluetooth.service power-profiles-daemon.service; do
+		[ "$(systemctl is-enabled "$unit" 2>&1)" = enabled ] || hardware=0
+	done
+	[ "$(systemctl is-active power-profiles-daemon.service)" = active ] || hardware=0
+fi
 pacman -Q sherlockos-hw-asus >/dev/null 2>&1 && hardware=0
 printf 'sherlockos: power profiles %s; packages proposed for this machine: %s\n' \
 	"$(systemctl is-active power-profiles-daemon.service)" \
@@ -104,11 +113,15 @@ if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	done
 fi
 
-# The key's account, an administrator, when the image has one.
+# The key's account, when the image has one: a technical account, never an administrator, without
+# a shell nor a password (ADR 0055).
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	groups=$(id -nG live 2>/dev/null)
-	printf 'sherlockos: account live, groups %s\n' "$groups" >"$serial"
-	case " $groups " in *" wheel "*) ;; *) ok=0 ;; esac
+	shell=$(getent passwd live | cut -d : -f 7)
+	printf 'sherlockos: account live, groups %s, shell %s\n' "$groups" "$shell" >"$serial"
+	case " $groups " in *" wheel "*) ok=0 ;; esac
+	[ "$shell" = /usr/bin/nologin ] || ok=0
+	[ ! -e /etc/sudoers.d/49-sherlockos-live ] || ok=0
 fi
 
 # NetworkManager brings the wired network up by itself, when the machine has one: a card, not
@@ -175,6 +188,11 @@ if [ -f /usr/share/sherlockos/installer/system.img ]; then
 			[ -f "$drivers/$file" ] || ok=0
 		done <"$list"
 	done
+elif [ -f /etc/sherlockos/nvidia-test-variant ]; then
+	# The disk's NVIDIA variant (distro/disk/build.sh): its modules are installed on purpose, for
+	# the test above, which must have found the running kernel's.
+	printf 'sherlockos: the NVIDIA variant of the disk, its modules tried above\n' >"$serial"
+	[ -n "$module" ] && pacman -Q "$module" >/dev/null 2>&1 || ok=0
 elif [ "$nvidia_card" = 0 ] && pacman -Q nvidia-utils nvidia-open nvidia-open-lts 2>/dev/null | grep -q .; then
 	printf 'sherlockos: NVIDIA packages installed on a machine without an NVIDIA card\n' >"$serial"
 	ok=0
@@ -380,6 +398,8 @@ done
 printf 'sherlockos: PAM stacks missing:%s\n' "${pam_missing:- none}" >"$serial"
 [ -z "$pam_missing" ] || ok=0
 
+# On an installed system only, the key having neither (ADR 0055).
+if [ "$key" = 0 ]; then
 # The base and the modules (ADR 0060): sherlockos-base installed, the meta-package of transition
 # never left (the migration 0011-modules removes it), the modules named.
 modules=$(pacman -Qq 2>/dev/null | sed -n 's/^sherlockos-module-//p' | tr '\n' ' ')
@@ -441,6 +461,7 @@ printf 'sherlockos: everyday programs missing:%s; flathub: %s; printing socket: 
 [ "$flathub" = yes ] || ok=0
 if module office; then
 	[ "$printing" = active ] || ok=0
+fi
 fi
 
 # Docker (lot S-18, ADR 0009): the daemon started with the system, on cgroups v2 through systemd;
@@ -588,12 +609,12 @@ if [ ! -f /etc/sysusers.d/sherlockos-live.conf ]; then
 fi
 
 # What greetd opens (lots S-17, S-28). On an installed system, the login screen: our compositor and
-# greeter as greetd's user. On the key, its own session at once, as `live`, with the installer's
-# window up, the account's password emptied: no login stands between the key and the installer.
+# greeter as greetd's user. On the key, no greetd: its kiosk, the installer's window alone as
+# `live` (sherlockos-installer-kiosk.service, ADR 0055): no login stands before the installer.
 # They get some seconds to draw, so that the bench's screenshot, taken when BOOT-OK comes, shows it.
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
 	shown_by() { pgrep -u live -f /usr/lib/sherlockos/sherlockos-installer >/dev/null; }
-	what="the key's session with the installer"
+	what="the key's kiosk with the installer"
 else
 	shown_by() { pgrep -u greeter -f /usr/lib/sherlockos/sherlockos-greeter >/dev/null; }
 	what="login screen"
@@ -615,12 +636,15 @@ if [ "$greeter" = 1 ]; then
 fi
 printf 'sherlockos: %s %s\n' "$what" "$([ "$greeter" = 1 ] && echo shown || echo missing)" >"$serial"
 if [ -f /etc/sysusers.d/sherlockos-live.conf ]; then
+	# No password to log in with: locked, as sysusers made it.
 	password=$(passwd --status live 2>/dev/null | cut -d ' ' -f 2)
 	printf 'sherlockos: password of the key account: %s\n' "${password:-unknown}" >"$serial"
-	[ "$password" = NP ] || ok=0
+	[ "$password" = L ] || ok=0
 fi
 if [ "$greeter" = 0 ]; then
-	journalctl -b -u greetd --no-pager -n 40 2>&1 | sed 's/^/sherlockos: greetd: /' >"$serial"
+	unit=greetd
+	[ ! -f /etc/sysusers.d/sherlockos-live.conf ] || unit=sherlockos-installer-kiosk
+	journalctl -b -u "$unit" --no-pager -n 40 2>&1 | sed "s/^/sherlockos: $unit: /" >"$serial"
 	ok=0
 fi
 
