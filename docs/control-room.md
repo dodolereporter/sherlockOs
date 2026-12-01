@@ -90,7 +90,7 @@ follows the rules of the board.
 | « Écrans et son » ("Displays and sound") | « Écrans », « Son » |
 | « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
 | « Saisie » ("Input") | « Clavier », « Pavé tactile et souris », « Langue et région », « Accessibilité » |
-| « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Presse-papiers » |
+| « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Sécurité », « Presse-papiers » |
 | « Système » ("System") | « Énergie », « Mises à jour », « Applications par défaut », « Jeu et carte graphique », « Conteneurs » |
 | no title, at the bottom | « Sherlock », « À propos » |
 
