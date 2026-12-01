@@ -17,7 +17,6 @@ work=/var/tmp/sherlockos-disk
 top="$work/top"
 root="$top/@"
 esp_mib=256
-kernel_params="console=tty0 console=ttyS0,115200"
 
 # shellcheck source=distro/arch/setup.sh
 . "$repo/distro/arch/setup.sh"
@@ -69,79 +68,17 @@ install -d "$work" "$root"
     printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n'
 } >"$conf"
 
-# Before the kernels are installed: their initramfs must not be built for this machine.
-install -D -m 644 "$repo/distro/disk/rootfs/etc/mkinitcpio.conf.d/sherlockos.conf" \
-    "$root/etc/mkinitcpio.conf.d/sherlockos.conf"
+# The recipe shared with the installer's engine (ADR 0055): the initramfs's settings before the
+# kernels are installed, so that theirs is not built for this machine; after pacstrap, the
+# system's files and settings (distro/disk/sherlockos-install-recipe).
+files="$work/files"
+"$repo/distro/disk/recipe-files.sh" "$files"
+recipe=("$repo/distro/disk/sherlockos-install-recipe" --files "$files")
+"${recipe[@]}" prepare "$root"
 mapfile -t list < <(grep -v '^#' "$repo/distro/disk/packages.x86_64" | grep -v '^$')
 pacstrap -C "$conf" -c -G -M "$root" "${list[@]}"
-
-# The settings shared with the install key (language, keyboard, network, the boot marker), then
-# those of an installed system. Not the key's own: archiso's initramfs, the journal in memory,
-# the pacman hooks of its build.
-# Not its /etc/shadow either: the one of pacstrap knows the system users.
-cp "$root/etc/shadow" "$work/shadow"
-cp -a --no-preserve=ownership --remove-destination "$repo/distro/image/profile/airootfs/." "$root/"
-rm -rf "$root/etc/mkinitcpio.conf.d/archiso.conf" "$root/etc/pacman.d/hooks" \
-    "$root/etc/systemd/journald.conf.d/volatile-storage.conf"
-# Nor the key's account: the installer creates the user's (S-21).
-rm -rf "$root/etc/sysusers.d/sherlockos-live.conf" "$root/etc/tmpfiles.d/sherlockos-live.conf" \
-    "$root/etc/sudoers.d/49-sherlockos-live" \
-    "$root/usr/share/polkit-1/rules.d/49-sherlockos-live.rules" \
-    "$root/etc/systemd/system/sherlockos-live-password.service" \
-    "$root/etc/systemd/system/multi-user.target.wants/sherlockos-live-password.service"
-# Nor its session opened without a login (S-28): greetd's file of the package, the login screen.
-install -m 644 "$repo/distro/packages/sherlockos/greeter/sherlockos.toml" "$root/etc/greetd/sherlockos.toml"
-chmod 750 "$root/etc/sudoers.d"
-chmod 440 "$root/etc/sudoers.d/10-wheel"
-install -m 400 "$work/shadow" "$root/etc/shadow"
-chmod 755 "$root/usr/local/bin/sherlockos-boot-marker"
-cp -a --no-preserve=ownership --remove-destination "$repo/distro/disk/rootfs/." "$root/"
-install -m 644 /etc/pacman.d/mirrorlist "$root/etc/pacman.d/mirrorlist"
-
-# pacman reads our repository first, then Arch's, through the two mirrorlists the update service
-# writes from the signed index, behind one link (ADR 0045, docs/updates.md). Until a first index
-# is read, ours names no release, and Arch's is the archive at the date this disk was built from.
-sed -i -e '/^\[core\]$/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
-    -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
-    "$root/etc/pacman.conf"
-grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the disk's pacman.conf has no [core] to put [sherlockos] before"
-# Arch's 32-bit libraries, for Steam and Proton (lot S-16): [multilib], which Arch's pacman.conf
-# leaves commented, through the same mirrorlist as [core] and [extra].
-sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#Include/Include/}' "$root/etc/pacman.conf"
-grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch' <(sed -n '/^\[multilib\]$/{n;p}' "$root/etc/pacman.conf") ||
-    fail "the disk's pacman.conf has no [multilib] to turn on"
-mirrors="$root/etc/pacman.d/sherlockos-mirrors"
-install -d "$mirrors.d/0"
-printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \
-    >"$mirrors.d/0/sherlockos"
-# shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
-printf '# Arch at the date this system was built from, until the first index.\nServer = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' \
-    "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" >"$mirrors.d/0/arch"
-ln -sfn sherlockos-mirrors.d/0 "$mirrors"
-
-# snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
-# system's language, English by default (the installer writes the user's, steps.rs).
-sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
-    >"$root/etc/snapper/configs/root"
-sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Snapshots"/' \
-    -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
-    -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
-    "$root/etc/default/grub-btrfs/config"
-# The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
-printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
-
-# root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
-# locked root), so that the boot menu's lock is not undone from there (lot S-19). The installer
-# (S-21) asks for the user's account, an administrator through sudo.
-arch-chroot "$root" passwd -l root
-arch-chroot "$root" locale-gen
+"${recipe[@]}" configure "$root" "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)"
 arch-chroot "$root" mkinitcpio -P
-# A new system: every migration it ships is applied already (docs/updates.md).
-if [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" ]]; then
-    arch-chroot "$root" /usr/lib/sherlockos/sherlockos-migrate baseline
-fi
-arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer grub-btrfsd.service \
-    greetd.service
 
 # The file systems, by UUID.
 root_uuid="$(cat /proc/sys/kernel/random/uuid)"
@@ -181,7 +118,7 @@ grub-mkimage -O x86_64-efi -d "$root/usr/lib/grub/x86_64-efi" -c "$work/early.cf
 rm -rf "$output"
 install -d "$output"
 cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/"
-printf 'root=UUID=%s rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
+printf 'root=UUID=%s %s\n' "$root_uuid" "$(cat "$root/etc/kernel/cmdline")" >"$output/cmdline"
 # The drivers the installer adds on a machine that needs them, from the key (lot S-23b).
 "$repo/distro/disk/drivers.sh" "$conf" "$root" "$output/drivers"
 

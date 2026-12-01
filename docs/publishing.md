@@ -13,8 +13,9 @@ versions alone (`docs/releases.md`).
 | --- | --- |
 | `distro/packages/sherlockos-keyring/` | The recipe of `sherlockos-keyring`; the public key goes in `sherlockos.key` |
 | `distro/packages/build-any.sh` | Builds `sherlockos-keyring` (and `sherlockos-update`, `docs/updates.md`) into `distro/output/repo`, after `build.sh` (`just packages`) |
+| `distro/packages/reuse.sh` | Takes each package published unchanged from the release published, with its version and signature (lot S-37, below) |
 | `distro/packages/publish.sh` | Publishes `distro/output/repo` as a release of `PACKAGES_REPOSITORY`, points the index at it, removes old releases |
-| `distro/packages/tests/` | `test-keyring.sh`, `test-publish.sh` with a fake `gh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
+| `distro/packages/tests/` | `test-keyring.sh`, `test-publish.sh` with a fake `gh`, `test-reuse.sh`, and `fake-repo.sh`: a throwaway key, small packages, a signed repository |
 | `.github/workflows/repo-point.yml` | Points the index at an older release, by hand |
 
 Without `sherlockos.key`, `build-any.sh` builds no keyring and says so; a repository without
@@ -103,13 +104,77 @@ and `upgrade`:
 Then `check-published.sh` reads the publication back as an installed system does, over the
 network: the index at the default `index_url` of `sherlockos-update` (read from the script itself),
 over https with GitHub's redirections, signed by the project's key, naming the release just made;
-then that release's `sherlockos.db` and its signature. A publication an installed system could not
-follow turns `main` red. Before lot Q-100 nothing checked this path: the tests read their index by
+then that release's `sherlockos.db` and its signature, and, since lot S-37, every package the
+database names: served at its size, with a `.sig` (the one in the database, when it holds one),
+which is checked against the package for those under 16 MiB. A publication an installed system
+could not follow turns `main` red. Before lot Q-100 nothing checked this path: the tests read their index by
 `file://`, and `sherlockos-update` did not follow GitHub's redirections (fixed in lot Q-99).
 
 A run stopped at any point leaves the clients on a complete release: before step 4 the index
 still names the previous one; during it, the index is missing for a moment and clients keep their
 release.
+
+## Only what changed (lot S-37)
+
+Each commit gives our packages a new version (`2027.0.0.r<commits>.g<commit>`, ADR 0046), so
+before lot S-37 an installed system downloaded every one of them at each update, about 375 MB,
+wallpapers included, although most had not changed. Since then the job `repository` runs
+`distro/packages/reuse.sh` after adding the kernel set and before signing, on pull requests too
+(their image, installation and upgrade test what `main` would publish):
+
+1. it reads the index of `repo-current` and the database of the release it names, both checked
+   against the project's key (`sherlockos-keyring/sherlockos.key`);
+2. for each package built whose name is in that release:
+   - the same file (its SHA-256 is the database's, as Arch's kernels): kept, with the published
+     signature;
+   - otherwise the published file is downloaded, checked to be the file of the signed database
+     with a signature of the project's key, and the two are compared on what they install: each
+     file's type, mode, owner, link and SHA-256, and `.PKGINFO` without `pkgver`, `builddate`,
+     `packager`, `size`, `makedepend` and `checkdepend` (dependencies, conflicts, backups and
+     `.INSTALL` count); `.BUILDINFO` and `.MTREE` describe the build and are left out. The same:
+     the published package replaces the one built, **with its version and its signature**.
+     Different: the one built is kept; a package that changed without a new version gets a
+     warning, since installed systems will not take it;
+   - a package with extended attributes (file capabilities, which the comparison does not read)
+     is never reused; none of ours has one;
+3. a package that asks one of ours at a version the repository no longer has stops the job (none
+   does);
+4. the database is made again; `sign.sh` keeps a reused signature when it is one of the signing
+   subkey, and signs the rest.
+
+When no release can be read (none yet, GitHub unreachable, a signature that is not the
+project's), nothing is reused and the repository is published whole, with a warning. The run's
+summary lists each package and what was decided.
+
+Nothing installed embeds the commit or the date of the build: the Rust programs carry paths
+relative to the workspace and the version of `VERSION` (a new version republishes those that
+show it); the boot theme, the splash, the cursors, the icons and the wallpapers are drawn the same
+from the same sources. The one exception is on purpose: `BUILD_ID` of os-release, the build's
+version that Control Room's About page shows, is in `sherlockos-release`, a 5 KB package
+published at every build.
+
+A reused package keeps its old version: `pacman -Syu`, and so `sherlockos-update`, leaves it
+alone, and every package that changed still gets a version greater than all before it. Each
+release still holds every package (pacman reads one release), so the uploads do not shrink; the
+upgrade test (`docs/updates.md`) updates a system to that mixed release, as installed systems
+will.
+
+What it would have saved on the last two publications, for an installed system (the packages of
+`distro/disk/packages.x86_64` and their dependencies, NVIDIA's aside):
+
+| Publication | Our packages reused | Downloaded by an update | With reuse |
+| --- | --- | --- | --- |
+| `repo-2026.12.01-1` (after `repo-2026.11.30-7`) | 13 of 24 | 372 MB | 170 MB |
+| `repo-2026.12.01-2` (after `repo-2026.12.01-1`) | 6 of 24, and 2 new | 381 MB | 179 MB |
+
+Arch's 8 packages of the kernel set were the same files in all three releases.
+The wallpapers (about 200 MB) alone make most of it; every Rust program changed in both, as
+`sherlock-ui`, which they all use, did.
+
+By hand, in the Arch container, `just reuse-packages --dry-run` says what it would do with
+`distro/output/repo`; `distro/packages/reuse.sh --dry-run` does the same on any machine with
+`bsdtar`, `zstd`, `curl` and `gpg`, `REPO_DIR` naming the packages and `REUSE_TAG` an older
+release to compare with.
 
 ## Moving from the releases of SherlockOS (lot Q-99)
 
@@ -225,6 +290,13 @@ and small packages built by `makepkg`:
   trust the key fully; with the project's key, that its trusted file matches it, that its
   primary key only certifies and its subkey signs and has not expired, and that a trusted file
   that does not match is refused;
+- `just test-reuse` publishes a small release and builds new versions of its packages: the one
+  that installs the same thing is replaced by the published file and signature, those whose file
+  or dependencies changed are kept, as are a new one and one changed at the same version (with a
+  warning); `--dry-run` changes nothing; nothing is reused without an index of the key, nor from
+  a file the signed database does not name; a signed repository and a dependency on a version not
+  kept are refused. Then `sign.sh` keeps the reused signature, and `check-published.sh` accepts
+  that mixed release and refuses one that misses a package or holds a wrong signature;
 - `just test-publish` runs `publish.sh` against `fake-gh`, which keeps releases in a folder and
   serves the published ones by `file://`: publication, index, removal of old releases and
   drafts, going back, and each refusal; that it publishes to `PACKAGES_REPOSITORY` only, starting

@@ -1,0 +1,58 @@
+#!/bin/sh
+# Lot S-31, on systems installed before it: the initramfs of linux holds the machine's own drivers
+# (mkinitcpio's autodetect, every keyboard kept), the one of linux-lts, the rescue entry's kernel,
+# every driver, and neither has the consolefont hook, which found no font (docs/splash.md). The
+# same files as a new installation writes. Runs again as well: a drop-in already there, a preset
+# changed by hand and a font set in /etc/vconsole.conf are left.
+set -eu
+
+changed=0
+conf=/etc/mkinitcpio.conf.d/sherlockos.conf
+if [ -f "$conf" ] && grep -Eq '^HOOKS=\(.* consolefont[ )]' "$conf" &&
+	! grep -q '^FONT=' /etc/vconsole.conf 2>/dev/null; then
+	sed 's/^\(HOOKS=(.*\) consolefont\([ )]\)/\1\2/' "$conf" >"$conf.new"
+	mv -f "$conf.new" "$conf"
+	echo "consolefont hook taken out of $conf"
+	changed=1
+fi
+
+drop_in=/etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf
+if [ ! -e "$drop_in" ]; then
+	cat >"$drop_in.new" <<'EOF'
+# Written by the installer (lot S-31, docs/splash.md): the initramfs holds this machine's own
+# drivers (autodetect), and every keyboard's (keyboard before autodetect). The rescue entry's
+# kernel, linux-lts, keeps every driver: its preset skips autodetect.
+hooks=()
+for hook in "${HOOKS[@]}"; do
+    [[ $hook == autodetect || $hook == keyboard ]] && continue
+    hooks+=("$hook")
+    [[ $hook == udev || $hook == systemd ]] && hooks+=(keyboard autodetect)
+done
+HOOKS=("${hooks[@]}")
+unset hook hooks
+EOF
+	mv -f "$drop_in.new" "$drop_in"
+	echo "$drop_in written: linux's initramfs for this machine"
+	changed=1
+fi
+
+# Arch's preset only, as mkinitcpio made it from its template: one changed by hand is left.
+preset=/etc/mkinitcpio.d/linux-lts.preset
+if [ -f "$preset" ] && ! grep -q '^default_options=' "$preset" &&
+	grep -qx "PRESETS=('default')" "$preset"; then
+	cat >"$preset.new" <<'EOF'
+# mkinitcpio preset of linux-lts, the kernel of the rescue entry, written by SherlockOS's
+# installer (lot S-31, docs/splash.md): its initramfs keeps every driver, autodetect skipped.
+ALL_kver="/boot/vmlinuz-linux-lts"
+PRESETS=('default')
+default_image="/boot/initramfs-linux-lts.img"
+default_options="-S autodetect"
+EOF
+	mv -f "$preset.new" "$preset"
+	echo "$preset written: the rescue kernel's initramfs keeps every driver"
+	changed=1
+fi
+
+if [ "$changed" = 1 ]; then
+	mkinitcpio -P
+fi

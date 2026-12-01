@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# The recipe of an installed SherlockOS (ADR 0055): what is done to a root around `pacstrap` of
+# distro/disk/packages.x86_64, run by distro/disk/build.sh on the CI's disk and by the installer's
+# engine on the user's, so that both systems are made by the same steps. How to use it:
+# docs/disk.md.
+#
+#   sherlockos-install-recipe [--files DIR] prepare ROOT
+#       before pacstrap: the initramfs's settings, so that the kernels' is never built for this
+#       machine (no autodetect)
+#   sherlockos-install-recipe [--files DIR] configure ROOT ARCH_DATE
+#       after pacstrap: the system's files, pacman reading [sherlockos] first and Arch's archive
+#       at ARCH_DATE (YYYY/MM/DD) with [multilib], snapper and grub-btrfs, the kernel's command
+#       line, root locked, the locales, every migration marked applied, the units enabled
+#
+# Not done here, as it is the machine's: the file systems and /etc/fstab, the initramfs, GRUB, the
+# language, the keyboard, the host name and the account.
+#
+# --files: the files of an installed system, as distro/disk/recipe-files.sh lays them out;
+# /usr/share/sherlockos/install-recipe/files by default (package sherlockos-installer).
+set -euo pipefail
+export LC_ALL=C
+
+files=/usr/share/sherlockos/install-recipe/files
+# The kernel's command line, without a subvolume: the kernel mounts the default one (S-11c).
+kernel_params="console=tty0 console=ttyS0,115200"
+
+fail() {
+    printf 'recipe: %s\n' "$*" >&2
+    exit 1
+}
+usage() {
+    fail "usage: sherlockos-install-recipe [--files DIR] prepare ROOT | configure ROOT ARCH_DATE"
+}
+
+if [[ "${1:-}" == --files ]]; then
+    [[ $# -ge 2 ]] || usage
+    files="$2"
+    shift 2
+fi
+[[ $# -ge 2 ]] || usage
+command="$1"
+root="$2"
+[[ -d "$root" ]] || fail "$root is not a folder"
+[[ -f "$files/etc/mkinitcpio.conf.d/sherlockos.conf" ]] || fail "no files of the recipe in $files"
+
+prepare() {
+    [[ $# -eq 0 ]] || usage
+    install -D -m 644 "$files/etc/mkinitcpio.conf.d/sherlockos.conf" \
+        "$root/etc/mkinitcpio.conf.d/sherlockos.conf"
+}
+
+configure() {
+    [[ $# -eq 1 ]] || usage
+    local date="$1" mirrors submenu
+    [[ "$date" =~ ^20[0-9]{2}/[01][0-9]/[0-3][0-9]$ ]] || fail "the date of Arch's archive is YYYY/MM/DD, not $date"
+    [[ -f "$root/etc/pacman.conf" && -x "$root/usr/bin/bash" ]] ||
+        fail "$root holds no system: pacstrap first"
+
+    # The system's files over those of the packages, but /etc/shadow: the one of pacstrap knows
+    # the system users.
+    cp "$root/etc/shadow" "$root/etc/shadow.recipe"
+    cp -a --no-preserve=ownership --remove-destination "$files/." "$root/"
+    install -m 400 "$root/etc/shadow.recipe" "$root/etc/shadow"
+    rm -f "$root/etc/shadow.recipe"
+    chmod 750 "$root/etc/sudoers.d"
+    chmod 440 "$root/etc/sudoers.d/10-wheel"
+    chmod 755 "$root/usr/local/bin/sherlockos-boot-marker"
+    # shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
+    printf 'Server = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' "$date" |
+        install -D -m 644 /dev/stdin "$root/etc/pacman.d/mirrorlist"
+
+    # pacman reads our repository first, then Arch's, through the two mirrorlists the update
+    # service writes from the signed index, behind one link (ADR 0045, docs/updates.md). Until a
+    # first index is read, ours names no release, and Arch's is the archive at the date given.
+    sed -i -e '/^\[core\]$/i [sherlockos]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/sherlockos-mirrors/sherlockos\n' \
+        -e 's|^\(#\{0,1\}\)Include = /etc/pacman.d/mirrorlist$|\1Include = /etc/pacman.d/sherlockos-mirrors/arch|' \
+        "$root/etc/pacman.conf"
+    grep -q '^\[sherlockos\]$' "$root/etc/pacman.conf" || fail "the system's pacman.conf has no [core] to put [sherlockos] before"
+    # Arch's 32-bit libraries, for Steam and Proton (lot S-16): [multilib], which Arch's
+    # pacman.conf leaves commented, through the same mirrorlist as [core] and [extra].
+    sed -i '/^#\[multilib\]$/{s/^#//;n;s/^#Include/Include/}' "$root/etc/pacman.conf"
+    grep -qx 'Include = /etc/pacman.d/sherlockos-mirrors/arch' <(sed -n '/^\[multilib\]$/{n;p}' "$root/etc/pacman.conf") ||
+        fail "the system's pacman.conf has no [multilib] to turn on"
+    mirrors="$root/etc/pacman.d/sherlockos-mirrors"
+    install -d "$mirrors.d/0"
+    printf '# No release followed yet: sherlockos-update writes it from the first signed index.\n' \
+        >"$mirrors.d/0/sherlockos"
+    # shellcheck disable=SC2016 # $repo and $arch are pacman's variables.
+    printf '# Arch at the date this system was built from, until the first index.\nServer = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' \
+        "$date" >"$mirrors.d/0/arch"
+    ln -sfn sherlockos-mirrors.d/0 "$mirrors"
+
+    # snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
+    # system's language, that of its files (the installer writes the user's afterwards).
+    sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
+        >"$root/etc/snapper/configs/root"
+    submenu=Snapshots
+    if grep -q '^LANG=fr' "$root/etc/locale.conf" 2>/dev/null; then
+        # Shown in the menu, in French (check-language: allow-next-line)
+        submenu="Instantanés"
+    fi
+    sed -i -e "s/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME=\"$submenu\"/" \
+        -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
+        -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
+        "$root/etc/default/grub-btrfs/config"
+    printf 'rw %s\n' "$kernel_params" | install -D -m 644 /dev/stdin "$root/etc/kernel/cmdline"
+
+    # root locked: no login, and the rescue and emergency targets give no shell (sulogin refuses a
+    # locked root), so that the boot menu's lock is not undone from there (lot S-19). The
+    # installer asks for the user's account, an administrator through sudo.
+    arch-chroot "$root" passwd -l root
+    arch-chroot "$root" locale-gen
+    # A new system: every migration it ships is applied already (docs/updates.md).
+    if [[ -x "$root/usr/lib/sherlockos/sherlockos-migrate" ]]; then
+        arch-chroot "$root" /usr/lib/sherlockos/sherlockos-migrate baseline
+    fi
+    arch-chroot "$root" systemctl enable snapper-timeline.timer snapper-cleanup.timer \
+        grub-btrfsd.service greetd.service
+}
+
+shift 2
+case "$command" in
+    prepare) prepare "$@" ;;
+    configure) configure "$@" ;;
+    *) usage ;;
+esac
