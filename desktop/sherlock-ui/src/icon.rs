@@ -105,6 +105,9 @@ pub enum Icon {
     Inspector,
     /// A globe: the languages and regions (lot I-07).
     Globe,
+    /// A gamepad: the Reglages board's « Jeu et carte graphique » (lot D-26s), the Panels
+    /// board's game mode.
+    Gamepad,
     /// Pictures of the author (lot E-20b): a triangle and its exclamation mark, the warnings;
     /// an « i » in a circle, the About page; a dock bar with three icons, the Dock page.
     Warning,
@@ -143,7 +146,7 @@ macro_rules! pictures {
 
 impl Icon {
     /// All the icons, for the tests and the gallery.
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Chevron,
         Self::Check,
         Self::Search,
@@ -201,6 +204,7 @@ impl Icon {
         Self::Keyboard,
         Self::Inspector,
         Self::Globe,
+        Self::Gamepad,
         Self::Warning,
         Self::Information,
         Self::Dock,
@@ -351,6 +355,10 @@ impl Icon {
                 "M4.5 7h15A1.5 1.5 0 0 1 21 8.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16.5v-8A1.5 1.5 0 0 1 4.5 7zM7 10h.01M10 10h.01M14 10h.01M17 10h.01M7 12.5h.01M17 12.5h.01M8.5 15h7"
             }
             Self::Inspector => "M4 5h16v14H4zM14 5v14",
+            // The Reglages and Panels boards'.
+            Self::Gamepad => {
+                "M7.5 8h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.2 2.2 0 0 1-3.9.9L15 15.5H9l-1.4 1.8a2.2 2.2 0 0 1-3.9-.9l-.6-3A4.5 4.5 0 0 1 7.5 8zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01"
+            }
             Self::Globe => {
                 "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9M12 3C9.4 5.4 8.1 8.4 8.1 12s1.3 6.6 3.9 9"
             }

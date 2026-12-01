@@ -159,6 +159,7 @@ mod tests {
             month: 11,
             hour: 21,
             minute: 46,
+            second: 0,
         }));
         let mut desktop = Desktop::placeholder(None, Some("Sans titre — Kate"));
         desktop.menu = Some(address());

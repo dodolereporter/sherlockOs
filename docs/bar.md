@@ -124,6 +124,30 @@ on each `PropertiesChanged` of a device, and the battery is read again then: no 
 ![The battery at 5, 50 and 100 %, charging, plugged in and low](../desktop/bar/screenshots/battery.png)
 ![The same in the light theme](../desktop/bar/screenshots/battery-light.png)
 
+## Its settings (lot D-26s)
+
+What the bar shows beside its icons is in the group `[Bar]` of `$XDG_CONFIG_HOME/bar/bar.conf`,
+beside the icons kept in it (`[Tray]`, below), read and written by `dock_config::bar`, which
+Control Room's « Barre » page shares:
+
+```text
+[Bar]
+ShowDate=true
+ShowSeconds=false
+BatteryPercent=true
+```
+
+- `ShowDate`: the short date before the time (« mar. 24 nov. »), on by default.
+- `ShowSeconds`: the time to the second. The clock's thread then reads the local time each
+  second instead of each minute (`source::clock::SECONDS`); Do not disturb is still read again
+  once a minute only. The 12 or 24 hour format follows the region (`Region::clock_seconds`).
+- `BatteryPercent`: the charge in figures beside the battery's gauge, on by default.
+
+Every key is optional; a value other than `true` or `false` gives the default and a line in the
+log. The file is followed live (`source::settings`): its modification time and length are looked
+at every 500 ms, and it is read again when they change. An absent file is the bar as it always
+was. Sherlock's head in the bar stays in `sherlock.conf` (lot A-24c).
+
 ## Architecture
 
 | Module | Role |
