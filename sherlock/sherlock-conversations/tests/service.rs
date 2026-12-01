@@ -50,6 +50,20 @@ mod tests {
         seen
     }
 
+    /// The stored events of `id` once no request runs (`live` says `running: false`), with a
+    /// bound in time.
+    fn settled(client: &Client, id: &Id) -> Vec<Value> {
+        let start = Instant::now();
+        loop {
+            let stored = until(client, id, "live");
+            let ended = stored.last().is_some_and(|e| e["running"] == false);
+            if ended || start.elapsed() > Duration::from_secs(20) {
+                return stored;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn names(events: &[Value]) -> Vec<&str> {
         events.iter().filter_map(|e| e["event"].as_str()).collect()
     }
@@ -77,8 +91,9 @@ echo '{"event":"answer","text":"C'"'"'est fait."}'
         client.ask(&id, "Relance front-next").unwrap();
         let seen = until(&client, &id, "answer");
         assert!(names(&seen).contains(&"answer"), "{seen:?}");
-        // The stored events, without the words streamed.
-        let stored = until(&client, &id, "live");
+        // The stored events, without the words streamed, once the request has ended: the
+        // answer reaches the followers before the service sees sherlockd end.
+        let stored = settled(&client, &id);
         assert_eq!(
             names(&stored),
             ["request", "started", "text", "answer", "live"]
