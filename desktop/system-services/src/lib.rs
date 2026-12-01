@@ -22,6 +22,7 @@ pub mod names;
 pub mod network;
 pub mod notify;
 pub mod power;
+pub mod seats;
 pub mod secret;
 pub mod time;
 pub mod watch;
