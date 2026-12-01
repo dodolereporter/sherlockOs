@@ -120,6 +120,9 @@ jobs:
       - name: just test-publish
         run: just test-publish
 
+      - name: just test-reuse
+        run: just test-reuse
+
       - name: just test-release
         run: just test-release
 
@@ -317,6 +320,22 @@ jobs:
 
       - name: Add the kernel set to the repository
         run: distro/arch/container.sh distro/kernels/merge.sh
+
+      # Only what changed is published (lot S-37): a package whose content is the one of the
+      # release published now is replaced by it, with its version and its signature, so that
+      # installed systems do not download it again. Before the signature, and on pull requests
+      # too: their image, installation and upgrade test what main would publish. Nothing is
+      # reused when the published release cannot be read (docs/publishing.md).
+      - name: Reuse the packages published unchanged
+        run: |
+          set -o pipefail
+          distro/arch/container.sh distro/packages/reuse.sh | tee "$RUNNER_TEMP/reuse.log"
+          {
+            echo '### Packages reused from the release published'
+            echo '```text'
+            grep -v '^::' "$RUNNER_TEMP/reuse.log"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       # Only on main, and only when the author has put the key in the secrets (docs/packages.md).
       # The key goes to this step alone, never to a job that runs a recipe.
@@ -738,6 +757,111 @@ jobs:
         if: always()
         run: .github/scripts/ci-host.sh cleanup
 
+  # Other machines (lot S-36): the same installation on a disk plugged as real machines' are
+  # (NVMe, SATA through AHCI, USB) and with virtio-gpu, then that disk boots alone the same way,
+  # its initramfs and GRUB finding it. One machine each, beside the job above (docs/installer.md).
+  install-hardware:
+    name: install-${{ matrix.bus }}-${{ matrix.vga }}
+    needs: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { bus: nvme, vga: virtio }
+          - { bus: ahci, vga: std }
+          - { bus: usb, vga: std }
+    # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
+    # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
+    # is off (lot Q-95, docs/ci.md).
+    # Starts virtual machines: on any of the author's runners, as the image and disk jobs (lot Q-90).
+    runs-on: ${{ (vars.CI_SELF_HOSTED != 'off' && github.event_name != 'pull_request') && fromJSON('["self-hosted", "Linux", "X64"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      BUILDER_ARCHIVE: ${{ github.workspace }}/../sherlockos-builder.tar.zst
+    steps:
+      # A job stopped from outside can leave root-owned files in the workspace of this runner,
+      # and the checkout below would fail on them (« Permission denied », then « not a git
+      # repository »). They are removed through a container, inside the workspace only (lot Q-93).
+      - name: Remove what a container left as root in the workspace
+        if: runner.environment == 'self-hosted'
+        run: |
+          for folder in distro/output distro/tests/output; do
+            [[ -e "$GITHUB_WORKSPACE/$folder" ]] || continue
+            docker run --rm --user 0 --entrypoint rm --volume "$GITHUB_WORKSPACE/distro:/distro" \
+              docker.io/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91 \
+              -rf "/$folder"
+          done
+
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: just@1.59.0
+
+      # The disk floor and a heavy slot of the machine; nothing on GitHub's (docs/ci.md). The wait
+      # has its own ceiling, outside the budget of the installations (lot Q-88).
+      - name: Prepare the machine
+        timeout-minutes: 90
+        run: .github/scripts/ci-host.sh prepare
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sherlockos-image
+          path: distro/output/image
+
+      # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
+      - name: Open KVM to the user, if it exists
+        if: runner.environment == 'github-hosted'
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "no /dev/kvm: QEMU will emulate the processor"
+          fi
+
+      - name: Cache key of the build image
+        id: key
+        run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build image
+        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
+        id: cache-builder
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.BUILDER_ARCHIVE }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Load the restored build image
+        if: steps.cache-builder.outputs.cache-hit == 'true'
+        run: zstd -dc "$BUILDER_ARCHIVE" | docker load
+
+      - name: just test-install-hardware
+        run: just test-install-hardware "$(ls distro/output/image/*.iso)" ${{ matrix.bus }} ${{ matrix.vga }}
+
+      - name: Upload the serial logs and the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-${{ matrix.bus }}-${{ matrix.vga }}
+          path: |
+            distro/tests/output/install-${{ matrix.bus }}-${{ matrix.vga }}/*/screenshot.png
+            distro/tests/output/install-${{ matrix.bus }}-${{ matrix.vga }}/*/serial.log
+          if-no-files-found: warn
+          retention-days: 3
+
+      # Even on failure: the job's outputs, Docker and the caches bounded.
+      - name: Clean the machine
+        if: always()
+        run: .github/scripts/ci-host.sh cleanup
+
   # The upgrade test (lot S-25, docs/updates.md): a system installed from the last preview
   # published is updated by its own sherlockos-update to this run's repository, restarts, and is
   # compared with a new installation of this run. Without a preview yet, this run's own system is
@@ -864,7 +988,7 @@ jobs:
   # contents of sherlock-kernel/packages alone, and is given to this job alone (docs/publishing.md).
   publish:
     name: publish
-    needs: [scripts, repository, image, install, upgrade]
+    needs: [scripts, repository, image, install, install-hardware, upgrade]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&

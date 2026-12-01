@@ -295,6 +295,24 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	[ -f /usr/lib/initcpio/hooks/sherlockos-crypt-prompt ] || ok=0
 	[ "$splash" = sherlockos ] || ok=0
 	[ "$inside" = yes ] || ok=0
+	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31).
+	if grep -q 'cryptdevice=' /proc/cmdline; then
+		# The run hook's line in the kernel's log.
+		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
+		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
+			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
+		# Printed only here: the check fails the boot with lot S-31d, once proved on the bench.
+		case "$asked" in asked=console\ *) ok=0 ;; esac
+	fi
+fi
+
+# An installed machine's initramfs (lot S-31): linux's with its own drivers and every keyboard's,
+# linux-lts's, the rescue entry's, with every driver; their sizes, to compare.
+if [ -f /etc/mkinitcpio.conf.d/zz-sherlockos-autodetect.conf ]; then
+	printf 'sherlockos: initramfs sizes linux %s, linux-lts %s\n' \
+		"$(du -h /boot/initramfs-linux.img | cut -f 1)" "$(du -h /boot/initramfs-linux-lts.img | cut -f 1)" >"$serial"
+	case " $hooks " in *" keyboard autodetect "*) ;; *) ok=0 ;; esac
+	grep -qx 'default_options="-S autodetect"' /etc/mkinitcpio.d/linux-lts.preset || ok=0
 fi
 
 # The boot menu's lock (lot S-19): GRUB has a superuser, so that editing an entry or opening the
