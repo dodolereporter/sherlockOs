@@ -206,7 +206,7 @@ machine), most of it through the recipe it shares with the engine,
 | Item | Where | Class |
 | --- | --- | --- |
 | The packages of `distro/disk/packages.x86_64` | pacman's database | migration (a package added there is never installed on older systems: put it in the dependencies of `sherlockos-desktop` instead) |
-| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots`, `@docker`, `@containerd` | btrfs | migration (one may be added; moving data needs care: `0005-containers` added the last two) |
+| Subvolumes `@` (default), `@home`, `@log`, `@cache`, `@snapshots`, `@docker`, `@containerd` | btrfs | migration (one may be added; moving data needs care: `0009-containers` added the last two) |
 | `/etc/fstab` | `@` | migration |
 | `/etc/kernel/cmdline` | `@` | migration |
 | `HOOKS` and `SNAPPER_CONFIGS` of `/etc/mkinitcpio.conf.d/sherlockos.conf` (then `mkinitcpio -P`) | `distro/disk/rootfs` | migration (to move into `sherlockos-boot`) |

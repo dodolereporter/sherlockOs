@@ -140,12 +140,8 @@ fn start() -> iced::Task<Message> {
     });
     let mascot = lock::in_background(
         "mascot",
-        || {
-            let path = sherlock_3d::locate::find()?;
-            sherlock_3d::Model::open(&path)
-                .inspect_err(|err| tracing::warn!(path = %path.display(), "mascot: {err}"))
-                .ok()
-        },
+        // Dressed for the date (lot M-02): no user has chosen yet, so always.
+        || sherlock_3d::locate::open(sherlock_3d::season::today()),
         |model| Some(Message::Mascot(model.map(|m| Mascot(Arc::new(m))))),
     );
     iced::Task::batch([mascot, accounts])

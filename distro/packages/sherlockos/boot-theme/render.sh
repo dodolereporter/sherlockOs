@@ -49,6 +49,35 @@ png() {
     rsvg-convert --format png --output "$1" /dev/stdin
 }
 
+# The theme's texts: in English in theme.txt, the default; in French in theme.fr.txt, which
+# theme.cfg takes when the system's language is French (lot S-31d).
+texts_en=(
+    "What do you want to start?"
+    "Starting automatically in %d s"
+    "Arrows to choose, Enter to start"
+    "Edit (E) and command line (C) ask for the administrator's password"
+)
+texts_fr=(
+    # check-language: allow-next-line
+    "Que veux-tu démarrer ?"
+    # check-language: allow-next-line
+    "Démarrage automatique dans %d s"
+    # check-language: allow-next-line
+    "Flèches pour choisir, Entrée pour démarrer"
+    # check-language: allow-next-line
+    "Modifier (E) et ligne de commande (C) demandent le mot de passe administrateur"
+)
+
+# theme.fr.txt beside the theme.txt of a folder: the same theme, its texts in French.
+translate() {
+    local text i
+    text="$(<"$1/theme.txt")"
+    for i in "${!texts_en[@]}"; do
+        text="${text//"${texts_en[i]}"/"${texts_fr[i]}"}"
+    done
+    printf '%s\n' "$text" >"$1/theme.fr.txt"
+}
+
 # The nine pieces of a box GRUB stretches (<name>_nw.png … <name>_se.png): a rounded rectangle of
 # radius r, with sides of w (left and right) and h (top and bottom) pixels, filled with $fill and
 # drawn with a line of $line, $s pixels wide, inside its edge.
@@ -127,8 +156,7 @@ terminal-font: "$mono"
     top = 50%-$((280 * s))
     width = $width
     height = $((44 * s))
-    # check-language: allow-next-line
-    text = "Que veux-tu démarrer ?"
+    text = "${texts_en[0]}"
     font = "$title"
     color = "#EEF2F7"
 }
@@ -159,8 +187,7 @@ terminal-font: "$mono"
     top = 50%+$((212 * s))
     width = $width
     height = $((20 * s))
-    # check-language: allow-next-line
-    text = "Démarrage automatique dans %d s"
+    text = "${texts_en[1]}"
     font = "$small"
     color = "#C5CEDB"
     align = "left"
@@ -171,8 +198,7 @@ terminal-font: "$mono"
     top = 50%+$((212 * s))
     width = $width
     height = $((20 * s))
-    # check-language: allow-next-line
-    text = "Flèches pour choisir, Entrée pour démarrer"
+    text = "${texts_en[2]}"
     font = "$small"
     color = "#C5CEDB"
     align = "right"
@@ -184,13 +210,13 @@ terminal-font: "$mono"
     width = $width
     height = $((18 * s))
     # Editing and the console are locked (docs/boot-theme.md, "Security").
-    # check-language: allow-next-line
-    text = "Modifier (E) et ligne de commande (C) demandent le mot de passe administrateur"
+    text = "${texts_en[3]}"
     font = "$note"
     color = "#A9B4C6"
     align = "right"
 }
 EOF
+    translate "$dir"
 done
 
 # The compact theme, for a screen too small for the others (800 by 600, 1024 by 768): one column
@@ -220,8 +246,7 @@ terminal-font: "$mono"
     top = 6%
     width = 84%
     height = 32
-    # check-language: allow-next-line
-    text = "Que veux-tu démarrer ?"
+    text = "${texts_en[0]}"
     font = "$title"
     color = "#EEF2F7"
 }
@@ -252,8 +277,7 @@ terminal-font: "$mono"
     top = 86%
     width = 84%
     height = 18
-    # check-language: allow-next-line
-    text = "Démarrage automatique dans %d s"
+    text = "${texts_en[1]}"
     font = "$small"
     color = "#C5CEDB"
     align = "left"
@@ -264,8 +288,7 @@ terminal-font: "$mono"
     top = 90%
     width = 84%
     height = 18
-    # check-language: allow-next-line
-    text = "Flèches pour choisir, Entrée pour démarrer"
+    text = "${texts_en[2]}"
     font = "$small"
     color = "#C5CEDB"
     align = "left"
@@ -276,13 +299,13 @@ terminal-font: "$mono"
     top = 94%
     width = 84%
     height = 16
-    # check-language: allow-next-line
-    text = "Modifier (E) et ligne de commande (C) demandent le mot de passe administrateur"
+    text = "${texts_en[3]}"
     font = "$note"
     color = "#A9B4C6"
     align = "left"
 }
 EOF
+translate "$dir"
 
 install -m 644 "$here/theme.cfg" "$here/entries.cfg" "$out/"
 printf 'render: GRUB theme written in %s\n' "$out"

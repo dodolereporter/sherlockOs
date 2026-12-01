@@ -58,10 +58,10 @@ wallpapers output="target/wallpapers":
     cargo run --release -p desktop-config --features variants --bin wallpaper-variants -- assets/wallpapers {{ quote(output) }}
 
 # Revision of the public repository dodolereporter/sherlock that holds the mascot's model, and the SHA-256 of its sherlock.glb (ADR 0024)
-mascot_revision := "5af31dc452b52db7046a761667106e24d41dfa13"
+mascot_revision := "68bae98d0fbe1184dd7e0fdd9d933afdc07ff805"
 mascot_sha256 := "a50ec91a1801557333d94920f47c78537a854d5c1659431915b0f2f849ac9229"
 
-# Downloads the mascot's 3D model at the pinned revision and checks its SHA-256; it is not in this repository
+# Downloads the mascot's 3D model at the pinned revision and checks its SHA-256, with its seasonal outfits of assets/mascot/seasons.sha256 in seasons/ next to it (lot M-02); they are not in this repository
 mascot output="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -69,19 +69,27 @@ mascot output="":
     if [[ -z "$output" ]]; then
         output="${XDG_DATA_HOME:-$HOME/.local/share}/sherlockos/mascot/sherlock.glb"
     fi
-    if [[ -f "$output" ]] && echo "{{ mascot_sha256 }}  $output" | sha256sum --check --status; then
-        echo "already there: $output"
-        exit 0
-    fi
-    mkdir -p "$(dirname "$output")"
-    partial=$(mktemp "$output.XXXXXX")
-    trap 'rm -f "$partial"' EXIT
-    curl --fail --silent --show-error --location --retry 3 --output "$partial" \
-        "https://raw.githubusercontent.com/dodolereporter/sherlock/{{ mascot_revision }}/sherlock.glb"
-    echo "{{ mascot_sha256 }}  $partial" | sha256sum --check --quiet
-    chmod 644 "$partial"
-    mv "$partial" "$output"
-    echo "downloaded: $output"
+    # Downloads $2 of the model's repository to $3, unless it is there with the SHA-256 $1.
+    fetch() {
+        local sha="$1" path="$2" file="$3" partial
+        if [[ -f "$file" ]] && echo "$sha  $file" | sha256sum --check --status; then
+            echo "already there: $file"
+            return
+        fi
+        mkdir -p "$(dirname "$file")"
+        partial=$(mktemp "$file.XXXXXX")
+        curl --fail --silent --show-error --location --retry 3 --output "$partial" \
+            "https://raw.githubusercontent.com/dodolereporter/sherlock/{{ mascot_revision }}/$path" ||
+            { rm -f "$partial"; exit 1; }
+        echo "$sha  $partial" | sha256sum --check --quiet || { rm -f "$partial"; exit 1; }
+        chmod 644 "$partial"
+        mv "$partial" "$file"
+        echo "downloaded: $file"
+    }
+    fetch "{{ mascot_sha256 }}" sherlock.glb "$output"
+    while read -r sha name; do
+        fetch "$sha" "saisons/$name" "$(dirname "$output")/seasons/$name"
+    done < assets/mascot/seasons.sha256
 
 # Generates the cursor themes sherlockos and sherlockos-light from the SVGs of assets/cursors
 cursors output="target/cursors":
@@ -287,6 +295,8 @@ test-release:
 test-update:
     distro/packages/sherlockos/boot/tests/test-grub-install.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
+    distro/packages/sherlockos/plymouth/tests/test-ask-password.sh
+    distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-offer.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-report.sh
@@ -310,6 +320,10 @@ check-scripts:
     shellcheck -x distro/packages/sherlockos/boot/sherlockos-grub-install distro/packages/sherlockos/boot/tests/test-grub-install.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh distro/packages/sherlockos/plymouth/crypt-prompt.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
+    shellcheck -x distro/packages/sherlockos/boot-theme/sherlockos-boot-theme distro/packages/sherlockos/boot-theme/render.sh distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
+    shellcheck -x distro/packages/sherlockos/plymouth/tests/test-ask-password.sh distro/packages/sherlockos/plymouth/ask-password.install
+    shellcheck -s dash distro/packages/sherlockos/plymouth/ask-password
+    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/kernels/tests/test-versions.sh distro/packages/sherlockos/hardware/tests/*.sh distro/disk/drivers.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages distro/packages/sherlockos/hardware/sherlockos-hardware-offer distro/packages/sherlockos/hardware/sherlockos-hardware-install distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify
     shellcheck -x distro/packages/sherlockos/containers/sherlockos-docker-group distro/packages/sherlockos/containers/tests/test-docker-group.sh

@@ -131,6 +131,8 @@ pub enum Presence {
     Panel(bool),
     Companion(bool),
     Bar(bool),
+    /// The outfit by the date (lot M-02).
+    Seasons(bool),
 }
 
 /// A threshold in percent, as the menus show it.
@@ -1675,6 +1677,7 @@ fn apply(s: &mut Settings, change: Change) {
         Change::Presence(Presence::Panel(on)) => s.sherlock.panel = on,
         Change::Presence(Presence::Companion(on)) => s.sherlock.companion = on,
         Change::Presence(Presence::Bar(on)) => s.sherlock.bar = on,
+        Change::Presence(Presence::Seasons(on)) => s.sherlock.seasons = on,
         Change::ClipboardKeep(on) => s.clipboard.keep_on_disk = on,
         Change::MainCard(MainCardChoice(main)) => s.graphics.main_card = main,
         Change::ReduceMotion(on) => s.appearance.accessibility.reduce_motion = on,

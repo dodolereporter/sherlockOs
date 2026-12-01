@@ -94,7 +94,7 @@ options="rw,noatime,compress=zstd:3"
     printf 'UUID=%s /efi vfat umask=0077 0 2\n' "$esp_uuid"
     # Docker's data (lot S-18): outside the snapshots of @, so that a rollback keeps the images
     # and the volumes, and the timeline does not keep every image ever pulled. Last, as the
-    # migration 0005-containers adds them on systems installed before.
+    # migration 0009-containers adds them on systems installed before.
     for mount in "/@docker:/var/lib/docker" "/@containerd:/var/lib/containerd"; do
         printf 'UUID=%s %s btrfs %s,subvol=%s 0 0\n' "$root_uuid" "${mount#*:}" "$options" "${mount%%:*}"
     done

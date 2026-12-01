@@ -35,7 +35,7 @@ them all.
 | `sherlockos-wallpapers` | The wallpaper variants, 1920, 2560 and 3840 wide (about 200 MB) |
 | `sherlockd` | Sherlock's daemon |
 | `sherlockos-greeter` | The login screen, greetd's configuration for it (`/etc/greetd/sherlockos.toml`, read through a drop-in of `greetd.service`), its memory folder (`docs/greeter.md`); « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, the unit `sherlockos-greetd@.service` of the second login screens, its configuration and its polkit rule. It provides `greetd-greeter`, instead of Arch's `agreety` |
-| `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`; all rights reserved (`TRADEMARKS.md`, ADR 0024) |
+| `sherlockos-mascot` | Sherlock's 3D model, downloaded by the recipe at the revision and checksum of the justfile's `mascot_revision` and `mascot_sha256`, and his seasonal outfits of `assets/mascot/seasons.sha256` in `seasons/` (lot M-02); all rights reserved (`TRADEMARKS.md`, ADR 0024) |
 | `sherlockos-game-scheduler` | The game scheduler: a unit that runs `scx_lavd`, a polkit rule that lets the active session start and stop it (`docs/game-scheduler.md`) |
 | `sherlockos-boot` | `sherlockos-grub-config`, which writes GRUB's menu for the default btrfs subvolume, and its template (`docs/disk.md`); installed systems only |
 | `sherlockos-boot-theme` | GRUB's theme at scales 1 and 2, the other systems found by os-prober, the menu hidden after a boot that reached the login screen (`docs/boot-theme.md`); installed systems only |
