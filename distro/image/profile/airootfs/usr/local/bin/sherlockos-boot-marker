@@ -316,7 +316,13 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
 		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
 			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
-		case "$asked" in asked=plymouth\ *) ;; *) ok=0 ;; esac
+		if [ -z "$asked" ] && cryptsetup luksDump "$(cryptsetup status sherlockos |
+			sed -n 's/^ *device: *//p')" 2>/dev/null | grep -q systemd-tpm2; then
+			# Opened by the TPM2 without a question (ADR 0059, docs/secure-boot.md).
+			printf 'sherlockos: disk password not asked: opened by the TPM2\n' >"$serial"
+		else
+			case "$asked" in asked=plymouth\ *) ;; *) ok=0 ;; esac
+		fi
 	fi
 fi
 

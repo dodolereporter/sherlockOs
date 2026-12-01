@@ -523,6 +523,13 @@ jobs:
           BOOT_INITRD: distro/output/disk/initramfs-linux-lts.img
         run: BOOT_APPEND="$(cat distro/output/disk/cmdline)" just test-boot distro/output/disk/sherlockos.img
 
+      # Secure Boot with the machine's own keys (ADR 0059): set up from Setup Mode, then GRUB with
+      # its key checks every file it reads (distro/tests/secure-boot.sh, docs/secure-boot.md).
+      - name: just test-secure-boot
+        env:
+          BOOT_MEMORY: "2048"
+        run: just test-secure-boot distro/output/disk/sherlockos.img
+
       # The boot menu at three sizes, with a stand-in Windows entry, and the splash without the
       # firmware's logo: screenshots only (lots S-19, S-20, distro/tests/disk-variant.sh).
       - name: Screenshots of the boot at other sizes
@@ -585,6 +592,7 @@ jobs:
             distro/tests/output/boot-disk*/capture-*.png
             distro/tests/output/boot-disk*/shutdown-*.png
             distro/tests/output/boot-disk*/serial.log
+            distro/tests/output/secure-boot/*/serial.log
           if-no-files-found: warn
           retention-days: 3
 
@@ -741,6 +749,11 @@ jobs:
       - name: just test-install-encrypted
         run: just test-install-encrypted "$(ls distro/output/image/*.iso)"
 
+      # That encrypted disk with Secure Boot and a TPM2 (ADR 0059): sealed to PCR 7, it starts
+      # without the password, then asks for it once Secure Boot's state changed.
+      - name: just test-tpm
+        run: just test-tpm distro/tests/output/install-encrypted/disk.qcow2
+
       - name: Upload the serial logs and the screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -749,6 +762,8 @@ jobs:
           path: |
             distro/tests/output/install*/*/screenshot.png
             distro/tests/output/install*/*/serial.log
+            distro/tests/output/tpm/*/serial.log
+            distro/tests/output/tpm/*/screenshot.png
           if-no-files-found: warn
           retention-days: 3
 
