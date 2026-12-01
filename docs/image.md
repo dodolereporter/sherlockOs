@@ -32,8 +32,8 @@ To write the key on a USB stick: `dd if=<file>.iso of=/dev/<stick> bs=4M conv=fs
 | Hardware | `sherlockos-hardware` (microcode in the initramfs, firmware, sound, Bluetooth, power profiles, fwupd); the packages of a maker, such as `sherlockos-hw-asus`, are proposed, not installed (`docs/hardware.md`) |
 | Boot | systemd-boot from the EFI partition, 3 s menu: « SherlockOS » (`linux`) and « Démarrage de secours » (`linux-lts`, ADR 0042), archiso's initramfs, the root file system in squashfs (zstd) |
 | Kernel command line | `console=tty0 console=ttyS0,115200`: the kernel and systemd also write on the serial port |
-| Language | `fr_FR.UTF-8` (and `en_US.UTF-8` generated), Paris time |
-| Keyboard | French AZERTY: `fr` on the console, `fr` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`) |
+| Language | English by default, `en_US.UTF-8` (and `fr_FR.UTF-8` generated), Paris time; the installer writes the user's choice |
+| Keyboard | US by default: `us` on the console, `us` for XKB (`/etc/X11/xorg.conf.d/00-keyboard.conf`); the installer writes the user's choice |
 | Network | `systemd-networkd-wait-online.service` masked: the key enables it but runs NetworkManager, and Docker's `network-online.target` would wait two minutes for it, then fail (lot S-18). NetworkManager (ADR 0043) for wired, Wi-Fi and VPN, its D-Bus API used by Control Room and Sherlock; DNS through `systemd-resolved`, which NetworkManager finds by the link of `/etc/resolv.conf` |
 | Journal | In memory |
 | Docker | As on an installed system (`docs/containers.md`): the daemon started, `live` in the group `docker`; its data in memory, `tmpfs` on `/var/lib/docker` and `/var/lib/containerd` (the key's `/etc/fstab`) |
@@ -74,7 +74,8 @@ image, then writes on `ttyS0`:
   Compose and Buildx, a container without network made from the system's `cat`, the
   administrators in the group `docker`; and always where its data is (`docs/containers.md`);
 - `BOOT-OK`, only if the state is `running` (no unit failed), our packages are installed,
-  `localectl` says `LANG=fr_FR.UTF-8`, `VC Keymap: fr` and `X11 Layout: fr`, `live` is in
+  `localectl` gives a language (`en_US` or `fr_FR`), a console keymap and an XKB layout, and on
+  the key `LANG=en_US.UTF-8`, `VC Keymap: us` and `X11 Layout: us`, `live` is in
   `wheel`, NetworkManager is `connected` when there is a card, the kernel accepts the NVIDIA module
 built for it, the NVIDIA modules are not proposed to a machine without an NVIDIA card, Docker's
 container ran when Docker is there, and the login screen is up.

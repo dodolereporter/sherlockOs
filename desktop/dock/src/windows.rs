@@ -82,6 +82,9 @@ pub struct Windows {
     pub expose: bool,
     /// The source can force an application to quit (`kill`, version 6 of the shell protocol).
     pub force: bool,
+    /// The compositor draws the previews of some windows above an icon (`show_previews`,
+    /// version 9 of the shell protocol, lot D-50).
+    pub previews: bool,
 }
 
 impl Windows {
@@ -320,10 +323,29 @@ pub trait Control: Send + Sync {
     /// Opens App Expose on the windows of `ids`. Only the shell protocol can.
     fn show_windows(&self, _ids: &[u64]) {}
 
+    /// Shows the previews of the windows of `ids` above the icon at `rectangle` on the screen
+    /// `output` (lot D-50), with the first selected when `keyboard`. Only the shell protocol of
+    /// version 9 can.
+    fn show_previews(
+        &self,
+        _ids: &[u64],
+        _output: &str,
+        _rectangle: (i32, i32, i32, i32),
+        _keyboard: bool,
+    ) {
+    }
+
+    /// Closes the previews.
+    fn hide_previews(&self) {}
+
     /// Tells the compositor where the icon of each window is (`set_rectangle`), for the
     /// minimize animation: the windows of the first place that owns them. Replaces the
     /// previous places, and applies to the windows that come later.
     fn place(&self, _places: Vec<Place>) {}
+
+    /// Hides the launcher if it is shown (lot D-51): a press on the dock while it is open, as
+    /// a click on the Dock closes Spotlight. Not a window: the launcher's own service.
+    fn hide_launcher(&self) {}
 }
 
 /// Acts through the shell protocol while its source runs, through the wlroots one otherwise.
@@ -351,10 +373,32 @@ impl Control for Auto {
         }
     }
 
+    fn show_previews(
+        &self,
+        ids: &[u64],
+        output: &str,
+        rectangle: (i32, i32, i32, i32),
+        keyboard: bool,
+    ) {
+        if let Some(shell) = crate::shell::control() {
+            shell.show_previews(ids, output, rectangle, keyboard);
+        }
+    }
+
+    fn hide_previews(&self) {
+        if let Some(shell) = crate::shell::control() {
+            shell.hide_previews();
+        }
+    }
+
     fn place(&self, places: Vec<Place>) {
         if let Some(shell) = crate::shell::control() {
             shell.place(places);
         }
+    }
+
+    fn hide_launcher(&self) {
+        crate::launch::hide_launcher();
     }
 }
 
@@ -409,11 +453,20 @@ pub struct Recorder {
     targeted: Arc<Mutex<Vec<(Request, u64)>>>,
     /// Each App Expose asked, with its windows.
     exposed: Arc<Mutex<Vec<Vec<u64>>>>,
+    /// Each previews asked (their windows, the icon's rectangle, from the keyboard), `None` for
+    /// each hiding.
+    previewed: Arc<Mutex<Vec<Option<Shown>>>>,
     /// Each `place`: the screen and rectangle of each icon, with the first `app_id` of the
     /// probe list it owns.
     places: Arc<Mutex<Vec<Vec<Placed>>>>,
     probe: Vec<String>,
+    /// How many times the launcher was asked to hide.
+    launcher_hidden: Arc<Mutex<usize>>,
 }
+
+/// Previews asked, as `Recorder` keeps them: the windows, the icon's rectangle, whether from
+/// the keyboard.
+pub type Shown = (Vec<u64>, (i32, i32, i32, i32), bool);
 
 /// A place as `Recorder` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -453,6 +506,20 @@ impl Recorder {
             .clone()
     }
 
+    pub fn launcher_hidden(&self) -> usize {
+        *self
+            .launcher_hidden
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn previewed(&self) -> Vec<Option<Shown>> {
+        self.previewed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub fn places(&self) -> Vec<Vec<Placed>> {
         self.places
             .lock()
@@ -476,6 +543,20 @@ impl Control for Recorder {
             .push((request, window.id));
     }
 
+    fn show_previews(&self, ids: &[u64], _: &str, rectangle: (i32, i32, i32, i32), keyboard: bool) {
+        self.previewed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Some((ids.to_vec(), rectangle, keyboard)));
+    }
+
+    fn hide_previews(&self) {
+        self.previewed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(None);
+    }
+
     fn show_windows(&self, ids: &[u64]) {
         self.exposed
             .lock()
@@ -496,6 +577,13 @@ impl Control for Recorder {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(placed);
+    }
+
+    fn hide_launcher(&self) {
+        *self
+            .launcher_hidden
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) += 1;
     }
 }
 
@@ -648,6 +736,7 @@ impl Toplevels {
             covered: BTreeSet::new(),
             expose: false,
             force: false,
+            previews: false,
         }
     }
 }

@@ -95,6 +95,7 @@ with the last sheet, and a click in another application (`popup_done`) closes th
 | `places` | Favourites from `user-dirs.dirs` | no |
 | `clock` | Local time (`localtime_r`, `mktime`) | no |
 | `probe` | `--measure`: smoothness measurement | no |
+| `log_file` | Its own log beside the session's, `evidence.log`, moved aside past 2 MiB (lot E-21) | no |
 | `selection` | Selected items, cursor and anchor; clicks with Ctrl and Shift, ranges, the lasso and its scrolling at the edges | no |
 | `app` | State, messages, keyboard, commands, animations | yes |
 | `view` | The window, after the design board | yes |
@@ -529,7 +530,13 @@ puts in the trash, undone by Ctrl+Z. Each step goes to the log at the `info` lev
 `drag started` with the types offered, `drag entered the window`, `drop` with the type chosen,
 `files dropped on the window` with the action and the place, `drag ended`), so that
 `session.log` tells where a drag stopped; « drag not started: no press seen » says the press did
-not reach the thread (a drag right after the window opened).
+not reach the thread (a drag right after the window opened). Lot E-21 adds what was missing on
+the author's laptop, where a drag seemed to select instead: the thread says once what the
+compositor offers (`drag and drop ready`, with the seat, the data device and the primary
+selection), and warns when there is no data device, when the interface has no thread to send
+the drag to (not on Wayland), or when the thread is gone. Started from the dock or the
+launcher, Evidence has its standard error thrown away, so these lines go to its own log (see
+"Log").
 
 The thread is the interface's from the start (lot Q-87): the application takes its link as it is
 built, not once the window's `Opened` has come back with the window's handles. The compositor
@@ -567,9 +574,13 @@ with the middle button (lot E-17). The laptop's failure did not show
 in the headless session, before the change either: the tests guard the paths, the single state
 of the protocol removes its cause.
 
-- **Dragging out.** A press on the name of a selected row, moved by more than
-  `drag::THRESHOLD` (6 px), becomes a drag of the whole selection (a plain press on a multiple
-  selection keeps it until the release, as in the Finder). It offers
+- **Dragging out.** A press on an item, anywhere on its row, its tile or its line in the
+  columns (lot E-21), moved by more than `drag::THRESHOLD` (6 px), takes it: the whole
+  selection if the item is part of it, the item alone if not. A plain press on an item of a
+  multiple selection, or a Ctrl press on a selected item, keeps the selection until the
+  release, so that a drag carries it whole, and acts as a click only if the pointer did not
+  move, as in the Finder; Shift and a Ctrl press on another item act at once, and their
+  selection is dragged. A press on an item never starts a lasso (see "Selection"). It offers
   `x-special/gnome-copied-files`, `text/uri-list` and the paths as text, to copy or move. The
   picture under the pointer (`src/drag_image.rs`) stacks the cards of the first three files,
   fanned and turned, the front one showing its icon or the thumbnail of a photo (PNG or JPEG of
@@ -652,12 +663,16 @@ As in Finder and Dolphin (lot E-01). The logic is in `selection`, without iced.
 | Ctrl+click | Adds or removes the item; it becomes the anchor |
 | Shift+click | Selects the range from the anchor to the item, alone. Another Shift+click starts again from the same anchor |
 | Ctrl+Shift+click | Adds that range to the selection |
-| Drag on the background, or on a row beside its name | Lasso: selects the rows the rectangle crosses. With Ctrl or Shift held, adds them to the selection |
+| Drag on an item (its row, its tile) | Takes it, with the selection it is part of (see "Dragging out") |
+| Drag on the background | Lasso: selects the rows the rectangle crosses. With Ctrl or Shift held, adds them to the selection |
 | Double click | Opens the item (unchanged, `sherlock_ui::click`) |
 
 The lasso starts once the pointer is 4 px away from the press, so a click that slips stays a
-click. It can start on a row past its name, as in Dolphin's details view: a long folder has no
-background left. Held in the row-high band along the top or bottom edge of the listing (or past
+click. It starts on the background only, as in the Finder and the Explorer (lot E-21): the
+space under the last row and the margins of the list, the gaps between the grid's tiles. It
+used to start on a row past its name too, as in Dolphin's details view, but the end of the name
+was estimated from its number of letters, and a press near the end of a real name started a
+lasso: on the author's laptop, dragging files selected rows instead of taking them. Held in the row-high band along the top or bottom edge of the listing (or past
 it), it scrolls the listing, faster the deeper the pointer, up to 1,000 px per second whatever
 the frame rate, and goes on selecting. The left button going up anywhere ends it (a subscription
 to the window's events, since the pointer may be outside the listing by then).
@@ -733,7 +748,7 @@ Lot E-01, after Evidence took more than 10 s to show its window in the author's 
   unmount or eject. A bus that never answers leaves the devices out; the window and the folder
   come at once. The watcher thread waits for the bus as long as it takes, holding nothing
   else. Evidence reaches no other bus (the session bus is not used).
-- **Each step logs when it ends**, with `RUST_LOG=evidence=info`: `renderer chosen`,
+- **Each step logs when it ends**, in the log (see "Log"): `renderer chosen`,
   `theme read`, `configuration read`, `application built`, `first view`, `window opened`,
   `folder listed`, `applications read`, `devices read`, counted from the start of the
   process (`startup`). In a hidden window on the reference laptop, debug build: first view at
@@ -747,6 +762,17 @@ Lot E-01, after Evidence took more than 10 s to show its window in the author's 
 The start in the author's session also had Mesa's shader cache threads (`disk`) running: if
 the log shows the time going between `first view` and `window opened`, the renderer (wgpu
 on the AMD chip) is the next suspect, not D-Bus.
+
+## Log
+
+Lot E-21. Evidence writes its log to `$XDG_STATE_HOME/sherlockos/evidence.log`
+(`~/.local/state/sherlockos/evidence.log`), beside the session's `session.log`, as well as to
+its standard error: the dock and the launcher throw that away, and Evidence's lines never
+reached the session's log. Without `RUST_LOG`, the filter is `warn,evidence=info`: the start's
+steps, each step of a drag and drop, what failed. The file is kept from one start to the next,
+created readable by its owner only (it names files); past 2 MiB (`log_file::MAX`) it moves to
+`evidence.log.old` and starts again, at a start as along the way. A panic is logged there before
+its usual message. To follow a drag: `tail -f ~/.local/state/sherlockos/evidence.log`.
 
 ## Performance
 
@@ -905,9 +931,19 @@ user's; no test calls the real UDisks.
   `evidence-menu-opening-` (halfway through unfolding).
 - `selection` and its scenarios (lot E-01): clicks with Ctrl, Shift and both, ranges from the
   anchor, Shift and the arrows, select all, the lasso (threshold, rows crossed, Ctrl, the
-  scroll at the edges, release, a press beside or on a name), Delete and F2 on several items,
+  scroll at the edges, release, none from a row), Delete and F2 on several items,
   and captures of two selected runs in `target/tmp/evidence-selection-dark-tiny-skia.png` and
   `-light-` with pixels checked: no seam inside a run, rounded corners at its ends only.
+- `a_press_on_an_item_takes_it_and_the_background_lassoes` and
+  `without_drag_and_drop_a_press_on_an_item_never_lassoes` (lot E-21): in the list, a press on
+  a row, on its name or in its date's column, then a move, sends a drag of that item to a thread
+  of the test, never a lasso; the selection whole from one of its items, an item outside it
+  alone, a slip under the threshold nothing, a plain or Ctrl press without a move acting on the
+  release, Ctrl and Shift presses adding to what is dragged; the background under the rows
+  lassoes; a tile of the grid and a line of the columns are taken, the grid's background
+  lassoes; without a thread, a press on a row selects it alone. Both failed before the lot.
+- `log_file` (lot E-21): the log's place in the state folder, kept from one start to the next,
+  readable by its owner only, moved aside past its size, at a start as along the way.
 - `sherlock_ui::animated`: the hover fade, and a reused row that starts from rest;
   `sherlock_ui::component`: no hover on a disabled control.
 - `mime-apps`: see `docs/mime-apps.md`.

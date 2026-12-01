@@ -11,7 +11,7 @@
 //! # A battery worn under this share of its design capacity (70 % by default).
 //! battery = on
 //! battery-percent = 70
-//! # Security updates waiting.
+//! # Updates found by sherlockos-update, waiting for the user.
 //! updates = on
 //! ```
 

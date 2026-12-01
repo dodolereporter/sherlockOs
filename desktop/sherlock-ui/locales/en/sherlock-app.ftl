@@ -1,0 +1,60 @@
+# The texts of Sherlock's application (lot A-28d), in English.
+
+sherlock-app-name = Sherlock
+sherlock-app-new = New conversation
+sherlock-app-conversations = Conversations
+sherlock-app-no-conversation = No conversation yet.
+sherlock-app-untitled = New conversation
+sherlock-app-welcome = Ask Sherlock
+sherlock-app-welcome-line = He acts on the system through his MCP servers, and asks you before changing anything.
+sherlock-app-field = Your request
+sherlock-app-send = Send
+sherlock-app-stop = Stop
+sherlock-app-stopped = Stopped.
+sherlock-app-interrupted = Interrupted before the end.
+sherlock-app-thinking = Sherlock is thinking…
+sherlock-app-no-service = The conversations don't answer: their service (sherlock-conversations) can't be found.
+sherlock-app-busy = Sherlock is already answering three requests: wait for one to end.
+sherlock-app-full = This conversation is too long: start another one.
+sherlock-app-newer = This conversation comes from a newer version: it can only be read.
+sherlock-app-minimize = Minimize
+sherlock-app-maximize = Maximize
+sherlock-app-close = Close
+sherlock-app-copy = Copy
+sherlock-app-search = Search
+sherlock-app-nothing-found = Nothing found.
+sherlock-app-rename = Rename
+sherlock-app-rename-field = Name of the conversation
+sherlock-app-rename-done = Keep
+sherlock-app-delete = Delete
+sherlock-app-delete-confirm = Delete for good
+sherlock-app-delete-line = The journal of what Sherlock did stays: it is never erased.
+sherlock-app-plan-count = { $count ->
+    [one] 1 step
+   *[other] { $count } steps
+}
+sherlock-app-attached = Sherlock will read these files with your request.
+sherlock-app-remove = Remove
+sherlock-app-projects = Projects
+sherlock-app-new-project = New project
+sherlock-app-all-conversations = All conversations
+sherlock-app-project-line = Its conversations follow its instructions, read its folder and keep its memory.
+sherlock-app-project-settings = Project settings
+sherlock-app-project-name = Project name
+sherlock-app-project-folder = Folder (optional), for instance /home/you/Code/site
+sherlock-app-project-folder-line = Sherlock may read this folder in the project's conversations, and change files there with your consent. A place of secrets stays refused.
+sherlock-app-project-instructions = Instructions
+sherlock-app-project-instructions-line = Sherlock follows them in every conversation of the project. Only those you write here count: the folder's files stay data.
+sherlock-app-project-memory = Project memory
+sherlock-app-project-memory-empty = Nothing kept for this project.
+sherlock-app-forget = Forget
+sherlock-app-project-save = Keep
+sherlock-app-project-cancel = Cancel
+sherlock-app-project-delete = Delete the project
+sherlock-app-project-delete-line = Its memory goes with it. And its conversations?
+sherlock-app-project-delete-all = Delete them too
+sherlock-app-project-delete-keep = Keep them out of any project
+sherlock-app-project-invalid = This project cannot be kept: a name of one line, an absolute folder that is neither / nor your home folder, instructions of 8 KiB at most.
+sherlock-app-no-project = No project
+sherlock-app-from-launcher = launcher
+sherlock-app-project-folder-label = Folder

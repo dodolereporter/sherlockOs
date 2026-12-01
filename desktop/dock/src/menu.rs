@@ -271,6 +271,9 @@ pub fn width(lines: &[Line]) -> f32 {
 pub enum Key {
     Next,
     Previous,
+    /// The up arrow: `Previous`, but on a dock at the bottom of the screen, where it opens the
+    /// previews of the ringed icon's windows (lot D-50).
+    Up,
     First,
     Last,
     Activate,
@@ -290,7 +293,8 @@ pub fn key(event: keyboard::Event) -> Option<Key> {
     };
     Some(match named {
         Named::ArrowDown | Named::ArrowRight => Key::Next,
-        Named::ArrowUp | Named::ArrowLeft => Key::Previous,
+        Named::ArrowUp => Key::Up,
+        Named::ArrowLeft => Key::Previous,
         Named::Home => Key::First,
         Named::End => Key::Last,
         Named::Enter | Named::Space => Key::Activate,
@@ -309,9 +313,9 @@ pub fn move_cursor(lines: &[Line], cursor: Option<usize>, key: Key) -> Option<us
     let position = cursor.and_then(|c| enabled.iter().position(|&i| i == c));
     match (key, position) {
         (Key::First, _) | (Key::Next, None) => first,
-        (Key::Last, _) | (Key::Previous, None) => last,
+        (Key::Last, _) | (Key::Previous | Key::Up, None) => last,
         (Key::Next, Some(p)) => enabled.get(p + 1).copied().or(first),
-        (Key::Previous, Some(p)) => p
+        (Key::Previous | Key::Up, Some(p)) => p
             .checked_sub(1)
             .and_then(|p| enabled.get(p).copied())
             .or(last),

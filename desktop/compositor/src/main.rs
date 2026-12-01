@@ -22,6 +22,7 @@
 
 use std::{
     ffi::{OsStr, OsString},
+    os::fd::AsFd,
     process::Command,
 };
 
@@ -30,6 +31,7 @@ use smithay::reexports::calloop::{
     EventLoop, LoopSignal,
     channel::{self, Event, Sender},
 };
+use system_services::journal;
 use tracing_subscriber::EnvFilter;
 
 fn main() -> Result<(), Error> {
@@ -44,18 +46,40 @@ fn main() -> Result<(), Error> {
     let nvidia_renders = matches!(&plan, Some(Ok((plan, _))) if plan.nvidia);
     if !options.nested && !nvidia_renders {
         // The real session renders with Mesa only, and so do the programs it launches: NVIDIA's
-        // EGL library is never loaded (it comes first on Debian), so that the card stays asleep.
+        // EGL library is never loaded (libglvnd tries it first), so that the card stays asleep.
         // When the NVIDIA card renders (lot D-40), its own EGL is needed, and it is awake anyway.
         // SAFETY: no thread exists yet: only the arguments and the environment have been read.
         unsafe { mesa::restrict_egl_to_mesa() };
     }
 
+    // The login screen's standard error is greetd's console, behind the picture: it goes to
+    // the journal instead, as `sherlockos-greeter` (lot D-24i). Its greeter is told, through
+    // `JOURNAL_STREAM`, and takes a stream of its own.
+    let journal = options.greeter
+        && journal::take_stderr(
+            journal::GREETER,
+            std::env::var(journal::STREAM_VAR).ok().as_deref(),
+            journal::When::LostOrJournal,
+        );
+    let stream = journal
+        .then(|| journal::stream_id(std::io::stderr().as_fd()))
+        .flatten();
     // Log level from RUST_LOG (for example `RUST_LOG=compositor=debug`), info otherwise.
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
+    let logs = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .init();
+        .with_writer(journal::Stderr::new(journal));
+    // The journal dates each line itself.
+    match journal {
+        true => logs.without_time().init(),
+        false => logs.init(),
+    }
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        greeter = options.greeter,
+        journal,
+        "compositor starting"
+    );
 
     let mut event_loop = EventLoop::try_new()?;
     let mut state = State::new(&event_loop)?;
@@ -130,8 +154,15 @@ fn main() -> Result<(), Error> {
     let launch = {
         let (command, socket) = (options.command.clone(), socket.clone());
         let (signal, left) = (signal.clone(), left.clone());
+        let stream = stream.clone();
         move |_: &mut State, display: Option<u32>| {
-            if let Err(err) = spawn(&command, &socket, display, signal, left) {
+            let child = Child {
+                command: &command,
+                socket: &socket,
+                display,
+                journal: stream.as_deref(),
+            };
+            if let Err(err) = spawn(child, signal, left) {
                 tracing::warn!("{err}");
             }
         }
@@ -143,7 +174,13 @@ fn main() -> Result<(), Error> {
     };
     if let Err(err) = xwayland {
         tracing::warn!("no X11 applications: {err}");
-        spawn(&options.command, &socket, None, signal, left)?;
+        let child = Child {
+            command: &options.command,
+            socket: &socket,
+            display: None,
+            journal: stream.as_deref(),
+        };
+        spawn(child, signal, left)?;
     }
 
     // Each iteration ends with the cleanup, and is measured from the end of the previous one:
@@ -164,27 +201,42 @@ fn main() -> Result<(), Error> {
     Ok(())
 }
 
+/// The command the compositor launches, and what it gives it.
+struct Child<'a> {
+    command: &'a [OsString],
+    /// The Wayland socket.
+    socket: &'a OsStr,
+    /// The X11 display, once XWayland is ready.
+    display: Option<u32>,
+    /// The journal stream the standard error is connected to, in the login screen (lot D-24i).
+    journal: Option<&'a str>,
+}
+
 /// Launches the command, if there is one, with the compositor's Wayland socket and its X11
 /// display. Both go through the child's environment only: ours keeps the host session's. Without
 /// an X11 display, the child does not inherit the host's, where its X11 windows would open
 /// outside the compositor. Once it ends, `left` hears it (the login screen), or `signal` stops
 /// the loop.
 fn spawn(
-    command: &[OsString],
-    socket: &OsStr,
-    display: Option<u32>,
+    launched: Child,
     signal: Option<LoopSignal>,
     left: Option<Sender<()>>,
 ) -> Result<(), Error> {
-    let Some((program, arguments)) = command.split_first() else {
+    let Some((program, arguments)) = launched.command.split_first() else {
         return Ok(());
     };
     let mut child = Command::new(program);
-    child.args(arguments).env("WAYLAND_DISPLAY", socket);
-    match display {
+    child
+        .args(arguments)
+        .env("WAYLAND_DISPLAY", launched.socket);
+    match launched.display {
         Some(n) => child.env("DISPLAY", format!(":{n}")),
         None => child.env_remove("DISPLAY"),
     };
+    // Its standard error is ours, the journal: it takes a stream of its own (lot D-24i).
+    if let Some(stream) = launched.journal {
+        child.env(journal::STREAM_VAR, stream);
+    }
     let mut child = child.spawn()?;
     // A thread waits for the command to end, so that it does not stay a zombie.
     std::thread::spawn(move || {

@@ -28,11 +28,13 @@ pub enum Page {
     Clipboard,
     Accessibility,
     DefaultApps,
+    Updates,
     Sherlock,
+    About,
 }
 
 impl Page {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Displays,
         Self::Sound,
         Self::Bluetooth,
@@ -47,7 +49,9 @@ impl Page {
         Self::Clipboard,
         Self::Accessibility,
         Self::DefaultApps,
+        Self::Updates,
         Self::Sherlock,
+        Self::About,
     ];
 
     pub fn name(self) -> &'static str {
@@ -66,7 +70,9 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD.get(),
             Self::Accessibility => t::ACCESSIBILITY.get(),
             Self::DefaultApps => t::DEFAULT_APPS.get(),
+            Self::Updates => t::UPDATES.get(),
             Self::Sherlock => t::SHERLOCK.get(),
+            Self::About => t::ABOUT.get(),
         }
     }
 
@@ -87,7 +93,9 @@ impl Page {
             Self::Clipboard => t::CLIPBOARD_ABOUT.get(),
             Self::Accessibility => t::ACCESSIBILITY_ABOUT.get(),
             Self::DefaultApps => t::DEFAULT_APPS_ABOUT.get(),
+            Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
+            Self::About => t::ABOUT_ABOUT.get(),
         }
     }
 
@@ -108,7 +116,9 @@ impl Page {
             Self::Clipboard => "clipboard",
             Self::Accessibility => "accessibility",
             Self::DefaultApps => "apps",
+            Self::Updates => "updates",
             Self::Sherlock => "sherlock",
+            Self::About => "about",
         }
     }
 
@@ -124,7 +134,7 @@ impl Page {
             Self::Network => Icon::Network,
             Self::Energy => Icon::Battery,
             Self::Appearance => Icon::Image,
-            Self::Dock => Icon::Gallery,
+            Self::Dock => Icon::Dock,
             Self::Keyboard => Icon::Keyboard,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
@@ -132,7 +142,9 @@ impl Page {
             Self::Clipboard => Icon::Document,
             Self::Accessibility => Icon::Eye,
             Self::DefaultApps => Icon::Grid,
+            Self::Updates => Icon::Restart,
             Self::Sherlock => Icon::Inspector,
+            Self::About => Icon::Information,
         }
     }
 }
@@ -211,10 +223,32 @@ pub enum Setting {
     PresencePanel,
     PresenceCompanion,
     PresenceBar,
+    Version,
+    Build,
+    Kernel,
+    ReleaseNotes,
+    Machine,
+    Processor,
+    Memory,
+    Graphics,
+    Disk,
+    UpdateStatus,
+    SecurityFixes,
+    OurPackages,
+    ArchPackages,
+    Firmware,
+    Drivers,
+    FlatpakApps,
+    UpdateMode,
+    UpdateTime,
+    UpdateBattery,
+    UpdateQuiet,
+    Snapshot,
+    History,
 }
 
 impl Setting {
-    pub const ALL: [Self; 78] = [
+    pub const ALL: [Self; 100] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -293,6 +327,28 @@ impl Setting {
         Self::PresencePanel,
         Self::PresenceCompanion,
         Self::PresenceBar,
+        Self::Version,
+        Self::Build,
+        Self::Kernel,
+        Self::ReleaseNotes,
+        Self::Machine,
+        Self::Processor,
+        Self::Memory,
+        Self::Graphics,
+        Self::Disk,
+        Self::UpdateStatus,
+        Self::SecurityFixes,
+        Self::OurPackages,
+        Self::ArchPackages,
+        Self::Firmware,
+        Self::Drivers,
+        Self::FlatpakApps,
+        Self::UpdateMode,
+        Self::UpdateTime,
+        Self::UpdateBattery,
+        Self::UpdateQuiet,
+        Self::Snapshot,
+        Self::History,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -402,6 +458,44 @@ impl Setting {
                 t::PRESENCE_WORDS.get(),
             ),
             Self::PresenceBar => (Sherlock, t::PRESENCE_BAR.get(), t::PRESENCE_WORDS.get()),
+            Self::Version => (About, t::VERSION.get(), t::VERSION_WORDS.get()),
+            Self::Build => (About, t::BUILD.get(), t::VERSION_WORDS.get()),
+            Self::Kernel => (About, t::KERNEL.get(), t::VERSION_WORDS.get()),
+            Self::ReleaseNotes => (About, t::RELEASE_NOTES.get(), t::VERSION_WORDS.get()),
+            Self::Machine => (About, t::MACHINE.get(), t::MACHINE_WORDS.get()),
+            Self::Processor => (About, t::PROCESSOR.get(), t::MACHINE_WORDS.get()),
+            Self::Memory => (About, t::MEMORY_SIZE.get(), t::MACHINE_WORDS.get()),
+            Self::Graphics => (About, t::GRAPHICS.get(), t::MACHINE_WORDS.get()),
+            Self::Disk => (About, t::DISK.get(), t::MACHINE_WORDS.get()),
+            Self::UpdateStatus => (Updates, t::UPDATE_STATUS.get(), t::UPDATES_WORDS.get()),
+            Self::SecurityFixes => (Updates, t::SECURITY_FIXES.get(), t::SECURITY_WORDS.get()),
+            Self::OurPackages => (Updates, t::OUR_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::ArchPackages => (Updates, t::ARCH_PACKAGES.get(), t::PACKAGES_WORDS.get()),
+            Self::Firmware => (Updates, t::FIRMWARE.get(), t::FIRMWARE_WORDS.get()),
+            Self::Drivers => (Updates, t::DRIVERS.get(), t::DRIVERS_WORDS.get()),
+            Self::FlatpakApps => (Updates, t::FLATPAK_APPS.get(), t::FLATPAK_WORDS.get()),
+            Self::UpdateMode => (
+                Updates,
+                t::UPDATE_MODE.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateTime => (
+                Updates,
+                t::UPDATE_TIME.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateBattery => (
+                Updates,
+                t::UPDATE_BATTERY.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::UpdateQuiet => (
+                Updates,
+                t::UPDATE_QUIET.get(),
+                t::UPDATE_SETTINGS_WORDS.get(),
+            ),
+            Self::Snapshot => (Updates, t::SNAPSHOT.get(), t::SNAPSHOT_WORDS.get()),
+            Self::History => (Updates, t::HISTORY.get(), t::HISTORY_WORDS.get()),
         }
     }
 
@@ -443,7 +537,13 @@ impl Setting {
             },
             Page::Accessibility => File::Appearance,
             Page::Displays if self == Self::MainCard => File::Graphics,
-            Page::Displays | Page::Sound | Page::Bluetooth | Page::Network | Page::DefaultApps => {
+            Page::Displays
+            | Page::Sound
+            | Page::Bluetooth
+            | Page::Network
+            | Page::DefaultApps
+            | Page::About
+            | Page::Updates => {
                 return None;
             }
         };

@@ -4,11 +4,13 @@
 //! process group, no death signal, and a thread reaps it when it exits.
 
 use std::ffi::OsString;
-use std::io;
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use iced_exwlshell::reexport::{ActivationTokenSink, XdgActivationTokenV1State};
 
@@ -125,12 +127,128 @@ pub fn launcher_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
         .unwrap_or_else(|| LAUNCHER.into())
 }
 
-/// Opens the launcher, where Sherlock is asked, as Super + Space does (lot D-21m): the click
-/// on Sherlock's icon until Sherlock has a window of its own (A-19). Started again while open,
-/// the launcher closes, as with the shortcut.
+/// Opens the launcher, as Super + Space does (lot D-21m). Started again while open, the
+/// launcher closes, as with the shortcut.
 pub fn open_launcher() -> Result<u32, LaunchError> {
     let program = launcher_program(|key| std::env::var_os(key));
     spawn::<&str>(&program, &[], None, None)
+}
+
+/// Sherlock's application, found as the launcher is: beside the session's programs, else in
+/// the `PATH`.
+pub fn sherlock_app_program(var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
+    var("SHERLOCKOS_BIN")
+        .map(|dir| Path::new(&dir).join(crate::items::SHERLOCK_APP))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| crate::items::SHERLOCK_APP.into())
+}
+
+/// Opens Sherlock's application (ADR 0058, lot A-28h) with the activation `token` of the click:
+/// started again while open, it hands `show` to the one open and leaves. Without it (not
+/// installed), his panel in the launcher, as before (`open_sherlock`, lot D-21o).
+pub fn open_sherlock_app(token: Option<&str>) {
+    let program = sherlock_app_program(|key| std::env::var_os(key));
+    match spawn::<&str>(&program, &[], None, token) {
+        Ok(pid) => tracing::info!(pid, "Sherlock's application"),
+        Err(error) => {
+            tracing::warn!(%error, "no Sherlock's application: his panel instead");
+            open_sherlock();
+        }
+    }
+}
+
+/// What a click on Sherlock did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opened {
+    /// The launcher's service was asked for Sherlock's panel.
+    Service,
+    /// No service listens: a launcher was started, this process.
+    Started(u32),
+}
+
+/// Opens Sherlock's panel through the launcher's resident service, `sherlock` (lot D-21o): the
+/// click on Sherlock's icon when his application is missing (ADR 0058). Each
+/// click used to start a new launcher (lot P-02 made it resident), which handed `toggle` to
+/// the service and left; the panel of the search showed, or nothing when two clicks crossed.
+/// A second click closes the panel. On a thread: a click never waits for the service.
+pub fn open_sherlock() {
+    let socket = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(LAUNCHER_SOCKET));
+    let spawned = std::thread::Builder::new()
+        .name(String::from("open-sherlock"))
+        .spawn(
+            move || match sherlock_through(socket.as_deref(), open_launcher) {
+                Ok(Opened::Service) => tracing::info!("Sherlock's panel, through the launcher"),
+                Ok(Opened::Started(pid)) => tracing::info!(pid, "no launcher service: started"),
+                Err(error) => tracing::warn!(%error, "cannot open the launcher"),
+            },
+        );
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "cannot ask for Sherlock's panel");
+    }
+}
+
+/// Asks the service at `socket` for Sherlock's panel; `start` runs only when nobody answers.
+pub fn sherlock_through(
+    socket: Option<&Path>,
+    start: impl FnOnce() -> Result<u32, LaunchError>,
+) -> Result<Opened, LaunchError> {
+    if let Some(socket) = socket {
+        match ask_service(socket, "sherlock") {
+            Ok(()) => return Ok(Opened::Service),
+            Err(error) => tracing::debug!(%error, "the launcher's service did not answer"),
+        }
+    }
+    start().map(Opened::Started)
+}
+
+/// The socket of the launcher's resident service in `$XDG_RUNTIME_DIR` (`docs/launcher.md`,
+/// Resident service): one line per request, which it answers with `ok`.
+pub const LAUNCHER_SOCKET: &str = "launcher.sock";
+
+/// How long the dock waits for the launcher's service, as the launcher's own clients do.
+const SERVICE_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Hides the launcher if its service shows it (lot D-51): `hide`, which leaves a hidden
+/// launcher hidden. On a thread: a press never waits for the service. Without a service (none
+/// started, a launcher run on its own, another session), nothing happens.
+pub fn hide_launcher() {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+    else {
+        return;
+    };
+    let path = dir.join(LAUNCHER_SOCKET);
+    let spawned = std::thread::Builder::new()
+        .name(String::from("hide-launcher"))
+        .spawn(move || {
+            if let Err(error) = ask_service(&path, "hide") {
+                tracing::debug!(%error, "the launcher was not asked to hide");
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "cannot ask the launcher to hide");
+    }
+}
+
+/// Sends `line` to the service listening at `path`; `Ok` once it answered `ok`.
+pub fn ask_service(path: &Path, line: &str) -> io::Result<()> {
+    let mut stream = UnixStream::connect(path)?;
+    stream.set_read_timeout(Some(SERVICE_TIMEOUT))?;
+    stream.set_write_timeout(Some(SERVICE_TIMEOUT))?;
+    stream.write_all(format!("{line}\n").as_bytes())?;
+    let mut reply = String::new();
+    stream.take(64).read_to_string(&mut reply)?;
+    match reply.trim() {
+        "ok" => Ok(()),
+        other => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("the service answered {other:?}"),
+        )),
+    }
 }
 
 /// Starts `program` with `args`, in `dir`, and returns at once.
@@ -213,6 +331,70 @@ pub fn give_token(process: &mut Command, token: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_launcher_is_asked_to_hide_through_its_service() {
+        let dir = std::env::temp_dir().join(format!("dock-hide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let path = dir.join(LAUNCHER_SOCKET);
+        assert!(ask_service(&path, "hide").is_err(), "nobody listening");
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
+        let service = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a client");
+            let mut line = [0; 5];
+            stream.read_exact(&mut line).expect("its line");
+            stream.write_all(b"ok\n").expect("answered");
+            line
+        });
+        assert!(ask_service(&path, "hide").is_ok(), "answered ok");
+        assert_eq!(&service.join().expect("the service"), b"hide\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Lot D-21o: a click on Sherlock asks the resident launcher for his panel, and starts a
+    /// launcher only when no service answers.
+    #[test]
+    fn a_click_on_sherlock_asks_the_service_and_starts_nothing() {
+        let dir = std::env::temp_dir().join(format!("dock-sherlock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let path = dir.join(LAUNCHER_SOCKET);
+        let listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
+        let service = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a client");
+            let mut line = [0; 9];
+            stream.read_exact(&mut line).expect("its line");
+            stream.write_all(b"ok\n").expect("answered");
+            line
+        });
+        let started = std::cell::Cell::new(0);
+        let start = || {
+            started.set(started.get() + 1);
+            Ok(42)
+        };
+        assert!(matches!(
+            sherlock_through(Some(&path), start),
+            Ok(Opened::Service)
+        ));
+        assert_eq!(&service.join().expect("the service"), b"sherlock\n");
+        assert_eq!(started.get(), 0, "no launcher started");
+        // Nobody listens any more, or no runtime folder: a launcher is started.
+        let start = || {
+            started.set(started.get() + 1);
+            Ok(42)
+        };
+        assert!(matches!(
+            sherlock_through(Some(&path), start),
+            Ok(Opened::Started(42))
+        ));
+        assert!(matches!(
+            sherlock_through(None, || Ok(7)),
+            Ok(Opened::Started(7))
+        ));
+        assert_eq!(started.get(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn app(exec: &str) -> DesktopEntry {
         let text = format!(

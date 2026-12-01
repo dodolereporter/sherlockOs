@@ -3,6 +3,7 @@
 //! that reads the file follows it live.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -489,6 +490,12 @@ pub enum Message {
     /// The « Énergie » page: the battery, the backlight and the profiles read, a change asked
     /// or done (lot D-32).
     Energy(crate::energy::Msg),
+    /// « À propos »: the system and the machine read (lot D-26e); its link to the release notes.
+    About(Box<crate::about::About>),
+    OpenReleaseNotes,
+    /// « Mises à jour » (lot D-26k): the settings and the state read, a change, an action of
+    /// the service asked.
+    Updates(crate::updates::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -579,6 +586,11 @@ pub struct App {
     pub(crate) bluetooth: crate::bluetooth::State,
     /// The battery, the backlight and the energy profiles (lot D-32).
     pub(crate) energy: crate::energy::Energy,
+    /// The system and the machine, once read (« À propos », lot D-26e), and where from.
+    pub(crate) about: Option<crate::about::About>,
+    pub(crate) about_roots: crate::about::Roots,
+    /// What `sherlockos-update` is set to and did (lot D-26k).
+    pub(crate) updates: crate::updates::View,
     /// The installed applications and their associations, once read.
     pub(crate) catalog: Option<Arc<Catalog>>,
     /// Files that cannot be changed: unreadable, not text, or not writable. Their settings
@@ -670,6 +682,9 @@ impl App {
             sound: Sound::Loading,
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
+            about: None,
+            about_roots: crate::about::Roots::default(),
+            updates: crate::updates::View::default(),
             catalog: None,
             locked,
             sound_queue: Vec::new(),
@@ -710,14 +725,28 @@ impl App {
             true => app.open_network(),
             false => Task::none(),
         };
+        let about = match app.page == Page::About {
+            true => app.read_about(),
+            false => Task::none(),
+        };
         let energy = match app.page == Page::Energy {
             true => app.energy.update(crate::energy::Msg::Tick),
             false => Task::none(),
         };
         let energy = energy.map(Message::Energy);
+        let updates = match app.page == Page::Updates {
+            true => Task::batch([
+                app.updates.update(crate::updates::Msg::Tick),
+                app.updates.update(crate::updates::Msg::ReadExtras),
+            ]),
+            false => Task::none(),
+        };
+        let updates = updates.map(Message::Updates);
         (
             app,
-            Task::batch([load, audio, catalog, bluetooth, network, energy]),
+            Task::batch([
+                load, audio, catalog, bluetooth, network, about, energy, updates,
+            ]),
         )
     }
 
@@ -738,6 +767,23 @@ impl App {
             async move { Arc::new(Catalog::load(dirs, &desktops, &locales)) },
             Message::Catalog,
         )
+    }
+
+    /// Reads the system and the machine off the interface thread.
+    fn read_about(&self) -> Task<Message> {
+        let roots = self.about_roots.clone();
+        Task::perform(async move { crate::about::read(&roots) }, |about| {
+            Message::About(Box::new(about))
+        })
+    }
+
+    /// The default browser's command that opens the release notes of the system whose home
+    /// is `home` (`HOME_URL` of `os-release`): none without a home or a browser.
+    pub(crate) fn browser_for(&self, home: Option<&str>) -> Option<(OsString, Vec<OsString>)> {
+        let url = format!("{}/releases", home?.trim_end_matches('/'));
+        let catalog = self.catalog.as_ref()?;
+        let browser = catalog.default_for("x-scheme-handler/https")?;
+        catalog.command(browser, &[std::path::PathBuf::from(url)])
     }
 
     /// Time on the clock of the animations.
@@ -827,12 +873,18 @@ impl App {
                 .map(|()| Message::Energy(crate::energy::Msg::Tick)),
             false => Subscription::none(),
         };
+        // The settings and the state of the updates, read again while their page is open.
+        let updates = match self.page == Page::Updates {
+            true => Subscription::run_with((), crate::energy::ticks)
+                .map(|()| Message::Updates(crate::updates::Msg::Tick)),
+            false => Subscription::none(),
+        };
         let asked = Subscription::run(crate::instance::asked).map(Message::Show);
         // A popup the compositor closed, or the window (lot CR-01b).
         let closed = window::close_events().map(Message::WindowClosed);
         Subscription::batch([
             frames, tab, keys, appearance, screens, files, sound, bluetooth, network, energy,
-            asked, closed,
+            updates, asked, closed,
         ])
     }
 
@@ -871,8 +923,21 @@ impl App {
                 return Task::batch([shown, raise]);
             }
             Message::Network(change) => return self.update_network(change),
+            Message::About(about) => self.about = Some(*about),
+            Message::OpenReleaseNotes => {
+                let home = self.about.as_ref().and_then(|a| a.home.clone());
+                if let Some((program, args)) = self.browser_for(home.as_deref()) {
+                    return Task::future(async move {
+                        crate::about::launch(program, args);
+                    })
+                    .discard();
+                }
+            }
             Message::Energy(message) => {
                 return self.energy.update(message).map(Message::Energy);
+            }
+            Message::Updates(message) => {
+                return self.updates.update(message).map(Message::Updates);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1177,11 +1242,23 @@ impl App {
                 self.sidebar.show(now, false);
                 return self.memory.read();
             }
+            // The system and the machine, read as the page opens (lot D-26e).
+            if page == Page::About {
+                self.sidebar.show(now, false);
+                return self.read_about();
+            }
             // The battery, the backlight and the profiles, read as the page opens (lot D-32).
             if page == Page::Energy {
                 self.sidebar.show(now, false);
                 let tick = crate::energy::Msg::Tick;
                 return self.energy.update(tick).map(Message::Energy);
+            }
+            // The settings and the state of the updates, read as the page opens (lot D-26k).
+            if page == Page::Updates {
+                self.sidebar.show(now, false);
+                let tick = self.updates.update(crate::updates::Msg::Tick);
+                let extras = self.updates.update(crate::updates::Msg::ReadExtras);
+                return Task::batch([tick, extras]).map(Message::Updates);
             }
         }
         self.sidebar.show(now, false);

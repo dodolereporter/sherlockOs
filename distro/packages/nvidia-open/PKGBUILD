@@ -11,9 +11,13 @@ pkgname=(nvidia-open nvidia-open-lts)
 _linux="${SHERLOCKOS_LINUX:-0-1}"
 _linux_lts="${SHERLOCKOS_LINUX_LTS:-0-1}"
 _nvidia="${SHERLOCKOS_NVIDIA:-0-1}"
-pkgver="${_nvidia%-*}"
-# The release of NVIDIA's packages, then ours: a new kernel set gives a new release.
-pkgrel="${_nvidia##*-}.1"
+# NVIDIA's version, then both kernels' (lot S-33): a kernel that moves alone, NVIDIA's staying,
+# still gives a newer package, built for it, which pacman installs with it. With NVIDIA's version
+# alone, the package built for the new kernel had the number of the one installed: pacman kept the
+# old one, whose module and dependency name the old kernel. pkgrel is NVIDIA's release.
+_nvidia_version="${_nvidia%-*}"
+pkgver="${_nvidia_version}_${_linux//-/.}_${_linux_lts//-/.}"
+pkgrel="${_nvidia##*-}"
 # No epoch, although Arch's nvidia-open-lts has one: it would put a colon in the file's name, which
 # the CI's artifacts refuse. Ours win by the order of the repositories, not by their version.
 pkgdesc='NVIDIA open kernel modules, for the kernels of SherlockOS'
@@ -35,7 +39,7 @@ build() {
   for headers in linux-headers linux-lts-headers; do
     release="$(_release "$headers")"
     [[ -n "$release" ]] || return 1
-    fakeroot dkms build --dkmstree "$srcdir" -m "nvidia/$pkgver" -k "$release"
+    fakeroot dkms build --dkmstree "$srcdir" -m "nvidia/$_nvidia_version" -k "$release"
   done
 }
 
@@ -44,7 +48,7 @@ _package_for() {
   local release
   release="$(_release "$1")"
   install -Dt "$pkgdir/usr/lib/modules/$release/extramodules" -m644 \
-    "$srcdir/nvidia/$pkgver/$release/$CARCH/module/"*.ko
+    "$srcdir/nvidia/$_nvidia_version/$release/$CARCH/module/"*.ko
   find "$pkgdir" -name '*.ko' -exec zstd --quiet --rm -19 {} +
   install -Dm644 /usr/share/licenses/nvidia-open-dkms/LICENSE \
     "$pkgdir/usr/share/licenses/$2/LICENSE"
@@ -52,7 +56,7 @@ _package_for() {
 
 package_nvidia-open() {
   pkgdesc='NVIDIA open kernel modules, for the linux kernel of SherlockOS'
-  depends=("linux=$_linux" "nvidia-utils=$pkgver" libglvnd)
+  depends=("linux=$_linux" "nvidia-utils=$_nvidia_version" libglvnd)
   conflicts=(nvidia)
   provides=(NVIDIA-MODULE)
   _package_for linux-headers nvidia-open
@@ -60,7 +64,7 @@ package_nvidia-open() {
 
 package_nvidia-open-lts() {
   pkgdesc='NVIDIA open kernel modules, for the linux-lts kernel of SherlockOS'
-  depends=("linux-lts=$_linux_lts" "nvidia-utils=$pkgver" libglvnd)
+  depends=("linux-lts=$_linux_lts" "nvidia-utils=$_nvidia_version" libglvnd)
   conflicts=(nvidia-lts)
   provides=(NVIDIA-MODULE)
   _package_for linux-lts-headers nvidia-open-lts

@@ -19,6 +19,7 @@
 #   SHERLOCKOS_UPDATE_MIGRATE   the migrations, /usr/lib/sherlockos/sherlockos-migrate
 #   SHERLOCKOS_UPDATE_SNAPSHOTS snapper's snapshots, /.snapshots by default
 #   SHERLOCKOS_UPDATE_PACNEW    the .pacnew handler, /usr/lib/sherlockos/sherlockos-pacnew
+#   SHERLOCKOS_UPDATE_SECURITY  Arch's security advisories, https://security.archlinux.org/all.json
 set -euo pipefail
 umask 022
 export LC_ALL=C
@@ -36,15 +37,18 @@ power="${SHERLOCKOS_UPDATE_POWER:-/sys/class/power_supply}"
 migrate="${SHERLOCKOS_UPDATE_MIGRATE:-/usr/lib/sherlockos/sherlockos-migrate}"
 snapshots="${SHERLOCKOS_UPDATE_SNAPSHOTS:-/.snapshots}"
 pacnew="${SHERLOCKOS_UPDATE_PACNEW:-/usr/lib/sherlockos/sherlockos-pacnew}"
+# The advisories of Arch's security tracker: which updates of the plan fix one.
+advisories="${SHERLOCKOS_UPDATE_SECURITY:-https://security.archlinux.org/all.json}"
 # Programs during which nothing is installed: games (Steam's launcher, gamescope).
 busy_programs=(gamescope gamescope-wl reaper)
 # Units that must still be active after the update when they were before.
 critical_units=(dbus.service systemd-logind.service NetworkManager.service greetd.service)
 # Packages after whose update the machine should restart.
-restart_packages='^(linux|linux-lts|nvidia-open|nvidia-open-lts|nvidia-utils|systemd|glibc|mesa|sherlockos-compositor)$'
+restart_packages='^(linux|linux-lts|nvidia-open|nvidia-open-lts|nvidia-utils|broadcom-wl|broadcom-wl-lts|systemd|glibc|mesa|sherlockos-compositor)$'
 lock=/run/lock/sherlockos-update.lock
-# Each kernel and the package of its NVIDIA modules, which depends on its exact version (ADR 0042).
-kernel_modules=(linux:nvidia-open linux-lts:nvidia-open-lts)
+# Each kernel and the packages of its modules built by the kernel set (NVIDIA's, Broadcom's wl),
+# which depend on its exact version (ADR 0042).
+kernel_modules=(linux:nvidia-open linux-lts:nvidia-open-lts linux:broadcom-wl linux-lts:broadcom-wl-lts)
 tag_pattern='^repo-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$'
 
 log() {
@@ -99,19 +103,31 @@ valid_setting() {
 }
 
 # The state Control Room reads: one key=value per line, replaced as a whole. The keys given
-# replace their old lines; result and reason always go together.
+# replace their old lines; result and reason always go together. A restart goes with the boot it
+# is asked from: once the machine has restarted, Control Room no longer asks for it.
 record() {
-    local file="$state/state" pair keys="checked|reason"
+    local file="$state/state" pair keys="checked|reason" boot=()
     for pair in "$@"; do
         keys="$keys|${pair%%=*}"
+        if [[ "$pair" == restart=* ]]; then
+            keys="$keys|boot"
+            boot=("boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)")
+        fi
     done
     mkdir -p "$state"
     {
         grep -v -E "^($keys)=" "$file" 2>/dev/null || true
         printf 'checked=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        printf '%s\n' "$@"
+        printf '%s\n' "$@" "${boot[@]}"
     } >"$file.new"
     mv -f "$file.new" "$file"
+}
+
+# The step a run is at, for Control Room's progress: this process and the step, in
+# $state/progress, replaced as a whole and removed when the process ends (docs/updates.md).
+step() {
+    printf 'pid=%s\nstep=%s\n' "$$" "$1" >"$state/progress.new"
+    mv -f "$state/progress.new" "$state/progress"
 }
 
 # One update at a time, and never while pacman runs.
@@ -185,6 +201,36 @@ make_plan() {
         fail "the databases cannot be downloaded"
     pacman -Qu --dbpath "$db" 2>/dev/null |
         awk 'NF == 4 && $3 == "->" { print $1, $2, $4 }' >"$state/plan" || true
+    # The packages of [sherlockos], to tell ours from Arch's in Control Room.
+    pacman -Sl --dbpath "$db" sherlockos 2>/dev/null | awk '{ print $2 }' >"$state/ours" || true
+}
+
+# The updates of the plan that fix an advisory of Arch's security tracker: the version installed
+# is before the fixed one, the version planned is not. Listed in $state/security, one
+# "name advisory severity type" per line, counted in the state; nothing when the tracker cannot
+# be read. Never fails the check.
+check_security() {
+    local name old new group fixed severity type
+    rm -f "$state/security.json"
+    if ! curl -fsSL --proto '=https,file' --proto-redir '=https' --max-redirs 3 --max-time 60 \
+        --max-filesize 33554432 -o "$state/security.json" "$advisories"; then
+        log "warning: Arch's security advisories cannot be read"
+        return 0
+    fi
+    # One pass of jq over the tracker: the advisories fixed that name a package of the plan.
+    jq -r --rawfile plan "$state/plan" '
+        ($plan | split("\n") | map(select(length > 0) | split(" ")) | map({(.[0]): .}) | add // {}) as $p
+        | .[] | select(.status != "Not affected" and (.fixed | type) == "string") as $g
+        | $g.packages[] | select($p[.]) as $n
+        | [$n, $p[$n][1], $p[$n][2], $g.name, $g.fixed, ($g.severity // "Unknown"), ($g.type // "")] | @tsv
+    ' "$state/security.json" 2>/dev/null |
+        while IFS=$'\t' read -r name old new group fixed severity type; do
+            [[ "$(vercmp "$old" "$fixed")" -lt 0 && "$(vercmp "$new" "$fixed")" -ge 0 ]] || continue
+            printf '%s %s %s %s\n' "$name" "$group" "$severity" "$type"
+        done | sort -u >"$state/security.new" || true
+    mv -f "$state/security.new" "$state/security"
+    rm -f "$state/security.json"
+    log "security: $(wc -l <"$state/security") advisory(ies) fixed by the update"
 }
 
 # The value of a field of `pacman -Si` or `-Qi`, continuation lines included, for the first
@@ -226,6 +272,7 @@ kernel_guard() {
 
 check() {
     local count reasons
+    step check
     check_firmware
     follow_index
     # A system just installed names no release until it has read a first index: there is nothing
@@ -239,18 +286,24 @@ check() {
     count="$(wc -l <"$state/plan")"
     if [[ "$count" -eq 0 ]]; then
         log "up to date"
-        record result=up-to-date available=0
+        : >"$state/security"
+        record result=up-to-date available=0 security=0
         return 0
     fi
     log "$count package(s) to update:"
     sed 's/^/  /' "$state/plan"
+    check_security
     if ! reasons="$(kernel_guard)"; then
         log "$reasons"
-        record result=held "available=$count" "reason=$(head -n 1 <<<"$reasons")"
+        record result=held "available=$count" "security=$(security_count)" "reason=$(head -n 1 <<<"$reasons")"
         return 20
     fi
-    record result=available "available=$count"
+    record result=available "available=$count" "security=$(security_count)"
     return 10
+}
+
+security_count() {
+    wc -l <"$state/security" 2>/dev/null || echo 0
 }
 
 # Whether the scheduled time has come since the last run: the last occurrence of the time of
@@ -284,6 +337,7 @@ update_flatpaks() {
         log "flatpak: waiting: $reason"
         return 0
     fi
+    step applications
     code=0
     timeout 1h flatpak update --system --noninteractive --assumeyes 2>&1 | sed 's/^/flatpak (system): /' ||
         code=$?
@@ -417,6 +471,7 @@ migrated=no
 apply_migrations() {
     local pre="$1" failed
     migrations_pending || return 0
+    step migrations
     if "$migrate" run | tee "$state/migrate.out"; then
         migrated=yes
         return 0
@@ -515,6 +570,7 @@ install_plan() {
     if ! command -v snapper >/dev/null || ! snapper --no-dbus -c root list >/dev/null 2>&1; then
         install_failed "no snapshot can be taken (snapper, configuration root): nothing installed"
     fi
+    step snapshot
     # The description shows in the boot menu: interface text, in French.
     # check-language: allow-next-line
     pre="$(snapshot --type pre --description "Avant la mise à jour du $(date +%d/%m/%Y)")" ||
@@ -530,6 +586,7 @@ install_plan() {
         cp -f "$sync" "/var/lib/pacman/sync/.$(basename "$sync").new"
         mv -f "/var/lib/pacman/sync/.$(basename "$sync").new" "/var/lib/pacman/sync/$(basename "$sync")"
     done
+    step install
     mapfile -t keyrings < <(awk '$1 ~ /-keyring$/ { print $1 }' "$state/plan")
     # snap-pac's own snapshots are skipped: the two of the update are enough.
     if [[ ${#keyrings[@]} -gt 0 ]]; then
@@ -548,6 +605,7 @@ install_plan() {
     apply_migrations "$pre"
     handle_pacnew
 
+    step checks
     pacman -Dk >/dev/null 2>&1 || problems="the package database is not consistent"
     for unit in $active_before; do
         systemctl is-active --quiet "$unit" 2>/dev/null || problems="${problems:+$problems; }$unit stopped"
@@ -601,6 +659,7 @@ run() {
         mark_run
         return 0
     fi
+    step download
     pacman -Swu --dbpath "$state/db" --noconfirm >/dev/null || fail "the packages cannot be downloaded"
     if [[ "$when" == --scheduled && "${setting[mode]}" == notify ]]; then
         log "downloaded, waiting for the user"
@@ -625,6 +684,8 @@ run() {
 [[ "$(id -u)" == 0 ]] || { log "sherlockos-update runs as root"; exit 2; }
 read_settings
 mkdir -p "$state"
+# The progress is this process's only: a check refused as busy leaves the other run's.
+trap 'grep -qx "pid=$$" "$state/progress" 2>/dev/null && rm -f "$state/progress"' EXIT
 case "$1" in
     check)
         take_lock

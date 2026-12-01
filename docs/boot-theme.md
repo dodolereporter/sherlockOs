@@ -48,6 +48,18 @@ scale 1) are too big for GRUB to open its graphical terminal on a screen smaller
 otherwise; if even that one cannot open, GRUB's own text menu stays on the firmware's console,
 never a black screen.
 
+## The serial port
+
+The menu also shows on the first serial port, for the QEMU bench, which reads « GNU GRUB » there.
+GRUB knows a terminal named `serial` only once the `serial` command found a UART, and
+`terminal_output` refuses the whole command when it names a terminal it does not know. So
+`grub.cfg` adds the serial terminal (`terminal_output --append serial`) only when `serial`
+succeeded, and says so in `sherlockos_serial`; `theme.cfg` starts the graphical terminal alone,
+then appends the serial one when there is one (lot S-31b). Before, a machine without a serial
+port (the reference laptop, most laptops) never got the theme: `terminal_output gfxterm serial`
+failed, and GRUB's text menu stayed. The bench always has a serial port and cannot show that
+case; `grub-script-check` reads both files.
+
 ## Files
 
 | Path | Content |

@@ -5,8 +5,8 @@
 # --privileged, as root), from distro/output/repo. Called by `just disk` and by the CI.
 # How to use it: docs/disk.md.
 #
-# Writes distro/output/disk/: sherlockos.img (raw, sparse), and for the boot test of the
-# fallback kernel: vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline.
+# Writes distro/output/disk/: sherlockos.img (raw, sparse); for the boot test of the fallback
+# kernel: vmlinuz-linux-lts, initramfs-linux-lts.img and cmdline; for the installer, drivers/.
 # Nothing is mounted: the file systems are written from folders (mkfs.btrfs --rootdir, mtools).
 set -euo pipefail
 
@@ -116,11 +116,11 @@ printf '# Arch at the date this system was built from, until the first index.\nS
     "$(grep -v '^#' "$repo/distro/arch/snapshot" | head -n 1)" >"$mirrors.d/0/arch"
 ln -sfn sherlockos-mirrors.d/0 "$mirrors"
 
-# snapper's configuration of /, from its default template; grub-btrfs names its submenu.
+# snapper's configuration of /, from its default template; grub-btrfs names its submenu in the
+# system's language, English by default (the installer writes the user's, steps.rs).
 sed 's/^SUBVOLUME=.*/SUBVOLUME="\/"/' "$root/usr/share/snapper/config-templates/default" \
     >"$root/etc/snapper/configs/root"
-# Shown in the menu, in French (check-language: allow-next-line)
-sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Instantanés"/' \
+sed -i -e 's/^#\{0,1\}GRUB_BTRFS_SUBMENUNAME=.*/GRUB_BTRFS_SUBMENUNAME="Snapshots"/' \
     -e 's|^#\{0,1\}GRUB_BTRFS_GRUB_DIRNAME=.*|GRUB_BTRFS_GRUB_DIRNAME="/efi/grub"|' \
     -e 's|^#\{0,1\}GRUB_BTRFS_GBTRFS_DIRNAME=.*|GRUB_BTRFS_GBTRFS_DIRNAME="/efi/grub"|' \
     "$root/etc/default/grub-btrfs/config"
@@ -185,6 +185,8 @@ rm -rf "$output"
 install -d "$output"
 cp "$root/boot/vmlinuz-linux-lts" "$root/boot/initramfs-linux-lts.img" "$output/"
 printf 'root=UUID=%s rw %s\n' "$root_uuid" "$kernel_params" >"$output/cmdline"
+# The drivers the installer adds on a machine that needs them, from the key (lot S-23b).
+"$repo/distro/disk/drivers.sh" "$conf" "$root" "$output/drivers"
 
 # The subvolumes: what @ holds under these folders moves to its own subvolume.
 for move in "home:@home" "var/log:@log" "var/cache:@cache" "var/lib/docker:@docker" \

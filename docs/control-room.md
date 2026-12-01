@@ -77,6 +77,9 @@ back read by the compositor; another application's text comes into the field (Ct
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
 D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page.
 
+Each page has its line icon in the sidebar (`search::Page::icon`); « Dock » and « À propos » take
+the author's pictures, `Icon::Dock` and `Icon::Information` (lot E-20c, see `docs/sherlock-ui.md`).
+
 | Page | Setting | File | Read by |
 | --- | --- | --- | --- |
 | « Écrans » | Arrangement (dragged), resolution, refresh, scale (100 to 200 %), rotation, main screen, on or off | `$XDG_CONFIG_HOME/sherlockos/displays.conf`, per screen (EDID), written by the compositor | Compositor, through `wlr-output-management` (ADR 0025) |
@@ -93,8 +96,9 @@ D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page
 | « Énergie » | When the screens go off without input: 1 to 60 minutes, or never (D-32); the brightness, the energy profile and the battery are not files (below) | `$XDG_CONFIG_HOME/sherlockos/power.conf` (`screen-off-minutes`) | Compositor (D-38) |
 | « Presse-papiers » | Clipboard history on or off, kept on disk or in memory (lot D-42) | `$XDG_CONFIG_HOME/sherlockos/clipboard.conf` (`history`, `keep-on-disk`) | Compositor (D-42) |
 | « Sherlock », « Présences » | Where Sherlock shows itself (lot A-24c): in its panel, the companion on the screen, its head in the bar, each on or off | `$XDG_CONFIG_HOME/sherlockos/sherlock.conf` (`panel`, `companion`, `bar`) | the launcher as its panel opens, the companion, the bar within 250 ms |
-| « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), security updates, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
+| « Sherlock » | Its alerts (lot A-22): disk almost full and its threshold (5 to 25 % free), failed service, worn battery and its threshold (50 to 80 % of its capacity), updates waiting, each on or off | `$XDG_CONFIG_HOME/sherlockos/alerts.conf` (`disk`, `disk-percent`, `units`, `battery`, `battery-percent`, `updates`) | `sherlockd --watch`, at its next round (A-22) |
 | « Sherlock », « Mémoire » | Sherlock's memory (lot A-23b): each fact read, changed in place (`sherlock_memory::sentence`'s rules: one line, 180 bytes, nothing hidden, no Markdown mark at its start, the reason shown otherwise) or forgotten, and « Tout oublier », pressed twice; read again each time the page opens, read and written off the interface thread; each change made on the file as it is when written, by the fact's text, so that a fact Sherlock kept meanwhile stays (lot A-23c) | `$XDG_STATE_HOME/sherlock/memoire.md` (`sherlock-memory`) | sherlockd's memory server (A-23) |
+| « Mises à jour » | The mode of the automatic updates (« Installer », « Me prévenir », « Jamais »), their time (half-hour steps) and the least battery they install on (lot D-26k3) | `/etc/sherlockos/update.conf` (`mode`, `time`, `min_battery`), through `pkexec sherlockos-update-settings` | `sherlockos-update` (S-19) |
 | « Applications par défaut » | Browser, mail, text editor, terminal, files, images, video, music | `$XDG_CONFIG_HOME/mimeapps.list`; the terminal in `xdg-terminals.list` | Every program that opens a file or a link |
 
 A file is only written once a setting changes: until then, the programs keep their own
@@ -155,7 +159,7 @@ interface thread (`system_services::network`, shared with the bar), and polkit a
 policy wants it; the secrets are bounded (256 bytes, 32 for a name) and never logged.
 
 **One window (lot D-26n).** `control-room --page <id>` opens a page: `displays`, `network`,
-`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`. The first Control Room listens on
+`bluetooth`, `energy`, `sound`, `appearance`, `dock`, `keyboard`, `touchpad`, `lock`, `clipboard`, `accessibility`, `apps`, `about`, `updates`. The first Control Room listens on
 `$XDG_RUNTIME_DIR/sherlockos-control-room.sock`; a second one hands it its page (one line of at
 most 64 bytes) and leaves, and the window shows that page and takes the focus. The bar's
 « Ouvrir les Réglages », under a network it cannot join, runs `control-room --page network`.
@@ -277,6 +281,92 @@ policies want it (both let the active session do it).
 | In English | ![Energy, English](control-room/energy-en-wide-light.png) |
 | A desktop: no battery, no backlight, no daemon | ![Energy, desktop](control-room/energy-desktop-wide-dark.png) |
 
+### About (D-26e, D-26h)
+
+« À propos » changes nothing: it says what the system and the machine are, read in a task as the
+page opens (`src/about.rs`), each part left out when it cannot be read.
+
+- The system, from `/etc/os-release` (written by `sherlockos-release`, ADR 0046): the version
+  and, in its help line, the name of its major (« 2027.0.0 (Lisbon) » becomes « 2027.0.0 » and
+  « Nom de code : Lisbon. »), the build (`BUILD_ID`, the version of the packages), the kernel
+  (`/proc/sys/kernel/osrelease`). « Notes de version » opens `HOME_URL` followed by `/releases`
+  with the default browser (`x-scheme-handler/https` of `mimeapps.list`, as « Applications par
+  défaut » sets it), waited for on a thread of its own; without a browser or a home, the button
+  is disabled.
+- « Cet ordinateur »: the model from DMI (`/sys/class/dmi/id`: the maker as people say it, « Lenovo »
+  for « LENOVO »; Lenovo's model is in `product_version`; what a firmware writes when nobody told
+  it, « To Be Filled By O.E.M. », is left out), the processor and its logical cores
+  (`/proc/cpuinfo`), the memory (`MemTotal`, in GiB rounded up), each graphics card
+  (`/sys/class/drm/card*`, named by its PCI ids in hwdata's `pci.ids`, a dependency of the
+  package: « NVIDIA GeForce RTX 3060 Mobile / Max-Q »; its ids without the file), and the system
+  disk, its size and free room (`statvfs` of `/`).
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![About](control-room/about-wide-dark.png) |
+| Wide, light | ![About, light](control-room/about-wide-light.png) |
+| Narrow, dark | ![About, narrow](control-room/about-narrow-dark.png) |
+| In English | ![About, English](control-room/about-en-wide-light.png) |
+### Updates (D-26k)
+
+« Mises à jour » shows and drives what `sherlockos-update` does (`docs/updates.md`), read as the
+page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updates.rs`):
+
+- **The head** says the state in a sentence: « Ton système est à jour », « 3 mises à jour
+  disponibles » (when they install by themselves, or what they wait for: the mains, the end of a
+  game, of a video or a presentation), « Une mise à jour attend son pilote » (a kernel held
+  without its NVIDIA module), « Redémarrage nécessaire », « Installée, avec un problème »,
+  « Mise à jour annulée », « La dernière mise à jour a échoué »; then « Dernière vérification ».
+  Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
+  sherlockos-update-check.service`), « Installer maintenant » when there is something to install
+  (`sherlockos-update-now.service`), « Redémarrer » when a restart is asked (`systemctl
+  reboot`). polkit's rule of the package lets the active user start the two units **without a
+  password**, as the notification's « Installer » does: the author's choice, since only the
+  project's signed updates are installed that way; the settings keep pkexec and the
+  administrator's password; « Rechercher » and « Installer » then say « Recherche de mises à jour… » or
+  « Installation en cours… » until the state says how it ended. A restart asked from another
+  boot (`boot` of the state) is done, and no longer shown. A run under way, asked here or
+  started by the timer, shows its step and a bar instead of the buttons: « Étape 4 sur 7 :
+  installation des paquets » (check, download, snapshot, packages, migrations, checks,
+  applications), read from `/var/lib/sherlockos-update/progress` while the process that wrote
+  it runs (`/proc/<pid>`).
+- **« Ce qui arrive »** (lot D-26k4), while an update waits: « Sécurité » first, marked
+  « Important », the advisories of Arch's security tracker it fixes (package, severity, `AVG-…`);
+  « SherlockOS », the packages of `[sherlockos]`; « Arch Linux », the others; each with its
+  first five lines (`name old → new`) and how many more. « Firmwares » lists what fwupd offers,
+  never installed by the service. Read from `plan`, `ours`, `security` and `firmware` beside
+  the state (`docs/updates.md`). Lot D-26k6 adds: « Pilotes », what
+  `sherlockos-hardware-packages --missing` names (lot S-23b), installed with « Installer » through
+  `pkexec /usr/lib/sherlockos/sherlockos-hardware-install` (the administrator's password; status 3,
+  a kernel would come with them, says to install the system's updates first); the firmware's
+  « Installer… », which only arms: it says what happens (the machine's own at the next start,
+  plugged in) and becomes « Confirmer l'installation », and only that second press runs
+  `fwupdmgr update --assume-yes --no-reboot-check` (fwupd asks polkit); « Applications », those of
+  Flatpak with a new version (`flatpak remote-ls --updates --app`), updated with the system. The
+  drivers and the applications are read as the page opens and after an installation, not every
+  5 s.
+- **« Réglages »** (lot D-26k3): the mode, the time and the battery, written through `pkexec`
+  (polkit asks the administrator's password, kept a few minutes); one change at a time, a
+  refusal said under its row. « Sans te déranger » says when the service never installs: during a
+  game, a video or a presentation, on battery under the least charge.
+- **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
+  from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
+  (`docs/updates.md`, « Going back »): the page does not do it.
+- **« Historique »** (lot D-26k5): the last five transactions of pacman, the latest first, read
+  from the last 256 KiB of `/var/log/pacman.log` (readable by everyone): when, how many packages
+  updated, added or removed, and the first five. A transaction never completed, or that changed
+  nothing, is left out.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Updates](control-room/updates-wide-dark.png) |
+| Wide, light | ![Updates, light](control-room/updates-wide-light.png) |
+| Narrow, light | ![Updates, narrow](control-room/updates-narrow-light.png) |
+| In English | ![Updates, English](control-room/updates-en-wide-light.png) |
+| A restart asked | ![Updates, restart](control-room/updates-restart-wide-dark.png) |
+| A run under way | ![Updates, progress](control-room/updates-progress-wide-dark.png) |
+| Drivers, firmware armed, applications | ![Updates, firmware](control-room/updates-firmware-wide-dark.png) |
+
 ### Language and region (I-07)
 
 The page keeps the language apart from the formats (ADR 0047): the language goes to `LANG` and
@@ -353,7 +443,7 @@ fades out over `SPOTLIGHT`. Escape empties the field. Ctrl+F puts the keyboard i
 | `displays` | The compositor's screens through `wlr-output-management`, in a thread | no |
 | `arrangement` | The screens drawn to scale, where a dropped screen lands | no |
 | `about` | What « À propos » will show (lot D-26e): `os-release` (version, name of the major, build, home), the model (DMI, the maker's name as people say it, firmware placeholders left out), the processor and its logical cores, the memory in GiB rounded up, the graphics cards named by hwdata's `pci.ids` (a dependency of the package), the kernel, the system disk (`statvfs`, through rustix); the default browser launched on the release notes and waited for | no |
-| `updates` | What « Mises à jour » will show and change (lot D-26g): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Installer maintenant » as `StartUnit` of `sherlockos-update-now.service` on the system bus | no |
+| `updates` | What « Mises à jour » shows and changes (lots D-26g, D-26k1 to D-26k6): `update.conf` read with the rules of `sherlockos-update` (a value out of bounds is its default), its state (`result`, `available`, `restart`, `snapshot`, `checked` as UTC), one setting changed with `pkexec sherlockos-update-settings key=value` (126 and 127, polkit's refusal, told apart from a failure), « Rechercher » and « Installer maintenant » as `systemctl start --no-block` of `sherlockos-update-check.service` and `sherlockos-update-now.service`, « Redémarrer » as `systemctl reboot`; a restart asked from another boot left out; what a waiting update waits for; the step of a run under way, while its process runs; the plan, ours told from Arch's, the advisories it fixes and the firmware offered; the history, from pacman's log; the drivers, the firmware's installation and Flatpak's applications | yes (`View::update`) |
 | `app` | State, messages, saving, animations | yes |
 | `view` | Window, title bar, sidebar, page and its transition, cards and rows | yes |
 | `pages` | One module per page | yes |
@@ -392,6 +482,18 @@ configuration:
 - the energy page on a folder laid out as sysfs: the battery, its health and cycles, the
   backlight; the brightness sent one step at a time; only the profiles the machine has offered;
   the screens' delay written in `power.conf` and read back by `desktop-config`;
+
+- « À propos » on a machine laid out as `/etc`, `/proc` and `/sys`: the version and its name,
+  the model, the processor, the memory, the cards named by `pci.ids`, the kernel; the release
+  notes opened with the default browser;
+- the updates page with fake `systemctl` and `pkexec` that log what they are asked: the state
+  read, the head's sentence and buttons for each result, « Installer maintenant » started once
+  and shown until the state ends, « Redémarrer », a refusal of polkit said; a restart asked from
+  another boot left out; a run under way shown at its step, without buttons; what is coming,
+  by kind, the security fixes first; the history read from a pacman log; fake
+  `sherlockos-hardware-packages`, `fwupdmgr` and `flatpak`: the drivers listed and installed
+  through `pkexec`, the firmware installed only at the second press; a setting through
+  `pkexec`, one at a time, a refusal under its row;
 - the keyboard page: layout, delay and rate written, read back after the application is opened
   again (a restart), a hand-written layout kept, « Celle du système » emptying the key, the
   field to try bounded; the right click offers « Appuyer à deux doigts » first and the corner;

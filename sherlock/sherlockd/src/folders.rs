@@ -126,8 +126,9 @@ impl Places {
         .collect()
     }
 
-    /// Why `path`, canonical, may not be a folder of Sherlock's, if it may not.
-    fn forbidden(&self, path: &Path) -> Option<String> {
+    /// Why `path`, canonical, may not be a folder of Sherlock's, if it may not; for a file the
+    /// user attached (lot A-28f), whether it lies in a place of secrets.
+    pub fn forbidden(&self, path: &Path) -> Option<String> {
         if path == Path::new("/") {
             return Some(String::from("la racine contient des secrets"));
         }
@@ -192,8 +193,9 @@ pub struct Inside<'a> {
 
 impl Folders {
     /// The folders of `settings` (the session's settings file when `None`), or the defaults
-    /// when the session has none.
-    pub fn load(places: &Places, settings: Option<&Path>) -> Self {
+    /// when the session has none; and the folder of the conversation's project (lot A-28g),
+    /// for this request only, refused in a place of secrets as any other.
+    pub fn load(places: &Places, settings: Option<&Path>, project: Option<&Path>) -> Self {
         let file = settings.map_or_else(|| places.settings(), Path::to_owned);
         let read = read_settings(&file);
         let (asked, trash) = match read {
@@ -208,7 +210,8 @@ impl Folders {
             trash: trash.unwrap_or_else(|| places.data.join("Trash")),
             refused: Vec::new(),
         };
-        for shown in asked.into_iter().take(MAX_FOLDERS) {
+        let asked: Vec<PathBuf> = asked.into_iter().take(MAX_FOLDERS).collect();
+        for shown in asked.into_iter().chain(project.map(Path::to_owned)) {
             match open_folder(places, &shown) {
                 Ok(folder) => folders.list.push(folder),
                 Err(why) => {

@@ -113,6 +113,27 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
 - **The last user** is selected at start, with the session they chose last time (SherlockOS by
   default).
 
+## Logs (lot D-24i)
+
+greetd runs the login screen with its standard error on its console, where nothing reads it.
+The compositor of the login screen connects its own to the journal, and gives the greeter
+`JOURNAL_STREAM`; the greeter then takes a stream of its own (`system_services::journal`), both
+as `sherlockos-greeter`, each line with the priority of its level:
+
+```sh
+journalctl -b -t sherlockos-greeter        # this boot
+journalctl -b -1 -t sherlockos-greeter     # the boot before
+```
+
+Run by hand outside the login screen (in a terminal, `2> file`), both keep their standard
+error. Besides its start (version, renderer, users and sessions), the greeter says each surface
+of a screen and its size, when the picture behind is read, and its entrance (`src/trace.rs`):
+when the first frame came after the screen was created, its first 8 frames one by one, every
+frame that came more than 100 ms after the previous one (20 at most), and how it ended (`the
+entrance is over`: frames, length, longest wait, ended by a key or by time); every frame of it at
+the debug level (`RUST_LOG=greeter=debug`). The password, and which key was pressed, are never
+logged. The compositor's side is in "Login screen" in `docs/compositor.md`.
+
 ## Users, sessions, memory
 
 - `src/users.rs`: the human users of `/etc/passwd` (ids from `UID_MIN` to `UID_MAX` of

@@ -60,7 +60,7 @@ folders and `pixmaps`, an absolute path, or a tray item's own folder (`IconTheme
   icon rather than the theme's drawing of it (breeze redraws Firefox's). Only with the
   `Applications` context, or for a tray item: Evidence's types and folders, the dock's places,
   the notifications' states never use it. Before this lot, Evidence looked its types up in it,
-  and on Debian with Plasma the user's theme is breeze: a type SherlockOS's theme lacked showed
+  and in a Plasma session the user's theme is breeze: a type SherlockOS's theme lacked showed
   breeze's drawing of it.
 
 Both at once, rather than one of them: the index of the theme names `hicolor` alone
@@ -105,13 +105,30 @@ a reduced picture blurs), compressed as much as the PNG encoder can, and `index.
 the result goes to `target/icons/sherlockos`. 512 has no scale 2: it would be the source itself, 27 MB for the theme,
 and nothing shows an icon that big. `icon-sizes report` prints each drawing and where it goes;
 `icon-sizes board` draws the board below. A source whose name the theme does not expect, or that
-is not square, is refused. 114 names are expected and all 114 have their picture, which a test
+is not square, is refused. 120 names are expected and all 120 have their picture, which a test
 checks. The second lot of the author (the `cr-*` pages, four folders, `text-markdown`,
 `application-json`, `image-svg+xml`, then `application-x-appimage`, `text-calendar` and
 `application-x-sqlite3`) comes from his originals of 1254 pixels with a margin. His third lot
 redraws the 23 documents (the `mimetypes` sheets) with a thin slate outline, so that they stay
 visible on the light desktop at 16 and 24 pixels (`board-small.png` below); its removable drive
 was not taken, the first one stays.
+
+**The fifth lot** (lot E-20b): six sheets in the style of `application-pdf`, each with its badge,
+for common files that showed `unknown` or a blank sheet: `application-x-qemu-disk` (a disk of a
+virtual machine, `.qcow2`), `application-x-bittorrent` (`.torrent`), `application-pgp-encrypted`
+(`.gpg`, `.pgp`), `x-office-address-book` (a contact card, `.vcf`), `message-rfc822` (a mail
+saved, `.eml`) and `application-epub+zip` (a book, `.epub`). Taken as the author drew them, the
+theme only reduces them. Their aliases (`sherlockos::ALIASES`): the disks of VirtualBox and
+VMware (`.vmdk`, `.vdi`, `.vhd`, `.vhdx`, under shared-mime-info's names and their aliases) and
+macOS's disk images (`.dmg`) take QEMU's disk; `application-pgp` the encrypted file; and
+`text-vcard`, `text-x-vcard`, `text-directory` the contact card: a contact card is `text/vcard`,
+which derives from `text/plain`, so without them its type's own name missed and its parent's
+generic sheet came before its family's. A `.gpg` or a `.pgp` is also a key or a signature for
+shared-mime-info, at the same weight: the first pattern of its database wins (the encrypted file
+on Debian's 2.4), and a key keeps `application-pgp-keys`.
+
+![Before: unknown or a blank sheet](evidence/types-before-e20b.png)
+![After: each file with its badge](evidence/types-after-e20b.png)
 
 **The developer's files** (lot UI-13e): the author's fourth lot, 40 icons on the same sheet,
 each with a badge: a language, a format or a tool (Java, `.class`, `.jar`, Kotlin, Gradle,
@@ -192,14 +209,17 @@ forgets the answers.
 ## Measures (lot E-20)
 
 `icon_bench::measure_type_icons` in Evidence (ignored by default) opens a folder of 200, then
-2000, files of 80 types common and rare on the headless bench, with the themes of a Debian
-session with Plasma: SherlockOS's, Adwaita 48, breeze 6 (`kf6-breeze-icon-theme`), hicolor and
+2000, files of 80 types common and rare on the headless bench, with the themes of a session
+with Plasma: SherlockOS's, Adwaita 48, breeze 6 (`kf6-breeze-icon-theme`), hicolor and
 the system's shared-mime-info, breeze chosen in GTK's settings:
 
 ```sh
 EVIDENCE_ICON_BENCH=<data folder with mime/ and icons/> EVIDENCE_ICON_BENCH_OUT=<folder> \
     cargo test -p evidence --lib icon_bench -- --ignored --nocapture
 ```
+
+`EVIDENCE_ICON_BENCH_NAMES=debian.qcow2,contact.vcf,…` captures a folder of those files instead
+(lot E-20b: the captures of the fifth lot, with the theme made before and after it).
 
 On the WSL machine of the lots, debug build, warm disk cache, the median of three runs (the
 time of the same folder without any icon theme taken off, to keep the icons' share):
@@ -235,7 +255,9 @@ application keeps hicolor's (`a_type_takes_sherlockos_generic_icon_never_another
 disk accesses are counted, not timed: each folder read once, nothing for an answer known, a
 folder that changed read again (`the_disk_is_read_once_per_folder_and_never_for_an_answer_known`).
 
-`tests/sherlockos.rs`: the sources have the pixels of `pixels.txt`; one icon of each family is
+`tests/sherlockos.rs`: the sources have the pixels of `pixels.txt`; each type of the fifth lot
+takes its icon, by its type and, with shared-mime-info on the machine, by its file's name
+(`the_fifth_lot_types_find_their_icons`, lot E-20b); one icon of each family is
 made at two sizes, with its sides, the same bytes twice, its index the one `index_theme`
 writes; and with that theme installed each name resolves in it first, at 48 @2 and at a size past the fixed ones (its SVG); a
 missing place takes SherlockOS's generic folder, never the other theme's, and a missing

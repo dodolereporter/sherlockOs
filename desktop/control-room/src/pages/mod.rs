@@ -1,5 +1,6 @@
 //! One module per page, each an `impl App` that gives the cards of its page.
 
+mod about;
 mod accessibility;
 mod appearance;
 mod apps;
@@ -15,3 +16,4 @@ pub(crate) mod network;
 mod sherlock;
 mod sound;
 mod touchpad;
+mod updates;

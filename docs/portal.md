@@ -120,7 +120,7 @@ themes (`<target>/tmp/portal-i18n-*`).
 - `sherlockos-portals.conf` gives it `org.freedesktop.impl.portal.ScreenCast`, in the SherlockOS
   session only (`XDG_CURRENT_DESKTOP=SherlockOS`).
 
-PipeWire must run (`pipewire`, `wireplumber`, Debian's default). The session already sets
+PipeWire must run (`pipewire`, `wireplumber`, which `sherlockos-desktop` installs). The session already sets
 `XDG_SESSION_TYPE=wayland` and passes `WAYLAND_DISPLAY` to the bus's services.
 
 ### What each application needs
