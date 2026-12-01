@@ -67,6 +67,8 @@ pub enum Message {
     Next,
     Back,
     Install,
+    /// The password hashed for the account and for GRUB, off the interface's thread.
+    Hashed(Result<(String, Option<String>), String>),
     Engine(Event),
     Restart,
 }
@@ -108,8 +110,9 @@ pub const MOODS: [Mood; 5] = [
     Mood::Sorry,
 ];
 
-/// Whether the window draws in software (tiny-skia), set once by `main` from the renderer's
-/// choice: the stage then shows sharp stills instead of the animation.
+/// Whether the window draws on the processor (tiny-skia, or Vulkan on lavapipe), set once by
+/// `main` from the renderer's choice: the stage then shows sharp stills instead of the
+/// animation, which would redraw the whole window 30 times a second on the processor.
 static SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_software(software: bool) {
@@ -158,11 +161,13 @@ pub struct Installer {
 
 impl Installer {
     pub fn new(disks: Vec<Disk>, minimum: u64, link: Link) -> Self {
+        let language = match i18n::language() {
+            i18n::Language::French => Language::Fr,
+            i18n::Language::English => Language::En,
+        };
         let choices = Choices {
-            language: match i18n::language() {
-                i18n::Language::English => Language::En,
-                _ => Language::Fr,
-            },
+            language,
+            keyboard: model::keyboard_for(language).to_owned(),
             ..Choices::default()
         };
         Self {
@@ -344,12 +349,18 @@ impl Installer {
             Message::Net(change) => return self.net.update(change),
             Message::Language(language) => {
                 self.choices.language = language;
+                if !self.choices.keyboard_edited {
+                    self.choices.keyboard = model::keyboard_for(language).to_owned();
+                }
                 i18n::set_language(match language {
                     Language::Fr => i18n::Language::French,
                     Language::En => i18n::Language::English,
                 });
             }
-            Message::Keyboard(id) => self.choices.keyboard = id.to_owned(),
+            Message::Keyboard(id) => {
+                self.choices.keyboard = id.to_owned();
+                self.choices.keyboard_edited = true;
+            }
             Message::Disk(index) => {
                 self.choices.disk = self.disks.get(index).cloned();
                 self.choices.mode = DiskMode::Erase;
@@ -412,6 +423,7 @@ impl Installer {
             }
             Message::Key(press) => return self.key(press),
             Message::Install => return self.install(),
+            Message::Hashed(hashed) => return self.hashed(hashed),
             Message::Engine(event) => self.follow(event),
             Message::Restart => system::restart(),
         }
@@ -426,22 +438,39 @@ impl Installer {
         }
     }
 
-    /// Nothing is written before this: the summary's button.
+    /// Nothing is written before this: the summary's button. The installation's page comes at
+    /// once; the password is hashed on a thread of its own (`grub-mkpasswd-pbkdf2` derives its
+    /// key on purpose slowly), then the engine starts.
     fn install(&mut self) -> Task<Message> {
-        let hash = match system::hash(&self.choices.password) {
-            Ok(hash) => hash,
+        if self.choices.disk.is_none() {
+            return Task::none();
+        }
+        self.go(Page::Installing);
+        let password = self.choices.password.clone();
+        lock::in_background(
+            "hash",
+            move || {
+                let hashed =
+                    system::hash(&password).map(|hash| (hash, system::grub_hash(&password)));
+                Some(hashed)
+            },
+            |hashed| hashed.map(Message::Hashed),
+        )
+    }
+
+    /// The password hashed: the plan made, the engine started.
+    fn hashed(&mut self, hashed: Result<(String, Option<String>), String>) -> Task<Message> {
+        let plan = match hashed {
+            Ok((hash, grub)) => self.choices.plan(hash, grub),
             Err(err) => {
-                self.go(Page::Installing);
                 self.progress.failed = Some(err);
                 return Task::none();
             }
         };
-        let grub = system::grub_hash(&self.choices.password);
-        let Some(plan) = self.choices.plan(hash, grub) else {
-            return Task::none();
-        };
-        self.go(Page::Installing);
-        Task::run(system::install(&plan), Message::Engine)
+        match plan {
+            Some(plan) => Task::run(system::install(&plan), Message::Engine),
+            None => Task::none(),
+        }
     }
 
     fn follow(&mut self, event: Event) {
@@ -1446,5 +1475,20 @@ mod tests {
             start < middle && middle < end && end <= 1.0,
             "{start} {middle} {end}"
         );
+    }
+
+    /// The keyboard follows the language until one is picked (English, then US by default).
+    #[test]
+    fn the_keyboard_follows_the_language_until_picked() {
+        let mut installer = Installer::new(Vec::new(), 0, Link::Offline);
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "fr");
+        let _ = installer.update(Message::Language(Language::En));
+        assert_eq!(installer.choices.keyboard, "us");
+        let _ = installer.update(Message::Keyboard("de"));
+        let _ = installer.update(Message::Language(Language::Fr));
+        assert_eq!(installer.choices.keyboard, "de");
+        // The process's language as it was, the tests' French.
+        i18n::set_language(i18n::Language::French);
     }
 }

@@ -13,7 +13,16 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}/sherlockos
 [ "$(cat "$state/hardware-offered" 2>/dev/null)" = "$packages" ] && exit 0
 
 what=""
-case " $packages " in *" nvidia-open"*) what="le pilote de ta carte NVIDIA" ;; esac
+# add TEXT: one more thing in the sentence.
+add() { what=${what:+$what, }$1; }
+# check-language: allow-next-line
+case " $packages " in *" nvidia-open"*) add "le pilote de ta carte NVIDIA" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" linux-firmware-nvidia "*) add "le firmware de ta carte NVIDIA" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" broadcom-wl"*) add "le pilote de ta carte Wi-Fi Broadcom" ;; esac
+# check-language: allow-next-line
+case " $packages " in *" linux-firmware-marvell "*) add "le firmware de ta carte Wi-Fi Marvell" ;; esac
 case " $packages " in *" sherlockos-hw-asus "*)
 	# check-language: allow-next-line
 	asus="les outils ASUS (rétroéclairage, ventilateurs, modes graphiques)"

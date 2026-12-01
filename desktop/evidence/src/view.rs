@@ -141,7 +141,10 @@ impl App {
             .style(theme::window);
         let mut middle = Row::new().height(Length::Fill);
         if panes.sidebar {
-            middle = middle.push(self.sidebar()).push(vline());
+            // The line beside the glass is translucent: on the window's body, never on the
+            // transparent surface, through which the desktop showed on a pixel's width (E-22).
+            let line = container(vline()).height(Length::Fill).style(theme::window);
+            middle = middle.push(self.sidebar()).push(line);
         }
         let middle = middle.push(body);
         // The window's body is painted here, but under the sidebar: on Wayland its surface

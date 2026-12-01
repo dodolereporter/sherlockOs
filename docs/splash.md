@@ -1,7 +1,7 @@
 # The splash
 
-`sherlockos-plymouth` is plymouth's theme of SherlockOS (lot S-20). As on Ubuntu, Fedora or
-Manjaro, the maker's logo that the firmware shows at power-on (the ACPI BGRT image, ROG or ASUS on
+`sherlockos-plymouth` is plymouth's theme of SherlockOS (lot S-20). As on Fedora or Manjaro,
+the maker's logo that the firmware shows at power-on (the ACPI BGRT image, ROG or ASUS on
 the reference machine) stays on the screen, at the very place the firmware drew it: no flash
 between the firmware and the splash. SherlockOS's logo (the ring and the word, the author's
 picture) comes below it, and below both a discreet bar goes back and forth, after the board
@@ -32,13 +32,14 @@ archiso's hooks as it is.
 The theme uses plymouth's own `two-step` plugin, whose firmware background reads
 `/sys/firmware/acpi/bgrt` (`status`, `xoffset`, `yoffset`, the image) and draws the image where
 the firmware put it, on black as the firmware does (`UseFirmwareBackground` in every mode). Our
-logo is its `watermark.png`, centred at 63 % of the height, clear of a firmware logo centred on the screen (OVMF's is); the bar is its throbber, at 74 %; the
+logo is its `watermark.png`, centred at 72 % of the height, clear of a firmware logo centred on the screen (OVMF's is) with room between them: the author's laptop's logo (480 × 270 at 1920 × 1080) ends at 62.5 %, and at 63 % ours touched it (lot Q-111); the bar is its throbber, at 82 %; the
 password's field takes the bar's place. A plymouth script cannot read the firmware's logo, which
 is why the theme is not a script.
 
 | File | What it is |
 | --- | --- |
 | `distro/packages/sherlockos/plymouth/sherlockos.plymouth` | The theme: places, colours, the firmware background |
+| `distro/packages/sherlockos/plymouth/sherlockos-splash-initramfs.hook` | pacman hook: the initramfs built again (`mkinitcpio -P`) when the theme's files change and nothing else would rebuild it (lot Q-111) |
 | `distro/packages/sherlockos/plymouth/watermark.png` | SherlockOS's wordmark (`assets/logo/sherlockos-wordmark.png`, `docs/boot-theme.md`) reduced to 320 px wide |
 | `distro/packages/sherlockos/plymouth/render.sh` | The bar's 60 frames, the field, its dot and its lock, rendered at the build with `rsvg-convert` |
 | `distro/packages/sherlockos/plymouth/plymouth-quit-sherlockos.conf` | `plymouth quit --retain-splash` |

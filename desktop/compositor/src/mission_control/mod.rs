@@ -211,7 +211,8 @@ impl Overview {
         }
     }
 
-    fn shown(&self, now: Duration) -> bool {
+    /// Mission Control is drawn now: open, held by the fingers, or on its way.
+    pub(crate) fn shown(&self, now: Duration) -> bool {
         self.open || self.held.is_some() || self.animating(now)
     }
 

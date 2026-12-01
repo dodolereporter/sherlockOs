@@ -98,6 +98,10 @@ struct Index {
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
+    /// Held while the index is read, changed and written again: the service's clients and its
+    /// requests' readers write it from several threads, and none may lose another's change
+    /// (a rename during a request's end).
+    index_lock: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl Store {
@@ -111,7 +115,21 @@ impl Store {
                 return Err(io::Error::other("not a folder").into());
             }
         }
-        Ok(Self { dir })
+        Ok(Self {
+            dir,
+            index_lock: std::sync::Arc::default(),
+        })
+    }
+
+    /// Reads the index, changes it with `change` and writes it again, under the index's lock.
+    fn indexed(&self, change: impl FnOnce(&mut Vec<Summary>)) -> Result<(), StoreError> {
+        let _held = self
+            .index_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut index = self.index()?;
+        change(&mut index);
+        self.write_index(&index)
     }
 
     fn file(&self, id: &Id) -> PathBuf {
@@ -125,7 +143,7 @@ impl Store {
         project: Option<&str>,
         now: i64,
     ) -> Result<Summary, StoreError> {
-        let mut index = self.index()?;
+        let index = self.index()?;
         if index.len() >= MAX_CONVERSATIONS {
             return Err(StoreError::TooMany);
         }
@@ -147,8 +165,8 @@ impl Store {
             project: project.map(str::to_owned),
             source,
         };
-        index.push(summary.clone());
-        self.write_index(&index)?;
+        let made = summary.clone();
+        self.indexed(move |index| index.push(made))?;
         Ok(summary)
     }
 
@@ -182,13 +200,12 @@ impl Store {
         ) {
             return Ok(());
         }
-        let mut index = self.index()?;
-        let Some(summary) = index.iter_mut().find(|s| s.id == id.as_str()) else {
-            // Written meanwhile without the index: the next reading rebuilds it.
-            return Ok(());
-        };
-        apply(summary, &event);
-        self.write_index(&index)
+        self.indexed(|index| {
+            // Not there: written meanwhile without the index, the next reading rebuilds it.
+            if let Some(summary) = index.iter_mut().find(|s| s.id == id.as_str()) {
+                apply(summary, &event);
+            }
+        })
     }
 
     /// The events of conversation `id`, its first line left out, in order.
@@ -234,9 +251,7 @@ impl Store {
             }
             other => other?,
         }
-        let mut index = self.index()?;
-        index.retain(|s| s.id != id.as_str());
-        self.write_index(&index)
+        self.indexed(|index| index.retain(|s| s.id != id.as_str()))
     }
 
     /// Deletes every conversation.
@@ -244,7 +259,7 @@ impl Store {
         for id in self.ids()? {
             std::fs::remove_file(self.file(&id))?;
         }
-        self.write_index(&[])
+        self.indexed(Vec::clear)
     }
 
     /// Deletes the conversations untouched for `age` seconds at `now`; how many went.

@@ -600,9 +600,7 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
         ("launcher-sherlock-1366", (1366.0, 768.0)),
     ] {
         let (launcher, _) = recorded();
-        let mut launcher = launcher
-            .with_screen(screen)
-            .with_sherlockd("/nonexistent/sherlockd".into());
+        let mut launcher = launcher.with_screen(screen).with_conversations(None);
         let _ = launcher.update(Message::Query("Relance front-next".into()));
         let _ = launcher.update(Message::Key(app::Key::Tab));
         assert!(launcher.sherlock);
@@ -657,7 +655,7 @@ fn the_journal_shows_what_sherlock_did_by_conversation_or_all() {
     let (launcher, _) = recorded();
     let mut launcher = launcher
         .with_screen((1920.0, 1080.0))
-        .with_sherlockd("/nonexistent/sherlockd".into())
+        .with_conversations(None)
         .with_journal(path.clone());
     let _ = launcher.update(Message::Query("Relance front-next".into()));
     let _ = launcher.update(Message::Key(app::Key::Tab));
@@ -708,7 +706,7 @@ fn the_plan_announced_first_shows_with_its_states() {
     let (launcher, _) = recorded();
     let mut launcher = launcher
         .with_screen((1920.0, 1080.0))
-        .with_sherlockd("/nonexistent/sherlockd".into());
+        .with_conversations(None);
     let _ = launcher.update(Message::Query("Installe Steam".into()));
     let _ = launcher.update(Message::Key(app::Key::Tab));
     launcher.conversation.exchanges.clear();

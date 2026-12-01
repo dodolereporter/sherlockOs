@@ -80,6 +80,14 @@ pub const LOCK_WARNINGS: [u32; 5] = [0, 5, 10, 15, 30];
 /// battery, in percent.
 pub const ALERT_DISK_PERCENTS: [u8; 5] = [5, 10, 15, 20, 25];
 pub const ALERT_BATTERY_PERCENTS: [u8; 4] = [50, 60, 70, 80];
+/// The lines of each kind of update listed on « Mises à jour », the others counted.
+pub const COMING_LINES: usize = 5;
+/// Above and below each of those rows, taller than a setting's.
+pub const LIST_ROW_PADDING: f32 = 6.0;
+/// The least battery the updates install on, offered (lot D-26k, `update.conf`).
+pub const UPDATE_BATTERY_PERCENTS: [u8; 7] = [20, 30, 40, 50, 60, 70, 80];
+/// Width of the menus of the time and the battery of the updates.
+pub const UPDATE_MENU_WIDTH: f32 = 160.0;
 /// Width of the menus of the lock delay and of the default applications.
 pub const DELAY_WIDTH: f32 = 160.0;
 pub const APP_MENU_WIDTH: f32 = CONTROL_WIDTH;
@@ -817,6 +825,188 @@ pub mod texts {
     pub const CONTRAST_WORDS: Tr = Tr("cr-contrast-words");
     pub const EFFECTS_WORDS: Tr = Tr("cr-effects-words");
     pub const APPS_WORDS: Tr = Tr("cr-apps-words");
+
+    // « Mises à jour » (lot D-26k).
+    pub const UPDATES: Tr = Tr("cr-updates");
+    pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");
+    pub const UPDATES_LOADING: Tr = Tr("cr-updates-loading");
+    pub const UPDATE_STATUS: Tr = Tr("cr-update-status");
+    pub const UPDATE_NEVER_CHECKED: Tr = Tr("cr-update-never-checked");
+    pub const UPDATE_NEVER_CHECKED_HELP: Tr = Tr("cr-update-never-checked-help");
+    pub const UPDATE_NO_RELEASE: Tr = Tr("cr-update-no-release");
+    pub const UPDATE_NO_RELEASE_HELP: Tr = Tr("cr-update-no-release-help");
+    pub const UPDATE_UP_TO_DATE: Tr = Tr("cr-update-up-to-date");
+    pub const UPDATE_UP_TO_DATE_HELP: Tr = Tr("cr-update-up-to-date-help");
+    pub const UPDATE_MANUAL_HELP: Tr = Tr("cr-update-manual-help");
+    pub const UPDATE_READY_HELP: Tr = Tr("cr-update-ready-help");
+    pub const UPDATE_WAITING_BATTERY: Tr = Tr("cr-update-waiting-battery");
+    pub const UPDATE_WAITING_GAME: Tr = Tr("cr-update-waiting-game");
+    pub const UPDATE_WAITING_SCREEN: Tr = Tr("cr-update-waiting-screen");
+    pub const UPDATE_HELD: Tr = Tr("cr-update-held");
+    pub const UPDATE_HELD_HELP: Tr = Tr("cr-update-held-help");
+    pub const UPDATE_RESTART: Tr = Tr("cr-update-restart");
+    pub const UPDATE_RESTART_HELP: Tr = Tr("cr-update-restart-help");
+    pub const UPDATE_PROBLEMS: Tr = Tr("cr-update-problems");
+    pub const UPDATE_PROBLEMS_HELP: Tr = Tr("cr-update-problems-help");
+    pub const UPDATE_ROLLED_BACK: Tr = Tr("cr-update-rolled-back");
+    pub const UPDATE_ROLLED_BACK_HELP: Tr = Tr("cr-update-rolled-back-help");
+    pub const UPDATE_ERROR: Tr = Tr("cr-update-error");
+    pub const UPDATE_ERROR_HELP: Tr = Tr("cr-update-error-help");
+    pub const UPDATE_CHECKING: Tr = Tr("cr-update-checking");
+    pub const UPDATE_INSTALLING: Tr = Tr("cr-update-installing");
+    pub const UPDATE_INSTALLING_HELP: Tr = Tr("cr-update-installing-help");
+    pub const UPDATE_START_REFUSED: Tr = Tr("cr-update-start-refused");
+    pub const HISTORY: Tr = Tr("cr-history");
+    pub const HISTORY_EMPTY: Tr = Tr("cr-history-empty");
+    pub const HISTORY_WORDS: Tr = Tr("cr-history-words");
+    pub const COMING_CARD: Tr = Tr("cr-coming-card");
+    pub const SECURITY_FIXES: Tr = Tr("cr-security-fixes");
+    pub const SECURITY_BADGE: Tr = Tr("cr-security-badge");
+    pub const SECURITY_WORDS: Tr = Tr("cr-security-words");
+    pub const OUR_PACKAGES: Tr = Tr("cr-our-packages");
+    pub const ARCH_PACKAGES: Tr = Tr("cr-arch-packages");
+    pub const PACKAGES_WORDS: Tr = Tr("cr-packages-words");
+    pub const FIRMWARE: Tr = Tr("cr-firmware");
+    pub const COMING_FIRMWARE_HELP: Tr = Tr("cr-coming-firmware-help");
+    pub const FIRMWARE_WORDS: Tr = Tr("cr-firmware-words");
+    pub const DRIVERS: Tr = Tr("cr-drivers");
+    pub const DRIVERS_HELP: Tr = Tr("cr-drivers-help");
+    pub const DRIVERS_DONE: Tr = Tr("cr-drivers-done");
+    pub const DRIVERS_UPDATE_FIRST: Tr = Tr("cr-drivers-update-first");
+    pub const DRIVERS_WORDS: Tr = Tr("cr-drivers-words");
+    pub const INSTALL: Tr = Tr("cr-install");
+    pub const INSTALL_ELLIPSIS: Tr = Tr("cr-install-ellipsis");
+    pub const CONFIRM_INSTALL: Tr = Tr("cr-confirm-install");
+    pub const INSTALL_REFUSED: Tr = Tr("cr-install-refused");
+    pub const INSTALL_FAILED: Tr = Tr("cr-install-failed");
+    pub const FIRMWARE_CONFIRM_HELP: Tr = Tr("cr-firmware-confirm-help");
+    pub const FIRMWARE_DONE: Tr = Tr("cr-firmware-done");
+    pub const FLATPAK_APPS: Tr = Tr("cr-flatpak-apps");
+    pub const FLATPAK_WORDS: Tr = Tr("cr-flatpak-words");
+    pub const SEVERITY_CRITICAL: Tr = Tr("cr-severity-critical");
+    pub const SEVERITY_HIGH: Tr = Tr("cr-severity-high");
+    pub const SEVERITY_MEDIUM: Tr = Tr("cr-severity-medium");
+    pub const SEVERITY_LOW: Tr = Tr("cr-severity-low");
+    pub const SEVERITY_UNKNOWN: Tr = Tr("cr-severity-unknown");
+    pub const STEP_CHECK: Tr = Tr("cr-step-check");
+    pub const STEP_DOWNLOAD: Tr = Tr("cr-step-download");
+    pub const STEP_SNAPSHOT: Tr = Tr("cr-step-snapshot");
+    pub const STEP_INSTALL: Tr = Tr("cr-step-install");
+    pub const STEP_MIGRATIONS: Tr = Tr("cr-step-migrations");
+    pub const STEP_CHECKS: Tr = Tr("cr-step-checks");
+    pub const STEP_APPLICATIONS: Tr = Tr("cr-step-applications");
+    pub const CHECK_NOW: Tr = Tr("cr-check-now");
+    pub const INSTALL_NOW: Tr = Tr("cr-install-now");
+    pub const RESTART_NOW: Tr = Tr("cr-restart-now");
+    pub const UPDATE_SETTINGS_CARD: Tr = Tr("cr-update-settings-card");
+    pub const UPDATE_MODE: Tr = Tr("cr-update-mode");
+    pub const UPDATE_MODE_AUTO: Tr = Tr("cr-update-mode-auto");
+    pub const UPDATE_MODE_NOTIFY: Tr = Tr("cr-update-mode-notify");
+    pub const UPDATE_MODE_NEVER: Tr = Tr("cr-update-mode-never");
+    pub const UPDATE_MODE_AUTO_HELP: Tr = Tr("cr-update-mode-auto-help");
+    pub const UPDATE_MODE_NOTIFY_HELP: Tr = Tr("cr-update-mode-notify-help");
+    pub const UPDATE_MODE_NEVER_HELP: Tr = Tr("cr-update-mode-never-help");
+    pub const UPDATE_TIME: Tr = Tr("cr-update-time");
+    pub const UPDATE_TIME_HELP: Tr = Tr("cr-update-time-help");
+    pub const UPDATE_BATTERY: Tr = Tr("cr-update-battery");
+    pub const UPDATE_BATTERY_HELP: Tr = Tr("cr-update-battery-help");
+    pub const UPDATE_QUIET: Tr = Tr("cr-update-quiet");
+    pub const UPDATE_REFUSED: Tr = Tr("cr-update-refused");
+    pub const UPDATE_FAILED: Tr = Tr("cr-update-failed");
+    pub const BACK_CARD: Tr = Tr("cr-back-card");
+    pub const SNAPSHOT: Tr = Tr("cr-snapshot");
+    pub const SNAPSHOT_HELP: Tr = Tr("cr-snapshot-help");
+    pub const UPDATES_WORDS: Tr = Tr("cr-updates-words");
+    pub const UPDATE_SETTINGS_WORDS: Tr = Tr("cr-update-settings-words");
+    pub const SNAPSHOT_WORDS: Tr = Tr("cr-snapshot-words");
+
+    /// « 3 mises à jour disponibles ».
+    pub fn updates_available(count: u32) -> String {
+        crate::t!("cr-update-available", count = count)
+    }
+
+    /// « Elles s'installent toutes seules à 03:00, ou maintenant si tu veux. »
+    pub fn update_auto_help(minutes: u32) -> String {
+        crate::t!("cr-update-auto-help", time = hour(minutes))
+    }
+
+    /// « 2 failles connues corrigées … ».
+    pub fn coming_security_help(count: usize) -> String {
+        crate::t!("cr-coming-security-help", count = count)
+    }
+
+    /// « 3 paquets de SherlockOS … ».
+    pub fn coming_ours_help(count: usize) -> String {
+        crate::t!("cr-coming-ours-help", count = count)
+    }
+
+    /// « 120 paquets d'Arch Linux … ».
+    pub fn coming_arch_help(count: usize) -> String {
+        crate::t!("cr-coming-arch-help", count = count)
+    }
+
+    /// « openssl : gravité critique (AVG-2847) ».
+    pub fn advisory_line(package: &str, severity: &str, id: &str) -> String {
+        crate::t!(
+            "cr-advisory-line",
+            package = package,
+            severity = severity,
+            id = id
+        )
+    }
+
+    /// « openssl 3.4.0-1 → 3.4.1-1 ».
+    pub fn package_line(name: &str, old: &str, new: &str) -> String {
+        crate::t!("cr-package-line", name = name, old = old, new = new)
+    }
+
+    /// « 12 paquets mis à jour », « un ajouté », « 2 retirés ».
+    pub fn history_upgraded(count: usize) -> String {
+        crate::t!("cr-history-upgraded", count = count)
+    }
+
+    pub fn history_installed(count: usize) -> String {
+        crate::t!("cr-history-installed", count = count)
+    }
+
+    pub fn history_removed(count: usize) -> String {
+        crate::t!("cr-history-removed", count = count)
+    }
+
+    /// « 3 applications ont une nouvelle version … ».
+    pub fn apps_help(count: usize) -> String {
+        crate::t!("cr-flatpak-apps-help", count = count)
+    }
+
+    /// « et 12 autres ».
+    pub fn more(count: usize) -> String {
+        crate::t!("cr-more", count = count)
+    }
+
+    /// « Étape 3 sur 7 : point de retour ».
+    pub fn update_step(number: usize, total: usize, step: &str) -> String {
+        crate::t!(
+            "cr-update-step",
+            number = number,
+            total = total,
+            step = step
+        )
+    }
+
+    /// « Dernière vérification : aujourd'hui, 03:00 ».
+    pub fn last_check(when: &str) -> String {
+        crate::t!("cr-update-last-check", when = when)
+    }
+
+    /// « Jamais pendant un jeu, … ni sur batterie sous 40 % … ».
+    pub fn update_quiet_help(percent: u8) -> String {
+        crate::t!("cr-update-quiet-help", percent = percent)
+    }
+
+    /// The number of a snapshot: « n° 42 ».
+    pub fn snapshot_number(number: u32) -> String {
+        crate::t!("cr-snapshot-number", number = number)
+    }
 
     /// Hour of the day as the menus show it: « 07:30 ».
     pub fn hour(minutes: u32) -> String {

@@ -1,0 +1,5 @@
+# SherlockOS' defaults for the GNOME settings that programs drawing their own title bar read
+# (lot Q-143). GNOME's default, "appmenu:close", left Firefox and the GTK applications with a close
+# button only; our own windows have minimize, maximize and close on the right.
+[org.gnome.desktop.wm.preferences]
+button-layout=':minimize,maximize,close'

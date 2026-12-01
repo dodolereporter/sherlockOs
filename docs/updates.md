@@ -99,6 +99,9 @@ cannot be read, answers: 30 on a system just installed, a plan on one that follo
 
 ## Checking: `sherlockos-update check`
 
+`sherlockos-update` is linked into `/usr/bin` (lot Q-113), so that the command the release notes
+give runs from a terminal; the program itself stays in `/usr/lib/sherlockos`.
+
 1. **One at a time.** A lock in `/run/lock`; if it is taken, or pacman's own lock exists, the
    check stops with status 75.
 2. **The index.** It downloads the index (16 KiB at most, https only, following GitHub's
@@ -129,6 +132,15 @@ on a terminal). A device with a new version is listed in `/var/lib/sherlockos-up
 (« name: version -> new version »), counted in the state (`firmware`), and the user is told « Nouveau
 firmware disponible » once per list. **The service never installs a firmware**: only the user
 does, with fwupd's own tools, after reading what it changes.
+
+**Security.** When the plan is not empty, the check reads the advisories of Arch's security
+tracker (`https://security.archlinux.org/all.json`, 32 MiB at most) and lists in
+`/var/lib/sherlockos-update/security` the updates of the plan that fix one: the version installed
+is before the advisory's fixed version, the version planned is not (`vercmp`). One line per
+package and advisory, `name AVG-… severity type`, counted in the state (`security`). A tracker
+that cannot be read lists nothing and changes nothing else. The packages of `[sherlockos]` are
+listed in `ours`, beside the plan, so that Control Room tells ours from Arch's. Advisories are
+matched by package name: a split package the tracker names only by its base is not found.
 
 Before the plan, a system that has read no index since it was installed (its mirrorlist of
 `[sherlockos]` names no server yet, see below) stops there: status 30, `result=no-release`. The
@@ -261,7 +273,9 @@ and « Installer maintenant » of Control Room's « Mises à jour » (lot D-26k)
 failures): « Rechercher des mises à jour » of that page, which writes the state and downloads
 nothing into pacman's cache. polkit lets the user of the active local session start these two,
 and nothing else of the updates (`systemctl start --no-block <unit>`, as Control Room does, or
-`org.freedesktop.systemd1.Manager.StartUnit` on D-Bus).
+`org.freedesktop.systemd1.Manager.StartUnit` on D-Bus). Neither asks for a password, by the author's choice:
+what they install is only what the signed index names. Changing the settings does
+(`sherlockos-update-settings`, above).
 
 The journal: `journalctl -u sherlockos-update -u sherlockos-update-now`; pacman's own log is
 `/var/log/pacman.log`.
@@ -365,9 +379,19 @@ and on the kernel's command line. To check with S-11 and S-21.
 | `boot` | The boot (`/proc/sys/kernel/random/boot_id`) the restart was asked from, written with `restart`: once the machine has restarted, Control Room no longer asks for it |
 | `snapshot` | The number of the snapshot taken before the last update |
 | `reason` | Why it is held, waiting or failed, or the problems after, when there are |
+| `security` | Advisories of Arch's security tracker the plan fixes, listed in `security` beside the state |
 | `firmware` | Devices with a new firmware, said by fwupd, listed in `firmware` beside the state |
 | `pacnew` | The configuration files left with a `.pacnew` by the last update, listed in `pacnew` beside the state |
 | `flatpak` | `updated` or `failed`: the Flatpak applications, after the last run that installed |
+
+## Progress
+
+While it runs, `sherlockos-update` writes `/var/lib/sherlockos-update/progress`, replaced as a
+whole at each step: `pid=` (its process) and `step=`, one of `check`, `download`, `snapshot`,
+`install`, `migrations`, `checks`, `applications`, in that order. The file is removed when the
+process ends; a check refused because another run holds the lock leaves that run's. Control Room
+shows it while `/proc/<pid>` exists: a run killed, or a machine stopped, leaves a file that
+shows nothing.
 
 ## Tests
 
@@ -412,14 +436,13 @@ checks that the update counts and lists what is left, and tells the user once.
 `test-run.sh` also updates Flatpak's applications with `flatpak` stood in for: the system's,
 those of a user as that user, none for a user without; a failure said in the state, the system's
 result kept; nothing on battery, in mode `notify` without the user, or before the time.
-`test-check.sh` also checks that a system that read no index yet stops at status 30.
+`test-check.sh` also checks that a system that read no index yet stops at status 30, the packages
+of `[sherlockos]` listed, and, against a fake tracker, that only the advisory the update fixes is
+listed (not one it does not fix yet, one of a package it does not touch, one that does not affect
+Arch, one not fixed).
 `test-advance.sh` moves the date against a fake archive by `file://`: only the date line changes,
 nothing for the same or an older day, refused when the archive lacks a repository's database.
-`test-run.sh` also checks that a restart asked names the boot it is asked from; `test-package.sh`
+`test-run.sh` also checks that a restart asked names the boot it is asked from, that the progress
+says the snapshot and the checks by the run's own process, and is gone after; `test-package.sh`
 that systemd accepts `sherlockos-update-check.service`.
 
-## Not done yet
-
-- The page of Control Room (lot D-26k): its model is there (`desktop/control-room/src/updates.rs`:
-  the settings, the state, the check, the installation and the restart asked), the page comes
-  next.
