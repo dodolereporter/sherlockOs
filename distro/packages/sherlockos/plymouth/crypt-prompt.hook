@@ -11,16 +11,16 @@
 
 # What the boot marker, or someone looking at the machine, reads after the boot (lot S-31,
 # docs/splash.md): how the password was asked, the screens plymouth could draw on at that time,
-# the kernel's consoles. The init moves /run into the system.
+# the kernel's consoles. One line in the kernel's log, which the system keeps: busybox's
+# switch_root leaves the initramfs's /run behind.
 sherlockos_crypt_record() {
-    {
-        printf 'asked=%s uptime=%s\n' "$1" "$(cut -d ' ' -f 1 /proc/uptime)"
-        printf 'screens='
-        for connector in /sys/class/drm/card*-*; do
-            [ -r "$connector/status" ] && printf '%s:%s ' "${connector##*/}" "$(cat "$connector/status")"
-        done
-        printf '\nconsoles=%s\n' "$(cat /sys/class/tty/console/active 2>/dev/null)"
-    } >>"${SHERLOCKOS_CRYPT_RECORD:-/run/sherlockos-crypt-prompt}" 2>/dev/null
+    local screens='' connector
+    for connector in /sys/class/drm/card*-*; do
+        [ -r "$connector/status" ] && screens="$screens${connector##*/}:$(cat "$connector/status") "
+    done
+    printf 'sherlockos-crypt-prompt: asked=%s uptime=%s screens=%s consoles=%s\n' "$1" \
+        "$(cut -d ' ' -f 1 /proc/uptime)" "${screens% }" "$(cat /sys/class/tty/console/active 2>/dev/null)" \
+        >>"${SHERLOCKOS_CRYPT_RECORD:-/dev/kmsg}" 2>/dev/null
 }
 
 plymouth() {

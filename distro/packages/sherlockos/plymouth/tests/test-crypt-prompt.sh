@@ -50,11 +50,11 @@ not() {
 }
 export SHERLOCKOS_CRYPT_RECORD="$root/record"
 check "a ping plymouth answers is answered" run --ping
-check "  and recorded as asked through plymouth" grep -q '^asked=plymouth uptime=' "$root/record"
-check "  with the screens and the consoles" grep -q '^consoles=' "$root/record"
+check "  and recorded as asked through plymouth" grep -q '^sherlockos-crypt-prompt: asked=plymouth uptime=' "$root/record"
+check "  with the screens and the consoles, on one line" grep -q ' screens=.* consoles=' "$root/record"
 printf '#!/bin/sh\nexit 1\n' >"$root/bin/plymouth"
 check "a ping plymouth does not answer fails" not run --ping
-check "  and is recorded as asked on the console" grep -q '^asked=console ' "$root/record"
+check "  and is recorded as asked on the console" grep -q '^sherlockos-crypt-prompt: asked=console ' "$root/record"
 unset SHERLOCKOS_CRYPT_RECORD
 
 # The drop-in, read by mkinitcpio after the installer's (zz-sherlockos-luks.conf).

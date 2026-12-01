@@ -285,8 +285,11 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 	[ "$inside" = yes ] || ok=0
 	# An encrypted disk: its password asked through plymouth, not on the console (lot S-31).
 	if grep -q 'cryptdevice=' /proc/cmdline; then
-		sed 's/^/sherlockos: disk password /' /run/sherlockos-crypt-prompt >"$serial" 2>&1 || ok=0
-		grep -q '^asked=plymouth ' /run/sherlockos-crypt-prompt 2>/dev/null || ok=0
+		# The run hook's line in the kernel's log.
+		asked=$(dmesg 2>/dev/null | sed -n 's/.*sherlockos-crypt-prompt: //p')
+		printf 'sherlockos: disk password %s; run hooks in the initramfs: %s\n' "${asked:-not recorded}" \
+			"$(lsinitcpio /boot/initramfs-linux.img 2>/dev/null | sed -n 's|^hooks/||p' | tr '\n' ' ')" >"$serial"
+		case "$asked" in asked=plymouth\ *) ;; *) ok=0 ;; esac
 	fi
 fi
 
