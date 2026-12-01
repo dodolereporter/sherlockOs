@@ -63,6 +63,13 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
     (`lock::status`, read on a thread, bounded; `greeter-status-1366x768`).
 - **Sizes follow the screen** (`lock::screen::fit`): tried on 1366 × 768 and 1920 × 1080.
 
+
+**Renderer** (lot D-24r): the lock screen and the login screen take the GPU's Vulkan when the
+machine has one the shell uses, and tiny-skia otherwise, never lavapipe
+(`gpu::Choice::for_login_screens`). On lavapipe, the login screen's time stayed undrawn until
+its minute changed and parts of the lock screen stayed empty (QEMU bench, #699); with tiny-skia
+everything shows from the first frame. `ICED_BACKEND` set by hand is kept.
+
 ## Behavior
 
 - **Background (lot D-24d):** the surfaces are transparent. The compositor shows the picture of
