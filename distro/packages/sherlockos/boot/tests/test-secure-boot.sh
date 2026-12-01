@@ -114,4 +114,74 @@ check "another system's fallback path left" test "$(cat "$esp/EFI/BOOT/BOOTX64.E
 
 # The TPM: refused while Secure Boot is off.
 check "TPM refused without Secure Boot" fails sb tpm-enroll
+# The firmware update's bridge (ADR 0059, addendum): systemd-cryptenroll, cryptsetup, fwupdmgr and the
+# boot's identifier stood in for.
+printf '#!/bin/sh\necho "  device: /dev/fake-luks"\n' >"$root/bin/cryptsetup"
+# shellcheck disable=SC2016 # expanded by the stand-in.
+{
+    printf '#!/bin/bash\necho "cryptenroll $*" >>%q\n' "$log"
+    printf '[[ -f %q ]] && exit 1\n' "$root/cryptenroll-fails"
+    printf '[[ "$*" == *"--tpm2-pcrs= "* ]] && echo "New TPM2 token enrolled as key slot 5."\nexit 0\n'
+} >"$root/bin/systemd-cryptenroll"
+# shellcheck disable=SC2016
+printf '#!/bin/bash\necho "fwupdmgr $*" >>%q\nexit "$(cat %q 2>/dev/null || echo 0)"\n' "$log" "$root/fwupd-code" >"$root/bin/fwupdmgr"
+chmod +x "$root/bin/cryptsetup" "$root/bin/systemd-cryptenroll" "$root/bin/fwupdmgr"
+echo boot-1 >"$root/boot-id"
+sbb() { SHERLOCKOS_SB_BOOT_ID="$root/boot-id" SHERLOCKOS_SB_FWUPDMGR="$root/bin/fwupdmgr" sb "$@"; }
+: >"$log"
+# No token: fwupd runs alone.
+sbb firmware-update >/dev/null
+check "no token: no bridge" test ! -e "$root/state/tpm2-bridge"
+check "no token: fwupd ran" grep -qx 'fwupdmgr update --assume-yes --no-reboot-check' "$log"
+check "no token: no cryptenroll" fails grep -q '^cryptenroll' "$log"
+# A token: the bridge (no PCR, unlocked by the token) before fwupd.
+touch "$root/state/tpm2-token"
+: >"$log"
+sbb firmware-update >/dev/null
+check "bridge: marked with the boot and the slot" test "$(cat "$root/state/tpm2-bridge")" == "boot-1 5 0"
+check "bridge: no PCR, unlocked by the TPM2" grep -qx 'cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs= /dev/fake-luks' "$log"
+check "bridge: before fwupd" test "$(grep -n -m1 '^cryptenroll' "$log" | cut -d: -f1)" -lt "$(grep -n '^fwupdmgr' "$log" | cut -d: -f1)"
+# The same start: nothing sealed yet.
+sbb tpm-reseal >/dev/null
+check "same start: the bridge stays" test -f "$root/state/tpm2-bridge"
+# The next start: sealed to the new PCR 7 with every other TPM2 token wiped, the bridge gone.
+echo boot-2 >"$root/boot-id"
+: >"$log"
+sbb tpm-reseal >/dev/null
+check "reseal: unlocked by the bridge, PCR 7, old tokens wiped" \
+    grep -qx 'cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs=7 --wipe-slot=tpm2 /dev/fake-luks' "$log"
+check "reseal: the bridge's mark gone" test ! -e "$root/state/tpm2-bridge"
+check "reseal: the token's mark kept" test -f "$root/state/tpm2-token"
+check "reseal: nothing left to do" sbb tpm-reseal
+# The update failed: the bridge goes at once, its slot alone.
+echo 1 >"$root/fwupd-code"
+echo boot-3 >"$root/boot-id"
+: >"$log"
+check "failed update reported" fails sbb firmware-update
+check "failed update: the bridge's slot wiped" grep -qx 'cryptenroll --unlock-tpm2-device=auto --wipe-slot=5 /dev/fake-luks' "$log"
+check "failed update: no mark left" test ! -e "$root/state/tpm2-bridge"
+# Nothing left to install (2): the bridge goes, no error.
+echo 2 >"$root/fwupd-code"
+sbb firmware-update >/dev/null
+check "nothing to install: no mark left" test ! -e "$root/state/tpm2-bridge"
+rm -f "$root/fwupd-code"
+# A reseal that fails: the bridge is removed alone; when that fails too, kept, retried at each start.
+sbb firmware-update >/dev/null
+echo boot-4 >"$root/boot-id"
+touch "$root/cryptenroll-fails"
+for _ in 1 2; do
+    fails sbb tpm-reseal
+    check "bridge kept while it cannot go" test -f "$root/state/tpm2-bridge"
+done
+check "tries counted" test "$(cat "$root/state/tpm2-bridge")" == "boot-3 5 2"
+check "from the third start: a warning, the mark kept" \
+    test "$(sbb tpm-reseal 2>&1 || true)" == "sherlockos-secure-boot: WARNING: the TPM2 bridge could not be removed at 3 starts: run tpm-remove, then tpm-enroll"
+check "the mark is still there" test -f "$root/state/tpm2-bridge"
+rm -f "$root/cryptenroll-fails"
+# tpm-enroll and tpm-remove never leave a mark behind.
+touch "$root/state/tpm2-bridge"
+printf '#!/bin/sh\nexit 0\n' >"$root/bin/mkinitcpio"
+chmod +x "$root/bin/mkinitcpio"
+sbb tpm-remove >/dev/null
+check "tpm-remove: the bridge's mark gone" test ! -e "$root/state/tpm2-bridge"
 checks_end

@@ -16,6 +16,11 @@
 #   sherlockos-secure-boot tpm-enroll      the disk's key sealed to PCR 7 in the TPM2, the
 #                                          password read on standard input or asked
 #   sherlockos-secure-boot tpm-remove      the TPM2 token taken off: the password at each start
+#   sherlockos-secure-boot firmware-update fwupd's updates installed, with a one-boot bridge for
+#                                          the TPM2 first when the disk has a token (tpm-bridge)
+#   sherlockos-secure-boot tpm-bridge      a temporary TPM2 token without PCR, for one boot
+#   sherlockos-secure-boot tpm-reseal      the first boot after: the token sealed to the new
+#                                          PCR 7, the bridge gone (sherlockos-secure-boot-reseal.service)
 #
 # Control Room runs setup, tpm-enroll and tpm-remove through pkexec (org.sherlockos.secure-boot);
 # status reads what any user may read: the markers of $state, the TPM2 token's in tpm2-token.
@@ -24,7 +29,8 @@
 # SHERLOCKOS_SB_ESP (/efi), SHERLOCKOS_SB_BOOT (/boot), SHERLOCKOS_SB_EFIVARS
 # (/sys/firmware/efi/efivars), SHERLOCKOS_SB_LIB (/usr/lib/grub/x86_64-efi),
 # SHERLOCKOS_SB_NOT_FALLBACK (/etc/sherlockos/grub-not-fallback), SHERLOCKOS_SB_TEST (1: run
-# without being root), SHERLOCKOS_SB_KEY (GRUB's key's algorithm, rsa4096).
+# without being root), SHERLOCKOS_SB_KEY (GRUB's key's algorithm, rsa4096), SHERLOCKOS_SB_BOOT_ID
+# (/proc/sys/kernel/random/boot_id), SHERLOCKOS_SB_FWUPDMGR (fwupdmgr).
 set -euo pipefail
 export LC_ALL=C
 
@@ -34,6 +40,10 @@ boot="${SHERLOCKOS_SB_BOOT:-/boot}"
 efivars="${SHERLOCKOS_SB_EFIVARS:-/sys/firmware/efi/efivars}"
 lib="${SHERLOCKOS_SB_LIB:-/usr/lib/grub/x86_64-efi}"
 not_fallback="${SHERLOCKOS_SB_NOT_FALLBACK:-/etc/sherlockos/grub-not-fallback}"
+boot_id="${SHERLOCKOS_SB_BOOT_ID:-/proc/sys/kernel/random/boot_id}"
+fwupdmgr="${SHERLOCKOS_SB_FWUPDMGR:-fwupdmgr}"
+# The bridge's mark: the boot it was made in, the slot it holds, the starts that failed to remove it.
+bridge="$state/tpm2-bridge"
 gnupg="$state/gnupg"
 pubkey="$state/grub.pub"
 id=SherlockOS
@@ -277,6 +287,7 @@ tpm_enroll() {
     unset PASSWORD
     install -d -m 755 "$state"
     touch "$state/tpm2-token"
+    rm -f "$bridge"
     # The initramfs names the token (sherlockos-ask-password's install hook).
     mkinitcpio -p linux || fail "linux's initramfs could not be built again"
     sign_all
@@ -289,10 +300,85 @@ tpm_remove() {
     device="$(luks_device)"
     [[ -n "$device" ]] || fail "the disk is not encrypted"
     systemd-cryptenroll --wipe-slot=tpm2 "$device" || fail "systemd-cryptenroll failed"
-    rm -f "$state/tpm2-token"
+    rm -f "$state/tpm2-token" "$bridge"
     mkinitcpio -p linux || fail "linux's initramfs could not be built again"
     sign_all
     say "the TPM2 token is gone: the disk's password is asked at each start"
+}
+
+# Like BitLocker's suspension (ADR 0059, addendum): a firmware update changes PCR 7, and the token
+# sealed to it would not open the disk at the next start. A second TPM2 token, sealed to no PCR,
+# is added first, unlocked by the first one; the next start opens with it, and `tpm-reseal`
+# seals the disk to the new PCR 7 and wipes every TPM2 token but that one. Nothing is asked.
+tpm_bridge() {
+    local device out slot
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    [[ -f "$state/tpm2-token" ]] || { say "no TPM2 token: no bridge needed"; return 0; }
+    [[ ! -f "$bridge" ]] || { say "a bridge is already there"; return 0; }
+    device="$(luks_device)"
+    [[ -n "$device" ]] || fail "the disk is not encrypted"
+    out="$(systemd-cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs= "$device" 2>&1)" ||
+        fail "the bridge could not be made: $out"
+    slot="$(sed -n 's/.*key slot \([0-9][0-9]*\).*/\1/p' <<<"$out" | head -n 1)"
+    # Without the slot's number, the removal wipes every TPM2 token: the password once, never worse.
+    install -d -m 755 "$state"
+    printf '%s %s 0\n' "$(cat "$boot_id")" "${slot:-tpm2}" >"$bridge"
+    sync -f "$state" 2>/dev/null || true
+    say "TPM2 bridge for the next start: the disk is sealed again after it"
+}
+
+# The bridge, taken off alone: its slot, or every TPM2 token when its number is not known.
+bridge_drop() {
+    local device="$1" slot="$2"
+    systemd-cryptenroll --unlock-tpm2-device=auto --wipe-slot="$slot" "$device" >/dev/null
+}
+
+tpm_reseal() {
+    local device made slot tries
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    [[ -f "$bridge" ]] || return 0
+    read -r made slot tries <"$bridge" || true
+    # Still the start the bridge was made in (a manual run): the update has not happened yet.
+    [[ "$made" != "$(cat "$boot_id")" ]] || { say "same start as the bridge: nothing yet"; return 0; }
+    device="$(luks_device)"
+    [[ -n "$device" ]] || fail "the disk is not encrypted"
+    # One command: the new token sealed to this start's PCR 7, then every older TPM2 token wiped
+    # (the bridge with them). It is unlocked by the bridge, which opens whatever PCR 7 became.
+    if systemd-cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs=7 --wipe-slot=tpm2 "$device" >/dev/null; then
+        rm -f "$bridge"
+        touch "$state/tpm2-token"
+        say "the disk is sealed to this start's PCR 7, the bridge is gone"
+        return 0
+    fi
+    # Sealing failed: the bridge goes anyway, and the old token stays if it still works.
+    if bridge_drop "$device" "${slot:-tpm2}"; then
+        rm -f "$bridge"
+        say "could not seal again, the bridge is gone: the password is asked until tpm-enroll runs"
+        return 1
+    fi
+    # The bridge could not go: its mark stays and every start tries again, a warning from the third.
+    tries=$(( ${tries:-0} + 1 ))
+    printf '%s %s %s\n' "$made" "${slot:-tpm2}" "$tries" >"$bridge"
+    [[ $tries -lt 3 ]] || say "WARNING: the TPM2 bridge could not be removed at $tries starts: run tpm-remove, then tpm-enroll"
+    return 1
+}
+
+# fwupd's updates, root running them (one password): the bridge first, only when the disk has a
+# token; it goes at once when nothing was installed.
+firmware_update() {
+    local code=0 slot
+    [[ $EUID -eq 0 || ${SHERLOCKOS_SB_TEST:-0} == 1 ]] || fail "run it as root"
+    tpm_bridge || fail "no bridge for the TPM2: nothing installed"
+    "$fwupdmgr" update --assume-yes --no-reboot-check </dev/null || code=$?
+    # 2: nothing was left to install.
+    if [[ "$code" != 0 ]]; then
+        if [[ -f "$bridge" ]]; then
+            read -r _ slot _ <"$bridge" || true
+            bridge_drop "$(luks_device)" "${slot:-tpm2}" && rm -f "$bridge"
+        fi
+        [[ "$code" == 2 ]] && return 0
+        fail "fwupdmgr failed ($code)"
+    fi
 }
 
 case "${1:-}" in
@@ -305,5 +391,8 @@ case "${1:-}" in
     check) enabled || { say "not set up"; exit 0; }; check ;;
     tpm-enroll) tpm_enroll ;;
     tpm-remove) tpm_remove ;;
-    *) fail "usage: sherlockos-secure-boot status|enabled|setup|install-grub|sign|sign-file FILE|check|tpm-enroll|tpm-remove" ;;
+    tpm-bridge) tpm_bridge ;;
+    tpm-reseal) tpm_reseal ;;
+    firmware-update) firmware_update ;;
+    *) fail "usage: sherlockos-secure-boot status|enabled|setup|install-grub|sign|sign-file FILE|check|tpm-enroll|tpm-remove|tpm-bridge|tpm-reseal|firmware-update" ;;
 esac

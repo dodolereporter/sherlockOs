@@ -186,7 +186,7 @@ language, English when none is chosen: the disk's question (the agent above, and
 - The keys live on the machine: root on the running system can sign anything. Secure Boot here
   protects the machine at rest, not against its own administrator.
 - A dbx update (fwupd, Windows Update) asks for the password once, until the token is sealed
-  again.
+  again, unless it goes through Control Room (see the addendum below).
 - **Beside Windows with BitLocker**: enrolling our keys changes PCR 7 for Windows too, which then
   asks for its own recovery key once. The installer refuses a BitLocker volume, but Windows may
   turn on its device encryption later: the « Sécurité » page says so before enrolling.
@@ -203,3 +203,21 @@ language, English when none is chosen: the disk's question (the agent above, and
 - A shim signed by Microsoft (level 2): the key would start with Secure Boot on, and modules
   could be signed through MOK.
 - `grub-btrfs` or Arch's `encrypt` supporting the systemd initramfs, or TPM2 tokens, upstream.
+
+## Addendum: firmware updates and the TPM2 token (lot S-31g)
+
+A dbx update installed from Control Room left the author's disk asking for its password, with a
+token that no longer opened. Decision: like BitLocker's suspension, `sherlockos-secure-boot
+firmware-update` adds a temporary TPM2 token sealed to no PCR (`systemd-cryptenroll
+--unlock-tpm2-device=auto --tpm2-pcrs=`, available since systemd 248, checked on 262) before fwupd
+installs; at the first start after, `sherlockos-secure-boot-reseal.service` seals a new token to the
+new PCR 7, unlocked by the bridge, and wipes every older TPM2 token in the same command
+(`--wipe-slot=tpm2`). The bridge is removed alone if sealing fails, and again at each start if
+even that fails. No password is typed, none is stored, and the LUKS password and recovery slots
+are never touched.
+
+Consequences: the disk opens on this TPM without PCR between the bridge and the next start (the
+window BitLocker's suspension has too); Control Room says that the firmware installs at the next
+restart. Not covered: an update installed by something else than Control Room, and our own keys
+changed by running `setup` again (Setup Mode clears the TPM's state anyway): the password once,
+then `tpm-enroll`. Details: `docs/secure-boot.md`.

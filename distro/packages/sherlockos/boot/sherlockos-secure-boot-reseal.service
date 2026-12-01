@@ -1,0 +1,13 @@
+[Unit]
+Description=Seal the disk's TPM2 token again after a firmware update (ADR 0059)
+ConditionPathExists=/var/lib/sherlockos/secure-boot/tpm2-bridge
+After=local-fs.target systemd-udev-settle.service
+Wants=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sherlockos-secure-boot tpm-reseal
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

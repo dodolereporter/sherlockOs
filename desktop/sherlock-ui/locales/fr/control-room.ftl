@@ -574,8 +574,8 @@ cr-install-ellipsis = Installer…
 cr-confirm-install = Confirmer l’installation
 cr-install-refused = Refusé : rien n’a été installé.
 cr-install-failed = L’installation n’a pas abouti.
-cr-firmware-confirm-help = Celui de la machine s’installe au prochain démarrage : garde l’ordinateur branché et ne l’éteins pas pendant. Confirme pour commencer.
-cr-firmware-done = Firmware installé : redémarre pour l’appliquer.
+cr-firmware-confirm-help = Le firmware de la machine ne s’installe pas tout de suite : il s’installe au prochain redémarrage. Garde l’ordinateur branché et ne l’éteins pas pendant. Si ton disque se déverrouille avec la puce TPM, il continue de le faire tout seul : rien à retaper. Confirme pour commencer.
+cr-firmware-done = Firmware prêt : il s’installera au prochain redémarrage. Redémarre quand tu veux.
 cr-flatpak-apps = Applications
 cr-flatpak-apps-help = { $count ->
     [one] Une application a une nouvelle version : elle se met à jour avec le système.
