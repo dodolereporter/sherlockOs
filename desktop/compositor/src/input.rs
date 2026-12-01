@@ -743,9 +743,10 @@ impl State {
     }
 
     /// What is under the pointer at `pos`. The band of a window comes before the windows it
-    /// covers, not before those above it. Overlay and top anchored
-    /// surfaces come before the windows, bottom and background ones after. A fullscreen
-    /// window covers the top layer, unless its edge brought it back (lot D-21e).
+    /// covers, not before those above it. Overlay anchored surfaces come first, then the menus
+    /// of the windows, drawn in front of the bar and the dock (lot D-24k), then top anchored
+    /// surfaces, before the windows; bottom and background ones after. A fullscreen window
+    /// covers the top layer, unless its edge brought it back (lot D-21e).
     ///
     /// The launcher's surface covers the screen, to take a click beside its panel: the dock
     /// stays in front of it, as the Dock stays reachable under Spotlight (lot D-51). Its hover
@@ -761,6 +762,7 @@ impl State {
             return Some(dock);
         }
         overlay
+            .or_else(|| self.popup_hit(pos))
             .or_else(|| self.top_hit(pos, true))
             .or_else(|| self.window_hit(pos))
             .or_else(|| self.top_hit(pos, false))
@@ -773,7 +775,10 @@ impl State {
     /// surfaces (notification bubbles, the companion) keep their presses: the gesture never
     /// reaches a window they hide (lot Q-35).
     fn gesture_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
-        if let Some(hit) = self.layer_hit(pos, &[Layer::Overlay]) {
+        if let Some(hit) = self
+            .layer_hit(pos, &[Layer::Overlay])
+            .or_else(|| self.popup_hit(pos))
+        {
             return Some(hit);
         }
         match self.top_hit(pos, true) {
@@ -784,6 +789,35 @@ impl State {
             }
             top => self.window_hit(pos).or(top).or_else(|| self.hit(pos)),
         }
+    }
+
+    /// The menu of a window (xdg_popup) or the X11 menu (override-redirect window) under
+    /// `pos`, the front one first: drawn in front of the top layer, they take the pointer there
+    /// (lots D-24k, D-24l).
+    fn popup_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {
+        let now = self.now();
+        let shown = |w: &&Window| self.is_visible(w) && self.minimize_progress(w, now).is_none();
+        for window in self.space.elements().rev().filter(shown) {
+            let Some(loc) = self
+                .space
+                .element_location(window)
+                .map(|l| l - window.geometry().loc)
+            else {
+                continue;
+            };
+            let kind = match is_override_redirect(window) {
+                true => WindowSurfaceType::ALL,
+                false => WindowSurfaceType::POPUP,
+            };
+            if let Some((surface, origin)) = window.surface_under(pos - loc.to_f64(), kind) {
+                return Some(Hit::Surface(
+                    window.clone(),
+                    surface,
+                    (origin + loc).to_f64(),
+                ));
+            }
+        }
+        None
     }
 
     fn window_hit(&self, pos: Point<f64, Logical>) -> Option<Hit> {

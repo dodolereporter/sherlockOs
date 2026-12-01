@@ -1,15 +1,24 @@
 # CI boot: builds the witness image in the build container and boots it in QEMU.
 # Fails any pull request whose image does not boot within 90 seconds.
 # What is checked and how to run it locally: docs/boot-tests.md.
-# The bench runs on main and on the pull requests that change it (job `changes`, lot Q-94); the
-# required check `test-boot` reports on every pull request, green when the bench passed or had
-# nothing to test (docs/ci.md).
+# One job since lot Q-141, the required check `test-boot`: it says first whether the pull request
+# changes the bench, and boots only then; otherwise its bench steps show as skipped and it is green
+# in a few seconds, on one machine instead of three (docs/ci.md). On main it runs, bench included,
+# for the commits that change the bench: the disk and the key boot through it in ci-distro.yml.
 name: CI boot
 
 on:
   pull_request:
+  # On main, only when the bench changes (.github/scripts/changes.sh, boot_paths: its self-test
+  # keeps both lists alike).
   push:
     branches: [main]
+    paths:
+      - "distro/builder/**"
+      - "distro/tests/**"
+      - "justfile"
+      - ".github/workflows/ci-boot.yml"
+      - ".github/scripts/**"
   # By hand, and started by arch-snapshot.yml on its branch (a pull request opened by the CI's
   # token starts no workflow by itself): the bench always runs, as on main.
   workflow_dispatch:
@@ -25,33 +34,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether a pull request changes the boot bench: `boot=false` skips `boot-bench`. Anything but a
-  # pull request runs it. When it cannot tell, or fails, the bench runs.
-  changes:
-    name: changes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      boot: ${{ steps.changes.outputs.boot }}
-    steps:
-      # The merge commit of the pull request and its two parents.
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: The paths' own test
-        run: .github/scripts/changes.sh --self-test
-
-      - name: What the pull request changes
-        id: changes
-        run: .github/scripts/changes.sh
-
-  boot-bench:
-    name: boot-bench
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.boot != 'false' }}
+  # The required check (branch protection of main): green when the bench passed, or when the pull
+  # request does not change it (and only then); red when the bench failed, timed out or was
+  # cancelled (docs/ci.md).
+  test-boot:
+    name: test-boot
     # Heavy: pull requests on GitHub's machines (up to 20 at once, forks included), main and
     # the runs by hand on the author's own; all on GitHub's when the variable CI_SELF_HOSTED
     # is off (lot Q-95, docs/ci.md).
@@ -76,16 +63,32 @@ jobs:
               -rf "/$folder"
           done
 
+      # The merge commit of the pull request and its two parents, for changes.sh.
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
+
+      - name: The paths' own test
+        run: .github/scripts/changes.sh --self-test
+
+      # `boot=false` on a pull request that does not change the bench: every step below is skipped.
+      # Anything but a pull request boots. When it cannot tell, it boots (lot Q-94).
+      - name: What the pull request changes
+        id: changes
+        run: .github/scripts/changes.sh
+
+      - name: Nothing to boot
+        if: steps.changes.outputs.boot == 'false'
+        run: echo "the pull request does not change the boot bench, nothing to boot (docs/ci.md)"
 
       # install-action works in $HOME (~/.install-action: its downloads, and its bin when no cargo
       # is there): on the author's machines the runners share one home, and two jobs installing at
       # once broke each other's `just` (« (deleted) », tar and mv errors). A home of this runner's
       # own for that step only (lot Q-89); GitHub's machines keep theirs.
       - name: A tools folder of this runner
+        if: steps.changes.outputs.boot != 'false'
         run: |
           if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
             tools="${RUNNER_TOOL_CACHE:-$HOME/.cache}/sherlockos-tools/${RUNNER_NAME:-runner}"
@@ -96,6 +99,7 @@ jobs:
           echo "SHERLOCKOS_TOOLS_HOME=$tools" >>"$GITHUB_ENV"
 
       - name: Install just
+        if: steps.changes.outputs.boot != 'false'
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         env:
           HOME: ${{ env.SHERLOCKOS_TOOLS_HOME }}
@@ -107,6 +111,7 @@ jobs:
       # eats into the budget of the job's work, which keeps its former length beyond these
       # 90 minutes.
       - name: Prepare the machine
+        if: steps.changes.outputs.boot != 'false'
         timeout-minutes: 90
         run: .github/scripts/ci-host.sh prepare
 
@@ -114,7 +119,7 @@ jobs:
       # builder.sh only passes KVM to the container if the user can open it.
       # On the author's machines the runner's user opens /dev/kvm already, and has no sudo.
       - name: Open KVM to the user, if it exists
-        if: runner.environment == 'github-hosted'
+        if: steps.changes.outputs.boot != 'false' && runner.environment == 'github-hosted'
         run: |
           if [[ -e /dev/kvm ]]; then
             echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -130,11 +135,12 @@ jobs:
       # uid: that is what makes its fingerprint in builder.sh. A restored image carries the
       # right fingerprint, and builder.sh does not rebuild it.
       - name: Cache key of the build image
+        if: steps.changes.outputs.boot != 'false'
         id: key
         run: echo "key=builder-${{ hashFiles('distro/builder/Dockerfile') }}-uid$(id -u)" >>"$GITHUB_OUTPUT"
 
       - name: Restore the build image
-        if: env.SHERLOCKOS_BUILDER_PRESENT != '1'
+        if: steps.changes.outputs.boot != 'false' && env.SHERLOCKOS_BUILDER_PRESENT != '1'
         id: cache-builder
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -142,37 +148,40 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
       - name: Load the restored build image
-        if: steps.cache-builder.outputs.cache-hit == 'true'
+        if: steps.changes.outputs.boot != 'false' && steps.cache-builder.outputs.cache-hit == 'true'
         run: zstd -dc "$BUILDER_ARCHIVE" | docker load
 
       - name: Build the build image
-        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1'
+        if: steps.changes.outputs.boot != 'false' && (steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1')
         run: just builder
 
       # As for the Cargo cache, only main saves; pull requests read it back.
       - name: Prepare the build image for the cache
-        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main'
+        if: steps.changes.outputs.boot != 'false' && (steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main')
         run: docker save sherlockos-builder:local | zstd -T0 -3 -q -o "$BUILDER_ARCHIVE"
 
       - name: Save the build image
-        if: steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main'
+        if: steps.changes.outputs.boot != 'false' && (steps.cache-builder.outputs.cache-hit != 'true' && env.SHERLOCKOS_BUILDER_PRESENT != '1' && github.ref == 'refs/heads/main')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.BUILDER_ARCHIVE }}
           key: ${{ steps.key.outputs.key }}
 
       - name: just test-builder
+        if: steps.changes.outputs.boot != 'false'
         run: just test-builder
 
       - name: just test-boot
+        if: steps.changes.outputs.boot != 'false'
         run: just test-boot
 
       - name: just test-bench
+        if: steps.changes.outputs.boot != 'false'
         run: just test-bench
 
       # Screenshots and serial logs, uploaded even on failure to understand why.
       - name: Upload the screenshots
-        if: always()
+        if: always() && steps.changes.outputs.boot != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: boot-screenshots
@@ -184,31 +193,5 @@ jobs:
 
       # Even on failure: the job's outputs, Docker and the caches bounded.
       - name: Clean the machine
-        if: always()
+        if: always() && steps.changes.outputs.boot != 'false'
         run: .github/scripts/ci-host.sh cleanup
-
-  # The required check (branch protection of main): green when the bench passed, or when it was
-  # skipped because `changes` said the pull request does not touch it (and only then); red when
-  # the bench failed, timed out or was cancelled, or was skipped for any other reason. A light
-  # job, always reported, so that a pull request is never left waiting for it (docs/ci.md).
-  test-boot:
-    name: test-boot
-    needs: [changes, boot-bench]
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: The result of the bench
-        env:
-          BOOT: ${{ needs.changes.outputs.boot }}
-          BENCH: ${{ needs.boot-bench.result }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [[ "$BENCH" == success ]]; then
-            echo "the boot bench passed"
-          elif [[ "$BENCH" == skipped && "$BOOT" == false && "$EVENT" == pull_request ]]; then
-            echo "the pull request does not change the boot bench: nothing to boot (docs/ci.md)"
-          else
-            echo "::error::the boot bench did not pass: $BENCH (job boot-bench)"
-            exit 1
-          fi

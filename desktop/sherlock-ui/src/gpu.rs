@@ -188,7 +188,7 @@ impl Choice {
                 }
                 variables.extend([
                     // Vulkan only: wgpu's OpenGL backend would go through EGL vendor libraries,
-                    // NVIDIA's first on Debian. (Only Vulkan is compiled anyway.)
+                    // NVIDIA's first when its driver is installed. (Only Vulkan is compiled anyway.)
                     set("WGPU_BACKEND", "vulkan".into()),
                     set("WGPU_POWER_PREF", "low".into()),
                     // The loader sees Mesa's AMD driver and nothing else.
@@ -377,7 +377,8 @@ mod tests {
         }
     }
 
-    /// The manifests of the reference laptop (Debian), plus Arch's naming (with lib32).
+    /// Manifests named without the architecture, as NVIDIA's is, and with it, as Mesa's are on
+    /// Arch (with lib32's).
     fn manifests() -> Vec<PathBuf> {
         [
             "/usr/share/vulkan/icd.d/intel_hasvk_icd.json",

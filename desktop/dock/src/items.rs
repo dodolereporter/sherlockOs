@@ -187,12 +187,15 @@ impl Item {
         match &self.kind {
             Kind::App(entry) => entry.owns(app_id),
             Kind::Window(id) => id == app_id,
-            Kind::Sherlock | Kind::Applications | Kind::Trash(_) | Kind::Stack(_) | Kind::Hole => {
-                false
-            }
+            Kind::Sherlock => app_id == SHERLOCK_APP,
+            Kind::Applications | Kind::Trash(_) | Kind::Stack(_) | Kind::Hole => false,
         }
     }
 }
+
+/// The app id of Sherlock's application (ADR 0058, lot A-28h): its windows are Sherlock's icon's,
+/// and give it its dot.
+pub const SHERLOCK_APP: &str = "sherlock-app";
 
 /// The token of the hole in the pinned list while an application is dragged over the dock
 /// (lot D-41d): never a desktop id, and never written to the file.

@@ -14,6 +14,7 @@ use sherlockd::claude_code::{ClaudeCode, ClaudeCodeConfig};
 use sherlockd::games::Places as GamePlaces;
 use sherlockd::mcp::{McpClient, McpServers, ServerConfig, ToolHost};
 use sherlockd::model::{Message, ModelReply, ModelRequest, ToolCall};
+use sherlockd::project::Served;
 use sherlockd::proxy;
 use sherlockd::scripted::ScriptedProvider;
 use sherlockd::test_server::{self, Mode};
@@ -26,11 +27,13 @@ use sherlockd::{
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask < request | --proxy \
-     | --test-server [case] | --windows-server <socket> | --files-server [--settings <file>] \
+     | --test-server [case] | --windows-server <socket> \
+     | --files-server [--settings <file>] [--project <folder>] \
      | --clipboard-server <socket> \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
      | --notifications-server \
-     | --packages-server | --games-server [<socket>] | --watch | --memory-server";
+     | --packages-server | --games-server [<socket>] | --watch \
+     | --memory-server [--project <file>]";
 
 /// The longest request read on standard input.
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
@@ -65,19 +68,31 @@ fn main() -> anyhow::Result<()> {
         ["--claude-code", _] | ["--ask", _] => {
             bail!("the request is read on standard input, never in the arguments")
         }
-        ["--proxy"] => serve_proxy(CompositorWindow::of_session(), None),
+        ["--proxy"] => serve_proxy(CompositorWindow::of_session(), None, &Served::default()),
         // Claude Code starts the proxy without the Wayland variables: the socket of the
         // consent window is given to it (A-11c), and the session of the panel's conversation
-        // its journal lines carry (A-20e).
-        ["--proxy", "--consent", path] => {
-            serve_proxy(Some(CompositorWindow::at(std::path::Path::new(path))), None)
-        }
-        ["--proxy", "--session", session] => {
-            serve_proxy(CompositorWindow::of_session(), Some(session))
-        }
-        ["--proxy", "--consent", path, "--session", session] => serve_proxy(
+        // its journal lines carry (A-20e), then the folder and memory of its project (A-28g).
+        ["--proxy", "--consent", path] => serve_proxy(
+            Some(CompositorWindow::at(std::path::Path::new(path))),
+            None,
+            &Served::default(),
+        ),
+        ["--proxy", "--session", session, project @ ..] => serve_proxy(
+            CompositorWindow::of_session(),
+            Some(session),
+            &Served::parse(project).context(USAGE)?,
+        ),
+        [
+            "--proxy",
+            "--consent",
+            path,
+            "--session",
+            session,
+            project @ ..,
+        ] => serve_proxy(
             Some(CompositorWindow::at(std::path::Path::new(path))),
             Some(session),
+            &Served::parse(project).context(USAGE)?,
         ),
         // Started by the session: the watchers and their alerts (A-22).
         ["--watch"] => sherlockd::watch::run(
@@ -104,11 +119,26 @@ fn main() -> anyhow::Result<()> {
             let compositor = Compositor::at(std::path::Path::new(socket)).trusting_any_program();
             windows_server::run(&compositor).context("windows server")
         }
-        // Started by sherlockd itself, in the folders of the session's settings (A-13).
-        ["--files-server"] => files_server::run(None).context("files server"),
-        ["--files-server", "--settings", settings] => {
-            files_server::run(Some(std::path::Path::new(settings))).context("files server")
+        // Started by sherlockd itself, in the folders of the session's settings (A-13), and
+        // the folder of the conversation's project (A-28g).
+        ["--files-server"] => files_server::run(None, None).context("files server"),
+        ["--files-server", "--project", folder] => {
+            files_server::run(None, Some(std::path::Path::new(folder))).context("files server")
         }
+        ["--files-server", "--settings", settings] => {
+            files_server::run(Some(std::path::Path::new(settings)), None).context("files server")
+        }
+        [
+            "--files-server",
+            "--settings",
+            settings,
+            "--project",
+            folder,
+        ] => files_server::run(
+            Some(std::path::Path::new(settings)),
+            Some(std::path::Path::new(folder)),
+        )
+        .context("files server"),
         // Started by sherlockd itself, on the session's Docker or Podman daemon (A-14).
         ["--containers-server"] => containers_server::run(None).context("containers server"),
         ["--containers-server", "--socket", socket] => {
@@ -231,7 +261,13 @@ fn main() -> anyhow::Result<()> {
         // Started by sherlockd itself, on the user's local memory (A-23).
         ["--memory-server"] => {
             let path = sherlockd::memory::default_path().context("no state folder")?;
-            sherlockd::memory::run(&path).context("memory server")
+            sherlockd::memory::run(&path, None).context("memory server")
+        }
+        // In a project's conversation (A-28g), the project's memory beside it.
+        ["--memory-server", "--project", project] => {
+            let path = sherlockd::memory::default_path().context("no state folder")?;
+            sherlockd::memory::run(&path, Some(std::path::Path::new(project)))
+                .context("memory server")
         }
         // Started by sherlockd itself, on the compositor's shell socket (A-26).
         ["--clipboard-server", socket] => {
@@ -246,8 +282,13 @@ fn main() -> anyhow::Result<()> {
         }
         // For the tests: a memory file of their own.
         ["--memory-server", "--file", file] => {
-            sherlockd::memory::run(std::path::Path::new(file)).context("memory server")
+            sherlockd::memory::run(std::path::Path::new(file), None).context("memory server")
         }
+        ["--memory-server", "--file", file, "--project", project] => sherlockd::memory::run(
+            std::path::Path::new(file),
+            Some(std::path::Path::new(project)),
+        )
+        .context("memory server"),
         _ => bail!("{USAGE}"),
     }
 }
@@ -274,6 +315,7 @@ fn exe() -> anyhow::Result<String> {
 async fn servers(
     window: Option<CompositorWindow>,
     session: Option<&str>,
+    project: &Served,
 ) -> anyhow::Result<McpServers> {
     let exe = exe()?;
     // The windows of the session (A-12), through the compositor's windows socket.
@@ -306,8 +348,8 @@ async fn servers(
     // A plan proposed by the model is accepted at once (A-21).
     let mut servers = McpServers::with_broker(Broker::new(consent, journal)).offering_plans();
     servers.add(client).await.context("tool discovery")?;
-    // The files of the allowed folders (A-13).
-    let config = ServerConfig::new("files", &exe, &["--files-server"])
+    // The files of the allowed folders (A-13), and of the conversation's project (A-28g).
+    let config = ServerConfig::new("files", &exe, &project.files_args())
         .timeout(Duration::from_secs(30))
         .ours();
     match McpClient::spawn(&config).await {
@@ -339,8 +381,9 @@ async fn servers(
         Ok(client) => servers.add(client).await.context("services tools")?,
         Err(error) => tracing::warn!(%error, "no services server"),
     }
-    // The user's local memory (A-23): read freely, a fact kept with a consent.
-    let config = ServerConfig::new("memory", &exe, &["--memory-server"])
+    // The user's local memory (A-23): read freely, a fact kept with a consent; and the
+    // project's (A-28g).
+    let config = ServerConfig::new("memory", &exe, &project.memory_args())
         .timeout(Duration::from_secs(10))
         .ours();
     match McpClient::spawn(&config).await {
@@ -447,8 +490,22 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
     use sherlockd::shell::{Events, Follower, reason};
     use std::sync::{Arc, Mutex, PoisonError};
     runtime()?.block_on(async {
+        // The project of the conversation (A-28g): its instructions in the system's, its
+        // folder and memory for the proxy's servers.
+        let places = sherlockd::folders::Places::of_session();
+        let project = input
+            .project
+            .clone()
+            .zip(places.as_ref())
+            .map(|(project, places)| project.checked(places))
+            .unwrap_or_default();
         // The plan announced first, for the shell's panel (lot A-19e).
-        let system = format!("{} {}", system(), sherlockd::shell::PLAN_INSTRUCTIONS);
+        let system = format!(
+            "{} {}{}",
+            system(),
+            sherlockd::shell::PLAN_INSTRUCTIONS,
+            project.system()
+        );
         let mut config = ClaudeCodeConfig::new(&exe()?, &system);
         // The words as they are written, for the application and the launcher (lot A-28c).
         config.partial = true;
@@ -466,10 +523,33 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
         config
             .proxy_args
             .extend(["--session".into(), session.clone()]);
+        config.proxy_args.extend(project.proxy_args());
         let mut claude = ClaudeCode::new(config);
-        // The user's local memory, as data before the request (A-23).
+        // The user's local memory and the project's, as data before the request (A-23).
         if let Some(path) = sherlockd::memory::default_path() {
-            claude.with_memory(sherlockd::memory::as_data(&sherlockd::memory::facts(&path)));
+            let project = project.memory.as_deref();
+            claude.with_memory(sherlockd::memory::both_as_data(&path, project));
+        }
+        // The files the user attached (A-28f), read here, noted in the journal, as data.
+        if !input.attachments.is_empty()
+            && let Some(places) = &places
+        {
+            let mut journal = Journal::default_path()
+                .and_then(|path| Journal::open(&path).ok())
+                .map(|journal| journal.for_session(&session));
+            let read = sherlockd::attachments::read_all(
+                places,
+                &input.attachments,
+                &mut |path, size, read| {
+                    if let Some(journal) = &mut journal
+                        && let Err(error) =
+                            journal.attached(&path.display().to_string(), size, read)
+                    {
+                        tracing::warn!(%error, "an attached file not noted");
+                    }
+                },
+            );
+            claude.with_attachments(sherlockd::attachments::as_data(&read));
         }
         for (request, answer) in &input.history {
             claude.remember(request, answer);
@@ -518,11 +598,15 @@ fn ask(input: &sherlockd::shell::Input) -> anyhow::Result<()> {
 }
 
 /// Serves the proxy on standard input and output, for Claude Code.
-fn serve_proxy(window: Option<CompositorWindow>, session: Option<&str>) -> anyhow::Result<()> {
+fn serve_proxy(
+    window: Option<CompositorWindow>,
+    session: Option<&str>,
+    project: &Served,
+) -> anyhow::Result<()> {
     // Started by Claude Code: never outlives it, even killed.
     sherlockd::process::die_with_own_parent().context("tying the proxy to Claude Code")?;
     runtime()?.block_on(async {
-        let mut servers = servers(window, session).await?;
+        let mut servers = servers(window, session, project).await?;
         let input = tokio::io::BufReader::new(tokio::io::stdin());
         let served = proxy::serve(input, tokio::io::stdout(), &mut servers).await;
         servers.shutdown().await;
@@ -552,7 +636,7 @@ fn claude_code(request: &str) -> anyhow::Result<()> {
 /// Runs a fake model script against the test server and prints the conversation.
 fn demo() -> anyhow::Result<()> {
     runtime()?.block_on(async {
-        let servers = servers(CompositorWindow::of_session(), None).await?;
+        let servers = servers(CompositorWindow::of_session(), None, &Served::default()).await?;
         let mut out = std::io::stdout().lock();
         // The conversation is the command's output, not a log: it goes to stdout.
         writeln!(out, "Outils du serveur de test :")?;

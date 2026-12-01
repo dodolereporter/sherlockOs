@@ -1,28 +1,28 @@
 //! The panel « Demande à Sherlock » (lot A-19), in the launcher: Tab hands the query over to
-//! Sherlock, or « Demander à Sherlock » is chosen. Each request runs `sherlockd --ask`, without a
-//! shell; the request and the conversation so far go on its standard input, never in its
-//! arguments. Its events (`docs/sherlockd.md`, « The shell's conversation ») come back as JSON
-//! lines, read on a thread of their own, bounded, and the panel shows them as they come:
-//! Sherlock's texts, the plan of the request (each step, and its state as the consent broker
-//! decides it), the answer, or why there is none. The consent window stays the compositor's:
-//! the panel only shows.
+//! Sherlock, or « Demander à Sherlock » is chosen. Since lot A-28h the panel is a client of the
+//! conversations' service of the session (ADR 0058, `docs/sherlock-conversations.md`): its first
+//! request starts a conversation of the store, source `launcher`, kept in the history of
+//! Sherlock's application like any other; the service runs `sherlockd --ask` and builds its
+//! recap. The events of each request (`docs/sherlockd.md`, « The shell's conversation ») come
+//! from the service on a thread of their own, and the panel shows them as they come: Sherlock's
+//! texts, the plan of the request (each step, and its state as the consent broker decides it),
+//! the answer, or why there is none. The consent window stays the compositor's: the panel only
+//! shows. At the first plan or call of a request, the conversation goes on in the application.
 
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use iced::futures::channel::mpsc;
 use serde_json::{Value, json};
+use sherlock_conversations::Id;
+use sherlock_conversations::client::{Client, ClientError};
+use sherlock_conversations::store::Source;
 use sherlock_ui::launcher::sherlock::{self as tokens, text};
+use sherlock_ui::sherlock_app::text as app_text;
 
-/// Longest line read from sherlockd; a longer one ends the reading.
-const MAX_LINE: u64 = 256 * 1024;
-/// Events read for one request, at most.
-const MAX_EVENTS: usize = 10_000;
 /// Steps of a plan taken, at most, as sherlockd bounds them.
 const MAX_PLAN: usize = 12;
-/// Exchanges kept, and handed to sherlockd for its recap.
+/// Exchanges kept in the panel; the store keeps the whole conversation.
 pub const MAX_EXCHANGES: usize = 20;
 
 /// A step of the plan.
@@ -65,6 +65,21 @@ pub struct Exchange {
     /// The plan announced, and when.
     pub plan: Vec<Planned>,
     pub plan_at: Option<Duration>,
+    /// The words of the text being written (`delta` events, lot P-03), and when the first one
+    /// came: they show at once, and give way to the text once it ends.
+    pub writing: String,
+    pub writing_at: Option<Duration>,
+    /// When the first event of sherlockd, then Sherlock's first words, came: logged with the
+    /// end of the request, to tell where its time went (lot P-03).
+    pub first_event: Option<Duration>,
+    pub first_words: Option<Duration>,
+    /// Events read for it.
+    pub events: usize,
+    /// When the answer shows: when the texts it repeats came, so that the same words never
+    /// fade in twice; its end otherwise.
+    pub answer_at: Option<Duration>,
+    /// Handed over to Sherlock's application (lot A-28h): once per request.
+    pub handed: bool,
 }
 
 impl Exchange {
@@ -78,8 +93,25 @@ impl Exchange {
             .chain(self.texts_at.iter().copied())
             .chain(self.steps_at.iter().copied())
             .chain(self.plan_at)
+            .chain(self.writing_at)
             .chain(self.ended)
     }
+}
+
+/// Logs where the time of an ended request went (lot P-03): until sherlockd's first event (its
+/// start and Claude Code's), until Sherlock's first words, until the end.
+fn timed(exchange: &Exchange) {
+    let after = |at: Option<Duration>| {
+        at.map(|at| crate::startup::millis(at.saturating_sub(exchange.born)))
+    };
+    tracing::info!(
+        first_event_ms = after(exchange.first_event),
+        first_words_ms = after(exchange.first_words),
+        ended_ms = after(exchange.ended),
+        events = exchange.events,
+        answered = exchange.answer.is_some(),
+        "sherlock request"
+    );
 }
 
 /// How far a part that came at `born` has appeared at `now`, from 0 to 1.
@@ -88,30 +120,18 @@ pub fn shown(born: Duration, now: Duration) -> f32 {
     sherlock_ui::motion::Ease::OutCubic.apply(t.clamp(0.0, 1.0))
 }
 
-/// A session of its own for a conversation: the launcher's pid, then when it started, in
-/// hexadecimal, as `sherlockd` names its own.
-fn new_session() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    format!(
-        "{:x}-{:x}-{:x}",
-        std::process::id(),
-        now.as_secs(),
-        now.subsec_nanos()
-    )
-}
-
 /// The conversation: the exchanges, the last one running or not.
 #[derive(Debug, Default)]
 pub struct Conversation {
     pub exchanges: Vec<Exchange>,
     /// When its first request was asked, in seconds since 1970.
     pub started: Option<i64>,
-    /// Its session in the consent journal (A-20e), given to sherlockd with each request: the
-    /// journal's filter « Cette conversation ».
+    /// Its session in the consent journal (A-20e): the conversation's id in the store, which
+    /// the service hands sherlockd with each request; the journal's filter « Cette
+    /// conversation ».
     pub session: Option<String>,
-    child: Option<Child>,
+    /// The conversation in the store, once the service made it (lot A-28h).
+    pub id: Option<Id>,
 }
 
 impl Conversation {
@@ -127,20 +147,6 @@ impl Conversation {
             .any(|born| now < born + tokens::APPEAR)
     }
 
-    /// What sherlockd is handed for `request`: it, and the exchanges answered so far.
-    pub fn input(&self, request: &str) -> String {
-        let history: Vec<Value> = self
-            .exchanges
-            .iter()
-            .filter_map(|e| Some(json!([e.request, e.answer.as_ref()?])))
-            .collect();
-        let mut input = json!({ "request": request, "history": history });
-        if let Some(session) = &self.session {
-            input["session"] = json!(session);
-        }
-        input.to_string()
-    }
-
     /// Whether `entry` of the journal belongs to this conversation: its session, or for a line
     /// without one (written before A-20e), its time.
     pub fn owns(&self, entry: &crate::journal::Entry) -> bool {
@@ -151,18 +157,17 @@ impl Conversation {
         }
     }
 
-    /// Starts `request` with `program --ask`: the events come on the returned receiver. A
-    /// program that does not start ends the exchange at once, with why.
+    /// Asks `request` through the conversations' service `client`, in this conversation (made
+    /// first when it has none): the events come on the returned receiver. Without a service,
+    /// the exchange ends at once, with why.
     pub fn ask(
         &mut self,
-        program: &PathBuf,
+        client: Option<&Client>,
         request: &str,
         now: Duration,
     ) -> Option<mpsc::UnboundedReceiver<Value>> {
         self.started
             .get_or_insert_with(appearance_config::epoch_now);
-        self.session.get_or_insert_with(new_session);
-        let input = self.input(request);
         self.exchanges.push(Exchange {
             request: request.to_owned(),
             born: now,
@@ -170,30 +175,66 @@ impl Conversation {
         });
         let skip = self.exchanges.len().saturating_sub(MAX_EXCHANGES);
         self.exchanges.drain(..skip);
-        self.stop();
-        match spawn(program, input) {
-            Ok((child, events)) => {
-                self.child = Some(child);
-                Some(events)
-            }
-            Err(error) => {
-                tracing::warn!(%error, "sherlockd does not start");
-                self.end(text::NO_SHERLOCKD.get().to_owned(), now);
-                None
-            }
+        let Some(client) = client else {
+            self.end(app_text::NO_SERVICE.get().to_owned(), now);
+            return None;
+        };
+        let (sender, receiver) = mpsc::unbounded();
+        let (client, id, request) = (client.clone(), self.id.clone(), request.to_owned());
+        let spawned = std::thread::Builder::new()
+            .name("sherlock-ask".into())
+            .spawn(move || run(&client, id, &request, &sender));
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "the request cannot be handed to the service");
+            self.end(app_text::NO_SERVICE.get().to_owned(), now);
+            return None;
         }
+        Some(receiver)
+    }
+
+    /// The request running, once it announced its plan or called a tool: the conversation to
+    /// hand over to Sherlock's application (ADR 0058, section 6), once per request.
+    pub fn hand_over(&mut self) -> Option<Id> {
+        let id = self.id.clone()?;
+        let exchange = self.exchanges.last_mut().filter(|e| e.running())?;
+        if exchange.handed || (exchange.plan.is_empty() && exchange.steps.is_empty()) {
+            return None;
+        }
+        exchange.handed = true;
+        Some(id)
     }
 
     /// An event of the request running.
     pub fn apply(&mut self, event: &Value, now: Duration) {
+        // The conversation the service made for the first request (lot A-28h).
+        if event.get("event").and_then(Value::as_str) == Some("conversation") {
+            if let Some(id) = event.get("id").and_then(Value::as_str).and_then(Id::parse) {
+                self.session = Some(id.to_string());
+                self.id = Some(id);
+            }
+            return;
+        }
         let Some(exchange) = self.exchanges.last_mut().filter(|e| e.running()) else {
             return;
         };
         let field = |name: &str| event.get(name).and_then(Value::as_str).unwrap_or_default();
+        exchange.events += 1;
+        exchange.first_event.get_or_insert(now);
+        if matches!(field("event"), "delta" | "text" | "answer") {
+            exchange.first_words.get_or_insert(now);
+        }
         match field("event") {
+            "delta" => {
+                exchange.writing.push_str(field("text"));
+                exchange.writing_at.get_or_insert(now);
+            }
             "text" => {
                 exchange.texts.push(field("text").to_owned());
-                exchange.texts_at.push(now);
+                // The words already shown do not fade in again.
+                exchange
+                    .texts_at
+                    .push(exchange.writing_at.take().unwrap_or(now));
+                exchange.writing.clear();
             }
             "step" => exchange.steps_at.push(now),
             _ => {}
@@ -242,9 +283,13 @@ impl Conversation {
                 // texts the answer repeats are not shown twice (lot Q-112).
                 let repeated = repeated_texts(&exchange.texts, &answer);
                 exchange.texts.truncate(exchange.texts.len() - repeated);
-                exchange.texts_at.truncate(exchange.texts.len());
+                let kept = exchange.texts.len();
+                exchange.answer_at = Some(exchange.texts_at.get(kept).copied().unwrap_or(now));
+                exchange.texts_at.truncate(kept);
                 exchange.answer = Some(answer);
                 exchange.ended = Some(now);
+                exchange.writing.clear();
+                timed(exchange);
             }
             "failed" => {
                 let said = match field("reason") {
@@ -252,36 +297,35 @@ impl Conversation {
                     // What to install, or how to log in, in the session's language (I-09).
                     "not-installed" => text::NOT_INSTALLED.get().to_owned(),
                     "not-logged-in" => text::NOT_LOGGED_IN.get().to_owned(),
+                    "no-sherlockd" => text::NO_SHERLOCKD.get().to_owned(),
+                    // The service's words (lot A-28h), as the application says them.
+                    "busy" => app_text::BUSY.get().to_owned(),
+                    "full" => app_text::FULL.get().to_owned(),
+                    "newer" => app_text::NEWER.get().to_owned(),
+                    "no-service" => app_text::NO_SERVICE.get().to_owned(),
                     _ => text::FAILED_ANSWER.get().to_owned(),
                 };
                 self.end(said, now);
             }
+            // « Arrêter », in the application.
+            "stopped" => self.end(app_text::STOPPED.get().to_owned(), now),
             _ => {}
         }
     }
 
-    /// sherlockd stopped writing: an exchange still running ends without an answer.
+    /// The service stopped writing: an exchange still running ends without an answer.
     pub fn closed(&mut self, now: Duration) {
         if self.running() {
             self.end(text::FAILED_ANSWER.get().to_owned(), now);
         }
-        self.stop();
     }
 
     fn end(&mut self, failure: String, now: Duration) {
         if let Some(exchange) = self.exchanges.last_mut().filter(|e| e.running()) {
             exchange.failure = Some(failure);
             exchange.ended = Some(now);
-        }
-    }
-
-    /// Stops the request running, if any: its process goes.
-    pub fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = std::thread::Builder::new()
-                .name("sherlockd-reap".into())
-                .spawn(move || child.wait());
+            exchange.writing.clear();
+            timed(exchange);
         }
     }
 
@@ -320,6 +364,14 @@ pub fn panel_mood(
     }
 }
 
+/// Time between two frames of Sherlock in his bubble (lot P-03): at rest, `IDLE_PACE`.
+pub fn pace(mood: sherlock_3d::Mood) -> Duration {
+    match mood {
+        sherlock_3d::Mood::Idle => tokens::IDLE_PACE,
+        _ => sherlock_3d::widget::FRAME,
+    }
+}
+
 /// Sherlock's state at `path`, at once and at each change, from a thread of its own, for as
 /// long as the panel follows it (lot A-24e): the thread ends once the subscription is gone.
 pub fn follow_state(
@@ -346,12 +398,6 @@ pub fn follow_state(
         tracing::warn!(%error, "the panel does not follow Sherlock's state");
     }
     receiver
-}
-
-impl Drop for Conversation {
-    fn drop(&mut self) {
-        self.stop();
-    }
 }
 
 /// The panel, `width` wide: Sherlock in his bubble (his mood from `published`, lot A-24e) and
@@ -381,6 +427,8 @@ pub fn view<'a, M: Clone + 'a>(
                 .head_follows(!sherlock_ui::motion::reduced())
                 // « Réduire les animations »: he holds still, as the companion does.
                 .paused(sherlock_ui::motion::reduced())
+                // Each of his frames draws the whole panel: fewer while nothing happens.
+                .pace(pace(panel_mood(published, conversation.mood(now))))
                 .width(tokens::BUBBLE)
                 .height(tokens::BUBBLE),
         )
@@ -494,14 +542,25 @@ pub fn view<'a, M: Clone + 'a>(
         }
         let ended = exchange.ended.unwrap_or(now);
         if let Some(answer) = &exchange.answer {
-            body = body.push(appear(words(answer, p.text_primary).into(), ended));
+            let at = exchange.answer_at.unwrap_or(ended);
+            body = body.push(appear(words(answer, p.text_primary).into(), at));
         }
         if let Some(failure) = &exchange.failure {
             body = body.push(appear(words(failure, p.text_secondary).into(), ended));
         }
-        if exchange.running() {
+        // The words as they are written (lot P-03), else that he thinks.
+        if exchange.running() && !exchange.writing.is_empty() {
+            let at = exchange.writing_at.unwrap_or(now);
+            body = body.push(appear(words(&exchange.writing, p.text_primary).into(), at));
+        } else if exchange.running() {
             body = body.push(words(tokens::text::THINKING.get(), p.text_tertiary));
         }
+    }
+    // Under an ended exchange, the conversation goes on in the application (lot A-28h).
+    let ended = conversation.exchanges.last().is_some_and(|e| !e.running());
+    if conversation.id.is_some() && ended {
+        let go = ui::secondary_button(tokens::text::CONTINUE.get(), Some(field.on_continue));
+        body = body.push(container(go).align_right(Length::Fill));
     }
     if let Some(entries) = journal.entries {
         let all = journal.all;
@@ -579,12 +638,15 @@ pub fn view<'a, M: Clone + 'a>(
     column![header, talk, ask].height(Length::Fill).into()
 }
 
-/// The field of the next request: its text, its messages, its id for the focus.
+/// The field of the next request: its text, its messages, its id for the focus, and the hand-over
+/// to the application.
 pub struct Field<'a, M> {
     pub text: &'a str,
     pub on_input: Box<dyn Fn(String) -> M + 'a>,
     pub on_submit: M,
     pub id: iced::widget::Id,
+    /// « Continuer dans Sherlock » (lot A-28h).
+    pub on_continue: M,
 }
 
 /// The journal in the panel (lot A-19d): its entries when it shows, newest first, whether all
@@ -596,55 +658,78 @@ pub struct Journal<'a, M> {
     pub filter: Box<dyn Fn(bool) -> M + 'a>,
 }
 
-/// The program of Sherlock's service: beside the session's programs, or in the `PATH`.
-pub fn program() -> PathBuf {
+/// Sherlock's application: beside the session's programs, or in the `PATH`.
+pub fn app_program() -> PathBuf {
     std::env::var_os("SHERLOCKOS_BIN")
-        .map(|dir| PathBuf::from(dir).join("sherlockd"))
+        .map(|dir| PathBuf::from(dir).join("sherlock-app"))
         .filter(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from("sherlockd"))
+        .unwrap_or_else(|| PathBuf::from("sherlock-app"))
 }
 
-/// Starts `program --ask`, writes `input` on its standard input and closes it, and reads its
-/// events on a thread of its own.
-fn spawn(
-    program: &PathBuf,
-    input: String,
-) -> std::io::Result<(Child, mpsc::UnboundedReceiver<Value>)> {
-    let mut child = Command::new(program)
-        .arg("--ask")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let missing = || std::io::Error::other("no pipe");
-    let mut stdin = child.stdin.take().ok_or_else(missing)?;
-    let stdout = child.stdout.take().ok_or_else(missing)?;
-    let (sender, receiver) = mpsc::unbounded();
-    std::thread::Builder::new()
-        .name("sherlockd-ask".into())
-        .spawn(move || {
-            // Written here: a long request never waits on the interface thread.
-            if let Err(error) = stdin.write_all(input.as_bytes()) {
-                tracing::warn!(%error, "request not written");
-            }
-            drop(stdin);
-            let mut reader = BufReader::new(stdout);
-            for _ in 0..MAX_EVENTS {
-                let mut line = Vec::new();
-                match (&mut reader).take(MAX_LINE).read_until(b'\n', &mut line) {
-                    Ok(0) | Err(_) => break,
-                    Ok(_) if !line.ends_with(b"\n") => break,
-                    Ok(_) => {}
+/// The service's word for a refusal, as a `failed` event gives it: `no-service` when it cannot
+/// be reached.
+fn refused(error: &ClientError) -> Value {
+    let reason = match error {
+        ClientError::Refused(word) => word.as_str(),
+        ClientError::Io(_) => "no-service",
+    };
+    json!({ "event": "failed", "reason": reason })
+}
+
+/// One request, on a thread of its own: the conversation made when there is none (its id sent
+/// first, as a `conversation` event), followed past its stored events, then asked; its live
+/// events sent as they come, until its end. Following before asking loses nothing between the
+/// two.
+fn run(client: &Client, id: Option<Id>, request: &str, sender: &mpsc::UnboundedSender<Value>) {
+    let send = |event: Value| sender.unbounded_send(event).is_ok();
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let made = client
+                .with_service(|c| c.create(Source::Launcher, None))
+                .map(|summary| Id::parse(&summary.id));
+            match made {
+                Ok(Some(id)) => id,
+                Ok(None) => {
+                    send(json!({ "event": "failed", "reason": "invalid" }));
+                    return;
                 }
-                let Ok(event) = serde_json::from_slice::<Value>(&line) else {
-                    continue;
-                };
-                if sender.unbounded_send(event).is_err() {
-                    break;
+                Err(error) => {
+                    send(refused(&error));
+                    return;
                 }
             }
-        })?;
-    Ok((child, receiver))
+        }
+    };
+    if !send(json!({ "event": "conversation", "id": id.as_str() })) {
+        return;
+    }
+    let mut events = match client.with_service(|c| c.follow(&id)) {
+        Ok(events) => events,
+        Err(error) => {
+            send(refused(&error));
+            return;
+        }
+    };
+    // What the store kept is the application's to show.
+    if !events.by_ref().any(|event| event["event"] == "live") {
+        send(json!({ "event": "failed", "reason": "no-service" }));
+        return;
+    }
+    if let Err(error) = client.ask(&id, request) {
+        send(refused(&error));
+        return;
+    }
+    for event in events {
+        let kind = event["event"].as_str().unwrap_or_default();
+        if kind == "request" {
+            continue;
+        }
+        let end = matches!(kind, "answer" | "failed" | "stopped");
+        if !send(event) || end {
+            return;
+        }
+    }
 }
 
 /// How many of the last `texts` the final `answer` says again: the last one, or the last few
@@ -715,12 +800,11 @@ mod tests {
 
     #[test]
     fn the_journal_of_this_conversation_is_that_of_its_session() {
-        let mut c = Conversation::default();
-        assert!(!c.input("x").contains("session"));
-        c.session = Some(String::from("c0ffee-1"));
-        c.started = Some(100);
-        let input: Value = serde_json::from_str(&c.input("x")).unwrap();
-        assert_eq!(input["session"], "c0ffee-1");
+        let c = Conversation {
+            session: Some(String::from("c0ffee-1")),
+            started: Some(100),
+            ..Conversation::default()
+        };
         let entry = |time, session: Option<&str>| {
             let line = json!({ "time": time, "id": 1, "tool": "t", "decision": "granted",
                                "session": session });
@@ -817,9 +901,50 @@ mod tests {
         // An event after the end changes nothing.
         c.apply(&json!({"event": "text", "text": "late"}), at(11));
         assert_eq!(c.exchanges[0].texts.len(), 1);
-        // The next request carries the answered one.
-        let input: Value = serde_json::from_str(&c.input("Et ensuite ?")).unwrap();
-        assert_eq!(input["history"][0][1], "C'est fait.");
+    }
+
+    /// Lot P-03: the words show as they are written; the text that ends them, then the answer
+    /// that repeats it, keep the moment the first word came: nothing fades in twice.
+    #[test]
+    fn the_words_show_as_written_and_never_fade_in_twice() {
+        let mut c = running("La capitale ?");
+        let at = Duration::from_secs;
+        c.apply(&json!({"event": "started"}), at(1));
+        c.apply(&json!({"event": "delta", "text": "Paris, "}), at(3));
+        c.apply(&json!({"event": "delta", "text": "bien sûr."}), at(4));
+        let e = &c.exchanges[0];
+        assert_eq!(
+            (e.writing.as_str(), e.writing_at),
+            ("Paris, bien sûr.", Some(at(3)))
+        );
+        assert_eq!((e.first_event, e.first_words), (Some(at(1)), Some(at(3))));
+        c.apply(&json!({"event": "text", "text": "Paris, bien sûr."}), at(5));
+        let e = &c.exchanges[0];
+        assert!(e.writing.is_empty());
+        assert_eq!(e.texts_at, [at(3)]);
+        c.apply(
+            &json!({"event": "answer", "text": "Paris, bien sûr."}),
+            at(6),
+        );
+        let e = &c.exchanges[0];
+        assert!(e.texts.is_empty(), "the text the answer repeats goes");
+        assert_eq!(
+            (e.answer_at, e.ended, e.events),
+            (Some(at(3)), Some(at(6)), 5)
+        );
+        // An answer that repeats nothing comes at its end.
+        let mut c = running("x");
+        c.apply(&json!({"event": "text", "text": "Je regarde."}), at(1));
+        c.apply(&json!({"event": "answer", "text": "Fini."}), at(2));
+        assert_eq!(c.exchanges[0].answer_at, Some(at(2)));
+    }
+
+    /// Lot P-03: at rest, Sherlock asks for fewer frames of the panel.
+    #[test]
+    fn at_rest_sherlock_asks_for_fewer_frames() {
+        assert_eq!(pace(Mood::Idle), tokens::IDLE_PACE);
+        assert_eq!(pace(Mood::Think), sherlock_3d::widget::FRAME);
+        assert!(tokens::IDLE_PACE >= sherlock_3d::widget::FRAME * 3);
     }
 
     #[test]
@@ -845,9 +970,6 @@ mod tests {
 
     #[test]
     fn without_an_answer_the_reason_is_said() {
-        // Starts a missing sherlockd: until its `exec` fails, the child holds a copy of the lock
-        // of `instance`'s tests (`crate::PROCESSES`).
-        let _processes = crate::processes();
         let mut c = running("Bonjour");
         c.apply(
             &json!({"event": "failed", "reason": "offline", "message": "x"}),
@@ -871,52 +993,52 @@ mod tests {
             c.exchanges[0].failure.as_deref(),
             Some(text::FAILED_ANSWER.get())
         );
-        // sherlockd missing: said at once.
+        // No service: said at once.
         let mut c = Conversation::default();
-        let events = c.ask(
-            &PathBuf::from("/nonexistent/sherlockd"),
-            "Bonjour",
-            Duration::ZERO,
-        );
-        assert!(events.is_none());
+        assert!(c.ask(None, "Bonjour", Duration::ZERO).is_none());
         assert_eq!(
             c.exchanges[0].failure.as_deref(),
-            Some(text::NO_SHERLOCKD.get())
+            Some(app_text::NO_SERVICE.get())
         );
+        // The service's words (lot A-28h), and « Arrêter » in the application.
+        for (event, said) in [
+            (json!({"event": "failed", "reason": "busy"}), app_text::BUSY),
+            (json!({"event": "failed", "reason": "full"}), app_text::FULL),
+            (
+                json!({"event": "failed", "reason": "no-sherlockd"}),
+                text::NO_SHERLOCKD,
+            ),
+            (json!({"event": "stopped"}), app_text::STOPPED),
+        ] {
+            let mut c = running("Bonjour");
+            c.apply(&event, Duration::ZERO);
+            assert_eq!(c.exchanges[0].failure.as_deref(), Some(said.get()));
+        }
     }
 
+    /// Lot A-28h: the conversation the service made is the journal's session; it goes to the
+    /// application at the first plan or call of a request, once, and never without an id.
     #[test]
-    fn a_fake_sherlockd_is_read_line_by_line_and_never_gets_the_request_in_argv() {
-        // Its children would hold a copy of the lock of `instance`'s tests (`crate::PROCESSES`).
-        let _processes = crate::processes();
-        let dir = std::env::temp_dir().join(format!("launcher-ask-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let fake = dir.join("sherlockd");
-        let seen = dir.join("seen");
-        // Writes its arguments and its input, then two events.
-        let script = format!(
-            "#!/bin/sh\necho \"$@\" > '{s}.args'\ncat > '{s}.input'\n\
-             echo '{{\"event\":\"text\",\"text\":\"Bonjour\"}}'\n\
-             echo '{{\"event\":\"answer\",\"text\":\"Fini\"}}'\n",
-            s = seen.display()
+    fn the_first_plan_or_call_hands_the_conversation_over_once() {
+        let mut c = running("Installe Steam");
+        let at = Duration::from_secs;
+        let step = json!({"event": "step", "id": "a", "tool": "install", "summary": "{}", "state": "waiting"});
+        c.apply(&step, at(1));
+        assert_eq!(c.hand_over(), None, "no conversation of the store yet");
+        let id = Id::new().unwrap();
+        c.apply(&json!({"event": "conversation", "id": id.as_str()}), at(1));
+        c.apply(&json!({"event": "conversation", "id": "../x"}), at(1));
+        assert_eq!(c.session.as_deref(), Some(id.as_str()));
+        assert_eq!(c.hand_over(), Some(id.clone()));
+        assert_eq!(c.hand_over(), None, "once per request");
+        let mut c = running("Quelle heure est-il ?");
+        c.id = Some(id.clone());
+        c.apply(&json!({"event": "text", "text": "22 h."}), at(1));
+        assert_eq!(c.hand_over(), None, "a simple question stays");
+        c.apply(
+            &json!({"event": "plan", "steps": [{"title": "Voir", "description": "", "tool": "t"}]}),
+            at(2),
         );
-        std::fs::write(&fake, script).unwrap();
-        let status = Command::new("chmod").arg("+x").arg(&fake).status().unwrap();
-        assert!(status.success());
-        let mut c = Conversation::default();
-        let mut events = c.ask(&fake, "secret", Duration::ZERO).unwrap();
-        let mut next =
-            || iced::futures::executor::block_on(iced::futures::StreamExt::next(&mut events));
-        let first = next().unwrap();
-        c.apply(&first, Duration::ZERO);
-        let second = next().unwrap();
-        c.apply(&second, Duration::ZERO);
-        assert_eq!(c.exchanges[0].answer.as_deref(), Some("Fini"));
-        assert!(next().is_none(), "the end of the output ends the stream");
-        let args = std::fs::read_to_string(dir.join("seen.args")).unwrap();
-        assert_eq!(args.trim(), "--ask");
-        let input = std::fs::read_to_string(dir.join("seen.input")).unwrap();
-        assert!(input.contains("secret"));
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(c.hand_over(), Some(id));
     }
 }

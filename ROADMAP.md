@@ -230,6 +230,7 @@ on the desktop, is still to be checked on the reference laptop.
 | CR-01a to CR-01c | Control Room on `iced_exwlshell` under Wayland: one connection, dropdown lists as popups, blur behind its lists and sidebar | Done |
 | D-26l | « Dock »: size, magnification, hiding and edge moved from « Apparence », Sherlock and the downloads stack, how it opens, shows and sorts | Done |
 | D-26e, D-26h | « À propos »: version, codename, build, kernel, release notes, model, processor, memory, graphics cards, disk | Done |
+| D-26k1 to D-26k6 | « Mises à jour »: the state of `sherlockos-update`, « Rechercher », « Installer maintenant », « Redémarrer », the progress of a run, what is coming (security fixes first, ours, Arch's, drivers, firmware with consent, Flatpak's applications), the settings, the snapshot to go back to, the history | Done |
 | D-26 | Bar, containers, games and graphics card, users (Sherlock's page: A-22c) | Planned |
 
 ### Design system and icons
@@ -340,8 +341,10 @@ repository, the update service and the desktop's packages are in review.
 | S-22 | Laptop: the lid and the power button through logind, a sleep and wake-up checked in the CI; what the reference laptop is to try (`docs/laptop.md`) | In review |
 | S-23a | Generic hardware: microcode, firmware, sound, Bluetooth, power profiles, fwupd; `asusctl` and `supergfxctl` on ASUS machines | In review (#552) |
 | S-23b | The machine's drivers (NVIDIA's modules, ASUS's tools) installed by the installer from the key; proposed in the session to a system installed without them | In review |
+| S-35 | `sherlockos-hardware report` (the machine, its devices and drivers, the firmware not found, nothing personal) and a notification of the devices without a driver, which saves the report | In review |
 | S-24 | `sherlockos-release`: `os-release` (« SherlockOS », `ID_LIKE=arch`) and the logo, kept over Arch's by a pacman hook | Done |
 | S-25 | Version numbers YEAR.MAJOR.MINOR (ADR 0046): `VERSION` 2027.0.0, `os-release` « 2027.0.0 (Lisbon) » | Done |
+| S-32 | Wider hardware: NVIDIA cards before Turing left on nouveau with its firmware, Broadcom's `wl` built in the kernel set for the cards only it runs, Marvell's Wi-Fi firmware; TI and Awinic amplifiers, AIC8800 keys | In review |
 | - | Hardening: `kernel.yama.ptrace_scope=1` | Planned |
 
 ## J7 and J8: NVIDIA, Steam and game mode

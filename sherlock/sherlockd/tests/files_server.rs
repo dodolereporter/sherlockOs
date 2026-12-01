@@ -73,8 +73,18 @@ mod tests {
     }
 
     async fn servers(dir: &Path, decision: Decision) -> (McpServers, Arc<Mutex<Vec<Request>>>) {
+        servers_with(dir, decision, &[]).await
+    }
+
+    /// The same, with `more` arguments: a project's folder (lot A-28g).
+    async fn servers_with(
+        dir: &Path,
+        decision: Decision,
+        more: &[&str],
+    ) -> (McpServers, Arc<Mutex<Vec<Request>>>) {
         let settings = dir.join("files.json");
-        let args = ["--files-server", "--settings", settings.to_str().unwrap()];
+        let mut args = vec!["--files-server", "--settings", settings.to_str().unwrap()];
+        args.extend(more);
         let config = ServerConfig::new("files", EXE, &args)
             .timeout(TIMEOUT)
             .ours();
@@ -101,6 +111,44 @@ mod tests {
         let (_, data) = text.split_once('\n').unwrap();
         assert!(!data.contains('\n') && !data.contains('\u{202e}'), "{data}");
         serde_json::from_str(data).unwrap()
+    }
+
+    /// Lot A-28g: the folder of a conversation's project is allowed for its requests only;
+    /// one in a place of secrets is refused, and said.
+    #[tokio::test]
+    async fn a_project_s_folder_is_allowed_for_its_requests_only() {
+        let dir = tree("project");
+        let secret = dir.join("secret");
+        let path = secret.to_str().unwrap().to_owned();
+        let (mut servers, _) = servers(&dir, Decision::Denied).await;
+        let listed = servers
+            .call("lister_dossier", json!({ "chemin": path }))
+            .await
+            .unwrap();
+        assert!(listed.is_error, "{}", listed.text);
+        let (mut servers, _) = servers_with(
+            &dir,
+            Decision::Denied,
+            &["--project", secret.to_str().unwrap()],
+        )
+        .await;
+        let listed = servers
+            .call("lister_dossier", json!({ "chemin": path }))
+            .await
+            .unwrap();
+        assert!(
+            !listed.is_error && listed.text.contains("key"),
+            "{}",
+            listed.text
+        );
+        let home = std::env::var("HOME").unwrap();
+        let claude = format!("{home}/.claude");
+        let (mut servers, _) = servers_with(&dir, Decision::Denied, &["--project", &claude]).await;
+        let allowed = servers.call("dossiers_autorises", json!({})).await.unwrap();
+        let first = allowed.text.lines().next().unwrap();
+        assert!(!first.contains(".claude"), "{first}");
+        assert!(allowed.text.contains(".claude"), "{}", allowed.text);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
