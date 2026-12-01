@@ -43,5 +43,9 @@ if [[ -f "$drive/sherlockos-boot-marker" ]]; then
     install -m 755 "$drive/sherlockos-boot-marker" /usr/local/bin/sherlockos-boot-marker.new &&
         mv -f /usr/local/bin/sherlockos-boot-marker.new /usr/local/bin/sherlockos-boot-marker
 fi
+# Written to the disks before the bench restarts the machine: the second run's migrations write
+# the boot menu on the EFI partition (FAT, no journal), which a restart without this lost, and the
+# system then started with the command line of before (lot Q-153).
+sync
 # installed: a new release; up-to-date: this run's own key, updated to itself.
 [[ "$code" == 0 && "$result" =~ ^(installed|up-to-date)$ ]]
