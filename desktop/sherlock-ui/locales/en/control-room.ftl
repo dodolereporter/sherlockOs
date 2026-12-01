@@ -65,8 +65,8 @@ cr-alert-battery = Worn battery
 cr-alert-battery-help = When your battery no longer holds its original charge.
 cr-alert-battery-percent = Battery threshold
 cr-alert-battery-percent-help = The share of its original charge below which Sherlock lets you know.
-cr-alert-updates = Security updates
-cr-alert-updates-help = When security fixes are waiting to be installed.
+cr-alert-updates = Updates waiting
+cr-alert-updates-help = When updates found are waiting for you to install them.
 cr-alert-words = sherlock alerts watch warn disk full service failed battery worn updates security
 
 cr-memory = Memory

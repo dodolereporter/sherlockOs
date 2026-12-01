@@ -8,12 +8,12 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use serde_json::json;
 use sherlockd::agent::{Agent, AgentConfig};
-use sherlockd::apt::Apt;
 use sherlockd::broker::{Broker, Consent, Journal, Nobody};
 use sherlockd::claude_code::{ClaudeCode, ClaudeCodeConfig};
 use sherlockd::games::Places as GamePlaces;
 use sherlockd::mcp::{McpClient, McpServers, ServerConfig, ToolHost};
 use sherlockd::model::{Message, ModelReply, ModelRequest, ToolCall};
+use sherlockd::pacman::Pacman;
 use sherlockd::project::Served;
 use sherlockd::proxy;
 use sherlockd::scripted::ScriptedProvider;
@@ -236,27 +236,33 @@ fn main() -> anyhow::Result<()> {
             let compositor = Compositor::at(std::path::Path::new(socket)).trusting_any_program();
             games_server::run(&places, Some(&compositor)).context("games server")
         }
-        // Started by sherlockd itself, on the system's APT, through polkit (A-15).
-        ["--packages-server"] => packages_server::run(&Apt::default()).context("packages server"),
-        // For the tests: a fake APT and a fake pkexec.
+        // Started by sherlockd itself, on the system's pacman and sherlockos-update, through
+        // polkit (A-15, A-15p).
+        ["--packages-server"] => {
+            packages_server::run(&Pacman::default()).context("packages server")
+        }
+        // For the tests: a fake pacman, vercmp, pkexec and sherlockos-update.
         [
             "--packages-server",
-            "--apt-get",
-            apt_get,
-            "--apt-cache",
-            apt_cache,
-            "--dpkg-query",
-            dpkg_query,
+            "--pacman",
+            pacman,
+            "--vercmp",
+            vercmp,
             "--pkexec",
             pkexec,
+            "--update",
+            update,
+            "--update-state",
+            update_state,
         ] => {
-            let apt = Apt {
-                apt_get: std::path::PathBuf::from(apt_get),
-                apt_cache: std::path::PathBuf::from(apt_cache),
-                dpkg_query: std::path::PathBuf::from(dpkg_query),
+            let pacman = Pacman {
+                pacman: std::path::PathBuf::from(pacman),
+                vercmp: std::path::PathBuf::from(vercmp),
                 pkexec: std::path::PathBuf::from(pkexec),
+                update: std::path::PathBuf::from(update),
+                update_state: std::path::PathBuf::from(update_state),
             };
-            packages_server::run(&apt).context("packages server")
+            packages_server::run(&pacman).context("packages server")
         }
         // Started by sherlockd itself, on the user's local memory (A-23).
         ["--memory-server"] => {
@@ -364,8 +370,8 @@ async fn servers(
         Ok(client) => servers.add(client).await.context("containers tools")?,
         Err(error) => tracing::warn!(%error, "no containers server"),
     }
-    // The packages of the system, on APT (A-15): applying a plan waits for polkit's password,
-    // the downloads and dpkg, 30 minutes at most.
+    // The packages of the system, on pacman (A-15, A-15p): applying a plan waits for polkit's
+    // password, the downloads and pacman's transaction, 30 minutes at most.
     let config = ServerConfig::new("packages", &exe, &["--packages-server"])
         .timeout(Duration::from_secs(32 * 60))
         .ours();
