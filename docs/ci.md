@@ -181,7 +181,9 @@ log, and the check is green in a few seconds on GitHub's machines.
   test fails on the CI without it. `dbus-daemon` runs the private session buses of the
   notification daemon's tests (`desktop/notifications/tests/dbus.rs`). `mesa-vulkan-drivers`
   gives Mesa's software Vulkan driver (lavapipe), on which `sherlock-3d` renders the mascot off
-  screen (lot D-30). Any system library added here is also added to the prerequisites of the
+  screen (lot D-30). `bubblewrap` gives `bwrap`, which the sandboxes server's tests run
+  (`sherlock/sherlockd/tests/sandboxes_server.rs`, lot A-29), the user namespaces that Ubuntu
+  24.04's AppArmor restricts being allowed by `sysctl` first. Any system library added here is also added to the prerequisites of the
   local machine.
 - **Mascot.** `just mascot` downloads the 3D model of Sherlock (`sherlock.glb`, 1.4 MiB) from
   the public repository `dodolereporter/sherlock`, at the revision and SHA-256 pinned in the
@@ -459,7 +461,8 @@ Prerequisites of the local machine: `rustup`, `just`, `python3`, a C compiler (`
 Debian), the compositor libraries (`libxkbcommon-dev`, `libwayland-dev`, `libudev-dev`,
 `libinput-dev`, `libseat-dev`, `libgbm-dev` and `libdrm-dev` on Debian), the `Xwayland` server
 (`xwayland` package on Debian), Mesa's EGL (`libegl-mesa0`, without which the genie test only
-says it has nothing to draw with), `dbus-daemon` (package of the same name) and, for the
+says it has nothing to draw with), `dbus-daemon` (package of the same name), `bwrap` (`bubblewrap`; without it the sandboxes
+server's tests say so and pass) and, for the
 mascot's off-screen render on a machine without an AMD chip, Mesa's Vulkan drivers
 (`mesa-vulkan-drivers`). The tests of `sherlock-3d` need `just mascot` first; without the model
 they say so and pass.
