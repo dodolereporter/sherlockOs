@@ -199,6 +199,8 @@ impl State {
                 }
             }
             data.shown.set(true);
+            // The journey of the bench waits for this line (docs/user-journey.md).
+            tracing::info!(app = %crate::shell::app_id(&window), "window shown");
             self.join_active_workspace(&window);
             if let (false, Some(area)) = (filled, self.output_area()) {
                 let loc = decorations::centered(&window, area, size);

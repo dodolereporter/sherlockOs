@@ -62,7 +62,7 @@ A few choices:
 | `BOOT_IMAGE_BUS`, `BOOT_DRIVE_BUS` | `virtio` | How the image and the second disk are plugged: `virtio`, `nvme`, `ahci` (SATA, q35's own controller) or `usb` (`usb-storage` on xHCI), lot S-36 |
 | `BOOT_VGA` | `std` | The graphics card: `std` (QEMU's standard VGA) or `virtio` (virtio-gpu) |
 | `BOOT_FW_CFG` | none | A file the system reads as `opt/org.sherlockos/install-plan` through QEMU's fw_cfg |
-| `BOOT_FW_CFG_SCRIPT` | none | A script the boot marker of an installed system runs as root before `BOOT-OK`, given as `opt/org.sherlockos/test-script` through fw_cfg; it must succeed (the upgrade test, `docs/updates.md`; the sleep test of the disk, `docs/laptop.md`) |
+| `BOOT_FW_CFG_SCRIPT` | none | A script the boot marker of an installed system runs as root before `BOOT-OK`, given as `opt/org.sherlockos/test-script` through fw_cfg; it must succeed (the upgrade test, `docs/updates.md`; the sleep test of the disk, `docs/laptop.md`). Its `sherlockos-bench: keys <key>... end` and `sherlockos-bench: screenshot <name> end` lines on the serial port make the bench press those keys or take `<name>.png`, each once, in order (the user's journey, `docs/user-journey.md`) |
 | `BOOT_PERSIST` | `0` | `1`: the system's writes go to the image instead of a throwaway layer |
 | `BOOT_OUTPUT` | `distro/tests/output/boot-<image name>` | Folder of the log and of the screenshot |
 
