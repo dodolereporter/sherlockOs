@@ -57,7 +57,7 @@ plymouth doubles them. The firmware's logo keeps its own pixels.
 | --- | --- |
 | GRUB | The menu hidden after a good boot (`docs/boot-theme.md`): GRUB then draws nothing, and the firmware's logo stays; when the menu shows, its mode is kept for the kernel (`gfxpayload=keep`) |
 | Kernel | `quiet loglevel=3`, `vt.global_cursor_default=0`: no text, no cursor. The EFI stub is quiet too |
-| initramfs | `plymouth` right after `udev` in `HOOKS` (see below), the graphics drivers from the `kms` hook; `rd.udev.log_level=3` |
+| initramfs | `plymouth` right after `udev` in `HOOKS` (see below), the graphics drivers from the `kms` hook, the screen's one loaded before plymouth (below); `rd.udev.log_level=3` |
 | systemd | `systemd.show_status=auto`: only errors |
 | Login screen | `plymouth-quit.service` quits with `--retain-splash` (a drop-in of the package): the splash stays until greetd's compositor draws over it, instead of the text console in between |
 
@@ -184,11 +184,44 @@ both sizes and checks the order and the preset.
 ## NVIDIA
 
 On a laptop whose screen is on the integrated card (the reference machine, the ASUS G14 in its
-hybrid mode), the splash draws on `amdgpu` or `i915`, which the `kms` hook puts in the initramfs.
-When the screen is on the NVIDIA card (a MUX switched to the dedicated card, a desktop), the
-command line holds `nvidia-drm.modeset=1 nvidia-drm.fbdev=1`; the splash then draws once the
-NVIDIA modules load, or on the firmware's framebuffer until they do. Putting the NVIDIA modules
-in the initramfs belongs to the kernel set (J-10).
+hybrid mode), the splash draws on `amdgpu` or `i915`. When the screen is on the NVIDIA card (a MUX
+switched to the dedicated card, a desktop), the command line holds
+`nvidia-drm.modeset=1 nvidia-drm.fbdev=1`; the splash then draws once the NVIDIA modules load, or
+on the firmware's framebuffer until they do. Putting the NVIDIA modules in the initramfs belongs
+to the kernel set (J-10); the drop-in below never names them.
+
+## The screen's driver before plymouth (lot Q-161)
+
+The `kms` hook only puts the drivers in the initramfs; udev loads them when it gets to the card.
+On the reference laptop (ASUS ROG Strix G713IM, `amdgpu` in the initramfs, the disk opened by the
+TPM2) that was 4.6 s after the start, once the disk was unlocked, while plymouth had started at
+0.85 s on `simpledrm` (`plymouth.use-simpledrm`, lot Q-160): `amdgpu` took the screen over in the
+middle of the splash, the picture cut, the backlight came back brighter, and the logo and the bar
+began again.
+
+`/etc/mkinitcpio.conf.d/zz-sherlockos-kms.conf` (package `sherlockos-plymouth`) puts the driver of
+the screen's card in `MODULES`: the one bound, when the initramfs is built, to the card with a
+panel connector (`eDP`, `LVDS`), else to the firmware's card (`boot_vga`), among `amdgpu`, `i915`,
+`xe`, `nouveau` and `radeon`. A module of `MODULES` is loaded by `systemd-modules-load` (or by the
+busybox init of `linux-lts`) at the very start, and the install hook `sherlockos-ask-password`
+orders `plymouth-start.service` after `systemd-modules-load.service`: plymouth starts on the real
+driver, and the splash is not taken over. Only a machine's own initramfs (the one with
+`autodetect`) gets it: the image's, built in a container, has no card to name, and the install
+key's is left as it is. A pacman hook (`sherlockos-splash-initramfs.hook`) builds the initramfs
+again when the file comes in an update.
+
+`plymouth.use-simpledrm` stays: a machine whose driver is not in that list (the NVIDIA card, a
+virtual one) still draws on the firmware's framebuffer from the first second. When the real driver
+is loaded first, `simpledrm` is already gone when plymouth starts: it does not start twice.
+
+The backlight: `systemd-backlight` restores the saved level from the root's `/var/lib/systemd`, which
+the initramfs cannot read; `amdgpu` starts a panel at its own level. With the driver loaded
+before the splash, that happens once, before it, and not in the middle; the restore after the
+switch of root stays a change of level, to be watched on the laptop before anything more is done.
+
+Tested by `distro/packages/sherlockos/plymouth/tests/test-ask-password.sh` (`just test-update`):
+the choice of the driver against a stand-in for `/sys/class/drm` (hybrid laptop, NVIDIA only,
+i915, a panel before `boot_vga`, a container, archiso).
 
 ## The test
 

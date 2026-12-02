@@ -353,11 +353,15 @@ package_sherlockos-plymouth() {
   # plymouth before encrypt in the initramfs, whatever HOOKS the system sets (docs/splash.md).
   # The systemd initramfs for linux, busybox's for linux-lts, the rescue entry's (lot S-31d).
   backup=(etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf
-    etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf)
+    etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf
+    etc/mkinitcpio.conf.d/zz-sherlockos-kms.conf)
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-plymouth.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-plymouth.conf"
   install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf \
     "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf"
+  # The screen's KMS driver loaded before plymouth (lot Q-161).
+  install -Dm644 distro/packages/sherlockos/plymouth/zz-sherlockos-kms.conf \
+    "$pkgdir/etc/mkinitcpio.conf.d/zz-sherlockos-kms.conf"
   # The disk's question through the splash in a systemd initramfs (lot S-31d).
   install -Dm644 distro/packages/sherlockos/plymouth/ask-password.install \
     "$pkgdir/usr/lib/initcpio/install/sherlockos-ask-password"
