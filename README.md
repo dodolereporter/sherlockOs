@@ -171,8 +171,8 @@ How it works: [docs/updates.md](docs/updates.md). How the repository is publishe
 ## A base and modules
 
 [ADR 0060](docs/adr/0060-a-base-and-modules.md) splits SherlockOS into **a base**, always
-installed, and **modules** you add or remove in Control Room's Modules page; a new installation gets Office
-and Development, and the installer will offer the choice in a later preview:
+installed, and **modules** you add or remove in Control Room's Modules page; the installer offers them, Office
+ticked:
 
 | Part | What it brings |
 | --- | --- |
