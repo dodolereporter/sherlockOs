@@ -96,3 +96,6 @@ iced_exwlshell = { path = "third_party/iced_exwlshell" }
 # `third_party/iced_wgpu/SHERLOCKOS.md`, `third_party/iced_tiny_skia/SHERLOCKOS.md`).
 iced_wgpu = { path = "third_party/iced_wgpu" }
 iced_tiny_skia = { path = "third_party/iced_tiny_skia" }
+# Glyphs drawn with the variation settings of the previous font: "Les" read "I es" in the GPU
+# renderer's text (lot Q-158, `third_party/swash/SHERLOCKOS.md`).
+swash = { path = "third_party/swash" }

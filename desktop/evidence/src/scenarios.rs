@@ -3802,3 +3802,53 @@ fn evidence_speaks_french_and_english() {
         set_thread_language(None);
     }
 }
+
+/// Sends `events` to the real widgets under the pointer at `at`, as the window would, and gives
+/// their messages to the application.
+fn through_widgets(bench: &mut Bench, at: (f32, f32), events: Vec<Event>) {
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let mut ui = simulator::Simulator::with_size(settings, (1366.0, 768.0), bench.app.view());
+    ui.point_at(at);
+    let mut all = vec![Event::Mouse(iced::mouse::Event::CursorMoved {
+        position: iced::Point::new(at.0, at.1),
+    })];
+    all.extend(events);
+    ui.simulate(all);
+    let messages: Vec<Message> = ui.into_messages().collect();
+    for message in messages {
+        bench.send(message);
+    }
+}
+
+#[test]
+fn dragging_still_works_after_a_click_and_a_shift_click_through_the_widgets() {
+    let mut bench = bench_with_files("repro", 12);
+    bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+    bench.app.settle();
+    let sent = bench.app.dnd_for_tests();
+    let down = || Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left));
+    let at = |i: usize| row_point(i);
+    // Drag works at first.
+    through_widgets(&mut bench, at(3), vec![down()]);
+    through_widgets(&mut bench, (at(3).0, at(3).1 + 40.0), vec![]);
+    assert_eq!(dragged(&sent), Some(vec!["f01.txt".to_owned()]));
+    let_go(&mut bench);
+    bench.app.clicks = Default::default();
+    // Click on the top, Shift+click on the bottom.
+    through_widgets(&mut bench, at(1), vec![down()]);
+    bench.send(Message::Released);
+    bench.app.clicks = Default::default();
+    bench.send(Message::Modifiers(Modifiers::SHIFT));
+    through_widgets(&mut bench, at(9), vec![down()]);
+    bench.send(Message::Released);
+    bench.send(Message::Modifiers(Modifiers::empty()));
+    assert_eq!(bench.selected().len(), 9);
+    through_widgets(&mut bench, at(5), vec![down()]);
+    through_widgets(&mut bench, (at(5).0, at(5).1 + 40.0), vec![]);
+    assert_eq!(dragged(&sent).map(|d| d.len()), Some(9));
+}

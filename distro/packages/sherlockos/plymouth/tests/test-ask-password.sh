@@ -84,4 +84,48 @@ check "the password sent to the socket" grep -qx "1 $socket sherlock-bench" "$ro
 check "how it was asked, recorded once" test "$(grep -c '^sherlockos-crypt-prompt: asked=plymouth ' "$root/record")" == 1
 run_agent
 check "a question is asked once per run" test "$(wc -l <"$root/plymouth.log")" -eq 4
+
+# The screen's KMS driver in MODULES (lot Q-161, zz-sherlockos-kms.conf), against a stand-in for
+# /sys/class/drm: a card is a folder with a `device/driver` link and its connectors.
+drm="$root/drm"
+install -d "$root/drivers"
+card() { # card <name> <driver> <boot_vga> [connector]
+    install -d "$drm/$1/device"
+    install -d "$root/drivers/$2"
+    ln -sfn "$root/drivers/$2" "$drm/$1/device/driver"
+    printf '%s\n' "$3" >"$drm/$1/device/boot_vga"
+    [[ -z ${4:-} ]] || install -d "$drm/$1/$1-$4"
+}
+modules() { # modules <hooks> [MODULES]
+    # shellcheck disable=SC2016 # expanded by the inner bash.
+    SHERLOCKOS_DRM_SYSFS="$drm" bash -c 'HOOKS=('"$1"'); MODULES=('"${2:-}"'); for f in "$@" "$@"; do . "$f"; done; printf "%s " "${MODULES[@]}"' \
+        sh "$plymouth_dir/zz-sherlockos-kms.conf"
+}
+machine='base systemd keyboard autodetect modconf kms block filesystems'
+# The reference laptop: simpledrm, the iGPU with the panel, the NVIDIA card with none.
+card card0 simple-framebuffer 0
+card card1 amdgpu 1 eDP-1
+card card2 nvidia 0
+check "hybrid laptop: the panel's card, amdgpu, not nvidia" test "$(modules "$machine")" == "amdgpu "
+check "a driver already in MODULES not repeated" test "$(modules "$machine" amdgpu)" == "amdgpu "
+check "another module of MODULES kept" test "$(modules "$machine" btrfs)" == "btrfs amdgpu "
+check "the image's initramfs (no autodetect): nothing" test -z "$(modules 'base udev kms block filesystems' | tr -d ' ')"
+check "the key's archiso: nothing" test -z "$(modules "$machine archiso" | tr -d ' ')"
+rm -rf "$drm"
+card card0 simple-framebuffer 0
+card card1 nvidia 1 DP-1
+check "the NVIDIA modules never" test -z "$(modules "$machine" | tr -d ' ')"
+rm -rf "$drm"
+card card0 i915 1
+check "no panel connector: the firmware's card, i915" test "$(modules "$machine")" == "i915 "
+rm -rf "$drm"
+card card0 xe 0 eDP-1
+card card1 nouveau 1
+check "the panel before boot_vga, xe" test "$(modules "$machine")" == "xe "
+rm -rf "$drm"
+check "no card (a container): nothing" test -z "$(modules "$machine" | tr -d ' ')"
+
+# plymouth starts after the modules are loaded.
+check "plymouth-start waits for systemd-modules-load" grep -q 'content After=systemd-modules-load.service' "$root/calls"
+check "...in a drop-in of plymouth-start.service" grep -q '^file - /etc/systemd/system/plymouth-start.service.d/sherlockos-kms.conf 644' "$root/calls"
 checks_end

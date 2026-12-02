@@ -1,13 +1,14 @@
 # Crates vendored in third_party/
 
-Three crates of iced are vendored with patches of ours and used through `[patch.crates-io]` in
-the root `Cargo.toml`. Each folder's `SHERLOCKOS.md` says what we changed and why.
+Three crates of iced, and swash, the glyph rasterizer under iced's text, are vendored with
+patches of ours and used through `[patch.crates-io]` in the root `Cargo.toml`. Each folder's `SHERLOCKOS.md` says what we changed and why.
 
 | Crate | Version | Our patches |
 | --- | --- | --- |
 | `iced_exwlshell` | 0.21.4 | A popup without `xdg_popup.grab` (E-02c), proposed and merged upstream (waycrate/exwlshelleventloop#459); the text clipboard on the runtime's own connection (Q-63), ours |
 | `iced_wgpu` | 0.14.0 | Continuous corners in `quad.wgsl` (UI-14b), ours |
 | `iced_tiny_skia` | 0.14.1 | Continuous corners in `engine.rs` (UI-14b), ours |
+| `swash` | 0.2.10 | `ScalerBuilder::new` clears the variation coordinates left by the previous font (Q-158), ours; its `skrifa` held at 0.44, the version the lock had |
 
 ## The watch
 

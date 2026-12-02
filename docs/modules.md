@@ -30,7 +30,7 @@ One path for Control Room and Sherlock, in `sherlockos-update` (its functions in
 | Command | Who | What it does |
 | --- | --- | --- |
 | `sherlockos-update module list` | Anyone | Each module and option, `installed` or `absent` |
-| `sherlockos-update module plan add\|remove <id>` | Anyone | What would change: `install <name> <version> <download size>` and `remove <name> <version> <installed size>` lines from pacman (an addition on the databases of the last check, the upgrade waiting included), the units started or stopped, the Flathub application, the data kept; nothing is locked nor changed |
+| `sherlockos-update module plan add\|remove <id>` | Anyone | What would change: `install <name> <version> <download size>` and `remove <name> <version> <installed size>` lines from pacman (an addition on the databases of the last check, the upgrade waiting included), the units started or stopped, the Flathub application, the data kept; nothing is locked nor changed. When the plan's copy of the databases lacks a repository of `pacman.conf` (one turned on since the last check, such as `[multilib]`), the plan first makes the check: itself as root, otherwise through `sherlockos-update-check.service`, which the user of the session may start; when the databases still cannot be made it says `the package databases are not synced`, and Control Room asks for a connection and a new try |
 | `sherlockos-update module add\|remove <id>` | root | What the unit runs |
 
 Control Room and Sherlock start `sherlockos-module@add-<id>.service` or `@remove-<id>` through
@@ -107,8 +107,9 @@ the systems installed before, so that the upgrade test compares like with like
 | Check | What it does |
 | --- | --- |
 | `distro/packages/check-modules.sh` | Run by `just packages` after the repository: `pacman -Sp` on an empty system of the base alone, the base with each module, every module, with `[multilib]`; of `sherlockos-desktop` and of the base without it. A dependency that does not resolve fails the build |
+| `distro/update/tests/test-migration-multilib-database.sh` | The migration `0012-multilib-database`, pacman stood in for: `pacman -Sy` when `[multilib]` is on and its database is not there, nothing otherwise, a failing pacman said and never an error (`just test-update`) |
 | `distro/update/tests/test-migration-modules.sh` | The migration, pacman stood in for: the four packages kept and explicit, `sherlockos-desktop` removed alone, twice; a package missing; the old `sherlockos-desktop` and a new system left (`just test-update`) |
-| `distro/update/tests/test-modules.sh` | The modules' functions, the rest of `sherlockos-update`, pacman, snapper, systemctl and flatpak stood in for: the list, the plans, an addition in the upgrade's transaction between two snapshots, refused while held or before an index, NVIDIA's libraries with Gaming, a removal with its units and options, WPS Office with its module, a failure in the state |
+| `distro/update/tests/test-modules.sh` | The modules' functions, the rest of `sherlockos-update`, pacman, snapper, systemctl and flatpak stood in for: the list, the plans, an addition in the upgrade's transaction between two snapshots, refused while held or before an index, a plan that makes the databases a turned-on repository lacks, NVIDIA's libraries with Gaming, a removal with its units and options, WPS Office with its module, a failure in the state |
 | `distro/update/tests/test-migrate.sh` | Also a module's migration run where it is installed, skipped elsewhere |
 | The boot marker (`docs/image.md`) | `sherlockos-base` installed, `sherlockos-desktop` gone, the modules named; the game scheduler, Office's programs and the printing socket, Docker, each checked when it is installed |
 

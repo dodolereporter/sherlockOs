@@ -6,8 +6,8 @@ use std::{cell::Cell, os::fd::OwnedFd, sync::OnceLock};
 
 use smithay::{
     backend::renderer::utils::on_commit_buffer_handler,
-    delegate_compositor, delegate_cursor_shape, delegate_data_device, delegate_output,
-    delegate_primary_selection, delegate_seat, delegate_shm,
+    delegate_compositor, delegate_cursor_shape, delegate_output, delegate_primary_selection,
+    delegate_seat, delegate_shm,
     desktop::{
         PopupKind, PopupManager, Window, find_popup_root_surface, get_popup_toplevel_coords,
     },
@@ -886,7 +886,18 @@ smithay::reexports::wayland_server::delegate_dispatch!(State: [
         smithay::wayland::shell::xdg::XdgShellSurfaceUserData
 ] => XdgShellState);
 delegate_cursor_shape!(State);
-delegate_data_device!(State);
+// `delegate_data_device!`, but the requests of `wl_data_device`, which `dnd.rs` reads first to say
+// why a drag is refused (smithay denies it without a word).
+smithay::reexports::wayland_server::delegate_global_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()
+] => DataDeviceState);
+smithay::reexports::wayland_server::delegate_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_device_manager::WlDataDeviceManager: ()
+] => DataDeviceState);
+smithay::reexports::wayland_server::delegate_dispatch!(State: [
+    smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource:
+        smithay::wayland::selection::data_device::DataSourceUserData
+] => DataDeviceState);
 delegate_primary_selection!(State);
 
 #[cfg(test)]

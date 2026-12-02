@@ -1745,11 +1745,14 @@ impl Greeter {
         let presence = self.presence(3);
         let tint = fade(colors.text, presence);
         let hover = colors.button_hover;
+        // The label is centred in the pill: a spacer as wide as the arrow's button balances it.
         let content = row![
+            Space::new().width(screen::FIELD_BUTTON),
             text(ui::RESUME.get())
                 .size(screen::FIELD_TEXT_SIZE)
                 .color(tint)
-                .width(Length::Fill),
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
             container(component::icon(
                 Icon::ArrowRight,
                 screen::FIELD_ICON,
@@ -1758,7 +1761,7 @@ impl Greeter {
             .center(screen::FIELD_BUTTON),
         ]
         .align_y(Alignment::Center)
-        .padding(Padding::default().left(screen::FIELD_RADIUS).right(4.0));
+        .padding(Padding::default().left(4.0).right(4.0));
         let pressed = button(content)
             .on_press(Message::Resume)
             .padding(0)

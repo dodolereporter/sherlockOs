@@ -778,6 +778,34 @@ mod tests {
         );
     }
 
+    /// The serial of each press is the one a client starts a drag with (`wl_data_device.start_drag`
+    /// is denied without an implicit grab of that serial), after a click, a Shift + click and the
+    /// press that follows.
+    #[test]
+    fn every_press_gives_the_serial_of_a_drag_after_a_shift_click() {
+        let mut h = Harness::start();
+        let _shown = h.show_window();
+        let granted = |h: &Harness, serial: u32| {
+            h.state
+                .seat
+                .get_pointer()
+                .is_some_and(|p| p.has_grab(smithay::utils::Serial::from(serial)))
+        };
+        let serial = h.press(360.0, 270.0);
+        assert!(granted(&h, serial), "the first press");
+        h.release();
+        h.state
+            .keyboard_key(Keycode::new(KEY_SHIFT), KeyState::Pressed, 4);
+        let serial = h.press(360.0, 300.0);
+        assert!(granted(&h, serial), "the Shift + click");
+        h.release();
+        h.state
+            .keyboard_key(Keycode::new(KEY_SHIFT), KeyState::Released, 5);
+        let serial = h.press(360.0, 280.0);
+        assert!(granted(&h, serial), "the press after the Shift + click");
+        h.release();
+    }
+
     #[test]
     fn a_window_dropped_at_the_top_is_maximized_then_restored_by_moving_it() {
         let mut h = Harness::start();

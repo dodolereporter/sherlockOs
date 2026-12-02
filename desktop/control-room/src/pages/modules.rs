@@ -237,7 +237,12 @@ impl App {
             Some(Err(PlanError::Required { package, by })) => {
                 (vec![t::module_required(package, by)], false)
             }
-            Some(Err(PlanError::Failed)) => (vec![t::MODULE_PLAN_FAILED.get().to_owned()], false),
+            Some(Err(PlanError::Databases)) => {
+                (vec![t::module_plan_stale(module.name().get())], false)
+            }
+            Some(Err(PlanError::Failed)) => {
+                (vec![t::module_plan_failed(module.name().get())], false)
+            }
         };
         let refused = matches!(plan, Some(Err(PlanError::Required { .. })));
         let text = ui::body(lines.join("\n"))
@@ -309,6 +314,15 @@ mod tests {
             ended(&stopped),
             t::module_failed("sherlockos-module@remove-creation.service")
         );
+    }
+
+    #[test]
+    fn a_plan_that_cannot_be_made_says_what_to_do() {
+        let stale = t::module_plan_stale(Module::Gaming.name().get());
+        assert!(stale.contains(Module::Gaming.name().get()));
+        assert!(stale.contains("la liste des paquets n’est pas à jour"));
+        assert!(stale.contains("Vérifie ta connexion"));
+        assert!(t::module_plan_failed("Jeux").contains("Jeux"));
     }
 
     #[test]

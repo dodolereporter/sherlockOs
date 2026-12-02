@@ -72,6 +72,8 @@ mod tests {
     const BTN_LEFT: u32 = 0x110;
     /// xkb code of Escape.
     const ESCAPE: u32 = 9;
+    /// xkb code of the left Shift.
+    const SHIFT: u32 = 50;
 
     #[derive(Default)]
     struct Seen {
@@ -827,6 +829,113 @@ mod tests {
         assert_eq!(h.join("the files read", &read), FILES);
         offer.finish();
         h.idle(Duration::from_millis(100));
+        h.state.shutdown();
+    }
+
+    /// Evidence's report: drags work, then a click, a Shift + click and a drag that the compositor
+    /// ignores, and every one after it. The serial of each press must give a drag.
+    #[test]
+    fn a_drag_starts_after_a_drag_a_click_and_a_shift_click() {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_test_writer()
+            .try_init();
+        let event_loop = EventLoop::try_new().unwrap();
+        let mut state = State::new(&event_loop).unwrap();
+        state.add_output((1600, 1200).into(), 2.0);
+        state.set_lock_programs(Programs {
+            client: Vec::new(),
+            rescue: None,
+            swaylock: None,
+        });
+        let (server_side, client_side) = UnixStream::pair().unwrap();
+        state.insert_client(server_side);
+        let conn = Connection::from_socket(client_side).unwrap();
+        let queue = conn.new_event_queue();
+        let registry = conn.display().get_registry(&queue.handle(), ());
+        let mut h = Harness {
+            event_loop,
+            state,
+            conn,
+            queue,
+            seen: Seen::default(),
+            registry,
+            surface: None,
+            device: None,
+            _file: None,
+        };
+        h.wait("the globals", |h| {
+            (!h.seen.globals.is_empty()).then_some(())
+        });
+        h.show_window();
+        h.idle(Duration::from_millis(100));
+        let wayland = wayland_window(&h.state).unwrap();
+        let rect = h.state.space.element_geometry(&wayland).unwrap();
+        let at = |dy: i32| (rect.loc + Point::<i32, Logical>::from((10, 10 + dy))).to_f64();
+        let mut time = 10;
+        let mut next = || {
+            time += 1;
+            time
+        };
+
+        // A drag, dropped on the window itself: refused.
+        h.start_drag(at(0));
+        h.state.pointer_motion(at(40), next());
+        h.state
+            .pointer_button(BTN_LEFT, ButtonState::Released, next());
+        h.wait("the end of the drag", |h| {
+            (!h.state.dragging()).then_some(())
+        });
+        h.idle(Duration::from_millis(50));
+
+        // A click, a Shift + click, then drags.
+        for (round, shift) in [(0, false), (1, true)] {
+            if shift {
+                h.state
+                    .keyboard_key(Keycode::new(SHIFT), KeyState::Pressed, next());
+            }
+            h.seen.pressed = None;
+            h.state.pointer_motion(at(30 * round), next());
+            h.state
+                .pointer_button(BTN_LEFT, ButtonState::Pressed, next());
+            h.wait("the press", |h| h.seen.pressed);
+            h.state
+                .pointer_button(BTN_LEFT, ButtonState::Released, next());
+            if shift {
+                h.state
+                    .keyboard_key(Keycode::new(SHIFT), KeyState::Released, next());
+            }
+        }
+        for attempt in 0..3 {
+            h.start_drag(at(60));
+            h.state.pointer_motion(at(100), next());
+            h.state
+                .pointer_button(BTN_LEFT, ButtonState::Released, next());
+            h.wait(&format!("the end of drag {attempt}"), |h| {
+                (!h.state.dragging()).then_some(())
+            });
+            h.idle(Duration::from_millis(50));
+        }
+        // A serial that is not the press's is refused (and said, at `warn`).
+        h.seen.pressed = None;
+        h.state.pointer_motion(at(60), next());
+        h.state
+            .pointer_button(BTN_LEFT, ButtonState::Pressed, next());
+        let serial = h.wait("the last press", |h| h.seen.pressed);
+        let manager: WlDataDeviceManager = h.bind();
+        let source = manager.create_data_source(&h.qh(), ());
+        source.offer(URI_LIST.into());
+        let (device, surface) = (h.device.clone().unwrap(), h.surface.clone());
+        device.start_drag(
+            Some(&source),
+            surface.as_ref().unwrap(),
+            None,
+            serial + 1000,
+        );
+        h.idle(Duration::from_millis(100));
+        assert!(!h.state.dragging());
+        h.state
+            .pointer_button(BTN_LEFT, ButtonState::Released, next());
         h.state.shutdown();
     }
 }

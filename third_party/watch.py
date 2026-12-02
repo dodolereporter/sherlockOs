@@ -62,12 +62,21 @@ PATCHES = {
             "upstream": None,
         },
     ],
+    "swash": [
+        {
+            "what": "ScalerBuilder::new clears the context's variation coordinates (Q-158)",
+            "file": "src/scale/mod.rs",
+            "marker": r"context\.coords\.clear\(\)",
+            "upstream": None,
+        },
+    ],
 }
 
 CHANGELOGS = {
     "iced_exwlshell": "https://github.com/waycrate/exwlshelleventloop/releases",
     "iced_wgpu": "https://github.com/iced-rs/iced/blob/master/CHANGELOG.md",
     "iced_tiny_skia": "https://github.com/iced-rs/iced/blob/master/CHANGELOG.md",
+    "swash": "https://github.com/dfrg/swash/releases",
 }
 
 

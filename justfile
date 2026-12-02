@@ -328,6 +328,7 @@ test-update:
     distro/update/tests/test-modules.sh
     distro/update/tests/test-settings.sh
     distro/update/tests/test-migration-multilib.sh
+    distro/update/tests/test-migration-multilib-database.sh
     distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
@@ -341,7 +342,7 @@ check-scripts:
     shellcheck -x distro/packages/sherlockos/boot-theme/sherlockos-boot-theme distro/packages/sherlockos/boot-theme/render.sh distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-ask-password.sh distro/packages/sherlockos/plymouth/ask-password.install
     shellcheck -s dash distro/packages/sherlockos/plymouth/ask-password
-    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf
+    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf distro/packages/sherlockos/plymouth/zz-sherlockos-kms.conf
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/kernels/tests/test-versions.sh distro/packages/sherlockos/hardware/tests/*.sh distro/disk/drivers.sh
     shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages distro/packages/sherlockos/hardware/sherlockos-hardware-offer distro/packages/sherlockos/hardware/sherlockos-hardware-install distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify
     shellcheck -x distro/packages/sherlockos/containers/sherlockos-docker-group distro/packages/sherlockos/containers/tests/test-docker-group.sh

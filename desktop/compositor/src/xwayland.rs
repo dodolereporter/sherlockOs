@@ -203,6 +203,11 @@ fn x11_edges(edge: ResizeEdge) -> Edges {
     }
 }
 
+/// A window of `size` covers the whole `screen`: what a game does for its borderless mode.
+fn covers(size: Size<i32, Logical>, screen: Rectangle<i32, Logical>) -> bool {
+    size.w >= screen.size.w && size.h >= screen.size.h
+}
+
 impl XwmHandler for State {
     fn xwm_state(&mut self, xwm: XwmId) -> &mut X11Wm {
         // Smithay asks for the window manager for each batch of X11 events: whatever they change
@@ -239,7 +244,14 @@ impl XwmHandler for State {
         let area = self.output_area();
         // Never larger than the work area: its edges and corners stay in reach (lot C-01).
         let mut size = surface.geometry().size;
-        if let Some(room) = area.map(|area| crate::handlers::room(&window, area)) {
+        // A window asking for its whole screen, or already fullscreen through its
+        // `_NET_WM_STATE` (a game's borderless window): fullscreen, not clamped to the work area.
+        let screen = self
+            .pointer_output()
+            .and_then(|o| self.space.output_geometry(&o));
+        let asks_screen = screen.is_some_and(|screen| covers(size, screen));
+        let fullscreen = surface.is_fullscreen() || asks_screen;
+        if !fullscreen && let Some(room) = area.map(|area| crate::handlers::room(&window, area)) {
             size = Size::from((size.w.min(room.w), size.h.min(room.h)));
         }
         let loc = area
@@ -248,8 +260,14 @@ impl XwmHandler for State {
         tracing::debug!(title = surface.title(), ?loc, ?size, "X11 window");
         // The journey of the bench waits for this line (docs/user-journey.md).
         tracing::info!(app = %surface.class(), "X11 window shown");
-        self.space.map_element(window, loc, false);
+        self.space.map_element(window.clone(), loc, false);
         configure_x11(&surface, Rectangle::new(loc, size));
+        if fullscreen {
+            window_data(&window)
+                .inferred_fullscreen
+                .set(!surface.is_fullscreen());
+            self.rearrange(&window, |a, _| a.fullscreen = true);
+        }
     }
 
     /// A menu or a tooltip shows up at the place it chose, above the windows.
@@ -292,9 +310,33 @@ impl XwmHandler for State {
         _reorder: Option<Reorder>,
     ) {
         let mut rect = surface.geometry();
-        let arranged = self.x11_window(&surface).is_some_and(|window| {
-            let a = Arrangement::of(&window);
-            a.maximized || a.fullscreen || window_data(&window).zone.get().is_some()
+        let window = self.x11_window(&surface);
+        let size = Size::from((
+            w.map_or(rect.size.w, |w| w as i32),
+            h.map_or(rect.size.h, |h| h as i32),
+        ));
+        let screen = window
+            .as_ref()
+            .and_then(|window| self.window_output(window))
+            .and_then(|output| self.space.output_geometry(&output));
+        if let (Some(window), Some(screen)) = (&window, screen) {
+            let data = window_data(window);
+            let fullscreen = Arrangement::of(window).fullscreen;
+            if !fullscreen && covers(size, screen) && !surface.is_override_redirect() {
+                // Borderless fullscreen: the window resizes itself to its whole screen.
+                data.inferred_fullscreen.set(true);
+                self.rearrange(window, |a, _| a.fullscreen = true);
+                return;
+            }
+            if fullscreen && data.inferred_fullscreen.get() && !covers(size, screen) {
+                // The game leaves its borderless mode: the window is a window again.
+                data.inferred_fullscreen.set(false);
+                self.rearrange(window, |a, _| a.fullscreen = false);
+            }
+        }
+        let arranged = window.as_ref().is_some_and(|window| {
+            let a = Arrangement::of(window);
+            a.maximized || a.fullscreen || window_data(window).zone.get().is_some()
         });
         if !arranged {
             rect.size.w = w.map_or(rect.size.w, |w| w as i32);
@@ -335,6 +377,7 @@ impl XwmHandler for State {
 
     fn fullscreen_request(&mut self, _xwm: XwmId, surface: X11Surface) {
         if let Some(window) = self.x11_window(&surface) {
+            window_data(&window).inferred_fullscreen.set(false);
             self.rearrange(&window, |a, _| a.fullscreen = true);
         }
     }

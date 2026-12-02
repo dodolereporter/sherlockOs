@@ -43,6 +43,16 @@ use smithay::{
     xwayland::X11Surface,
 };
 
+use smithay::{
+    reexports::wayland_server::{
+        Client, DataInit, Dispatch, DisplayHandle,
+        backend::ClientId,
+        protocol::wl_data_device::{self, WlDataDevice},
+    },
+    utils::Serial,
+    wayland::selection::data_device::{DataDeviceState, DataDeviceUserData},
+};
+
 use crate::{
     State,
     input::Hit,
@@ -103,6 +113,60 @@ struct Back {
 pub(crate) struct X11Side {
     pub(crate) xdnd: Xdnd,
     reads: Sender<(Request, Option<Vec<u8>>)>,
+}
+
+/// The requests of a data device. A drag asked with a serial that is not the one of the press
+/// holding the pointer is refused by smithay without a word, and the client only sees nothing
+/// happen: the refusal is said here, with the serial and the state of the pointer's grab.
+impl Dispatch<WlDataDevice, DataDeviceUserData> for State {
+    fn request(
+        state: &mut Self,
+        client: &Client,
+        resource: &WlDataDevice,
+        request: wl_data_device::Request,
+        data: &DataDeviceUserData,
+        dh: &DisplayHandle,
+        data_init: &mut DataInit<'_, Self>,
+    ) {
+        if let wl_data_device::Request::StartDrag { serial, .. } = &request {
+            state.note_drag_request(Serial::from(*serial));
+        }
+        <DataDeviceState as Dispatch<WlDataDevice, DataDeviceUserData, Self>>::request(
+            state, client, resource, request, data, dh, data_init,
+        );
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        client: ClientId,
+        resource: &WlDataDevice,
+        data: &DataDeviceUserData,
+    ) {
+        <DataDeviceState as Dispatch<WlDataDevice, DataDeviceUserData, Self>>::destroyed(
+            state, client, resource, data,
+        );
+    }
+}
+
+impl State {
+    /// A client asks for a drag with `serial`: refused, it is said at `warn`.
+    fn note_drag_request(&self, serial: Serial) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        if pointer.has_grab(serial) {
+            tracing::debug!(?serial, "drag requested");
+            return;
+        }
+        let held = pointer.grab_start_data().map(|d| d.button);
+        tracing::warn!(
+            ?serial,
+            grabbed = pointer.is_grabbed(),
+            button_of_the_grab = ?held,
+            dragging = self.dragging(),
+            "drag refused: the serial is not the one of the press that holds the pointer"
+        );
+    }
 }
 
 impl ClientDndGrabHandler for State {

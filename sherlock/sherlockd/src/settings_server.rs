@@ -178,7 +178,7 @@ const KEYS: [(&str, Target, &str, &str); 31] = [
         "fond_ecran",
         Target::File(File::Wallpaper),
         "wallpaper",
-        "le nom d'un fond installé",
+        "le nom d'un fond installé, que lire_reglages fond_ecran donne dans installes",
     ),
     (
         "fond_ecran",
@@ -575,6 +575,7 @@ impl Server {
                 "wallpaper": settings.wallpaper.wallpaper,
                 "follow_theme": settings.wallpaper.follow_theme,
                 "mode": format!("{:?}", settings.wallpaper.mode),
+                "installes": installed_wallpapers(&self.paths.wallpaper_dirs),
             }),
             "dock" => json!({
                 "icon_size": settings.dock.icon_size,
@@ -745,9 +746,48 @@ fn said(problem: &system_services::Problem) -> String {
     }
 }
 
+/// The wallpapers of the collection installed in `dirs` (lot A-30), in Control Room's order:
+/// the names `changer_reglage` takes for `wallpaper`, with what the picker shows of each. Only
+/// the names of the collection found there, never a path nor what the folders hold besides.
+fn installed_wallpapers(dirs: &[PathBuf]) -> Vec<Value> {
+    sherlock_ui::wallpapers::ALL
+        .iter()
+        .filter(|w| desktop_config::wallpaper::find(w.id, dirs).is_some())
+        .map(|w| {
+            let theme = match w.variant {
+                sherlock_ui::wallpapers::ThemeVariant::Dark => "sombre",
+                sherlock_ui::wallpapers::ThemeVariant::Light => "clair",
+            };
+            json!({ "nom": w.id, "titre": w.name.get(), "theme": theme })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_installed_wallpapers_are_listed_by_name() {
+        let dir = std::env::temp_dir().join(format!("sherlockd-wallpapers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (own, data) = (dir.join("own"), dir.join("data"));
+        std::fs::create_dir_all(own.join("lagoon")).unwrap();
+        std::fs::create_dir_all(data.join("first-clue")).unwrap();
+        std::fs::create_dir_all(data.join("not-of-the-collection")).unwrap();
+        // A file of the collection's name is not a wallpaper's folder.
+        std::fs::write(data.join("greenhouse"), "").unwrap();
+        let listed = installed_wallpapers(&[own, data, dir.join("absent")]);
+        let names: Vec<&str> = listed.iter().filter_map(|w| w["nom"].as_str()).collect();
+        assert_eq!(names, ["first-clue", "lagoon"]);
+        assert!(
+            listed
+                .iter()
+                .all(|w| w["titre"].as_str().is_some_and(|t| !t.is_empty()))
+        );
+        assert!(installed_wallpapers(&[]).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn levels_and_keys() {

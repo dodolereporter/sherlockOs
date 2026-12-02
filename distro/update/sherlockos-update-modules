@@ -97,9 +97,42 @@ module_list() {
     done
 }
 
+# The repositories pacman.conf lists whose database the plan's copy lacks, one per line.
+module_missing_databases() {
+    local repo
+    for repo in $(pacman-conf --repo-list 2>/dev/null); do
+        [[ -f "$state/db/sync/$repo.db" ]] || printf '%s\n' "$repo"
+    done
+}
+
+# The plan's databases hold every repository of pacman.conf, or are made to: a repository turned
+# on since the last check (migration 0010-multilib) has none, and pacman then stops with "could
+# not find database". Root makes the check itself; any other user starts the check's service,
+# which the session's user may (50-sherlockos-update.rules). Said in English, Control Room reads
+# it: "no check made yet" before any release was followed, "databases are not synced" otherwise.
+module_databases() {
+    local missing status=0
+    [[ -z "$(module_missing_databases)" && -d "$state/db/sync" ]] && return 0
+    if [[ "$(id -u)" == 0 ]]; then
+        check || status=$?
+    else
+        timeout 15m systemctl start --no-ask-password sherlockos-update-check.service >/dev/null 2>&1 || status=$?
+    fi
+    if [[ "$status" -eq 30 ]] || { [[ ! -d "$state/db/sync" ]] && [[ ! -f "$state/serial" ]]; }; then
+        printf 'error: no check made yet\n' >&2
+        return 1
+    fi
+    missing="$(module_missing_databases | tr '\n' ' ')"
+    if [[ -n "$missing" || ! -d "$state/db/sync" ]]; then
+        printf 'error: the package databases are not synced (%s)\n' "${missing% }" >&2
+        return 1
+    fi
+}
+
 # What an addition or a removal would change, as any user: the packages pacman prints, on the
-# databases of the last check for an addition (the root's run follows the index again before it
-# installs), the units, the data kept. Nothing is locked nor changed.
+# databases of the last check for an addition (refreshed first when one lacks a repository, see
+# module_databases; the root's run follows the index again before it installs), the units, the
+# data kept. Nothing is locked nor changed.
 module_plan() {
     local verb="$1" id="$2" parent app unit kept targets=()
     mapfile -t targets < <(module_targets "$id")
@@ -116,7 +149,7 @@ module_plan() {
             printf 'flatpak %s\n' "$app"
             return 0
         fi
-        [[ -d "$state/db/sync" ]] || { printf 'error: no check made yet\n' >&2; return 1; }
+        module_databases || return 1
         pacman -Sup --dbpath "$state/db" --noconfirm --print-format 'install %n %v %s' "${targets[@]}"
         for unit in $(module_value "$id" start); do
             printf 'start %s\n' "$unit"

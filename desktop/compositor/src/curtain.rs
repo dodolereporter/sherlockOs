@@ -3,11 +3,11 @@
 //! the session and the lock follow each other on one picture, without a plain color nor a jump.
 //!
 //! - **Login screen** (`--greeter`): the curtain is the background from the first frame, behind
-//!   the greeter. When the greeter has left, it fades to black (`CURTAIN_BLACK`), then the
-//!   compositor stops and greetd starts the session.
-//! - **Session**: from its first frame, the curtain comes back from black, then fades out over
-//!   the desktop (`CURTAIN_REVEAL`); the bar and the dock arrive once it is half gone
-//!   (`arrival.rs`).
+//!   the greeter. When the greeter has left, the picture stays as it is (never black), the
+//!   compositor stops without touching the screen (`udev.rs`) and greetd starts the session.
+//! - **Session**: from its first frame, the picture is there, whole, as the login screen left
+//!   it, held for `CURTAIN_BLACK`, then it fades out over the desktop (`CURTAIN_REVEAL`); the
+//!   bar and the dock arrive once it is half gone (`arrival.rs`).
 //! - **Lock** (ADR 0023, amended): the last frame of each screen is kept as it was, frozen
 //!   (`Freezer`), and the curtain comes down over it in `CURTAIN`. Nothing of the desktop is
 //!   drawn but that image, which is dropped once the curtain is down; `locked` is sent only
@@ -25,7 +25,6 @@ use desktop_config::lock_background::{self, Pictures};
 use sherlock_ui::{
     color,
     lock::{self as ui, CURTAIN, CURTAIN_BLACK, CURTAIN_FADE_EASE, CURTAIN_REVEAL},
-    screen_off,
 };
 use smithay::{
     backend::{
@@ -54,8 +53,8 @@ pub type Freezer = Box<dyn FnMut(&mut State, &Output) -> Option<GlesTexture>>;
 /// Where the curtain stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
-    /// The session opens: from black to the picture, then the picture fades out, from the
-    /// first frame (`None` until it is drawn).
+    /// The session opens: the picture, whole, held, then it fades out, from the first frame
+    /// (`None` until it is drawn).
     Opening(Option<Duration>),
     /// Up: nothing drawn.
     Up,
@@ -65,8 +64,6 @@ pub enum Motion {
     Down,
     /// Going up off the desktop since then: unlocked.
     Raising(Duration),
-    /// The login screen leaves: fading to black since then.
-    Closing(Duration),
 }
 
 /// The curtain, held by the state.
@@ -156,7 +153,7 @@ impl State {
             self.curtain.motion = match (self.greeter, self.curtain.pictures.is_some()) {
                 (true, _) => Motion::Down,
                 (false, true) => {
-                    // The desktop shows from under the curtain once it is back from black.
+                    // The desktop shows from under the curtain once the hold is over.
                     self.reveal_desktop(now + CURTAIN_BLACK);
                     Motion::Opening(Some(now))
                 }
@@ -219,9 +216,10 @@ impl State {
         self.reveal_desktop(self.now());
     }
 
-    /// The login screen left: the curtain fades to black.
+    /// The login screen left: the picture stays, whole, for the session's compositor to take
+    /// over; one more frame is drawn without the greeter's card.
     pub fn close_curtain(&mut self) {
-        self.curtain.motion = Motion::Closing(self.now());
+        self.curtain.motion = Motion::Down;
         self.queue_redraw();
     }
 
@@ -290,20 +288,6 @@ pub fn push(items: &mut Vec<Item>, state: &State, view: &View, down: f32, alpha:
     }
 }
 
-/// Black over the whole screen, `alpha` opaque.
-fn push_black(items: &mut Vec<Item>, view: &View, alpha: f32) {
-    let black = screen_off::BLACK.premultiplied();
-    items.push(Item::Shape {
-        key: Key::of(None, Part::CurtainBlack),
-        rect: view.frame,
-        fill: black,
-        border: black,
-        border_width: 0.0,
-        radius: 0.0,
-        alpha,
-    });
-}
-
 /// While locked and the curtain comes down at `down`: the curtain, the frozen frame of
 /// `output` under it, and the plain background under that (a screen without a frozen frame).
 pub fn push_lowering(
@@ -338,19 +322,13 @@ pub fn push_front(items: &mut Vec<Item>, state: &State, view: &View, now: Durati
         Motion::Opening(Some(start)) if !state.greeter => {
             let t = now.saturating_sub(start);
             if t < CURTAIN_BLACK {
-                let fade = CURTAIN_FADE_EASE.apply(share(t, CURTAIN_BLACK));
-                push(&mut front, state, view, 1.0, fade);
-                push_black(&mut front, view, 1.0);
+                // The picture the login screen left on the screen, whole.
+                push(&mut front, state, view, 1.0, 1.0);
             } else {
                 let reveal = CURTAIN_FADE_EASE.apply(share(t - CURTAIN_BLACK, CURTAIN_REVEAL));
                 push(&mut front, state, view, 1.0, 1.0 - reveal);
             }
             t < CURTAIN_BLACK + CURTAIN_REVEAL
-        }
-        Motion::Closing(since) => {
-            let fade = CURTAIN_FADE_EASE.apply(share(now.saturating_sub(since), CURTAIN_BLACK));
-            push_black(&mut front, view, fade);
-            now < since + CURTAIN_BLACK
         }
         _ => false,
     };
