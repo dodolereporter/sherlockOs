@@ -290,6 +290,13 @@ impl RealSession {
         }
         state.switch_vt = None;
         state.set_redraw_ping(None);
+        // A session follows (the login screen's greeter has left): the screens keep their last
+        // picture. A paused device does not clear its screens on drop nor restore the console
+        // (which smithay does, and which fails, the seat being gone: "Failed to restore previous
+        // state", lot D-54); the session's compositor takes them as they are.
+        if state.is_handing_off() {
+            self.backend.borrow_mut().leave_screens_lit();
+        }
         match Rc::try_unwrap(self.backend) {
             Ok(backend) => drop(backend.into_inner()),
             Err(backend) => {
@@ -309,6 +316,11 @@ struct Opened {
     gbm: GbmDevice<DrmDeviceFd>,
     renderer: GlesRenderer,
     scene: Scene,
+}
+
+/// The screens are disabled when the card is opened (the way back, `SHERLOCKOS_CLEAR_SCREENS=1`).
+fn clear_screens() -> bool {
+    std::env::var_os("SHERLOCKOS_CLEAR_SCREENS").is_some_and(|v| v == "1")
 }
 
 /// Opens `card` through the seat and renders on it. A card that fails is given back to the
@@ -340,7 +352,11 @@ fn open_main(
     let fd = DeviceFd::from(fd);
     let opened = (|| {
         let drm_fd = DrmDeviceFd::new(fd.clone());
-        let (device, events) = DrmDevice::new(drm_fd.clone(), true).map_err(|e| fail("DRM", &e))?;
+        // The screens are taken as they are, not disabled (lot D-54): the picture the previous
+        // compositor left stays on them, and a screen whose mode does not change is not
+        // modeset, so nothing goes black. `SHERLOCKOS_CLEAR_SCREENS=1` is the way back.
+        let (device, events) =
+            DrmDevice::new(drm_fd.clone(), clear_screens()).map_err(|e| fail("DRM", &e))?;
         let gbm = GbmDevice::new(drm_fd).map_err(|e| fail("GBM", &e))?;
         // SAFETY: the GBM device lives as long as the display, which keeps a clone of it.
         let egl = unsafe { EGLDisplay::new(gbm.clone()) }.map_err(|e| fail("EGL", &e))?;
@@ -1315,6 +1331,16 @@ impl Backend {
         head.pacing.reset();
         head.off = false;
         Ok(())
+    }
+
+    /// Pauses the cards without touching the screens: dropping them then neither disables the
+    /// screens nor restores the console's state.
+    fn leave_screens_lit(&mut self) {
+        tracing::info!("handing the screens over as they are");
+        self.device.pause();
+        for other in self.others.values_mut() {
+            other.device.pause();
+        }
     }
 
     /// The console was left: no more drawing nor input until it comes back. The keys held

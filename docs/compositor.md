@@ -3764,11 +3764,19 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
   screen, from the first frame, never the wallpaper of the desktop; the greeter's own picture
   fades in over the same one. Read for `_greetd` from the data folders
   (`/usr/local/share/sherlockos/lock/`, installed by `just install-greeter`).
-- **It stops with the greeter**, as with `--measure`, once the curtain has faded to black
-  (`CURTAIN_BLACK`, 250 ms, `greeter_left`): greetd starts the chosen session once its greeter,
-  this compositor, has left. The screen goes black between the two compositors anyway (each
-  one holds the screens for itself, and the kernel turns them off when the first lets go), so
-  the black is reached by a fade, and left by one.
+- **It stops with the greeter**, as with `--measure`, 120 ms after the greeter left
+  (`greeter_left`): greetd starts the chosen session once its greeter, this compositor, has
+  left. The picture stays on the screen, never black (lot D-54). On exit smithay clears each
+  screen when its surface drops and tries to restore the console's state when its device
+  drops, which fails (« Failed to restore previous state », EACCES, the seat is gone): that was
+  the black, then the lines of the console. Once the greeter has left (`State::is_handing_off`),
+  the devices are paused before they drop (`Backend::leave_screens_lit`), so neither happens
+  and the last frame stays. Any other exit (the compositor crashed, no session follows) keeps
+  smithay's restore, so the text console comes back.
+- **The session takes the screens as they are**: `DrmDevice::new(fd, false)`, the connectors
+  are not disabled when the card is opened, so a screen whose mode does not change is not
+  modeset and keeps showing the picture until the first frame, which is drawn before the first
+  commit. `SHERLOCKOS_CLEAR_SCREENS=1` brings the old behavior back (the way back).
 - `--` ends the options, so that greetd's command line reads the same whatever the greeter's
   own options.
 - **It writes to the journal** (lot D-24i). greetd gives its greeter the console it runs on as
@@ -3797,13 +3805,13 @@ reach it, Mission Control does not open, nothing locks and the window is not sna
 `lock_session` does nothing; no shell socket is opened beside the Wayland socket; without input,
 the veil comes, then the screens go dark, nothing locks, and the key that wakes them does not
 reach the greeter; the first frame is the curtain, without the wallpaper, and stays behind the
-greeter; once the greeter has left, it fades to black.
+greeter; once the greeter has left, it stays, never black, and the screens are left lit.
 
 ## Arrival of the desktop (lot D-24)
 
-Once the session opens, its first frame is black, as the login screen left it: the curtain, the
-picture of the lock screen, comes back from black in 250 ms, then fades out over the desktop in
-600 ms (`src/curtain.rs`, lot D-24e). Once it is half gone, the bar slides down from above the
+Once the session opens, its first frame is the picture the login screen left on the screen
+(never black, lot D-54): the curtain, the picture of the lock screen, is held 250 ms, then
+fades out over the desktop in 600 ms (`src/curtain.rs`, lot D-24e). Once it is half gone, the bar slides down from above the
 screen and the dock rises from below it, on the spring of a window that opens, each from its
 first content, the dock 60 ms after the bar (`src/arrival.rs`, tokens in `sherlock_ui::greeter`). The movement is drawn by the
 compositor (`push_layers`), which knows the surfaces of the shell by their layer-shell namespace
@@ -3812,7 +3820,7 @@ bar started again later shows at once, and never with `--greeter`. A key or a cl
 everything in place at once. The windows that open then fade in with their own opening (lot
 D-34).
 
-**The desktop revealed** (lot D-24g, `reveal_desktop`), as the curtain comes back from black at
+**The desktop revealed** (lot D-24g, `reveal_desktop`), as the curtain fades out at
 the opening, and as it goes up at each unlock:
 - the wallpaper comes back from a zoom of 1.05 to its size over 700 ms (`wallpaper::zoomed`,
   grown around the center of the screen, cut by its edges), while the curtain, the blurred
@@ -3831,8 +3839,8 @@ yet: the windows of the last session reopened.
 Tests (`src/arrival.rs`): the bar starts out of the screen and is in place after the spring, the
 dock waits for its turn, and the travel of each. The windows' turns and the zoom (lot D-24g); in `src/anim.rs`, a
 window hidden until its turn, then fading in, and a key ending it; `tests/session_lock.rs`, once
-unlocked, the window reappearing and the wallpaper zoomed, both done 800 ms later. `tests/greeter.rs`: the session opens from
-black, through the curtain, to the desktop. `tests/curtain.rs` draws the boards of the opening
+unlocked, the window reappearing and the wallpaper zoomed, both done 800 ms later. `tests/greeter.rs`: the session opens on
+the picture, through the curtain, to the desktop, and the login screen's exit never goes black. `tests/curtain.rs` draws the boards of the opening
 (6 frames) and of the lock (8 frames) with Mesa's software renderer, in `target/tmp/curtain/`.
 
 ## Measuring

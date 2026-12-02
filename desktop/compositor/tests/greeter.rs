@@ -12,7 +12,7 @@ mod tests {
         time::Duration,
     };
 
-    use compositor::{State, damage::Part, render::Item};
+    use compositor::{State, render::Item};
     use sherlock_ui::lock::{CURTAIN_BLACK, CURTAIN_REVEAL};
     use smithay::{backend::input::KeyState, input::keyboard::Keycode, reexports::calloop};
     use wayland_client::{
@@ -405,9 +405,10 @@ mod tests {
             .collect()
     }
 
+    /// The alpha of a shape over the picture (the curtain used to fade to black with one).
     fn black(items: &[Item]) -> Option<f32> {
         items.iter().find_map(|item| match item {
-            Item::Shape { key, alpha, .. } if key.part == Part::CurtainBlack => Some(*alpha),
+            Item::Shape { alpha, .. } => Some(*alpha),
             _ => None,
         })
     }
@@ -433,30 +434,28 @@ mod tests {
         assert!(matches!(shown.first(), Some(Item::Window { .. })));
     }
 
-    /// The greeter has left: the curtain fades to black, then the compositor stops.
+    /// The greeter has left: the picture stays, never black, and the compositor is marked to
+    /// leave its screens lit (lot D-54).
     #[test]
-    fn once_the_greeter_left_the_login_screen_fades_to_black() {
+    fn once_the_greeter_left_the_picture_stays_and_never_goes_black() {
         let mut h = Harness::start();
         h.state.set_curtain_pictures(pictures());
         h.state.curtain_frame(h.state.now());
+        assert!(!h.state.is_handing_off());
         h.state.greeter_left();
+        assert!(h.state.is_handing_off());
         let since = h.state.now();
-        let start = black(&items(&h.state, since)).unwrap();
-        let mid = black(&items(&h.state, since + CURTAIN_BLACK / 2)).unwrap();
-        let end = black(&items(&h.state, since + CURTAIN_BLACK)).unwrap();
-        assert!(start < 0.1 && mid > start && mid < 1.0, "{start} {mid}");
-        assert_eq!(end, 1.0);
-        assert_eq!(
-            curtain(&items(&h.state, since + CURTAIN_BLACK)),
-            [1.0],
-            "the curtain under the black"
-        );
+        for t in [Duration::ZERO, CURTAIN_BLACK / 2, CURTAIN_BLACK] {
+            let frame = items(&h.state, since + t);
+            assert_eq!(black(&frame), None, "no black at {t:?}");
+            assert_eq!(curtain(&frame), [1.0], "the picture, whole, at {t:?}");
+        }
     }
 
-    /// The session's compositor: from black to the picture of the lock, then the picture fades
-    /// out over the desktop (lot D-24e).
+    /// The session's compositor: the picture of the lock from the first frame, as the login
+    /// screen left it, held, then it fades out over the desktop (lots D-24e, D-54).
     #[test]
-    fn the_session_opens_from_black_through_the_curtain() {
+    fn the_session_opens_on_the_picture_never_black() {
         let event_loop = calloop::EventLoop::<State>::try_new().unwrap();
         let mut state = State::new(&event_loop).unwrap();
         state.add_output((1366, 768).into(), 1.0);
@@ -465,11 +464,13 @@ mod tests {
         state.curtain_frame(first);
         let at = |t: Duration| items(&state, first + t);
         let start = at(Duration::ZERO);
-        assert_eq!(black(&start), Some(1.0), "black first");
-        assert_eq!(curtain(&start), [0.0]);
+        assert_eq!(black(&start), None, "never black");
+        assert_eq!(curtain(&start), [1.0], "the picture, whole, first");
+        let held = at(CURTAIN_BLACK - Duration::from_millis(1));
+        assert_eq!(black(&held), None);
+        assert_eq!(curtain(&held), [1.0], "held");
         let picture = at(CURTAIN_BLACK);
         assert_eq!(black(&picture), None);
-        assert_eq!(curtain(&picture), [1.0], "then the picture, whole");
         assert!(
             picture.iter().any(|i| matches!(i, Item::Wallpaper(_))),
             "the desktop under it"
