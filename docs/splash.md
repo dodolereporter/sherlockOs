@@ -187,7 +187,9 @@ On a laptop whose screen is on the integrated card (the reference machine, the A
 hybrid mode), the splash draws on `amdgpu` or `i915`. When the screen is on the NVIDIA card (a MUX
 switched to the dedicated card, a desktop), the command line holds
 `nvidia-drm.modeset=1 nvidia-drm.fbdev=1`; the splash then draws once the NVIDIA modules load, or
-on the firmware's framebuffer until they do. Putting the NVIDIA modules in the initramfs belongs
+on the firmware's framebuffer until they do. `plymouth.use-simpledrm` (in `sherlockos_splash`,
+lot Q-160) makes plymouth draw on that framebuffer (simpledrm) at once instead of waiting
+`DeviceTimeout` (8 s). Putting the NVIDIA modules in the initramfs belongs
 to the kernel set (J-10); the drop-in below never names them.
 
 ## The screen's driver before plymouth (lot Q-161)

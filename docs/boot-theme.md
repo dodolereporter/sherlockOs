@@ -17,16 +17,15 @@ partition, and so is the theme.
 | The other systems | `boot-other-os.png` | Each system the installer found beside SherlockOS (ADR 0049), under its own name: Windows through its boot manager. They are in `/efi/grub/other-systems.cfg`, which only the installer writes |
 | « Réglages du firmware » | `boot-firmware.png` | The UEFI settings, when the firmware can open them (`fwsetup`) |
 
-The menu waits 3 s. As on a Mac, it does not show when SherlockOS is the only system and the last
-boot reached the login screen: GRUB then waits one second without drawing anything, so that the
-maker's logo the firmware showed stays until the splash takes it over (`docs/splash.md`), and
-Escape, F4 or Shift held shows the menu, GRUB's plain one. GRUB writes `boot_success=0` in its environment block
-(`/efi/grub/grubenv`) at each boot; `sherlockos-boot-done.service` writes `1` once the login screen
-is started, then runs `sherlockos-boot-theme` again.
+The menu shows at every start and waits 3 s, whether SherlockOS is alone or beside other systems
+and whether the last boot reached the login screen or not (before lot Q-160 it stayed hidden after
+a good boot). GRUB writes `boot_success=0` in its environment block (`/efi/grub/grubenv`) at each
+boot; `sherlockos-boot-done.service` writes `1` once the login screen is started, then runs
+`sherlockos-boot-theme` again. The menu no longer reads it; it stays as a record of the last boot.
 
 The « SherlockOS » entry adds to the kernel's command line `quiet splash loglevel=3
 rd.udev.log_level=3 systemd.show_status=auto vt.global_cursor_default=0
-plymouth.ignore-serial-consoles nvidia-drm.modeset=1 nvidia-drm.fbdev=1` (`sherlockos_splash`, set
+plymouth.ignore-serial-consoles plymouth.use-simpledrm nvidia-drm.modeset=1 nvidia-drm.fbdev=1` (`sherlockos_splash`, set
 in `theme.cfg`): no text between the menu and the splash, and a screen on the NVIDIA card that
 the splash can draw on. GRUB keeps the screen's mode for the kernel (`gfxpayload=keep`).
 
@@ -91,7 +90,7 @@ case; `grub-script-check` reads both files.
 | --- | --- |
 | `distro/packages/sherlockos/boot-theme/render.sh` | Renders the theme at the build (`rsvg-convert`, `grub-mkfont`), before the workspace |
 | `distro/packages/sherlockos/boot-theme/theme.cfg` | Sourced at the top of `grub.cfg`: scale, fonts, `gfxterm`, French, the splash's command line |
-| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the hidden menu, `boot_success` |
+| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the start of the themed menu |
 | `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg`, GRUB's French messages, `grubenv` |
 | `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png`, at 28 px (`1x/`) and 56 px (`2x/`) |
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
@@ -174,5 +173,4 @@ for screenshots only (`BOOT_CAPTURE_ONLY=1`, `boot-disk-<size>/`). The boot mark
 theme is on the EFI partition, that the command line holds `splash` (the theme's `theme.cfg` ran),
 that GRUB wrote `boot_success=0` and that `sherlockos-boot-done.service` then wrote `1`.
 
-Tried in the bench: SherlockOS installed beside a stand-in Windows, the menu shown and Windows started from it (`just test-install-beside`, `docs/installer.md`). Not tried: the hidden menu (the bench
-boots once), Escape and Shift, `fwsetup`.
+Tried in the bench: SherlockOS installed beside a stand-in Windows, the menu shown and Windows started from it (`just test-install-beside`, `docs/installer.md`). Not tried: `fwsetup`.
