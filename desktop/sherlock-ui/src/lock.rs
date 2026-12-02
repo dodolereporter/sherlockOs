@@ -25,10 +25,10 @@ pub const RESCUE_GAP: f32 = 12.0;
 pub const CURTAIN: Duration = Duration::from_millis(400);
 pub const CURTAIN_EASE: Ease = Ease::OutCubic;
 
-/// Between two compositors (the login screen's, then the session's) the screen goes black: the
-/// curtain fades to black in `CURTAIN_BLACK` before the login screen's compositor stops, and
-/// comes back from black as long when the session's starts. Then it fades out over the desktop
-/// in `CURTAIN_REVEAL`, and the bar and the dock arrive (lot D-24e).
+/// Between two compositors (the login screen's, then the session's) the screen is never black:
+/// the picture of the lock stays on it, and the session's compositor holds it, whole, for
+/// `CURTAIN_BLACK` (the name is from the time it faded to black there). Then it fades out over
+/// the desktop in `CURTAIN_REVEAL`, and the bar and the dock arrive (lot D-24e, D-54).
 pub const CURTAIN_BLACK: Duration = Duration::from_millis(250);
 pub const CURTAIN_REVEAL: Duration = Duration::from_millis(600);
 pub const CURTAIN_FADE_EASE: Ease = Ease::OutCubic;

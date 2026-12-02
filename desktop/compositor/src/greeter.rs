@@ -15,16 +15,22 @@
 //! - the compositor stops with the greeter (`Options::stops_with_command`): greetd starts the
 //!   chosen session once its greeter has left, and starts the greeter again if it failed;
 //! - the background is the curtain, the picture of the lock, from the first frame; once the
-//!   greeter has left, it fades to black in `CURTAIN_BLACK`, then the compositor stops: the
-//!   session's compositor comes back from black to the same picture (`curtain.rs`, lot D-24e).
+//!   greeter has left, the picture stays, then the compositor stops without clearing the screens
+//!   nor restoring the console (`handoff`, lot D-54): the session's compositor starts from that
+//!   same picture, with the same mode (`curtain.rs`, lot D-24e).
 
-use sherlock_ui::lock::CURTAIN_BLACK;
+use std::time::Duration;
+
 use smithay::{
     desktop::Window,
     reexports::calloop::timer::{TimeoutAction, Timer},
 };
 
 use crate::State;
+
+/// How long the picture stays alone, without the card, before the compositor stops: a few
+/// frames, so that the last one on the screen is the picture.
+const HANDOFF_HOLD: Duration = Duration::from_millis(120);
 
 impl State {
     /// Makes this compositor the login screen's. Call it before `listen`, so that the shell
@@ -50,12 +56,14 @@ impl State {
         tracing::info!("install key: its installer alone, as the login screen");
     }
 
-    /// The greeter has left: the curtain fades to black, then the compositor stops.
+    /// The greeter has left: the picture stays alone for a moment, then the compositor stops and
+    /// leaves the screens lit for the session that follows.
     pub fn greeter_left(&mut self) {
-        tracing::info!("the greeter has left: fading to black, then stopping");
+        tracing::info!("the greeter has left: keeping the picture, then stopping");
+        self.handoff = true;
         self.close_curtain();
         let stop = self.loop_signal.clone();
-        let timer = Timer::from_duration(CURTAIN_BLACK);
+        let timer = Timer::from_duration(HANDOFF_HOLD);
         let inserted = self.loop_handle.insert_source(timer, move |_, _, _| {
             stop.stop();
             TimeoutAction::Drop
@@ -63,6 +71,11 @@ impl State {
         if inserted.is_err() {
             self.loop_signal.stop();
         }
+    }
+
+    /// A session follows this compositor (the greeter has left): its screens stay lit on exit.
+    pub fn is_handing_off(&self) -> bool {
+        self.handoff
     }
 
     /// This compositor shows the login screen.

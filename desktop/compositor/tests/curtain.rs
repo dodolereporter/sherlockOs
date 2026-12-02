@@ -1,7 +1,7 @@
 //! The boards of the curtain (lot D-24e), drawn for real without a screen, with Mesa's software
 //! renderer as in `tests/screen_off.rs`: the lock (the desktop frozen, the curtain coming down
-//! over it, 8 frames) and the opening of the session (from black to the picture of the lock,
-//! then to the desktop, 6 frames), in `target/tmp/curtain/`. Without Mesa's EGL the test has
+//! over it, 8 frames) and the opening of the session (the picture of the lock held, never black,
+//! then the desktop, 6 frames), in `target/tmp/curtain/`. Without Mesa's EGL the test has
 //! nothing to draw with: it says so, and fails on the CI, which installs it.
 
 // Test module: clippy allows unwrap and expect there, as in unit tests.
@@ -122,7 +122,7 @@ mod tests {
             textures: wallpaper::Textures::default(),
         }));
 
-        // The session opens: black, the picture, then the desktop.
+        // The session opens: the picture, held, then the desktop.
         let event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap();
         let mut state = State::new(&event_loop).unwrap();
         let output = state.add_output((SIZE.0 as i32, SIZE.1 as i32).into(), 1.0);
@@ -136,7 +136,7 @@ mod tests {
         }
         board(&opening, 3, "board-opening");
         let lit = |p: &image::RgbaImage| p.pixels().filter(|px| px.0[..3] != [0, 0, 0]).count();
-        assert_eq!(lit(&opening[0]), 0, "black first");
+        assert!(lit(&opening[0]) > 0, "never black");
         let gone = first + CURTAIN_BLACK + CURTAIN_REVEAL;
         let desktop = frame(&drawing, &mut state, &output, gone);
         assert_eq!(
@@ -148,6 +148,11 @@ mod tests {
         assert!(
             same_rows(&picture, &desktop) < 0.1,
             "the picture of the lock between"
+        );
+        assert_eq!(
+            same_rows(&opening[0], &picture),
+            1.0,
+            "the first frame is the picture the login screen left"
         );
 
         // The lock: the desktop frozen, the curtain coming down over it.

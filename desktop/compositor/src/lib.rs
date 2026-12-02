@@ -252,6 +252,9 @@ pub struct State {
     nested: bool,
     /// The compositor of the login screen (`--greeter`, `greeter.rs`).
     greeter: bool,
+    /// The login screen's greeter has left and a session follows: the screens are left lit
+    /// as they are on exit (`greeter.rs`).
+    handoff: bool,
     /// Its first seconds, followed in the journal (lot D-24i, `trace.rs`).
     trace: Option<trace::Trace>,
     /// The bar and the dock arriving once the session opens (`arrival.rs`).
@@ -477,6 +480,7 @@ impl State {
             intercepted_keys: Vec::new(),
             nested: false,
             greeter: false,
+            handoff: false,
             trace: None,
             arrival: arrival::Arrival::default(),
             switch_vt: None,
