@@ -816,6 +816,10 @@ setting Control Room shows, by the same functions.
   polkit where their policy wants it. The screens are read only: they change live with the
   compositor, from Control Room (ADR 0025).
 - Accessibility (D-26p) joins `apparence` once its keys are in `appearance-config`.
+- `fond_ecran` also gives `installes`: the wallpapers of the collection installed in the
+  session's wallpaper folders (Control Room's list), by name, title and theme, the names
+  `changer_reglage` takes for `wallpaper` (lot A-30). Names only, never a path: the folders
+  stay out of the files server's reach.
 
 | Tool | Level |
 | --- | --- |
