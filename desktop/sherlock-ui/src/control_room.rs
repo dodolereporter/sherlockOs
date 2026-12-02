@@ -1261,7 +1261,6 @@ pub mod texts {
     pub const MODULE_PLAN_PASSWORD: Tr = Tr("cr-module-plan-password");
     pub const MODULE_PLAN_NOTHING: Tr = Tr("cr-module-plan-nothing");
     pub const MODULE_NO_CHECK: Tr = Tr("cr-module-no-check");
-    pub const MODULE_PLAN_FAILED: Tr = Tr("cr-module-plan-failed");
     pub const MODULE_REFUSED: Tr = Tr("cr-module-refused");
     pub const MODULE_REMOVING: Tr = Tr("cr-module-removing");
     pub const MODULE_STEP_CHECK: Tr = Tr("cr-module-step-check");
@@ -1306,6 +1305,16 @@ pub mod texts {
     /// « Le module Bureautique est ajouté d'abord. »
     pub fn module_plan_parent(module: &str) -> String {
         crate::t!("cr-module-plan-parent", module = module)
+    }
+
+    /// « Impossible de calculer ce qui change pour Jeux. Réessaie dans un instant. »
+    pub fn module_plan_failed(module: &str) -> String {
+        crate::t!("cr-module-plan-failed", module = module)
+    }
+
+    /// « Impossible de préparer l'ajout de Jeux : la liste des paquets n'est pas à jour. … »
+    pub fn module_plan_stale(module: &str) -> String {
+        crate::t!("cr-module-plan-stale", module = module)
     }
 
     pub fn module_plan_flathub(app: &str) -> String {
