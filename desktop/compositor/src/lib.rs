@@ -365,6 +365,10 @@ struct WindowData {
     /// Half or quarter of the screen where the window is snapped. Maximized, on the other hand,
     /// is an xdg-shell state that the client knows about.
     zone: Cell<Option<Zone>>,
+    /// An X11 window made fullscreen because it asked for the size of its screen, without
+    /// `_NET_WM_STATE_FULLSCREEN` (a game's borderless mode): it leaves fullscreen when it
+    /// asks for a smaller size.
+    inferred_fullscreen: Cell<bool>,
     /// Resize in progress, kept until the client's last commit.
     resize: Cell<Option<Resize>>,
     /// Animated opening and geometry changes.

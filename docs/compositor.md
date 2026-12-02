@@ -129,6 +129,7 @@ Moving and resizing:
 - Only the release of the button that started the gesture ends it. Other buttons go to the
   seat, with no client to receive them.
 - A fullscreen window is neither moved nor resized by a gesture, and has no band.
+- An X11 window that asks for the size of its screen (a game's borderless mode, with or without `_NET_WM_STATE_FULLSCREEN`) is made fullscreen, so the dock and the bar go behind it; asking for a smaller size makes it a window again (lot D-45).
 - **Never under the top bar (lot C-01).** As on macOS, a moved window stops with its top, its
   title bar when the compositor draws one, at the top of the work area: under the bar, never
   behind it, where it could no longer be grabbed. During the drag and at the drop
