@@ -159,7 +159,7 @@ impl App {
         if self.query.trim().is_empty() {
             // Section by section (lot D-26t), each under its title in small grey capitals, as
             // Evidence's « Favoris »; the last one, untitled, keeps the gap of a title.
-            for (i, (section, pages)) in Page::sections().into_iter().enumerate() {
+            for (i, (section, pages)) in self.sections().into_iter().enumerate() {
                 match section.title() {
                     Some(title) => nav = nav.push(ui::nav_section(title)),
                     None if i > 0 => nav = nav.push(space().height(cr::SECTION_GAP)),
@@ -304,6 +304,7 @@ impl App {
                 Page::Dock => self.dock_page(inner),
                 Page::Bar => self.bar_page(inner),
                 Page::Keyboard => self.keyboard(inner),
+                Page::KeyLight => self.keylight_page(inner),
                 Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
                 Page::Accessibility => self.accessibility(inner),

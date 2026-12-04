@@ -16,10 +16,11 @@ mod tests {
     use iced_test::runtime::user_interface::{Cache, UserInterface};
     use launcher::app::{self, Launcher, Message};
     use launcher::apps::Apps;
-    use launcher::sherlock::{Exchange, Planned, Step};
+    use launcher::sherlock::Exchange;
     use mime_apps::Dirs;
     use serde_json::json;
     use sherlock_ui::launcher as look;
+    use sherlock_ui::sherlock::steps::Steps;
     use sherlock_ui::{theme, typography};
 
     fn launcher() -> Launcher {
@@ -47,25 +48,28 @@ mod tests {
                 request: format!("Relance front-next et vérifie la base, essai {n}"),
                 texts: vec![text.repeat(2); 3],
                 texts_at: vec![Duration::ZERO; 3],
-                steps: (0..4)
-                    .map(|i| Step {
-                        id: format!("{n}-{i}"),
-                        tool: "container_restart".into(),
-                        summary: "{\"name\":\"front-next\"}".into(),
-                        state: "done".into(),
-                        read: i % 2 == 0,
-                        plan: Some(i),
-                    })
-                    .collect(),
-                steps_at: vec![Duration::ZERO; 4],
-                plan: (0..4)
-                    .map(|i| Planned {
-                        title: format!("Étape {i}"),
-                        description: "Lire l'état des conteneurs du projet.".into(),
-                        tool: "containers_list".into(),
-                    })
-                    .collect(),
-                plan_at: Some(Duration::ZERO),
+                steps: {
+                    let mut steps = Steps::default();
+                    let plan: Vec<_> = (0..4)
+                        .map(
+                            |i| json!({"title": format!("Étape {i}"), "tool": "lister_conteneurs"}),
+                        )
+                        .collect();
+                    steps.apply(&json!({"event": "plan", "steps": plan}), None);
+                    for i in 0..4 {
+                        steps.apply(
+                            &json!({"event": "step", "id": format!("{n}-{i}"), "plan": i,
+                                    "tool": "redemarrer_conteneur", "state": "waiting",
+                                    "summary": "{\"conteneur\":\"front-next\"}"}),
+                            None,
+                        );
+                        steps.apply(
+                            &json!({"event": "state", "id": format!("{n}-{i}"), "state": "done"}),
+                            None,
+                        );
+                    }
+                    steps
+                },
                 answer: Some(text.repeat(6)),
                 ended: Some(Duration::ZERO),
                 ..Exchange::default()

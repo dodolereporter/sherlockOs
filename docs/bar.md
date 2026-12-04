@@ -186,6 +186,16 @@ The Sherlock menu is an `xdg_popup` attached to the bar surface, anchored below 
 button. Its surface is 256 wide and starts 6 below the bar: the Menus board puts it at
 (18, 52), and that is where it shows. The compositor closes it on a click elsewhere.
 
+**The Sherlock menu holds every session action (lot D-71).** The control centre has no bottom
+row any more (user, lock, log out, restart, power off): it duplicated this menu. The menu has
+« À propos de cet ordinateur », « Réglages », then « Verrouiller », « Changer d'utilisateur »,
+« Se déconnecter », « Redémarrer » and « Éteindre ». There is no « Veille » entry: nothing
+suspends the computer yet. Logging out, restarting and powering off ask for a second click. The
+entries open Control Room on the right page, with `control-room --page <id>` (a Control Room
+already open shows the page, through `sherlockos-control-room.sock`): « À propos » opens `about`,
+the user's name and logo at the top of the menu open `users`, « Réglages » the first page. The
+captures of the control centre above were taken before D-71 and still show its old bottom row.
+
 ### Layer-shell crate: `iced_exwlshell` 0.21.4
 
 The lot asked to try `iced_exwlshell` 0.21, never tried by D-00, before falling back to

@@ -262,6 +262,31 @@ fn the_categories_come_from_the_entries() {
     assert_eq!(recent, ["Kitty", "Evidence"]);
 }
 
+/// Lot D-73: what an application does finds it, in French and in English, as in the launcher.
+#[test]
+fn the_search_finds_applications_by_synonyms() {
+    use apps::categories::Category;
+    let catalog = catalog();
+    let first = |query: &str| {
+        let found = catalog.filter(query, Category::All);
+        found.first().map(|i| catalog.tiles()[*i].name().to_owned())
+    };
+    // Evidence (FileManager), Control Room (Settings), Firefox (WebBrowser).
+    for (query, name) in [
+        ("fichiers", "Evidence"),
+        ("explorateur", "Evidence"),
+        ("finder", "Evidence"),
+        ("settings", "Control Room"),
+        ("parametres", "Control Room"),
+        ("navigateur", "Firefox"),
+        ("browser", "Firefox"),
+    ] {
+        assert_eq!(first(query).as_deref(), Some(name), "{query}");
+    }
+    // The name of an application comes before the synonyms of the others.
+    assert_eq!(first("evidence").as_deref(), Some("Evidence"));
+}
+
 #[test]
 fn the_search_filters_as_the_launcher_does() {
     let (mut view, _) = recorded(catalog());
