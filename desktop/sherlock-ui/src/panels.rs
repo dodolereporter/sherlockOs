@@ -48,17 +48,16 @@ pub const GROUP_MAX: usize = 3;
 /// notification centre included (see `CONTROL_HEIGHT`).
 pub const QUICK_WIDTH: f32 = 336.0;
 /// Height of the control centre panels: the board's quick settings (a grid of two rows of 56
-/// and 8, the volume and brightness rows, the two segmented groups, the user row, 14 between
+/// and 8, the volume and brightness rows, the energy group, 14 between
 /// each). The volume row no longer names the output under it, and the keyboard backlight has
 /// no slider here any more: its keys and Control Room set it (Q-72). The board's « Carte
 /// graphique » group is not there (D-20f): nothing switches the card yet.
 pub const CONTROL_HEIGHT: f32 = 2.0 * (PADDING + metrics::BORDER_WIDTH)
     + (2.0 * 56.0 + 8.0)
-    + 4.0 * metrics::GAP_SECTION
+    + 3.0 * metrics::GAP_SECTION
     + 28.0
     + 28.0
-    + (17.0 + 6.0 + 36.0)
-    + (metrics::BORDER_WIDTH + 12.0 + 34.0);
+    + (17.0 + 6.0 + 36.0);
 
 /// The notification centre under the calendar, in the panel of the clock: its height. The
 /// list scrolls inside it.
