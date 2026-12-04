@@ -22,11 +22,11 @@ hooks() {
 }
 image='base udev keyboard autodetect microcode modconf kms keymap block encrypt filesystems grub-btrfs-overlayfs'
 check "linux: systemd's hooks, the agent before sd-encrypt" test "$(hooks 7.3.6-arch1-1 "$image")" == \
-    "base systemd plymouth keyboard autodetect microcode modconf kms sd-vconsole block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems sd-volatile "
+    "base systemd plymouth sherlockos-backlight keyboard autodetect microcode modconf kms sd-vconsole block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems sd-volatile "
 check "linux-lts: busybox's hooks, as before" test "$(hooks 6.18.65-1-lts "$image")" == \
     "base udev plymouth keyboard autodetect microcode modconf kms keymap block sherlockos-crypt-prompt encrypt filesystems grub-btrfs-overlayfs "
 check "linux without encryption: no agent" test "$(hooks 7.3.6-arch1-1 'base udev keymap consolefont block filesystems')" == \
-    "base systemd plymouth sd-vconsole block filesystems "
+    "base systemd plymouth sherlockos-backlight sd-vconsole block filesystems "
 check "the key's archiso left as it is" test "$(hooks 7.3.6-arch1-1 'base udev archiso block')" == "base udev archiso block "
 
 # The install hook, with mkinitcpio's functions stood in for by a record of their calls.
