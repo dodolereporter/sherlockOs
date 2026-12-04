@@ -1369,6 +1369,34 @@ pub fn tag_dots<'a, Message: 'a>(colors: &[Color], size: f32, ring: Color) -> El
         .into()
 }
 
+/// A colour to choose (lot H-10: the keyboard light): a dot of that colour, ringed when it is
+/// the one chosen, veiled on hover with the focus ring, as a picture to choose.
+pub fn colour_swatch<'a, Message: Clone + 'a>(
+    rgb: [u8; 3],
+    chosen: bool,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    use crate::control_room::{SWATCH_RING, SWATCH_SIZE};
+    let fill = iced::Color::from_rgb8(rgb[0], rgb[1], rgb[2]);
+    let ring: iced::Color = match chosen {
+        true => color::palette().text_primary.into(),
+        false => color::TRANSPARENT.into(),
+    };
+    let dot = container(space())
+        .width(SWATCH_SIZE)
+        .height(SWATCH_SIZE)
+        .style(move |_| container::Style {
+            background: Some(iced::Background::Color(fill)),
+            border: iced::Border {
+                color: ring,
+                width: SWATCH_RING,
+                radius: (SWATCH_SIZE / 2.0).into(),
+            },
+            ..container::Style::default()
+        });
+    picture_choice(dot, SWATCH_SIZE, on_press).into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

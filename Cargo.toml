@@ -17,6 +17,7 @@ members = [
     "desktop/dock",
     "desktop/dock-config",
     "desktop/evidence",
+    "desktop/games",
     "desktop/greeter",
     "desktop/icon-theme",
     "desktop/install-engine",

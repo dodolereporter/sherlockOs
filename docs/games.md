@@ -1,0 +1,66 @@
+# Games: Steam behind our interface
+
+The game mode (ADR 0062) shows Steam's library in our own interface, with Steam's client running
+without a window behind it. The `games` crate (`desktop/games`) is the part that reads and
+changes Steam's files; the interface itself is lot J-24.
+
+## What is read
+
+| File | What it gives |
+| --- | --- |
+| `~/.local/share/Steam`, `~/.steam/steam`, the Flatpak's `~/.var/app/com.valvesoftware.Steam/.local/share/Steam` | The client, native first |
+| `steamapps/libraryfolders.vdf` | The libraries (16 at most), their labels; each library's free space from `statvfs` |
+| `steamapps/appmanifest_<appid>.acf` | An installed game: its folder, `StateFlags`, size, the bytes of its download |
+| `config/loginusers.vdf` | The account signed in last, and whether it signs in by itself |
+| `userdata/<account>/config/localconfig.vdf`, `userdata/<account>/7/remote/sharedconfig.vdf`, `appcache/librarycache` | The apps the account has a trace of: its games not installed |
+| `appcache/appinfo.vdf` | Binary KeyValues, versions 27 to 29: the name, type, install folder and size of those apps, decoded only for them |
+| `appcache/librarycache` | The covers (`library_600x900`), heroes, headers and logos, in the flat layout (`<appid>_library_600x900.jpg`) and the newer folders (`<appid>/…`, `<appid>/<checksum>/…`) |
+| `~/.steam/registry.vdf` | `RunningAppID`: the game running now |
+| `steamapps/common/Proton*`, `compatibilitytools.d/*/compatibilitytool.vdf` | The Proton versions: Valve's (`proton_experimental`, `proton_9`…) and the others (GE-Proton) |
+| `config/config.vdf` | `CompatToolMapping`: the version chosen per game, `0` for the default |
+
+Every text file is read within 32 MiB, KeyValues within 32 levels and 200 000 entries; an app of
+`appinfo.vdf` beyond 64 MiB stops the reading. A manifest whose `installdir` is a path is left out.
+
+A game's state comes from its `StateFlags`: installed, downloading, paused, waiting (a manifest
+written, an update not started), verifying, uninstalling, damaged (files missing or corrupt).
+The progress is `BytesDownloaded` and `BytesStaged` against `BytesToDownload` and `BytesToStage`.
+
+The size of a game not installed is the sum of its public depots in `appinfo.vdf`: those for
+Linux when it has some, for Windows otherwise, in English or for every language, without the
+depots of a DLC. It is shown as « environ ».
+
+## What is changed
+
+Always with the client stopped (`steam -shutdown`, then waiting for `~/.steam/steam.pid` to
+name no process), and the client started again after (`steam -silent -cef-disable-gpu`, with the
+dedicated card's variables so that its games get them):
+
+- **install**: a manifest written in the chosen library, `StateFlags` 1026 (update required,
+  update started), the game's `installdir`; the client downloads it once started again. Not a
+  contract of Valve's: ADR 0062 says what happens if a client ignores it;
+- **remove**: the game's folder, its partial download and its manifest; its prefix and shader
+  cache stay;
+- **move**: a rename on the same file system, a copy then the removal otherwise, the manifest
+  last;
+- **Proton**: `CompatToolMapping/<appid>` written as the client writes it (`name`, `config`,
+  `priority` 250), or removed for Steam's default;
+- **repair**: `compatdata/<appid>` renamed `<appid>.sherlockos-<date>`, never removed here.
+
+Every file is written to a temporary file then renamed over the old one.
+
+## The prefix's Documents
+
+Before a game starts, `compatdata/<appid>/pfx/drive_c/users/steamuser/Documents` becomes a link
+to the user's documents folder (`XDG_DOCUMENTS_DIR`). What the prefix held moves first: a folder
+merges into the one of the same name, a file identical to the user's goes, a different one is kept
+beside it as `<name> (<appid>).<ext>`. The folder is replaced by the link only once empty. Les
+Sims 4 then keeps its saves and mods in `~/Documents/Electronic Arts/Les Sims 4`.
+
+## Tests
+
+`cargo test -p games`: KeyValues read and written back, `appinfo.vdf` of versions 27, 28 and 29,
+a whole Steam folder made in a temporary home (two libraries, a game installed, one downloading,
+an owned game, tools, covers in both layouts, an account), the manifest written for an install,
+the moves, removals and repairs, the Documents' merge with every conflict. Nothing here was run
+against the reference laptop's Steam yet (unreachable while the lot was written).
