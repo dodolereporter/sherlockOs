@@ -37,15 +37,23 @@ pub fn installed(catalog: &Catalog) -> Vec<&DesktopEntry> {
         .collect()
 }
 
-/// The default terminal: the first of the list that is installed, else the first installed.
+/// The default terminal: the first installed of the user's list, then of the system's lists
+/// (`$XDG_CONFIG_DIRS`, where SherlockOS names Inquiry, lot T-01), else the first installed.
 pub fn default(catalog: &Catalog) -> Option<&DesktopEntry> {
-    let text = crate::file::read_bounded(&path(&catalog.dirs), crate::file::MAX_SETTINGS_SIZE)
-        .unwrap_or_default();
     let terminals = installed(catalog);
-    ids(&text)
-        .into_iter()
-        .find_map(|id| terminals.iter().copied().find(|app| app.id == id))
-        .or_else(|| terminals.first().copied())
+    let lists = std::iter::once(path(&catalog.dirs))
+        .chain(catalog.dirs.config_dirs.iter().map(|dir| dir.join(FILE)));
+    for list in lists {
+        let text =
+            crate::file::read_bounded(&list, crate::file::MAX_SETTINGS_SIZE).unwrap_or_default();
+        let found = ids(&text)
+            .into_iter()
+            .find_map(|id| terminals.iter().copied().find(|app| app.id == id));
+        if found.is_some() {
+            return found;
+        }
+    }
+    terminals.first().copied()
 }
 
 /// Makes `id` the default terminal: first in the list, the others kept after it.
@@ -118,5 +126,11 @@ mod tests {
             text,
             "foot.desktop\norg.kde.konsole.desktop\n# mine\nother.desktop\n"
         );
+        // Without a choice of the user's, the system's list names the default.
+        std::fs::remove_file(tmp.path().join("config").join(FILE)).unwrap();
+        tmp.write("etc/xdg/xdg-terminals.list", "org.kde.konsole.desktop\n");
+        let catalog = Catalog::load_with_terminal(tmp.dirs(), &[], &[], None);
+        let chosen = default(&catalog).map(|a| a.id.as_str());
+        assert_eq!(chosen, Some("org.kde.konsole.desktop"));
     }
 }
