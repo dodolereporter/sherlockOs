@@ -32,9 +32,9 @@ esac
 notify() { notify-send --app-name=SherlockOS --icon=system-software-update "$@"; }
 
 # check-language: allow-next-line
-title="Des pilotes sont disponibles pour ta machine"
+title="Des pilotes sont disponibles pour ton ordinateur"
 # check-language: allow-next-line
-body="Je peux installer ${what:-$packages}. Rien n'est installé sans ton accord."
+body="Installer ${what:-$packages} ? Rien n'est installé sans ton accord."
 answer=$(notify --wait --action=install=Installer --action=later="Plus tard" "$title" "$body")
 case "$answer" in
 install)
@@ -51,7 +51,7 @@ install)
 	126 | 127) ;; # The password was not given: asked again at the next session.
 	*)
 		# check-language: allow-next-line
-		body="Mets d'abord SherlockOS à jour, puis réessaie à ta prochaine session."
+		body="Installe d'abord les mises à jour de SherlockOS. L'installation sera proposée de nouveau à ta prochaine session."
 		# check-language: allow-next-line
 		notify --urgency=critical "Les pilotes ne sont pas installés" "$body"
 		;;

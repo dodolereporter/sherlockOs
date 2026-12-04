@@ -104,6 +104,9 @@ pub const TEMPLATES: &[Template] = &[
     t("etat_graphique", Family::Game, &[]),
     t("journal_proton", Family::Game, &["jeu"]),
     t("lancer_jeu", Family::Game, &["nom"]),
+    t("diagnostiquer_jeu", Family::Game, &["jeu"]),
+    t("corriger_jeu", Family::Game, &["nom", "correctif"]),
+    t("refaire_prefixe_jeu", Family::Game, &["nom"]),
     t("lister_unites", Family::Service, &[]),
     t("etat_unite", Family::Service, &["unite"]),
     t("journal_unite", Family::Service, &["unite"]),
@@ -233,6 +236,10 @@ pub const TEMPLATES: &[Template] = &[
     t("lire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("ecrire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("jeter_bac", Family::Trash, &["bac"]),
+    // The machine's state and its programs (lot A-31b).
+    t("etat_systeme", Family::Service, &[]),
+    t("lister_processus", Family::Service, &[]),
+    t("arreter_processus", Family::Service, &["nom", "pid"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.

@@ -1481,6 +1481,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "games"
+version = "2027.0.0"
+dependencies = [
+ "libc",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3800,6 +3810,7 @@ dependencies = [
  "anyhow",
  "appearance-config",
  "desktop-config",
+ "games",
  "libc",
  "notifications-config",
  "rustix 1.1.6",
