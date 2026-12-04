@@ -878,6 +878,15 @@ cr-security-failed = L'opération a échoué. Le firmware n'a pas été modifié
 cr-tpm-failed = L'opération a échoué. Vérifie le mot de passe du disque.
 cr-secure-boot-words = secure boot uefi firmware clés signature sbctl démarrage
 cr-tpm-words = tpm puce disque chiffrement déverrouiller mot de passe luks bitlocker
+cr-charge-limit = Limite de charge
+cr-charge-limit-help = Arrêter la charge avant 100 % ménage la batterie. À 80 %, elle dure plus longtemps.
+cr-charge-limit-refused = La limite n'a pas pu être changée.
+cr-charge-limit-other = La charge s'arrête à { $limit } %, réglée par un autre outil. Choisis une limite pour la remplacer.
+cr-charge-limit-60 = 60 %
+cr-charge-limit-80 = 80 %
+cr-charge-limit-100 = 100 %
+cr-charge-limit-words = batterie charge limite seuil 80 usure autonomie branché secteur
+
 cr-keylight = Éclairage du clavier
 cr-keylight-about = La couleur, l'effet et la force de la lumière du clavier.
 cr-keylight-none = Aucun clavier lumineux n'a été trouvé sur cet ordinateur.
