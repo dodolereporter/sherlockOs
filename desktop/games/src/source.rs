@@ -274,6 +274,10 @@ pub trait Source: Send + Sync + fmt::Debug {
     ) -> Result<(), Error> {
         Err(Error::Unsupported(self.key()))
     }
+    /// Ends the game `id` running, as its launcher's « Stop » does.
+    fn stop(&self, _id: &Id) -> Result<(), Error> {
+        Err(Error::Unsupported(self.key()))
+    }
     fn verify(&self, _id: &Id) -> Result<(), Error> {
         Err(Error::Unsupported(self.key()))
     }

@@ -156,7 +156,7 @@ in `sherlock_ui::games` and `locales/*/games.ftl`.
 (`pad.rs`, found again every 2 s): the cross and the left stick move the focus (the stick with a
 band so that it moves once per push), the bottom button chooses, the right one goes back, the
 left and top ones open the game's page, Start too, the shoulders change tab, the guide button
-comes back to the library. The arrows, Enter, Escape and Page Up/Down do the same on a keyboard.
+opens the Quick Access menu (lot J-29). The arrows, Enter, Escape and Page Up/Down do the same on a keyboard.
 A keyboard arrow within 150 ms of the same move of a controller is Steam's copy of it (its
 desktop configuration) and is left out. Every part reachable has a ring of the accent when
 focused (`focus.rs`: rows of parts, up and down keep the column).
@@ -213,3 +213,49 @@ its Documents' link come from `Source::details`, read with the library.
 `games-keyboard-dark`, `games-search-dark`, `games-controllers-playstation`,
 `games-controllers-nintendo`, `games-uninstall-held`, written to
 `target/tmp/`. The first six are visual references (`desktop/visual-check/references`).
+
+## The Quick Access menu (lot J-29)
+
+Over a game, the guide button of a controller (Xbox, PS, Home) or Super + G opens the Quick
+Access menu: the compositor starts `sherlockos-games --quick-access`, which hands the toggle to
+the running interface through its single-instance service (`launcher::service`, socket
+`sherlockos-games` in `$XDG_RUNTIME_DIR`); the controllers are read by the interface itself, the
+game holding the keyboard or not. The menu is a surface of the overlay layer covering the screen,
+in front of a game in full screen (the compositor composes the frame while it is open), the game
+dimmed behind it and the menu on the right; it takes the keyboard while it is open only, and
+closing it gives the game its focus back. B, the guide button or Super + G close it.
+
+| Part | What it does | Through |
+| --- | --- | --- |
+| Son | The default output's volume, by 5 %; A mutes | `pactl` or `wpctl` (`system-services`) |
+| Luminosité | The screen's brightness, by 5 %, never below 5 % | logind |
+| Wi-Fi | On, off; A lists the networks around, a secured one asks its password on the on-screen keyboard | NetworkManager |
+| Bluetooth | On, off | BlueZ |
+| Limite d'images | None, 30, 40, 60, 90, 120 frames per second, at once in the game running | MangoHud |
+| Énergie | Économie, Équilibré, Performance | power-profiles-daemon |
+| Capture | The menu closes, then a screenshot of the screen, as Print Screen | the compositor |
+| Discord | Opens Discord over the game; absent, installs its Flatpak from Flathub first | `flatpak` |
+| Terminal | Opens SherlockOS's terminal when it is there (`sherlockos-terminal`), the session's otherwise, over the game | — |
+| Revenir au bureau | `sherlockos-mode desktop` | the session |
+| Quitter le jeu | Held 1.2 s: Steam's `reaper` of the game (`SteamLaunch AppId=<appid>`) is told to end, as Steam's « Arrêter » | `Source::stop` |
+
+The battery and the time are in its header; « Notifications coupées pendant le jeu » at its
+bottom (the game mode runs no notification daemon).
+
+- **Frame limit**: the gaming module brings MangoHud (`mangohud`, `lib32-mangohud`). Steam's
+  client starts with `MANGOHUD=1` and `MANGOHUD_CONFIGFILE=$XDG_RUNTIME_DIR/sherlockos-mangohud.conf`
+  (`no_display`, `fps_limit=…`), which its games inherit: MangoHud's overlay stays hidden, and it
+  reads the file again when the menu changes it. Without MangoHud, the row says to add it.
+- **Discord**: never bundled. Its Flatpak (`com.discordapp.Discord`, user installation from
+  Flathub) or the distribution's `discord`. Its window opens over the game like any other and
+  stays open behind it, the voice chat with it. For the games' « Rich Presence », the Flatpak's
+  sockets (`$XDG_RUNTIME_DIR/app/com.discordapp.Discord/discord-ipc-N`) are linked at the top of
+  the runtime folder, where the games look for them; Steam's container for Linux games shares
+  that folder.
+- **Screenshot**: the menu writes `$XDG_RUNTIME_DIR/sherlockos-screenshot-request` 350 ms after
+  closing; the compositor of the game mode takes it within half a second and removes the file.
+
+**Not verified on a machine** (the reference laptop was not used): Steam's client also opens
+its own overlay on the guide button when Steam Input handles the controller; MangoHud reading
+its file again under Proton; the Rich Presence of a Proton game through the link; Discord's
+window over a game in full screen and the focus coming back to the game when it closes.

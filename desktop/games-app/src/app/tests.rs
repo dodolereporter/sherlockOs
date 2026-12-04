@@ -207,8 +207,8 @@ fn tabs_follow_the_shoulders() {
     );
     let _ = app.update(Message::Press(Press::Next));
     assert_eq!(app.screen, Screen::Tab(Tab::Downloads));
-    let _ = app.update(Message::Press(Press::Home));
-    assert_eq!(app.screen, Screen::Tab(Tab::Library));
+    let _ = app.update(Message::Press(Press::Previous));
+    assert_eq!(app.screen, Screen::Tab(Tab::Controllers));
 }
 
 #[test]
@@ -367,4 +367,58 @@ fn the_controller_used_last_names_the_buttons() {
     let _ = app.update(Message::Pad(crate::pad::Event::Gone("event7".into())));
     assert!(!app.controller && app.controllers.is_empty());
     assert_eq!(app.targets().len(), 1);
+}
+
+#[test]
+fn the_guide_button_opens_the_quick_access_menu_over_everything() {
+    let mut app = app();
+    let _ = app.update(Message::Press(Press::Home));
+    assert!(app.menu.is_some());
+    let status = crate::quick::Status {
+        sound: Some(system_services::audio::Sound {
+            volume: 50,
+            muted: false,
+        }),
+        ..crate::quick::Status::default()
+    };
+    let _ = app.update(Message::QuickRead(Box::new(status)));
+    // The menu takes the presses: down to the tools, not the library's grid.
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    assert_eq!(app.focus, Focus::at(1, 0), "the page's focus does not move");
+    let menu = app.menu.as_ref().unwrap();
+    assert_eq!(menu.focused(false), Some(crate::quick::Item::Fps));
+    // No game runs: no « Quitter le jeu ».
+    assert_eq!(
+        menu.rows(app.quick_running()).last().unwrap(),
+        &[crate::quick::Item::Desktop]
+    );
+    let _ = app.update(Message::Press(Press::Back));
+    assert!(app.menu.is_none(), "B closes it");
+    let _ = app.update(Message::Service(launcher::service::Request::Toggle));
+    assert!(app.menu.is_some(), "Super + G");
+    let _ = app.update(Message::Press(Press::Home));
+    assert!(app.menu.is_none());
+}
+
+#[test]
+fn quitting_the_game_is_held() {
+    let mut app = app();
+    app.quick.running = Some(id(1));
+    let _ = app.update(Message::Press(Press::Home));
+    let _ = app.update(Message::QuickRead(Box::default()));
+    let rows = app.menu.as_ref().unwrap().rows(true).len();
+    for _ in 0..rows {
+        let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    }
+    let _ = app.update(Message::Press(Press::Move(Direction::Right)));
+    assert!(app.holding_needed());
+    let _ = app.update(Message::Press(Press::Select));
+    let since = app.hold.expect("held");
+    let _ = app.update(Message::Released(Press::Select));
+    assert!(app.menu.is_some(), "let go too early");
+    let _ = app.update(Message::Press(Press::Select));
+    let since = app.hold.unwrap_or(since);
+    let _ = app.update(Message::Frame(since + look::HOLD));
+    assert!(app.menu.is_none(), "closed, the game told to end");
+    assert!(app.busy.is_some());
 }

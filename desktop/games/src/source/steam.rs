@@ -290,6 +290,22 @@ impl Source for SteamSource {
         self.stopped(|| ops::move_to(&manifest, library, moved))
     }
 
+    /// Steam starts a game under its `reaper` (`… SteamLaunch AppId=<appid> -- …`), which
+    /// takes the game's processes down with it: it is told to end, as the client's « Stop ».
+    fn stop(&self, id: &Id) -> Result<(), Error> {
+        let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
+        let pids = reapers(std::path::Path::new("/proc"), appid);
+        if pids.is_empty() {
+            return Err(Error::NotFound(id.to_string()));
+        }
+        for pid in pids {
+            // SAFETY: `kill` takes a pid and a signal number, no memory; a pid gone since is
+            // only an error.
+            let _ = unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+        Ok(())
+    }
+
     fn verify(&self, id: &Id) -> Result<(), Error> {
         let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
         self.client.open(Address::Validate(appid)).map_err(failed)
@@ -330,6 +346,27 @@ impl Source for SteamSource {
         let manifest = self.manifest(id)?;
         self.stopped(|| ops::repair_prefix(&manifest.library, manifest.appid, stamp).map(|_| ()))
     }
+}
+
+/// The pids under `proc` of Steam's `reaper` for `appid`, the user's own only being readable.
+pub fn reapers(proc: &Path, appid: u32) -> Vec<i32> {
+    let wanted = format!("AppId={appid}");
+    let Ok(entries) = std::fs::read_dir(proc) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
+        .filter(|pid| {
+            let Ok(line) = std::fs::read(proc.join(pid.to_string()).join("cmdline")) else {
+                return false;
+            };
+            let words: Vec<&[u8]> = line.split(|b| *b == 0).collect();
+            words.iter().any(|w| w.ends_with(b"reaper"))
+                && words.contains(&&b"SteamLaunch"[..])
+                && words.contains(&wanted.as_bytes())
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -393,6 +430,22 @@ mod tests {
         let launch = source.launch(&hades.id).unwrap();
         assert_eq!(launch.args, ["steam://rungameid/1145360"]);
         assert!(source.launch(&Id::new("lutris", "hades")).is_err());
+        // The reaper of a game, found by its command line.
+        let proc = dir.join("proc");
+        for (pid, line) in [
+            (
+                "4242",
+                "/steam/ubuntu12_32/reaper\0SteamLaunch\0AppId=1145360\0--\0game.exe\0",
+            ),
+            (
+                "4243",
+                "/steam/ubuntu12_32/reaper\0SteamLaunch\0AppId=400\0--\0x\0",
+            ),
+            ("4244", "bash\0AppId=1145360\0"),
+        ] {
+            write(&proc.join(pid).join("cmdline"), line);
+        }
+        assert_eq!(reapers(&proc, 1_145_360), [4242]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -183,7 +183,7 @@ Snapping:
   `docs/apps.md`): `$SHERLOCKOS_BIN/sherlockos-apps`, or `sherlockos-apps` in the `PATH`. F4 with
   a modifier (Alt + F4) still goes to the client.
 - Super + G (Alt + G nested) switches to the game mode, from the desktop (lot J-23, see "Session modes
-  and switching").
+  and switching"); in the game mode, it opens the Quick Access menu (lot J-29).
 - Super + comma (Alt + comma nested) opens Control Room, as Cmd + , opens the settings on macOS
   (lot Q-31): `$SHERLOCKOS_BIN/control-room`, or `control-room` in the `PATH`, the program
   « Réglages » of the bar's Sherlock menu starts too. The menu shows the shortcut beside the
@@ -2549,7 +2549,12 @@ bar, no rounded corners, no shadow; it has the keyboard, and gets it back when a
 closes. The games stay above it when they map.
 
 **Super + G** (Alt + G nested) runs `$SHERLOCKOS_BIN/sherlockos-mode game` from the desktop; in
-the game mode, and while locked, it does nothing.
+the game mode it runs `$SHERLOCKOS_BIN/sherlockos-games --quick-access`, which opens or closes the
+Games interface's Quick Access menu (lot J-29, `docs/games.md`); while locked, it does nothing.
+
+**Screenshot from the Quick Access menu** (lot J-29): in the game mode, the watch of the mode's
+file also looks for `$XDG_RUNTIME_DIR/sherlockos-screenshot-request` twice a second; when it is
+there, it is removed and the screen is captured as Print Screen captures it (never while locked).
 
 **Steam's windows** (`steam.rs`): a toplevel whose Wayland app id, or X11 class or instance, is
 exactly `steam` or `steamwebhelper` (case does not matter) is never shown nor given the keyboard,

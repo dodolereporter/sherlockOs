@@ -91,7 +91,7 @@ pub enum Press {
     /// The shoulders: the previous or next section.
     Previous,
     Next,
-    /// The guide button: back to the library.
+    /// The guide button: the Quick Access menu.
     Home,
 }
 

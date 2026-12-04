@@ -201,17 +201,20 @@ fn press(app: &mut App, press: Press) {
 
 /// Renders the window at `size` and writes `target/tmp/games-<name>-tiny-skia.png`.
 fn capture(app: &App, name: &str, size: (f32, f32)) -> PathBuf {
+    write(app.view(), &format!("games-{name}"), size)
+}
+
+fn write(view: iced::Element<'_, Message>, name: &str, size: (f32, f32)) -> PathBuf {
     let settings = Settings {
         fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
         default_font: typography::UI,
         default_text_size: Pixels(typography::UI_SIZE),
         ..Settings::default()
     };
-    let mut ui = Simulator::with_size(settings, size, app.view());
+    let mut ui = Simulator::with_size(settings, size, view);
     let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
     std::fs::create_dir_all(&dir).expect("captures folder");
-    let name = format!("games-{name}");
     let written = dir.join(format!("{name}-tiny-skia.png"));
     let _ = std::fs::remove_file(&written);
     assert!(
@@ -223,6 +226,70 @@ fn capture(app: &App, name: &str, size: (f32, f32)) -> PathBuf {
 }
 
 const BOARD: (f32, f32) = (1440.0, 900.0);
+
+/// What the Quick Access menu reads, made up.
+fn quick_status() -> crate::quick::Status {
+    use system_services::network::{Network, Security, Wifi};
+    use system_services::power::{Power, Profile};
+    let network = |ssid: &str, strength, active, saved| Network {
+        ssid: ssid.into(),
+        strength,
+        security: Security::Psk,
+        active,
+        saved,
+        path: format!("/ap/{ssid}"),
+    };
+    crate::quick::Status {
+        sound: Some(system_services::audio::Sound {
+            volume: 65,
+            muted: false,
+        }),
+        brightness: Some(80),
+        wifi: Some(Wifi {
+            enabled: true,
+            hardware_off: false,
+            device: Some("/wlan0".into()),
+            networks: vec![
+                network("Maison", 82, true, true),
+                network("Bibliothèque", 51, false, false),
+                network("Café du coin", 33, false, false),
+            ],
+        }),
+        bluetooth: Some(true),
+        battery: Some(system_services::battery::Battery {
+            percent: 72,
+            state: system_services::battery::State::Discharging,
+            health: None,
+            cycles: None,
+        }),
+        power: Some(Power::new(
+            Some(Profile::Performance),
+            vec![Profile::Saver, Profile::Balanced, Profile::Performance],
+        )),
+        limiter: true,
+        fps: 60,
+        discord: crate::quick::Discord::Absent,
+    }
+}
+
+/// The Quick Access menu's surface over a game in full screen (a picture drawn here).
+fn capture_over_game(app: &App, name: &str, size: (f32, f32)) {
+    use iced::widget::{image, stack};
+    let game = art(4, 1440, 900);
+    let view: iced::Element<'_, Message> = stack![
+        image(iced::widget::image::Handle::from_rgba(
+            game.width(),
+            game.height(),
+            game.into_raw()
+        ))
+        .width(iced::Length::Fill)
+        .height(iced::Length::Fill)
+        .content_fit(iced::ContentFit::Fill),
+        app.quick_view(),
+    ]
+    .into();
+    write(view, &format!("games-{name}"), size);
+}
 
 /// Every main screen, dark then light, and the home screen on a small laptop.
 #[test]
@@ -332,6 +399,31 @@ fn captures_of_the_screens() {
     let since = app.hold.expect("held");
     app.motion.now = since + sherlock_ui::games::HOLD / 2;
     capture(&app, "uninstall-held", BOARD);
+
+    // The Quick Access menu over a game, then the keyboard of a Wi-Fi password.
+    let mut app = library();
+    let _ = app.update(Message::Pad(PadEvent::Connected(Controller {
+        device: "event7".into(),
+        name: "Xbox Wireless Controller".into(),
+        kind: Kind::Xbox,
+        battery: None,
+        rumble: true,
+    })));
+    app.quick.running = Some(id(1));
+    let _ = app.update(Message::Press(Press::Home));
+    let _ = app.update(Message::QuickRead(Box::new(quick_status())));
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    settle(&mut app);
+    capture_over_game(&app, "quick-access", BOARD);
+    // The Wi-Fi's networks, then a password.
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    let _ = app.update(Message::Press(Press::Select));
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    capture_over_game(&app, "quick-access-networks", BOARD);
+    let _ = app.update(Message::Press(Press::Select));
+    let _ = app.update(Message::Typed("motdepasse".into()));
+    capture_over_game(&app, "quick-access-password", BOARD);
 
     let mut small = crate::app::tests::app();
     small.screen_size = iced::Size::new(1280.0, 720.0);

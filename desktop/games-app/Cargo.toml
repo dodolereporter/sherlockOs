@@ -23,6 +23,14 @@ iced = { version = "=0.14.0", default-features = false, features = [
 # Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Sherlock's application. Same version.
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
 sherlock-ui = { path = "../sherlock-ui" }
+# The Quick Access menu (J-29): the sound, the brightness, the Wi-Fi, Bluetooth, the battery and
+# the power profiles through the services the bar uses (workspace crate), on the system bus.
+system-services = { path = "../system-services" }
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+# `sherlockos-games --quick-access` hands the toggle to the running interface through the
+# launcher's single-instance service (workspace crate); the terminal of the session.
+launcher = { path = "../launcher" }
+mime-apps = { path = "../mime-apps" }
 # The clock of the header and the date of a prefix put aside, in the local time zone
 # (workspace crate).
 appearance-config = { path = "../appearance-config" }

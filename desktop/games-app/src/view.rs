@@ -16,6 +16,7 @@ use sherlock_ui::theme::palette;
 use sherlock_ui::typography;
 
 use crate::app::{App, Busy, Message, Picture, Screen, Sheet, Tab, Target};
+use crate::quick::{self, Item};
 
 type Part<'a> = Element<'a, Message>;
 /// A button's style chosen at run time.
@@ -61,7 +62,10 @@ impl App {
             .height(height)
     }
 
-    pub fn view_window(&self, _id: iced::window::Id) -> Part<'_> {
+    pub fn view_window(&self, id: iced::window::Id) -> Part<'_> {
+        if self.is_quick_window(id) {
+            return self.quick_view();
+        }
         self.view()
     }
 
@@ -1448,10 +1452,19 @@ impl App {
         let Some(keyboard) = &self.keyboard else {
             return Space::new().into();
         };
+        self.keys(keyboard, Some(sherlock_ui::icon::Icon::Search))
+    }
+
+    /// A keyboard: its field, its keys.
+    fn keys<'a>(
+        &self,
+        keyboard: &'a crate::osk::Keyboard,
+        icon: Option<sherlock_ui::icon::Icon>,
+    ) -> Part<'a> {
         let field = container(
             row![
                 sherlock_ui::component::icon(
-                    sherlock_ui::icon::Icon::Search,
+                    icon.unwrap_or(sherlock_ui::icon::Icon::Keyboard),
                     20.0,
                     sherlock_ui::color::palette().text_secondary,
                 ),
@@ -1503,6 +1516,322 @@ impl App {
             .width(look::KEYBOARD_WIDTH)
             .style(look::sheet)
             .into()
+    }
+    /// The Quick Access menu's surface: the game dimmed a little, the menu on the right, and
+    /// the keyboard of a Wi-Fi password when one is typed.
+    pub fn quick_view(&self) -> Part<'_> {
+        let Some(menu) = &self.menu else {
+            return Space::new().into();
+        };
+        let playing = self.quick_running();
+        let focused = menu.focused(playing);
+        let is = |item: &Item| focused.as_ref() == Some(item);
+        let s = &menu.status;
+        let mut rows = column![].spacing(look::TIGHT);
+        for line in menu.rows(playing) {
+            let cells: Vec<Part<'_>> = line
+                .iter()
+                .map(|item| self.quick_cell(item, is(item), s))
+                .collect();
+            rows = rows.push(row(cells).spacing(look::TIGHT));
+        }
+        let battery = s.battery.as_ref().map(|b| {
+            let mark = if b.state == system_services::battery::State::Charging {
+                sherlock_ui::icon::BatteryMark::Charging
+            } else {
+                sherlock_ui::icon::BatteryMark::None
+            };
+            sherlock_ui::component::battery(
+                b.percent,
+                mark,
+                Some(sherlock_ui::t!("games-battery-level", percent = b.percent)),
+                sherlock_ui::color::palette().text_primary,
+            )
+        });
+        let mut head = row![
+            title(t::QUICK_TITLE.get(), look::SECTION_TITLE_SIZE),
+            Space::new().width(Length::Fill),
+        ]
+        .spacing(look::SMALL_GAP)
+        .align_y(Alignment::Center);
+        if let Some(battery) = battery {
+            head = head.push(battery);
+        }
+        head = head.push(
+            label(self.clock.clone().unwrap_or_else(clock), look::BODY_SIZE)
+                .font(typography::UI_SEMIBOLD),
+        );
+        // Its parts scroll when the networks' list makes them longer than the screen; the
+        // header and the hints stay.
+        let rows = scrollable(rows)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::hidden(),
+            ))
+            .height(Length::Fill);
+        let mut body = column![head, rows].spacing(look::SMALL_GAP);
+        if let Some(notice) = &self.notice {
+            body = body.push(muted(notice.as_str(), look::META_SIZE));
+        }
+        body = body
+            .push(muted(t::NOTIFICATIONS_MUTED.get(), look::META_SIZE))
+            .push(self.quick_hints());
+        let panel = container(body)
+            .padding(look::SHEET_PADDING)
+            .width(look::QUICK_WIDTH)
+            .height(Length::Fill)
+            .style(look::sheet);
+        let left: Part<'_> = match &self.quick_keyboard {
+            Some((keyboard, network)) => container(
+                column![
+                    title(
+                        sherlock_ui::t!("games-password-for", network = network.ssid.as_str()),
+                        look::SECTION_TITLE_SIZE
+                    ),
+                    self.keys(keyboard, Some(sherlock_ui::icon::Icon::Lock)),
+                ]
+                .spacing(look::SMALL_GAP),
+            )
+            .center(Length::Fill)
+            .into(),
+            None => Space::new().width(Length::Fill).height(Length::Fill).into(),
+        };
+        container(row![left, panel].spacing(look::GAP))
+            .padding(look::QUICK_MARGIN)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(look::quick_scrim)
+            .into()
+    }
+
+    /// One part of the menu: its name, its value, ringed when focused.
+    fn quick_cell<'a>(&self, item: &Item, focused: bool, s: &quick::Status) -> Part<'a> {
+        use sherlock_ui::icon::Icon;
+        let on_off = |on: bool| if on { t::ON.get() } else { t::OFF.get() }.to_owned();
+        let line = |icon: Icon, name: &'static str, value: String| -> Part<'a> {
+            row![
+                sherlock_ui::component::icon(
+                    icon,
+                    look::QUICK_ICON,
+                    sherlock_ui::color::palette().text_primary
+                ),
+                label(name, look::BODY_SIZE).font(typography::UI_MEDIUM),
+                Space::new().width(Length::Fill),
+                muted(value, look::BODY_SIZE),
+            ]
+            .spacing(look::TIGHT + 4.0)
+            .align_y(Alignment::Center)
+            .into()
+        };
+        let adjustable =
+            |icon: Icon, name: &'static str, value: String, share: Option<f32>| -> Part<'a> {
+                let mut parts = column![line(icon, name, value)].spacing(look::TIGHT);
+                if let Some(share) = share {
+                    parts = parts.push(sherlock_ui::component::progress_bar(share));
+                }
+                parts.into()
+            };
+        let (content, wide): (Part<'a>, bool) = match item {
+            Item::Volume => {
+                let sound = s.sound;
+                let value = match sound {
+                    Some(sound) if sound.muted => t::MUTED_SOUND.get().to_owned(),
+                    Some(sound) => format!("{} %", sound.volume),
+                    None => "—".to_owned(),
+                };
+                let share = sound.map(|s| {
+                    if s.muted {
+                        0.0
+                    } else {
+                        f32::from(s.volume.min(100)) / 100.0
+                    }
+                });
+                (adjustable(Icon::Sound, t::VOLUME.get(), value, share), true)
+            }
+            Item::Brightness => {
+                let value = s.brightness.map_or("—".to_owned(), |b| format!("{b} %"));
+                let share = s.brightness.map(|b| f32::from(b) / 100.0);
+                (
+                    adjustable(Icon::Brightness, t::BRIGHTNESS.get(), value, share),
+                    true,
+                )
+            }
+            Item::Wifi => {
+                let value = match &s.wifi {
+                    Some(wifi) if !wifi.enabled => t::WIFI_OFF.get().to_owned(),
+                    Some(wifi) => wifi
+                        .connected()
+                        .map_or_else(|| t::ON.get().to_owned(), |n| n.ssid.clone()),
+                    None => "—".to_owned(),
+                };
+                (line(Icon::Network, t::WIFI.get(), value), true)
+            }
+            Item::Network(i) => {
+                let Some(network) = self.menu.as_ref().and_then(|m| m.networks().get(*i)) else {
+                    return Space::new().into();
+                };
+                let mut parts = row![
+                    Space::new().width(look::QUICK_ICON),
+                    label(network.ssid.clone(), look::BODY_SIZE),
+                    Space::new().width(Length::Fill),
+                ]
+                .spacing(look::TIGHT + 4.0)
+                .align_y(Alignment::Center);
+                if network.active {
+                    parts = parts.push(sherlock_ui::component::icon(
+                        Icon::Check,
+                        look::QUICK_ICON,
+                        sherlock_ui::color::palette().accent,
+                    ));
+                } else if !matches!(network.security, system_services::network::Security::Open) {
+                    parts = parts.push(sherlock_ui::component::icon(
+                        Icon::Lock,
+                        look::QUICK_ICON,
+                        sherlock_ui::color::palette().text_secondary,
+                    ));
+                }
+                (parts.into(), true)
+            }
+            Item::Bluetooth => (
+                line(
+                    Icon::Bluetooth,
+                    t::BLUETOOTH.get(),
+                    on_off(s.bluetooth.unwrap_or(false)),
+                ),
+                true,
+            ),
+            Item::Fps => {
+                let value = if !s.limiter {
+                    t::FPS_MISSING.get().to_owned()
+                } else if s.fps == 0 {
+                    t::FPS_NONE.get().to_owned()
+                } else {
+                    sherlock_ui::t!("games-fps-value", fps = s.fps)
+                };
+                (line(Icon::Chip, t::FPS_LIMIT.get(), value), true)
+            }
+            Item::Power => {
+                use system_services::power::Profile;
+                let name = |p: Profile| match p {
+                    Profile::Saver => t::POWER_SAVER,
+                    Profile::Balanced => t::POWER_BALANCED,
+                    Profile::Performance => t::POWER_PERFORMANCE,
+                };
+                let value = s
+                    .power
+                    .as_ref()
+                    .and_then(|p| p.active)
+                    .map_or("—".to_owned(), |p| name(p).get().to_owned());
+                (line(Icon::Battery, t::POWER.get(), value), true)
+            }
+            Item::Screenshot => (self.tool(Icon::Image, t::SCREENSHOT.get()), false),
+            Item::Discord => (
+                self.tool(
+                    Icon::Microphone,
+                    if s.discord == quick::Discord::Absent {
+                        t::DISCORD_INSTALL.get()
+                    } else {
+                        t::DISCORD.get()
+                    },
+                ),
+                false,
+            ),
+            Item::Terminal => (self.tool(Icon::Inspector, t::TERMINAL.get()), false),
+            Item::Desktop => (self.tool(Icon::Desktop, t::BACK_TO_DESKTOP.get()), false),
+            Item::Quit => return self.held_quit(focused),
+        };
+        let mut cell = button(content)
+            .padding(look::QUICK_CELL_PADDING)
+            .on_press(Message::QuickItem(item.clone()))
+            .style(look::row(focused));
+        cell = if wide {
+            cell.width(Length::Fill)
+        } else {
+            cell.width(Length::FillPortion(1))
+                .height(look::QUICK_TOOL_HEIGHT)
+        };
+        cell.into()
+    }
+
+    /// A tool of the menu: its icon over its name.
+    fn tool<'a>(&self, icon: sherlock_ui::icon::Icon, name: &'static str) -> Part<'a> {
+        column![
+            sherlock_ui::component::icon(
+                icon,
+                look::QUICK_ICON,
+                sherlock_ui::color::palette().text_primary
+            ),
+            label(name, look::META_SIZE)
+                .font(typography::UI_MEDIUM)
+                .align_x(Alignment::Center),
+        ]
+        .spacing(look::TIGHT)
+        .align_x(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+    }
+
+    /// « Quitter le jeu », held as the destructive confirmations are.
+    fn held_quit<'a>(&self, focused: bool) -> Part<'a> {
+        let held = self.held();
+        let mut parts = column![
+            sherlock_ui::component::icon(
+                sherlock_ui::icon::Icon::Power,
+                look::QUICK_ICON,
+                sherlock_ui::color::palette().salmon_text,
+            ),
+            label(
+                if focused {
+                    t::HOLD_QUIT.get()
+                } else {
+                    t::QUIT_GAME.get()
+                },
+                look::META_SIZE
+            )
+            .font(typography::UI_MEDIUM)
+            .align_x(Alignment::Center),
+        ]
+        .spacing(look::TIGHT)
+        .align_x(Alignment::Center)
+        .width(Length::Fill);
+        if held > 0.0 {
+            parts = parts.push(sherlock_ui::component::progress_bar(held));
+        }
+        iced::widget::mouse_area(
+            container(parts)
+                .padding(look::QUICK_CELL_PADDING)
+                .width(Length::FillPortion(1))
+                .height(look::QUICK_TOOL_HEIGHT)
+                .style(look::held(focused)),
+        )
+        .on_press(Message::HoldStart)
+        .on_release(Message::HoldEnd)
+        .into()
+    }
+
+    /// The menu's hints: choose, change a value, close.
+    fn quick_hints(&self) -> Part<'_> {
+        use look::Button::*;
+        let hint = |button: look::Button, words: &'static str| {
+            row![self.mark(button), muted(words, look::HINT_SIZE)]
+                .spacing(look::TIGHT)
+                .align_y(Alignment::Center)
+        };
+        let mut hints = row![].spacing(look::GAP);
+        if self.quick_keyboard.is_some() {
+            hints = hints
+                .push(hint(South, t::HINT_SELECT.get()))
+                .push(hint(Start, t::HINT_DONE.get()))
+                .push(hint(East, t::HINT_CLOSE.get()));
+        } else if self.holding_needed() {
+            hints = hints
+                .push(hint(South, t::HINT_HOLD.get()))
+                .push(hint(East, t::HINT_CLOSE.get()));
+        } else {
+            hints = hints
+                .push(hint(South, t::HINT_SELECT.get()))
+                .push(hint(East, t::HINT_CLOSE.get()));
+        }
+        hints.into()
     }
 }
 

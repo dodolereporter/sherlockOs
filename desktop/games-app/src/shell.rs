@@ -30,8 +30,10 @@ pub fn run(session: bool) -> Result<(), iced_exwlshell::Error> {
     iced_exwlshell::daemon(boot, namespace, App::update, App::view_window)
         .title(|_: &App, _| Some(sherlock_ui::games::text::TITLE.get().to_owned()))
         .theme(|_: &App, _| Some(theme::window_theme()))
+        // Transparent: the Quick Access menu's surface lets the game show through; the main
+        // window draws its own background.
         .style(|_: &App, _| iced::theme::Style {
-            background_color: sherlock_ui::color::palette().game.into(),
+            background_color: sherlock_ui::color::TRANSPARENT.into(),
             text_color: sherlock_ui::color::palette().text_primary.into(),
         })
         .subscription(App::subscription)

@@ -132,6 +132,12 @@ pub const FIELD_HEIGHT: f32 = 56.0;
 /// The icon of an empty page, of a controller's card.
 pub const EMPTY_ICON: f32 = 48.0;
 pub const CONTROLLER_ICON: f32 = 32.0;
+/// The Quick Access menu: its width, its margin, a part's padding, a tool's height, an icon.
+pub const QUICK_WIDTH: f32 = 440.0;
+pub const QUICK_MARGIN: f32 = 24.0;
+pub const QUICK_CELL_PADDING: f32 = 14.0;
+pub const QUICK_TOOL_HEIGHT: f32 = 92.0;
+pub const QUICK_ICON: f32 = 20.0;
 pub const FOOTER_HEIGHT: f32 = 32.0;
 /// The families of controllers whose buttons carry different marks (lot J-28).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -414,6 +420,14 @@ mod style {
                 border: border::rounded(SEGMENT_RADIUS),
                 ..container::Style::default()
             }
+        }
+    }
+
+    /// Over the game while the Quick Access menu is open: dimmed a little.
+    pub fn quick_scrim(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(faded(palette(theme).game, 0.45).into())),
+            ..container::Style::default()
         }
     }
 
@@ -751,6 +765,38 @@ pub mod text {
     pub const HINT_HOLD: Tr = Tr("games-hint-hold");
     pub const HOLD_UNINSTALL: Tr = Tr("games-hold-uninstall");
     pub const HOLD_REPAIR: Tr = Tr("games-hold-repair");
+    pub const QUICK_TITLE: Tr = Tr("games-quick-title");
+    pub const VOLUME: Tr = Tr("games-volume");
+    pub const MUTED_SOUND: Tr = Tr("games-muted-sound");
+    pub const BRIGHTNESS: Tr = Tr("games-brightness");
+    pub const WIFI: Tr = Tr("games-wifi");
+    pub const WIFI_OFF: Tr = Tr("games-wifi-off");
+    pub const BLUETOOTH: Tr = Tr("games-bluetooth");
+    pub const ON: Tr = Tr("games-on");
+    pub const OFF: Tr = Tr("games-off");
+    pub const FPS_LIMIT: Tr = Tr("games-fps-limit");
+    pub const FPS_NONE: Tr = Tr("games-fps-none");
+    pub const FPS_MISSING: Tr = Tr("games-fps-missing");
+    pub const POWER: Tr = Tr("games-power");
+    pub const POWER_SAVER: Tr = Tr("games-power-saver");
+    pub const POWER_BALANCED: Tr = Tr("games-power-balanced");
+    pub const POWER_PERFORMANCE: Tr = Tr("games-power-performance");
+    pub const SCREENSHOT: Tr = Tr("games-screenshot");
+    pub const DISCORD: Tr = Tr("games-discord");
+    pub const DISCORD_INSTALL: Tr = Tr("games-discord-install");
+    pub const DISCORD_INSTALLING: Tr = Tr("games-discord-installing");
+    pub const TERMINAL: Tr = Tr("games-terminal");
+    pub const BACK_TO_DESKTOP: Tr = Tr("games-back-to-desktop");
+    pub const QUIT_GAME: Tr = Tr("games-quit-game");
+    pub const HOLD_QUIT: Tr = Tr("games-hold-quit");
+    pub const QUITTING: Tr = Tr("games-quitting");
+    pub const JOINING: Tr = Tr("games-joining");
+    pub const WRONG_PASSWORD: Tr = Tr("games-wrong-password");
+    pub const NOT_JOINED: Tr = Tr("games-not-joined");
+    pub const NO_FLATPAK: Tr = Tr("games-no-flatpak");
+    pub const NO_TERMINAL: Tr = Tr("games-no-terminal");
+    pub const PASSWORD_FOR: Tr = Tr("games-password-for");
+    pub const NOTIFICATIONS_MUTED: Tr = Tr("games-notifications-muted");
     pub const READY: Tr = Tr("games-ready");
     pub const CONTROLLER: Tr = Tr("games-controller");
     pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");

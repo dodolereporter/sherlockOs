@@ -17,6 +17,7 @@ use crate::focus::{Direction, Focus, Rows};
 use crate::motion::Motion;
 use crate::osk::{self, Keyboard};
 use crate::pad::{self, Controller, Kind, Press};
+use crate::quick::{self, Ask, Item, Quick as Menu};
 
 /// How often the downloads are read again, and the whole library.
 const QUICK: Duration = Duration::from_secs(1);
@@ -26,6 +27,47 @@ const START_TIMEOUT: Duration = Duration::from_secs(90);
 /// A keyboard arrow this soon after the same move of a controller is Steam's copy of it (its
 /// desktop configuration turns the cross into arrows): left out.
 pub const ECHO: Duration = Duration::from_millis(150);
+/// The service other `sherlockos-games` hand the Quick Access menu's toggle to.
+pub const SERVICE: &str = "sherlockos-games";
+/// How long the menu takes to leave the screen before a screenshot.
+const SCREENSHOT_DELAY: Duration = Duration::from_millis(350);
+
+/// The Quick Access menu's surface: the whole screen, in front of a game in full screen, its
+/// keyboard taken while it is open.
+fn quick_surface() -> iced_exwlshell::reexport::NewLayerShellSettings {
+    use iced_exwlshell::reexport::{
+        Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings,
+    };
+    NewLayerShellSettings {
+        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+        layer: Layer::Overlay,
+        size: LayerSize::FILL,
+        exclusive_zone: Some(-1),
+        keyboard_interactivity: KeyboardInteractivity::Exclusive,
+        namespace: Some(String::from("sherlockos-quick-access")),
+        ..NewLayerShellSettings::default()
+    }
+}
+
+/// Starts `program` with `args`, in a process group of its own, reaped on a thread.
+fn run(program: PathBuf, args: Vec<String>) -> Task<Message> {
+    use std::os::unix::process::CommandExt;
+    let mut command = std::process::Command::new(&program);
+    command
+        .args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    sherlock_ui::gpu::for_child(&mut command);
+    match command.process_group(0).spawn() {
+        Ok(mut child) => {
+            std::thread::spawn(move || child.wait());
+            Task::none()
+        }
+        Err(error) => Task::done(Message::Done(Err(error.to_string()))),
+    }
+}
+
 /// The vibrations: their length in milliseconds, their strong and weak motors out of 65535.
 const RUMBLE_TEST: (u16, u16, u16) = (400, 40_000, 20_000);
 const RUMBLE_DONE: (u16, u16, u16) = (120, 24_000, 12_000);
@@ -191,6 +233,18 @@ pub enum Message {
     /// The pointer pressed or let go the confirmation held.
     HoldStart,
     HoldEnd,
+    /// Another `sherlockos-games` asked something: the guide button's or Super + G's
+    /// Quick Access menu.
+    Service(launcher::service::Request),
+    /// The Quick Access menu: opened or closed, what it shows read, a change made, a network
+    /// joined.
+    QuickToggle,
+    /// A part of the menu clicked, or its value changed by the pointer.
+    QuickItem(quick::Item),
+    QuickAdjust(quick::Item, bool),
+    QuickRead(Box<quick::Status>),
+    QuickDone(Result<(), String>),
+    Joined(Result<system_services::network::Outcome, String>),
 }
 
 pub struct App {
@@ -244,6 +298,13 @@ pub struct App {
     pub keyboard: Option<Keyboard>,
     /// The library's search.
     pub search: String,
+    /// The Quick Access menu, when open, and its surface; the keyboard of a Wi-Fi password.
+    pub menu: Option<Menu>,
+    quick_window: Option<window::Id>,
+    pub quick_keyboard: Option<(Keyboard, system_services::network::Network)>,
+    pub quick_places: Option<quick::Places>,
+    /// Requests of the other `sherlockos-games` (`--quick-access`).
+    service: Option<launcher::service::Inbox>,
     /// The time shown in the header, the clock's when `None` (the captures fix it).
     pub clock: Option<String>,
     /// The pictures cropped to the boxes they fill, by picture and size.
@@ -262,8 +323,14 @@ impl App {
             .map(|p| p.config_home.clone())
             .unwrap_or_default();
         let offload = crate::offload::variables(std::path::Path::new("/sys/class/drm"));
+        let quick_places = quick::Places::of_session();
+        // MangoHud under the games, hidden, for the Quick Access menu's frame limit.
+        let limiter = quick_places
+            .as_ref()
+            .map(quick::limiter_variables)
+            .unwrap_or_default();
         let settings = source::Settings {
-            offload: offload.clone(),
+            offload: offload.iter().cloned().chain(limiter).collect(),
             prepare: sherlock_ui::gpu::for_child,
         };
         let mut found = places.as_ref().map(source::discover).unwrap_or_default();
@@ -271,6 +338,18 @@ impl App {
             source.configure(&settings);
         }
         let mut app = Self::with_sources(Arc::new(found), session);
+        app.quick_places = quick_places;
+        app.service = launcher::instance::runtime_dir().and_then(|dir| {
+            match launcher::service::listen(&dir, SERVICE)
+                .and_then(|s| s.map(|s| s.spawn()).transpose())
+            {
+                Ok(inbox) => inbox,
+                Err(error) => {
+                    tracing::warn!(%error, "no Quick Access menu from Super + G");
+                    None
+                }
+            }
+        });
         app.dedicated = !offload.is_empty();
         app.documents = games::documents::folder(&home, &config);
         let file = config.join("sherlockos/games-favorites");
@@ -321,6 +400,11 @@ impl App {
             hold: None,
             keyboard: None,
             search: String::new(),
+            menu: None,
+            quick_window: None,
+            quick_keyboard: None,
+            quick_places: None,
+            service: None,
             cards: (None, None),
             clock: None,
             crops: std::cell::RefCell::new(HashMap::new()),
@@ -760,7 +844,17 @@ impl App {
         match message {
             Message::Loaded(full) => return self.loaded(*full),
             Message::Refreshed(quick) => return self.refreshed(*quick),
+            Message::Tick(now) if self.menu.is_some() => {
+                if let Some(places) = &self.quick_places {
+                    quick::link_discord_sockets(places);
+                }
+                let _ = now;
+                return Task::batch([self.refresh(), self.read_quick()]);
+            }
             Message::Tick(now) => {
+                if let Some(places) = &self.quick_places {
+                    quick::link_discord_sockets(places);
+                }
                 if let Some((_, since)) = &self.starting
                     && now.duration_since(*since) > START_TIMEOUT
                 {
@@ -779,6 +873,9 @@ impl App {
                 {
                     self.hold = None;
                     pad::rumble(None, RUMBLE_DONE.0, RUMBLE_DONE.1, RUMBLE_DONE.2);
+                    if self.menu.is_some() {
+                        return self.quit_game();
+                    }
                     return self.confirm();
                 }
                 if self.motion.sliding(self.grid_start()) {
@@ -849,6 +946,11 @@ impl App {
                 self.controller = !self.controllers.is_empty();
                 self.focus = self.focus.clamp(&self.rows());
             }
+            Message::Typed(text) if self.quick_keyboard.is_some() => {
+                if let Some((keyboard, _)) = &mut self.quick_keyboard {
+                    keyboard.type_text(&text);
+                }
+            }
             Message::Typed(text) => {
                 if let Some(keyboard) = &mut self.keyboard {
                     keyboard.type_text(&text);
@@ -862,6 +964,34 @@ impl App {
                 }
             }
             Message::HoldEnd => self.hold = None,
+            Message::Service(launcher::service::Request::Toggle) | Message::QuickToggle => {
+                return self.toggle_quick();
+            }
+            Message::Service(_) => {}
+            Message::QuickItem(item) => return self.quick_at(item, None),
+            Message::QuickAdjust(item, up) => return self.quick_at(item, Some(up)),
+            Message::QuickRead(status) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.status = *status;
+                }
+            }
+            Message::QuickDone(result) => {
+                if let Err(reason) = result {
+                    self.notice = Some(sherlock_ui::t!("games-failed", reason = reason));
+                }
+                return self.read_quick();
+            }
+            Message::Joined(result) => {
+                self.notice = Some(match result {
+                    Ok(system_services::network::Outcome::Joined) => t::DONE.get().to_owned(),
+                    Ok(system_services::network::Outcome::WrongPassword) => {
+                        t::WRONG_PASSWORD.get().to_owned()
+                    }
+                    Ok(_) => t::NOT_JOINED.get().to_owned(),
+                    Err(reason) => sherlock_ui::t!("games-failed", reason = reason),
+                });
+                return self.read_quick();
+            }
             _ => {}
         }
         Task::none()
@@ -985,6 +1115,12 @@ impl App {
     }
 
     fn press(&mut self, press: Press) -> Task<Message> {
+        if press == Press::Home {
+            return self.toggle_quick();
+        }
+        if self.menu.is_some() {
+            return self.quick_press(press);
+        }
         if self.keyboard.is_some() {
             return self.keyboard_press(press);
         }
@@ -1136,6 +1272,10 @@ impl App {
 
     /// Whether the focused part is a destructive confirmation, which is held, not pressed.
     pub fn holding_needed(&self) -> bool {
+        if let Some(menu) = &self.menu {
+            return self.quick_keyboard.is_none()
+                && menu.focused(self.quick_running()) == Some(Item::Quit);
+        }
         matches!(self.sheet, Some(Sheet::Uninstall | Sheet::Repair))
             && self.focused() == Some(Target::Confirm)
     }
@@ -1145,6 +1285,229 @@ impl App {
         self.hold.map_or(0.0, |since| {
             crate::motion::progress(since, look::HOLD, self.motion.now)
         })
+    }
+
+    pub fn is_quick_window(&self, id: window::Id) -> bool {
+        self.quick_window == Some(id)
+    }
+
+    /// Whether a game runs now.
+    pub fn quick_running(&self) -> bool {
+        self.quick.running.is_some()
+    }
+
+    /// Opens the Quick Access menu over everything, or closes it.
+    fn toggle_quick(&mut self) -> Task<Message> {
+        if let Some(id) = self.quick_window.take() {
+            self.menu = None;
+            self.quick_keyboard = None;
+            self.hold = None;
+            return Task::done(Message::RemoveWindow(id));
+        }
+        self.menu = Some(Menu::default());
+        self.motion.focus_moved();
+        let (id, open) = Message::layershell_open(quick_surface());
+        self.quick_window = Some(id);
+        Task::batch([open, self.read_quick()])
+    }
+
+    fn read_quick(&self) -> Task<Message> {
+        if self.menu.is_none() {
+            return Task::none();
+        }
+        let places = self.quick_places.clone();
+        Task::perform(
+            async move { Box::new(quick::read(places).await) },
+            Message::QuickRead,
+        )
+    }
+
+    /// A press while the Quick Access menu is open.
+    fn quick_press(&mut self, press: Press) -> Task<Message> {
+        let playing = self.quick_running();
+        if let Some((keyboard, network)) = &mut self.quick_keyboard {
+            let outcome = match press {
+                Press::Move(direction) => {
+                    keyboard.focus = keyboard.focus.moved(&Keyboard::rows(), direction);
+                    return Task::none();
+                }
+                Press::Select => match keyboard.key(keyboard.focus) {
+                    Some(key) => keyboard.press(key),
+                    None => osk::Outcome::Typed,
+                },
+                Press::Options | Press::Erase => keyboard.press(osk::Key::Backspace),
+                Press::Menu => osk::Outcome::Done,
+                Press::Back => {
+                    self.quick_keyboard = None;
+                    return Task::none();
+                }
+                _ => osk::Outcome::Typed,
+            };
+            if outcome == osk::Outcome::Done {
+                let (password, network) = (keyboard.text.clone(), network.clone());
+                self.quick_keyboard = None;
+                self.notice = Some(t::JOINING.get().to_owned());
+                return Task::perform(quick::join(network, Some(password)), Message::Joined);
+            }
+            return Task::none();
+        }
+        let Some(menu) = &mut self.menu else {
+            return Task::none();
+        };
+        let ask = match press {
+            Press::Move(direction) => {
+                let ask = menu.moved(direction, playing);
+                self.motion.focus_moved();
+                ask
+            }
+            Press::Select if self.hold.is_none() => menu.select(playing),
+            Press::Back | Press::Menu => Ask::Close,
+            _ => Ask::Nothing,
+        };
+        self.quick_ask(ask)
+    }
+
+    /// The pointer on a part of the menu: chosen, or its value moved (`up`).
+    fn quick_at(&mut self, item: Item, up: Option<bool>) -> Task<Message> {
+        let playing = self.quick_running();
+        let Some(menu) = &mut self.menu else {
+            return Task::none();
+        };
+        if let Some((row, column)) = menu
+            .rows(playing)
+            .iter()
+            .enumerate()
+            .find_map(|(r, line)| line.iter().position(|i| *i == item).map(|c| (r, c)))
+        {
+            menu.focus = Focus::at(row, column);
+        }
+        let ask = match up {
+            Some(up) => menu.moved(
+                if up {
+                    Direction::Right
+                } else {
+                    Direction::Left
+                },
+                playing,
+            ),
+            // Held with the pointer: its own press and release.
+            None if item == Item::Quit => Ask::Nothing,
+            None => menu.select(playing),
+        };
+        self.quick_ask(ask)
+    }
+
+    /// Does what the menu asked.
+    fn quick_ask(&mut self, ask: Ask) -> Task<Message> {
+        let Some(menu) = &mut self.menu else {
+            return Task::none();
+        };
+        let places = self.quick_places.clone();
+        match ask {
+            Ask::Nothing => Task::none(),
+            Ask::Close => self.toggle_quick(),
+            Ask::HoldQuit => {
+                self.hold = Some(Instant::now());
+                self.motion.now = Instant::now();
+                Task::none()
+            }
+            Ask::Join(network, true) => {
+                self.quick_keyboard = Some((Keyboard::new("", true), network));
+                Task::none()
+            }
+            Ask::Join(network, false) => {
+                self.notice = Some(t::JOINING.get().to_owned());
+                Task::perform(quick::join(network, None), Message::Joined)
+            }
+            Ask::Screenshot => {
+                let close = self.toggle_quick();
+                let file = places.map(|p| p.runtime.join(quick::SCREENSHOT_FILE));
+                let shot = Task::perform(
+                    async move {
+                        // The menu gone from the screen first.
+                        std::thread::sleep(SCREENSHOT_DELAY);
+                        match file {
+                            Some(file) => std::fs::write(file, b"").map_err(|e| e.to_string()),
+                            None => Err(String::from("XDG_RUNTIME_DIR")),
+                        }
+                    },
+                    |result| match result {
+                        Ok(()) => Message::Left,
+                        Err(reason) => Message::Done(Err(reason)),
+                    },
+                );
+                Task::batch([close, shot])
+            }
+            Ask::Discord => {
+                let how = menu.status.discord;
+                let command = places.as_ref().and_then(|p| quick::discord_command(p, how));
+                let Some((program, args)) = command else {
+                    self.notice = Some(t::NO_FLATPAK.get().to_owned());
+                    return Task::none();
+                };
+                if how == quick::Discord::Absent {
+                    // Installed from Flathub, then opened.
+                    self.notice = Some(t::DISCORD_INSTALLING.get().to_owned());
+                    return Task::perform(
+                        async move {
+                            let done = std::process::Command::new(&program)
+                                .args(&args)
+                                .stdin(std::process::Stdio::null())
+                                .status()
+                                .map_err(|e| e.to_string())?;
+                            if done.success() {
+                                Ok(())
+                            } else {
+                                Err(format!("flatpak {}", done.code().unwrap_or(-1)))
+                            }
+                        },
+                        Message::QuickDone,
+                    );
+                }
+                let close = self.toggle_quick();
+                Task::batch([close, run(program, args)])
+            }
+            Ask::Terminal => {
+                let Some(program) = places.as_ref().and_then(quick::terminal) else {
+                    self.notice = Some(t::NO_TERMINAL.get().to_owned());
+                    return Task::none();
+                };
+                let close = self.toggle_quick();
+                Task::batch([close, run(program, Vec::new())])
+            }
+            Ask::Desktop => {
+                let close = self.toggle_quick();
+                Task::batch([close, self.desktop()])
+            }
+            change => {
+                // Shown at once, made off the interface thread, then read again.
+                match &change {
+                    Ask::Volume(v) => {
+                        if let Some(sound) = &mut menu.status.sound {
+                            sound.volume = *v;
+                            sound.muted = *v == 0;
+                        }
+                    }
+                    Ask::Brightness(b) => menu.status.brightness = Some(*b),
+                    Ask::Fps(f) => menu.status.fps = *f,
+                    _ => {}
+                }
+                let status = menu.status.clone();
+                Task::perform(quick::apply(change, status, places), Message::QuickDone)
+            }
+        }
+    }
+
+    /// Ends the game running, as Steam's « Arrêter » does.
+    fn quit_game(&mut self) -> Task<Message> {
+        let Some(id) = self.quick.running.clone() else {
+            return self.toggle_quick();
+        };
+        let close = self.toggle_quick();
+        let stop = self.change(id, t::QUITTING.get().to_owned(), None, |s, id| {
+            s.stop(id).map(|()| t::DONE)
+        });
+        Task::batch([close, stop])
     }
 
     /// A press while the on-screen keyboard is open: the focus moves on its keys, A types,
@@ -1453,8 +1816,14 @@ impl App {
             Event::Window(window::Event::Closed) => Some(Message::Closed(id)),
             _ => None,
         });
+        let service = match &self.service {
+            Some(inbox) => Subscription::run_with(inbox.clone(), launcher::service::Inbox::stream)
+                .map(Message::Service),
+            None => Subscription::none(),
+        };
         Subscription::batch([
             tick,
+            service,
             frames,
             keys,
             Subscription::run(pad::events).map(Message::Pad),

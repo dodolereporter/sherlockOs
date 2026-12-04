@@ -448,9 +448,10 @@ package_sherlockos-module-gaming() {
   # S-16): this module is only installed by the installation or by the addition of the module,
   # never pulled by sherlockos-base or by sherlockos-desktop. Proton comes through Steam. The
   # 32-bit Vulkan drivers of the base's 64-bit ones; NVIDIA's are the machine's
-  # (sherlockos-hardware-packages).
+  # (sherlockos-hardware-packages). MangoHud, hidden, under every game: the frame limit of the
+  # game mode's Quick Access menu (lot J-29).
   depends=(sherlockos-base sherlockos-game-scheduler steam lib32-mesa lib32-vulkan-radeon
-    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire)
+    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire mangohud lib32-mangohud)
 }
 
 package_sherlockos-module-development() {
