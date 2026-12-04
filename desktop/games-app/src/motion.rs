@@ -149,6 +149,11 @@ impl Motion {
             .retarget(to, now, look::SHELF_SLIDE);
     }
 
+    /// Whether the slide of `row` still moves.
+    pub fn sliding(&self, row: usize) -> bool {
+        self.slides.get(&row).is_some_and(|s| s.moving(self.now))
+    }
+
     pub fn slide(&self, row: usize) -> f32 {
         self.slides.get(&row).map_or(0.0, |t| t.value(self.now))
     }

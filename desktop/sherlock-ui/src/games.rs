@@ -15,6 +15,8 @@ pub const MAX_SCALE: f32 = 2.0;
 pub const VEIL: Color = Color::rgba(8, 15, 28, 0.55);
 /// The chips and the secondary buttons on a picture, in the light board.
 pub const CHIP_LIGHT: Color = Color::rgba(255, 255, 255, 0.72);
+/// The chips on a picture in the dark theme: a light glass, so that they never float.
+pub const CHIP_DARK: Color = Color::rgba(255, 255, 255, 0.10);
 /// The margin around everything, the header's height, the gap between the parts.
 pub const MARGIN: f32 = 48.0;
 pub const TOP: f32 = 24.0;
@@ -72,6 +74,8 @@ pub const SEGMENT_RADIUS: f32 = 8.0;
 /// The library's grid: columns, the gap.
 pub const COLUMNS: usize = 6;
 pub const GRID_GAP: f32 = 16.0;
+/// A grid's title and the gap under it.
+pub const GRID_TITLE: f32 = 42.0;
 /// A cover, tall as Steam's (600 by 900), on a shelf and in the grid.
 pub const SHELF_COVER_WIDTH: f32 = 127.0;
 pub const COVER_HEIGHT: f32 = 190.0;
@@ -439,12 +443,13 @@ mod style {
 
     /// A chip on a picture.
     pub fn chip(theme: &Theme) -> container::Style {
-        let light = palette(theme).game.luminance() > 0.5;
+        let p = palette(theme);
+        let light = p.game.luminance() > 0.5;
         container::Style {
             background: Some(Background::Color(
-                if light { CHIP_LIGHT } else { VEIL }.into(),
+                if light { CHIP_LIGHT } else { CHIP_DARK }.into(),
             )),
-            border: border::rounded(CHIP_RADIUS),
+            border: border::width(1.0).color(p.card_border).rounded(CHIP_RADIUS),
             ..container::Style::default()
         }
     }

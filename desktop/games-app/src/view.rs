@@ -7,7 +7,9 @@
 //! placeholders that breathe while the library loads; the controller's hints at the bottom.
 
 use games::source::{Id, LastPlayed, Listed, Played, Runtime, Status};
-use iced::widget::{Space, button, column, container, float, image, pin, row, stack, text};
+use iced::widget::{
+    Space, button, column, container, float, image, pin, row, scrollable, stack, text,
+};
 use iced::{Alignment, ContentFit, Element, Length, Padding};
 use sherlock_ui::games::{self as look, text as t};
 use sherlock_ui::theme::palette;
@@ -247,9 +249,9 @@ impl App {
         .into()
     }
 
-    /// The home, after the board: « Reprendre » and « Pendant que tu joues », the downloads
-    /// when there are some, then « Bibliothèque » and its grid. Once the focus is in the grid
-    /// below its first line, the hero leaves room and the grid comes up.
+    /// The home, after the board: « Reprendre » and « Pendant que tu joues », then
+    /// « Bibliothèque » and its grid (a download shows its progress on its cover). Once the focus
+    /// is in the grid below its first line, the hero leaves room and the grid comes up.
     fn home(&self) -> Part<'_> {
         if !self.loaded {
             return self.skeleton();
@@ -268,15 +270,6 @@ impl App {
                     .height(look::HERO_HEIGHT),
             );
             room -= look::HERO_HEIGHT + look::GAP;
-            let downloading = self.downloading();
-            if !downloading.is_empty() && room >= self.shelf_height() {
-                parts = parts.push(self.shelf_view(2, &downloading));
-                room -= self.shelf_height() + look::GAP;
-            } else if !downloading.is_empty() {
-                // No room for its covers: its title says there is more below.
-                parts = parts.push(title(t::DOWNLOADS.get(), look::SECTION_TITLE_SIZE));
-                room = 0.0;
-            }
         }
         if room > 0.0 {
             parts = parts.push(self.grid_section(Tab::Library, start, room));
@@ -284,23 +277,19 @@ impl App {
         container(parts).height(Length::Fill).clip(true).into()
     }
 
-    /// The width of a cover of the grid, and of the shelf.
+    /// The width of a cover of the grid.
     pub fn cell_width(&self) -> f32 {
         (self.logical().width - 2.0 * look::MARGIN - (look::COLUMNS - 1) as f32 * look::GRID_GAP)
             / look::COLUMNS as f32
     }
 
     /// The height the page has between the header and the hints.
-    fn page_room(&self) -> f32 {
+    pub fn page_room(&self) -> f32 {
         self.logical().height
             - 2.0 * look::TOP
             - look::HEADER_HEIGHT
             - look::FOOTER_HEIGHT
             - 2.0 * look::GAP
-    }
-
-    fn shelf_height(&self) -> f32 {
-        look::SECTION_TITLE_SIZE * 1.4 + look::SMALL_GAP + look::COVER_HEIGHT + look::UNDER_COVER
     }
 
     /// A tab's grid under its title, whose lines slide up to keep the focus in view; `start`
@@ -329,67 +318,32 @@ impl App {
                 .spacing(look::SMALL_GAP)
                 .into();
         }
-        let line_height = look::COVER_HEIGHT + look::UNDER_COVER + look::GRID_GAP;
-        let visible =
-            (((room - look::SECTION_TITLE_SIZE * 1.4) / line_height).floor() as usize).max(1);
-        let lines: Vec<&[&Listed]> = games.chunks(look::COLUMNS).collect();
-        let focus_line = self.focus.row.saturating_sub(start);
-        let first = if self.focus.row >= start {
-            crate::app::first_shown(focus_line, lines.len(), visible)
-        } else {
-            0
-        };
+        let height = (room - look::GRID_TITLE).max(0.0);
         let cell = self.cell_width();
-        let shown = lines
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(visible)
-            .map(|(i, line)| {
-                let mut cells: Vec<Part<'_>> = line
-                    .iter()
-                    .enumerate()
-                    .map(|(column, game)| {
-                        let focused = self.focus.row == start + i && self.focus.column == column;
-                        self.cover(game, cell, focused)
-                    })
-                    .collect();
-                while cells.len() < look::COLUMNS {
-                    cells.push(Space::new().width(cell).into());
-                }
-                row(cells).spacing(look::GRID_GAP).into()
-            });
-        column![heading, column(shown).spacing(look::GRID_GAP)]
-            .spacing(look::SMALL_GAP)
-            .into()
-    }
-
-    /// The downloads' shelf: its covers slide so that the focused one stays in view.
-    fn shelf_view<'a>(&'a self, row_index: usize, games: &[&'a Listed]) -> Part<'a> {
-        let covers = games.iter().enumerate().map(|(column, game)| {
-            let focused = self.focus.row == row_index && self.focus.column == column;
-            self.cover(game, self.cell_width(), focused)
+        let lines = games.chunks(look::COLUMNS).enumerate().map(|(i, line)| {
+            let mut cells: Vec<Part<'_>> = line
+                .iter()
+                .enumerate()
+                .map(|(column, game)| {
+                    let focused = self.focus.row == start + i && self.focus.column == column;
+                    self.cover(game, cell, focused)
+                })
+                .collect();
+            while cells.len() < look::COLUMNS {
+                cells.push(Space::new().width(cell).into());
+            }
+            row(cells).spacing(look::GRID_GAP).into()
         });
-        let strip = row(covers).spacing(look::GRID_GAP);
-        let slide = -self.motion.slide(row_index);
-        let height = look::COVER_HEIGHT + look::UNDER_COVER;
-        let heading = row![
-            title(t::DOWNLOADS.get(), look::SECTION_TITLE_SIZE),
-            Space::new().width(Length::Fill),
-            muted(
-                sherlock_ui::t!("games-downloads-count", count = games.len()),
-                look::META_SIZE
-            ),
-        ]
-        .align_y(Alignment::Center);
-        column![
-            heading,
-            container(pin(strip).x(slide).width(Length::Fill).height(height))
-                .height(height)
-                .clip(true),
-        ]
-        .spacing(look::SMALL_GAP)
-        .into()
+        // A scrollable without bars: it lays every line out whole and clips them, and the
+        // interface moves it with the focus (`App::focus_changed`), never the user's wheel alone.
+        let list = scrollable(column(lines).spacing(look::GRID_GAP))
+            .id(crate::app::GRID)
+            .direction(scrollable::Direction::Vertical(
+                scrollable::Scrollbar::hidden(),
+            ))
+            .width(Length::Fill)
+            .height(height);
+        column![heading, list].spacing(look::SMALL_GAP).into()
     }
 
     /// A cover, its name and its state under it; focused, it grows over its neighbours with a

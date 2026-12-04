@@ -114,10 +114,9 @@ fn lays_the_home_out_as_the_board() {
     let targets = app.targets();
     assert_eq!(targets[0].len(), 5, "the way back and the four tabs");
     assert_eq!(targets[1], [Target::Play(id(1)), Target::Open(id(1))]);
-    assert_eq!(targets[2], [Target::Open(id(5))], "the downloads' shelf");
-    assert_eq!(app.grid_start(), 3);
-    assert_eq!(targets[3].len(), look::COLUMNS);
-    assert_eq!(targets[4].len(), 12 - look::COLUMNS);
+    assert_eq!(app.grid_start(), 2);
+    assert_eq!(targets[2].len(), look::COLUMNS);
+    assert_eq!(targets[3].len(), 12 - look::COLUMNS);
     assert_eq!(app.focused(), Some(Target::Play(id(1))));
 }
 
@@ -125,6 +124,10 @@ fn lays_the_home_out_as_the_board() {
 fn the_controller_walks_the_shelves_and_opens_a_game() {
     let mut app = app();
     let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    assert_eq!(app.focused(), Some(Target::Open(id(1))));
+    for _ in 0..4 {
+        let _ = app.update(Message::Press(Press::Move(Direction::Right)));
+    }
     assert_eq!(app.focused(), Some(Target::Open(id(5))));
     let _ = app.update(Message::Press(Press::Select));
     assert_eq!(app.screen, Screen::Game(id(5)));
@@ -226,10 +229,10 @@ fn a_shelf_keeps_the_focus_in_view() {
 fn the_background_follows_the_focused_game() {
     let mut app = app();
     let _ = app.update(Message::Press(Press::Move(Direction::Down)));
-    assert_eq!(app.motion.backdrop.as_deref(), Some("steam:5"));
-    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
     assert_eq!(app.motion.backdrop.as_deref(), Some("steam:1"));
-    assert_eq!(app.motion.previous.as_deref(), Some("steam:5"));
+    let _ = app.update(Message::Press(Press::Move(Direction::Right)));
+    assert_eq!(app.motion.backdrop.as_deref(), Some("steam:2"));
+    assert_eq!(app.motion.previous.as_deref(), Some("steam:1"));
 }
 
 #[test]

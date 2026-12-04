@@ -237,7 +237,7 @@ fn captures_of_the_screens() {
         capture(&app, &format!("home-{theme_name}"), BOARD);
 
         // Down to the grid's second line: the hero leaves room.
-        for _ in 0..3 {
+        for _ in 0..2 {
             press(&mut app, Press::Move(Direction::Down));
         }
         press(&mut app, Press::Move(Direction::Right));

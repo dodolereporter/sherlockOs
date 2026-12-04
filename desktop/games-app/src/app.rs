@@ -30,6 +30,9 @@ const SIGN_IN_MARK: &str = "sherlockos-steam-signin";
 
 pub type Sources = Arc<Vec<Box<dyn Source>>>;
 
+/// The id of the grids' scrollable, which the focus moves.
+pub const GRID: &str = "games-grid";
+
 /// The tabs of the header, as the board orders them; « Téléchargements » added.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tab {
@@ -399,15 +402,6 @@ impl App {
         self.game(id).is_some_and(|g| g.installed) && self.progress(id).is_none()
     }
 
-    /// The games of the downloads' shelf of the home.
-    pub fn downloading(&self) -> Vec<&Listed> {
-        self.full
-            .games
-            .iter()
-            .filter(|g| self.queued(&g.id) || self.progress(&g.id).is_some())
-            .collect()
-    }
-
     /// The games of a tab's grid.
     pub fn grid(&self, tab: Tab) -> Vec<&Listed> {
         let games = self.full.games.iter();
@@ -419,17 +413,10 @@ impl App {
         }
     }
 
-    /// The row of the home where the grid starts: after the header, the hero and the
-    /// downloads' shelf when there is one.
+    /// The row where a tab's grid starts: after the header, and the hero on the home.
     pub fn grid_start(&self) -> usize {
         match self.screen {
-            Screen::Tab(Tab::Library) => {
-                if self.downloading().is_empty() {
-                    2
-                } else {
-                    3
-                }
-            }
+            Screen::Tab(Tab::Library) => 2,
             _ => 1,
         }
     }
@@ -477,15 +464,6 @@ impl App {
                         }
                         None => Vec::new(),
                     });
-                    let downloading = self.downloading();
-                    if !downloading.is_empty() {
-                        rows.push(
-                            downloading
-                                .iter()
-                                .map(|g| Target::Open(g.id.clone()))
-                                .collect(),
-                        );
-                    }
                 }
                 for line in self.grid(*tab).chunks(look::COLUMNS) {
                     rows.push(line.iter().map(|g| Target::Open(g.id.clone())).collect());
@@ -672,12 +650,19 @@ impl App {
         self.motion
             .show_backdrop(game.as_ref().map(|g| g.as_str().to_owned()));
         self.motion.parallax_to(self.focus.column);
-        if self.screen == Screen::Tab(Tab::Library) && self.grid_start() == 3 && self.focus.row == 2
-        {
-            let count = self.downloading().len();
-            let first = first_shown(self.focus.column, count, self.shelf_capacity());
-            let step = self.cell_width() + look::GRID_GAP;
-            self.motion.slide_to(2, first, step);
+        let mut scroll = Task::none();
+        if let Screen::Tab(tab @ (Tab::Library | Tab::Recent | Tab::Favorites)) = self.screen {
+            let start = self.grid_start();
+            let line = look::COVER_HEIGHT + look::UNDER_COVER + look::GRID_GAP;
+            let mut room = self.page_room() - look::GRID_TITLE;
+            if tab == Tab::Library && self.focus.row <= start {
+                room -= look::HERO_HEIGHT + look::GAP;
+            }
+            let lines = self.grid(tab).len().div_ceil(look::COLUMNS);
+            let visible = ((room / line).floor() as usize).max(1);
+            let first = first_shown(self.focus.row.saturating_sub(start), lines, visible);
+            self.motion.slide_to(start, first, line);
+            scroll = self.scroll_grid();
         }
         match game {
             Some(id) => {
@@ -688,10 +673,21 @@ impl App {
                 if self.hero().is_some_and(|h| h.id == id) {
                     wanted.extend([Picture::Hero, Picture::Logo]);
                 }
-                Task::batch(wanted.into_iter().map(|p| self.picture(&id, p)))
+                let pictures: Vec<Task<Message>> =
+                    wanted.into_iter().map(|p| self.picture(&id, p)).collect();
+                Task::batch(pictures.into_iter().chain([scroll]))
             }
-            None => Task::none(),
+            None => scroll,
         }
+    }
+
+    /// Moves the grid to where its slide is now.
+    fn scroll_grid(&self) -> Task<Message> {
+        let offset = iced::widget::scrollable::AbsoluteOffset {
+            x: 0.0,
+            y: self.motion.slide(self.grid_start()),
+        };
+        iced::widget::operation::scroll_to(GRID, offset)
     }
 
     /// How many covers of a shelf fit across the screen.
@@ -715,7 +711,12 @@ impl App {
                 }
                 return self.refresh();
             }
-            Message::Frame(now) => self.motion.now = now,
+            Message::Frame(now) => {
+                self.motion.now = now;
+                if self.motion.sliding(self.grid_start()) {
+                    return self.scroll_grid();
+                }
+            }
             Message::Press(press) => {
                 self.controller = true;
                 self.last_pad = Some((press, Instant::now()));

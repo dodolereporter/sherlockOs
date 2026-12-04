@@ -121,9 +121,10 @@ in `sherlock_ui::games` and `locales/*/games.ftl`.
   hero picture, with « Jouer » and « Options » and the chips « Proton » or « Natif », « Carte
   NVIDIA » (the dedicated card's maker) and « Manette prête »; « Pendant que tu joues » with the
   notifications, the containers paused while a game runs, the two cards (the dedicated one, on
-  which the games run, in cream) and Sherlock's word; the downloads' shelf when there are some;
-  the grid of covers, six per line, with the state beside each name (« Proton » or « Natif », the
-  percentage of a download, « En attente », « Pas installé »…).
+  which the games run, in cream) and Sherlock's word; then the grid of covers, six per line, its
+  first line under the hero and the next one peeking, with the state beside each name
+  (« Proton » or « Natif », the percentage of a download, with its bar on the cover,
+  « En attente », « Pas installé »…).
 - **« Récents », « Favoris »**: their grid. « Favoris » is ours
   (`$XDG_CONFIG_HOME/sherlockos/games-favorites`, one id per line): a game of any source can be
   one, from « Ajouter aux favoris » on its page.
@@ -173,8 +174,9 @@ its Documents' link come from `Source::details`, read with the library.
   over its picture and a green glow under it. A new screen comes in from 18 pixels lower under a
   veil that fades in 260 ms. Every movement is an eased tween read at the frame's time; frames
   are asked for only while something moves.
-- **Scrolling**: the grid's lines slide up to keep the focus in view and the hero leaves room once
-  the focus is below the grid's first line; the downloads' shelf slides sideways.
+- **Scrolling**: the grid is a scrollable without bars that the focus moves (a 220 ms slide,
+  `iced::widget::operation::scroll_to`), so that its lines are laid out whole and clipped; the hero
+  leaves room once the focus is below the grid's first line.
 - **Loading**: until the library is read once, placeholders of the hero, the panel and a line of
   covers breathe between two opacities.
 - **Pictures** are cropped to the box they fill, with their corners rounded, by the interface
