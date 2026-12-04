@@ -13,14 +13,17 @@
 # --root: the system the theme and GRUB's messages are read from (/ by default; the disk build
 # gives the folder of the image). --grub-dir: GRUB's folder on the EFI partition, /efi/grub by
 # default. --scale: 2 for a screen of 1600 lines or more, read from the kernel's displays when
-# left out. --gfxmode: GRUB's screen mode, auto (the firmware's, the panel's own) by default; the
+# left out. --gfxmode: GRUB's screen mode; left out, the native mode of the panel (<WxH>,auto),
+# read from the kernel's displays, and auto (the firmware's own) where there is none to read; the
 # bench's disk asks for 1920x1080. --no-probe: kept for the callers of before; nothing is probed.
+# SHERLOCKOS_DRM_DIR: a folder of displays to read in place of /sys/class/drm (the tests').
 set -euo pipefail
 
 root=/
 grub_dir=/efi/grub
 scale=""
-gfxmode=auto
+gfxmode=
+drm_dir="${SHERLOCKOS_DRM_DIR:-}"
 
 fail() {
     printf 'sherlockos-boot-theme: %s\n' "$*" >&2
@@ -46,14 +49,31 @@ fi
 theme="$root/usr/share/sherlockos/boot-theme"
 [[ -f "$theme/1x/theme.txt" ]] || fail "no theme in $theme"
 
-# The highest preferred mode of the connected screens: 2 from 1600 lines.
+# The native mode of the panel: the preferred mode, the first the kernel lists, of the internal
+# screen (eDP, LVDS, DSI) when it is connected, of the first connected screen otherwise. Only
+# the running system has displays to read, not a disk image being built.
+native=""
+[[ -n "$drm_dir" || "$root" != / ]] || drm_dir=/sys/class/drm
+if [[ -n "$drm_dir" && -d "$drm_dir" ]]; then
+    for kind in eDP LVDS DSI ""; do
+        for status in "$drm_dir"/card*-*"$kind"*/status; do
+            [[ -f "$status" && "$(cat "$status")" == connected ]] || continue
+            mode="$(head -n 1 "${status%/status}/modes" 2>/dev/null || true)"
+            [[ "$mode" =~ ^([0-9]+x[0-9]+) ]] || continue
+            native="${BASH_REMATCH[1]}"
+            break 2
+        done
+    done
+fi
+# 2 from 1600 lines (a 2560 by 1600 laptop, a 4K screen).
 if [[ -z "$scale" ]]; then
     scale=1
-    for status in /sys/class/drm/card*-*/status; do
-        [[ -f "$status" && "$(cat "$status")" == connected ]] || continue
-        mode="$(head -n 1 "${status%/status}/modes" 2>/dev/null || true)"
-        [[ "$mode" =~ ^[0-9]+x([0-9]+) ]] && ((BASH_REMATCH[1] >= 1600)) && scale=2
-    done
+    [[ "$native" =~ x([0-9]+)$ ]] && ((BASH_REMATCH[1] >= 1600)) && scale=2
+fi
+# GRUB's list: the native mode first, then whatever the firmware offers when it has not that one.
+if [[ -z "$gfxmode" ]]; then
+    gfxmode=auto
+    [[ -z "$native" ]] || gfxmode="$native,auto"
 fi
 [[ "$scale" == 1 || "$scale" == 2 ]] || fail "the scale is 1 or 2: $scale"
 [[ "$gfxmode" =~ ^(auto|[0-9]+x[0-9]+)(,(auto|[0-9]+x[0-9]+))*$ ]] || fail "not a GRUB mode: $gfxmode"
