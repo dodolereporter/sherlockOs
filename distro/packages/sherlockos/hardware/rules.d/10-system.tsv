@@ -1,0 +1,16 @@
+# Rules of the makers' own tools, matched on the machine's description of itself (DMI, ACPI, WMI).
+# Format and meaning of each column: docs/adr/0063-drivers-by-component.md and docs/hardware.md.
+#
+# match	packages	reason	options
+#
+# ASUS: asusctl (keyboard light, fans, charge limit) and supergfxctl, through our package. The
+# firmware's WMI interface of asus-wmi and the ACPI devices of ASUS's hotkeys name an ASUS machine
+# whose DMI vendor is not ASUS's (a rebranded board, a barebone).
+dmi sys_vendor=ASUSTeK*	sherlockos-hw-asus	ASUS machine (DMI vendor)	key
+wmi 97845ED0-4E6D-11DE-8A39-0800200C9A66	sherlockos-hw-asus	asus-wmi interface in the firmware	key
+acpi ATK4001	sherlockos-hw-asus	ASUS wireless hotkey device in ACPI	key
+# Framework: its embedded controller's tool (charge limit, fan, firmware versions), in Arch's extra.
+dmi sys_vendor=Framework	framework-system	Framework laptop (DMI vendor)
+# Not in Arch's repositories, so not proposed: MSI's msi-ec (the embedded controller of MSI
+# laptops), Lenovo's Legion tools (the kernel's own drivers cover the Legion's basics). They are
+# AUR packages; adding one here needs it in our repository first (ADR 0063).

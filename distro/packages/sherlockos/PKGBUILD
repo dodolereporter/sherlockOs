@@ -591,6 +591,9 @@ package_sherlockos-hardware() {
   cd "sherlockos-$pkgver"
   local folder=distro/packages/sherlockos/hardware
   install -Dm755 "$folder/sherlockos-hardware-packages" "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  # Its rules: which package a PCI or USB device, a DMI, ACPI or WMI description asks for
+  # (ADR 0063), published with the package.
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/hardware/rules.d" "$folder"/rules.d/*.tsv
   # What a system installed without them is offered in the session, then installed after the
   # user agreed, with an administrator's password (lot S-23b).
   install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-offer" \
