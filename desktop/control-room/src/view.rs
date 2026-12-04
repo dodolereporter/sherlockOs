@@ -2,6 +2,7 @@
 //! top, the page on the right. In a narrow window the sidebar folds away; a button of the
 //! title bar slides it back over the page.
 
+use iced::widget::text::IntoFragment;
 use iced::widget::{
     Column, Row, column, container, mouse_area, opaque, responsive, rich_text, row, space, span,
     stack, svg,
@@ -476,4 +477,25 @@ pub(crate) fn leading_icon<'a>(icon: Icon) -> Element<'a, Message> {
             ..Padding::ZERO
         })
         .into()
+}
+
+/// An action under way: a turning arc and what is being done, on one line.
+pub(crate) fn busy_line<'a>(what: impl IntoFragment<'a>) -> Element<'a, Message> {
+    row![ui::spinner(metrics::SPINNER), ui::description(what)]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// A failure: the warning picture and what happened, in the salmon colour, so that it is not
+/// taken for a help line.
+pub(crate) fn error_line<'a>(what: impl IntoFragment<'a>) -> Element<'a, Message> {
+    let tint = color::palette().salmon_text;
+    row![
+        ui::icon(Icon::Warning, metrics::ICON_SIZE, tint),
+        ui::description(what).color(tint)
+    ]
+    .spacing(metrics::GAP_ICON)
+    .align_y(Alignment::Center)
+    .into()
 }
