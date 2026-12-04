@@ -988,7 +988,7 @@ mod tests {
             Duration::ZERO,
         );
         let said = c.exchanges[0].failure.clone().unwrap_or_default();
-        assert!(said.starts_with("Claude Code isn't installed."), "{said}");
+        assert!(said.starts_with("Claude Code is not installed."), "{said}");
         sherlock_ui::i18n::set_thread_language(None);
         let mut c = running("Bonjour");
         c.closed(Duration::ZERO);

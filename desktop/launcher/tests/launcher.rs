@@ -683,7 +683,7 @@ fn the_journal_shows_what_sherlock_did_by_conversation_or_all() {
     {
         let mut ui = Simulator::with_size(launcher::settings(), size, launcher.view_panel());
         assert!(ui.find("restart, avec ton accord").is_ok());
-        assert!(ui.find("A lu : list_packages").is_ok());
+        assert!(ui.find("Lecture : list_packages").is_ok());
         assert!(
             ui.find("create_sandbox, avec ton accord").is_err(),
             "before the conversation"
