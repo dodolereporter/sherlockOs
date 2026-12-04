@@ -26,6 +26,7 @@ pub mod dock;
 pub mod drag;
 pub mod evidence;
 pub mod games;
+pub mod games_compat;
 pub mod gpu;
 pub mod greeter;
 pub mod i18n;
