@@ -13,6 +13,7 @@ use sherlock_ui::{color, ellipsis::ellipsis, metrics, theme, typography};
 use crate::app::{App, Message};
 use crate::search::Setting;
 use crate::users::{Account, Form, Msg, Read, Target, form_problem, form_ready};
+use crate::view::{busy_line, error_line};
 
 fn us(message: Msg) -> Message {
     Message::Users(message)
@@ -103,13 +104,16 @@ impl App {
     /// What the last change of `target` came to, if it went wrong; « Mot de passe changé »
     /// once a password was.
     fn outcome(&self, target: &Target) -> Option<Element<'_, Message>> {
+        if self.users.busy.as_ref() == Some(target) {
+            return Some(busy_line(t::WORKING));
+        }
         let (at, result) = self.users.outcome.as_ref()?;
         if at != target {
             return None;
         }
         let p = color::palette();
         match result {
-            Err(failure) => Some(note(failure.text(), p.salmon_text)),
+            Err(failure) => Some(error_line(failure.text())),
             Ok(()) if self.users.password_changed => {
                 Some(note(t::PASSWORD_CHANGED.get(), p.accent_text))
             }

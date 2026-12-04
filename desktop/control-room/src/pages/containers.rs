@@ -13,6 +13,7 @@ use sherlock_ui::{color, ellipsis::ellipsis, metrics, typography};
 use crate::app::{App, Message};
 use crate::containers::{Container, Engine, Msg, State};
 use crate::search::Setting;
+use crate::view::{busy_line, error_line};
 
 fn docker(message: Msg) -> Message {
     Message::Containers(message)
@@ -40,10 +41,7 @@ impl App {
             Engine::Stopped => (
                 t::DOCKER_STATE_STOPPED,
                 Tone::Warning,
-                match state.start_refused {
-                    true => t::DOCKER_START_REFUSED.get().to_owned(),
-                    false => t::DOCKER_STOPPED.get().to_owned(),
-                },
+                t::DOCKER_STOPPED.get().to_owned(),
             ),
             Engine::Denied => (
                 t::DOCKER_STATE_DENIED,
@@ -55,10 +53,17 @@ impl App {
             .spacing(metrics::GAP_ICON)
             .align_y(Alignment::Center);
         if *engine == Engine::Stopped {
-            let start = ui::secondary_button(t::START.get(), Some(docker(Msg::StartService)));
-            control = control.push(start);
+            control = control.push(match state.starting {
+                true => busy_line(t::WORKING),
+                false => {
+                    ui::secondary_button(t::START.get(), Some(docker(Msg::StartService))).into()
+                }
+            });
         }
-        let service = self.row(Setting::DockerService, width, help, control.into(), false);
+        let mut service = self.row(Setting::DockerService, width, help, control.into(), false);
+        if state.start_refused && *engine == Engine::Stopped {
+            service = column![service, error_line(t::DOCKER_START_REFUSED)].into();
+        }
         let docs = ui::secondary_button(
             t::OPEN.get(),
             self.browser_on(crate::containers::DOCS)
@@ -148,13 +153,15 @@ impl App {
             .busy
             .is_none()
             .then(|| docker(Msg::Toggle(c.id.clone())));
-        row![
-            container(texts).width(Length::Fill),
-            ui::secondary_button(action.get(), press),
-        ]
-        .spacing(metrics::GAP_ROW)
-        .align_y(Alignment::Center)
-        .padding([metrics::GAP_ICON, 0.0])
-        .into()
+        let control: Element<'_, Message> = if state.busy.as_deref() == Some(c.id.as_str()) {
+            busy_line(t::WORKING)
+        } else {
+            ui::secondary_button(action.get(), press).into()
+        };
+        row![container(texts).width(Length::Fill), control]
+            .spacing(metrics::GAP_ROW)
+            .align_y(Alignment::Center)
+            .padding([metrics::GAP_ICON, 0.0])
+            .into()
     }
 }
