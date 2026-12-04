@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- The charge limit of the battery, set from Control Room's « Énergie » page (lot H-10). It
+<!-- The charge limit of the battery, set from Control Room's Energy page (lot H-10). It
      changes nothing the user could not undo and wears nothing: the person at the keyboard may
      do it without a password, as the brightness. -->
 <policyconfig>

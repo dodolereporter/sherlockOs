@@ -1,6 +1,6 @@
 [Unit]
 Description=Write the kept battery charge limit again
-# Only once the user chose a limit (Control Room, « Énergie »): the firmware forgets it at a
+# Only once the user chose a limit (Control Room, Energy page): the firmware forgets it at a
 # restart on many machines.
 ConditionPathExists=/var/lib/sherlockos/charge-limit
 ConditionPathExistsGlob=/sys/class/power_supply/*/charge_control_end_threshold

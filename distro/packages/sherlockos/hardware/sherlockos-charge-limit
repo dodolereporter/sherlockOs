@@ -1,5 +1,5 @@
 #!/bin/sh
-# Limits how far the battery charges (lot H-10), for the « Énergie » page of Control Room, as root
+# Limits how far the battery charges (lot H-10), for the Energy page of Control Room, as root
 # through pkexec (polkit action org.sherlockos.charge-limit). The firmware keeps the limit in
 # `charge_control_end_threshold` of each battery, which many machines forget at a restart: the
 # value asked is kept in /var/lib/sherlockos/charge-limit and written again at each start by
