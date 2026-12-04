@@ -17,6 +17,7 @@ fn main() -> ExitCode {
         .init();
     tracing::info!(?renderer, "renderer");
     sherlock_ui::i18n::init();
+    terminal::menubar::enable();
     let launch = match args::parse(std::env::args().skip(1)) {
         Ok(launch) => launch,
         Err(error) => {

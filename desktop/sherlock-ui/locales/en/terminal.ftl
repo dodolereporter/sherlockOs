@@ -137,3 +137,4 @@ terminal-key-new-tab = Ctrl+Shift+T
 terminal-key-new-window = Ctrl+Shift+N
 terminal-key-sidebar = Ctrl+Shift+B
 terminal-key-clear = Ctrl+Shift+K
+terminal-palette-entry = Command palette

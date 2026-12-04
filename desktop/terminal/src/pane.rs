@@ -409,6 +409,16 @@ impl Pane {
         cursor.max(last) + 1
     }
 
+    /// The screen rows of a running command's output, from `start` (from the top of the
+    /// history): the first one on the screen, and how many are in use.
+    pub fn output_rows(&self, start: usize) -> (usize, usize) {
+        let history = self.term.lock().grid().history_size();
+        let first = start.saturating_sub(history);
+        let used = self.used_rows();
+        let first = first.min(used.saturating_sub(1));
+        (first, used - first)
+    }
+
     /// What the user typed at the prompt, and whether the cursor stands at its end.
     pub fn typed(&self) -> Option<(String, bool)> {
         let (line, column) = self.session.input?;

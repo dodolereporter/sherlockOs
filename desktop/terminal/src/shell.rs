@@ -35,6 +35,7 @@ pub fn run(launch: Launch) -> Result<(), iced_exwlshell::Error> {
     let boot = move || {
         let client = sherlock_app::conversations::client();
         let mut app = App::new(launch.clone(), client);
+        app.load_history();
         let open = app.open_window(window());
         (app, open)
     };

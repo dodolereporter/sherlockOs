@@ -24,7 +24,7 @@ pub const PADDING: f32 = 8.0;
 /// its dot.
 pub const TAB_BAR_HEIGHT: f32 = 38.0;
 pub const TAB_PADDING: f32 = 14.0;
-pub const TAB_MAX_WIDTH: f32 = 220.0;
+pub const TAB_MAX_WIDTH: f32 = 280.0;
 pub const TAB_LINE: f32 = 2.0;
 pub const TAB_DOT: f32 = 7.0;
 /// The button that opens a tab: its size and radius.
@@ -484,6 +484,7 @@ pub mod text {
     pub const ACTION_ZOOM_IN: Tr = Tr("terminal-action-zoom-in");
     pub const ACTION_ZOOM_OUT: Tr = Tr("terminal-action-zoom-out");
     pub const ACTION_ZOOM_RESET: Tr = Tr("terminal-action-zoom-reset");
+    pub const HINT_PALETTE_ENTRY: Tr = Tr("terminal-palette-entry");
     pub const MENU_FILE: Tr = Tr("terminal-menu-file");
     pub const MENU_EDIT: Tr = Tr("terminal-menu-edit");
     pub const MENU_VIEW: Tr = Tr("terminal-menu-view");

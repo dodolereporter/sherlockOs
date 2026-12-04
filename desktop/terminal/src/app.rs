@@ -82,6 +82,8 @@ pub enum Message {
     PaletteSubmit,
     PaletteChoose(usize),
     ClosePalette,
+    /// The menus in the bar: served, or an entry clicked.
+    MenuBar(crate::menubar::Event),
 }
 
 /// What a block's buttons do.
@@ -207,6 +209,8 @@ pub struct App {
     pub selected: Option<String>,
     /// Sherlock under the failed blocks, by pane and block.
     pub help: HashMap<(PaneId, u64), crate::help::Help>,
+    /// The menus served in the bar, to tell them the sidebar's state.
+    menubar: Option<crate::menubar::MenuBar>,
     /// The time the prompt shows, fixed: for the captures. The machine's otherwise.
     pub clock: Option<String>,
 }
@@ -248,6 +252,7 @@ impl App {
             selected: None,
             help: HashMap::new(),
             clock: None,
+            menubar: None,
         }
     }
 
@@ -256,6 +261,18 @@ impl App {
         let shell = crate::integration::Shell::of(&crate::integration::user_shell());
         if let Some(kind) = shell.history() {
             self.history = crate::history::History::load(kind);
+        }
+    }
+
+    pub fn menubar_state(&self) -> crate::menubar::State {
+        crate::menubar::State {
+            sidebar: self.sidebar,
+        }
+    }
+
+    fn sync_menubar(&self) {
+        if let Some(menubar) = &self.menubar {
+            menubar.update(self.menubar_state());
         }
     }
 
@@ -518,6 +535,15 @@ impl App {
             }
             Message::PaletteChoose(index) => return self.palette_choose(index),
             Message::ClosePalette => self.palette = None,
+            Message::MenuBar(crate::menubar::Event::Ready(menubar)) => {
+                menubar.update(self.menubar_state());
+                self.menubar = Some(menubar);
+            }
+            Message::MenuBar(crate::menubar::Event::Click(action)) => {
+                let task = self.action(action);
+                self.sync_menubar();
+                return task;
+            }
             Message::Window(action) => {
                 let Some(id) = self.main else {
                     return Task::none();
@@ -680,7 +706,10 @@ impl App {
             Action::Palette => return self.open_palette(PaletteMode::Commands),
             Action::History => return self.open_palette(PaletteMode::History),
             Action::Ask => return self.open_palette(PaletteMode::Ask),
-            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::ToggleSidebar => {
+                self.sidebar = !self.sidebar;
+                self.sync_menubar();
+            }
             Action::CopyOutput => {
                 let last = self.focused().and_then(|p| p.session.blocks.last());
                 if let Some(block) = last {
@@ -1280,7 +1309,16 @@ impl App {
         } else {
             Subscription::none()
         };
+        let menubar = if crate::menubar::enabled() {
+            Subscription::run_with(crate::menubar::Start(self.menubar_state()), |start| {
+                crate::menubar::events(start.0.clone())
+            })
+            .map(Message::MenuBar)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
+            menubar,
             palette_keys,
             notes,
             followed,

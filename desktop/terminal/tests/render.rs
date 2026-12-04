@@ -508,6 +508,7 @@ mod tests {
         let cell = cell_size(look::FONT_SIZE);
         let mut pane = Pane::detached(1, size, cell);
         pane.context = board_context(&folder);
+        pane.shell = terminal::integration::Shell::Zsh;
         app.add_tab(pane);
         let mut api = Pane::detached(2, size, cell);
         api.context.directory = Some(format!("{}/Projets/api-spring", home()).into());
@@ -661,12 +662,46 @@ mod tests {
         marked(
             &mut app,
             1,
-            b"\x1b]133;C;cmdline_url=just%20test-boot\x07\x1b[1mQEMU\x1b[0m d\xc3\xa9marre l'image\r\n\
+            b"\r\x1b[Kjust test-boot\r\n\x1b]133;C;cmdline_url=just%20test-boot\x07\x1b[1mQEMU\x1b[0m d\xc3\xa9marre l'image\r\n\
               \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x80\xe2\x94\x90 \xe2\x95\x94\xe2\x95\x90\xe2\x95\x90\xe2\x95\x97 \xe2\x96\x88\xe2\x96\x84\xe2\x96\x80 \xe2\x96\x91\xe2\x96\x92\xe2\x96\x93\r\n\
               \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80\xe2\x94\x98 \xe2\x95\x9a\xe2\x95\x90\xe2\x95\x90\xe2\x95\x9d \xe2\x95\xad\xe2\x94\x80\xe2\x95\xae\r\n",
         );
         assert!(app.panes[&1].session.running.is_some());
         assert!(found_at(&app, "just test-boot", BOARD));
         capture_at(&app, "terminal-running", BOARD);
+    }
+
+    #[test]
+    fn a_real_bash_makes_blocks_through_its_marks() {
+        let shell = terminal::integration::user_shell();
+        if terminal::integration::Shell::of(&shell) != terminal::integration::Shell::Bash
+            || !terminal::integration::enabled()
+        {
+            return;
+        }
+        let (sender, mut receiver) = mpsc::unbounded();
+        let size = GridSize {
+            columns: 60,
+            lines: 12,
+        };
+        let pane = Pane::spawn(8, &Launch::default(), size, (8.0, 18.0), sender).unwrap();
+        let prompt = wait_for(&mut receiver, |n| {
+            matches!(n, Note::Block(terminal::blocks::BlockEvent::Prompt))
+        });
+        assert!(prompt, "no prompt mark from bash");
+        pane.write(b"echo bonjour; false\r".to_vec());
+        let mut finished = None;
+        let ok = wait_for(&mut receiver, |n| match n {
+            Note::Block(terminal::blocks::BlockEvent::Finished { code, output, .. }) => {
+                finished = Some((*code, output.text()));
+                true
+            }
+            _ => false,
+        });
+        assert!(ok, "no end mark from bash");
+        let (code, text) = finished.unwrap();
+        assert_eq!(code, Some(1));
+        assert_eq!(text, "bonjour");
+        pane.write(b"exit\r".to_vec());
     }
 }

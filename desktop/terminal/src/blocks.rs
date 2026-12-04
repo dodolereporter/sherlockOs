@@ -85,6 +85,8 @@ pub enum BlockEvent {
     Started {
         command: String,
         at: Instant,
+        /// The first row of its output, from the top of the history.
+        start: usize,
     },
     /// It ended: its code when given, its output.
     Finished {
@@ -197,6 +199,7 @@ impl Tracker {
                 note(BlockEvent::Started {
                     command: command.trim().to_owned(),
                     at: Instant::now(),
+                    start,
                 });
             }
             Mark::Finished(code) => {
@@ -272,6 +275,8 @@ pub struct Running {
     pub directory: Option<PathBuf>,
     pub branch: Option<String>,
     pub started: Instant,
+    /// The first row of its output, from the top of the history.
+    pub start: usize,
 }
 
 /// The blocks of a pane, and what its shell is doing.
@@ -299,13 +304,14 @@ impl Session {
             }
             BlockEvent::Input(line, column) => self.input = Some((line, column)),
             BlockEvent::Directory(path) => self.directory = Some(path),
-            BlockEvent::Started { command, at } => {
+            BlockEvent::Started { command, at, start } => {
                 self.input = None;
                 self.running = Some(Running {
                     command,
                     directory: self.directory.clone(),
                     branch,
                     started: at,
+                    start,
                 });
             }
             BlockEvent::Finished { code, output, at } => {

@@ -256,18 +256,13 @@ impl App {
                 typography::UI
             };
             name = name.push(ui::ellipsis(label).font(font));
-            if self.tabs.len() > 1 {
-                name = name.push(ui::icon_button(
-                    Icon::Close,
-                    t::CLOSE_TAB.get(),
-                    Some(Message::CloseTab(index)),
-                ));
-            }
+            // As on the board, no cross: a middle click or Ctrl + Shift + W closes a tab.
             let tab_button = button(container(name).center_y(Length::Fill))
                 .padding([0.0, look::TAB_PADDING])
                 .height(Length::Fill)
                 .on_press(Message::SelectTab(index))
                 .style(look::tab(active));
+            let tab_button = mouse_area(tab_button).on_middle_press(Message::CloseTab(index));
             let line = container(space())
                 .width(Length::Fill)
                 .height(look::TAB_LINE);
@@ -397,7 +392,10 @@ impl App {
                 None,
                 Vec::new(),
             );
-            let live = grid::grid(pane, keys, self.font_size, None, size).rows(pane.used_rows());
+            let (first, rows) = pane.output_rows(running.start);
+            let live = grid::grid(pane, keys, self.font_size, None, size)
+                .rows(rows)
+                .from_row(first);
             list = list.push(
                 container(column![header, live].spacing(look::BLOCK_ROW_GAP))
                     .padding([look::BLOCK_PADDING.0, look::BLOCK_PADDING.1])
@@ -559,7 +557,13 @@ impl App {
             .style(look::sherlock_button(primary))
             .into()
         };
-        let mark = ui::logo(sherlock_ui::logo::Logo::Color, look::SHERLOCK_MARK);
+        let mark = svg(svg::Handle::from_memory(
+            sherlock_ui::app_icon::AppIcon::Sherlock
+                .at(look::SHERLOCK_MARK, 1.0)
+                .as_bytes(),
+        ))
+        .width(look::SHERLOCK_MARK)
+        .height(look::SHERLOCK_MARK);
         let content: Element<'a, Message> = match help {
             Help::Dismissed => return space().into(),
             Help::Said(said) => row![
@@ -598,7 +602,8 @@ impl App {
                         text(t::SHERLOCK_DESTRUCTIVE.get())
                             .font(typography::UI)
                             .size(typography::SMALL_SIZE)
-                            .color(p.salmon_text),
+                            // On the cream, the light theme's salmon reads in both themes.
+                            .color(color::Palette::LIGHT.salmon_text),
                     );
                 }
                 row![
@@ -682,7 +687,15 @@ impl App {
         let live = grid::grid(pane, keys, self.font_size, None, size)
             .rows(pane.used_rows())
             .prompt(ghost);
-        let mut input = row![ui::icon(Icon::Chevron, look::CHEVRON, p.accent_text), live,]
+        let line = grid::cell_size(self.font_size).1;
+        let chevron = container(path_icon(
+            Icon::Chevron.path(),
+            look::CHEVRON,
+            look::CHEVRON_STROKE,
+            p.accent_text,
+        ))
+        .center_y(line);
+        let mut input = row![chevron, live]
             .spacing(metrics::GAP_ICON)
             .align_y(Alignment::Start);
         if has_ghost {
@@ -935,8 +948,13 @@ impl App {
             column![field, list].spacing(metrics::GAP_ICON),
             look::PALETTE_WIDTH,
         );
-        let veil = mouse_area(container(space()).width(Length::Fill).height(Length::Fill))
-            .on_press(Message::ClosePalette);
+        let veil = mouse_area(
+            container(space())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(theme::scrim),
+        )
+        .on_press(Message::ClosePalette);
         let x = ((self.size.width - look::PALETTE_WIDTH) / 2.0).max(0.0);
         stack![veil, pin(panel).x(x).y(look::PALETTE_TOP)]
             .width(Length::Fill)

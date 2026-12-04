@@ -75,6 +75,8 @@ pub struct Grid<'a> {
     ghost: Option<String>,
     /// The shell waits at its prompt: Ctrl + K and Ctrl + R are the window's.
     at_prompt: bool,
+    /// The first screen row shown.
+    first: usize,
 }
 
 /// The grid of `pane`, `size` cells of the room it is given.
@@ -95,6 +97,7 @@ pub fn grid<'a>(
         padding: (look::PADDING, look::PADDING),
         ghost: None,
         at_prompt: false,
+        first: 0,
     }
 }
 
@@ -103,6 +106,12 @@ impl Grid<'_> {
     pub fn rows(mut self, rows: usize) -> Self {
         self.rows = Some(rows.max(1));
         self.padding = (0.0, 0.0);
+        self
+    }
+
+    /// Starts at screen row `first`: the rows above (the command's line) are the header's.
+    pub fn from_row(mut self, first: usize) -> Self {
+        self.first = first;
         self
     }
 
@@ -119,12 +128,13 @@ impl Grid<'_> {
     }
 
     fn geometry(&self, bounds: Rectangle) -> Geometry {
+        let lift = self.first as f32 * self.cell().1;
         Geometry {
-            origin: iced::Point::new(bounds.x + self.padding.0, bounds.y + self.padding.1),
+            origin: iced::Point::new(bounds.x + self.padding.0, bounds.y + self.padding.1 - lift),
             cell: self.cell(),
             size: GridSize {
                 columns: self.size.columns,
-                lines: self.rows.unwrap_or(self.size.lines).min(self.size.lines),
+                lines: (self.first + self.rows.unwrap_or(self.size.lines)).min(self.size.lines),
             },
         }
     }
@@ -579,7 +589,7 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
         };
         let visible = |point: Point| {
             let line = point.line.0 + offset as i32;
-            (0..geometry.size.lines as i32)
+            (self.first as i32..geometry.size.lines as i32)
                 .contains(&line)
                 .then_some(line as usize)
         };
