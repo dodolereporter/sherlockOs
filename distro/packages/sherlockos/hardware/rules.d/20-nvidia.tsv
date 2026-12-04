@@ -1,0 +1,13 @@
+# NVIDIA's graphics cards by generation (PCI vendor 10de, display class 03: not the card's sound
+# chip, class 04). NVIDIA's open modules drive Turing and later, whose device IDs start at 1e00; an
+# older card (Kepler, Maxwell, Pascal, Volta) stays on the kernel's nouveau, which needs only its
+# firmware. Both kernels of the kernel set get the modules (ADR 0042, docs/kernels.md). The
+# generations below are the ranges of the device IDs, each as NVIDIA's PCI ID list gives them.
+#
+# match	packages	reason	options
+pci 10de:1e00-1fff class=03	nvidia-open nvidia-open-lts	NVIDIA Turing (RTX 20, GTX 16)	key
+pci 10de:2000-25ff class=03	nvidia-open nvidia-open-lts	NVIDIA Ampere (RTX 30)	key
+pci 10de:2600-28ff class=03	nvidia-open nvidia-open-lts	NVIDIA Ada Lovelace (RTX 40)	key
+pci 10de:2900-2fff class=03	nvidia-open nvidia-open-lts	NVIDIA Blackwell (RTX 50)	key
+pci 10de:3000-ffff class=03	nvidia-open nvidia-open-lts	NVIDIA, later than Blackwell	key
+pci 10de:0000-1dff class=03	linux-firmware-nvidia	NVIDIA before Turing, on nouveau	key unless=nvidia-open

@@ -300,6 +300,7 @@ pub enum Setting {
     OtherNetwork,
     BatteryLevel,
     BatteryHealth,
+    ChargeLimit,
     Brightness,
     KeyLightColour,
     KeyLightEffect,
@@ -415,7 +416,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 134] = [
+    pub const ALL: [Self; 135] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -429,6 +430,7 @@ impl Setting {
         Self::OtherNetwork,
         Self::BatteryLevel,
         Self::BatteryHealth,
+        Self::ChargeLimit,
         Self::Brightness,
         Self::KeyLightColour,
         Self::KeyLightEffect,
@@ -573,6 +575,7 @@ impl Setting {
             ),
             Self::BatteryLevel => (Energy, t::BATTERY_LEVEL.get(), t::BATTERY_WORDS.get()),
             Self::BatteryHealth => (Energy, t::BATTERY_HEALTH.get(), t::BATTERY_WORDS.get()),
+            Self::ChargeLimit => (Energy, t::CHARGE_LIMIT.get(), t::CHARGE_LIMIT_WORDS.get()),
             Self::Brightness => (Energy, t::BRIGHTNESS.get(), t::BRIGHTNESS_WORDS.get()),
             Self::KeyLightColour => (KeyLight, t::KEYLIGHT_COLOUR.get(), t::KEYLIGHT_WORDS.get()),
             Self::KeyLightEffect => (KeyLight, t::KEYLIGHT_EFFECT.get(), t::KEYLIGHT_WORDS.get()),

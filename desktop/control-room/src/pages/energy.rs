@@ -9,7 +9,7 @@ use system_services::battery::State;
 use system_services::power::Profile;
 
 use crate::app::{App, Change, Delay, Message, delays};
-use crate::energy::Msg;
+use crate::energy::{CHARGE_LIMITS, Msg};
 use crate::search::Setting;
 use crate::settings::File;
 
@@ -39,6 +39,26 @@ impl App {
                 };
                 let value = ui::body(t::threshold(health));
                 rows.push(self.row(Setting::BatteryHealth, width, help, value.into(), false));
+            }
+            if let Some(limit) = read.and_then(|r| r.charge_limit) {
+                let labels = [t::CHARGE_LIMIT_60, t::CHARGE_LIMIT_80, t::CHARGE_LIMIT_100];
+                let choices: Vec<_> = CHARGE_LIMITS
+                    .into_iter()
+                    .zip(labels)
+                    .map(|(value, label)| {
+                        let pick = Message::Energy(Msg::ChargeLimit(value));
+                        (label, limit == value, Some(pick))
+                    })
+                    .collect();
+                let help = match self.energy.charge_limit_refused {
+                    true => t::CHARGE_LIMIT_REFUSED.get().to_owned(),
+                    false if CHARGE_LIMITS.contains(&limit) => {
+                        t::CHARGE_LIMIT_HELP.get().to_owned()
+                    }
+                    false => t::charge_limit_other(limit),
+                };
+                let control = ui::segmented(choices);
+                rows.push(self.row(Setting::ChargeLimit, width, help, control, true));
             }
             cards.push(self.card(Some(t::BATTERY_CARD.get()), rows));
         }

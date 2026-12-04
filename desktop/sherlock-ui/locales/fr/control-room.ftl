@@ -962,6 +962,15 @@ cr-reco-snapshot-now = Créer un point de retour
 cr-reco-restart-services = Relancer
 cr-reco-add-flathub = Ajouter Flathub
 
+cr-charge-limit = Limite de charge
+cr-charge-limit-help = Arrêter la charge avant 100 % ménage la batterie. À 80 %, elle dure plus longtemps.
+cr-charge-limit-refused = La limite n'a pas pu être changée.
+cr-charge-limit-other = La charge s'arrête à { $limit } %, réglée par un autre outil. Choisis une limite pour la remplacer.
+cr-charge-limit-60 = 60 %
+cr-charge-limit-80 = 80 %
+cr-charge-limit-100 = 100 %
+cr-charge-limit-words = batterie charge limite seuil 80 usure autonomie branché secteur
+
 cr-keylight = Éclairage du clavier
 cr-keylight-about = La couleur, l'effet et la force de la lumière du clavier.
 cr-keylight-none = Aucun clavier lumineux n'a été trouvé sur cet ordinateur.
@@ -984,4 +993,10 @@ cr-keylight-breathe = Respiration
 cr-keylight-rainbow-cycle = Arc-en-ciel
 cr-keylight-rainbow-wave = Vague arc-en-ciel
 cr-keylight-pulse = Impulsion
+cr-keylight-direct = Direct
+cr-keylight-flashing = Clignotant
+cr-keylight-wave = Vague
+cr-keylight-reactive = Réactif
+cr-keylight-random = Aléatoire
+cr-keylight-custom = Personnalisé
 cr-keylight-words = clavier éclairage lumière rétroéclairage couleur rgb effet asus openrgb souris

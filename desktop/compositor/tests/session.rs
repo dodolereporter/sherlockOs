@@ -86,6 +86,15 @@ mod tests {
 
         /// Runs the script with `vars`, and returns how it ended and its log.
         fn run_status(&self, vars: &[(&str, String)]) -> (std::process::ExitStatus, String) {
+            self.run_status_with(&[], vars)
+        }
+
+        /// The same, with `args` given to the script.
+        fn run_status_with(
+            &self,
+            args: &[&str],
+            vars: &[(&str, String)],
+        ) -> (std::process::ExitStatus, String) {
             let d = &self.dir;
             let mut command = Command::new("env");
             command
@@ -99,7 +108,7 @@ mod tests {
             for (key, value) in vars {
                 command.arg(format!("{key}={value}"));
             }
-            let status = command.arg("sh").arg(SCRIPT).status().unwrap();
+            let status = command.arg("sh").arg(SCRIPT).args(args).status().unwrap();
             let log = d.join("home/.local/state/sherlockos/session.log");
             (status, std::fs::read_to_string(log).unwrap_or_default())
         }
@@ -290,6 +299,132 @@ mod tests {
         assert!(!s.out("args").contains("--xwayland"), "{}", s.out("args"));
         assert!(s.dir.join("out/bar").exists(), "{log}");
         assert!(!s.dir.join("out/sherlockos-autostart").exists(), "{log}");
+    }
+
+    /// Lot J-23 (ADR 0062): `--game` starts our Games interface and nothing of the desktop; the
+    /// programs learn the mode.
+    #[test]
+    fn the_game_mode_starts_only_the_games_interface() {
+        let s = Session::new("game");
+        let o = s.dir.join("out");
+        write(
+            &s.dir.join("bin/sherlockos-games"),
+            &format!(
+                "#!/bin/sh\necho \"$@\" > '{}/games'\nsleep 3\n",
+                o.display()
+            ),
+        );
+        let (status, log) = s.run_status_with(&["--game"], &[]);
+        assert!(status.success(), "{log}");
+        assert_eq!(s.out("games").trim(), "--session", "{log}");
+        for program in ["bar", "dock", "notifications", "sherlockos-autostart"] {
+            assert!(
+                !s.dir.join("out").join(program).exists(),
+                "{program}: {log}"
+            );
+        }
+        let env = s.out("env");
+        assert!(env.lines().any(|l| l == "SHERLOCKOS_MODE=game"), "{env}");
+        assert!(log.contains("mode: game"), "{log}");
+    }
+
+    /// Without `sherlockos-games`, the game mode falls back on the desktop, and says so.
+    #[test]
+    fn the_game_mode_without_the_games_interface_falls_back_on_the_desktop() {
+        let s = Session::new("game-missing");
+        let (status, log) = s.run_status_with(&["--game"], &[]);
+        assert!(status.success(), "{log}");
+        assert!(log.contains("sherlockos-games is not installed"), "{log}");
+        assert!(s.dir.join("out/bar").exists(), "{log}");
+        assert!(s.out("env").lines().any(|l| l == "SHERLOCKOS_MODE=desktop"));
+    }
+
+    /// `sherlockos-mode` leaves the mode asked for in the next-mode file; the compositor stops;
+    /// the script starts it again in that mode, once, and the session ends after it.
+    #[test]
+    fn a_requested_mode_restarts_the_compositor_in_that_mode() {
+        let s = Session::new("switch");
+        let o = s.dir.join("out");
+        write(
+            &s.dir.join("bin/sherlockos-games"),
+            &format!("#!/bin/sh\necho > '{}/games'\nsleep 3\n", o.display()),
+        );
+        // The first run asks for the game mode and stops; the next ones only count themselves.
+        write(
+            &s.dir.join("bin/compositor"),
+            &format!(
+                "#!/bin/sh\necho \"$SHERLOCKOS_MODE\" >> '{o}/modes'\n\
+                 [ \"$(wc -l < '{o}/modes')\" -eq 1 ] && echo game > \"$SHERLOCKOS_NEXT_MODE\"\n\
+                 exit 0\n",
+                o = o.display()
+            ),
+        );
+        let (status, log) = s.run_status_with(&[], &[("SHERLOCKOS_XWAYLAND", String::from("0"))]);
+        assert!(status.success(), "{log}");
+        assert_eq!(s.out("modes"), "desktop\ngame\n", "{log}");
+        assert!(log.contains("switching to the game mode"), "{log}");
+        assert!(!s.dir.join("run/sherlockos-next-mode").exists());
+
+        // A file that holds anything else ends the session, as without it.
+        let bad = Session::new("switch-bad");
+        write(
+            &bad.dir.join("bin/compositor"),
+            &format!(
+                "#!/bin/sh\necho x >> '{o}/modes'\necho nonsense > \"$SHERLOCKOS_NEXT_MODE\"\n",
+                o = bad.dir.join("out").display()
+            ),
+        );
+        let (status, log) = bad.run_status_with(&[], &[("SHERLOCKOS_XWAYLAND", String::from("0"))]);
+        assert!(status.success(), "{log}");
+        assert_eq!(bad.out("modes"), "x\n", "{log}");
+        assert!(!bad.dir.join("run/sherlockos-next-mode").exists());
+    }
+
+    /// The mode script: validates its argument, refuses while locked, writes the file whole.
+    #[test]
+    fn the_mode_script_writes_the_request_and_refuses_while_locked() {
+        const MODE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/session/sherlockos-mode");
+        let s = Session::new("mode-script");
+        write(&s.dir.join("bin/sherlockos-games"), "#!/bin/sh\n");
+        let next = s.dir.join("run/sherlockos-next-mode");
+        let mark = s.dir.join("run/sherlockos-locked");
+        let run = |args: &[&str], extra: &[String]| {
+            Command::new("env")
+                .arg("-i")
+                .arg(format!("PATH={}", s.dir.join("path").display()))
+                .arg(format!("SHERLOCKOS_BIN={}", s.dir.join("bin").display()))
+                .arg(format!("XDG_RUNTIME_DIR={}", s.dir.join("run").display()))
+                .args(extra)
+                .arg("sh")
+                .arg(MODE)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let session = [format!("SHERLOCKOS_NEXT_MODE={}", next.display())];
+        assert_eq!(run(&["--current"], &[]).stdout, b"desktop\n");
+        let game = [String::from("SHERLOCKOS_MODE=game")];
+        assert_eq!(run(&["--current"], &game).stdout, b"game\n");
+        // A wrong word, no word, or outside a session: nothing is written.
+        assert!(!run(&["sleep"], &session).status.success());
+        assert!(!run(&[], &session).status.success());
+        assert!(!run(&["game"], &[]).status.success());
+        assert!(!next.exists());
+        // Already in that mode: nothing to restart.
+        assert!(run(&["desktop"], &session).status.success());
+        assert!(!next.exists());
+        assert!(run(&["game"], &session).status.success());
+        assert_eq!(std::fs::read_to_string(&next).unwrap(), "game\n");
+        // Locked: refused, the file stays as it was.
+        std::fs::remove_file(&next).unwrap();
+        std::fs::write(&mark, "").unwrap();
+        assert!(!run(&["game"], &session).status.success());
+        assert!(!next.exists());
+        std::fs::remove_file(&mark).unwrap();
+        // The game mode not installed: refused.
+        std::fs::remove_file(s.dir.join("bin/sherlockos-games")).unwrap();
+        assert!(!run(&["game"], &session).status.success());
+        assert!(!next.exists());
     }
 
     /// The compositor stops while locked (lot D-25j): the logind session ends, instead of the

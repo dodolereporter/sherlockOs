@@ -21,7 +21,23 @@
 # to session.log.old and starts again. Ctrl + Alt + Backspace stops the compositor, and the
 # session with it, but not while locked; if the compositor stops while locked, the logind
 # session ends (lot D-25j).
+#
+# Two modes (ADR 0062, lot J-23): the desktop, and the game mode, started with `--game` (the
+# session entry sherlockos-game.desktop), which runs only `sherlockos-games --session`, our
+# full-screen Games interface, with the polkit agent and the services of the bus: no bar, dock,
+# launcher, applications view, companion, notification daemon, Sherlock watchers nor autostart.
+# The programs read the mode in SHERLOCKOS_MODE (`game` or `desktop`). Without `sherlockos-games`
+# installed, the game mode falls back on the desktop. The compositor runs in a loop:
+# `sherlockos-mode game|desktop` writes the mode asked for in
+# $XDG_RUNTIME_DIR/sherlockos-next-mode (SHERLOCKOS_NEXT_MODE), the compositor sees it and stops,
+# and the script starts it again in that mode, in the same logind session, without a password.
+# Never while locked.
 set -eu
+
+mode=desktop
+case "${1:-}" in
+--game) mode=game ;;
+esac
 
 bin="${SHERLOCKOS_BIN:-$(dirname "$(readlink -f "$0")")}"
 export XDG_CURRENT_DESKTOP=SherlockOS
@@ -303,6 +319,18 @@ keep() {
 		[ "$delay" -lt 16 ] && delay=$((delay * 2))
 	done
 }
+# With a process group of its own (setsid), every process of this shell goes when the compositor
+# does, whichever way it stops: a mode switch leaves nothing of the mode left behind.
+if [ "${SHERLOCKOS_ISOLATED:-0}" = 1 ]; then
+	(
+		while kill -0 "$compositor" 2>/dev/null; do sleep 1; done
+		kill -TERM -- "-$$" 2>/dev/null
+	) &
+fi
+if [ "${SHERLOCKOS_MODE:-desktop}" = game ]; then
+# The game mode: our Games interface only, started again when it stops.
+keep "$0/sherlockos-games" --session &
+else
 keep "$0/bar" &
 keep "$0/dock" &
 keep "$0/notifications" &
@@ -321,18 +349,20 @@ keep "$0/sherlockos-apps" --resident &
 # The conversations of Sherlock (lot A-28h, ADR 0058): the service that runs his requests and
 # keeps them, for his application and the launcher. A second one finds the first and stops.
 [ -x "$0/sherlock-conversations" ] && keep "$0/sherlock-conversations" --serve &
+fi
 # The polkit agent, started again like the shell programs, and kwalletd6 without
 # gnome-keyring-daemon (lot D-35b).
 [ -n "${SHERLOCKOS_POLKIT_AGENT:-}" ] && keep "$SHERLOCKOS_POLKIT_AGENT" &
 [ "${SHERLOCKOS_KEYRING:-}" = kwalletd6 ] && kwalletd6 &
 # The X11 tray proxy, once the bar had a second to serve the watcher it registers icons with.
-[ -n "${SHERLOCKOS_XEMBED_PROXY:-}" ] && [ -n "${DISPLAY:-}" ] &&
+[ "${SHERLOCKOS_MODE:-desktop}" != game ] && [ -n "${SHERLOCKOS_XEMBED_PROXY:-}" ] && [ -n "${DISPLAY:-}" ] &&
 	(sleep 1 && keep "$SHERLOCKOS_XEMBED_PROXY") &
 # Switches the GTK theme and the Qt palette with the appearance file.
 [ -n "${SHERLOCKOS_THEMES:-}" ] && keep "$SHERLOCKOS_THEMES/toolkit-theme" follow &
 # The applications of the autostart folders, once (lot D-44, docs/autostart.md):
 # SHERLOCKOS_AUTOSTART=0 leaves them out.
-[ "${SHERLOCKOS_AUTOSTART:-1}" != 0 ] && [ -x "$0/sherlockos-autostart" ] &&
+[ "${SHERLOCKOS_MODE:-desktop}" != game ] && [ "${SHERLOCKOS_AUTOSTART:-1}" != 0 ] &&
+	[ -x "$0/sherlockos-autostart" ] &&
 	"$0/sherlockos-autostart" &
 wait
 '
@@ -347,8 +377,40 @@ fi
 mark="${XDG_RUNTIME_DIR:-$state}/sherlockos-locked"
 export SHERLOCKOS_LOCK_MARK="$mark"
 rm -f "$mark"
-# shellcheck disable=SC2086 # $xwayland is empty or one word.
-"$bin/compositor" $xwayland sh -c "$shell" "$bin" 2>&1 | keep_log
+# The file `sherlockos-mode` writes to switch the mode: the compositor watches for it.
+next="${XDG_RUNTIME_DIR:-$state}/sherlockos-next-mode"
+export SHERLOCKOS_NEXT_MODE="$next"
+rm -f "$next"
+# The shell programs form a process group of their own (setsid): the shell ends them all when the
+# compositor stops, so that a mode switch leaves nothing of the mode left behind.
+isolate=""
+if command -v setsid >/dev/null 2>&1; then
+	isolate=setsid
+	export SHERLOCKOS_ISOLATED=1
+fi
+while :; do
+	if [ "$mode" = game ] && [ ! -x "$bin/sherlockos-games" ]; then
+		note "sherlockos-games is not installed: the desktop starts instead of the game mode"
+		mode=desktop
+	fi
+	export SHERLOCKOS_MODE="$mode"
+	note "mode: $mode"
+	# shellcheck disable=SC2086 # $xwayland and $isolate are empty or one word.
+	"$bin/compositor" $xwayland $isolate sh -c "$shell" "$bin" 2>&1 | keep_log
+	if [ -e "$mark" ]; then
+		break
+	fi
+	# A switch asked for with `sherlockos-mode`: the compositor stopped for it.
+	asked=$(cat "$next" 2>/dev/null || true)
+	rm -f "$next"
+	case "$asked" in
+	game | desktop)
+		note "switching to the $asked mode"
+		mode=$asked
+		;;
+	*) break ;;
+	esac
+done
 if [ -e "$mark" ]; then
 	rm -f "$mark"
 	note "the compositor stopped while locked: the session ends"

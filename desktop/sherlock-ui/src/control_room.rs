@@ -666,6 +666,13 @@ pub mod texts {
     pub const BATTERY_IDLE: Tr = Tr("cr-battery-idle");
     pub const BATTERY_HEALTH: Tr = Tr("cr-battery-health");
     pub const BATTERY_HEALTH_HELP: Tr = Tr("cr-battery-health-help");
+    pub const CHARGE_LIMIT: Tr = Tr("cr-charge-limit");
+    pub const CHARGE_LIMIT_HELP: Tr = Tr("cr-charge-limit-help");
+    pub const CHARGE_LIMIT_REFUSED: Tr = Tr("cr-charge-limit-refused");
+    pub const CHARGE_LIMIT_60: Tr = Tr("cr-charge-limit-60");
+    pub const CHARGE_LIMIT_80: Tr = Tr("cr-charge-limit-80");
+    pub const CHARGE_LIMIT_100: Tr = Tr("cr-charge-limit-100");
+    pub const CHARGE_LIMIT_WORDS: Tr = Tr("cr-charge-limit-words");
     pub const SCREEN_CARD: Tr = Tr("cr-screen-card");
     pub const BRIGHTNESS: Tr = Tr("cr-brightness");
     pub const BRIGHTNESS_HELP: Tr = Tr("cr-brightness-help");
@@ -684,6 +691,11 @@ pub mod texts {
     pub const BRIGHTNESS_WORDS: Tr = Tr("cr-brightness-words");
     pub const SCREEN_OFF_WORDS: Tr = Tr("cr-screen-off-words");
     pub const PROFILE_WORDS: Tr = Tr("cr-profile-words");
+
+    /// The help under a charge limit another tool set, between the ones offered.
+    pub fn charge_limit_other(limit: u8) -> String {
+        crate::t!("cr-charge-limit-other", limit = limit)
+    }
 
     // « Éclairage du clavier » (lot H-10).
     pub const KEYLIGHT: Tr = Tr("cr-keylight");
@@ -708,6 +720,12 @@ pub mod texts {
     pub const KEYLIGHT_RAINBOW_CYCLE: Tr = Tr("cr-keylight-rainbow-cycle");
     pub const KEYLIGHT_RAINBOW_WAVE: Tr = Tr("cr-keylight-rainbow-wave");
     pub const KEYLIGHT_PULSE: Tr = Tr("cr-keylight-pulse");
+    pub const KEYLIGHT_DIRECT: Tr = Tr("cr-keylight-direct");
+    pub const KEYLIGHT_FLASHING: Tr = Tr("cr-keylight-flashing");
+    pub const KEYLIGHT_WAVE: Tr = Tr("cr-keylight-wave");
+    pub const KEYLIGHT_REACTIVE: Tr = Tr("cr-keylight-reactive");
+    pub const KEYLIGHT_RANDOM: Tr = Tr("cr-keylight-random");
+    pub const KEYLIGHT_CUSTOM: Tr = Tr("cr-keylight-custom");
     pub const KEYLIGHT_WORDS: Tr = Tr("cr-keylight-words");
 
     /// The health of the battery, with its charge cycles.

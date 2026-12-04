@@ -1,0 +1,51 @@
+#!/bin/sh
+# Limits how far the battery charges (lot H-10), for the Energy page of Control Room, as root
+# through pkexec (polkit action org.sherlockos.charge-limit). The firmware keeps the limit in
+# `charge_control_end_threshold` of each battery, which many machines forget at a restart: the
+# value asked is kept in /var/lib/sherlockos/charge-limit and written again at each start by
+# sherlockos-charge-limit.service. ASUS machines go through asusd (`asusctl battery limit`), which
+# keeps its own: Control Room asks it first. SHERLOCKOS_SYS stands for /sys and SHERLOCKOS_STATE
+# for /var/lib/sherlockos in its test.
+#
+#   sherlockos-charge-limit 80      limit the charge to 80 % (20 to 100), now and at each start
+#   sherlockos-charge-limit --apply write the kept value again (the service)
+set -eu
+sys=${SHERLOCKOS_SYS:-/sys}
+state=${SHERLOCKOS_STATE:-/var/lib/sherlockos}
+
+# write LIMIT: into every battery that has the file; status 1 when none has.
+write() {
+	wrote=1
+	for file in "$sys"/class/power_supply/*/charge_control_end_threshold; do
+		[ -f "$file" ] || continue
+		printf '%s\n' "$1" >"$file" && wrote=0
+	done
+	return "$wrote"
+}
+
+case "${1:-}" in
+--apply)
+	[ -f "$state/charge-limit" ] || exit 0
+	limit=$(cat "$state/charge-limit")
+	;;
+*[!0-9]* | "")
+	echo "usage: sherlockos-charge-limit LIMIT | --apply" >&2
+	exit 2
+	;;
+*)
+	limit=$1
+	;;
+esac
+case "$limit" in *[!0-9]* | "") exit 2 ;; esac
+if [ "$limit" -lt 20 ] || [ "$limit" -gt 100 ]; then
+	echo "sherlockos-charge-limit: the limit goes from 20 to 100" >&2
+	exit 2
+fi
+write "$limit" || {
+	echo "sherlockos-charge-limit: no battery takes a limit" >&2
+	exit 1
+}
+if [ "${1:-}" != --apply ]; then
+	mkdir -p "$state"
+	printf '%s\n' "$limit" >"$state/charge-limit"
+fi
