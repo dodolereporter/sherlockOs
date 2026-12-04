@@ -10,11 +10,13 @@
 //! - `client`: Steam's client started without a window, stopped, handed `steam://` addresses;
 //! - `source`: the sources of games (Steam, Heroic, Lutris) behind one trait, which the Games
 //!   interface and Sherlock's games server talk to (lot J-26);
+//! - `compat`: why a game fails under Proton, and the fixes to try with consent (lot J-30);
 //! - `ops`: what changes Steam's files: an install queued, a game removed or moved, the Proton
 //!   version of a game, a prefix put aside.
 
 pub mod appinfo;
 pub mod client;
+pub mod compat;
 pub mod documents;
 pub mod ops;
 pub mod proton;

@@ -320,7 +320,7 @@ mod tests {
     fn a_plan_that_cannot_be_made_says_what_to_do() {
         let stale = t::module_plan_stale(Module::Gaming.name().get());
         assert!(stale.contains(Module::Gaming.name().get()));
-        assert!(stale.contains("la liste des paquets n'est pas à jour"));
+        assert!(stale.contains("La liste des paquets est obsolète"));
         assert!(stale.contains("Vérifie ta connexion"));
         assert!(t::module_plan_failed("Jeux").contains("Jeux"));
     }

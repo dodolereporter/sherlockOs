@@ -25,7 +25,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/packages_server.rs`, `src/pacman.rs` | The packages server: read, plan by pacman's printed transaction or sherlockos-update's plan, apply a plan as shown through polkit (A-15, A-15p) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
 | `src/system_server.rs` | The system server: the machine's state and its programs from `/proc` and `/sys`, a program of the user stopped (A-31b) |
-| `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
+| `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18), a game diagnosed and fixed (J-30) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/notifications_server.rs` | The notifications server: the daemon's history read, a notification sent as Sherlock with a consent (A-27) |
 | `src/memory.rs` | The memory server, on the `sherlock-memory` crate: read, a fact kept with a consent (A-23) |
@@ -951,12 +951,19 @@ action asks the launcher, once, and a closed bubble is forgotten).
   Flatpak); an emptied environment (the session's folders, display, bus and language), a
   process group of its own, and `XDG_ACTIVATION_TOKEN` from the compositor's windows socket
   (op `token`, `docs/compositor.md`). A launcher that fails within 3 s is said.
+- **« Rendre compatible »** (lot J-30, `docs/games.md`): `diagnostiquer_jeu` gives the
+  verdict, the causes with their lines of log (masked, as data) and the fixes, each with its id,
+  level and the tool that applies it. `corriger_jeu` applies one fix by its id, `refaire_prefixe_jeu`
+  the prefix put aside; both check the name, then make the diagnosis again and apply the fix only
+  if it is offered now. A game whose anti-cheat refuses Linux is offered none. Everything goes
+  through `games::compat`, never Steam's files from here.
 - No game is installed nor removed here; Steam itself is a package (the packages server).
 
 | Tool | Level |
 | --- | --- |
-| `lister_lanceurs`, `lister_jeux` (`lanceur`), `etat_graphique`, `journal_proton` (`jeu`, `lignes`) | read |
-| `lancer_jeu` (`jeu`, `nom`) | action |
+| `lister_lanceurs`, `lister_jeux` (`lanceur`), `etat_graphique`, `journal_proton` (`jeu`, `lignes`), `diagnostiquer_jeu` (`jeu`) | read |
+| `lancer_jeu` (`jeu`, `nom`), `corriger_jeu` (`jeu`, `nom`, `correctif`) | action |
+| `refaire_prefixe_jeu` (`jeu`, `nom`) | destructive |
 
 **Sherlock launches a game and reads its Proton logs** (`tests/games_server.rs`, the A-18
 criterion).
