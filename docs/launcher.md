@@ -333,7 +333,10 @@ lines, the same as in Sherlock's application (`docs/sherlock-app.md`, « The ste
 stream »): an icon for the state (spinner, lock in amber while the consent window is open,
 check, cross) and a sentence in the first person. « Sherlock réfléchit… » has a spinner, and
 shows only while no step runs. An answer that comes in one block types itself in, 360
-characters a second; words already written as they came do not type in again.
+characters a second; words already written as they came do not type in again. It shows as
+compact Markdown (lot A-31c), by the application's renderer (`sherlock_ui::sherlock::markdown`):
+emphasis, lists, inline code, code blocks without « Copier »; a link opens in the browser on
+a click, the web and mail only, and the launcher closes.
 
 **To Sherlock's application** (ADR 0058, section 6, as lot A-31 changed it): the answer stays in
 the panel. **« Continuer dans Sherlock »**, in the panel's header as soon as the conversation is in

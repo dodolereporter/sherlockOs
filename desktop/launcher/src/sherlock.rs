@@ -27,7 +27,7 @@ use sherlock_ui::sherlock_app::text as app_text;
 pub const MAX_EXCHANGES: usize = 20;
 
 /// A request and what came back for it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub struct Exchange {
     pub request: String,
     pub texts: Vec<String>,
@@ -55,6 +55,9 @@ pub struct Exchange {
     /// When the answer shows: when the texts it repeats, or its words written, came, so that
     /// the same words never come in twice; its end otherwise. It is typed in from then.
     pub answer_at: Option<Duration>,
+    /// The answer as Markdown, parsed as it types in (lot A-31c), and how many of its bytes.
+    pub answer_md: iced::widget::markdown::Content,
+    pub answer_typed: usize,
 }
 
 impl Exchange {
@@ -247,6 +250,20 @@ impl Conversation {
         }
     }
 
+    /// Types the answers in up to `now`: what came of them since is parsed as Markdown.
+    pub fn type_in(&mut self, now: Duration) {
+        for exchange in &mut self.exchanges {
+            let (Some(answer), Some(at)) = (&exchange.answer, exchange.answer_at) else {
+                continue;
+            };
+            let typed = steps::typed(answer, at, now);
+            if typed.len() > exchange.answer_typed {
+                exchange.answer_md.push_str(&typed[exchange.answer_typed..]);
+                exchange.answer_typed = typed.len();
+            }
+        }
+    }
+
     /// The service stopped writing: an exchange still running ends without an answer.
     pub fn closed(&mut self, now: Duration) {
         if self.running() {
@@ -339,7 +356,7 @@ pub fn follow_state(
 /// the title, the conversation (scrolled to its end), the field of the next request. `field`
 /// names the field, for the focus. `mascot` is `None` when Sherlock does not show in his panel
 /// (`panel = off`, lot A-24c): the title alone then.
-pub fn view<'a, M: Clone + 'a>(
+pub fn view<'a, M: Clone + sherlock_ui::sherlock::markdown::Actions + 'a>(
     conversation: &'a Conversation,
     mascot: Option<Option<std::sync::Arc<sherlock_3d::Model>>>,
     published: sherlock_state::State,
@@ -431,10 +448,11 @@ pub fn view<'a, M: Clone + 'a>(
             body = body.push(steps::view(&exchange.steps, now));
         }
         let ended = exchange.ended.unwrap_or(now);
-        if let Some(answer) = &exchange.answer {
+        // The answer as compact Markdown, as far as it typed in (lot A-31c).
+        if exchange.answer.is_some() {
             let at = exchange.answer_at.unwrap_or(ended);
-            let typed = steps::typed(answer, at, now);
-            body = body.push(appear(words(typed, p.text_primary).into(), at));
+            let said = sherlock_ui::sherlock::markdown::view(exchange.answer_md.items(), true);
+            body = body.push(appear(said, at));
         }
         if let Some(failure) = &exchange.failure {
             body = body.push(appear(words(failure, p.text_secondary).into(), ended));
@@ -927,5 +945,23 @@ mod tests {
         c.apply(&step, at(2));
         c.apply(&json!({"event": "failed", "reason": "offline"}), at(3));
         assert_eq!(c.exchanges[0].steps.lines[0].state, steps::State::Stopped);
+    }
+
+    /// Lot A-31c: the answer types in as Markdown, parsed as it comes, once.
+    #[test]
+    fn the_answer_types_in_as_markdown() {
+        let mut c = running("Liste");
+        let at = Duration::from_secs;
+        c.apply(
+            &json!({"event": "answer", "text": "**Fait** : `a`, `b`."}),
+            at(1),
+        );
+        c.type_in(at(1));
+        assert_eq!(c.exchanges[0].answer_typed, 0);
+        c.type_in(at(9));
+        c.type_in(at(10));
+        let e = &c.exchanges[0];
+        assert_eq!(e.answer_typed, "**Fait** : `a`, `b`.".len());
+        assert_eq!(e.answer_md.items().len(), 1, "one paragraph");
     }
 }

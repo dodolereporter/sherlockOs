@@ -32,6 +32,17 @@ use crate::system::{NoSession, Session};
 
 /// Id of the search field, to give it the keyboard.
 pub const QUERY: &str = "query";
+/// Sherlock's answers in the panel: a link opens, a code block is not copied there.
+impl sherlock_ui::sherlock::markdown::Actions for Message {
+    fn link(url: String) -> Self {
+        Message::Link(url)
+    }
+
+    fn copy(_code: String) -> Option<Self> {
+        None
+    }
+}
+
 /// Id of the field of the panel « Demande à Sherlock » (lot A-19).
 pub const REQUEST: &str = "sherlock-request";
 
@@ -97,6 +108,8 @@ pub enum Message {
     SherlockEnded,
     /// « Continuer dans Sherlock »: the conversation goes on in the application (lots A-28h, A-31).
     ContinueInApp,
+    /// A link of Sherlock's answer clicked (lot A-31c).
+    Link(String),
     /// The field of the next request, typed in.
     Request(String),
     /// Enter in that field.
@@ -618,7 +631,22 @@ impl Launcher {
                 // The answer stays in the panel; « Continuer dans Sherlock » takes the
                 // conversation on in the application (lot A-31, ADR 0058 section 6).
                 self.conversation.apply(&event, now);
+                self.conversation.type_in(now);
                 return Task::none();
+            }
+            // A link of Sherlock's answer (lot A-31c): the web or mail only, by its browser.
+            Message::Link(url) => {
+                if !sherlock_ui::sherlock::markdown::openable(&url) {
+                    tracing::info!("a link that is not of the web left closed");
+                    return Task::none();
+                }
+                let command = Command {
+                    program: "xdg-open".into(),
+                    args: vec![url.into()],
+                    dir: None,
+                    app: None,
+                };
+                return self.start(&command);
             }
             Message::ContinueInApp => {
                 if let Some(id) = self.conversation.id.clone() {
@@ -879,6 +907,7 @@ impl Launcher {
     /// A frame: the time moves on; the surface goes once the panel faded out.
     fn frame(&mut self, at: Instant) -> Task<Message> {
         self.now = self.now.max(at.saturating_duration_since(self.origin));
+        self.conversation.type_in(self.now);
         self.frames.tick(at);
         if let Some((id, seen)) = self.warming {
             // Drawn once: the renderer is ready, the surface can go.
