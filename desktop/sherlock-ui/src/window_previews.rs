@@ -67,11 +67,10 @@ pub struct Colors {
 impl Colors {
     pub const fn of(palette: &Palette) -> Self {
         Self {
-            panel: Color {
-                a: 0.96,
-                ..palette.menu_glass
-            },
-            border: palette.menu_border,
+            // The dock's glass, translucent over the blur behind it, not the menus' navy (lot
+            // D-72).
+            panel: palette.dock_glass,
+            border: palette.dock_border,
             hover: palette.hover,
             selected: palette.accent,
             title: palette.text_primary,
@@ -96,13 +95,21 @@ mod tests {
     use crate::color::Theme;
 
     #[test]
+    fn the_strip_has_the_glass_of_the_dock() {
+        for theme in [Theme::Dark, Theme::Light] {
+            let palette = theme.palette();
+            let colors = Colors::of(palette);
+            assert_eq!(colors.panel, palette.dock_glass, "{theme:?}");
+            assert_eq!(colors.border, palette.dock_border, "{theme:?}");
+        }
+    }
+
+    #[test]
     fn the_titles_read_on_the_strip_in_both_themes() {
         for theme in [Theme::Dark, Theme::Light] {
             let colors = Colors::of(theme.palette());
-            let panel = Color {
-                a: 1.0,
-                ..colors.panel
-            };
+            // The glass over the desktop, as the dock's.
+            let panel = colors.panel.over(theme.palette().desktop);
             assert!(colors.title.contrast(panel) >= 4.5, "{theme:?}");
         }
     }
