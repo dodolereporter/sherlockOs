@@ -36,6 +36,9 @@ pub const CLIPBOARD: &str = "sherlockos-clipboard";
 /// The script that changes the mode of the session (ADR 0062), started by Super + G.
 pub const MODE_PROGRAM: &str = "sherlockos-mode";
 
+/// The Games interface, which Super + G asks for its Quick Access menu in the game mode.
+pub const GAMES_PROGRAM: &str = "sherlockos-games";
+
 /// The folder of the session's programs, as `sherlockos-session` exports it.
 pub const BIN_VAR: &str = "SHERLOCKOS_BIN";
 
@@ -79,9 +82,14 @@ impl State {
     }
 
     /// Super + G: asks the session for the game mode, from the desktop (ADR 0062). In the game
-    /// mode, nothing happens: the way back is the Games interface's own.
+    /// mode, it opens the Games interface's Quick Access menu, or closes it (lot J-29).
     pub(crate) fn start_game_mode(&mut self) {
-        if crate::mode_switch::in_game_mode() || self.is_locked() {
+        if self.is_locked() {
+            return;
+        }
+        if crate::mode_switch::in_game_mode() {
+            let program = program_named(GAMES_PROGRAM, |key| std::env::var_os(key));
+            self.start_shell_program(program, &["--quick-access"], None);
             return;
         }
         let program = program_named(MODE_PROGRAM, |key| std::env::var_os(key));

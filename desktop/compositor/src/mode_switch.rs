@@ -38,6 +38,15 @@ pub fn covers_screen(game_mode: bool, app_id: &str) -> bool {
     game_mode && app_id == GAMES_APP_ID
 }
 
+/// The file the Games interface's Quick Access menu writes in `$XDG_RUNTIME_DIR` to ask for a
+/// screenshot of the screen (lot J-29): taken, as Print Screen takes it, and the file removed.
+pub const SCREENSHOT_FILE: &str = "sherlockos-screenshot-request";
+
+/// Whether a screenshot was asked: the file is removed, so that it is taken once.
+fn screenshot_asked(file: &std::path::Path) -> bool {
+    std::fs::remove_file(file).is_ok()
+}
+
 /// Whether the compositor must stop now to let the session change its mode.
 fn must_stop(requested: bool, locked: bool) -> bool {
     requested && !locked
@@ -48,7 +57,16 @@ pub fn watch(handle: &LoopHandle<'static, State>) {
     let Some(path) = std::env::var_os(NEXT_MODE_VAR).map(PathBuf::from) else {
         return;
     };
+    let screenshot = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|dir| PathBuf::from(dir).join(SCREENSHOT_FILE))
+        .filter(|_| in_game_mode());
     let timer = handle.insert_source(Timer::from_duration(EVERY), move |_, _, state| {
+        if let Some(file) = &screenshot
+            && screenshot_asked(file)
+            && !state.is_locked()
+        {
+            state.screenshot(crate::capture::Kind::Screen);
+        }
         if must_stop(path.exists(), state.is_locked()) {
             tracing::info!("mode switch requested: the compositor stops");
             state.loop_signal.stop();
@@ -70,6 +88,15 @@ mod tests {
         assert!(!covers_screen(false, "sherlockos-games"));
         assert!(!covers_screen(true, "steam_app_70"));
         assert!(!covers_screen(true, "evidence"));
+    }
+
+    #[test]
+    fn a_screenshot_is_asked_once() {
+        let file = std::env::temp_dir().join(format!("screenshot-ask-{}", std::process::id()));
+        assert!(!screenshot_asked(&file));
+        std::fs::write(&file, b"").unwrap();
+        assert!(screenshot_asked(&file));
+        assert!(!screenshot_asked(&file), "taken once");
     }
 
     #[test]

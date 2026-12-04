@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{
-    Art, Capabilities, Error, Id, Install, LastPlayed, Launch, Library, Listed, Places, Played,
-    Progress, Source, Status, Tool,
+    Art, Capabilities, Details, Error, Id, Install, LastPlayed, Launch, Library, Listed, Places,
+    Played, Progress, Runtime, Settings, Source, Status, Tool,
 };
 use crate::client::{Address, Client};
 use crate::steam::{FLATPAK, Manifest, Steam};
-use crate::{ops, proton};
+use crate::{documents, ops, proton};
 
 pub const KEY: &str = "steam";
 /// Bytes read of a Proton log's end, at most.
@@ -148,6 +148,10 @@ impl Source for SteamSource {
         self.steam.libraries()
     }
 
+    fn library_of(&self, id: &Id) -> Option<PathBuf> {
+        self.manifest(id).ok().map(|m| m.library)
+    }
+
     fn art(&self, id: &Id, art: Art) -> Option<PathBuf> {
         self.steam.art(appid(id)?, art)
     }
@@ -174,6 +178,20 @@ impl Source for SteamSource {
         self.steam.signed_in()
     }
 
+    /// A client already running without an account has its sign-in window hidden since it
+    /// mapped: it is started again, so that the window maps while the compositor's mark is there.
+    fn sign_in(&self, show: bool) -> Result<(), Error> {
+        if self.steam.signed_in() {
+            return Ok(());
+        }
+        self.client.stop().map_err(failed)?;
+        if show {
+            self.paused.store(false, Ordering::Relaxed);
+            self.client.start().map_err(failed)?;
+        }
+        Ok(())
+    }
+
     fn start_background(&self) -> Result<(), Error> {
         if self.paused.load(Ordering::Relaxed) {
             return Ok(());
@@ -181,11 +199,81 @@ impl Source for SteamSource {
         self.client.start().map_err(failed)
     }
 
+    fn name(&self) -> &'static str {
+        "Steam"
+    }
+
+    fn launcher(&self) -> Option<Launch> {
+        self.places
+            .launcher(
+                self.install(),
+                "steam",
+                FLATPAK,
+                vec!["steam://open/games".into()],
+            )
+            .ok()
+    }
+
+    fn open_in_launcher(&self, id: &Id) -> Option<Launch> {
+        let appid = appid(id)?;
+        let address = format!("steam://nav/games/details/{appid}");
+        self.places
+            .launcher(self.install(), "steam", FLATPAK, vec![address])
+            .ok()
+    }
+
     fn launch(&self, id: &Id) -> Result<Launch, Error> {
         let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
         let address = Address::Run(appid).url();
         self.places
             .launcher(self.install(), "steam", FLATPAK, vec![address])
+    }
+
+    fn downloads(&self) -> Vec<(Id, Progress)> {
+        self.steam
+            .manifests()
+            .into_iter()
+            .filter(|m| m.status() != Status::Installed)
+            .map(|m| {
+                let (done, total) = m.progress().unwrap_or((0, 0));
+                let progress = Progress {
+                    status: m.status(),
+                    done,
+                    total,
+                };
+                (id(m.appid), progress)
+            })
+            .collect()
+    }
+
+    fn configure(&mut self, settings: &Settings) {
+        self.client.offload = settings.offload.clone();
+        self.client.prepare = settings.prepare;
+    }
+
+    fn before_launch(&self, id: &Id, documents: &Path) -> Result<(), Error> {
+        let manifest = self.manifest(id)?;
+        let compatdata = ops::prefix(&manifest.library, manifest.appid);
+        documents::link(&compatdata, documents, manifest.appid)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    fn details(&self, id: &Id) -> Details {
+        let Ok(manifest) = self.manifest(id) else {
+            return Details::default();
+        };
+        let compatdata = ops::prefix(&manifest.library, manifest.appid);
+        if !compatdata.join("pfx").is_dir() {
+            return Details {
+                runtime: Runtime::Native,
+                documents_linked: None,
+            };
+        }
+        Details {
+            runtime: Runtime::Compat,
+            documents_linked: Some(documents::of_prefix(&compatdata).is_symlink()),
+        }
     }
 
     /// The end of Proton's log (`~/steam-<appid>.log`, written when the game runs with
@@ -239,6 +327,22 @@ impl Source for SteamSource {
         self.stopped(|| ops::move_to(&manifest, library, moved))
     }
 
+    /// Steam starts a game under its `reaper` (`… SteamLaunch AppId=<appid> -- …`), which
+    /// takes the game's processes down with it: it is told to end, as the client's « Stop ».
+    fn stop(&self, id: &Id) -> Result<(), Error> {
+        let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
+        let pids = reapers(std::path::Path::new("/proc"), appid);
+        if pids.is_empty() {
+            return Err(Error::NotFound(id.to_string()));
+        }
+        for pid in pids {
+            // SAFETY: `kill` takes a pid and a signal number, no memory; a pid gone since is
+            // only an error.
+            let _ = unsafe { libc::kill(pid, libc::SIGTERM) };
+        }
+        Ok(())
+    }
+
     fn verify(&self, id: &Id) -> Result<(), Error> {
         let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
         self.client.open(Address::Validate(appid)).map_err(failed)
@@ -279,6 +383,27 @@ impl Source for SteamSource {
         let manifest = self.manifest(id)?;
         self.stopped(|| ops::repair_prefix(&manifest.library, manifest.appid, stamp).map(|_| ()))
     }
+}
+
+/// The pids under `proc` of Steam's `reaper` for `appid`, the user's own only being readable.
+pub fn reapers(proc: &Path, appid: u32) -> Vec<i32> {
+    let wanted = format!("AppId={appid}");
+    let Ok(entries) = std::fs::read_dir(proc) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
+        .filter(|pid| {
+            let Ok(line) = std::fs::read(proc.join(pid.to_string()).join("cmdline")) else {
+                return false;
+            };
+            let words: Vec<&[u8]> = line.split(|b| *b == 0).collect();
+            words.iter().any(|w| w.ends_with(b"reaper"))
+                && words.contains(&&b"SteamLaunch"[..])
+                && words.contains(&wanted.as_bytes())
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -342,6 +467,22 @@ mod tests {
         let launch = source.launch(&hades.id).unwrap();
         assert_eq!(launch.args, ["steam://rungameid/1145360"]);
         assert!(source.launch(&Id::new("lutris", "hades")).is_err());
+        // The reaper of a game, found by its command line.
+        let proc = dir.join("proc");
+        for (pid, line) in [
+            (
+                "4242",
+                "/steam/ubuntu12_32/reaper\0SteamLaunch\0AppId=1145360\0--\0game.exe\0",
+            ),
+            (
+                "4243",
+                "/steam/ubuntu12_32/reaper\0SteamLaunch\0AppId=400\0--\0x\0",
+            ),
+            ("4244", "bash\0AppId=1145360\0"),
+        ] {
+            write(&proc.join(pid).join("cmdline"), line);
+        }
+        assert_eq!(reapers(&proc, 1_145_360), [4242]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
