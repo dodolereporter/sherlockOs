@@ -16,6 +16,9 @@ const WORD_START: u32 = 50;
 /// the name.
 const GENERIC_PENALTY: u32 = 100;
 const KEYWORD_PENALTY: u32 = 200;
+/// The terms of the synonyms dictionary (`synonyms`) give up a little more than the keywords
+/// of the desktop file.
+const SYNONYM_PENALTY: u32 = 250;
 
 /// `text` ready to compare: lower case, accents removed (« Éditeur » gives « editeur »).
 pub fn fold(text: &str) -> String {
@@ -119,6 +122,8 @@ pub struct Haystack {
     name: String,
     generic: Option<String>,
     keywords: Vec<String>,
+    /// What the dictionary of synonyms adds (lot D-73).
+    synonyms: Vec<String>,
 }
 
 impl Haystack {
@@ -127,7 +132,14 @@ impl Haystack {
             name: fold(name),
             generic: generic.map(fold),
             keywords: keywords.iter().map(|k| fold(k)).collect(),
+            synonyms: Vec::new(),
         }
+    }
+
+    /// The same, answering to the `terms` of the synonyms dictionary too.
+    pub fn with_synonyms(mut self, terms: &[&str]) -> Self {
+        self.synonyms = terms.iter().map(|t| fold(t)).collect();
+        self
     }
 
     /// The folded name, to order results of equal score.
@@ -157,7 +169,12 @@ impl Haystack {
                 .iter()
                 .filter_map(|k| by_words(k, KEYWORD_PENALTY))
                 .max();
-            let best = [score(term, &self.name), generic, keyword]
+            let synonym = self
+                .synonyms
+                .iter()
+                .filter_map(|k| by_words(k, SYNONYM_PENALTY))
+                .max();
+            let best = [score(term, &self.name), generic, keyword, synonym]
                 .into_iter()
                 .flatten()
                 .max()?;
@@ -207,5 +224,20 @@ mod tests {
         assert!(firefox.score(&terms("fire web")).is_some());
         assert!(firefox.score(&terms("fire mail")).is_none());
         assert!(firefox.score(&[]).is_none());
+    }
+
+    #[test]
+    fn a_synonym_finds_but_never_before_the_name() {
+        let player = Haystack::new("Player", None, &[]).with_synonyms(&["Musique", "music"]);
+        let music = Haystack::new("Music", None, &[]);
+        assert!(player.score(&terms("musique")).is_some());
+        assert!(player.score(&terms("mus")).is_some(), "the start of a word");
+        assert!(music.score(&terms("music")) > player.score(&terms("music")));
+        // Scattered letters count in the name only.
+        assert!(player.score(&terms("msq")).is_none());
+        // A phrase answers to each of its words.
+        let store = Haystack::new("Supplies", None, &[]).with_synonyms(&["installer une appli"]);
+        assert!(store.score(&terms("installer une appli")).is_some());
+        assert!(store.score(&terms("install app")).is_some());
     }
 }

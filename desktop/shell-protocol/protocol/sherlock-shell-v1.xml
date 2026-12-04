@@ -32,10 +32,11 @@
     Version 6 adds kill, to force an application to quit. Version 7 adds the keyboard layouts:
     the keyboard_layouts event and the set_keyboard_layout request. Version 8 adds the gtk_menu
     event of a window, the menu bar of a GTK application. Version 9 adds the previews of the
-    windows above a dock icon: the show_previews and hide_previews requests.
+    windows above a dock icon: the show_previews and hide_previews requests. Version 10 adds
+    the previews_shown event, which tells the dock whether the strip is open.
   </description>
 
-  <interface name="sherlock_shell_manager_v1" version="9">
+  <interface name="sherlock_shell_manager_v1" version="10">
     <description summary="list of the windows and state of the screens">
       Once bound, the compositor sends a toplevel event for every window that shows content,
       with its properties, then an output event for every screen, then done. After that, it
@@ -188,6 +189,18 @@
       </description>
     </request>
 
+    <event name="previews_shown" since="10">
+      <description summary="the strip of the previews opens or closes">
+        Tells whether the strip of show_previews is open: 1 from the moment it is shown, 0 once
+        it closed, whatever closed it (the pointer off the icon and the strip, Escape, a click
+        elsewhere, a window chosen, hide_previews). The dock stays on the screen while it is 1,
+        even when it hides by itself, and hides again once it is 0 and the pointer is off it. Sent
+        when the value changes, in a batch ended by done; a manager that binds while the strip
+        is open learns it with the first batch.
+      </description>
+      <arg name="shown" type="uint" summary="1 while the strip is open, 0 otherwise"/>
+    </event>
+
     <event name="done">
       <description summary="end of a batch of changes">
         Every event since the previous done (or since the bind) forms one consistent state of
@@ -196,7 +209,7 @@
     </event>
   </interface>
 
-  <interface name="sherlock_shell_toplevel_v1" version="9">
+  <interface name="sherlock_shell_toplevel_v1" version="10">
     <description summary="a window">
       One window, Wayland or X11. Its events come in any order between two done events of the
       manager. The id comes first, once. A window on a workspace that is not active keeps its
