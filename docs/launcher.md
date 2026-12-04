@@ -149,6 +149,23 @@ split into terms; every term must be found. Each term is scored where it fits be
 | `GenericName` | The same, 100 less, only from the start of a word (800 and up) |
 | `Keywords` | The same, 200 less, only from the start of a word |
 
+| Synonyms (`synonyms.rs`, lot D-73) | The same, 250 less, only from the start of a word |
+
+**Synonyms and uses** (lot D-73). Besides the name, the generic name and the keywords of the
+desktop file, every installed application answers to a small dictionary of what people type,
+in French and in English whatever the session's language: « navigateur » and « browser » for a
+web browser, « musique », « vidéo », « photos », « mail », « fichiers » and « explorateur » (and
+« finder »), « console », « shell » and « invite de commandes » for a terminal, « réglages »,
+« paramètres » and « settings », « calculatrice », « agenda », « jeux », « archives »,
+« bureautique », and « store », « boutique », « magasin », « installer une appli » for the store
+to come (Supplies). An application belongs to a group of the dictionary by one of its
+`Categories` (`WebBrowser`, `Audio`, `TerminalEmulator`, `FileManager`, `Settings`…) or by a word
+of its name, generic name, keywords or desktop id; it then answers to every term of the group.
+The desktop files of the shell carry their own keywords too (`Keywords=` of Evidence, Control
+Room, Sherlock, in both languages). Both the launcher and the Applications view use it
+(`Haystack::with_synonyms`). The name always comes first: a synonym scores 250 less than the
+same match in the name, so « files » shows the application called Files before Evidence.
+
 Scattered letters only count in the name: in the longer generic names and keywords they matched
 almost anything. A result's score is the sum over the terms. The order is stable and total:
 score, then folded name, then desktop id. The files' order never matters (tested by reading
@@ -320,14 +337,19 @@ requests running, a conversation too long or newer: the application's words; wit
 sherlockd: « Sherlock ne répond pas : son service (sherlockd) est introuvable. »; offline:
 « Pas de connexion à Internet… »; without Claude Code or its login, sherlockd's own words.
 
-**To Sherlock's application** (ADR 0058, section 6):
+**The steps** (lot A-31): the plan and the calls of a request show as one block of short
+lines, the same as in Sherlock's application (`docs/sherlock-app.md`, « The steps as a
+stream »): an icon for the state (spinner, lock in amber while the consent window is open,
+check, cross) and a sentence in the first person. « Sherlock réfléchit… » has a spinner, and
+shows only while no step runs. An answer that comes in one block types itself in, 360
+characters a second; words already written as they came do not type in again.
 
-- **By itself**: at the first plan or call of a request, the launcher starts
-  `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`), with the
-  activation token of the last press when the compositor grants one, and closes. A running
-  application gets `open <id>` from that start and opens the conversation; the request keeps
-  running in the service, and its consents in the compositor's window. Once per request.
-- **« Continuer dans Sherlock »**, under an ended exchange: the same, by the user's click.
+**To Sherlock's application** (ADR 0058, section 6, as lot A-31 changed it): the answer stays in
+the panel. **« Ouvrir dans Sherlock »**, in the panel's header as soon as the conversation is in
+the store, starts `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`),
+with the activation token of the last press when the compositor grants one, and closes. A
+running application gets `open <id>` from that start and opens the conversation; a request
+still running keeps running in the service, and its consents in the compositor's window.
 
 ### Keyboard
 
@@ -624,7 +646,7 @@ RUST_LOG=launcher=debug cargo run -p launcher
 
 - applications: `NoDisplay`, `Hidden` and missing `TryExec` left out, `Terminal=true` only with
   a terminal, localized names, a subfolder;
-- search: folding, the order of the tiers, the name before the generic name and the keywords,
+- search: folding, the order of the tiers, the synonyms dictionary (`synonyms.rs`, `applications_are_found_by_what_they_do_in_both_languages`), the name before the generic name and the keywords,
   every term required, a stable order whatever the file order, the first key filtering, 500
   applications under 50 ms;
 - keyboard: « ki » typed into the field then Enter starts Kitty and closes the launcher; every
@@ -659,12 +681,12 @@ RUST_LOG=launcher=debug cargo run -p launcher
   results;
 - « Demander à Sherlock » (`ask.rs`): the query as typed. The panel (`sherlock.rs`, lot A-19):
   the events fill an exchange and Sherlock's mood follows; the reasons without an answer, the
-  service's words included; the hand-over at the first plan or call, once, never without a
-  conversation of the store. `tests/conversations.rs` (lot A-28h), on a real service answered
-  by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the same
-  conversation with its recap, « Continuer dans Sherlock » drawn and starting
-  `sherlock-app --open <id>`; a plan handing the conversation over once, the launcher closing,
-  the panel following the request to its end. `tests/launcher.rs`: Tab opens the panel, which
+  service's words included; the conversation of the store as the journal's session, a step
+  still waiting stopped by the end. `tests/conversations.rs` (lot A-28h), on a real service
+  answered by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the
+  same conversation with its recap, « Ouvrir dans Sherlock » drawn and starting
+  `sherlock-app --open <id>`; a request with a plan answering in the panel, nothing opened by
+  itself (lot A-31). `tests/launcher.rs`: Tab opens the panel, which
   says when the service is not there, then
   the plan and its states as injected events tell them (`launcher-sherlock`,
   `launcher-sherlock-1366`); `tests/sources.rs`: Enter on Sherlock's row opens it, Escape comes

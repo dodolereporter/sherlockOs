@@ -104,7 +104,7 @@ pub struct Bubble {
 }
 
 /// The internal screen: its connector is `eDP`, `LVDS` or `DSI`.
-fn internal(output: &Output) -> bool {
+pub(crate) fn internal(output: &Output) -> bool {
     let name = output.name();
     ["eDP", "LVDS", "DSI"].iter().any(|p| name.starts_with(p))
 }

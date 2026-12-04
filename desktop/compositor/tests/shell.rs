@@ -127,6 +127,8 @@ mod tests {
         outputs: Vec<(String, Vec<u32>)>,
         removed_outputs: Vec<String>,
         done: usize,
+        /// What `previews_shown` said last (lot D-72).
+        previews_open: Option<bool>,
         /// Workspaces: groups, outputs entered, each workspace.
         groups: Vec<ExtWorkspaceGroupHandleV1>,
         group_outputs: usize,
@@ -199,6 +201,7 @@ mod tests {
                     client.removed_outputs.push(name);
                 }
                 Event::Done => client.done += 1,
+                Event::PreviewsShown { shown } => client.previews_open = Some(shown != 0),
                 Event::KeyboardLayouts {
                     layouts,
                     variants,
@@ -1803,6 +1806,27 @@ mod tests {
         assert!(h.shell.conn.protocol_error().is_none());
     }
 
+    /// Lot D-72: the dock hears when the strip opens and closes, to stay while it is open.
+    #[test]
+    fn the_shell_hears_when_the_previews_open_and_close() {
+        let mut h = Harness::start();
+        let manager = h.bind_manager();
+        for title in ["One", "Two"] {
+            h.open_window(title);
+        }
+        h.run_until("two windows", |h| h.shell.client.toplevels.len() == 2);
+        assert_ne!(h.shell.client.previews_open, Some(true));
+        show_previews(&mut h, &manager, &["One", "Two"], false);
+        h.run_until("told open", |h| h.shell.client.previews_open == Some(true));
+        // A click on a card activates its window and closes the strip: told closed.
+        let at = card(&h, "Two");
+        click(&mut h, at, 20);
+        h.run_until("told closed", |h| {
+            h.shell.client.previews_open == Some(false)
+        });
+        assert!(h.shell.conn.protocol_error().is_none());
+    }
+
     #[test]
     fn the_previews_close_on_leaving_escape_a_click_elsewhere_and_their_cross_closes_a_window() {
         let mut h = Harness::start();
@@ -2345,9 +2369,9 @@ mod tests {
         let name = h.shell.client.globals.iter().find(|g| g.1 == MANAGER);
         let (id, _, version) = name.unwrap().clone();
         assert_eq!(
-            version, 9,
+            version, 10,
             "version 4: App Expose, 5: attention, 6: kill, 7: keyboard layouts, 8: GTK menus, \
-             9: window previews"
+             9: window previews, 10: previews_shown"
         );
         let _manager: SherlockShellManagerV1 =
             h.shell.registry.bind(id, 2, &h.shell.queue.handle(), ());

@@ -914,7 +914,12 @@ impl Dock {
                 self.clock();
                 // The first list is the dock at startup: in place at once.
                 let first = self.windows.is_none();
+                let was_open = self.previews_open();
                 self.windows = Some(windows);
+                // The strip closed with the pointer off both: the dock hides `HIDE_DELAY` later.
+                if was_open && !self.previews_open() {
+                    self.hide.restart(self.now);
+                }
                 self.windows_came();
                 let refreshed = self.refresh_as(self.geometry, !first);
                 // Once the icons of the open applications are there.
@@ -1140,9 +1145,15 @@ impl Dock {
         Task::batch([settled, self.apply_hide()])
     }
 
-    /// A menu is open or an icon is held: a dock brought back stays.
+    /// A menu is open, an icon is held or the strip of previews is open: a dock brought back
+    /// stays. The pointer on the previews is off the dock, but the dock stays for it (lot D-72).
     fn busy(&self) -> bool {
-        self.menu_open() || self.press.is_some()
+        self.menu_open() || self.press.is_some() || self.previews_open()
+    }
+
+    /// The compositor's strip of previews is open (`previews_shown`, version 10).
+    fn previews_open(&self) -> bool {
+        self.windows.as_ref().is_some_and(|w| w.previews_open)
     }
 
     /// The time the dock draws at.

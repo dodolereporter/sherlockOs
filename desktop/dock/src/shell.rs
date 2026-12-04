@@ -52,10 +52,10 @@ impl Shell {
     pub fn with_connection(connection: Connection) -> Result<Self, SourceError> {
         let (globals, mut queue) = registry_queue_init::<Toplevels>(&connection)?;
         let manager: SherlockShellManagerV1 = globals
-            .bind(&queue.handle(), 1..=9, ())
+            .bind(&queue.handle(), 1..=10, ())
             .map_err(SourceError::NoShellProtocol)?;
         // App Expose came with version 4, the attention state with version 5, `kill` with 6,
-        // the previews above an icon with 9 (lot D-50).
+        // the previews above an icon with 9 (lot D-50), their state with 10 (lot D-72).
         let expose = (manager.version() >= 4).then(|| manager.clone());
         let control = ShellControl {
             connection,
@@ -134,6 +134,7 @@ impl Source for Shell {
                 .as_ref()
                 .is_some_and(|m| m.version() >= 6),
             previews: self.control.previews().is_some(),
+            previews_open: self.toplevels.previews_open,
         })
     }
 
@@ -333,6 +334,10 @@ struct Toplevels {
     outputs: BTreeMap<String, bool>,
     /// Screens changed in this batch; `None` for a screen gone.
     pending_outputs: BTreeMap<String, Option<bool>>,
+    /// The compositor says its strip of previews is open (version 10, lot D-72).
+    previews_open: bool,
+    /// What `previews_shown` said in this batch.
+    pending_previews: Option<bool>,
     /// A `done` came since the last `wait`: only it publishes the state.
     changed: bool,
     control: Option<ShellControl>,
@@ -442,7 +447,11 @@ impl Dispatch<SherlockShellManagerV1, ()> for Toplevels {
             manager::Event::OutputRemoved { name } => {
                 state.pending_outputs.insert(name, None);
             }
+            manager::Event::PreviewsShown { shown } => state.pending_previews = Some(shown != 0),
             manager::Event::Done => {
+                if let Some(open) = state.pending_previews.take() {
+                    state.previews_open = open;
+                }
                 for toplevel in &mut state.list {
                     if let Some(app_id) = toplevel.pending_app_id.take() {
                         toplevel.app_id = app_id;

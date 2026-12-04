@@ -14,6 +14,7 @@ use system_services::bluetooth::{Asked, Bluetooth, Device, Kind};
 use crate::app::{App, Message};
 use crate::bluetooth::{Msg, Read};
 use crate::search::Setting;
+use crate::view::{busy_line, error_line};
 
 fn bt(message: Msg) -> Message {
     Message::Bluetooth(message)
@@ -34,15 +35,19 @@ impl App {
             }
         };
         let switch = ui::toggle(read.powered, Some(|on| bt(Msg::Power(on))));
-        let help = match &state.failure {
-            Some(Problem::Refused(_)) => t::BLUETOOTH_REFUSED,
-            Some(_) => t::BLUETOOTH_FAILED,
-            None => t::BLUETOOTH_SWITCH_HELP,
-        };
-        let mut cards = vec![self.card(
-            None,
-            vec![self.row(Setting::Bluetooth, width, help.get(), switch.into(), false)],
+        let mut first = vec![self.row(
+            Setting::Bluetooth,
+            width,
+            t::BLUETOOTH_SWITCH_HELP.get(),
+            switch.into(),
+            false,
         )];
+        match &state.failure {
+            Some(Problem::Refused(_)) => first.push(error_line(t::BLUETOOTH_REFUSED.get())),
+            Some(_) => first.push(error_line(t::BLUETOOTH_FAILED.get())),
+            None => {}
+        }
+        let mut cards = vec![self.card(None, first)];
         if !read.powered {
             let note =
                 container(ui::description(t::BLUETOOTH_OFF_NOTE)).padding([metrics::GAP_ICON, 0.0]);
@@ -69,7 +74,7 @@ impl App {
                     .size(typography::CARD_TITLE_SIZE)
                     .font(typography::UI_SEMIBOLD),
                 space::horizontal(),
-                ui::description(t::SEARCHING),
+                busy_line(t::SEARCHING),
             ]
             .align_y(Alignment::Center)
         });
@@ -90,7 +95,7 @@ impl App {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
         let line = if busy {
-            words::CONNECTING.get().to_owned()
+            String::new()
         } else {
             words::device_line(device.connected, device.battery)
         };
@@ -108,6 +113,9 @@ impl App {
         ]
         .spacing(metrics::GAP_TIGHT * 3.0);
         let mut lines = column![device_head(device, line), buttons].spacing(metrics::GAP_ICON);
+        if busy {
+            lines = lines.push(busy_line(words::CONNECTING.get()));
+        }
         if let Some((renamed, name)) = &state.renaming
             && *renamed == device.path
         {
@@ -144,18 +152,18 @@ impl App {
     fn found<'a>(&'a self, device: &'a Device) -> Element<'a, Message> {
         let state = &self.bluetooth;
         let busy = state.busy.as_deref() == Some(device.path.as_str());
-        let line = if busy {
-            words::PAIRING.get().to_owned()
-        } else {
-            String::new()
-        };
         let pair = state
             .busy
             .is_none()
             .then(|| bt(Msg::Device(device.path.clone())));
+        let control: Element<'_, Message> = if busy {
+            busy_line(words::PAIRING.get())
+        } else {
+            ui::secondary_button(t::PAIR.get(), pair).into()
+        };
         row![
-            container(device_head(device, line)).width(Length::Fill),
-            ui::secondary_button(t::PAIR.get(), pair),
+            container(device_head(device, String::new())).width(Length::Fill),
+            control,
         ]
         .spacing(metrics::GAP_ROW)
         .align_y(Alignment::Center)

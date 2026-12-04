@@ -13,6 +13,7 @@ use sherlock_ui::launcher::{self as look, text};
 
 use crate::search::Haystack;
 use crate::source::{Action, Command, Hit, Query, Source, Tile};
+use crate::synonyms;
 
 /// The applications and what they are called, folded once.
 #[derive(Debug, Default)]
@@ -48,7 +49,17 @@ impl Apps {
             .collect();
         let names = applications
             .iter()
-            .map(|app| Haystack::new(&app.name, app.generic_name.as_deref(), &app.keywords))
+            .map(|app| {
+                let synonyms = synonyms::of(
+                    &app.id,
+                    &app.name,
+                    app.generic_name.as_deref(),
+                    &app.keywords,
+                    &app.categories,
+                );
+                Haystack::new(&app.name, app.generic_name.as_deref(), &app.keywords)
+                    .with_synonyms(&synonyms)
+            })
             .collect();
         let catalog = Catalog {
             applications,

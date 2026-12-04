@@ -183,6 +183,11 @@ the store (source `launcher`), kept in the history like the others.
   then hides. The application follows the conversation from the service: what was stored, then
   what comes. The request keeps running; nothing is asked again.
 - **« Continuer dans Sherlock »**, under an answer: the same, by the user's click.
+
+*Changed by lot A-31 (2026-12-04, the author's brief for beta 3):* nothing goes to the
+application by itself any more. The launcher answers in its panel, with the same stream of
+steps as the application, and **« Ouvrir dans Sherlock »**, in the panel's header as soon as the
+conversation is in the store, does what « By itself » did.
 - The application is one instance: started again, it hands `open <id>`, `new` or `show` to the
   one running and stops.
 

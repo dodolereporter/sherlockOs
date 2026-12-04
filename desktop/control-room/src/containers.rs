@@ -150,6 +150,8 @@ pub struct Containers {
     pub failed: Option<String>,
     /// systemd or polkit refused to start the service.
     pub start_refused: bool,
+    /// The service was asked to start and has not answered yet.
+    pub starting: bool,
 }
 
 impl Containers {
@@ -214,6 +216,7 @@ impl Containers {
             }
             Msg::StartService => {
                 self.start_refused = false;
+                self.starting = true;
                 let systemctl = self.paths.systemctl.clone();
                 return Task::perform(
                     async move { start_service(&systemctl) },
@@ -222,6 +225,7 @@ impl Containers {
             }
             Msg::ServiceStarted(done) => {
                 self.start_refused = !done;
+                self.starting = false;
                 return self.read();
             }
         }

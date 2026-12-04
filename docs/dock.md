@@ -753,6 +753,12 @@ single window, nothing new: a click brings it forward, as before.
   300 ms, on Escape, or on a press elsewhere: the dock receives a leave when the pointer goes over
   them, and sends nothing then. A press on an icon closes them, and they do not come back while
   the pointer stays on it.
+- **The dock stays while they are open** (lot D-72). The compositor tells the dock when the strip
+  opens and closes (`previews_shown`, version 10): a dock that hides by itself (`smart`, `always`)
+  does not hide while the strip is open, even though the pointer is on the previews and off the
+  dock, and hides `HIDE_DELAY` after the strip closed (the pointer off both the icon and the
+  strip). A click on a preview activates its window, as before. With a compositor of version 9,
+  the dock does not hear it and behaves as before.
 - From the keyboard ring, Up on such an icon opens them with the first card selected: the
   compositor takes the arrows, Enter, Space and Escape until they close. On a dock on another
   edge, Up keeps moving the ring.

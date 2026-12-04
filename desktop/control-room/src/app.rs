@@ -496,6 +496,7 @@ pub enum Message {
     /// The « Énergie » page: the battery, the backlight and the profiles read, a change asked
     /// or done (lot D-32).
     Energy(crate::energy::Msg),
+    KeyLight(crate::keylight::Msg),
     /// « À propos »: the system and the machine read (lot D-26e); its link to the release notes.
     About(Box<crate::about::About>),
     OpenReleaseNotes,
@@ -606,6 +607,9 @@ pub struct App {
     pub(crate) bluetooth: crate::bluetooth::State,
     /// The battery, the backlight and the energy profiles (lot D-32).
     pub(crate) energy: crate::energy::Energy,
+    /// The lit keyboards and other devices found: the page shows only when there are some (lot
+    /// H-10).
+    pub(crate) keylight: crate::keylight::KeyLight,
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
     pub(crate) security: crate::security::View,
@@ -711,6 +715,7 @@ impl App {
             sound: Sound::Loading,
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
+            keylight: crate::keylight::KeyLight::default(),
             about: None,
             security: crate::security::View::default(),
             about_roots: crate::about::Roots::default(),
@@ -768,6 +773,11 @@ impl App {
             false => Task::none(),
         };
         let energy = energy.map(Message::Energy);
+        // Which lit devices there are, to show or hide their page.
+        let keylight = app
+            .keylight
+            .update(crate::keylight::Msg::Detect)
+            .map(Message::KeyLight);
         let updates = match app.page == Page::Updates {
             true => Task::batch([
                 app.updates.update(crate::updates::Msg::Tick),
@@ -785,9 +795,28 @@ impl App {
         (
             app,
             Task::batch([
-                load, audio, catalog, bluetooth, network, about, energy, updates, users, opened,
+                load, audio, catalog, bluetooth, network, about, energy, keylight, updates, users,
+                opened,
             ]),
         )
+    }
+
+    /// Whether `page` is in the sidebar: all of them, but « Éclairage du clavier », which
+    /// waits for a lit device (lot H-10).
+    pub(crate) fn page_shown(&self, page: Page) -> bool {
+        page != Page::KeyLight || self.keylight.found()
+    }
+
+    /// The sidebar's sections with the pages shown.
+    pub(crate) fn sections(&self) -> Vec<(search::Section, Vec<Page>)> {
+        Page::sections()
+            .into_iter()
+            .map(|(section, pages)| {
+                let shown = pages.into_iter().filter(|p| self.page_shown(*p)).collect();
+                (section, shown)
+            })
+            .filter(|(_, pages): &(_, Vec<Page>)| !pages.is_empty())
+            .collect()
     }
 
     fn pactl(&self) -> Pactl {
@@ -1023,6 +1052,9 @@ impl App {
             Message::Energy(message) => {
                 return self.energy.update(message).map(Message::Energy);
             }
+            Message::KeyLight(message) => {
+                return self.keylight.update(message).map(Message::KeyLight);
+            }
             Message::Updates(message) => {
                 return self.updates.update(message).map(Message::Updates);
             }
@@ -1051,7 +1083,9 @@ impl App {
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
-                let hits = search::search(&query);
+                // A page hidden (no lit device) holds nothing to find.
+                let mut hits = search::search(&query);
+                hits.retain(|hit| self.page_shown(hit.setting.page()));
                 // A new list of results comes in, one after the other.
                 if hits
                     .iter()
