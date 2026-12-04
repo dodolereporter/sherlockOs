@@ -15,6 +15,7 @@ pub mod service;
 pub mod sherlock;
 pub mod source;
 pub mod startup;
+pub mod synonyms;
 pub mod system;
 
 /// Taken by every test of this crate that starts a process (lot Q-30). Until its `exec`, a
