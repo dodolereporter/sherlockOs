@@ -1308,12 +1308,12 @@ pub mod texts {
         crate::t!("cr-module-plan-parent", module = module)
     }
 
-    /// « Impossible de calculer ce qui change pour Jeux. Réessaie dans un instant. »
+    /// « Impossible de lister les changements du module Jeux. Réessaie dans un instant. »
     pub fn module_plan_failed(module: &str) -> String {
         crate::t!("cr-module-plan-failed", module = module)
     }
 
-    /// « Impossible de préparer l'ajout de Jeux : la liste des paquets n'est pas à jour. … »
+    /// « Impossible de préparer l'ajout de Jeux. La liste des paquets est obsolète. … »
     pub fn module_plan_stale(module: &str) -> String {
         crate::t!("cr-module-plan-stale", module = module)
     }

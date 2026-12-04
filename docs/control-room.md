@@ -350,7 +350,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 
 - **The head** says the state in a sentence: « Ton système est à jour », « 3 mises à jour
   disponibles » (when they install by themselves, or what they wait for: the mains, the end of a
-  game, of a video or a presentation), « Une mise à jour attend son pilote » (a kernel held
+  game, of a video or a presentation), « Mise à jour en attente du pilote » (a kernel held
   without its NVIDIA module), « Redémarrage nécessaire », « Installée, avec un problème »,
   « Mise à jour annulée », « La dernière mise à jour a échoué »; then « Dernière vérification ».
   Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
@@ -383,7 +383,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
   5 s.
 - **« Réglages »** (lot D-26k3): the mode, the time and the battery, written through `pkexec`
   (polkit asks the administrator's password, kept a few minutes); one change at a time, a
-  refusal said under its row. « Sans te déranger » says when the service never installs: during a
+  refusal said under its row. « Installer sans interrompre » says when the service never installs: during a
   game, a video or a presentation, on battery under the least charge.
 - **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
   from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
@@ -511,7 +511,7 @@ booted on first: each named by hwdata's `pci.ids` as « À propos » names it, w
 (`power/runtime_status`: « En veille » or « Active »), and the screens plugged into it (its
 connectors whose `status` is `connected`; `eDP`, `LVDS` and `DSI` are « Écran intégré »). The
 cards are read again every 5 s while the page is open. With an NVIDIA card beside another chip,
-« Carte qui dessine le bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
+« Carte graphique du bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
 does not say which card it renders on, so the page shows the setting and which card each screen
 is plugged into.
 
