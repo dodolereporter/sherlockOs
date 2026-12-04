@@ -73,15 +73,17 @@ follows the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`); sizes, co
 in `sherlock_ui::games` and `locales/*/games.ftl`.
 
 - **Header**: « Bureau » (in the session: `sherlockos-mode desktop`; otherwise the window
-  closes), the sections Bibliothèque, Récents and Téléchargements (the board's Favoris and
-  Manettes are not there yet), « Mode jeu actif » and the time.
+  closes), the sections « Bibliothèque », « Récents » and « Téléchargements » (the board's
+  « Favoris » and « Manettes » are not there yet), « Mode jeu actif » and the time.
 - **Home**: « Reprendre », the last game played that is installed, over its hero picture, with
   « Jouer » and « Options »; « Pendant que tu joues »; the grid of covers, six per line, with the
-  state under each (Proton or Natif, the percentage of a download, En attente, En pause…).
+  state under each (« Proton » or « Natif », the percentage of a download, « En attente »,
+  « En pause »…).
 - **A game's page**: its state, the progress of its download with the speed and the time left
-  (the bytes of its manifest read every second, the speed smoothed), and its actions: Jouer,
-  Installer, Mettre en pause or Reprendre, Annuler, Vérifier les fichiers, Déplacer, the Proton
-  version, Réparer, Désinstaller. Removing and repairing ask first.
+  (the bytes of its manifest read every second, the speed smoothed), and its actions: « Jouer »,
+  « Installer », « Mettre en pause » or « Reprendre », « Annuler », « Vérifier les fichiers »,
+  « Déplacer », the Proton version, « Réparer », « Désinstaller ». Removing and repairing ask
+  first.
 - **Install**: a sheet lists the libraries with their free space against the game's estimated
   size; a library without room cannot be chosen. One download at a time: the next install waits
   in the interface's queue and starts when Steam downloads nothing.
