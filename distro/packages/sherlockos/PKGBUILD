@@ -74,7 +74,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
-  sherlock-app sherlock-conversations terminal
+  sherlock-app sherlock-conversations games-app terminal
 )
 
 prepare() {
@@ -148,7 +148,8 @@ package_sherlockos-shell() {
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
   _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
-    notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations
+    notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations \
+    sherlockos-games
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
   install -Dm755 desktop/compositor/session/sherlockos-mode \
@@ -467,9 +468,10 @@ package_sherlockos-module-gaming() {
   # S-16): this module is only installed by the installation or by the addition of the module,
   # never pulled by sherlockos-base or by sherlockos-desktop. Proton comes through Steam. The
   # 32-bit Vulkan drivers of the base's 64-bit ones; NVIDIA's are the machine's
-  # (sherlockos-hardware-packages).
+  # (sherlockos-hardware-packages). MangoHud, hidden, under every game: the frame limit of the
+  # game mode's Quick Access menu (lot J-29).
   depends=(sherlockos-base sherlockos-game-scheduler steam lib32-mesa lib32-vulkan-radeon
-    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire)
+    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire mangohud lib32-mangohud)
 }
 
 package_sherlockos-module-development() {
@@ -611,6 +613,9 @@ package_sherlockos-hardware() {
   cd "sherlockos-$pkgver"
   local folder=distro/packages/sherlockos/hardware
   install -Dm755 "$folder/sherlockos-hardware-packages" "$pkgdir/usr/bin/sherlockos-hardware-packages"
+  # Its rules: which package a PCI or USB device, a DMI, ACPI or WMI description asks for
+  # (ADR 0063), published with the package.
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/hardware/rules.d" "$folder"/rules.d/*.tsv
   # What a system installed without them is offered in the session, then installed after the
   # user agreed, with an administrator's password (lot S-23b).
   install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-offer" \
@@ -624,6 +629,15 @@ package_sherlockos-hardware() {
   install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-notify"
   install -Dm644 "$folder/sherlockos-hardware-notify.desktop" \
     "$pkgdir/etc/xdg/autostart/sherlockos-hardware-notify.desktop"
+  # The battery's charge limit, set from Control Room (lot H-10): written again at each start.
+  install -Dm755 "$folder/sherlockos-charge-limit" "$pkgdir/usr/lib/sherlockos/sherlockos-charge-limit"
+  install -Dm644 "$folder/org.sherlockos.charge-limit.policy" \
+    "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.charge-limit.policy"
+  install -Dm644 "$folder/sherlockos-charge-limit.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-charge-limit.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-charge-limit.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-charge-limit.service"
 }
 
 package_sherlockos-hw-asus() {

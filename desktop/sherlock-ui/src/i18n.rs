@@ -113,6 +113,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "sherlock-steps",
     "modules",
     "terminal",
+    "games",
     "games-compat",
 ];
 

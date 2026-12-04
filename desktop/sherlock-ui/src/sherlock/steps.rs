@@ -33,6 +33,10 @@ pub const MARK: f32 = 14.0;
 pub const RING: f32 = 9.0;
 pub const TEXT_SIZE: f32 = 13.0;
 pub const WORD_SIZE: f32 = 11.5;
+/// A line that waits for the consent: the opacity of its amber background, as on the board.
+pub const WAITING_TINT: f32 = 0.10;
+/// The pill of a line that waits.
+pub const PILL_RADIUS: f32 = 10.0;
 /// The block of the lines: its padding, the gap between lines, its radius, a waiting line's.
 pub const BLOCK_PADDING: f32 = 4.0;
 pub const LINE_GAP: f32 = 1.0;
@@ -329,12 +333,25 @@ mod view {
         .spacing(metrics::GAP_ICON)
         .align_y(Alignment::Center);
         if let Some(word) = state.word() {
-            let word_tint = match state {
-                State::Waiting => p.amber_text,
-                State::Failed | State::Refused => p.salmon_text,
-                _ => p.text_tertiary,
-            };
-            shown = shown.push(text(word).size(super::WORD_SIZE).color(word_tint));
+            if state == State::Waiting {
+                // The board's pill: filled amber, dark text.
+                shown = shown.push(
+                    container(
+                        text(word)
+                            .size(super::WORD_SIZE)
+                            .color(p.text_on_accent)
+                            .font(crate::typography::UI_SEMIBOLD),
+                    )
+                    .padding([2.0, 10.0])
+                    .style(waiting_pill),
+                );
+            } else {
+                let word_tint = match state {
+                    State::Failed | State::Refused => p.salmon_text,
+                    _ => p.text_tertiary,
+                };
+                shown = shown.push(text(word).size(super::WORD_SIZE).color(word_tint));
+            }
         }
         container(shown)
             .height(super::LINE_HEIGHT)
@@ -364,10 +381,23 @@ mod view {
         }
         let p = theme::palette(theme);
         container::Style {
-            background: Some(Background::Color(p.amber_soft.into())),
+            // Opaque, so that the block under the line does not grey it.
+            background: Some(Background::Color(
+                p.card.mix(p.amber, super::WAITING_TINT).into(),
+            )),
             border: border::width(metrics::BORDER_WIDTH)
                 .color(p.amber)
                 .rounded(super::LINE_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// The pill of a line that waits: filled amber, as on the board.
+    fn waiting_pill(theme: &Theme) -> container::Style {
+        let p = theme::palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.amber.into())),
+            border: border::rounded(super::PILL_RADIUS),
             ..container::Style::default()
         }
     }

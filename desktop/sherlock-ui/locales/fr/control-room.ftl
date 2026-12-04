@@ -878,6 +878,99 @@ cr-security-failed = L'opération a échoué. Le firmware n'a pas été modifié
 cr-tpm-failed = L'opération a échoué. Vérifie le mot de passe du disque.
 cr-secure-boot-words = secure boot uefi firmware clés signature sbctl démarrage
 cr-tpm-words = tpm puce disque chiffrement déverrouiller mot de passe luks bitlocker
+
+# "Recommendations" (lot D-60).
+cr-recommendations = Recommandations
+cr-recommendations-about = La santé de ton système en un coup d'œil, et ce qui mérite un geste.
+cr-reco-refresh = Vérifier à nouveau
+cr-reco-checking = Vérification en cours…
+cr-reco-all-good = Tout va bien : il n'y a rien à faire pour le moment.
+cr-reco-pending = { $count ->
+    [one] Un point mérite ton attention.
+   *[other] { $count } points méritent ton attention.
+}
+cr-reco-status-ok = OK
+cr-reco-status-todo = À faire
+cr-reco-status-attention = Attention
+cr-reco-working = En cours…
+cr-reco-failed = Ça n'a pas abouti. Réessaie, ou ouvre la page concernée.
+cr-reco-nothing = Aucune vérification n'est possible sur cet ordinateur.
+cr-check-updates = Mises à jour à installer
+cr-check-boot = Démarrage sécurisé
+cr-check-snapshot = Point de retour récent
+cr-check-disk = Espace libre
+cr-check-battery = État de la batterie
+cr-check-drivers = Pilotes proposés
+cr-check-services = Services en échec
+cr-check-flathub = Flathub
+cr-check-updates-words = recommandations santé mises à jour firmware système redémarrage en attente
+cr-check-boot-words = recommandations santé secure boot tpm démarrage sécurisé disque chiffré
+cr-check-snapshot-words = recommandations santé instantané snapper sauvegarde retour arrière
+cr-check-disk-words = recommandations santé disque espace plein stockage
+cr-check-battery-words = recommandations santé batterie usure capacité limite de charge
+cr-check-drivers-words = recommandations santé pilotes nvidia matériel manquants
+cr-check-services-words = recommandations santé services systemd échec erreur panne unité
+cr-check-flathub-words = recommandations santé flathub flatpak applications source dépôt
+cr-reco-updates-never = La recherche de mises à jour n'a pas encore eu lieu.
+cr-reco-updates-failed = La dernière mise à jour n'a pas abouti.
+cr-reco-updates-ok = Le système est à jour.
+cr-reco-updates-available = { $count ->
+    [one] Une mise à jour attend d'être installée.
+   *[other] { $count } mises à jour attendent d'être installées.
+}
+cr-reco-updates-firmware = { $count ->
+    [one] Un firmware peut être mis à jour.
+   *[other] { $count } firmwares peuvent être mis à jour.
+}
+cr-reco-updates-restart = Un redémarrage est nécessaire pour finir.
+cr-reco-boot-off = Le Secure Boot est désactivé : l'ordinateur démarre sans vérifier ce qu'il lance.
+cr-reco-boot-tpm = Le disque chiffré peut s'ouvrir tout seul grâce à la puce TPM.
+cr-reco-boot-ok = Le démarrage est protégé.
+cr-reco-snapshot-none = Aucun point de retour n'existe encore.
+cr-reco-snapshot-days = { $count ->
+    [0] Un point de retour a été pris aujourd'hui.
+    [one] Le dernier point de retour date d'hier.
+   *[other] Le dernier point de retour date de { $count } jours.
+}
+cr-reco-disk = Il reste { $free } sur le disque du système, soit { $percent } %.
+cr-reco-disk-low = Le disque du système se remplit : il reste { $free }, soit { $percent } %.
+cr-reco-disk-critical = Le disque du système est presque plein : il reste { $free }, soit { $percent } %.
+cr-reco-less-than-gb = moins de 1 Go
+cr-reco-battery = La batterie tient { $health } % de sa capacité d'origine.
+cr-reco-battery-worn = La batterie est usée : elle tient { $health } % de sa capacité d'origine.
+cr-reco-battery-very-worn = La batterie est très usée : elle tient { $health } % de sa capacité d'origine.
+cr-reco-battery-good = La batterie est en bon état.
+cr-reco-battery-limit = La charge s'arrête à { $limit } %.
+cr-reco-drivers = { $count ->
+    [one] Un pilote convient à cet ordinateur : { $names }.
+   *[other] { $count } pilotes conviennent à cet ordinateur : { $names }.
+}
+cr-reco-drivers-ok = Les pilotes de cet ordinateur sont en place.
+cr-reco-services = { $count ->
+    [one] Un service a échoué : { $names }.
+   *[other] { $count } services ont échoué : { $names }.
+}
+cr-reco-services-ok = Aucun service n'a échoué.
+cr-reco-flathub-missing = Flathub n'est pas configuré : les applications Flatpak n'ont pas de source.
+cr-reco-flathub-ok = Flathub est configuré.
+cr-reco-open-updates = Voir les mises à jour
+cr-reco-open-security = Ouvrir Sécurité
+cr-reco-open-disk = Voir le disque
+cr-reco-open-energy = Voir l'énergie
+cr-reco-open-drivers = Voir les pilotes
+cr-reco-snapshot-now = Créer un point de retour
+cr-reco-restart-services = Relancer
+cr-reco-add-flathub = Ajouter Flathub
+
+cr-charge-limit = Limite de charge
+cr-charge-limit-help = Arrêter la charge avant 100 % ménage la batterie. À 80 %, elle dure plus longtemps.
+cr-charge-limit-refused = La limite n'a pas pu être changée.
+cr-charge-limit-other = La charge s'arrête à { $limit } %, réglée par un autre outil. Choisis une limite pour la remplacer.
+cr-charge-limit-60 = 60 %
+cr-charge-limit-80 = 80 %
+cr-charge-limit-100 = 100 %
+cr-charge-limit-words = batterie charge limite seuil 80 usure autonomie branché secteur
+
 cr-keylight = Éclairage du clavier
 cr-keylight-about = La couleur, l'effet et la force de la lumière du clavier.
 cr-keylight-none = Aucun clavier lumineux n'a été trouvé sur cet ordinateur.
@@ -900,4 +993,10 @@ cr-keylight-breathe = Respiration
 cr-keylight-rainbow-cycle = Arc-en-ciel
 cr-keylight-rainbow-wave = Vague arc-en-ciel
 cr-keylight-pulse = Impulsion
+cr-keylight-direct = Direct
+cr-keylight-flashing = Clignotant
+cr-keylight-wave = Vague
+cr-keylight-reactive = Réactif
+cr-keylight-random = Aléatoire
+cr-keylight-custom = Personnalisé
 cr-keylight-words = clavier éclairage lumière rétroéclairage couleur rgb effet asus openrgb souris

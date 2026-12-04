@@ -140,6 +140,16 @@ impl Source for Heroic {
         read(&self.config, self.install)
     }
 
+    fn name(&self) -> &'static str {
+        "Heroic"
+    }
+
+    fn launcher(&self) -> Option<Launch> {
+        self.places
+            .launcher(self.install, "heroic", FLATPAK, Vec::new())
+            .ok()
+    }
+
     fn launch(&self, id: &Id) -> Result<Launch, Error> {
         let Some((runner, app)) = id.local().split_once(':').filter(|_| valid(id.local())) else {
             return Err(Error::NotFound(id.to_string()));

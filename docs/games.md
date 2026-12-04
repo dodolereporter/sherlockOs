@@ -146,6 +146,30 @@ The rules:
 The texts of each cause, fix and verdict are in `sherlock_ui::games_compat`
 (`locales/<lang>/games-compat.ftl`), by the keys above.
 
+## Integrate, never restrict (ADR 0062, amended by lot J-32)
+
+The game mode leads to the games; it never stands in front of them.
+
+- **The launchers as they are**: a « Lanceurs » shelf on the home opens a launcher (Modrinth App,
+  Prism Launcher, Heroic, Lutris, RSI Launcher, Steam's own interface) full screen inside our
+  frame; the Quick Access menu stays reachable and the left stick drives a virtual pointer.
+- **A shortcut, not a gate**: the library reads what the launchers create (a Modrinth App profile
+  is an entry with its cover). Each game has « Jouer », direct with the launcher hidden, and
+  « Ouvrir dans <lanceur> »; each source a setting « Lancer via le lanceur ».
+- **Never their data**: profiles, mods and accounts are the launcher's. The only files of Steam
+  we change are those of « What is changed » above.
+- **The desktop** shows the games and the launchers only with « Afficher les jeux et lanceurs
+  sur le Bureau », off by default.
+- **Hidden windows** only for a direct « Jouer »; a launcher opened by the user always shows.
+- **Look**: one artwork for every source (SteamGridDB when the source has none), a badge of the
+  source on each cover, our launch screen (blurred art, logo, the state read from the launcher's
+  logs), and what a launcher asks of the user as a card in our frame with our hints.
+
+| Part | When |
+| --- | --- |
+| « Lanceurs » shelf, « Ouvrir dans Steam », hidden windows only for « Jouer », the desktop setting, for Steam | Beta 3, where it costs little |
+| The other sources' entries (Modrinth App, Prism, Heroic, Lutris, RSI), SteamGridDB, the launch screen, the virtual pointer | Beta 4 |
+
 ## Tests
 
 `cargo test -p games`: the ids of every source and the hostile ones refused, Lutris' listing
@@ -157,3 +181,250 @@ the moves, removals and repairs, the Documents' merge with every conflict; « Re
 on fake logs (each cause, the kernel anti-cheats that block every fix, Easy Anti-Cheat refused
 with its runtime, the launch options joined, saved and restored, a shader cache put aside). Nothing here was run
 against the reference laptop's Steam yet (unreachable while the lot was written).
+
+## The interface (lot J-24)
+
+`sherlockos-games` (crate `desktop/games-app`) is the Games interface. The game mode's session
+starts it with `--session` (lot J-23); started from a terminal it is an ordinary window. It
+follows the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`); sizes, colors and texts are
+in `sherlock_ui::games` and `locales/*/games.ftl`.
+
+- **Header**: « Bureau » (in the session: `sherlockos-mode desktop`; otherwise the window
+  closes), the tabs « Bibliothèque », « Récents », « Favoris » and « Téléchargements » (with the
+  number under way), « Mode jeu actif » and the time. The board's « Manettes » comes with the
+  controller lot (J-28).
+- **Home** (« Bibliothèque »): « Reprendre », the last game played that is installed, over its
+  hero picture, with « Jouer » and « Options » and the chips « Proton » or « Natif », « Carte
+  NVIDIA » (the dedicated card's maker) and « Manette prête »; « Pendant que tu joues » with the
+  notifications, the containers paused while a game runs, the two cards (the dedicated one, on
+  which the games run, in cream) and Sherlock's word; then the grid of covers, six per line, its
+  first line under the hero and the next one peeking, with the state beside each name
+  (« Proton » or « Natif », the percentage of a download, with its bar on the cover,
+  « En attente », « Pas installé »…).
+- **« Récents », « Favoris »**: their grid. « Favoris » is ours
+  (`$XDG_CONFIG_HOME/sherlockos/games-favorites`, one id per line): a game of any source can be
+  one, from « Ajouter aux favoris » on its page.
+- **A game's page**: its sharp picture across the top, melting into the page, its logo (its
+  title without one), its chips, its figures (« Temps de jeu », « Dernière partie », « Taille »,
+  « Compatibilité » for a Proton game), its state, the progress of its download with the speed and the time left
+  (the bytes of its manifest read every second, the speed smoothed), and its actions: « Jouer »,
+  « Installer », « Mettre en pause » or « Reprendre », « Annuler », « Vérifier les fichiers »,
+  « Déplacer », the Proton version, « Réparer », « Désinstaller ». Removing and repairing ask
+  first.
+- **Install**: a sheet lists the libraries with their free space against the game's estimated
+  size; a library without room cannot be chosen. One download at a time: the next install waits
+  in the interface's queue and starts when Steam downloads nothing.
+- **Pause**: stops Steam's client, which pauses every download (said under the progress);
+  « Reprendre » starts it again.
+- **Starting a game**: the prefix's Documents are linked first (`documents`), then
+  `steam://rungameid/<appid>`. While Steam's `RunningAppID` names a game, the power profile is
+  performance (`powerprofilesctl`) and the running containers are paused (`docker pause`); both
+  go back as found when it ends (lot J-25, `surroundings.rs`). The session runs no notification
+  daemon: nothing pops up.
+- **Steam's client** starts with the interface in the session, silent, with the dedicated card's
+  variables (`offload.rs`, from `/sys/class/drm`) and the environment the interface was started
+  with (`gpu::for_child`, ADR 0018). Without an account signed in, a screen asks to sign in once:
+  it creates `$XDG_RUNTIME_DIR/sherlockos-steam-signin`, which lets the compositor show Steam's
+  sign-in window (lot J-23), and removes it once `loginusers.vdf` names an account that signs in
+  by itself. Without Steam installed, a screen says to add the Game module.
+
+**Controller.** The event devices udev marks `ID_INPUT_JOYSTICK` are read directly
+(`pad.rs`, found again every 2 s): the cross and the left stick move the focus (the stick with a
+band so that it moves once per push), the bottom button chooses, the right one goes back, the
+left and top ones open the game's page, Start too, the shoulders change tab, the guide button
+opens the Quick Access menu (lot J-29). The arrows, Enter, Escape and Page Up/Down do the same on a keyboard.
+A keyboard arrow within 150 ms of the same move of a controller is Steam's copy of it (its
+desktop configuration) and is left out. Every part reachable has a ring of the accent when
+focused (`focus.rs`: rows of parts, up and down keep the column).
+
+**Controllers by their maker** (lot J-28): each controller is told by its vendor (`id/vendor`
+of its event device) and its name: Sony's are PlayStation, Nintendo's and 8BitDo's Nintendo,
+Microsoft's, Logitech's, PowerA's, PDP's and Valve's Xbox, an unknown one Xbox. The hints at the
+bottom draw the marks of the controller used last: A B X Y and LB RB on Xbox, ✕ ◯ □ △ (drawn,
+not a font's) and L1 R1 on PlayStation, Nintendo's swapped letters (B at the bottom, A on the
+right) and L R. The buttons are read by their place, as the Linux gamepad specification names
+them: the bottom one always chooses.
+
+- **« Manettes »**: the controllers plugged in or paired, their maker, their charge when the
+  driver gives it (`power_supply/*/capacity` of the HID device), and « Tester la vibration »
+  when they can vibrate (`EV_FF` in their capabilities).
+- **Vibration**: a rumble effect uploaded (`EVIOCSFF`) and played (an `EV_FF` event) on the
+  event device, opened writable when the session may; a short one when a held action is done.
+- **Held to confirm**: « Désinstaller » and « Réparer » are confirmed by holding the bottom
+  button 1.2 s (or Enter, or the pointer): the frame fills as it is held, letting go before
+  does nothing.
+- **On-screen keyboard** (`osk.rs`): « Rechercher » in the header opens it over the page: AZERTY
+  as the system's default, digits, French accents on their own keys, capitals, space, erase.
+  The bottom button types, X or Y erase, Start validates, B closes it keeping the text; a
+  physical keyboard types into it too. The search filters « Bibliothèque » as it is typed,
+  without case nor accents; the Quick Access menu's Wi-Fi password will use it.
+
+## Look and movement (lot J-27)
+
+The interface talks to the sources of games only (`games::source`): Steam's client is configured
+through `Source::configure` (the dedicated card's variables), a game's Proton or native state and
+its Documents' link come from `Source::details`, read with the library.
+
+- **Behind everything**, the focused game's hero picture, small (320 pixels wide) and blurred,
+  under a scrim of the page's own color that darkens downwards; it crosses to the next game's in
+  420 ms when the focus moves, and slides 6 pixels per column of the focus (parallax, 500 ms).
+- **The focused cover** grows to 107 % in 150 ms over its neighbours, with a ring of the accent
+  over its picture and a green glow under it. A new screen comes in from 18 pixels lower under a
+  veil that fades in 260 ms. Every movement is an eased tween read at the frame's time; frames
+  are asked for only while something moves.
+- **Scrolling**: the grid is a scrollable without bars that the focus moves (a 220 ms slide,
+  `iced::widget::operation::scroll_to`), so that its lines are laid out whole and clipped; the hero
+  leaves room once the focus is below the grid's first line.
+- **Loading**: until the library is read once, placeholders of the hero, the panel and a line of
+  covers breathe between two opacities.
+- **Pictures** are cropped to the box they fill, with their corners rounded, by the interface
+  itself (`picture.rs`): the renderers neither crop nor round a picture.
+- **Size**: the board's sizes, scaled with the screen (at 1920 by 1080, 1.2: read from a sofa),
+  never below 1 nor above 2. Texts of 14 to 16 pixels, titles of 20 to 44.
+
+**Captures** (`src/captures.rs`, fictional games drawn as discs on a color, no game's real art):
+`games-home-dark`, `games-home-light`, `games-grid-dark`, `games-grid-light`, `games-page-dark`,
+`games-page-light`, `games-recent-dark`, `games-downloads-dark`, `games-page-to-install-dark`,
+`games-uninstall-dark`, `games-home-1280x720`, `games-loading-1280x720`, and since J-28
+`games-keyboard-dark`, `games-search-dark`, `games-controllers-playstation`,
+`games-controllers-nintendo`, `games-uninstall-held`, written to
+`target/tmp/`. The first six are visual references (`desktop/visual-check/references`).
+
+## The Quick Access menu (lot J-29)
+
+Over a game, the guide button of a controller (Xbox, PS, Home) or Super + G opens the Quick
+Access menu: the compositor starts `sherlockos-games --quick-access`, which hands the toggle to
+the running interface through its single-instance service (`launcher::service`, socket
+`sherlockos-games` in `$XDG_RUNTIME_DIR`); the controllers are read by the interface itself, the
+game holding the keyboard or not. The menu is a surface of the overlay layer covering the screen,
+in front of a game in full screen (the compositor composes the frame while it is open), the game
+dimmed behind it and the menu on the right; it takes the keyboard while it is open only, and
+closing it gives the game its focus back. B, the guide button or Super + G close it.
+
+| Part | What it does | Through |
+| --- | --- | --- |
+| « Son » | The default output's volume, by 5 %; A mutes | `pactl` or `wpctl` (`system-services`) |
+| « Luminosité » | The screen's brightness, by 5 %, never below 5 % | logind |
+| « Wi-Fi » | On, off; A lists the networks around, a secured one asks its password on the on-screen keyboard | NetworkManager |
+| « Bluetooth » | On, off | BlueZ |
+| « Limite d'images » | None, 30, 40, 60, 90, 120 frames per second, at once in the game running | MangoHud |
+| « Énergie » | « Économie », « Équilibré », « Performance » | power-profiles-daemon |
+| « Capture » | The menu closes, then a screenshot of the screen, as Print Screen | the compositor |
+| « Discord » | Opens Discord over the game; absent, installs its Flatpak from Flathub first | `flatpak` |
+| « Terminal » | Opens SherlockOS's terminal when it is there (`sherlockos-terminal`), the session's otherwise, over the game | — |
+| « Revenir au bureau » | `sherlockos-mode desktop` | the session |
+| « Quitter le jeu » | Held 1.2 s: Steam's `reaper` of the game (`SteamLaunch AppId=<appid>`) is told to end, as Steam's « Arrêter » | `Source::stop` |
+
+The battery and the time are in its header; « Notifications coupées pendant le jeu » at its
+bottom (the game mode runs no notification daemon).
+
+- **Frame limit**: the gaming module brings MangoHud (`mangohud`, `lib32-mangohud`). Steam's
+  client starts with `MANGOHUD=1` and `MANGOHUD_CONFIGFILE=$XDG_RUNTIME_DIR/sherlockos-mangohud.conf`
+  (`no_display`, `fps_limit=…`), which its games inherit: MangoHud's overlay stays hidden, and it
+  reads the file again when the menu changes it. Without MangoHud, the row says to add it.
+- **Discord**: never bundled. Its Flatpak (`com.discordapp.Discord`, user installation from
+  Flathub) or the distribution's `discord`. Its window opens over the game like any other and
+  stays open behind it, the voice chat with it. For the games' « Rich Presence », the Flatpak's
+  sockets (`$XDG_RUNTIME_DIR/app/com.discordapp.Discord/discord-ipc-N`) are linked at the top of
+  the runtime folder, where the games look for them; Steam's container for Linux games shares
+  that folder.
+- **Screenshot**: the menu writes `$XDG_RUNTIME_DIR/sherlockos-screenshot-request` 350 ms after
+  closing; the compositor of the game mode takes it within half a second and removes the file.
+
+**Not verified on a machine** (the reference laptop was not used): Steam's client also opens
+its own overlay on the guide button when Steam Input handles the controller; MangoHud reading
+its file again under Proton; the Rich Presence of a Proton game through the link; Discord's
+window over a game in full screen and the focus coming back to the game when it closes.
+
+## Sherlock and « Prêt à jouer » in the Games interface (lot J-31)
+
+- **« Y Appeler Sherlock »**, the board's hint: the top face button (Y on Xbox, △ on PlayStation,
+  X on Nintendo; `pad::key_of` follows each driver's naming) on a game, or « Demander à Sherlock »
+  on its page, opens Sherlock's sheet over the page. His steps come one after the other (« Je
+  lis le journal Proton », « Je regarde la version de Proton », « Je cherche un anti-triche »,
+  « Je vérifie le préfixe et les Documents ») while `games::compat::diagnose` runs off the
+  interface thread (lot J-30), then what he found (each cause with its first line of log as
+  data), his verdict, and the fixes to choose. Nothing changes before the user chooses one;
+  remaking the prefix is held. An anti-cheat that refuses Linux leaves no fix at all.
+- **« Prêt à jouer »**: « Jouer » first checks the game's disk (less than 2 GB free: its saves
+  could fail), the dedicated card's driver (a card the games should run on, without its driver),
+  and files to verify. Nothing found: the game starts at once. Otherwise a sheet « Avant de
+  jouer » says what it found, with « Jouer quand même ».
+- The Quick Access menu's word becomes « Si le jeu plante, reviens dans Jeux et appuie sur Y : je
+  lis son journal. »
+
+Captures: `games-sherlock-looking`, `games-sherlock-fixes`.
+
+## The launchers as they are, for Steam (lot J-33)
+
+The first part of « Integrate, never restrict » (ADR 0062, amended by lot J-32):
+
+- **« Lanceurs »**, after the grid of « Bibliothèque »: one tile per source whose launcher opens
+  its own interface (`Source::launcher`): Steam (`steam://open/games`), Heroic and Lutris (their
+  program, native or Flatpak). Opening one shows the real launcher, its windows over our frame.
+- **« Ouvrir dans Steam »** on a Steam game's page (`Source::open_in_launcher`,
+  `steam://nav/games/details/<appid>`).
+- **Steam's windows** are hidden only for a direct « Jouer » now: opening Steam from the
+  interface creates `$XDG_RUNTIME_DIR/sherlockos-steam-shown`, which lets the compositor map
+  Steam's windows (as the sign-in mark does); the next « Jouer » and the next start of the
+  interface remove it.
+- Left for beta 4: the other sources' entries, the desktop setting « Afficher les jeux et
+  lanceurs sur le Bureau », the virtual pointer on the stick, the launch screen.
+
+## The first start: the onboarding (lot J-34)
+
+At the first start of the game mode's session (`--session`), the Games interface shows its
+onboarding before the library, driven by the controller like the rest. Every step has
+« Plus tard »; « Plus tard » on the welcome skips the whole of it. It shows by itself only once:
+leaving it, done or skipped, writes `done=1` to `$XDG_STATE_HOME/sherlockos/games-onboarding`
+(`~/.local/state` by default), with the library chosen (`library=<path>`). The person icon of
+the header, « Comptes et services », opens it again from « Tes comptes »; B there goes back to
+the library.
+
+| Step | What it shows |
+| --- | --- |
+| Welcome | Sherlock's tile and his sentence, « Commencer », « Plus tard » |
+| « Tes comptes » | A card per service: its name (no maker's logo, our generic icons), its state, its action. Steam and Discord now; Epic Games, GOG, Battle.net, EA app, Ubisoft Connect and Minecraft listed under « Bientôt », without a button (their sources come with beta 4) |
+| « Ta manette » | The controller seen last, its charge, « Tester la vibration », and its buttons in its own marks, lit once tried: a button's first press there only lights it (B tried does not leave the step) |
+| « Où installer tes jeux » | Steam's libraries with their free space; « Continuer » keeps the one chosen, which the install sheet then focuses first |
+| « Prêt » | Steam signed in, a controller, the card the games run on (or the dedicated card without its driver), the free space where they install; « Aller à la bibliothèque » |
+
+**Signing in never goes through us.** No field of ours asks for an identifier or a password:
+« Se connecter » opens the service's own window, and our interface draws only the frame around
+it, over the desktop's discs: « Connexion à Steam — une seule fois », what to do (the QR code of
+the service's phone app, or its own sign-in), the place the compositor centers the window on,
+that SherlockOS does not see the password, and B to cancel.
+
+| Service | State read | « Se connecter » |
+| --- | --- | --- |
+| Steam | `config/loginusers.vdf`: the last account (`MostRecent`) that signs in by itself is « Connecté »; the folder or the program `steam` alone is « Non connecté »; neither is « Pas installé » | Creates `$XDG_RUNTIME_DIR/sherlockos-steam-signin` (the compositor then maps Steam's windows, lot J-23), and `Source::sign_in(true)`: Steam's client stopped if it runs without an account (its sign-in window was hidden when it mapped) and started again, silent, so that only its sign-in window shows. Never started before: `steam -silent`, its first start making its folder. The interface reads the services every second; once signed in, the mark goes, the frame fades out, the card glows and says « Connecté », and the library is read (the sources found again when Steam had no folder). Cancelled: `Source::sign_in(false)` stops the client without an account, its window with it. « Installer »: Control Room's Modules page (the Gaming module brings Steam) |
+| Discord | Installed (`quick::discord`), « Ouvert » when one of its sockets (`discord-ipc-N`, native or the Flatpak's) is there. Whether an account is signed in is never read: Discord keeps it with a token | Opens Discord (its window is an ordinary one, over our frame); « Terminé » or B end the frame. « Installer »: its Flatpak from Flathub (`--user`), then opened |
+
+The window chosen for Steam is its desktop sign-in dialog, not Big Picture's (`-gamepadui`):
+both show the QR code of the Steam app, but Big Picture takes the whole screen and would hide our
+frame. With the controller, the QR code needs no input; Steam Input's desktop configuration moves
+the pointer for the other way.
+
+The header makes room for its icon: narrower than 1400 pixels at its scale (1280 by 720), it
+leaves the « Mode jeu actif » pill out; focused, its hint says « Comptes et services ».
+
+Without any source of games but with the program `steam`, the interface shows the sign-in screen
+(not « Steam n'est pas installé »), whose button opens the same frame.
+
+**Captures** (`captures_of_the_onboarding`): `games-onboarding-<screen>-<theme>-<size>`, the
+screens `welcome`, `accounts`, `connect-steam`, `accounts-connected`, `connect-discord`,
+`controller`, `library`, `ready`, in `dark` and `light`, at `1080p` (laid out at 1600 by 900, the
+interface's scale of 1.2) and `720p`. The references are those of the welcome, « Tes comptes »,
+« Ta manette » and « Prêt ».
+
+**Tests**: the steps' state machine (`onboarding.rs`: forward, back, « Plus tard », opened
+again, the buttons tried), the state file, Steam read from a fake home (no folder, the program
+alone, an account that asks each time, one that signs in by itself), Discord from a fake home and
+runtime folder (absent, Flatpak alone, installed, its socket); in the interface, a whole
+onboarding with Steam's frame cancelled, then signed in under it, Discord's « Terminé », and the
+header's entry.
+
+**Not verified on a machine** (the reference laptop was off): Steam's desktop sign-in window
+under the game mode's compositor (its size, its place over our frame, the QR code in it), the
+client stopped and started again for it, Steam Input's pointer in it, Discord's window over our
+frame and its socket as the sign of it open.

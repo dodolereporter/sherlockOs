@@ -61,7 +61,8 @@ printf 'image: a key of generation %s\n' "$generation"
 
 # What the key takes of sherlockos-hardware without its services (ADR 0055): the firmware of the
 # graphics, Wi-Fi and wired cards it lists, so that the network comes up under the key, and the
-# script that names this machine's packages, which the installer downloads with the system.
+# script that names this machine's packages and its rules, which the installer downloads with the
+# system.
 hardware=("$packages"/sherlockos-hardware-[0-9]*.pkg.tar.zst)
 [[ -f "${hardware[0]}" ]] || fail "no sherlockos-hardware in distro/output/repo"
 bsdtar -xOf "${hardware[0]}" .PKGINFO | sed -n 's/^depend = \(linux-firmware-[a-z0-9-]*\).*/\1/p' |
@@ -72,9 +73,14 @@ bsdtar -xOf "${hardware[0]}" .PKGINFO | sed -n 's/^depend = \(linux-firmware-[a-
     cat "$work/firmware"
 } >>"$work/profile/packages.x86_64"
 install -d "$work/hardware"
-bsdtar -xf "${hardware[0]}" -C "$work/hardware" usr/bin/sherlockos-hardware-packages
+bsdtar -xf "${hardware[0]}" -C "$work/hardware" usr/bin/sherlockos-hardware-packages \
+    usr/share/sherlockos/hardware/rules.d
 install -D -m 755 "$work/hardware/usr/bin/sherlockos-hardware-packages" \
     "$work/profile/airootfs/usr/bin/sherlockos-hardware-packages"
+# Its rules (ADR 0063), which the script reads from ../share/sherlockos/hardware/rules.d.
+install -d "$work/profile/airootfs/usr/share/sherlockos/hardware"
+cp -r "$work/hardware/usr/share/sherlockos/hardware/rules.d" \
+    "$work/profile/airootfs/usr/share/sherlockos/hardware/"
 printf 'image: the firmware of %s\n' "$(tr '\n' ' ' <"$work/firmware")"
 # The picture of the lock, behind the installer (the compositor's curtain, docs/lock.md).
 install -D -m 644 -t "$work/profile/airootfs/usr/share/sherlockos/lock" \

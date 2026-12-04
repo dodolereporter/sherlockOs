@@ -15,6 +15,7 @@ use super::updates::listed;
 use crate::app::{App, Message};
 use crate::modules::{Failure, Module, Msg, Outcome, Plan, PlanError, Run, Size, Step, Verb};
 use crate::search::Setting;
+use crate::view::busy_line;
 
 /// What a step of an addition is called.
 fn step_name(step: Step) -> &'static str {
@@ -245,12 +246,16 @@ impl App {
             }
         };
         let refused = matches!(plan, Some(Err(PlanError::Required { .. })));
-        let text = ui::body(lines.join("\n"))
-            .size(typography::SMALL_SIZE)
-            .color(match refused {
-                true => p.salmon,
-                false => p.text_secondary,
-            });
+        let text: Element<'_, Message> = match plan {
+            None => busy_line(t::MODULE_PLANNING),
+            _ => ui::body(lines.join("\n"))
+                .size(typography::SMALL_SIZE)
+                .color(match refused {
+                    true => p.salmon,
+                    false => p.text_secondary,
+                })
+                .into(),
+        };
         let mut buttons: Row<'_, Message> = Row::new().spacing(metrics::GAP_INLINE);
         buttons = buttons.push(ui::secondary_button(
             t::CANCEL.get(),

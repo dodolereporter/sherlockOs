@@ -13,8 +13,8 @@ use crate::modules::Module;
 use crate::settings::File;
 
 /// A section of the sidebar (lot D-26t), as the settings of macOS and Windows group theirs:
-/// a title in small grey capitals over its pages. The last one has no title: Sherlock and
-/// « À propos », alone at the bottom.
+/// a title in small grey capitals over its pages. The last one has no title: « À propos », alone
+/// at the bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
     Connections,
@@ -77,6 +77,7 @@ pub enum Page {
     Updates,
     Users,
     Security,
+    Recommendations,
     Sherlock,
     About,
 }
@@ -85,7 +86,7 @@ impl Page {
     /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
     /// section the order its pages are shown in. A new page takes its place here and its
     /// section in `section`.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Network,
         Self::Bluetooth,
         Self::Displays,
@@ -102,6 +103,7 @@ impl Page {
         Self::Lock,
         Self::Security,
         Self::Clipboard,
+        Self::Recommendations,
         Self::Energy,
         Self::Updates,
         Self::Modules,
@@ -126,13 +128,15 @@ impl Page {
             Self::Users | Self::Lock | Self::Security | Self::Clipboard => {
                 Section::SecurityAndAccounts
             }
-            Self::Energy
+            Self::Recommendations
+            | Self::Energy
             | Self::Updates
             | Self::Modules
             | Self::DefaultApps
             | Self::Graphics
-            | Self::Containers => Section::System,
-            Self::Sherlock | Self::About => Section::Last,
+            | Self::Containers
+            | Self::Sherlock => Section::System,
+            Self::About => Section::Last,
         }
     }
 
@@ -173,6 +177,7 @@ impl Page {
             Self::Updates => t::UPDATES.get(),
             Self::Users => t::USERS.get(),
             Self::Security => t::SECURITY.get(),
+            Self::Recommendations => t::RECOMMENDATIONS.get(),
             Self::Sherlock => t::SHERLOCK.get(),
             Self::About => t::ABOUT.get(),
         }
@@ -203,6 +208,7 @@ impl Page {
             Self::Updates => t::UPDATES_ABOUT.get(),
             Self::Users => t::USERS_ABOUT.get(),
             Self::Security => t::SECURITY_ABOUT.get(),
+            Self::Recommendations => t::RECOMMENDATIONS_ABOUT.get(),
             Self::Sherlock => t::SHERLOCK_ABOUT.get(),
             Self::About => t::ABOUT_ABOUT.get(),
         }
@@ -233,6 +239,7 @@ impl Page {
             Self::Updates => "updates",
             Self::Users => "users",
             Self::Security => "security",
+            Self::Recommendations => "recommendations",
             Self::Sherlock => "sherlock",
             Self::About => "about",
         }
@@ -269,6 +276,8 @@ impl Page {
             Self::Updates => Icon::Update,
             Self::Users => Icon::Person,
             Self::Security => Icon::Shield,
+            // The author's checkmark: a shield is Security's, a stethoscope is missing.
+            Self::Recommendations => Icon::Check,
             Self::Sherlock => Icon::Inspector,
             Self::About => Icon::Information,
         }
@@ -291,6 +300,7 @@ pub enum Setting {
     OtherNetwork,
     BatteryLevel,
     BatteryHealth,
+    ChargeLimit,
     Brightness,
     KeyLightColour,
     KeyLightEffect,
@@ -394,10 +404,19 @@ pub enum Setting {
     Module(Module),
     SecureBoot,
     TpmUnlock,
+    /// The checks of « Recommandations » (lot D-60).
+    CheckUpdates,
+    CheckBoot,
+    CheckSnapshot,
+    CheckDisk,
+    CheckBattery,
+    CheckDrivers,
+    CheckServices,
+    CheckFlathub,
 }
 
 impl Setting {
-    pub const ALL: [Self; 126] = [
+    pub const ALL: [Self; 135] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -411,6 +430,7 @@ impl Setting {
         Self::OtherNetwork,
         Self::BatteryLevel,
         Self::BatteryHealth,
+        Self::ChargeLimit,
         Self::Brightness,
         Self::KeyLightColour,
         Self::KeyLightEffect,
@@ -524,6 +544,14 @@ impl Setting {
         Self::Module(Module::Creation),
         Self::SecureBoot,
         Self::TpmUnlock,
+        Self::CheckUpdates,
+        Self::CheckBoot,
+        Self::CheckSnapshot,
+        Self::CheckDisk,
+        Self::CheckBattery,
+        Self::CheckDrivers,
+        Self::CheckServices,
+        Self::CheckFlathub,
     ];
 
     /// Its page, its name, and the other words it is found by.
@@ -547,6 +575,7 @@ impl Setting {
             ),
             Self::BatteryLevel => (Energy, t::BATTERY_LEVEL.get(), t::BATTERY_WORDS.get()),
             Self::BatteryHealth => (Energy, t::BATTERY_HEALTH.get(), t::BATTERY_WORDS.get()),
+            Self::ChargeLimit => (Energy, t::CHARGE_LIMIT.get(), t::CHARGE_LIMIT_WORDS.get()),
             Self::Brightness => (Energy, t::BRIGHTNESS.get(), t::BRIGHTNESS_WORDS.get()),
             Self::KeyLightColour => (KeyLight, t::KEYLIGHT_COLOUR.get(), t::KEYLIGHT_WORDS.get()),
             Self::KeyLightEffect => (KeyLight, t::KEYLIGHT_EFFECT.get(), t::KEYLIGHT_WORDS.get()),
@@ -718,6 +747,46 @@ impl Setting {
             }
             Self::SecureBoot => (Security, t::SECURE_BOOT.get(), t::SECURITY_WORDS_BOOT.get()),
             Self::TpmUnlock => (Security, t::TPM_UNLOCK.get(), t::TPM_WORDS.get()),
+            Self::CheckUpdates => (
+                Recommendations,
+                t::CHECK_UPDATES.get(),
+                t::CHECK_UPDATES_WORDS.get(),
+            ),
+            Self::CheckBoot => (
+                Recommendations,
+                t::CHECK_BOOT.get(),
+                t::CHECK_BOOT_WORDS.get(),
+            ),
+            Self::CheckSnapshot => (
+                Recommendations,
+                t::CHECK_SNAPSHOT.get(),
+                t::CHECK_SNAPSHOT_WORDS.get(),
+            ),
+            Self::CheckDisk => (
+                Recommendations,
+                t::CHECK_DISK.get(),
+                t::CHECK_DISK_WORDS.get(),
+            ),
+            Self::CheckBattery => (
+                Recommendations,
+                t::CHECK_BATTERY.get(),
+                t::CHECK_BATTERY_WORDS.get(),
+            ),
+            Self::CheckDrivers => (
+                Recommendations,
+                t::CHECK_DRIVERS.get(),
+                t::CHECK_DRIVERS_WORDS.get(),
+            ),
+            Self::CheckServices => (
+                Recommendations,
+                t::CHECK_SERVICES.get(),
+                t::CHECK_SERVICES_WORDS.get(),
+            ),
+            Self::CheckFlathub => (
+                Recommendations,
+                t::CHECK_FLATHUB.get(),
+                t::CHECK_FLATHUB_WORDS.get(),
+            ),
         }
     }
 
@@ -777,6 +846,7 @@ impl Setting {
             | Page::Updates
             | Page::KeyLight
             | Page::Users
+            | Page::Recommendations
             | Page::Security => {
                 return None;
             }
@@ -885,14 +955,23 @@ mod tests {
             ),
             (
                 Section::System,
-                vec![Energy, Updates, Modules, DefaultApps, Graphics, Containers],
+                vec![
+                    Recommendations,
+                    Energy,
+                    Updates,
+                    Modules,
+                    DefaultApps,
+                    Graphics,
+                    Containers,
+                    Sherlock,
+                ],
             ),
-            (Section::Last, vec![Sherlock, About]),
+            (Section::Last, vec![About]),
         ];
         assert_eq!(sections, expected);
         let flat: Vec<Page> = sections.into_iter().flat_map(|(_, p)| p).collect();
         assert_eq!(flat, Page::ALL, "Page::ALL is in the sidebar's order");
-        // Every section but the last has a title; the last, Sherlock and « À propos », none.
+        // Every section but the last has a title; the last, « À propos » alone, none.
         for section in Section::ALL {
             let title = section.title();
             assert_eq!(title.is_none(), section == Section::Last, "{section:?}");

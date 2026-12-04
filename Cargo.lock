@@ -1515,6 +1515,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "games-app"
+version = "2027.0.0"
+dependencies = [
+ "appearance-config",
+ "games",
+ "iced",
+ "iced_exwlshell",
+ "iced_test",
+ "image",
+ "launcher",
+ "libc",
+ "mime-apps",
+ "sherlock-ui",
+ "system-services",
+ "tracing",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
