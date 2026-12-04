@@ -1039,3 +1039,16 @@ notifications, dock tiles, the bar.
 
 **Not yet on the curve.** The application icons of `assets/icons/source` keep `rx="5.28"`:
 their tile is still a circular arc.
+
+## Sherlock's steps (A-31)
+
+`sherlock::steps` is the stream of a request's steps that Sherlock's application and the
+launcher's panel share (`docs/sherlock-app.md`, « The steps as a stream »). The model, `Steps`,
+takes the conversation's `plan`, `step` and `state` events with the time they came live (none
+for the stored ones) and holds no time of its own; `Steps::end` stops what still runs when the
+request ends. `narrate` says a call in the first person from its tool and its arguments, with the
+same templates and value cutting as the consent window (`consent_steps::narrate_in`, messages
+`sherlock-step-<tool>` of `sherlock-steps.ftl`); a test checks every tool of `TEMPLATES` is said
+in both languages. `view` draws the block (a quiet card on `neutral_soft`), each line in a
+`Reveal` that the program's clock moves (`arrived`), a waiting line in amber; `typed` types an
+answer in. No new icon: `Lock`, `Check`, `Close` and the spinner of `controls`.

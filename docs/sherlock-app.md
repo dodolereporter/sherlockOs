@@ -27,13 +27,14 @@ Sherlock in the dock opens the application, whose windows give his icon its dot
 | Part | What it shows |
 | --- | --- |
 | The list, on the left (260) | « Nouvelle conversation », then the conversations, the most recent first, each by its title; the one open is marked. Empty: « Aucune conversation pour l'instant. » |
-| The conversation, on the right | The requests in a soft accent bubble on the right, Sherlock's texts, his plan (each step's title, tool and description), each call of a tool with the state the consent broker gave it (the launcher's words: « Attend ton accord », « Libre · fait »…), the answer, or why there is none. 760 wide at most, centered, scrolled to its end |
+| The conversation, on the right | Its header: the title in Space Grotesk, its project or « lanceur » under it, then its place, « Journal », « Renommer », « Supprimer », over a hairline. The requests in a soft accent bubble on the right; under each, Sherlock's mark (his logo and name), the stream of his steps, his texts, the answer, or why there is none. 760 wide at most, centered, scrolled to its end |
 | Nothing open | « Demande à Sherlock » and its line, as on the Sherlock board |
 | The field, at the bottom | « Ta demande »; Enter or « Envoyer » sends it, in the conversation open or in a new one made for it. While a request runs, « Arrêter » takes the place of « Envoyer » |
 
 - **The words as they are written**: the `delta` events of a request (lot A-28c) show at the end
   of the conversation while a text is written; the text takes their place once it ends.
-  « Sherlock réfléchit… » shows while a request runs and nothing is being written.
+  « Sherlock réfléchit… », with a spinner, shows while a request runs and nothing is being
+  written nor any step running.
 - **The answer once**: Claude Code gives its last texts, then the same words as the answer;
   the texts the answer repeats go (as lot Q-112 does in the launcher).
 - **« Arrêter »** asks the service to stop the request: its whole process group goes, and the
@@ -46,11 +47,31 @@ Sherlock in the dock opens the application, whose windows give his icon its dot
 The consent window stays the compositor's: the application only shows what the broker decided,
 it never answers a consent.
 
-## From the launcher (lot A-28h)
+## The steps as a stream (lot A-31)
+
+The plan and the calls of a request are no longer cards: they are one block of short lines,
+`sherlock_ui::sherlock::steps`, which the launcher's panel shows too. Each line is an icon and
+a sentence in the first person: the title of a step of the plan, as Sherlock wrote it, or for a
+call outside the plan our own sentence for its tool (`sherlock-steps.ftl`, « Je relance
+front-next », its values set in as in the consent window, cut the same way). Its icon says its
+state: a ring for a step planned, a spinner while it runs, a lock in amber on an amber line
+with « Attend ton accord » while the consent window is open, a green check once done, a
+salmon cross with « Refusée » or « N'a pas abouti », a grey cross with « Interrompue » when the
+request ended before it. A call waits 450 ms as running before it says it waits for the
+consent: a call at the read level is granted by then, and never flashes amber.
+
+What comes live comes in: each part of the conversation, each line of the stream and the words
+being written fade in and rise by 6 px over 260 ms; a conversation opened fades in. What the
+store kept shows at once. The window asks for frames only while something comes in
+(`window::frames`); « Réduire les animations » shows everything at once. The composer is raised
+above the conversation by a menu's shadow.
+
+## From the launcher (lots A-28h, A-31)
 
 The launcher's panel « Demande à Sherlock » is a client of the same service (`docs/launcher.md`,
-« Sherlock »): its questions are conversations of the store with the source `launcher`. At the
-first plan or call of a request, or on « Continuer dans Sherlock » under an answer, it starts
+« Sherlock »): its questions are conversations of the store with the source `launcher`, and
+their answer stays in the panel, with the same stream of steps (lot A-31). On « Ouvrir dans
+Sherlock », in the panel's header, it starts
 `sherlock-app --open <id>` with an activation token and closes: a running application gets
 `open <id>` from that start (`instance`), and follows the conversation from the service, what
 was stored then what comes; the request keeps running, nothing is asked again.

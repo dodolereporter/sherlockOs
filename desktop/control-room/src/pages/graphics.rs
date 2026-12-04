@@ -14,6 +14,7 @@ use crate::graphics::{Gpu, Msg, Nvidia};
 use crate::search::Setting;
 use crate::settings::File;
 use crate::updates::Install;
+use crate::view::{busy_line, error_line};
 
 impl App {
     pub(crate) fn graphics_page(&self, width: f32) -> Vec<Element<'_, Message>> {
@@ -77,6 +78,9 @@ impl App {
             Install::Idle | Install::Running => None,
         };
         let install = |offered: bool| -> Element<'_, Message> {
+            if graphics.install == Install::Running {
+                return busy_line(t::UPDATE_INSTALLING);
+            }
             let press = (offered && graphics.install != Install::Running)
                 .then_some(Message::Graphics(Msg::Install));
             ui::primary_button(t::INSTALL.get(), press).into()
@@ -103,7 +107,12 @@ impl App {
                 ui::description(t::NVIDIA_NOT_INSTALLED).into(),
             ),
         };
+        let failed = matches!(graphics.install, Install::Refused | Install::Failed);
         let help = match outcome {
+            Some(said) if failed => {
+                let row = self.row(Setting::NvidiaDriver, width, help, control, false);
+                return Some(column![row, error_line(said.get())].into());
+            }
             Some(said) => said.get().to_owned(),
             None => help,
         };

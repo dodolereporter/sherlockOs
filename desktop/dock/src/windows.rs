@@ -85,6 +85,9 @@ pub struct Windows {
     /// The compositor draws the previews of some windows above an icon (`show_previews`,
     /// version 9 of the shell protocol, lot D-50).
     pub previews: bool,
+    /// The strip of previews is open: the dock stays where it is (`previews_shown` of version
+    /// 10, lot D-72).
+    pub previews_open: bool,
 }
 
 impl Windows {
@@ -737,6 +740,7 @@ impl Toplevels {
             expose: false,
             force: false,
             previews: false,
+            previews_open: false,
         }
     }
 }
