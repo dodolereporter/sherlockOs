@@ -554,6 +554,8 @@ fn the_sidebar_shows_its_sections_and_tab_follows_them() {
             .find(|(b, _)| b.x + b.width <= cr::SIDEBAR_WIDTH)
             .expect("the sidebar scrolls");
         assert!(sidebar.1.height > sidebar.0.height, "{sidebar:?}");
+        // A fade at its foot says there is more below (lot Q-193).
+        capture(&app, &format!("sections-scrolls-{code}"), cr::WINDOW);
         set_thread_language(None);
     }
 }

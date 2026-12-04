@@ -56,6 +56,8 @@ pub const INSET: f32 = 3.0;
 pub const ZONE: f32 = WIDE + 2.0 * INSET;
 /// Shortest knob, whatever the length of the content.
 pub const MIN_LENGTH: f32 = 24.0;
+/// Height of the fade at the bottom edge (`fade_end`).
+pub const FADE_HEIGHT: f32 = 40.0;
 /// Width of the edge drawn around the knob.
 pub const EDGE: f32 = 1.0;
 /// Opacity of the knob at rest, widened, and dragged.
@@ -493,6 +495,8 @@ fn colors(palette: &Palette, look: Look) -> (Color, Color, Color, Color) {
 pub struct Scroll<'a, Message> {
     inner: Scrollable<'a, Message, Theme, Renderer>,
     elastic: bool,
+    /// The color the content fades into at the bottom edge while more of it lies below.
+    fade_end: Option<Color>,
 }
 
 /// Scrolls `content` vertically, the scroller floating over it.
@@ -500,6 +504,7 @@ pub fn scroll<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Scro
     Scroll {
         inner: Scrollable::with_direction(content, Direction::Vertical(Scrollbar::hidden())),
         elastic: true,
+        fade_end: None,
     }
 }
 
@@ -529,6 +534,13 @@ impl<'a, Message: 'a> Scroll<'a, Message> {
     /// Keeps the end of the content in sight as it grows, as a conversation does.
     pub fn anchor_bottom(mut self) -> Self {
         self.inner = self.inner.anchor_bottom();
+        self
+    }
+
+    /// Fades the content into `color` at the bottom edge while more of it lies below: a hint
+    /// that the area scrolls, as the knob is hidden at rest.
+    pub fn fade_end(mut self, color: Color) -> Self {
+        self.fade_end = Some(color);
         self
     }
 
@@ -989,6 +1001,32 @@ impl<Message> Widget<Message, Theme, Renderer> for Scroll<'_, Message> {
                     );
                 });
             });
+        }
+
+        if let Some(end) = self.fade_end {
+            let below = content - bounds.height - state.offset.unwrap_or_default();
+            if overflow && below > 1.0 {
+                let height = FADE_HEIGHT.min(bounds.height);
+                let strip = Rectangle {
+                    y: bounds.y + bounds.height - height,
+                    height,
+                    ..bounds
+                };
+                let clear = Color { a: 0.0, ..end };
+                let gradient = iced::gradient::Linear::new(iced::Radians(std::f32::consts::PI))
+                    .add_stop(0.0, clear.into())
+                    .add_stop(1.0, end.into());
+                iced::advanced::Renderer::with_layer(renderer, visible, |renderer| {
+                    iced::advanced::Renderer::fill_quad(
+                        renderer,
+                        Quad {
+                            bounds: strip,
+                            ..Quad::default()
+                        },
+                        Background::Gradient(gradient.into()),
+                    );
+                });
+            }
         }
 
         let look = state.presence.look(now);
