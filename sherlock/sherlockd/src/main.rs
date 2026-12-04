@@ -31,7 +31,7 @@ const USAGE: &str = "usage: sherlockd --demo | --claude-code < request | --ask <
      | --files-server [--settings <file>] [--project <folder>] \
      | --clipboard-server <socket> \
      | --containers-server [--socket <path>] | --services-server | --settings-server \
-     | --notifications-server \
+     | --system-server | --notifications-server \
      | --packages-server | --games-server [<socket>] | --watch \
      | --memory-server [--project <file>] \
      | --sandboxes-server [--home <folder>] [--bwrap <program>] [--memory-max <MiB>]";
@@ -144,6 +144,11 @@ fn main() -> anyhow::Result<()> {
         ["--containers-server"] => containers_server::run(None).context("containers server"),
         ["--containers-server", "--socket", socket] => {
             containers_server::run(Some(std::path::Path::new(socket))).context("containers server")
+        }
+        // Started by sherlockd itself, on the machine's /proc and /sys (A-31b).
+        ["--system-server"] => {
+            sherlockd::system_server::run(&sherlockd::system_server::Places::default())
+                .context("system server")
         }
         // Started by sherlockd itself, on the session's and the system's systemd (A-16).
         ["--services-server"] => {
@@ -392,6 +397,14 @@ async fn servers(
     match McpClient::spawn(&config).await {
         Ok(client) => servers.add(client).await.context("services tools")?,
         Err(error) => tracing::warn!(%error, "no services server"),
+    }
+    // The machine's state and its programs (A-31b): a program stopped with a consent.
+    let config = ServerConfig::new("system", &exe, &["--system-server"])
+        .timeout(Duration::from_secs(10))
+        .ours();
+    match McpClient::spawn(&config).await {
+        Ok(client) => servers.add(client).await.context("system tools")?,
+        Err(error) => tracing::warn!(%error, "no system server"),
     }
     // The user's local memory (A-23): read freely, a fact kept with a consent; and the
     // project's (A-28g).

@@ -24,6 +24,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/containers_server.rs`, `src/docker.rs` | The containers server, and its minimal client of the Docker Engine API over a Unix socket (A-14) |
 | `src/packages_server.rs`, `src/pacman.rs` | The packages server: read, plan by pacman's printed transaction or sherlockos-update's plan, apply a plan as shown through polkit (A-15, A-15p) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
+| `src/system_server.rs` | The system server: the machine's state and its programs from `/proc` and `/sys`, a program of the user stopped (A-31b) |
 | `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/notifications_server.rs` | The notifications server: the daemon's history read, a notification sent as Sherlock with a consent (A-27) |
@@ -31,7 +32,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/clipboard_server.rs` | The clipboard server: the compositor's clipboard history on the shell socket, each read asked (A-26) |
 | `src/sandboxes_server.rs` | The sandboxes server: throwaway sandboxes under bubblewrap, a folder or the network only with a consent (A-29) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server`, `--games-server`, `--memory-server`, `--clipboard-server` and `--sandboxes-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--system-server`, `--settings-server`, `--games-server`, `--memory-server`, `--clipboard-server` and `--sandboxes-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -797,6 +798,38 @@ systemd units of the user (the session bus) and of the system (the system bus), 
 **Sherlock explains a service in failure from its logs** (`tests/services_server.rs`, the A-16
 criterion): the failed units listed, the state of front-next (`exit-code`, three restarts), its
 journal (`EADDRINUSE` on port 3000) reach the model as data; the explanation is the model's.
+
+## The system server (lot A-31b)
+
+`sherlockd --system-server` is one of Sherlock's own servers, started by `servers()`: the state
+of the machine and the programs that run on it, read from `/proc` and `/sys`, standard library
+and `rustix` only, no program started. Chosen as the three most useful tools Sherlock lacked
+(`docs/sherlock-capabilities.md`).
+
+- **The state** gives how long the machine has run, its load and its processors, its memory and
+  swap in MiB, each battery of `/sys/class/power_supply` (charge, state), and the size and free
+  space of `/` and of the home folder (`statvfs`, the home folder only when it is another file
+  system).
+- **The programs** are read from `/proc/<pid>/status` and `stat`: number, short name (`comm`,
+  15 bytes), resident memory, whether the program is the user's, and by processor their share
+  over 400 ms. Never a command line nor an environment, where passwords and tokens hide. 15 by
+  default, 50 at most, the heaviest first.
+- **Stopping a program** sends `SIGTERM`: the program asks to close as on a logout. At the
+  destructive level (the reinforced consent), since what it did not save may be lost. The call
+  names the program by its number and its short name, and the name must still be that
+  number's (a number taken again by another program is refused); never a program of another
+  account, nor the session's own (systemd, sherlockd, the conversations' service, the
+  compositor, the session, the lock screen, D-Bus, PipeWire, WirePlumber, Xwayland, the
+  keyring, greetd), nor the server itself.
+
+| Tool | Level |
+| --- | --- |
+| `etat_systeme`, `lister_processus` (`tri`, by memory or by processor; `nombre`) | read |
+| `arreter_processus` (`pid`, `nom`) | destructive |
+
+Tests (`src/system_server.rs`), on a `/proc` and a `/sys` of the test: the levels, the arguments
+refused, the state read as data, the heaviest programs first by their name only, a program
+renamed, another account's, the session's or gone never stopped.
 
 ## The settings server (lot A-17, ADR 0036, proposed)
 

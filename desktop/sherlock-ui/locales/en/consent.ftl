@@ -129,3 +129,6 @@ consent-executer-dans-bac-ouvert = Run { $commande } in the sandbox { $bac }, wh
 consent-lire-fichier-bac = Read { $chemin } in the sandbox { $bac }
 consent-ecrire-fichier-bac = Write { $chemin } in the sandbox { $bac }
 consent-jeter-bac = Throw away the sandbox { $bac }
+consent-etat-systeme = See the state of the machine: memory, batteries, free space
+consent-lister-processus = See the programs running
+consent-arreter-processus = Stop the program { $nom } (no. { $pid }): what it did not save may be lost
