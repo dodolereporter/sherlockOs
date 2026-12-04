@@ -187,7 +187,7 @@ pub fn dock_entries(sherlock: bool, stack: bool) -> Vec<Line> {
 }
 
 /// The entries of the trash's menu: « Ouvrir », then « Vider la corbeille » while it holds
-/// something, which reads « Reclique pour vider » once `armed`.
+/// something, which reads « Clique à nouveau pour vider » once `armed`.
 pub fn trash_entries(full: bool, armed: bool) -> Vec<Line> {
     let empty = if armed {
         text::EMPTY_TRASH_CONFIRM

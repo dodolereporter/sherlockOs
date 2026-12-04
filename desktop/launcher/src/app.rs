@@ -106,7 +106,7 @@ pub enum Message {
     /// end of its following.
     Sherlock(serde_json::Value),
     SherlockEnded,
-    /// « Ouvrir dans Sherlock »: the conversation goes on in the application (lots A-28h, A-31).
+    /// « Continuer dans Sherlock »: the conversation goes on in the application (lots A-28h, A-31).
     ContinueInApp,
     /// A link of Sherlock's answer clicked (lot A-31c).
     Link(String),
@@ -628,7 +628,7 @@ impl Launcher {
             Message::IconDrawn => return Task::none(),
             Message::Sherlock(event) => {
                 let now = self.clock();
-                // The answer stays in the panel; « Ouvrir dans Sherlock » takes the
+                // The answer stays in the panel; « Continuer dans Sherlock » takes the
                 // conversation on in the application (lot A-31, ADR 0058 section 6).
                 self.conversation.apply(&event, now);
                 self.conversation.type_in(now);

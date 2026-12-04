@@ -583,7 +583,7 @@ fn the_applications_button_comes_first() {
 }
 
 /// Lot D-21j: the trash comes last, after the separator, full here; its menu opens it or empties
-/// it, the second click only: the first one arms « Reclique pour vider » and the menu stays.
+/// it, the second click only: the first one arms « Clique à nouveau pour vider » and the menu stays.
 /// `dock-trash`, `dock-trash-menu`.
 #[test]
 fn the_trash_ends_the_dock_and_empties_on_a_second_click() {
@@ -610,7 +610,10 @@ fn the_trash_ends_the_dock_and_empties_on_a_second_click() {
     assert_eq!(labels, ["Ouvrir", "Vider la corbeille"]);
     let _ = dock.update(Message::MenuPick(dock::menu::Entry::EmptyTrash));
     assert!(dock.menu_open(), "a first click only arms");
-    assert_eq!(dock.menu_lines(last)[1].label, "Reclique pour vider");
+    assert_eq!(
+        dock.menu_lines(last)[1].label,
+        "Clique à nouveau pour vider"
+    );
     let entries = dock.menu_lines(last);
     let (width, height) = dock::menu::surface_size(&entries);
     {
@@ -620,7 +623,7 @@ fn the_trash_ends_the_dock_and_empties_on_a_second_click() {
             on_desktop(dock.view_menu()),
         );
         assert!(
-            ui.find("Reclique pour vider").is_ok(),
+            ui.find("Clique à nouveau pour vider").is_ok(),
             "the open menu says it"
         );
         assert!(capture(ui, "dock-trash-menu").expect("screenshot") > 2_000);
