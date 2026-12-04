@@ -5,9 +5,11 @@
 //! Sherlock's application like any other; the service runs `sherlockd --ask` and builds its
 //! recap. The events of each request (`docs/sherlockd.md`, « The shell's conversation ») come
 //! from the service on a thread of their own, and the panel shows them as they come: Sherlock's
-//! texts, the plan of the request (each step, and its state as the consent broker decides it),
-//! the answer, or why there is none. The consent window stays the compositor's: the panel only
-//! shows. At the first plan or call of a request, the conversation goes on in the application.
+//! texts, the steps of the request as one stream of short lines (`sherlock_ui::sherlock::steps`,
+//! lot A-31: its plan, each call and its state as the consent broker decides it), the answer
+//! typed in, or why there is none. The consent window stays the compositor's: the panel only
+//! shows. The answer stays in the panel; « Ouvrir dans Sherlock » takes the conversation on in
+//! the application.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -18,53 +20,28 @@ use sherlock_conversations::Id;
 use sherlock_conversations::client::{Client, ClientError};
 use sherlock_conversations::store::Source;
 use sherlock_ui::launcher::sherlock::{self as tokens, text};
+use sherlock_ui::sherlock::steps::{self, Steps};
 use sherlock_ui::sherlock_app::text as app_text;
 
-/// Steps of a plan taken, at most, as sherlockd bounds them.
-const MAX_PLAN: usize = 12;
 /// Exchanges kept in the panel; the store keeps the whole conversation.
 pub const MAX_EXCHANGES: usize = 20;
-
-/// A step of the plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Step {
-    pub id: String,
-    pub tool: String,
-    pub summary: String,
-    pub state: String,
-    /// Run at the read level, with no consent asked.
-    pub read: bool,
-    /// The step of the plan it takes (lot A-19e).
-    pub plan: Option<usize>,
-}
-
-/// A step of the plan Sherlock announced before acting (lot A-19e).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Planned {
-    pub title: String,
-    pub description: String,
-    pub tool: String,
-}
 
 /// A request and what came back for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Exchange {
     pub request: String,
     pub texts: Vec<String>,
-    pub steps: Vec<Step>,
+    /// The plan and the calls, each a line that came at the time of the panel's clock.
+    pub steps: Steps,
     pub answer: Option<String>,
     /// No answer: what to say.
     pub failure: Option<String>,
     /// When it ended, on the clock of the panel: Sherlock's mood follows it, and the answer
     /// fades in from then.
     pub ended: Option<Duration>,
-    /// When the request, each text and each step came: each fades in and rises (lot A-19c).
+    /// When the request and each text came: each fades in and rises (lot A-19c).
     pub born: Duration,
     pub texts_at: Vec<Duration>,
-    pub steps_at: Vec<Duration>,
-    /// The plan announced, and when.
-    pub plan: Vec<Planned>,
-    pub plan_at: Option<Duration>,
     /// The words of the text being written (`delta` events, lot P-03), and when the first one
     /// came: they show at once, and give way to the text once it ends.
     pub writing: String,
@@ -75,11 +52,9 @@ pub struct Exchange {
     pub first_words: Option<Duration>,
     /// Events read for it.
     pub events: usize,
-    /// When the answer shows: when the texts it repeats came, so that the same words never
-    /// fade in twice; its end otherwise.
+    /// When the answer shows: when the texts it repeats, or its words written, came, so that
+    /// the same words never come in twice; its end otherwise. It is typed in from then.
     pub answer_at: Option<Duration>,
-    /// Handed over to Sherlock's application (lot A-28h): once per request.
-    pub handed: bool,
 }
 
 impl Exchange {
@@ -91,8 +66,7 @@ impl Exchange {
     fn moments(&self) -> impl Iterator<Item = Duration> + '_ {
         std::iter::once(self.born)
             .chain(self.texts_at.iter().copied())
-            .chain(self.steps_at.iter().copied())
-            .chain(self.plan_at)
+            .chain(self.steps.lines.iter().filter_map(|l| l.born))
             .chain(self.writing_at)
             .chain(self.ended)
     }
@@ -139,12 +113,17 @@ impl Conversation {
         self.exchanges.last().is_some_and(Exchange::running)
     }
 
-    /// A part still appearing at `now`: the panel asks for frames.
+    /// A part still appearing at `now`, a step about to change or an answer being typed: the
+    /// panel asks for frames.
     pub fn appearing(&self, now: Duration) -> bool {
-        self.exchanges
-            .iter()
-            .flat_map(Exchange::moments)
-            .any(|born| now < born + tokens::APPEAR)
+        self.exchanges.iter().any(|e| {
+            e.moments().any(|born| now < born + tokens::APPEAR)
+                || e.steps.moving(now)
+                || e.answer
+                    .as_deref()
+                    .zip(e.answer_at)
+                    .is_some_and(|(answer, at)| steps::typed(answer, at, now).len() < answer.len())
+        })
     }
 
     /// Whether `entry` of the journal belongs to this conversation: its session, or for a line
@@ -192,18 +171,6 @@ impl Conversation {
         Some(receiver)
     }
 
-    /// The request running, once it announced its plan or called a tool: the conversation to
-    /// hand over to Sherlock's application (ADR 0058, section 6), once per request.
-    pub fn hand_over(&mut self) -> Option<Id> {
-        let id = self.id.clone()?;
-        let exchange = self.exchanges.last_mut().filter(|e| e.running())?;
-        if exchange.handed || (exchange.plan.is_empty() && exchange.steps.is_empty()) {
-            return None;
-        }
-        exchange.handed = true;
-        Some(id)
-    }
-
     /// An event of the request running.
     pub fn apply(&mut self, event: &Value, now: Duration) {
         // The conversation the service made for the first request (lot A-28h).
@@ -236,47 +203,12 @@ impl Conversation {
                     .push(exchange.writing_at.take().unwrap_or(now));
                 exchange.writing.clear();
             }
-            "step" => exchange.steps_at.push(now),
             _ => {}
         }
+        if exchange.steps.apply(event, Some(now)) {
+            return;
+        }
         match field("event") {
-            "step" => exchange.steps.push(Step {
-                id: field("id").to_owned(),
-                tool: field("tool").to_owned(),
-                summary: field("summary").to_owned(),
-                state: field("state").to_owned(),
-                read: false,
-                plan: event
-                    .get("plan")
-                    .and_then(Value::as_u64)
-                    .and_then(|i| usize::try_from(i).ok()),
-            }),
-            "plan" if exchange.plan.is_empty() => {
-                let steps = event.get("steps").and_then(Value::as_array);
-                exchange.plan = steps
-                    .into_iter()
-                    .flatten()
-                    .take(MAX_PLAN)
-                    .map(|step| {
-                        let field =
-                            |name: &str| step.get(name).and_then(Value::as_str).unwrap_or_default();
-                        Planned {
-                            title: field("title").to_owned(),
-                            description: field("description").to_owned(),
-                            tool: field("tool").to_owned(),
-                        }
-                    })
-                    .collect();
-                exchange.plan_at = Some(now);
-            }
-            "state" => {
-                if let Some(step) = exchange.steps.iter_mut().find(|s| s.id == field("id")) {
-                    step.state = field("state").to_owned();
-                    if let Some(level) = event.get("level").and_then(Value::as_str) {
-                        step.read = level == "lecture";
-                    }
-                }
-            }
             "answer" => {
                 let answer = field("text").to_owned();
                 // Claude Code says its last message as it comes, then again as the result: the
@@ -284,11 +216,13 @@ impl Conversation {
                 let repeated = repeated_texts(&exchange.texts, &answer);
                 exchange.texts.truncate(exchange.texts.len() - repeated);
                 let kept = exchange.texts.len();
-                exchange.answer_at = Some(exchange.texts_at.get(kept).copied().unwrap_or(now));
+                let shown = exchange.texts_at.get(kept).copied().or(exchange.writing_at);
+                exchange.answer_at = Some(shown.unwrap_or(now));
                 exchange.texts_at.truncate(kept);
                 exchange.answer = Some(answer);
                 exchange.ended = Some(now);
                 exchange.writing.clear();
+                exchange.steps.end();
                 timed(exchange);
             }
             "failed" => {
@@ -325,6 +259,7 @@ impl Conversation {
             exchange.failure = Some(failure);
             exchange.ended = Some(now);
             exchange.writing.clear();
+            exchange.steps.end();
             timed(exchange);
         }
     }
@@ -450,9 +385,15 @@ pub fn view<'a, M: Clone + 'a>(
         Some(_) => tokens::text::CONVERSATION.get(),
         None => tokens::text::JOURNAL.get(),
     };
+    // The conversation goes on in the application, at any time (lot A-31).
+    let open = conversation
+        .id
+        .is_some()
+        .then(|| ui::secondary_button(tokens::text::CONTINUE.get(), Some(field.on_continue)));
     let header = row![]
         .push(bubble)
         .push(title)
+        .push(open)
         .push(ui::secondary_button(switch, Some(journal.toggle)))
         .spacing(look::GAP)
         .align_y(Alignment::Center)
@@ -485,65 +426,15 @@ pub fn view<'a, M: Clone + 'a>(
         for (said, born) in exchange.texts.iter().zip(&exchange.texts_at) {
             body = body.push(appear(words(said, p.text_primary).into(), *born));
         }
-        if !exchange.steps.is_empty() || !exchange.plan.is_empty() {
-            body = body.push(ui::section_label(tokens::text::PLAN.get()));
-        }
-        // A card of the plan: its number, two lines, its state.
-        let card = |number: usize, first: String, second: String, state: String, waiting: bool| {
-            let number = container(text(number.to_string()).size(tokens::SMALL_SIZE))
-                .center(tokens::STEP_NUMBER)
-                .style(look::key(false));
-            let lines = column![
-                ui::ellipsis(first).font(typography::UI_SEMIBOLD),
-                ui::ellipsis(second)
-                    .size(tokens::SMALL_SIZE)
-                    .color(p.text_secondary),
-            ]
-            .width(Length::Fill);
-            let state = text(state).size(tokens::SMALL_SIZE).color(p.text_secondary);
-            let row = row![number, lines, state]
-                .spacing(look::GAP)
-                .align_y(Alignment::Center);
-            container(row)
-                .padding(tokens::STEP_PADDING)
-                .width(Length::Fill)
-                .style(look::step(waiting))
-        };
-        // The plan announced, each step with the state of the call that took it (A-19e).
-        for (place, planned) in exchange.plan.iter().enumerate() {
-            let taken = exchange.steps.iter().find(|s| s.plan == Some(place));
-            let state = taken.map_or_else(
-                || tokens::text::PLANNED.get().to_owned(),
-                |s| tokens::state_line(&s.state, s.read),
-            );
-            let waiting = taken.is_some_and(|s| s.state == "waiting");
-            let second = format!("{} · {}", planned.description, planned.tool);
-            let shown = card(place + 1, planned.title.clone(), second, state, waiting);
-            body = body.push(appear(shown.into(), exchange.plan_at.unwrap_or(now)));
-        }
-        // The calls outside the plan, after it.
-        let unplanned = exchange
-            .steps
-            .iter()
-            .zip(&exchange.steps_at)
-            .filter(|(step, _)| step.plan.is_none_or(|i| i >= exchange.plan.len()));
-        for (place, (step, born)) in unplanned.enumerate() {
-            let state = tokens::state_line(&step.state, step.read);
-            let waiting = step.state == "waiting";
-            let number = exchange.plan.len() + place + 1;
-            let shown = card(
-                number,
-                step.tool.clone(),
-                step.summary.clone(),
-                state,
-                waiting,
-            );
-            body = body.push(appear(shown.into(), *born));
+        // The plan and the calls, one line each, as in the application (lot A-31).
+        if !exchange.steps.is_empty() {
+            body = body.push(steps::view(&exchange.steps, now));
         }
         let ended = exchange.ended.unwrap_or(now);
         if let Some(answer) = &exchange.answer {
             let at = exchange.answer_at.unwrap_or(ended);
-            body = body.push(appear(words(answer, p.text_primary).into(), at));
+            let typed = steps::typed(answer, at, now);
+            body = body.push(appear(words(typed, p.text_primary).into(), at));
         }
         if let Some(failure) = &exchange.failure {
             body = body.push(appear(words(failure, p.text_secondary).into(), ended));
@@ -552,15 +443,16 @@ pub fn view<'a, M: Clone + 'a>(
         if exchange.running() && !exchange.writing.is_empty() {
             let at = exchange.writing_at.unwrap_or(now);
             body = body.push(appear(words(&exchange.writing, p.text_primary).into(), at));
-        } else if exchange.running() {
-            body = body.push(words(tokens::text::THINKING.get(), p.text_tertiary));
+        } else if exchange.running() && !exchange.steps.busy(now) {
+            // A step that runs says it already.
+            let thinking = row![
+                ui::spinner(steps::MARK),
+                words(tokens::text::THINKING.get(), p.text_tertiary),
+            ]
+            .spacing(look::GAP)
+            .align_y(Alignment::Center);
+            body = body.push(thinking);
         }
-    }
-    // Under an ended exchange, the conversation goes on in the application (lot A-28h).
-    let ended = conversation.exchanges.last().is_some_and(|e| !e.running());
-    if conversation.id.is_some() && ended {
-        let go = ui::secondary_button(tokens::text::CONTINUE.get(), Some(field.on_continue));
-        body = body.push(container(go).align_right(Length::Fill));
     }
     if let Some(entries) = journal.entries {
         let all = journal.all;
@@ -645,7 +537,7 @@ pub struct Field<'a, M> {
     pub on_input: Box<dyn Fn(String) -> M + 'a>,
     pub on_submit: M,
     pub id: iced::widget::Id,
-    /// « Continuer dans Sherlock » (lot A-28h).
+    /// « Ouvrir dans Sherlock » (lots A-28h, A-31).
     pub on_continue: M,
 }
 
@@ -888,15 +780,15 @@ mod tests {
         assert_eq!(e.texts, ["Je regarde."]);
         // Each part came at its moment, and fades in from then.
         assert_eq!(
-            (e.texts_at.clone(), e.steps_at.clone()),
-            (vec![at(1)], vec![at(1)])
+            (e.texts_at.clone(), e.steps.lines[0].born),
+            (vec![at(1)], Some(at(1)))
         );
         assert!(c.appearing(at(4)) && !c.appearing(at(5)));
         assert_eq!(shown(at(1), at(1)), 0.0);
         assert_eq!(shown(at(1), at(2)), 1.0);
         assert_eq!(
-            (e.steps[0].state.as_str(), e.steps[0].read),
-            ("done", false)
+            (e.steps.lines[0].state, e.steps.lines[0].read),
+            (steps::State::Done, false)
         );
         assert_eq!(e.answer.as_deref(), Some("C'est fait."));
         assert_eq!(c.mood(at(5)), Mood::Success);
@@ -962,13 +854,13 @@ mod tests {
         let step = json!({"event": "step", "id": "a", "tool": "install", "summary": "{}", "state": "waiting", "plan": 1});
         c.apply(&step, at(2));
         let e = &c.exchanges[0];
-        assert_eq!(e.plan.len(), 2);
-        assert_eq!(e.plan[1].title, "Installer");
-        assert_eq!(e.plan_at, Some(at(1)));
-        assert_eq!(e.steps[0].plan, Some(1));
+        assert_eq!(e.steps.lines.len(), 2);
+        assert_eq!(e.steps.lines[1].text, "Installer");
+        assert_eq!(e.steps.lines[0].born, Some(at(1)));
+        assert_eq!(e.steps.lines[1].id.as_deref(), Some("a"));
         // A second plan in the same request is ignored.
         c.apply(&json!({"event": "plan", "steps": []}), at(3));
-        assert_eq!(c.exchanges[0].plan.len(), 2);
+        assert_eq!(c.exchanges[0].steps.lines.len(), 2);
     }
 
     #[test]
@@ -1019,29 +911,21 @@ mod tests {
         }
     }
 
-    /// Lot A-28h: the conversation the service made is the journal's session; it goes to the
-    /// application at the first plan or call of a request, once, and never without an id.
+    /// Lot A-28h: the conversation the service made is the journal's session. Since lot A-31
+    /// the answer stays in the panel: nothing goes to the application by itself.
     #[test]
-    fn the_first_plan_or_call_hands_the_conversation_over_once() {
+    fn the_conversation_of_the_store_is_the_journal_s_session() {
         let mut c = running("Installe Steam");
         let at = Duration::from_secs;
-        let step = json!({"event": "step", "id": "a", "tool": "install", "summary": "{}", "state": "waiting"});
-        c.apply(&step, at(1));
-        assert_eq!(c.hand_over(), None, "no conversation of the store yet");
         let id = Id::new().unwrap();
         c.apply(&json!({"event": "conversation", "id": id.as_str()}), at(1));
         c.apply(&json!({"event": "conversation", "id": "../x"}), at(1));
         assert_eq!(c.session.as_deref(), Some(id.as_str()));
-        assert_eq!(c.hand_over(), Some(id.clone()));
-        assert_eq!(c.hand_over(), None, "once per request");
-        let mut c = running("Quelle heure est-il ?");
-        c.id = Some(id.clone());
-        c.apply(&json!({"event": "text", "text": "22 h."}), at(1));
-        assert_eq!(c.hand_over(), None, "a simple question stays");
-        c.apply(
-            &json!({"event": "plan", "steps": [{"title": "Voir", "description": "", "tool": "t"}]}),
-            at(2),
-        );
-        assert_eq!(c.hand_over(), Some(id));
+        assert_eq!(c.id, Some(id));
+        // A line still waiting when the request ends stops there.
+        let step = json!({"event": "step", "id": "a", "tool": "install", "summary": "{}", "state": "waiting"});
+        c.apply(&step, at(2));
+        c.apply(&json!({"event": "failed", "reason": "offline"}), at(3));
+        assert_eq!(c.exchanges[0].steps.lines[0].state, steps::State::Stopped);
     }
 }

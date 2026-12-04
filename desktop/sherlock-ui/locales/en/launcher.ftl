@@ -58,7 +58,7 @@ launcher-sherlock-conversation = Conversation
 launcher-sherlock-this-conversation = This conversation
 launcher-sherlock-everything = Everything
 launcher-sherlock-journal-empty = Nothing written down yet.
-launcher-sherlock-continue = Continue in Sherlock
+launcher-sherlock-continue = Open in Sherlock
 # The lines of the journal: $tool is the name of the tool Sherlock called.
 launcher-sherlock-journal-read = Read: { $tool }
 launcher-sherlock-journal-consented = { $tool }, with your permission
