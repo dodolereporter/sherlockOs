@@ -6,7 +6,9 @@ use iced::{Event, Subscription, Task, event, keyboard, window};
 use serde_json::Value;
 use sherlock_conversations::client::{Client, ClientError};
 use sherlock_conversations::{Id, Source, Summary};
+use sherlock_ui::animated::clock;
 use sherlock_ui::i18n::Tr;
+use sherlock_ui::sherlock::steps;
 use sherlock_ui::sherlock_app::text as t;
 
 use crate::conversations::{self, Followed};
@@ -65,6 +67,8 @@ pub enum Message {
     Journal,
     JournalRead(Vec<crate::journal::Entry>),
     JournalAll(bool),
+    /// A frame, while a part of the conversation comes in (lot A-31).
+    Frame(std::time::Instant),
 }
 
 /// The application.
@@ -100,6 +104,10 @@ pub struct App {
     pub journal_path: Option<std::path::PathBuf>,
     /// The window opened on Wayland.
     main: Option<window::Id>,
+    /// The time of the last frame or event (`sherlock_ui::animated::clock`), and when the
+    /// conversation open was opened: it fades in (lot A-31).
+    pub now: std::time::Duration,
+    pub opened: Option<std::time::Duration>,
 }
 
 /// The service's word for a failure.
@@ -145,6 +153,8 @@ impl App {
             journal_all: false,
             journal_path: crate::journal::path(),
             main: None,
+            now: std::time::Duration::ZERO,
+            opened: None,
         };
         let opened = match asked {
             Some(Asked::Open(id)) => app.update(Message::Open(id)),
@@ -209,6 +219,8 @@ impl App {
                     self.generation += 1;
                     self.thread = Thread::default();
                     self.notice = None;
+                    self.now = clock();
+                    self.opened = Some(self.now);
                 }
             }
             Message::New => {
@@ -221,7 +233,10 @@ impl App {
                 self.notice = None;
             }
             Message::Event(event) => {
-                self.thread.apply(&event);
+                // Only what comes live comes in; the stored events show at once.
+                self.now = clock();
+                let now = self.thread.live.then_some(self.now);
+                self.thread.apply(&event, now);
                 // Opened again: the files of its last request come back above the field.
                 if event["event"] == "live" && self.attached.is_empty() {
                     self.attached = self.thread.attached.clone();
@@ -350,6 +365,7 @@ impl App {
                 }
             }
             Message::JournalAll(all) => self.journal_all = all,
+            Message::Frame(at) => self.now = sherlock_ui::animated::at(at),
             Message::Remove(index) => {
                 if index < self.attached.len() {
                     self.attached.remove(index);
@@ -427,8 +443,16 @@ impl App {
             }
             _ => None,
         });
+        // Frames only while something comes in.
+        let now = clock();
+        let opening = self.opened.is_some_and(|at| now < at + steps::APPEAR);
+        let frames = match opening || self.thread.moving(now) {
+            true => window::frames().map(Message::Frame),
+            false => Subscription::none(),
+        };
         Subscription::batch([
             followed,
+            frames,
             keys,
             Subscription::run(instance::asked).map(Message::Instance),
             window::close_events().map(Message::WindowClosed),

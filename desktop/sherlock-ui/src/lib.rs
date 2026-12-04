@@ -48,6 +48,7 @@ pub mod screen_off;
 pub mod screen_share;
 pub mod screenshot;
 pub mod screenshot_tool;
+pub mod sherlock;
 pub mod sherlock_app;
 pub mod strings;
 pub mod texts;

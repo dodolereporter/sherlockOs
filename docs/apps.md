@@ -135,7 +135,8 @@ case and accents ignored, then by desktop id: the order never depends on the fil
 ### Search
 
 The field is active from the start: the first letter typed already filters. The launcher's
-fuzzy search (`docs/launcher.md`, Search): name, generic name and keywords, accents and case
+fuzzy search (`docs/launcher.md`, Search): name, generic name, keywords and the synonyms
+dictionary (« navigateur », « explorateur », « console », « boutique »…, lot D-73), accents and case
 ignored, best score first, then by name, within the chosen category. A search hides the recent
 ones, goes back to the top and selects its first result. A click on a chip, on the toggle or
 on the panel gives the keyboard back to the field: typing always searches.

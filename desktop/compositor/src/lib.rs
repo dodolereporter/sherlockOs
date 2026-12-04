@@ -231,6 +231,8 @@ pub struct State {
     unmapped_layers: Vec<(smithay::desktop::LayerSurface, smithay::output::Output)>,
     /// Screens and where they draw in the host frame.
     screens: Vec<output::Screen>,
+    /// The screen the pointer was centred on, while nothing has moved it since (lot Q-162).
+    pointer_home: Option<Output>,
     /// Screens switched off, and the saved setting of each screen (ADR 0025).
     displays: displays::Displays,
     /// `wlr-output-management`: the clients that read and change the screens (lot D-26b).
@@ -471,6 +473,7 @@ impl State {
             reveals: fullscreen::Reveals::default(),
             unmapped_layers: Vec::new(),
             screens: Vec::new(),
+            pointer_home: None,
             displays: displays::Displays::default(),
             output_management: {
                 output_management::create_global(&dh);
