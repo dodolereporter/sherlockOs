@@ -2,12 +2,8 @@
 //! texts, after the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`). A full-screen
 //! window driven by a controller: every focusable part has a ring of the accent when focused.
 
-use iced::widget::{button, container};
-use iced::{Background, Border, Shadow, Theme, Vector, border};
-
-use crate::color::{self, Color};
+use crate::color::Color;
 use crate::i18n::Tr;
-use crate::theme::palette;
 
 /// The board's screen, whose sizes are scaled to the real one.
 pub const REFERENCE: (f32, f32) = (1440.0, 900.0);
@@ -70,255 +66,269 @@ pub const BUTTON_X: &str = "X";
 /// Sherlock's words at the bottom of the side panel.
 pub const SHERLOCK_SIZE: f32 = 13.0;
 
-/// The page's background.
-pub fn screen(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.game.into())),
-        text_color: Some(p.text_primary.into()),
-        ..container::Style::default()
-    }
-}
+/// The styles, for the programs that draw with iced.
+#[cfg(feature = "iced")]
+mod style {
+    use iced::widget::{button, container};
+    use iced::{Background, Border, Shadow, Theme, Vector, border};
 
-fn ring(focused: bool, radius: f32) -> Border {
-    if focused {
-        border::width(RING)
-            .color(color::palette().accent)
-            .rounded(radius)
-    } else {
-        border::rounded(radius)
-    }
-}
+    use super::*;
+    use crate::color;
+    use crate::theme::palette;
 
-/// A tab of the header, chosen (cream, as the board) or not; ringed when focused.
-pub fn tab(chosen: bool, focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
+    /// The page's background.
+    pub fn screen(theme: &Theme) -> container::Style {
         let p = palette(theme);
-        let fill = if chosen {
-            Some(p.cream)
+        container::Style {
+            background: Some(Background::Color(p.game.into())),
+            text_color: Some(p.text_primary.into()),
+            ..container::Style::default()
+        }
+    }
+
+    fn ring(focused: bool, radius: f32) -> Border {
+        if focused {
+            border::width(RING)
+                .color(color::palette().accent)
+                .rounded(radius)
         } else {
-            match status {
-                button::Status::Hovered | button::Status::Pressed => Some(p.hover),
-                _ if focused => Some(p.hover),
-                _ => None,
-            }
-        };
-        button::Style {
-            background: fill.map(|c| Background::Color(c.into())),
-            text_color: if chosen {
-                p.text_on_cream
+            border::rounded(radius)
+        }
+    }
+
+    /// A tab of the header, chosen (cream, as the board) or not; ringed when focused.
+    pub fn tab(chosen: bool, focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = if chosen {
+                Some(p.cream)
             } else {
-                p.text_secondary
+                match status {
+                    button::Status::Hovered | button::Status::Pressed => Some(p.hover),
+                    _ if focused => Some(p.hover),
+                    _ => None,
+                }
+            };
+            button::Style {
+                background: fill.map(|c| Background::Color(c.into())),
+                text_color: if chosen {
+                    p.text_on_cream
+                } else {
+                    p.text_secondary
+                }
+                .into(),
+                border: ring(focused, TAB_RADIUS),
+                ..button::Style::default()
             }
-            .into(),
+        }
+    }
+
+    /// The header's way back to the desktop.
+    pub fn back(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, _| button::Style {
+            background: Some(Background::Color(palette(theme).neutral_soft.into())),
+            text_color: palette(theme).text_primary.into(),
             border: ring(focused, TAB_RADIUS),
             ..button::Style::default()
         }
     }
-}
 
-/// The header's way back to the desktop.
-pub fn back(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, _| button::Style {
-        background: Some(Background::Color(palette(theme).neutral_soft.into())),
-        text_color: palette(theme).text_primary.into(),
-        border: ring(focused, TAB_RADIUS),
-        ..button::Style::default()
-    }
-}
-
-/// The « Mode jeu actif » pill.
-pub fn pill(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.accent_soft.into())),
-        text_color: Some(p.accent_text.into()),
-        border: border::rounded(PILL_RADIUS),
-        ..container::Style::default()
-    }
-}
-
-/// Its dot.
-pub fn dot(theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(palette(theme).accent.into())),
-        border: border::rounded(DOT / 2.0),
-        ..container::Style::default()
-    }
-}
-
-/// The « Reprendre » panel, under its picture.
-pub fn hero(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.desktop_discs[1].into())),
-        border: border::rounded(PANEL_RADIUS),
-        ..container::Style::default()
-    }
-}
-
-/// The veil over a game's picture, under the texts.
-pub fn veil(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(VEIL.into())),
-        border: border::rounded(PANEL_RADIUS),
-        ..container::Style::default()
-    }
-}
-
-/// The side panel and the sheets.
-pub fn panel(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.terminal_block.into())),
-        text_color: Some(p.text_primary.into()),
-        border: border::width(1.0)
-            .color(p.card_border)
-            .rounded(PANEL_RADIUS),
-        ..container::Style::default()
-    }
-}
-
-/// A sheet over the page: the panel with a shadow.
-pub fn sheet(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        shadow: Shadow {
-            color: p.shadow_base.into(),
-            offset: Vector::new(0.0, 28.0),
-            blur_radius: 70.0,
-        },
-        border: border::width(1.0)
-            .color(p.card_border)
-            .rounded(SHEET_RADIUS),
-        ..panel(theme)
-    }
-}
-
-/// The scrim behind a sheet.
-pub fn scrim(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.scrim.into())),
-        ..container::Style::default()
-    }
-}
-
-/// A chip on a picture.
-pub fn chip(_theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(VEIL.into())),
-        border: border::rounded(CHIP_RADIUS),
-        ..container::Style::default()
-    }
-}
-
-/// The big green « Jouer »; ringed in cream when focused, the green being taken.
-pub fn play(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
+    /// The « Mode jeu actif » pill.
+    pub fn pill(theme: &Theme) -> container::Style {
         let p = palette(theme);
-        let fill = match status {
-            button::Status::Hovered => p.accent_hover,
-            button::Status::Pressed => p.accent_pressed,
-            button::Status::Disabled => p.disabled,
-            button::Status::Active => p.accent,
-        };
-        button::Style {
-            background: Some(Background::Color(fill.into())),
-            text_color: p.text_on_accent.into(),
-            border: if focused {
-                border::width(RING).color(p.cream).rounded(PLAY_RADIUS)
-            } else {
-                border::rounded(PLAY_RADIUS)
+        container::Style {
+            background: Some(Background::Color(p.accent_soft.into())),
+            text_color: Some(p.accent_text.into()),
+            border: border::rounded(PILL_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// Its dot.
+    pub fn dot(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).accent.into())),
+            border: border::rounded(DOT / 2.0),
+            ..container::Style::default()
+        }
+    }
+
+    /// The « Reprendre » panel, under its picture.
+    pub fn hero(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.desktop_discs[1].into())),
+            border: border::rounded(PANEL_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// The veil over a game's picture, under the texts.
+    pub fn veil(_theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(VEIL.into())),
+            border: border::rounded(PANEL_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// The side panel and the sheets.
+    pub fn panel(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.terminal_block.into())),
+            text_color: Some(p.text_primary.into()),
+            border: border::width(1.0)
+                .color(p.card_border)
+                .rounded(PANEL_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// A sheet over the page: the panel with a shadow.
+    pub fn sheet(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            shadow: Shadow {
+                color: p.shadow_base.into(),
+                offset: Vector::new(0.0, 28.0),
+                blur_radius: 70.0,
             },
-            ..button::Style::default()
+            border: border::width(1.0)
+                .color(p.card_border)
+                .rounded(SHEET_RADIUS),
+            ..panel(theme)
         }
     }
-}
 
-/// A dark button on a picture or a panel (« Options », the actions of a page).
-pub fn action(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
+    /// The scrim behind a sheet.
+    pub fn scrim(theme: &Theme) -> container::Style {
         let p = palette(theme);
-        let fill = match status {
-            button::Status::Hovered | button::Status::Pressed => p.chip_hover,
-            _ => p.neutral_soft,
-        };
-        button::Style {
-            background: Some(Background::Color(fill.into())),
-            text_color: if status == button::Status::Disabled {
-                p.text_tertiary
-            } else {
-                p.text_primary
+        container::Style {
+            background: Some(Background::Color(p.scrim.into())),
+            ..container::Style::default()
+        }
+    }
+
+    /// A chip on a picture.
+    pub fn chip(_theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(VEIL.into())),
+            border: border::rounded(CHIP_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// The big green « Jouer »; ringed in cream when focused, the green being taken.
+    pub fn play(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = match status {
+                button::Status::Hovered => p.accent_hover,
+                button::Status::Pressed => p.accent_pressed,
+                button::Status::Disabled => p.disabled,
+                button::Status::Active => p.accent,
+            };
+            button::Style {
+                background: Some(Background::Color(fill.into())),
+                text_color: p.text_on_accent.into(),
+                border: if focused {
+                    border::width(RING).color(p.cream).rounded(PLAY_RADIUS)
+                } else {
+                    border::rounded(PLAY_RADIUS)
+                },
+                ..button::Style::default()
             }
-            .into(),
-            border: ring(focused, PLAY_RADIUS),
+        }
+    }
+
+    /// A dark button on a picture or a panel (« Options », the actions of a page).
+    pub fn action(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = match status {
+                button::Status::Hovered | button::Status::Pressed => p.chip_hover,
+                _ => p.neutral_soft,
+            };
+            button::Style {
+                background: Some(Background::Color(fill.into())),
+                text_color: if status == button::Status::Disabled {
+                    p.text_tertiary
+                } else {
+                    p.text_primary
+                }
+                .into(),
+                border: ring(focused, PLAY_RADIUS),
+                ..button::Style::default()
+            }
+        }
+    }
+
+    /// A destructive action (« Désinstaller »), salmon.
+    pub fn danger(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let base = action(focused)(theme, status);
+            button::Style {
+                text_color: palette(theme).salmon_text.into(),
+                ..base
+            }
+        }
+    }
+
+    /// A cover of the grid, ringed when focused.
+    pub fn cover(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, _status| button::Style {
+            background: Some(Background::Color(palette(theme).desktop_discs[2].into())),
+            border: ring(focused, COVER_RADIUS),
             ..button::Style::default()
         }
     }
-}
 
-/// A destructive action (« Désinstaller »), salmon.
-pub fn danger(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
-        let base = action(focused)(theme, status);
-        button::Style {
-            text_color: palette(theme).salmon_text.into(),
-            ..base
+    /// A choice of a list in a sheet (a library, a Proton version).
+    pub fn choice(chosen: bool, focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = if chosen {
+                Some(p.selected_row)
+            } else if matches!(status, button::Status::Hovered) || focused {
+                Some(p.hover)
+            } else {
+                None
+            };
+            button::Style {
+                background: fill.map(|c| Background::Color(c.into())),
+                text_color: p.text_primary.into(),
+                border: ring(focused, 12.0),
+                ..button::Style::default()
+            }
         }
     }
-}
 
-/// A cover of the grid, ringed when focused.
-pub fn cover(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, _status| button::Style {
-        background: Some(Background::Color(palette(theme).desktop_discs[2].into())),
-        border: ring(focused, COVER_RADIUS),
-        ..button::Style::default()
-    }
-}
-
-/// A choice of a list in a sheet (a library, a Proton version).
-pub fn choice(chosen: bool, focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
+    /// Sherlock's bubble, cream as everything that comes from him.
+    pub fn sherlock(theme: &Theme) -> container::Style {
         let p = palette(theme);
-        let fill = if chosen {
-            Some(p.selected_row)
-        } else if matches!(status, button::Status::Hovered) || focused {
-            Some(p.hover)
-        } else {
-            None
-        };
-        button::Style {
-            background: fill.map(|c| Background::Color(c.into())),
-            text_color: p.text_primary.into(),
-            border: ring(focused, 12.0),
-            ..button::Style::default()
+        container::Style {
+            background: Some(Background::Color(p.cream.into())),
+            text_color: Some(p.text_on_cream.into()),
+            border: border::rounded(14.0),
+            ..container::Style::default()
+        }
+    }
+
+    /// A controller button's letter in the hints.
+    pub fn glyph(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.neutral_soft.into())),
+            text_color: Some(p.text_primary.into()),
+            border: border::rounded(BUTTON_GLYPH / 2.0),
+            ..container::Style::default()
         }
     }
 }
 
-/// Sherlock's bubble, cream as everything that comes from him.
-pub fn sherlock(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.cream.into())),
-        text_color: Some(p.text_on_cream.into()),
-        border: border::rounded(14.0),
-        ..container::Style::default()
-    }
-}
-
-/// A controller button's letter in the hints.
-pub fn glyph(theme: &Theme) -> container::Style {
-    let p = palette(theme);
-    container::Style {
-        background: Some(Background::Color(p.neutral_soft.into())),
-        text_color: Some(p.text_primary.into()),
-        border: border::rounded(BUTTON_GLYPH / 2.0),
-        ..container::Style::default()
-    }
-}
+#[cfg(feature = "iced")]
+pub use style::*;
 
 pub mod text {
     use super::Tr;
