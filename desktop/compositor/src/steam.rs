@@ -26,9 +26,26 @@ fn signin_file() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(SIGNIN_FILE))
 }
 
-/// Whether a window with these names stays unmapped now: Steam's own, outside the sign-in.
+/// The file the Games interface creates while the user opens Steam's own interface (ADR 0062,
+/// amended by lot J-32: windows are hidden only for a direct « Jouer »).
+pub const SHOWN_FILE: &str = "sherlockos-steam-shown";
+
+fn shown_file() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(SHOWN_FILE))
+}
+
+/// Whether a window with these names stays unmapped now: Steam's own, outside the sign-in and
+/// outside Steam opened by the user.
 pub fn hides<'a>(names: impl IntoIterator<Item = &'a str>) -> bool {
-    is_steam_window(names) && !signin_file().is_some_and(|file| file.exists())
+    is_steam_window(names) && !shows(signin_file(), shown_file())
+}
+
+/// Whether one of the files that let Steam show is there.
+fn shows(signin: Option<PathBuf>, shown: Option<PathBuf>) -> bool {
+    [signin, shown]
+        .into_iter()
+        .flatten()
+        .any(|file| file.exists())
 }
 
 #[cfg(test)]
@@ -47,6 +64,21 @@ mod tests {
         assert!(!is_steam_name("Les Sims 4"));
         assert!(!is_steam_name(""));
         assert!(!is_steam_name(" steam"));
+    }
+
+    #[test]
+    fn steam_shows_while_signing_in_or_opened_by_the_user() {
+        let dir = std::env::temp_dir().join(format!("steam-shown-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (signin, shown) = (dir.join(SIGNIN_FILE), dir.join(SHOWN_FILE));
+        assert!(!shows(Some(signin.clone()), Some(shown.clone())));
+        std::fs::write(&shown, b"").unwrap();
+        assert!(shows(Some(signin.clone()), Some(shown.clone())));
+        std::fs::remove_file(&shown).unwrap();
+        std::fs::write(&signin, b"").unwrap();
+        assert!(shows(Some(signin), None));
+        assert!(!shows(None, None));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

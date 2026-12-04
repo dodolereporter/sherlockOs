@@ -878,6 +878,99 @@ cr-security-failed = The operation failed. The firmware wasn't modified.
 cr-tpm-failed = The operation failed. Check the disk password.
 cr-secure-boot-words = secure boot uefi firmware keys signature sbctl startup boot
 cr-tpm-words = tpm chip disk encryption unlock password luks bitlocker
+
+# "Recommendations" (lot D-60).
+cr-recommendations = Recommendations
+cr-recommendations-about = The health of your system at a glance, and what deserves a gesture.
+cr-reco-refresh = Check again
+cr-reco-checking = Checking…
+cr-reco-all-good = All is well: there is nothing to do for now.
+cr-reco-pending = { $count ->
+    [one] One thing deserves your attention.
+   *[other] { $count } things deserve your attention.
+}
+cr-reco-status-ok = OK
+cr-reco-status-todo = To do
+cr-reco-status-attention = Attention
+cr-reco-working = Working…
+cr-reco-failed = It did not work. Try again, or open the page concerned.
+cr-reco-nothing = No check is possible on this computer.
+cr-check-updates = Updates to install
+cr-check-boot = Secure startup
+cr-check-snapshot = Recent restore point
+cr-check-disk = Free space
+cr-check-battery = Battery health
+cr-check-drivers = Proposed drivers
+cr-check-services = Failed services
+cr-check-flathub = Flathub
+cr-check-updates-words = recommendations health updates firmware system restart pending
+cr-check-boot-words = recommendations health secure boot tpm startup encrypted disk
+cr-check-snapshot-words = recommendations health snapshot snapper backup rollback
+cr-check-disk-words = recommendations health disk space full storage
+cr-check-battery-words = recommendations health battery wear capacity charge limit
+cr-check-drivers-words = recommendations health drivers nvidia hardware missing
+cr-check-services-words = recommendations health services systemd failed error unit
+cr-check-flathub-words = recommendations health flathub flatpak applications source repository
+cr-reco-updates-never = Updates have not been looked for yet.
+cr-reco-updates-failed = The last update did not complete.
+cr-reco-updates-ok = The system is up to date.
+cr-reco-updates-available = { $count ->
+    [one] One update is waiting to be installed.
+   *[other] { $count } updates are waiting to be installed.
+}
+cr-reco-updates-firmware = { $count ->
+    [one] One firmware can be updated.
+   *[other] { $count } firmwares can be updated.
+}
+cr-reco-updates-restart = A restart is needed to finish.
+cr-reco-boot-off = Secure Boot is off: the computer starts without checking what it runs.
+cr-reco-boot-tpm = The encrypted disk can open by itself with the TPM chip.
+cr-reco-boot-ok = Startup is protected.
+cr-reco-snapshot-none = No restore point exists yet.
+cr-reco-snapshot-days = { $count ->
+    [0] A restore point was taken today.
+    [one] The last restore point is from yesterday.
+   *[other] The last restore point is { $count } days old.
+}
+cr-reco-disk = { $free } left on the system disk, { $percent } %.
+cr-reco-disk-low = The system disk is filling up: { $free } left, { $percent } %.
+cr-reco-disk-critical = The system disk is almost full: { $free } left, { $percent } %.
+cr-reco-less-than-gb = less than 1 GB
+cr-reco-battery = The battery holds { $health } % of its original capacity.
+cr-reco-battery-worn = The battery is worn: it holds { $health } % of its original capacity.
+cr-reco-battery-very-worn = The battery is very worn: it holds { $health } % of its original capacity.
+cr-reco-battery-good = The battery is in good shape.
+cr-reco-battery-limit = Charging stops at { $limit } %.
+cr-reco-drivers = { $count ->
+    [one] One driver suits this computer: { $names }.
+   *[other] { $count } drivers suit this computer: { $names }.
+}
+cr-reco-drivers-ok = This computer's drivers are in place.
+cr-reco-services = { $count ->
+    [one] One service failed: { $names }.
+   *[other] { $count } services failed: { $names }.
+}
+cr-reco-services-ok = No service has failed.
+cr-reco-flathub-missing = Flathub is not set up: Flatpak applications have no source.
+cr-reco-flathub-ok = Flathub is set up.
+cr-reco-open-updates = See the updates
+cr-reco-open-security = Open Security
+cr-reco-open-disk = See the disk
+cr-reco-open-energy = See the energy
+cr-reco-open-drivers = See the drivers
+cr-reco-snapshot-now = Create a restore point
+cr-reco-restart-services = Restart them
+cr-reco-add-flathub = Add Flathub
+
+cr-charge-limit = Charge limit
+cr-charge-limit-help = Stopping the charge before 100% wears the battery less. At 80%, it lasts longer.
+cr-charge-limit-refused = The limit couldn't be changed.
+cr-charge-limit-other = The charge stops at { $limit }%, set by another tool. Pick a limit to replace it.
+cr-charge-limit-60 = 60%
+cr-charge-limit-80 = 80%
+cr-charge-limit-100 = 100%
+cr-charge-limit-words = battery charge limit threshold 80 wear life plugged mains
+
 cr-keylight = Keyboard lighting
 cr-keylight-about = The colour, effect and strength of the keyboard light.
 cr-keylight-none = No lit keyboard was found on this computer.

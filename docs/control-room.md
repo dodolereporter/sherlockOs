@@ -91,8 +91,8 @@ follows the rules of the board.
 | « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
 | « Saisie » ("Input") | « Clavier », « Éclairage du clavier » (only with a lit device, below), « Pavé tactile et souris », « Langue et région », « Accessibilité » |
 | « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Sécurité », « Presse-papiers » |
-| « Système » ("System") | « Énergie », « Mises à jour », « Applications par défaut », « Jeu et carte graphique », « Conteneurs » |
-| no title, at the bottom | « Sherlock », « À propos » |
+| « Système » ("System") | « Recommandations », « Énergie », « Mises à jour », « Modules », « Applications par défaut », « Jeu et carte graphique », « Conteneurs », « Sherlock » |
+| no title, at the bottom | « À propos » |
 
 Each page says its section (`search::Page::section`, a `match` the compiler wants whole), and
 `Page::ALL` holds the pages in the sidebar's order, section by section: a new page is a variant,
@@ -295,6 +295,18 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   `/sys/class/power_supply` (`system_services::battery`): the first battery of the machine, not
   a mouse's (scope `Device`); `energy_full` over `energy_full_design`, or the same in charge, as
   `sherlockd --watch` reads it for its alert of a worn battery (A-22).
+- « Limite de charge » (lot H-10), in the same card, only where the firmware has one
+  (`charge_control_end_threshold` of a battery, 20 to 100): « 60 % » (a battery kept at rest),
+  « 80 % » (every day) and « 100 % », the one set marked. Where `asusd` answers (`asusctl battery
+  info`), `asusctl battery limit N` sets it and asusd keeps it, as it keeps the rest of the
+  ASUS machine's state; elsewhere `pkexec /usr/lib/sherlockos/sherlockos-charge-limit N` writes
+  the file as root (polkit action `org.sherlockos.charge-limit`, which the active session may
+  do without a password, as the brightness) and keeps the value in
+  `/var/lib/sherlockos/charge-limit`, which `sherlockos-charge-limit.service` writes again at
+  each start, many firmwares forgetting it. A limit another tool set (75 %) is said under the
+  control, no step marked. Tests: `distro/packages/sherlockos/hardware/tests/test-charge-limit.sh`
+  (`just test-update`) on a fake `/sys`, and the Energy scenario with fake `asusctl` and
+  `pkexec`.
 - « Écran »: the brightness, read from `/sys/class/backlight` and set through logind's
   `SetBrightness`, as the bar and the brightness keys do (`system_services::backlight`): one
   call at a time, the last value asked meanwhile next, so that a slider dragged never queues
@@ -306,8 +318,8 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   profile the machine lacks cannot be chosen, a refusal says so under the control, and without
   the daemon the page says it does not answer.
 
-Nothing runs as root and nothing writes into sysfs: logind and the daemon ask polkit where their
-policies want it (both let the active session do it).
+Control Room itself never writes into sysfs: logind, the daemon and the helper of the charge limit
+ask polkit where their policies want it (all three let the active session do it).
 
 | Captures | |
 | --- | --- |
@@ -628,6 +640,44 @@ A line under each card says that an action runs, then how it ended: done, refuse
 (the administrator's password not given), or failed (a wrong disk password says so). The TPM
 card ends with a reminder of the recovery key (ADR 0050). Sherlock reaching the same actions,
 the enrollment of keys with the reinforced consent (ADR 0059), comes with its MCP server.
+
+### Recommendations (D-60)
+
+« Recommandations », the first page of « Système », is the health of the system in a few checks
+(`recommendations.rs`). Each is read off the interface thread by the program that knows it, and
+answers on its own: its row spins until it does. They are read at the start (so that the sidebar
+counts them whatever page is open), as the page opens, after an action, and by « Vérifier à
+nouveau ». A check that cannot run on the machine (a tool missing, no battery, no UEFI) is left
+out. The sidebar shows after the page's name how many checks ask for something, nothing when all
+is well. Every row has a status (« OK », « À faire », « Attention »), one sentence and, when there is
+something to do, one button.
+
+| Check | Read from | « À faire » / « Attention » | Button |
+| --- | --- | --- | --- |
+| « Mises à jour à installer » | the state of `sherlockos-update` (updates, firmware, restart) | something waits, never checked; Attention: the last run failed | « Voir les mises à jour » opens « Mises à jour » |
+| « Démarrage sécurisé » | `sherlockos-secure-boot status` | Secure Boot off; an encrypted disk a TPM could open (our keys) | « Ouvrir Sécurité » |
+| « Point de retour récent » | `snapper --jsonout --utc -c root list` | none, or older than 14 days | « Créer un point de retour » (`pkexec snapper create`) |
+| « Espace libre » | `statvfs` of `/` | under 15 %; Attention under 5 % or 1 GiB | « Voir le disque » opens « À propos » |
+| « État de la batterie » | sysfs: capacity against design, `charge_control_end_threshold` | under 80 %; Attention under 60 % | « Voir l'énergie » |
+| « Pilotes proposés » | `sherlockos-hardware-packages --missing` | the packages it names | « Voir les pilotes » opens « Mises à jour » |
+| « Services en échec » | `systemctl --failed`, system and `--user` | Attention: any | « Relancer » (`systemctl restart`, through `pkexec` for the system's) |
+| « Flathub » | `flatpak remotes` | no `flathub` remote | « Ajouter Flathub » (`flatpak remote-add --user`, no password) |
+
+With every check green the page shows one sentence and no list: « Tout va bien : il n'y a rien à
+faire pour le moment. » The charge limit is said in the battery's sentence when the machine has
+one; Control Room does not set it yet. Snapper answers an ordinary user only when its
+configuration allows them (`ALLOW_USERS`): when it does not, the check says nothing.
+
+No button opens Sherlock with the row as context: no page of the desktop does yet (the
+application takes `--new`, `--open` and `--attach` only), so the button is left for when that
+exists. The page uses `Icon::Check` in the sidebar, the author's icons having none for health. Each
+check is a setting of the search (`Setting::Check*`, with its words), so « flathub », « batterie »
+or « snapper » find their row. The tests run the page on fake programs and a fake `/sys`
+(`scenarios/recommendations.rs`); the free room of the disk is fixed by the test.
+
+![Recommendations, dark](control-room/recommendations-wide-dark.png)
+![Recommendations, narrow, light](control-room/recommendations-narrow-light.png)
+![Everything green](control-room/recommendations-good-wide-dark.png)
 
 ### Language and region (I-07)
 
