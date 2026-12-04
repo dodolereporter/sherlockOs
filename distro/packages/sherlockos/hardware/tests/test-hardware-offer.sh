@@ -61,6 +61,12 @@ MISSING="linux-firmware-nvidia" offer later
 has "firmware de ta carte NVIDIA" "nouveau's firmware not named"
 hasnt "pilote de ta carte NVIDIA" "NVIDIA's driver named for nouveau's firmware"
 
+# Lot H-10: the tools of a device or a maker, proposed beside the drivers.
+rm -rf "$root/state"
+MISSING="openrgb framework-system" offer later
+has "OpenRGB" "OpenRGB not named"
+has "Framework" "Framework's tool not named"
+
 : >"$log"
 KERNEL=linux sh "$here/../sherlockos-hardware-install" 2>/dev/null && fail "the helper brings a kernel"
 hasnt "pacman -S --needed" "pacman ran with a kernel to bring"

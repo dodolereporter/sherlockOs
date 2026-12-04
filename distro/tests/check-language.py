@@ -40,6 +40,8 @@ EXCLUDED = (
     # Its SHERLOCKOS.md, ours, is checked.
     "third_party/swash/src/",
     "third_party/swash/README.md",
+    # The product names of OpenRGB's devices, generated (lot H-10): "Neo Noir" is a mouse pad's.
+    "distro/packages/sherlockos/hardware/rules.d/50-openrgb.tsv",
 )
 
 # Data, not development text.

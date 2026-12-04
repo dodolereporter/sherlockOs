@@ -57,20 +57,60 @@ drivers that would take the card first (`b43`, `bcma`, `ssb`, `brcmsmac`, `brcmf
 Arch's package does: the other Broadcom cards, which `brcmfmac` and `brcmsmac` run with
 `linux-firmware-broadcom`, never get it.
 
-**What belongs to a maker is proposed, not shipped.** The image carries what most machines need
-(the firmware above, microcode, sound, Bluetooth); the packages of a maker are downloaded when
-the machine needs them, after the user agrees, as Windows Update does for drivers. Their list
-comes from `sherlockos-hardware-packages`, which reads the machine's description of itself
-(`/sys/class/dmi/id/sys_vendor`) and its PCI and USB devices: `sherlockos-hw-asus` on an ASUS
-machine; `nvidia-open` and `nvidia-open-lts`, the NVIDIA modules of the kernel set for both
-kernels, which bring NVIDIA's libraries (`docs/kernels.md`), when a graphics card of NVIDIA from
-Turing on is there (PCI vendor `10de`, display class `03`, device `1e00` or above; not its sound
-chip, class `04`), `linux-firmware-nvidia` for an older one; `broadcom-wl` and `broadcom-wl-lts`,
-`linux-firmware-marvell` for the Wi-Fi cards above. A machine with AMD or Intel graphics alone is
-never given NVIDIA's modules: the system image has the kernels without them.
+**What belongs to a component is proposed, not shipped.** The image carries what most machines
+need (the firmware above, microcode, sound, Bluetooth); the packages of a component are
+downloaded when the machine needs them, after the user agrees, as Windows Update does for
+drivers. Their list comes from `sherlockos-hardware-packages`, which reads the machine's
+description of itself (DMI, ACPI and WMI) and its PCI and USB devices and matches them with the
+rules of the next section (ADR 0063): `sherlockos-hw-asus` on an ASUS machine; `nvidia-open` and
+`nvidia-open-lts`, the NVIDIA modules of the kernel set for both kernels, which bring NVIDIA's
+libraries (`docs/kernels.md`), when a graphics card of NVIDIA from Turing on is there (PCI vendor
+`10de`, display class `03`, device `1e00` or above; not its sound chip, class `04`),
+`linux-firmware-nvidia` for an older one; `broadcom-wl` and `broadcom-wl-lts`,
+`linux-firmware-marvell` for the Wi-Fi cards above; `openrgb` for a USB device it drives;
+`framework-system` on a Framework. A machine with AMD or Intel graphics alone is never given
+NVIDIA's modules: the system image has the kernels without them.
 `distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh` (`just test-update`) tries
 the list against fake `/sys` folders: QEMU, an AMD machine, the reference laptop, NVIDIA desktops
-of each generation, an NVIDIA sound chip alone, Broadcom's and Marvell's cards.
+of each generation and the edges of their ID ranges, an NVIDIA sound chip alone, Broadcom's and
+Marvell's cards, an ASUS machine known by its WMI interface or its ACPI device, a Framework, USB
+keyboards and mice OpenRGB drives.
+
+## The rules by component (lot H-10)
+
+The matching is data: `/usr/share/sherlockos/hardware/rules.d/*.tsv`, published in
+`sherlockos-hardware` (so a system gets new rules by its updates), the sources in
+`distro/packages/sherlockos/hardware/rules.d/`. The kernel's `modules.alias` and fwupd's LVFS
+keep doing what they do (modules and firmware updates); the rules only name the packages outside
+the kernel. Their format is in ADR 0063: one rule per line, `match`, `packages`, `reason`,
+`options`, separated by a tab.
+
+```
+pci 10de:2000-25ff class=03      nvidia-open nvidia-open-lts   NVIDIA Ampere (RTX 30)   key
+pci 14e4:4358/fffe class=02      broadcom-wl broadcom-wl-lts   Broadcom BCM43227, 43228 key
+dmi sys_vendor=ASUSTeK*          sherlockos-hw-asus            ASUS machine (DMI)       key
+wmi 97845ED0-4E6D-11DE-8A39-0800200C9A66   sherlockos-hw-asus  asus-wmi in the firmware key
+usb 03eb:ff01                    openrgb                       Wooting One (Legacy)
+```
+
+| File | Rules | Source |
+| --- | --- | --- |
+| `10-system.tsv` | ASUS (DMI, WMI, ACPI), Framework | asus-linux.org's and the kernel's identifiers; Framework's DMI |
+| `20-nvidia.tsv` | NVIDIA by generation: Turing, Ampere, Ada Lovelace, Blackwell; nouveau's firmware before Turing | NVIDIA's PCI ID ranges |
+| `30-broadcom.tsv` | The Wi-Fi cards of Broadcom's wl driver | Broadcom's wl documentation and the kernel's `b43` ID tables |
+| `40-marvell.tsv` | Marvell's Wi-Fi on PCI and USB | The kernel's `mwifiex` and `mwl8k` |
+| `50-openrgb.tsv` | The 1190 USB devices OpenRGB drives (keyboards, mice, coolers, light bars...) | OpenRGB 1.1's udev rules, by `gen-openrgb-rules` |
+
+A rule marked `key` is carried by the install key (the installer adds it, below); the others,
+OpenRGB and Framework's tool, are only proposed once the system is installed. Not proposed
+because they are not in Arch's repositories: MSI's `msi-ec`, the Lenovo Legion tools (the kernel
+covers the basics of both). `sherlockos-hardware-packages --why` prints each proposal and its
+reason, `--missing` the proposals not installed. The keyboard of an ASUS laptop (`ASUS Aura Core`,
+driven by `asusd`) never proposes OpenRGB beside the ASUS tools (`unless=`).
+
+To add a device: a line in the right file (or the generator for OpenRGB's), a line in the test.
+`gen-openrgb-rules 60-openrgb.rules > rules.d/50-openrgb.tsv` regenerates the last file from the
+udev rules of a new OpenRGB (the package's, in `usr/lib/udev/rules.d`).
 
 ## The drivers of the machine (lot S-23b)
 
@@ -88,8 +128,8 @@ the system starts on its other chip, and the notification below proposes them.
 **On a system installed without them** (from the first beta, or a card added since):
 `sherlockos-hardware-offer`, started with the session (`/etc/xdg/autostart`, never on the key),
 says « Des pilotes sont disponibles pour ta machine », naming the NVIDIA driver, nouveau's
-firmware, Broadcom's driver, Marvell's firmware or ASUS's tools, with « Installer » and « Plus
-tard ». « Plus tard » stays silent until the list changes
+firmware, Broadcom's driver, Marvell's firmware, ASUS's tools, OpenRGB or Framework's tool, with
+« Installer » and « Plus tard ». « Plus tard » stays silent until the list changes
 (`~/.local/state/sherlockos/hardware-offered`). « Installer » runs
 `pkexec /usr/lib/sherlockos/sherlockos-hardware-install`: an administrator's password (polkit
 action `org.sherlockos.hardware.install`), then `pacman -S --needed` of the list it reads again

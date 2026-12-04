@@ -1,80 +1,188 @@
 #!/bin/sh
 # Prints the packages of SherlockOS this machine needs beyond the common ones, one per line, from
 # its firmware's description of itself and its PCI and USB devices (lots S-23a, S-23b, S-32,
-# docs/hardware.md). The installer installs them from the key; on a system installed without
-# them, they are proposed, never installed by this script. SHERLOCKOS_SYS stands for /sys in its
-# test.
+# H-10, ADR 0063, docs/hardware.md). The matching is data: the rules of rules.d/*.tsv (match on
+# PCI and USB vendor:device with a range or a mask, on DMI, ACPI and WMI), not code. The installer
+# installs the packages of the key from it; on a system installed without them, they are
+# proposed, never installed by this script. SHERLOCKOS_SYS stands for /sys and SHERLOCKOS_RULES
+# for the rules' folder in its test; by default it is ../share/sherlockos/hardware/rules.d from
+# the script (so /usr/share/... installed, and under the root of the image build), then rules.d
+# beside the script in the repository.
 #
-#   sherlockos-hardware-packages            what this machine needs
-#   sherlockos-hardware-packages --all      every package it may name, on any machine
-#   sherlockos-hardware-packages --missing  what this machine needs, not installed, that pacman's
-#                                           databases have
+#   sherlockos-hardware-packages            what this machine needs and the install key carries
+#   sherlockos-hardware-packages --all      every package the key carries, for any machine
+#   sherlockos-hardware-packages --why      every proposal, with its reason: PACKAGE<TAB>REASON
+#   sherlockos-hardware-packages --missing  every proposal not installed, that pacman's databases
+#                                           have (what the notification and the helper use)
 sys=${SHERLOCKOS_SYS:-/sys}
+here=$(dirname "$0")
+rules=${SHERLOCKOS_RULES:-$here/../share/sherlockos/hardware/rules.d}
+[ -d "$rules" ] || [ -n "${SHERLOCKOS_RULES:-}" ] || rules=$here/rules.d
+if ! ls "$rules"/*.tsv >/dev/null 2>&1; then
+	echo "sherlockos-hardware-packages: no rules in $rules" >&2
+	exit 1
+fi
 
-needed() {
-	vendor=$(cat "$sys/class/dmi/id/sys_vendor" 2>/dev/null)
-	case "$vendor" in
-	"ASUSTeK COMPUTER INC.") echo sherlockos-hw-asus ;;
-	esac
-
-	nvidia="" broadcom="" marvell=""
+# Writes what this machine is made of, one device per line, tab separated:
+#   @dmi KEY VALUE   @pci VENDOR DEVICE CLASS   @usb VENDOR PRODUCT   @wmi GUID   @acpi ID
+# The IDs in lower case without 0x; an unreadable device ID is 0000.
+inventory() {
+	for key in sys_vendor product_name product_family board_vendor board_name; do
+		value=$(cat "$sys/class/dmi/id/$key" 2>/dev/null) || continue
+		[ -z "$value" ] || printf '@dmi\t%s\t%s\n' "$key" "$value"
+	done
 	for device in "$sys"/bus/pci/devices/*; do
-		id=$(cat "$device/device" 2>/dev/null)
-		case "$id" in 0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) id=0x0000 ;; esac
-		case "$(cat "$device/vendor" 2>/dev/null):$(cat "$device/class" 2>/dev/null)" in
-		# An NVIDIA graphics card (display class 03; not its sound chip, class 04). NVIDIA's open
-		# modules drive Turing and later, whose device IDs start at 0x1e00 (TU102). An older card
-		# (Kepler, Maxwell, Pascal, Volta) stays on the kernel's nouveau, which shows the desktop
-		# without anything more, and needs nouveau's firmware for its acceleration.
-		0x10de:0x03*)
-			if [ $((id)) -ge $((0x1e00)) ]; then
-				nvidia=open
-			elif [ -z "$nvidia" ]; then
-				nvidia=nouveau
-			fi
-			;;
-		# Broadcom's Wi-Fi cards that only its wl driver runs: BCM4311/4312, BCM4321/4322, BCM4331,
-		# BCM43227/43228, BCM4360, BCM4352, BCM43142. Not those of brcmsmac and brcmfmac (BCM4313,
-		# BCM43224/43225, BCM4350, BCM43602...), whose firmware sherlockos-hardware ships.
-		0x14e4:0x02*)
-			case "$id" in
-			0x4311 | 0x4312 | 0x4315 | 0x4328 | 0x4329 | 0x432a | 0x432b | 0x432c | 0x432d | \
-				0x4331 | 0x4358 | 0x4359 | 0x4360 | 0x4365 | 0x43a0 | 0x43b1) broadcom=wl ;;
-			esac
-			;;
-		# Marvell's Wi-Fi cards (mwifiex, mwl8k: the Surface Pro and Surface Book, class 0280).
-		0x11ab:0x0280* | 0x1b4b:0x0280*) marvell=yes ;;
-		esac
+		[ -d "$device" ] || continue
+		vendor=$(cat "$device/vendor" 2>/dev/null) vendor=${vendor#0x}
+		id=$(cat "$device/device" 2>/dev/null) id=${id#0x}
+		class=$(cat "$device/class" 2>/dev/null) class=${class#0x}
+		case "$id" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) id=0000 ;; esac
+		case "$vendor" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+		case "$class" in *[!0-9a-f]*) class="" ;; esac
+		printf '@pci\t%s\t%s\t%s\n' "$vendor" "$id" "$class"
 	done
-	# Marvell's Wi-Fi and Bluetooth keys and modules on USB (vendor 1286).
 	for device in "$sys"/bus/usb/devices/*; do
-		[ "$(cat "$device/idVendor" 2>/dev/null)" = 1286 ] && marvell=yes
+		vendor=$(cat "$device/idVendor" 2>/dev/null) || continue
+		id=$(cat "$device/idProduct" 2>/dev/null)
+		case "$id" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) id=0000 ;; esac
+		printf '@usb\t%s\t%s\n' "$vendor" "$id"
 	done
+	for device in "$sys"/bus/wmi/devices/*; do
+		[ -d "$device" ] && printf '@wmi\t%s\n' "${device##*/}"
+	done
+	for device in "$sys"/bus/acpi/devices/*; do
+		[ -d "$device" ] || continue
+		device=${device##*/}
+		printf '@acpi\t%s\n' "${device%%:*}"
+	done
+}
 
-	# The modules of the kernel set for both kernels (ADR 0042, docs/kernels.md): NVIDIA's bring
-	# NVIDIA's libraries.
-	case "$nvidia" in
-	open) printf '%s\n' nvidia-open nvidia-open-lts ;;
-	nouveau) echo linux-firmware-nvidia ;;
-	esac
-	[ -z "$broadcom" ] || printf '%s\n' broadcom-wl broadcom-wl-lts
-	[ -z "$marvell" ] || echo linux-firmware-marvell
+# rules_for MODE: matches the inventory (or nothing, for MODE all) against the rules and prints
+# the packages. MODE: key (the packages of the key this machine needs), all (every package of the
+# key), why (every proposal and its reason), names (every proposal).
+rules_for() {
+	{
+		[ "$1" = all ] || inventory
+		cat "$rules"/*.tsv
+	} | awk -F '\t' -v mode="$1" '
+	function hex(s,   i, n) {
+		n = 0
+		s = tolower(s)
+		for (i = 1; i <= length(s); i++) n = n * 16 + index("0123456789abcdef", substr(s, i, 1)) - 1
+		return n
+	}
+	function band(a, b,   bit, r) {
+		r = 0
+		for (bit = 1; bit <= 32768; bit *= 2) if (int(a / bit) % 2 && int(b / bit) % 2) r += bit
+		return r
+	}
+	# Does the 4-digit device ID match SPEC: *, ID, LOW-HIGH or ID/MASK?
+	function device_matches(spec, id,   p, parts) {
+		if (spec == "*") return 1
+		if (index(spec, "-")) {
+			split(spec, parts, "-")
+			return hex(id) >= hex(parts[1]) && hex(id) <= hex(parts[2])
+		}
+		if (index(spec, "/")) {
+			split(spec, parts, "/")
+			return band(hex(id), hex(parts[2])) == band(hex(parts[1]), hex(parts[2]))
+		}
+		return tolower(spec) == id
+	}
+	# A glob of a DMI value as a regular expression: * any text, ? any one character.
+	function glob(g,   i, c, re) {
+		re = "^"
+		for (i = 1; i <= length(g); i++) {
+			c = substr(g, i, 1)
+			if (c == "*") re = re ".*"
+			else if (c == "?") re = re "."
+			else if (index("\\.[]()+{}|^$", c)) re = re "\\" c
+			else re = re c
+		}
+		return re "$"
+	}
+	function pci_usb_matches(kind, tokens, count,   i, j, ids, extra, kv, ok) {
+		split(tokens[2], ids, ":")
+		for (i = 1; i <= n[kind]; i++) {
+			if (tolower(ids[1]) != a1[kind, i] || !device_matches(ids[2], a2[kind, i])) continue
+			ok = 1
+			for (j = 3; j <= count; j++) {
+				split(tokens[j], kv, "=")
+				if (kv[1] == "class" && substr(a3[kind, i], 1, length(kv[2])) != tolower(kv[2])) ok = 0
+			}
+			if (ok) return 1
+		}
+		return 0
+	}
+	function dmi_matches(tokens, count,   i, j, kv, found, value) {
+		for (j = 2; j <= count; j++) {
+			kv[1] = substr(tokens[j], 1, index(tokens[j], "=") - 1)
+			value = substr(tokens[j], index(tokens[j], "=") + 1)
+			found = 0
+			for (i = 1; i <= n["dmi"]; i++)
+				if (a1["dmi", i] == kv[1] && tolower(a2["dmi", i]) ~ glob(tolower(value))) found = 1
+			if (!found) return 0
+		}
+		return count > 1
+	}
+	function id_matches(kind, want,   i) {
+		for (i = 1; i <= n[kind]; i++)
+			if (tolower(substr(a1[kind, i], 1, length(want))) == tolower(want)) return 1
+		return 0
+	}
+	/^@/ {
+		kind = substr($1, 2)
+		n[kind]++
+		a1[kind, n[kind]] = (kind == "pci" || kind == "usb") ? tolower($2) : $2
+		a2[kind, n[kind]] = tolower($3)
+		a3[kind, n[kind]] = tolower($4)
+		next
+	}
+	/^#/ || /^[ \t]*$/ || NF < 2 { next }
+	{
+		count = split($1, tokens, " ")
+		kind = tokens[1]
+		hit = (mode == "all")
+		if (!hit && (kind == "pci" || kind == "usb")) hit = pci_usb_matches(kind, tokens, count)
+		else if (!hit && kind == "dmi") hit = dmi_matches(tokens, count)
+		else if (!hit && (kind == "wmi" || kind == "acpi")) hit = id_matches(kind, tokens[2])
+		if (!hit) next
+		rules++
+		packages[rules] = $2
+		reason[rules] = $3
+		key[rules] = ($4 ~ /(^| )key( |$)/)
+		if (match($4, /unless=[^ ]+/)) unless[rules] = substr($4, RSTART + 7, RLENGTH - 7)
+	}
+	END {
+		for (r = 1; r <= rules; r++) if (!(r in unless)) {
+			m = split(packages[r], list, " ")
+			for (k = 1; k <= m; k++) produced[list[k]] = 1
+		}
+		for (r = 1; r <= rules; r++) {
+			if (mode != "all" && (r in unless) && (unless[r] in produced)) continue
+			if ((mode == "key" || mode == "all") && !key[r]) continue
+			m = split(packages[r], list, " ")
+			for (k = 1; k <= m; k++) {
+				if (list[k] in seen) continue
+				seen[list[k]] = 1
+				print (mode == "why") ? list[k] "\t" reason[r] : list[k]
+			}
+		}
+	}'
 }
 
 case "${1:-}" in
-"") needed ;;
---all)
-	printf '%s\n' sherlockos-hw-asus nvidia-open nvidia-open-lts linux-firmware-nvidia \
-		broadcom-wl broadcom-wl-lts linux-firmware-marvell
-	;;
+"") rules_for key ;;
+--all) rules_for all ;;
+--why) rules_for why ;;
 --missing)
-	needed | while read -r package; do
+	rules_for names | while read -r package; do
 		pacman -Q "$package" >/dev/null 2>&1 && continue
 		pacman -Si "$package" >/dev/null 2>&1 && echo "$package"
 	done
 	;;
 *)
-	echo "usage: sherlockos-hardware-packages [--all | --missing]" >&2
+	echo "usage: sherlockos-hardware-packages [--all | --why | --missing]" >&2
 	exit 2
 	;;
 esac

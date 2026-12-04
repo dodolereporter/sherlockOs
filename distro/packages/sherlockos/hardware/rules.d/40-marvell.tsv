@@ -1,0 +1,8 @@
+# Marvell's Wi-Fi cards (mwifiex, mwl8k: the Surface Pro and Surface Book): on PCI, wireless
+# class 0280 of vendor 11ab or 1b4b; on USB, vendor 1286 (its Wi-Fi and Bluetooth keys and modules).
+# Not Marvell's SATA or Ethernet.
+#
+# match	packages	reason	options
+pci 11ab:* class=0280	linux-firmware-marvell	Marvell Wi-Fi on PCI	key
+pci 1b4b:* class=0280	linux-firmware-marvell	Marvell Wi-Fi on PCI	key
+usb 1286:*	linux-firmware-marvell	Marvell Wi-Fi or Bluetooth on USB	key
