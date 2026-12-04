@@ -13,7 +13,7 @@ publish.workspace = true
 iced = { version = "=0.14.0", default-features = false, features = ["markdown", "thread-pool"] }
 # Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Control Room's. Same version.
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
-sherlock-ui = { path = "../sherlock-ui" }
+sherlock-ui = { path = "../sherlock-ui", features = ["markdown"] }
 # The conversations, their service and its client (workspace crate, ADR 0058).
 sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
 # A project's memory, read and changed in its settings as Control Room does the general one

@@ -139,6 +139,8 @@ enum Shortcut {
     PreviewsKey(Keysym),
     /// Space: starts the launcher, or closes it (lot C-01).
     Launcher,
+    /// G: the game mode, from the desktop (ADR 0062); nothing in the game mode.
+    GameMode,
     /// Comma: opens Control Room, as Cmd + , opens the settings on macOS (lot Q-31).
     Settings,
     /// Super + V: the clipboard history (lot D-42).
@@ -253,6 +255,7 @@ impl Shortcut {
             Keysym::Tab => Some(Self::ToggleOverview),
             Keysym::space => Some(Self::Launcher),
             Keysym::comma => Some(Self::Settings),
+            Keysym::g => Some(Self::GameMode),
             Keysym::v => Some(Self::ClipboardHistory),
             Keysym::l => Some(Self::Lock),
             Keysym::p => Some(Self::Projection),
@@ -1108,6 +1111,10 @@ impl State {
                 self.start_launcher();
                 return;
             }
+            Shortcut::GameMode => {
+                self.start_game_mode();
+                return;
+            }
             Shortcut::Applications => {
                 self.start_applications();
                 return;
@@ -1636,6 +1643,14 @@ mod tests {
         let nested = Shortcut::for_workspaces(true, &alt, Keycode::new(10), Keysym::ampersand);
         assert!(matches!(nested, Some(Shortcut::Workspace(0))));
         assert!(key(&ModifiersState { alt: true, ..logo }, 10, Keysym::ampersand).is_none());
+    }
+
+    #[test]
+    fn super_g_asks_for_the_game_mode() {
+        assert!(matches!(
+            Shortcut::for_key(Keysym::g),
+            Some(Shortcut::GameMode)
+        ));
     }
 
     #[test]

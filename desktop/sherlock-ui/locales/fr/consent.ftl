@@ -38,7 +38,7 @@ consent-ecrire-fichier = Remplacer le contenu de { $chemin }
 consent-renommer = Renommer { $chemin } en { $nouveau_nom }
 consent-deplacer = Déplacer { $chemin } vers { $destination }
 consent-copier = Copier { $chemin } vers { $destination }
-consent-mettre-a-la-corbeille = Mettre { $chemin } à la corbeille
+consent-mettre-a-la-corbeille = Mettre { $chemin } dans la Corbeille
 consent-supprimer-definitivement = Supprimer { $chemin } définitivement
 consent-lister-lanceurs = Voir tes lanceurs de jeux
 consent-lister-jeux = Voir tes jeux installés
@@ -48,7 +48,7 @@ consent-lancer-jeu = Lancer { $nom }
 consent-diagnostiquer-jeu = Chercher pourquoi { $jeu } ne marche pas
 consent-corriger-jeu = Corriger { $nom } : { $correctif }
 consent-refaire-prefixe-jeu = Mettre de côté le préfixe de { $nom } et en refaire un
-consent-lister-unites = Voir les services de la machine
+consent-lister-unites = Voir les services de l'ordinateur
 consent-etat-unite = Voir l'état du service { $unite }
 consent-journal-unite = Lire le journal du service { $unite }
 consent-demarrer-unite-utilisateur = Démarrer ton service { $unite }
@@ -89,7 +89,7 @@ consent-caler-fenetre = Caler la fenêtre { $fenetre } { $cote ->
         [left] à gauche
        *[other] à droite
     }
-consent-deplacer-vers-bureau = Déplacer la fenêtre { $fenetre } vers le bureau { $bureau }
+consent-deplacer-vers-bureau = Déplacer la fenêtre { $fenetre } vers le bureau virtuel { $bureau }
 consent-deplacer-vers-ecran = Déplacer la fenêtre { $fenetre } vers l'écran { $ecran }
 consent-ranger-fenetres = Ranger tes fenêtres
 consent-fermer-fenetre = Fermer la fenêtre { $fenetre }
@@ -127,12 +127,12 @@ consent-donner-dossier-bac = Donner ton dossier { $projet } au bac à sable { $b
         [true] qu'il pourra modifier
        *[other] en lecture seule
     }
-consent-donner-reseau-bac = Donner Internet et le réseau de la machine au bac à sable { $bac }
+consent-donner-reseau-bac = Donner Internet et le réseau de l'ordinateur au bac à sable { $bac }
 consent-executer-dans-bac = Exécuter { $commande } dans le bac à sable fermé { $bac }
 consent-executer-dans-bac-ouvert = Exécuter { $commande } dans le bac à sable { $bac }, qui a ton dossier ou le réseau
 consent-lire-fichier-bac = Lire { $chemin } dans le bac à sable { $bac }
 consent-ecrire-fichier-bac = Écrire { $chemin } dans le bac à sable { $bac }
-consent-jeter-bac = Jeter le bac à sable { $bac }
+consent-jeter-bac = Supprimer le bac à sable { $bac }
 consent-etat-systeme = Voir l'état de la machine : mémoire, batteries, espace libre
 consent-lister-processus = Voir les programmes qui tournent
 consent-arreter-processus = Arrêter le programme { $nom } (n° { $pid }) : ce qu'il n'a pas enregistré peut être perdu

@@ -33,6 +33,9 @@ pub const HIDE: &str = "--hide";
 /// The clipboard history panel (lot D-42), found the same way, started by Super + V.
 pub const CLIPBOARD: &str = "sherlockos-clipboard";
 
+/// The script that changes the mode of the session (ADR 0062), started by Super + G.
+pub const MODE_PROGRAM: &str = "sherlockos-mode";
+
 /// The folder of the session's programs, as `sherlockos-session` exports it.
 pub const BIN_VAR: &str = "SHERLOCKOS_BIN";
 
@@ -73,6 +76,16 @@ impl State {
     /// Opens the applications view, or closes it if it is open, the same way (lot D-41).
     pub(crate) fn start_applications(&mut self) {
         self.start_applications_with(None);
+    }
+
+    /// Super + G: asks the session for the game mode, from the desktop (ADR 0062). In the game
+    /// mode, nothing happens: the way back is the Games interface's own.
+    pub(crate) fn start_game_mode(&mut self) {
+        if crate::mode_switch::in_game_mode() || self.is_locked() {
+            return;
+        }
+        let program = program_named(MODE_PROGRAM, |key| std::env::var_os(key));
+        self.start_shell_program(program, &["game"], None);
     }
 
     /// Starts Control Room (lot Q-31).

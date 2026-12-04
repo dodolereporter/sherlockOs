@@ -174,6 +174,16 @@ impl State {
             }
             self.greeter_window(&window);
             toplevel.send_configure();
+            // Steam's own windows are never shown (ADR 0062): left out of the space, they
+            // never draw nor take the keyboard.
+            let id = crate::shell::app_id(&window);
+            if crate::steam::hides([id.as_str()]) {
+                tracing::info!(app = %id, "a window of Steam is not shown");
+                self.space.unmap_elem(&window);
+            } else if crate::mode_switch::covers_screen(crate::mode_switch::in_game_mode(), &id) {
+                // The Games interface covers the screen in the game mode (ADR 0062).
+                self.rearrange(&window, |a, _| a.fullscreen = true);
+            }
             return;
         }
         let data = window_data(&window);

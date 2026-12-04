@@ -240,6 +240,13 @@ impl XwmHandler for State {
             tracing::warn!("mapping the X11 window: {err}");
             return;
         }
+        // Steam's own windows are mapped for the X server, never for the desktop (ADR 0062):
+        // not in the space, they never draw nor take the keyboard.
+        let (class, instance) = (surface.class(), surface.instance());
+        if crate::steam::hides([class.as_str(), instance.as_str()]) {
+            tracing::info!(app = %class, "a window of Steam is not shown");
+            return;
+        }
         let window = Window::new_x11_window(surface.clone());
         let area = self.output_area();
         // Never larger than the work area: its edges and corners stay in reach (lot C-01).

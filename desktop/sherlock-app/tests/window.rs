@@ -71,7 +71,7 @@ mod tests {
     fn with_nothing_open_sherlock_welcomes() {
         let (app, _) = App::new(None, None);
         assert!(found(&app, "Demande à Sherlock"));
-        assert!(found(&app, "Aucune conversation pour l'instant."));
+        assert!(found(&app, "Aucune conversation."));
         assert!(found(&app, "Nouvelle conversation"));
         capture(&app, "sherlock-app-empty");
     }
@@ -118,7 +118,7 @@ mod tests {
         assert!(said(&app, "Il me faut ton accord pour "));
         capture(&app, "sherlock-app-running");
         let _ = app.update(Message::Event(json!({"event": "stopped"})));
-        assert!(found(&app, "Arrêté.") && found(&app, "Envoyer"));
+        assert!(found(&app, "Réponse arrêtée.") && found(&app, "Envoyer"));
     }
 
     /// Lot A-28d2: Sherlock's words as Markdown: a title, emphasis, a list, a table, inline
@@ -194,10 +194,10 @@ mod tests {
         let _ = app.update(Message::RenameDone);
         assert!(app.renaming.is_none());
         let _ = app.update(Message::Delete);
-        assert!(found_text(&app, "Supprimer pour de bon"));
+        assert!(found_text(&app, "Supprimer définitivement"));
         assert!(found_text(
             &app,
-            "Le journal de ce que Sherlock a fait reste : il ne s'efface pas."
+            "Le journal des actions de Sherlock est conservé."
         ));
         let _ = app.update(Message::ConfirmDelete);
         client.delete(&id).unwrap();
@@ -226,7 +226,10 @@ mod tests {
             app.attached,
             ["/home/camille/notes.txt", "/home/camille/plan.md"]
         );
-        assert!(found(&app, "Sherlock lira ces fichiers avec ta demande."));
+        assert!(found(
+            &app,
+            "Ces fichiers sont envoyés à Sherlock avec ta demande."
+        ));
         capture(&app, "sherlock-app-attached");
         let _ = app.update(Message::Remove(0));
         assert_eq!(app.attached, ["/home/camille/plan.md"]);
@@ -279,6 +282,7 @@ mod tests {
         let _ = app.update(Message::Project(Edit::Listed(Ok(vec![project]))));
         assert!(found(&app, "PROJETS") && found(&app, "Nouveau projet"));
         assert!(found(&app, "lanceur"), "a launcher's question is marked");
+        assert!(found(&app, "Plus tôt"), "under its day (lot A-31c)");
         let _ = app.update(Message::Project(Edit::Pick(Some(id.clone()))));
         assert!(found(&app, "Toutes les conversations"));
         assert!(found(&app, "Réglages du projet"));
@@ -328,8 +332,11 @@ mod tests {
         let _ = app.update(Message::Journal);
         let _ = app.update(Message::JournalRead(sherlock_app::journal::read(&path)));
         assert_eq!(app.journal_shown().len(), 2, "only this conversation's");
-        assert!(found(&app, "TOUT CE QUE SHERLOCK FAIT EST NOTÉ"));
-        assert!(found(&app, "A lu : lire_fichier"));
+        assert!(found(
+            &app,
+            "TOUTES LES ACTIONS DE SHERLOCK SONT ENREGISTRÉES."
+        ));
+        assert!(found(&app, "Lecture : lire_fichier"));
         assert!(found(&app, "redemarrer_conteneur, avec ton accord"));
         assert!(!found(&app, "vider_corbeille : refusé"));
         capture(&app, "sherlock-app-journal");
