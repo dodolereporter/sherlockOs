@@ -276,9 +276,12 @@ impl App {
         }
     }
 
-    /// The sidebar shows: wanted, and room for it.
+    /// The sidebar shows: wanted, room for it, and a project with recipes or containers.
     pub fn sidebar_shown(&self) -> bool {
-        self.sidebar && self.size.width >= look::SIDEBAR_FROM
+        let project = self.focused().is_some_and(|pane| {
+            pane.context.recipes.is_some() || !pane.context.services.is_empty()
+        });
+        self.sidebar && project && self.size.width >= look::SIDEBAR_FROM
     }
 
     /// Opens the window on Wayland (`shell::run`).

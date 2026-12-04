@@ -64,8 +64,8 @@ impl Output<'_> {
             (end, start)
         };
         let mut out = String::new();
-        for line in start.0..=end.0.min(self.rows.len().saturating_sub(1)) {
-            let row = &self.rows[line];
+        let last = end.0.min(self.rows.len().saturating_sub(1));
+        for (line, row) in self.rows.iter().enumerate().take(last + 1).skip(start.0) {
             let from = if line == start.0 { start.1 } else { 0 };
             let to = if line == end.0 {
                 end.1.min(row.len().saturating_sub(1))

@@ -197,6 +197,11 @@ package_sherlockos-terminal() {
   install -Dm644 desktop/terminal/inquiry.desktop "$pkgdir/usr/share/applications/inquiry.desktop"
   install -Dm644 distro/packages/sherlockos/terminal/xdg-terminals.list \
     "$pkgdir/etc/xdg/xdg-terminals.list"
+  # The shell integration (lot T-02): Inquiry carries it and loads it by itself; these copies are
+  # for a shell started elsewhere (ssh, another terminal) that should mark its commands too.
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/inquiry" \
+    desktop/terminal/shell/inquiry.bash desktop/terminal/shell/inquiry.zsh \
+    desktop/terminal/shell/inquiry.fish
 }
 
 package_sherlockos-control-room() {

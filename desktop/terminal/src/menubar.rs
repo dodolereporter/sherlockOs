@@ -344,10 +344,7 @@ impl Menus {
             .1
             .clone();
         let root = tree(&state);
-        let action = root
-            .find(id)
-            .filter(|n| n.enabled)
-            .and_then(|n| n.action.clone());
+        let action = root.find(id).filter(|n| n.enabled).and_then(|n| n.action);
         if let Some(action) = action {
             tracing::debug!(id, ?action, "menu entry clicked in the bar");
             let _ = self.clicks.unbounded_send(action);

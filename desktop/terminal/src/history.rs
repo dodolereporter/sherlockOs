@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn zsh_metafied_bytes_are_decoded() {
-        // "é" is C3 A9 in UTF-8; zsh stores A9 as 83 89 (A9 ^ 20) in its history file.
+        // An accented letter is C3 A9 in UTF-8; zsh stores A9 as 83 89 (A9 ^ 20) in its file.
         let history = History::parse(Kind::Zsh, b": 1:0;echo caf\xc3\x83\x89\n");
         assert_eq!(entries(&history), ["echo café"]);
     }

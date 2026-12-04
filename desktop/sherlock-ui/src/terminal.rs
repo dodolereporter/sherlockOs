@@ -30,7 +30,7 @@ pub const TAB_DOT: f32 = 7.0;
 /// The button that opens a tab: its size and radius.
 pub const NEW_TAB_BUTTON: (f32, f32) = (28.0, 26.0);
 pub const NEW_TAB_RADIUS: f32 = 7.0;
-/// The square of the application in the title bar.
+/// The application's icon in the title bar, as the board's square.
 pub const TITLE_BADGE: f32 = 18.0;
 /// Gap between two panes, which a drag resizes.
 pub const PANE_GAP: f32 = 2.0;
@@ -793,20 +793,6 @@ mod styles {
             text_color: p.text_secondary.into(),
             border: border::rounded(super::NEW_TAB_RADIUS),
             ..button::Style::default()
-        }
-    }
-
-    /// The square of the application in the title bar, as the board's.
-    pub fn title_badge(_: &Theme) -> container::Style {
-        let p = color::palette();
-        container::Style {
-            background: Some(Background::Color(p.deepest.into())),
-            border: Border {
-                color: p.secondary_border.into(),
-                width: metrics::BORDER_WIDTH,
-                radius: 5.0.into(),
-            },
-            ..container::Style::default()
         }
     }
 

@@ -148,10 +148,10 @@ impl App {
     /// sidebar's switch, the search, the window's buttons.
     fn title_bar(&self) -> Element<'_, Message> {
         let p = color::palette();
-        let badge = container(space())
+        let icon = sherlock_ui::app_icon::AppIcon::Inquiry.at(look::TITLE_BADGE, 1.0);
+        let badge = svg(svg::Handle::from_memory(icon.as_bytes()))
             .width(look::TITLE_BADGE)
-            .height(look::TITLE_BADGE)
-            .style(look::title_badge);
+            .height(look::TITLE_BADGE);
         let label = self
             .focused()
             .map(|pane| self.pane_name(pane))
