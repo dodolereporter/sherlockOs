@@ -1,0 +1,55 @@
+#!/bin/sh
+# Sets the panel's brightness in the initramfs, as soon as the screen's driver has registered it
+# (lot Q-164, docs/splash.md): the level GRUB passes as sherlockos.backlight=<percent> on the
+# kernel's command line, saved at the last shutdown by sherlockos-backlight-save. Without it,
+# amdgpu starts the panel at its own level, the splash shows at that one, and systemd-backlight
+# restores the saved level only after the switch of root, where /var/lib/systemd is: a visible jump.
+# Never fails the boot: no level, no panel in time, a value out of range, nothing is done.
+#
+#   backlight        reads /proc/cmdline (SHERLOCKOS_CMDLINE) and /sys/class/backlight
+#                    (SHERLOCKOS_BACKLIGHT); waits SHERLOCKOS_BACKLIGHT_WAIT tenths of a second
+#                    (10 by default) for the panel to appear.
+
+cmdline="${SHERLOCKOS_CMDLINE:-/proc/cmdline}"
+dir="${SHERLOCKOS_BACKLIGHT:-/sys/class/backlight}"
+wait="${SHERLOCKOS_BACKLIGHT_WAIT:-10}"
+
+percent=
+for word in $(cat "$cmdline" 2>/dev/null); do
+    case "$word" in
+        sherlockos.backlight=*) percent="${word#sherlockos.backlight=}" ;;
+    esac
+done
+case "$percent" in
+    '' | *[!0-9]*) exit 0 ;;
+esac
+# 1 to 100: a panel is never set dark from here.
+[ "${#percent}" -le 3 ] && [ "$percent" -ge 1 ] && [ "$percent" -le 100 ] || exit 0
+
+# The panel the kernel registered, the one systemd-backlight prefers: raw (the driver's own,
+# amdgpu_bl*, intel_backlight), then platform, then firmware.
+panel() {
+    for type in raw platform firmware; do
+        for device in "$dir"/*; do
+            [ -f "$device/max_brightness" ] || continue
+            [ "$(cat "$device/type" 2>/dev/null)" = "$type" ] && printf '%s\n' "$device" && return 0
+        done
+    done
+    return 1
+}
+
+tries=0
+until device="$(panel)"; do
+    tries=$((tries + 1))
+    [ "$tries" -le "$wait" ] || exit 0
+    sleep 0.1
+done
+
+max="$(cat "$device/max_brightness" 2>/dev/null)"
+case "$max" in
+    '' | *[!0-9]*) exit 0 ;;
+esac
+level=$((max * percent / 100))
+[ "$level" -ge 1 ] || level=1
+printf '%s\n' "$level" >"$device/brightness" 2>/dev/null || exit 0
+exit 0

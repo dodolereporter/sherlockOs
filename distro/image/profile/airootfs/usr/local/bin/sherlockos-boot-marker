@@ -324,9 +324,10 @@ if pacman -Q sherlockos-plymouth >/dev/null 2>&1 && [ -d /efi/grub ]; then
 		printf 'sherlockos: initramfs hooks of linux-lts %s; of linux with encrypt: %s\n' "$rescue" "$systemd" >"$serial"
 		case " $hooks " in *" systemd plymouth "*" sd-vconsole "*) ;; *) ok=0 ;; esac
 		case " $rescue " in *" udev plymouth "*" keymap "*) ;; *) ok=0 ;; esac
-		[ "$systemd" = "base systemd plymouth block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems" ] || ok=0
+		[ "$systemd" = "base systemd plymouth sherlockos-backlight block sherlockos-crypt-prompt sherlockos-ask-password sd-encrypt filesystems" ] || ok=0
 		lsinitcpio /boot/initramfs-linux.img 2>/dev/null | grep -qx 'usr/lib/systemd/systemd' || ok=0
 		[ -f /usr/lib/initcpio/install/sherlockos-ask-password ] || ok=0
+		[ -f /usr/lib/initcpio/install/sherlockos-backlight ] || ok=0
 	else
 		case " $hooks " in *" udev plymouth "*) ;; *) ok=0 ;; esac
 	fi
