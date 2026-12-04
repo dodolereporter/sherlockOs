@@ -1,84 +1,143 @@
 use super::*;
-use games::steam::Manifest;
+use games::source::{Capabilities, Error, Install, LastPlayed, Launch, Listed, Played};
 
-fn game(appid: u32, name: &str, last_played: u64, manifest: Option<Manifest>) -> Game {
-    Game {
-        appid,
+/// A source of games of its own: what a test gives it, nothing read from the machine.
+#[derive(Debug, Default)]
+pub struct Fake {
+    pub games: Vec<Listed>,
+    pub downloads: Vec<(Id, Progress)>,
+}
+
+impl Source for Fake {
+    fn key(&self) -> &'static str {
+        "steam"
+    }
+
+    fn install(&self) -> Install {
+        Install::Native
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            owned: true,
+            install: true,
+            uninstall: true,
+            relocate: true,
+            verify: true,
+            pause: true,
+            compat_tools: true,
+            repair_prefix: true,
+            launch: true,
+            logs: true,
+        }
+    }
+
+    fn games(&self) -> Vec<Listed> {
+        self.games.clone()
+    }
+
+    fn downloads(&self) -> Vec<(Id, Progress)> {
+        self.downloads.clone()
+    }
+
+    fn launch(&self, _id: &Id) -> Result<Launch, Error> {
+        Err(Error::Missing("launcher"))
+    }
+}
+
+pub fn id(n: u32) -> Id {
+    games::source::steam::id(n)
+}
+
+pub fn listed(n: u32, name: &str, installed: bool, last_played: u64) -> Listed {
+    Listed {
+        id: id(n),
         name: name.into(),
-        manifest,
-        installdir: Some(name.into()),
-        size: Some(1_000),
-        last_played,
-        playtime_minutes: 0,
+        installed,
+        size: Some(12_400_000_000),
+        last_played: (last_played > 0).then_some(LastPlayed::Seconds(last_played)),
+        playtime: (last_played > 0).then_some(Played::Minutes(600 + u64::from(n))),
+        install: Install::Native,
     }
 }
 
-fn manifest(appid: u32, state: u32) -> Manifest {
-    Manifest {
-        appid,
-        name: String::new(),
-        installdir: "x".into(),
-        library: PathBuf::from("/games"),
-        state,
-        size_on_disk: 0,
-        bytes_to_download: 100,
-        bytes_downloaded: 25,
-        bytes_to_stage: 0,
-        bytes_staged: 0,
-        last_played: 0,
-    }
-}
-
-/// An interface on a library of 8 games: two installed and played, one downloading.
-fn app() -> App {
-    let (mut app, _) = App::new(false);
-    app.steam = None;
-    app.client = None;
-    app.screen = Screen::Home(Section::Library);
-    app.full.games = (1..=8)
+/// An interface on a library of 12 games: four installed and played, one downloading, the
+/// rest owned only.
+pub fn app() -> App {
+    let games: Vec<Listed> = (1..=12)
         .map(|i| {
-            let installed = (i <= 2).then(|| manifest(i, 4));
-            let downloading = (i == 3).then(|| manifest(i, 1026 | 256));
-            game(
+            listed(
                 i,
                 &format!("Jeu {i}"),
-                if i <= 2 { 100 - u64::from(i) } else { 0 },
-                installed.or(downloading),
+                i <= 4,
+                if i <= 4 {
+                    1_795_000_000 - u64::from(i)
+                } else {
+                    0
+                },
             )
         })
         .collect();
+    let downloading = (
+        id(5),
+        Progress {
+            status: Status::Downloading,
+            done: 25,
+            total: 100,
+        },
+    );
+    let fake = Fake {
+        games: games.clone(),
+        downloads: vec![downloading.clone()],
+    };
+    let mut app = App::with_sources(Arc::new(vec![Box::new(fake)]), false);
+    let mut full = Full {
+        games,
+        signed_in: true,
+        ..Full::default()
+    };
+    full.capabilities
+        .insert("steam".into(), Fake::default().capabilities());
+    let _ = app.loaded(full);
+    app.quick = Quick {
+        downloads: vec![downloading],
+        running: None,
+        signed_in: true,
+    };
     app.focus = Focus::at(1, 0);
     app
 }
 
 #[test]
-fn lays_the_home_out_in_rows() {
+fn lays_the_home_out_as_the_board() {
     let app = app();
     let targets = app.targets();
-    assert_eq!(targets[0].len(), 4, "the way back and the three sections");
-    assert_eq!(targets[1], [Target::Play(1), Target::Open(1)]);
-    assert_eq!(targets[2].len(), 6);
-    assert_eq!(targets[3].len(), 2);
-    assert_eq!(app.focused(), Some(Target::Play(1)));
+    assert_eq!(targets[0].len(), 5, "the way back and the four tabs");
+    assert_eq!(targets[1], [Target::Play(id(1)), Target::Open(id(1))]);
+    assert_eq!(targets[2], [Target::Open(id(5))], "the downloads' shelf");
+    assert_eq!(app.grid_start(), 3);
+    assert_eq!(targets[3].len(), look::COLUMNS);
+    assert_eq!(targets[4].len(), 12 - look::COLUMNS);
+    assert_eq!(app.focused(), Some(Target::Play(id(1))));
 }
 
 #[test]
-fn the_controller_walks_the_grid_and_opens_a_game() {
+fn the_controller_walks_the_shelves_and_opens_a_game() {
     let mut app = app();
     let _ = app.update(Message::Press(Press::Move(Direction::Down)));
-    assert_eq!(app.focused(), Some(Target::Open(1)));
-    let _ = app.update(Message::Press(Press::Move(Direction::Right)));
-    let _ = app.update(Message::Press(Press::Move(Direction::Right)));
-    assert_eq!(app.focused(), Some(Target::Open(3)));
+    assert_eq!(app.focused(), Some(Target::Open(id(5))));
     let _ = app.update(Message::Press(Press::Select));
-    assert_eq!(app.screen, Screen::Game(3));
+    assert_eq!(app.screen, Screen::Game(id(5)));
     // A download: pause and cancel.
-    assert_eq!(app.targets()[1], [Target::Pause, Target::CancelDownload(3)]);
+    assert_eq!(
+        app.targets()[1],
+        [Target::Pause, Target::CancelDownload(id(5))]
+    );
     let _ = app.update(Message::Press(Press::Back));
-    assert_eq!(app.screen, Screen::Home(Section::Library));
+    assert_eq!(app.screen, Screen::Tab(Tab::Library));
     assert_eq!(
         app.focused(),
-        Some(Target::Open(3)),
+        Some(Target::Open(id(5))),
         "the focus comes back where it was"
     );
 }
@@ -86,37 +145,91 @@ fn the_controller_walks_the_grid_and_opens_a_game() {
 #[test]
 fn a_game_not_installed_opens_the_install_sheet() {
     let mut app = app();
-    let _ = app.update(Message::Activate(Target::Open(5)));
+    let _ = app.update(Message::Activate(Target::Open(id(9))));
     assert_eq!(app.targets()[1], [Target::Sheet(Sheet::Install)]);
     let _ = app.update(Message::Press(Press::Select));
     assert_eq!(app.sheet, Some(Sheet::Install));
     let _ = app.update(Message::Press(Press::Back));
     assert_eq!(app.sheet, None);
-    assert_eq!(app.screen, Screen::Game(5));
+    assert_eq!(app.screen, Screen::Game(id(9)));
 }
 
 #[test]
-fn an_installed_game_offers_everything() {
+fn an_installed_game_offers_what_its_source_can_do() {
     let mut app = app();
-    let _ = app.update(Message::Activate(Target::Open(1)));
+    let _ = app.update(Message::Activate(Target::Open(id(1))));
     let targets = app.targets();
-    assert_eq!(targets[1], [Target::Play(1)]);
+    assert_eq!(targets[1], [Target::Play(id(1))]);
+    // « Favoris », then what the source does; one library: nowhere to move it.
     assert_eq!(targets[2].len(), 5);
     let _ = app.update(Message::Activate(Target::Sheet(Sheet::Uninstall)));
     assert_eq!(app.targets(), [vec![Target::Confirm], vec![Target::Back]]);
+    // A source that only launches offers only « Jouer ».
+    app.full.capabilities.insert(
+        "steam".into(),
+        Capabilities {
+            launch: true,
+            ..Capabilities::default()
+        },
+    );
+    let _ = app.update(Message::Press(Press::Back));
+    assert_eq!(app.targets()[1], [Target::Play(id(1))]);
+    assert_eq!(app.targets()[2], [Target::Favorite(id(1))]);
 }
 
 #[test]
-fn sections_follow_the_shoulders() {
+fn tabs_follow_the_shoulders() {
     let mut app = app();
     let _ = app.update(Message::Press(Press::Next));
-    assert_eq!(app.screen, Screen::Home(Section::Recent));
-    assert_eq!(app.shown(Section::Recent).len(), 2);
+    assert_eq!(app.screen, Screen::Tab(Tab::Recent));
+    assert_eq!(app.targets()[1].len(), 4, "the four games played");
     let _ = app.update(Message::Press(Press::Next));
-    assert_eq!(app.screen, Screen::Home(Section::Downloads));
-    assert_eq!(app.shown(Section::Downloads).len(), 1);
+    assert_eq!(app.screen, Screen::Tab(Tab::Favorites));
+    assert_eq!(app.targets().len(), 1, "no favorite yet");
     let _ = app.update(Message::Press(Press::Next));
-    assert_eq!(app.screen, Screen::Home(Section::Downloads));
+    assert_eq!(app.screen, Screen::Tab(Tab::Downloads));
+    assert_eq!(
+        app.targets()[1..],
+        [
+            vec![Target::Pause],
+            vec![Target::Open(id(5)), Target::CancelDownload(id(5))]
+        ]
+    );
+    let _ = app.update(Message::Press(Press::Next));
+    assert_eq!(app.screen, Screen::Tab(Tab::Downloads));
+    let _ = app.update(Message::Press(Press::Home));
+    assert_eq!(app.screen, Screen::Tab(Tab::Library));
+}
+
+#[test]
+fn a_favorite_is_kept_and_shown_in_its_tab() {
+    let mut app = app();
+    let _ = app.update(Message::Activate(Target::Open(id(2))));
+    assert_eq!(app.targets()[2][0], Target::Favorite(id(2)));
+    let _ = app.update(Message::Activate(Target::Favorite(id(2))));
+    assert_eq!(app.favorites, [id(2)]);
+    let _ = app.update(Message::Activate(Target::Back));
+    let _ = app.update(Message::Activate(Target::Tab(Tab::Favorites)));
+    assert_eq!(app.targets()[1], [Target::Open(id(2))]);
+}
+
+#[test]
+fn a_shelf_keeps_the_focus_in_view() {
+    assert_eq!(first_shown(0, 20, 8), 0);
+    assert_eq!(first_shown(6, 20, 8), 0);
+    assert_eq!(first_shown(7, 20, 8), 1);
+    assert_eq!(first_shown(19, 20, 8), 12);
+    assert_eq!(first_shown(3, 4, 8), 0);
+}
+
+#[test]
+fn the_background_follows_the_focused_game() {
+    let mut app = app();
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    assert_eq!(app.motion.backdrop.as_deref(), Some("steam:5"));
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    assert_eq!(app.motion.backdrop.as_deref(), Some("steam:1"));
+    assert_eq!(app.motion.previous.as_deref(), Some("steam:5"));
 }
 
 #[test]
@@ -133,16 +246,33 @@ fn steam_s_copy_of_a_press_is_left_out() {
 #[test]
 fn measures_the_speed_of_a_download() {
     let mut app = app();
+    let progress = |done| Progress {
+        status: Status::Downloading,
+        done,
+        total: 100,
+    };
     let mut quick = Quick {
-        manifests: vec![manifest(3, 1026 | 256)],
+        downloads: vec![(id(5), progress(25))],
         signed_in: true,
         ..Quick::default()
     };
     let _ = app.refreshed(quick.clone());
-    app.rates.get_mut(&3).unwrap().seen.0 -= Duration::from_secs(2);
-    quick.manifests[0].bytes_downloaded = 45;
+    app.rates.get_mut(&id(5)).unwrap().seen.0 -= Duration::from_secs(2);
+    quick.downloads[0].1 = progress(45);
     let _ = app.refreshed(quick);
-    let (speed, left) = app.rate(3).unwrap();
+    let (speed, left) = app.rate(&id(5)).unwrap();
     assert!((speed - 10.0).abs() < 0.5, "{speed}");
     assert_eq!(left, Some(5));
+}
+
+#[test]
+fn grows_with_the_screen_never_below_the_board() {
+    let mut app = app();
+    app.screen_size = Size::new(1920.0, 1080.0);
+    assert!((app.scale_factor() - 1.2).abs() < 1e-3);
+    assert!((app.logical().height - 900.0).abs() < 1.0);
+    app.screen_size = Size::new(1366.0, 768.0);
+    assert_eq!(app.scale_factor(), 1.0);
+    app.screen_size = Size::new(3840.0, 2160.0);
+    assert_eq!(app.scale_factor(), look::MAX_SCALE);
 }

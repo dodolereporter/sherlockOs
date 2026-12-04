@@ -1,0 +1,285 @@
+//! The captures of the Games interface (lot J-27), rendered without a screen by iced's
+//! simulator on the software renderer: the home screen and its shelves, a game's page, the
+//! library, the downloads, a sheet, the placeholders while loading, in both themes and on a
+//! small screen. Written to `target/tmp/games-<name>-tiny-skia.png`; the references are in
+//! `desktop/visual-check/references`. The pictures are drawn here (discs on a color, as the
+//! board draws its games): no game's real art.
+
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use games::source::{Id, Install, LastPlayed, Listed, Played, Progress, Status};
+use iced::{Pixels, Settings};
+use iced_test::simulator::Simulator;
+use image::{Rgba, RgbaImage};
+use sherlock_ui::color::{self, Theme};
+use sherlock_ui::{theme, typography};
+
+use crate::app::tests::Fake;
+use crate::app::{App, Full, Message, Picture, Quick, Screen, Sheet, Tab, Target};
+use crate::focus::{Direction, Focus};
+use crate::pad::Press;
+
+/// The fictional games of the captures.
+const NAMES: [&str; 14] = [
+    "Les Rives d'Ambre",
+    "Nébuleuse",
+    "Forge du Nord",
+    "Cartographe",
+    "Héliotrope",
+    "Marées Hautes",
+    "Le Dernier Phare",
+    "Sentinelles",
+    "Jardins Suspendus",
+    "Orbite Basse",
+    "Brume",
+    "Petits Engrenages",
+    "Archipel",
+    "Ville Lanterne",
+];
+
+/// The colors of each game's picture: its ground, its two discs.
+const HUES: [[[u8; 3]; 3]; 7] = [
+    [[0x32, 0x6D, 0x93], [0xF0, 0xC4, 0x8A], [0x0E, 0x1A, 0x2E]],
+    [[0x85, 0xC5, 0x95], [0x16, 0x31, 0x4F], [0xF4, 0xEB, 0xE3]],
+    [[0xF4, 0xEB, 0xE3], [0x32, 0x6D, 0x93], [0xF6, 0xB5, 0xA6]],
+    [[0x1B, 0x3F, 0x63], [0x5B, 0xA3, 0xD0], [0x85, 0xC5, 0x95]],
+    [[0xF6, 0xB5, 0xA6], [0x2B, 0x5F, 0x86], [0xF4, 0xEB, 0xE3]],
+    [[0x14, 0x23, 0x3B], [0xF0, 0xC4, 0x8A], [0x8F, 0xC1, 0xE8]],
+    [[0x5B, 0xA3, 0xD0], [0x0B, 0x12, 0x20], [0xF0, 0xC4, 0x8A]],
+];
+
+/// A picture of `width` by `height`: a ground and two discs, with a soft light from the top.
+fn art(n: usize, width: u32, height: u32) -> RgbaImage {
+    let [ground, a, b] = HUES[n % HUES.len()];
+    let (w, h) = (width as f32, height as f32);
+    let discs = [
+        (w * 0.72, h * 0.30, w.min(h) * 0.42, a),
+        (w * 0.30, h * 0.85, w.min(h) * 0.55, b),
+    ];
+    RgbaImage::from_fn(width, height, |x, y| {
+        let (x, y) = (x as f32, y as f32);
+        let mut c = ground;
+        for (cx, cy, r, color) in discs {
+            let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+            if d < r {
+                c = color;
+            }
+        }
+        let light = 1.0 - 0.25 * (y / h);
+        let shade = |v: u8| (f32::from(v) * light) as u8;
+        Rgba([shade(c[0]), shade(c[1]), shade(c[2]), 255])
+    })
+}
+
+fn handle(picture: RgbaImage) -> crate::picture::Pic {
+    crate::picture::Pic::new(picture.width(), picture.height(), picture.into_raw())
+}
+
+fn id(n: u32) -> Id {
+    games::source::steam::id(n)
+}
+
+/// The library of the captures: five games played, one downloading, one queued, the rest to
+/// install.
+fn library() -> App {
+    let now = appearance_config::epoch_now() as u64;
+    let games: Vec<Listed> = NAMES
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let n = i as u32 + 1;
+            let played = (n <= 5).then(|| now - 86_400 * u64::from(n - 1) - 3_600);
+            Listed {
+                id: id(n),
+                name: (*name).into(),
+                installed: n <= 6,
+                size: Some(8_000_000_000 + u64::from(n) * 2_350_000_000),
+                last_played: played.map(LastPlayed::Seconds),
+                playtime: played.map(|_| Played::Minutes(4_300 / u64::from(n))),
+                install: Install::Native,
+            }
+        })
+        .collect();
+    let downloading = (
+        id(7),
+        Progress {
+            status: Status::Downloading,
+            done: 6_100_000_000,
+            total: 24_450_000_000,
+        },
+    );
+    let fake = Fake {
+        games: games.clone(),
+        downloads: vec![downloading.clone()],
+    };
+    let mut app = App::with_sources(Arc::new(vec![Box::new(fake)]), false);
+    app.clock = Some("21:46".into());
+    app.dedicated = true;
+    app.cards = (Some("AMD"), Some("NVIDIA"));
+    app.favorites = vec![id(2), id(4)];
+    app.controller = true;
+    let mut full = Full {
+        games: games.clone(),
+        signed_in: true,
+        libraries: vec![games::source::Library {
+            path: PathBuf::from("/games"),
+            label: None,
+            space: Some(games::source::Space {
+                free: 412_000_000_000,
+                total: 1_000_000_000_000,
+            }),
+        }],
+        ..Full::default()
+    };
+    use games::source::{Details, Runtime, Source};
+    for game in games.iter().filter(|g| g.installed) {
+        let native = game.id == id(3);
+        full.details.insert(
+            game.id.clone(),
+            Details {
+                runtime: if native {
+                    Runtime::Native
+                } else {
+                    Runtime::Compat
+                },
+                documents_linked: (!native).then_some(true),
+            },
+        );
+    }
+    full.capabilities
+        .insert("steam".into(), Fake::default().capabilities());
+    for (i, game) in games.iter().enumerate() {
+        app.pictures
+            .insert((game.id.clone(), Picture::Cover), handle(art(i, 300, 450)));
+        app.pictures
+            .insert((game.id.clone(), Picture::Hero), handle(art(i, 960, 310)));
+    }
+    let _ = app.update(Message::Loaded(Box::new(full)));
+    let _ = app.update(Message::Refreshed(Box::new(Quick {
+        downloads: vec![downloading],
+        running: None,
+        signed_in: true,
+    })));
+    app.queue.push_back((id(8), PathBuf::from("/games")));
+    app.rates.insert(
+        id(7),
+        crate::app::Rate {
+            seen: (std::time::Instant::now(), 6_100_000_000),
+            speed: 31_000_000.0,
+        },
+    );
+    backdrops(&mut app);
+    app
+}
+
+/// The blurred backgrounds, made as the interface makes them: from a picture file.
+fn backdrops(app: &mut App) {
+    let dir = std::env::temp_dir().join(format!("games-captures-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    for i in 0..NAMES.len() {
+        let path = dir.join(format!("{i}.png"));
+        art(i, 960, 310).save(&path).expect("picture");
+        if let Some(blurred) = crate::picture::backdrop(&path) {
+            app.pictures
+                .insert((id(i as u32 + 1), Picture::Backdrop), blurred);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Everything still: the movements over.
+fn settle(app: &mut App) {
+    app.motion.now += Duration::from_secs(5);
+}
+
+fn press(app: &mut App, press: Press) {
+    let _ = app.update(Message::Press(press));
+}
+
+/// Renders the window at `size` and writes `target/tmp/games-<name>-tiny-skia.png`.
+fn capture(app: &App, name: &str, size: (f32, f32)) -> PathBuf {
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let mut ui = Simulator::with_size(settings, size, app.view());
+    let snapshot = ui.snapshot(&theme::window_theme()).expect("capture");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+    std::fs::create_dir_all(&dir).expect("captures folder");
+    let name = format!("games-{name}");
+    let written = dir.join(format!("{name}-tiny-skia.png"));
+    let _ = std::fs::remove_file(&written);
+    assert!(
+        snapshot
+            .matches_image(dir.join(format!("{name}.png")))
+            .expect("writing")
+    );
+    written
+}
+
+const BOARD: (f32, f32) = (1440.0, 900.0);
+
+/// Every main screen, dark then light, and the home screen on a small laptop.
+#[test]
+fn captures_of_the_screens() {
+    sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::French));
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        color::set_active(which);
+        let mut app = library();
+        app.focus = Focus::at(1, 0);
+        press(&mut app, Press::Move(Direction::Left));
+        settle(&mut app);
+        capture(&app, &format!("home-{theme_name}"), BOARD);
+
+        // Down to the grid's second line: the hero leaves room.
+        for _ in 0..3 {
+            press(&mut app, Press::Move(Direction::Down));
+        }
+        press(&mut app, Press::Move(Direction::Right));
+        press(&mut app, Press::Move(Direction::Right));
+        settle(&mut app);
+        assert_eq!(app.focused(), Some(Target::Open(id(9))));
+        capture(&app, &format!("grid-{theme_name}"), BOARD);
+
+        let _ = app.update(Message::Activate(Target::Open(id(2))));
+        settle(&mut app);
+        capture(&app, &format!("page-{theme_name}"), BOARD);
+    }
+    color::set_active(Theme::Dark);
+    let mut app = library();
+    let _ = app.update(Message::Activate(Target::Tab(Tab::Recent)));
+    press(&mut app, Press::Move(Direction::Down));
+    press(&mut app, Press::Move(Direction::Right));
+    settle(&mut app);
+    capture(&app, "recent-dark", BOARD);
+
+    let _ = app.update(Message::Activate(Target::Tab(Tab::Downloads)));
+    press(&mut app, Press::Move(Direction::Down));
+    settle(&mut app);
+    capture(&app, "downloads-dark", BOARD);
+
+    let _ = app.update(Message::Activate(Target::Open(id(9))));
+    settle(&mut app);
+    capture(&app, "page-to-install-dark", BOARD);
+
+    let _ = app.update(Message::Activate(Target::Open(id(3))));
+    let _ = app.update(Message::Activate(Target::Sheet(Sheet::Uninstall)));
+    settle(&mut app);
+    assert_eq!(app.screen, Screen::Game(id(3)));
+    capture(&app, "uninstall-dark", BOARD);
+
+    let mut small = crate::app::tests::app();
+    small.screen_size = iced::Size::new(1280.0, 720.0);
+    let mut app = library();
+    app.screen_size = small.screen_size;
+    settle(&mut app);
+    capture(&app, "home-1280x720", (1280.0, 720.0));
+    small.loaded = false;
+    capture(&small, "loading-1280x720", (1280.0, 720.0));
+    sherlock_ui::i18n::set_thread_language(None);
+}

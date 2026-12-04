@@ -2,75 +2,147 @@
 //! texts, after the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`). A full-screen
 //! window driven by a controller: every focusable part has a ring of the accent when focused.
 
+use std::time::Duration;
+
 use crate::color::Color;
 use crate::i18n::Tr;
 
-/// The board's screen, whose sizes are scaled to the real one.
+/// The board's screen: the interface's sizes grow from it with the screen, up to `MAX_SCALE`
+/// (a television at 1080p and two metres reads them as the board at 50 cm).
 pub const REFERENCE: (f32, f32) = (1440.0, 900.0);
+pub const MAX_SCALE: f32 = 2.0;
 /// The veil of the board's chips and of the texts over a game's picture.
 pub const VEIL: Color = Color::rgba(8, 15, 28, 0.55);
+/// The chips and the secondary buttons on a picture, in the light board.
+pub const CHIP_LIGHT: Color = Color::rgba(255, 255, 255, 0.72);
 /// The margin around everything, the header's height, the gap between the parts.
 pub const MARGIN: f32 = 48.0;
+pub const TOP: f32 = 24.0;
 pub const HEADER_HEIGHT: f32 = 48.0;
 pub const GAP: f32 = 24.0;
-/// The header's buttons: height, padding, radius.
+/// Between a title and what it titles, between two words of a line.
+pub const TIGHT: f32 = 8.0;
+pub const SMALL_GAP: f32 = 14.0;
+/// The header's buttons: height, padding, radius; the tabs' group around them.
 pub const TAB_HEIGHT: f32 = 44.0;
 pub const TAB_PADDING: f32 = 16.0;
 pub const TAB_RADIUS: f32 = 12.0;
+pub const TABS_PADDING: f32 = 4.0;
+pub const TABS_RADIUS: f32 = 16.0;
 /// The « Mode jeu actif » pill.
 pub const PILL_HEIGHT: f32 = 32.0;
 pub const PILL_RADIUS: f32 = 16.0;
 pub const DOT: f32 = 8.0;
+/// A count beside a tab (the downloads).
+pub const BADGE: f32 = 22.0;
 /// The « Reprendre » panel and the side panel: height, radius, padding.
 pub const HERO_HEIGHT: f32 = 388.0;
 pub const SIDE_WIDTH: f32 = 440.0;
 pub const PANEL_RADIUS: f32 = 24.0;
 pub const PANEL_PADDING: f32 = 20.0;
 pub const HERO_PADDING: f32 = 40.0;
+/// The words of the hero sit on the left of its picture.
+pub const HERO_WORDS: f32 = 420.0;
+/// A game's logo on its picture, at most.
+pub const LOGO_SIZE: (f32, f32) = (420.0, 120.0);
 /// The panel's title, the hero's.
-pub const HERO_TITLE_SIZE: f32 = 40.0;
+pub const HERO_TITLE_SIZE: f32 = 44.0;
 pub const SECTION_TITLE_SIZE: f32 = 20.0;
+/// The texts, larger than the desktop's: the game mode is read from the sofa too.
+pub const BODY_SIZE: f32 = 16.0;
+pub const META_SIZE: f32 = 14.0;
+pub const OVERLINE_SIZE: f32 = 12.5;
+pub const NAME_SIZE: f32 = 15.0;
+pub const BADGE_SIZE: f32 = 13.0;
 /// The hero's big buttons.
 pub const PLAY_HEIGHT: f32 = 52.0;
 pub const PLAY_RADIUS: f32 = 14.0;
 pub const PLAY_SIZE: f32 = 17.0;
+pub const PLAY_PADDING: [f32; 2] = [14.0, 30.0];
+pub const ACTION_PADDING: [f32; 2] = [15.0, 22.0];
 /// A chip of the hero (Proton, the card, the controller).
-pub const CHIP_PADDING: [f32; 2] = [4.0, 10.0];
+pub const CHIP_PADDING: [f32; 2] = [5.0, 11.0];
 pub const CHIP_RADIUS: f32 = 8.0;
-pub const CHIP_SIZE: f32 = 12.5;
+pub const CHIP_SIZE: f32 = 13.0;
 /// A line of the side panel.
 pub const ROW_HEIGHT: f32 = 48.0;
-/// The library's grid: columns, the cover's height and radius, the gap.
+/// The two cards' choice: its radius, each choice's.
+pub const SEGMENTS_RADIUS: f32 = 11.0;
+pub const SEGMENT_RADIUS: f32 = 8.0;
+/// The library's grid: columns, the gap.
 pub const COLUMNS: usize = 6;
+pub const GRID_GAP: f32 = 16.0;
+/// A cover, tall as Steam's (600 by 900), on a shelf and in the grid.
+pub const SHELF_COVER_WIDTH: f32 = 127.0;
 pub const COVER_HEIGHT: f32 = 190.0;
 pub const COVER_RADIUS: f32 = 16.0;
-pub const GRID_GAP: f32 = 16.0;
-/// The ring of the focused part.
+/// The words under a cover.
+pub const UNDER_COVER: f32 = 34.0;
+/// Covers of a shelf at most.
+pub const SHELF_MAX: usize = 40;
+/// The ring and the glow of the focused part, its growth.
 pub const RING: f32 = 3.0;
+pub const GLOW: f32 = 36.0;
+pub const FOCUS_SCALE: f32 = 1.07;
 /// The covers decoded at this height at most: enough for a 4K screen's grid.
 pub const COVER_PIXELS: u32 = 450;
 pub const HERO_PIXELS: u32 = 900;
+pub const LOGO_PIXELS: u32 = 240;
+/// Pictures cropped to their boxes kept at most, before they are made again.
+pub const CROPS_KEPT: usize = 400;
+/// The background's picture: this wide, blurred by this much, shown this strongly.
+pub const BACKDROP_PIXELS: u32 = 320;
+pub const BACKDROP_BLUR: f32 = 9.0;
+pub const BACKDROP_OPACITY: f32 = 0.6;
+/// How far the background slides per column of the focus, up to that many columns.
+pub const PARALLAX_STEP: f32 = 6.0;
+pub const PARALLAX_COLUMNS: usize = 8;
 /// A game's page and the sheets over it.
 pub const PAGE_WIDTH: f32 = 880.0;
+pub const PAGE_PICTURE: f32 = 0.62;
 pub const SHEET_WIDTH: f32 = 620.0;
 pub const SHEET_RADIUS: f32 = 24.0;
 pub const SHEET_PADDING: f32 = 28.0;
+pub const CHOICE_PADDING: f32 = 14.0;
 pub const PROGRESS_HEIGHT: f32 = 8.0;
+/// A figure of a game's page (« 42 h », « 12,4 Go »).
+pub const FIGURE_SIZE: f32 = 22.0;
+pub const FIGURE_GAP: f32 = 36.0;
+/// A row of the downloads: its height, its cover.
+pub const DOWNLOAD_HEIGHT: f32 = 112.0;
+pub const DOWNLOAD_COVER: (f32, f32) = (60.0, 90.0);
 /// The hints of the controller's buttons at the bottom.
-pub const HINT_SIZE: f32 = 13.0;
-pub const BUTTON_GLYPH: f32 = 24.0;
+pub const HINT_SIZE: f32 = 14.0;
+pub const BUTTON_GLYPH: f32 = 26.0;
+pub const GLYPH_PADDING: f32 = 8.5;
+pub const FOOTER_HEIGHT: f32 = 32.0;
 /// The letters of the controller's buttons, as printed on them (not translated).
 pub const BUTTON_A: &str = "A";
 pub const BUTTON_B: &str = "B";
 pub const BUTTON_X: &str = "X";
+pub const BUTTON_SHOULDERS: &str = "LB RB";
 /// Sherlock's words at the bottom of the side panel.
-pub const SHERLOCK_SIZE: f32 = 13.0;
+pub const SHERLOCK_SIZE: f32 = 14.0;
+/// Below this much free space, the « Prêt à jouer » panel does not show it as fine.
+pub const LOW_SPACE: u64 = 20_000_000_000;
+/// The movements: the focused cover growing, a screen coming in (and from how far below), the
+/// background crossing to another game, the parallax, a shelf sliding, the placeholders'
+/// breath and their opacity's bounds.
+pub const FOCUS_GROW: Duration = Duration::from_millis(150);
+pub const SCREEN_ENTER: Duration = Duration::from_millis(260);
+pub const SCREEN_RISE: f32 = 18.0;
+pub const BACKDROP_FADE: Duration = Duration::from_millis(420);
+pub const PARALLAX_MOVE: Duration = Duration::from_millis(500);
+pub const SHELF_SLIDE: Duration = Duration::from_millis(220);
+pub const SKELETON_PERIOD: Duration = Duration::from_millis(1400);
+pub const SKELETON_ALPHA: (f32, f32) = (0.05, 0.12);
 
 /// The styles, for the programs that draw with iced.
 #[cfg(feature = "iced")]
 mod style {
-    use iced::widget::{button, container};
-    use iced::{Background, Border, Shadow, Theme, Vector, border};
+    use iced::gradient::Linear;
+    use iced::widget::{button, container, float};
+    use iced::{Background, Border, Gradient, Radians, Shadow, Theme, Vector, border};
 
     use super::*;
     use crate::color;
@@ -84,6 +156,11 @@ mod style {
             text_color: Some(p.text_primary.into()),
             ..container::Style::default()
         }
+    }
+
+    /// `color` at the opacity `a`.
+    fn faded(color: Color, a: f32) -> Color {
+        Color { a, ..color }
     }
 
     fn ring(focused: bool, radius: f32) -> Border {
@@ -133,6 +210,165 @@ mod style {
         }
     }
 
+    /// The group of the tabs, a soft glass.
+    pub fn tabs(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).neutral_soft.into())),
+            border: border::rounded(TABS_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// A count beside a tab.
+    pub fn badge(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.accent.into())),
+            text_color: Some(p.text_on_accent.into()),
+            border: border::rounded(BADGE / 2.0),
+            ..container::Style::default()
+        }
+    }
+
+    /// Over the blurred picture behind everything: light at the top, the page's own color
+    /// lower down, where the texts are.
+    pub fn backdrop_scrim(theme: &Theme) -> container::Style {
+        let base = palette(theme).game;
+        let gradient = Linear::new(Radians(std::f32::consts::PI))
+            .add_stop(0.0, faded(base, 0.35).into())
+            .add_stop(0.45, faded(base, 0.78).into())
+            .add_stop(1.0, faded(base, 0.97).into());
+        container::Style {
+            background: Some(Background::Gradient(Gradient::Linear(gradient))),
+            ..container::Style::default()
+        }
+    }
+
+    /// Over a game's sharp picture, on the side of its words: they stay readable whatever the
+    /// picture.
+    pub fn words_scrim(theme: &Theme) -> container::Style {
+        let base = palette(theme).game;
+        let gradient = Linear::new(Radians(std::f32::consts::FRAC_PI_2))
+            .add_stop(0.0, faded(base, 0.94).into())
+            .add_stop(0.4, faded(base, 0.72).into())
+            .add_stop(0.85, faded(base, 0.0).into());
+        container::Style {
+            background: Some(Background::Gradient(Gradient::Linear(gradient))),
+            border: border::rounded(PANEL_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// Under a game page's picture: it melts into the page.
+    pub fn page_scrim(theme: &Theme) -> container::Style {
+        let base = palette(theme).game;
+        let gradient = Linear::new(Radians(std::f32::consts::PI))
+            .add_stop(0.0, faded(base, 0.15).into())
+            .add_stop(0.55, faded(base, 0.55).into())
+            .add_stop(1.0, base.into());
+        container::Style {
+            background: Some(Background::Gradient(Gradient::Linear(gradient))),
+            ..container::Style::default()
+        }
+    }
+
+    /// The veil a new screen comes in under, `alpha` its opacity.
+    pub fn veil(opacity: f32) -> impl Fn(&Theme) -> container::Style {
+        move |theme| container::Style {
+            background: Some(Background::Color(
+                faded(palette(theme).game, opacity).into(),
+            )),
+            ..container::Style::default()
+        }
+    }
+
+    /// The glow under the focused cover.
+    pub fn glow(theme: &Theme) -> float::Style {
+        float::Style {
+            shadow: Shadow {
+                color: faded(palette(theme).accent, 0.55).into(),
+                offset: Vector::new(0.0, 8.0),
+                blur_radius: GLOW,
+            },
+            shadow_border_radius: border::radius(COVER_RADIUS),
+        }
+    }
+
+    /// A line between two rows of a panel.
+    pub fn divider(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).divider.into())),
+            ..container::Style::default()
+        }
+    }
+
+    /// The two cards' choice of the side panel, as the board draws it.
+    pub fn segments(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).neutral_soft.into())),
+            border: border::rounded(SEGMENTS_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// One of them, cream when it is the one the games run on.
+    pub fn segment(chosen: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            container::Style {
+                background: chosen.then(|| Background::Color(p.cream.into())),
+                text_color: Some(
+                    if chosen {
+                        p.text_on_cream
+                    } else {
+                        p.text_secondary
+                    }
+                    .into(),
+                ),
+                border: border::rounded(SEGMENT_RADIUS),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// The ring of the focused cover, drawn over its picture.
+    pub fn cover_ring(theme: &Theme) -> container::Style {
+        container::Style {
+            border: border::width(RING)
+                .color(palette(theme).accent)
+                .rounded(COVER_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// A placeholder while the library loads, `alpha` the breath's opacity.
+    pub fn skeleton(opacity: f32, radius: f32) -> impl Fn(&Theme) -> container::Style {
+        move |theme| container::Style {
+            background: Some(Background::Color(
+                faded(palette(theme).text_primary, opacity).into(),
+            )),
+            border: border::rounded(radius),
+            ..container::Style::default()
+        }
+    }
+
+    /// A row of the downloads, ringed when focused.
+    pub fn row(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = match status {
+                button::Status::Hovered | button::Status::Pressed => p.chip_hover,
+                _ => p.neutral_soft,
+            };
+            button::Style {
+                background: Some(Background::Color(fill.into())),
+                text_color: p.text_primary.into(),
+                border: ring(focused, PANEL_RADIUS),
+                ..button::Style::default()
+            }
+        }
+    }
+
     /// The « Mode jeu actif » pill.
     pub fn pill(theme: &Theme) -> container::Style {
         let p = palette(theme);
@@ -158,15 +394,6 @@ mod style {
         let p = palette(theme);
         container::Style {
             background: Some(Background::Color(p.desktop_discs[1].into())),
-            border: border::rounded(PANEL_RADIUS),
-            ..container::Style::default()
-        }
-    }
-
-    /// The veil over a game's picture, under the texts.
-    pub fn veil(_theme: &Theme) -> container::Style {
-        container::Style {
-            background: Some(Background::Color(VEIL.into())),
             border: border::rounded(PANEL_RADIUS),
             ..container::Style::default()
         }
@@ -211,9 +438,12 @@ mod style {
     }
 
     /// A chip on a picture.
-    pub fn chip(_theme: &Theme) -> container::Style {
+    pub fn chip(theme: &Theme) -> container::Style {
+        let light = palette(theme).game.luminance() > 0.5;
         container::Style {
-            background: Some(Background::Color(VEIL.into())),
+            background: Some(Background::Color(
+                if light { CHIP_LIGHT } else { VEIL }.into(),
+            )),
             border: border::rounded(CHIP_RADIUS),
             ..container::Style::default()
         }
@@ -275,10 +505,11 @@ mod style {
         }
     }
 
-    /// A cover of the grid, ringed when focused.
+    /// A cover, ringed when focused; its color shows until its picture is decoded.
     pub fn cover(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
         move |theme, _status| button::Style {
-            background: Some(Background::Color(palette(theme).desktop_discs[2].into())),
+            background: Some(Background::Color(palette(theme).desktop_discs[1].into())),
+            text_color: palette(theme).text_primary.into(),
             border: ring(focused, COVER_RADIUS),
             ..button::Style::default()
         }
@@ -335,6 +566,31 @@ pub mod text {
 
     pub const TITLE: Tr = Tr("games-title");
     pub const DESKTOP: Tr = Tr("games-desktop");
+    pub const HOME: Tr = Tr("games-home");
+    pub const INSTALLED_SHELF: Tr = Tr("games-installed-shelf");
+    pub const OWNED_SHELF: Tr = Tr("games-owned-shelf");
+    pub const DETAILS: Tr = Tr("games-details");
+    pub const HINT_TABS: Tr = Tr("games-hint-tabs");
+    pub const PLAYTIME: Tr = Tr("games-playtime");
+    pub const LAST_SESSION: Tr = Tr("games-last-session");
+    pub const SIZE: Tr = Tr("games-size");
+    pub const COMPAT: Tr = Tr("games-compat");
+    pub const NEVER: Tr = Tr("games-never");
+    pub const TODAY: Tr = Tr("games-today");
+    pub const YESTERDAY: Tr = Tr("games-yesterday");
+    pub const DOCUMENTS_CHIP: Tr = Tr("games-documents-chip");
+    pub const FAVORITES: Tr = Tr("games-favorites");
+    pub const FAVORITE_ADD: Tr = Tr("games-favorite-add");
+    pub const FAVORITE_REMOVE: Tr = Tr("games-favorite-remove");
+    pub const NO_FAVORITES: Tr = Tr("games-no-favorites");
+    pub const NO_RECENT: Tr = Tr("games-no-recent");
+    pub const HINT_LAUNCH: Tr = Tr("games-hint-launch");
+    pub const READY: Tr = Tr("games-ready");
+    pub const CONTROLLER: Tr = Tr("games-controller");
+    pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");
+    pub const CONTROLLER_NONE: Tr = Tr("games-controller-none");
+    pub const FREE_SPACE: Tr = Tr("games-free-space");
+    pub const NONE: Tr = Tr("games-none");
     pub const LIBRARY: Tr = Tr("games-library");
     pub const RECENT: Tr = Tr("games-recent");
     pub const DOWNLOADS: Tr = Tr("games-downloads");

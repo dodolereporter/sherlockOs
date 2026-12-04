@@ -114,13 +114,22 @@ follows the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`); sizes, co
 in `sherlock_ui::games` and `locales/*/games.ftl`.
 
 - **Header**: « Bureau » (in the session: `sherlockos-mode desktop`; otherwise the window
-  closes), the sections « Bibliothèque », « Récents » and « Téléchargements » (the board's
-  « Favoris » and « Manettes » are not there yet), « Mode jeu actif » and the time.
-- **Home**: « Reprendre », the last game played that is installed, over its hero picture, with
-  « Jouer » and « Options »; « Pendant que tu joues »; the grid of covers, six per line, with the
-  state under each (« Proton » or « Natif », the percentage of a download, « En attente »,
-  « En pause »…).
-- **A game's page**: its state, the progress of its download with the speed and the time left
+  closes), the tabs « Bibliothèque », « Récents », « Favoris » and « Téléchargements » (with the
+  number under way), « Mode jeu actif » and the time. The board's « Manettes » comes with the
+  controller lot (J-28).
+- **Home** (« Bibliothèque »): « Reprendre », the last game played that is installed, over its
+  hero picture, with « Jouer » and « Options » and the chips « Proton » or « Natif », « Carte
+  NVIDIA » (the dedicated card's maker) and « Manette prête »; « Pendant que tu joues » with the
+  notifications, the containers paused while a game runs, the two cards (the dedicated one, on
+  which the games run, in cream) and Sherlock's word; the downloads' shelf when there are some;
+  the grid of covers, six per line, with the state beside each name (« Proton » or « Natif », the
+  percentage of a download, « En attente », « Pas installé »…).
+- **« Récents », « Favoris »**: their grid. « Favoris » is ours
+  (`$XDG_CONFIG_HOME/sherlockos/games-favorites`, one id per line): a game of any source can be
+  one, from « Ajouter aux favoris » on its page.
+- **A game's page**: its sharp picture across the top, melting into the page, its logo (its
+  title without one), its chips, its figures (« Temps de jeu », « Dernière partie », « Taille »,
+  « Compatibilité » for a Proton game), its state, the progress of its download with the speed and the time left
   (the bytes of its manifest read every second, the speed smoothed), and its actions: « Jouer »,
   « Installer », « Mettre en pause » or « Reprendre », « Annuler », « Vérifier les fichiers »,
   « Déplacer », the Proton version, « Réparer », « Désinstaller ». Removing and repairing ask
@@ -150,3 +159,31 @@ Escape and Page Up/Down do the same on a keyboard. A keyboard arrow within 150 m
 of a controller is Steam's copy of it (its desktop configuration) and is left out. Every part
 reachable has a ring of the accent when focused (`focus.rs`: rows of parts, up and down keep the
 column).
+
+## Look and movement (lot J-27)
+
+The interface talks to the sources of games only (`games::source`): Steam's client is configured
+through `Source::configure` (the dedicated card's variables), a game's Proton or native state and
+its Documents' link come from `Source::details`, read with the library.
+
+- **Behind everything**, the focused game's hero picture, small (320 pixels wide) and blurred,
+  under a scrim of the page's own color that darkens downwards; it crosses to the next game's in
+  420 ms when the focus moves, and slides 6 pixels per column of the focus (parallax, 500 ms).
+- **The focused cover** grows to 107 % in 150 ms over its neighbours, with a ring of the accent
+  over its picture and a green glow under it. A new screen comes in from 18 pixels lower under a
+  veil that fades in 260 ms. Every movement is an eased tween read at the frame's time; frames
+  are asked for only while something moves.
+- **Scrolling**: the grid's lines slide up to keep the focus in view and the hero leaves room once
+  the focus is below the grid's first line; the downloads' shelf slides sideways.
+- **Loading**: until the library is read once, placeholders of the hero, the panel and a line of
+  covers breathe between two opacities.
+- **Pictures** are cropped to the box they fill, with their corners rounded, by the interface
+  itself (`picture.rs`): the renderers neither crop nor round a picture.
+- **Size**: the board's sizes, scaled with the screen (at 1920 by 1080, 1.2: read from a sofa),
+  never below 1 nor above 2. Texts of 14 to 16 pixels, titles of 20 to 44.
+
+**Captures** (`src/captures.rs`, fictional games drawn as discs on a color, no game's real art):
+`games-home-dark`, `games-home-light`, `games-grid-dark`, `games-grid-light`, `games-page-dark`,
+`games-page-light`, `games-recent-dark`, `games-downloads-dark`, `games-page-to-install-dark`,
+`games-uninstall-dark`, `games-home-1280x720`, `games-loading-1280x720`, written to
+`target/tmp/`. The first six are visual references (`desktop/visual-check/references`).

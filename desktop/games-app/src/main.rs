@@ -5,7 +5,11 @@
 use std::process::ExitCode;
 
 mod app;
+#[cfg(test)]
+mod captures;
+mod favorites;
 mod focus;
+mod motion;
 mod offload;
 mod pad;
 mod picture;

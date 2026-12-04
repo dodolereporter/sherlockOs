@@ -1,6 +1,6 @@
-//! The Games interface's state (ADR 0062, lot J-24): Steam's library read from its files, the
-//! screen shown and where the controller's focus is, and every change to Steam run off the
-//! interface thread with the client stopped around it.
+//! The Games interface's state (ADR 0062, lots J-24 and J-27): the games of every source
+//! (`games::source`, never a launcher's files), the screen shown and where the controller's
+//! focus is, the pictures, the movements, and every change run off the interface thread.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -8,57 +8,65 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use games::client::{Address, Client};
-use games::steam::{Art, Game, Library, Status, Steam};
-use games::{documents, ops, proton};
-use iced::widget::image::Handle;
-use iced::{Event, Subscription, Task, event, keyboard, window};
-use sherlock_ui::games::text as t;
+use games::source::{self, Art, Capabilities, Id, Library, Listed, Progress, Source, Status, Tool};
+use iced::{Event, Size, Subscription, Task, event, keyboard, window};
+use sherlock_ui::games::{self as look, text as t};
 use sherlock_ui::i18n::Tr;
 
 use crate::focus::{Direction, Focus, Rows};
+use crate::motion::Motion;
 use crate::pad::{self, Press};
 
-/// How often the manifests are read again, and the whole library.
+/// How often the downloads are read again, and the whole library.
 const QUICK: Duration = Duration::from_secs(1);
 const FULL: Duration = Duration::from_secs(60);
 /// How long a game may take to show up as running before the interface gives up waiting.
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 /// A keyboard arrow this soon after the same move of a controller is Steam's copy of it (its
 /// desktop configuration turns the cross into arrows): left out.
-const ECHO: Duration = Duration::from_millis(150);
+pub const ECHO: Duration = Duration::from_millis(150);
 /// The file that lets the compositor show Steam's sign-in window (ADR 0062).
 const SIGN_IN_MARK: &str = "sherlockos-steam-signin";
 
-/// The sections of the header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Section {
+pub type Sources = Arc<Vec<Box<dyn Source>>>;
+
+/// The tabs of the header, as the board orders them; « Téléchargements » added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tab {
+    /// The home: « Reprendre », « Pendant que tu joues », the downloads, the whole library.
     Library,
     Recent,
+    Favorites,
     Downloads,
 }
 
-impl Section {
-    pub const ALL: [Self; 3] = [Self::Library, Self::Recent, Self::Downloads];
+impl Tab {
+    pub const ALL: [Self; 4] = [
+        Self::Library,
+        Self::Recent,
+        Self::Favorites,
+        Self::Downloads,
+    ];
 
     pub fn label(self) -> Tr {
         match self {
             Self::Library => t::LIBRARY,
             Self::Recent => t::RECENT,
+            Self::Favorites => t::FAVORITES,
             Self::Downloads => t::DOWNLOADS,
         }
     }
 }
 
 /// What is shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
-    /// Steam's client is not installed.
-    NoSteam,
-    /// No account signed in yet.
+    /// No source of games is installed.
+    NoSource,
+    /// No account signed in yet (Steam).
     SignIn,
-    Home(Section),
-    Game(u32),
+    Tab(Tab),
+    Game(Id),
 }
 
 /// A sheet over a game's page.
@@ -75,23 +83,25 @@ pub enum Sheet {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Desktop,
-    Section(Section),
-    Open(u32),
-    Play(u32),
+    Tab(Tab),
+    Open(Id),
+    Play(Id),
     /// A library chosen in the install or move sheet, by its index.
     Library(usize),
     Pause,
     Continue,
-    CancelDownload(u32),
-    Verify(u32),
+    CancelDownload(Id),
+    Verify(Id),
     Sheet(Sheet),
     Tool(Option<String>),
     Confirm,
     Back,
     SignIn,
+    /// Puts the game in « Favoris », or takes it out.
+    Favorite(Id),
 }
 
-/// A change to Steam under way.
+/// A change under way.
 #[derive(Debug, Clone)]
 pub struct Busy {
     pub label: String,
@@ -102,26 +112,40 @@ pub struct Busy {
 /// The whole library, read now and then.
 #[derive(Debug, Clone, Default)]
 pub struct Full {
-    pub games: Vec<Game>,
+    pub games: Vec<Listed>,
     pub libraries: Vec<Library>,
-    pub tools: Vec<proton::Tool>,
+    pub tools: Vec<Tool>,
     pub signed_in: bool,
+    /// What each source can do, by its key.
+    pub capabilities: HashMap<String, Capabilities>,
+    /// Proton or native, the Documents' link, of each game, read with the library.
+    pub details: HashMap<Id, source::Details>,
 }
 
 /// What is read every second.
 #[derive(Debug, Clone, Default)]
 pub struct Quick {
-    pub manifests: Vec<games::steam::Manifest>,
-    pub running: Option<u32>,
+    pub downloads: Vec<(Id, Progress)>,
+    pub running: Option<Id>,
     pub signed_in: bool,
 }
 
 /// The speed of a download, from the bytes seen a moment ago.
 #[derive(Debug, Clone, Copy)]
 pub struct Rate {
-    seen: (Instant, u64),
+    pub seen: (Instant, u64),
     /// Bytes per second, smoothed.
     pub speed: f64,
+}
+
+/// A game's pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Picture {
+    Cover,
+    Hero,
+    /// The hero, small and blurred: the background of the screens.
+    Backdrop,
+    Logo,
 }
 
 #[iced_exwlshell::to_layer_message(multi)]
@@ -130,48 +154,66 @@ pub enum Message {
     Loaded(Box<Full>),
     Refreshed(Box<Quick>),
     Tick(Instant),
+    Frame(Instant),
     Press(Press),
     Key(Press),
     Activate(Target),
-    Picture(u32, Art, Option<Handle>),
-    /// A change to Steam ended: what to say.
+    Picture(Id, Picture, Option<crate::picture::Pic>),
+    /// A change ended: what to say.
     Done(Result<Tr, String>),
     /// The machine made ready for a game (J-25), and put back.
     Entered(crate::surroundings::Kept),
     Left,
+    Resized(Size),
     Closed(window::Id),
 }
 
 pub struct App {
-    pub steam: Option<Steam>,
-    client: Option<Client>,
+    pub sources: Sources,
     pub full: Full,
     pub quick: Quick,
+    /// The library was read once.
+    pub loaded: bool,
     pub screen: Screen,
     pub sheet: Option<Sheet>,
     pub focus: Focus,
-    /// The focus of the home screen, given back when a page closes.
-    home_focus: Focus,
-    pub covers: HashMap<u32, Handle>,
-    pub heroes: HashMap<u32, Handle>,
+    /// The focus of each tab, given back when it is shown again.
+    tab_focus: HashMap<Tab, Focus>,
+    /// The tab a game's page goes back to.
+    pub last_tab: Tab,
+    pub pictures: HashMap<(Id, Picture), crate::picture::Pic>,
+    /// Pictures asked for, so that each is decoded once.
+    asked: std::collections::HashSet<(Id, Picture)>,
     pub busy: Option<Busy>,
     pub notice: Option<String>,
-    /// Installs waiting for the one Steam downloads: the game and its library.
-    pub queue: VecDeque<(u32, PathBuf)>,
-    /// The client stopped by « Mettre en pause ».
+    /// Installs waiting for the one under way: the game and its library.
+    pub queue: VecDeque<(Id, PathBuf)>,
+    /// The downloads paused by « Mettre en pause ».
     pub paused: bool,
-    pub rates: HashMap<u32, Rate>,
+    pub rates: HashMap<Id, Rate>,
     /// A game asked to start, since when.
-    pub starting: Option<(u32, Instant)>,
+    pub starting: Option<(Id, Instant)>,
     /// What was changed for the game running, to be put back when it ends.
     pub kept: Option<crate::surroundings::Kept>,
-    /// The dedicated card's name for the chips, if the machine has one.
+    /// The machine has a dedicated card.
     pub dedicated: bool,
     /// A controller was seen.
     pub controller: bool,
     last_pad: Option<(Press, Instant)>,
     last_full: Instant,
     pub documents: PathBuf,
+    /// The window's size at a scale of 1.
+    pub screen_size: Size,
+    pub motion: Motion,
+    /// The games the user put in « Favoris », in our own file (every source alike).
+    pub favorites: Vec<Id>,
+    favorites_file: Option<PathBuf>,
+    /// The vendors of the integrated and the dedicated cards (« AMD », « NVIDIA »).
+    pub cards: (Option<&'static str>, Option<&'static str>),
+    /// The time shown in the header, the clock's when `None` (the captures fix it).
+    pub clock: Option<String>,
+    /// The pictures cropped to the boxes they fill, by picture and size.
+    crops: std::cell::RefCell<HashMap<(usize, u32, u32), iced::widget::image::Handle>>,
     window: Option<window::Id>,
     /// Started by the session of the game mode: « Bureau » switches the session.
     session: bool,
@@ -179,34 +221,51 @@ pub struct App {
 
 impl App {
     pub fn new(session: bool) -> (Self, Task<Message>) {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
+        let places = source::Places::of_session();
+        let home = places.as_ref().map(|p| p.home.clone()).unwrap_or_default();
+        let config = places
+            .as_ref()
+            .map(|p| p.config_home.clone())
             .unwrap_or_default();
-        let config = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| home.join(".config"));
-        let steam = Steam::find(&home);
         let offload = crate::offload::variables(std::path::Path::new("/sys/class/drm"));
-        let client = steam.clone().map(|s| Client {
+        let settings = source::Settings {
+            offload: offload.clone(),
             prepare: sherlock_ui::gpu::for_child,
-            ..Client::new(s, offload.clone())
-        });
-        let app = Self {
-            screen: if steam.is_some() {
-                Screen::Home(Section::Library)
+        };
+        let mut found = places.as_ref().map(source::discover).unwrap_or_default();
+        for source in &mut found {
+            source.configure(&settings);
+        }
+        let mut app = Self::with_sources(Arc::new(found), session);
+        app.dedicated = !offload.is_empty();
+        app.documents = games::documents::folder(&home, &config);
+        let file = config.join("sherlockos/games-favorites");
+        app.favorites = crate::favorites::read(&file);
+        app.favorites_file = Some(file);
+        app.cards = crate::offload::vendors(std::path::Path::new("/sys/class/drm"));
+        let load = app.load();
+        (app, load)
+    }
+
+    /// The interface on `sources`, nothing read yet.
+    pub fn with_sources(sources: Sources, session: bool) -> Self {
+        let now = Instant::now();
+        Self {
+            screen: if sources.is_empty() {
+                Screen::NoSource
             } else {
-                Screen::NoSteam
+                Screen::Tab(Tab::Library)
             },
-            steam,
-            client,
+            sources,
             full: Full::default(),
             quick: Quick::default(),
+            loaded: false,
             sheet: None,
             focus: Focus::at(1, 0),
-            home_focus: Focus::at(1, 0),
-            covers: HashMap::new(),
-            heroes: HashMap::new(),
+            tab_focus: HashMap::new(),
+            last_tab: Tab::Library,
+            pictures: HashMap::new(),
+            asked: std::collections::HashSet::new(),
             busy: None,
             notice: None,
             queue: VecDeque::new(),
@@ -214,16 +273,21 @@ impl App {
             rates: HashMap::new(),
             starting: None,
             kept: None,
-            dedicated: !offload.is_empty(),
+            dedicated: false,
             controller: false,
             last_pad: None,
-            last_full: Instant::now(),
-            documents: documents::folder(&home, &config),
+            last_full: now,
+            documents: PathBuf::new(),
+            screen_size: Size::new(look::REFERENCE.0, look::REFERENCE.1),
+            motion: Motion::new(now),
+            favorites: Vec::new(),
+            favorites_file: None,
+            cards: (None, None),
+            clock: None,
+            crops: std::cell::RefCell::new(HashMap::new()),
             window: None,
             session,
-        };
-        let load = app.load();
-        (app, load)
+        }
     }
 
     pub fn open_window(
@@ -235,153 +299,286 @@ impl App {
         Task::batch([open, window::maximize(id, true)])
     }
 
+    /// The interface's scale: the board's sizes grow with the screen (a television at 1080p),
+    /// never below 1.
+    pub fn scale_factor(&self) -> f32 {
+        let (w, h) = look::REFERENCE;
+        (self.screen_size.width / w)
+            .min(self.screen_size.height / h)
+            .clamp(1.0, look::MAX_SCALE)
+    }
+
+    /// The window's size as the view lays it out.
+    pub fn logical(&self) -> Size {
+        let scale = self.scale_factor();
+        Size::new(
+            self.screen_size.width / scale,
+            self.screen_size.height / scale,
+        )
+    }
+
     fn load(&self) -> Task<Message> {
-        let Some(steam) = self.steam.clone() else {
+        if self.sources.is_empty() {
             return Task::none();
-        };
+        }
+        let sources = self.sources.clone();
         Task::perform(
             async move {
-                Box::new(Full {
-                    games: steam.games(),
-                    libraries: steam.libraries(),
-                    tools: proton::tools(&steam),
-                    signed_in: steam.signed_in(),
-                })
+                let mut full = Full {
+                    signed_in: sources.iter().all(|s| s.signed_in()),
+                    ..Full::default()
+                };
+                for source in sources.iter() {
+                    let games = source.games();
+                    for game in games.iter().filter(|g| g.installed) {
+                        full.details
+                            .insert(game.id.clone(), source.details(&game.id));
+                    }
+                    full.games.extend(games);
+                    full.libraries.extend(source.libraries());
+                    full.tools.extend(source.tools());
+                    full.capabilities
+                        .insert(source.key().to_owned(), source.capabilities());
+                }
+                sort(&mut full.games);
+                Box::new(full)
             },
             Message::Loaded,
         )
     }
 
     fn refresh(&self) -> Task<Message> {
-        let Some(steam) = self.steam.clone() else {
+        if self.sources.is_empty() {
             return Task::none();
-        };
+        }
+        let sources = self.sources.clone();
         Task::perform(
             async move {
                 Box::new(Quick {
-                    manifests: steam.manifests(),
-                    running: steam.running(),
-                    signed_in: steam.signed_in(),
+                    downloads: sources.iter().flat_map(|s| s.downloads()).collect(),
+                    running: sources.iter().find_map(|s| s.running()),
+                    signed_in: sources.iter().all(|s| s.signed_in()),
                 })
             },
             Message::Refreshed,
         )
     }
 
-    /// The game of `appid`, as last read.
-    pub fn game(&self, appid: u32) -> Option<&Game> {
-        self.full.games.iter().find(|g| g.appid == appid)
+    pub fn source(&self, id: &Id) -> Option<&dyn Source> {
+        source::source_of(&self.sources, id)
     }
 
-    /// The manifest of a game, as read a second ago.
-    pub fn manifest(&self, appid: u32) -> Option<&games::steam::Manifest> {
+    pub fn capabilities(&self, id: &Id) -> Capabilities {
+        self.full
+            .capabilities
+            .get(id.source())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The game of `id`, as last read.
+    pub fn game(&self, id: &Id) -> Option<&Listed> {
+        self.full.games.iter().find(|g| &g.id == id)
+    }
+
+    /// Where the download of `id` stands, as read a second ago.
+    pub fn progress(&self, id: &Id) -> Option<Progress> {
         self.quick
-            .manifests
+            .downloads
             .iter()
-            .find(|m| m.appid == appid)
-            .or_else(|| self.game(appid).and_then(|g| g.manifest.as_ref()))
+            .find(|(d, _)| d == id)
+            .map(|(_, p)| *p)
     }
 
-    /// The games a section shows.
-    pub fn shown(&self, section: Section) -> Vec<&Game> {
+    pub fn queued(&self, id: &Id) -> bool {
+        self.queue.iter().any(|(q, _)| q == id)
+    }
+
+    /// Ready to play: installed, and no download of it under way.
+    pub fn playable(&self, id: &Id) -> bool {
+        self.game(id).is_some_and(|g| g.installed) && self.progress(id).is_none()
+    }
+
+    /// The games of the downloads' shelf of the home.
+    pub fn downloading(&self) -> Vec<&Listed> {
+        self.full
+            .games
+            .iter()
+            .filter(|g| self.queued(&g.id) || self.progress(&g.id).is_some())
+            .collect()
+    }
+
+    /// The games of a tab's grid.
+    pub fn grid(&self, tab: Tab) -> Vec<&Listed> {
         let games = self.full.games.iter();
-        match section {
-            Section::Library => games.collect(),
-            Section::Recent => games.filter(|g| g.last_played > 0).take(12).collect(),
-            Section::Downloads => games
-                .filter(|g| {
-                    self.queue.iter().any(|(id, _)| *id == g.appid)
-                        || self
-                            .manifest(g.appid)
-                            .is_some_and(|m| m.status() != Status::Installed)
-                })
-                .collect(),
+        match tab {
+            Tab::Library => games.collect(),
+            Tab::Recent => games.filter(|g| g.last_played.is_some()).collect(),
+            Tab::Favorites => games.filter(|g| self.favorites.contains(&g.id)).collect(),
+            Tab::Downloads => Vec::new(),
         }
     }
 
-    /// The game of « Reprendre »: the last played that is installed.
-    pub fn hero(&self) -> Option<&Game> {
-        self.full.games.iter().find(|g| {
-            g.last_played > 0
-                && self
-                    .manifest(g.appid)
-                    .is_some_and(|m| m.status() == Status::Installed)
-        })
+    /// The row of the home where the grid starts: after the header, the hero and the
+    /// downloads' shelf when there is one.
+    pub fn grid_start(&self) -> usize {
+        match self.screen {
+            Screen::Tab(Tab::Library) => {
+                if self.downloading().is_empty() {
+                    2
+                } else {
+                    3
+                }
+            }
+            _ => 1,
+        }
+    }
+
+    /// The game of the hero: the last played that is ready.
+    pub fn hero(&self) -> Option<&Listed> {
+        self.full
+            .games
+            .iter()
+            .find(|g| g.last_played.is_some() && self.playable(&g.id))
+            .or_else(|| self.full.games.iter().find(|g| self.playable(&g.id)))
+    }
+
+    /// The downloads, the one under way first, then the queue.
+    pub fn downloads(&self) -> Vec<&Listed> {
+        let mut shown: Vec<&Listed> = self
+            .quick
+            .downloads
+            .iter()
+            .filter_map(|(id, _)| self.game(id))
+            .collect();
+        shown.extend(self.queue.iter().filter_map(|(id, _)| self.game(id)));
+        shown
     }
 
     /// The parts of the screen, in rows, as the view draws them.
     pub fn targets(&self) -> Vec<Vec<Target>> {
-        if let (Screen::Game(appid), Some(sheet)) = (self.screen, self.sheet) {
-            return self.sheet_targets(appid, sheet);
+        if let (Screen::Game(id), Some(sheet)) = (&self.screen, self.sheet) {
+            return self.sheet_targets(id, sheet);
         }
-        match self.screen {
-            Screen::NoSteam => vec![vec![Target::Desktop]],
+        let header = || -> Vec<Target> {
+            std::iter::once(Target::Desktop)
+                .chain(Tab::ALL.into_iter().map(Target::Tab))
+                .collect()
+        };
+        match &self.screen {
+            Screen::NoSource => vec![vec![Target::Desktop]],
             Screen::SignIn => vec![vec![Target::Desktop], vec![Target::SignIn]],
-            Screen::Home(section) => {
-                let mut rows = vec![
-                    std::iter::once(Target::Desktop)
-                        .chain(Section::ALL.into_iter().map(Target::Section))
-                        .collect(),
-                ];
-                if section != Section::Downloads
-                    && let Some(hero) = self.hero()
-                {
-                    rows.push(vec![Target::Play(hero.appid), Target::Open(hero.appid)]);
-                } else {
-                    rows.push(Vec::new());
+            Screen::Tab(tab @ (Tab::Library | Tab::Recent | Tab::Favorites)) => {
+                let mut rows = vec![header()];
+                if *tab == Tab::Library {
+                    rows.push(match self.hero() {
+                        Some(hero) => {
+                            vec![Target::Play(hero.id.clone()), Target::Open(hero.id.clone())]
+                        }
+                        None => Vec::new(),
+                    });
+                    let downloading = self.downloading();
+                    if !downloading.is_empty() {
+                        rows.push(
+                            downloading
+                                .iter()
+                                .map(|g| Target::Open(g.id.clone()))
+                                .collect(),
+                        );
+                    }
                 }
-                let shown = self.shown(section);
-                for line in shown.chunks(sherlock_ui::games::COLUMNS) {
-                    rows.push(line.iter().map(|g| Target::Open(g.appid)).collect());
+                for line in self.grid(*tab).chunks(look::COLUMNS) {
+                    rows.push(line.iter().map(|g| Target::Open(g.id.clone())).collect());
                 }
                 rows
             }
-            Screen::Game(appid) => self.game_targets(appid),
+            Screen::Tab(Tab::Downloads) => {
+                let mut rows = vec![header()];
+                let downloads = self.downloads();
+                if !downloads.is_empty() && self.pausable() {
+                    rows.push(vec![if self.paused {
+                        Target::Continue
+                    } else {
+                        Target::Pause
+                    }]);
+                }
+                for game in downloads {
+                    rows.push(vec![
+                        Target::Open(game.id.clone()),
+                        Target::CancelDownload(game.id.clone()),
+                    ]);
+                }
+                rows
+            }
+            Screen::Game(id) => self.game_targets(id),
         }
     }
 
-    fn game_targets(&self, appid: u32) -> Vec<Vec<Target>> {
+    /// Whether a source of the downloads can pause them.
+    fn pausable(&self) -> bool {
+        self.downloads()
+            .iter()
+            .any(|g| self.capabilities(&g.id).pause)
+    }
+
+    pub fn game_targets(&self, id: &Id) -> Vec<Vec<Target>> {
+        let can = self.capabilities(id);
         let mut main = Vec::new();
         let mut more = Vec::new();
-        match self.manifest(appid).map(|m| m.status()) {
-            None if self.queue.iter().any(|(id, _)| *id == appid) => {
-                main.push(Target::CancelDownload(appid));
+        let installed = self.game(id).is_some_and(|g| g.installed);
+        match self.progress(id).map(|p| p.status) {
+            None if self.queued(id) => main.push(Target::CancelDownload(id.clone())),
+            None if installed => {
+                if can.launch {
+                    main.push(Target::Play(id.clone()));
+                }
+                let offered = [
+                    (can.verify, Target::Verify(id.clone())),
+                    (
+                        can.relocate && self.full.libraries.len() > 1,
+                        Target::Sheet(Sheet::Move),
+                    ),
+                    (can.compat_tools, Target::Sheet(Sheet::Proton)),
+                    (can.repair_prefix, Target::Sheet(Sheet::Repair)),
+                    (can.uninstall, Target::Sheet(Sheet::Uninstall)),
+                ];
+                more.extend(offered.into_iter().filter(|(ok, _)| *ok).map(|(_, t)| t));
             }
-            None => main.push(Target::Sheet(Sheet::Install)),
-            Some(Status::Installed) => {
-                main.push(Target::Play(appid));
-                more.extend([
-                    Target::Verify(appid),
-                    Target::Sheet(Sheet::Move),
-                    Target::Sheet(Sheet::Proton),
-                    Target::Sheet(Sheet::Repair),
-                    Target::Sheet(Sheet::Uninstall),
-                ]);
-            }
+            None if can.install => main.push(Target::Sheet(Sheet::Install)),
+            None => {}
             Some(Status::Damaged) => {
-                main.push(Target::Verify(appid));
-                more.push(Target::Sheet(Sheet::Uninstall));
+                if can.verify {
+                    main.push(Target::Verify(id.clone()));
+                }
+                if can.uninstall {
+                    more.push(Target::Sheet(Sheet::Uninstall));
+                }
             }
-            Some(Status::Validating | Status::Uninstalling) => {}
+            Some(Status::Validating | Status::Uninstalling | Status::Installed) => {}
             Some(Status::Downloading | Status::Queued | Status::Paused) => {
-                main.push(if self.paused {
-                    Target::Continue
-                } else {
-                    Target::Pause
-                });
-                main.push(Target::CancelDownload(appid));
+                if can.pause {
+                    main.push(if self.paused {
+                        Target::Continue
+                    } else {
+                        Target::Pause
+                    });
+                }
+                main.push(Target::CancelDownload(id.clone()));
             }
+        }
+        if self.game(id).is_some() {
+            more.insert(0, Target::Favorite(id.clone()));
         }
         vec![vec![Target::Back], main, more]
     }
 
-    fn sheet_targets(&self, appid: u32, sheet: Sheet) -> Vec<Vec<Target>> {
+    fn sheet_targets(&self, id: &Id, sheet: Sheet) -> Vec<Vec<Target>> {
         let mut rows: Vec<Vec<Target>> = match sheet {
             Sheet::Install => (0..self.full.libraries.len())
                 .map(|i| vec![Target::Library(i)])
                 .collect(),
             Sheet::Move => {
-                let here = self.manifest(appid).map(|m| m.library.clone());
+                let here = self.installed_in(id);
                 self.full
                     .libraries
                     .iter()
@@ -400,7 +597,12 @@ impl App {
         rows
     }
 
-    fn rows(&self) -> Rows {
+    /// The library a game is installed in, if its source has libraries.
+    fn installed_in(&self, id: &Id) -> Option<PathBuf> {
+        self.source(id)?.library_of(id)
+    }
+
+    pub fn rows(&self) -> Rows {
         Rows(self.targets().iter().map(Vec::len).collect())
     }
 
@@ -417,68 +619,93 @@ impl App {
         self.focused().as_ref() == Some(target)
     }
 
-    fn show(&mut self, screen: Screen) {
-        if let Screen::Home(_) = self.screen {
-            self.home_focus = self.focus;
+    /// The game the focus is on, or the page's.
+    pub fn focused_game(&self) -> Option<Id> {
+        if let Screen::Game(id) = &self.screen {
+            return Some(id.clone());
+        }
+        match self.focused() {
+            Some(Target::Open(id) | Target::Play(id) | Target::CancelDownload(id)) => Some(id),
+            _ => self.hero().map(|g| g.id.clone()),
+        }
+    }
+
+    fn show(&mut self, screen: Screen) -> Task<Message> {
+        if let Screen::Tab(tab) = self.screen {
+            self.tab_focus.insert(tab, self.focus);
+        }
+        if let Screen::Tab(tab) = screen {
+            self.last_tab = tab;
         }
         self.screen = screen;
         self.sheet = None;
-        self.focus = match screen {
-            Screen::Home(_) => self.home_focus,
-            Screen::Game(_) => Focus::at(1, 0),
+        self.focus = match &self.screen {
+            Screen::Tab(tab) => self.tab_focus.get(tab).copied().unwrap_or(Focus::at(1, 0)),
             _ => Focus::at(1, 0),
         }
         .clamp(&self.rows());
+        self.motion.screen_changed();
+        self.focus_changed()
     }
 
     fn open_sheet(&mut self, sheet: Sheet) {
         self.sheet = Some(sheet);
         self.focus = Focus::at(0, 0).clamp(&self.rows());
+        self.motion.focus_moved();
     }
 
-    fn back(&mut self) {
+    fn back(&mut self) -> Task<Message> {
         if self.sheet.take().is_some() {
             self.focus = Focus::at(1, 0).clamp(&self.rows());
+            self.motion.focus_moved();
         } else if let Screen::Game(_) = self.screen {
-            self.show(Screen::Home(Section::Library));
+            return self.show(Screen::Tab(self.last_tab));
         }
+        Task::none()
+    }
+
+    /// After the focus moved: the cover grows, the background follows, the shelf slides, the
+    /// pictures of the game come.
+    fn focus_changed(&mut self) -> Task<Message> {
+        self.motion.focus_moved();
+        let game = self.focused_game();
+        self.motion
+            .show_backdrop(game.as_ref().map(|g| g.as_str().to_owned()));
+        self.motion.parallax_to(self.focus.column);
+        if self.screen == Screen::Tab(Tab::Library) && self.grid_start() == 3 && self.focus.row == 2
+        {
+            let count = self.downloading().len();
+            let first = first_shown(self.focus.column, count, self.shelf_capacity());
+            let step = self.cell_width() + look::GRID_GAP;
+            self.motion.slide_to(2, first, step);
+        }
+        match game {
+            Some(id) => {
+                let mut wanted = vec![Picture::Backdrop];
+                if matches!(self.screen, Screen::Game(_)) {
+                    wanted.extend([Picture::Hero, Picture::Logo]);
+                }
+                if self.hero().is_some_and(|h| h.id == id) {
+                    wanted.extend([Picture::Hero, Picture::Logo]);
+                }
+                Task::batch(wanted.into_iter().map(|p| self.picture(&id, p)))
+            }
+            None => Task::none(),
+        }
+    }
+
+    /// How many covers of a shelf fit across the screen.
+    pub fn shelf_capacity(&self) -> usize {
+        look::COLUMNS
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Loaded(full) => {
-                self.last_full = Instant::now();
-                let wanted: Vec<u32> = full
-                    .games
-                    .iter()
-                    .map(|g| g.appid)
-                    .filter(|id| !self.covers.contains_key(id))
-                    .collect();
-                if !full.signed_in && self.screen != Screen::NoSteam {
-                    self.screen = Screen::SignIn;
-                    self.focus = Focus::at(1, 0);
-                }
-                self.full = *full;
-                self.focus = self.focus.clamp(&self.rows());
-                let mut tasks: Vec<Task<Message>> = wanted
-                    .into_iter()
-                    .map(|id| self.picture(id, Art::Portrait))
-                    .collect();
-                if let Some(hero) = self.hero().map(|g| g.appid) {
-                    tasks.push(self.picture(hero, Art::Hero));
-                }
-                if self.session && self.full.signed_in {
-                    tasks.push(self.client_call(
-                        |client| client.start().map(|()| t::DONE).map_err(|e| e.to_string()),
-                        false,
-                    ));
-                }
-                return Task::batch(tasks);
-            }
+            Message::Loaded(full) => return self.loaded(*full),
             Message::Refreshed(quick) => return self.refreshed(*quick),
             Message::Tick(now) => {
-                if let Some((_, since)) = self.starting
-                    && now.duration_since(since) > START_TIMEOUT
+                if let Some((_, since)) = &self.starting
+                    && now.duration_since(*since) > START_TIMEOUT
                 {
                     self.starting = None;
                 }
@@ -488,6 +715,7 @@ impl App {
                 }
                 return self.refresh();
             }
+            Message::Frame(now) => self.motion.now = now,
             Message::Press(press) => {
                 self.controller = true;
                 self.last_pad = Some((press, Instant::now()));
@@ -502,12 +730,10 @@ impl App {
                 }
             }
             Message::Activate(target) => return self.activate(target),
-            Message::Picture(appid, Art::Hero, Some(handle)) => {
-                self.heroes.insert(appid, handle);
+            Message::Picture(id, kind, Some(handle)) => {
+                self.pictures.insert((id, kind), handle);
             }
-            Message::Picture(appid, _, Some(handle)) => {
-                self.covers.insert(appid, handle);
-            }
+            Message::Picture(..) => {}
             Message::Done(result) => {
                 self.busy = None;
                 self.notice = Some(match result {
@@ -527,20 +753,65 @@ impl App {
                 }
             }
             Message::Left => {}
+            Message::Resized(size) => {
+                // The size at a scale of 1, whatever scale the window has now.
+                let scale = self.scale_factor();
+                self.screen_size = Size::new(size.width * scale, size.height * scale);
+            }
             Message::Closed(id) if Some(id) == self.window => return iced::exit(),
             _ => {}
         }
         Task::none()
     }
 
-    fn refreshed(&mut self, quick: Quick) -> Task<Message> {
+    fn loaded(&mut self, full: Full) -> Task<Message> {
+        self.last_full = Instant::now();
+        let first = !self.loaded;
+        self.loaded = true;
+        if !full.signed_in && self.screen != Screen::NoSource {
+            self.screen = Screen::SignIn;
+            self.focus = Focus::at(1, 0);
+        }
+        let covers: Vec<Id> = full.games.iter().map(|g| g.id.clone()).collect();
+        self.full = full;
+        self.focus = self.focus.clamp(&self.rows());
+        let mut tasks: Vec<Task<Message>> = covers
+            .iter()
+            .map(|id| self.picture(id, Picture::Cover))
+            .collect();
+        if let Some(hero) = self.hero().map(|g| g.id.clone()) {
+            tasks.push(self.picture(&hero, Picture::Hero));
+            tasks.push(self.picture(&hero, Picture::Logo));
+        }
+        if first {
+            self.motion.screen_changed();
+            tasks.push(self.focus_changed());
+        }
+        if self.session && self.full.signed_in {
+            let sources = self.sources.clone();
+            tasks.push(Task::perform(
+                async move {
+                    for source in sources.iter() {
+                        if let Err(error) = source.start_background() {
+                            tracing::warn!(%error, source = source.key(), "not started");
+                        }
+                    }
+                },
+                |()| Message::Left,
+            ));
+        }
+        Task::batch(tasks)
+    }
+
+    pub fn refreshed(&mut self, quick: Quick) -> Task<Message> {
         let now = Instant::now();
-        for manifest in &quick.manifests {
-            let Some((done, _)) = manifest.progress() else {
-                self.rates.remove(&manifest.appid);
+        for (id, progress) in &quick.downloads {
+            if progress.total == 0 {
+                self.rates.remove(id);
                 continue;
-            };
-            let rate = self.rates.entry(manifest.appid).or_insert(Rate {
+            }
+            let done = progress.done;
+            let rate = self.rates.entry(id.clone()).or_insert(Rate {
                 seen: (now, done),
                 speed: 0.0,
             });
@@ -556,21 +827,26 @@ impl App {
             }
         }
         let new_game = quick
-            .manifests
+            .downloads
             .iter()
-            .any(|m| self.game(m.appid).is_none_or(|g| g.manifest.is_none()));
+            .any(|(id, _)| self.game(id).is_none());
+        let finished = self
+            .quick
+            .downloads
+            .iter()
+            .any(|(id, _)| !quick.downloads.iter().any(|(d, _)| d == id));
         let signed_in_now = quick.signed_in && !self.quick.signed_in;
         let mut tasks = Vec::new();
-        match (self.quick.running, quick.running) {
-            (None, Some(appid)) => {
-                tracing::info!(appid, "a game started");
+        match (&self.quick.running, &quick.running) {
+            (None, Some(id)) => {
+                tracing::info!(game = id.as_str(), "a game started");
                 tasks.push(Task::perform(
                     async { crate::surroundings::enter() },
                     Message::Entered,
                 ));
             }
-            (Some(appid), None) => {
-                tracing::info!(appid, "the game ended");
+            (Some(id), None) => {
+                tracing::info!(game = id.as_str(), "the game ended");
                 if let Some(kept) = self.kept.take() {
                     tasks.push(Task::perform(
                         async move { crate::surroundings::leave(kept) },
@@ -580,32 +856,26 @@ impl App {
             }
             _ => {}
         }
-        if let Some((appid, _)) = self.starting
-            && quick.running == Some(appid)
+        if let Some((id, _)) = &self.starting
+            && quick.running.as_ref() == Some(id)
         {
             self.starting = None;
         }
         self.quick = quick;
         if self.screen == Screen::SignIn && self.quick.signed_in {
             sign_in_mark(false);
-            self.show(Screen::Home(Section::Library));
+            tasks.push(self.show(Screen::Tab(Tab::Library)));
         }
-        if new_game || signed_in_now {
+        if new_game || finished || signed_in_now {
             tasks.push(self.load());
         }
-        // The next install of the queue, once Steam downloads nothing.
-        let downloading = self.quick.manifests.iter().any(|m| {
-            matches!(
-                m.status(),
-                Status::Downloading | Status::Queued | Status::Paused
-            )
-        });
-        if !downloading
+        // The next install of the queue, once nothing downloads.
+        if self.quick.downloads.is_empty()
             && !self.paused
             && self.busy.is_none()
-            && let Some((appid, library)) = self.queue.pop_front()
+            && let Some((id, library)) = self.queue.pop_front()
         {
-            tasks.push(self.install_now(appid, library));
+            tasks.push(self.install_now(id, library));
         }
         self.focus = self.focus.clamp(&self.rows());
         Task::batch(tasks)
@@ -614,33 +884,45 @@ impl App {
     fn press(&mut self, press: Press) -> Task<Message> {
         match press {
             Press::Move(direction) => {
-                self.focus = self.focus.moved(&self.rows(), direction);
+                let moved = self.focus.moved(&self.rows(), direction);
+                if moved != self.focus {
+                    self.focus = moved;
+                    return self.focus_changed();
+                }
             }
             Press::Select => {
                 if let Some(target) = self.focused() {
                     return self.activate(target);
                 }
             }
-            Press::Back => self.back(),
+            Press::Back => return self.back(),
             Press::Options => {
-                if let Some(Target::Open(appid) | Target::Play(appid)) = self.focused() {
-                    self.show(Screen::Game(appid));
+                if let Some(Target::Open(id) | Target::Play(id)) = self.focused() {
+                    return self.open_game(id);
                 }
             }
             Press::Previous | Press::Next => {
-                if let Screen::Home(section) = self.screen {
-                    let i = Section::ALL.iter().position(|s| *s == section).unwrap_or(0);
-                    let next = match press {
-                        Press::Next => (i + 1).min(Section::ALL.len() - 1),
-                        _ => i.saturating_sub(1),
-                    };
-                    self.screen = Screen::Home(Section::ALL[next]);
-                    self.focus = Focus::at(0, next + 1);
+                let tab = match &self.screen {
+                    Screen::Tab(tab) => *tab,
+                    Screen::Game(_) if self.sheet.is_none() => self.last_tab,
+                    _ => return Task::none(),
+                };
+                let i = Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0);
+                let next = match press {
+                    Press::Next => (i + 1).min(Tab::ALL.len() - 1),
+                    _ => i.saturating_sub(1),
+                };
+                if Screen::Tab(Tab::ALL[next]) != self.screen {
+                    return self.show(Screen::Tab(Tab::ALL[next]));
                 }
             }
-            Press::Home => self.show(Screen::Home(Section::Library)),
+            Press::Home => return self.show(Screen::Tab(Tab::Library)),
         }
         Task::none()
+    }
+
+    fn open_game(&mut self, id: Id) -> Task<Message> {
+        self.show(Screen::Game(id))
     }
 
     fn activate(&mut self, target: Target) -> Task<Message> {
@@ -656,104 +938,94 @@ impl App {
         }
         match target {
             Target::Desktop => return self.desktop(),
-            Target::Section(section) => {
-                self.screen = Screen::Home(section);
-                self.focus = self.focus.clamp(&self.rows());
-            }
-            Target::Open(appid) => {
-                self.show(Screen::Game(appid));
-                if !self.heroes.contains_key(&appid) {
-                    return self.picture(appid, Art::Hero);
+            Target::Tab(tab) => {
+                if self.screen != Screen::Tab(tab) {
+                    return self.show(Screen::Tab(tab));
                 }
             }
-            Target::Play(appid) => return self.play(appid),
+            Target::Open(id) => return self.open_game(id),
+            Target::Play(id) => return self.play(id),
             Target::Sheet(sheet) => self.open_sheet(sheet),
             Target::Library(index) => return self.library_chosen(index),
             Target::Pause => {
                 self.paused = true;
-                return self.client_call(
-                    |client| client.stop().map(|()| t::PAUSED).map_err(|e| e.to_string()),
-                    true,
+                return self.on_sources(
+                    "",
+                    |s| s.capabilities().pause,
+                    |s| s.pause_downloads(),
+                    t::PAUSED,
                 );
             }
             Target::Continue => {
                 self.paused = false;
-                return self.client_call(
-                    |client| client.start().map(|()| t::DONE).map_err(|e| e.to_string()),
-                    true,
+                return self.on_sources(
+                    "",
+                    |s| s.capabilities().pause,
+                    |s| s.resume_downloads(),
+                    t::DONE,
                 );
             }
-            Target::CancelDownload(appid) => {
-                self.queue.retain(|(id, _)| *id != appid);
-                if let Some(manifest) = self.manifest(appid).cloned() {
-                    return self.with_client_stopped(t::CANCEL.get().to_owned(), move || {
-                        ops::uninstall(&manifest).map_err(|e| e.to_string())?;
-                        Ok(t::DONE)
+            Target::CancelDownload(id) => {
+                self.queue.retain(|(q, _)| *q != id);
+                if self.progress(&id).is_some() {
+                    return self.change(id, t::CANCEL.get().to_owned(), None, |s, id| {
+                        s.uninstall(id).map(|()| t::DONE)
                     });
                 }
             }
-            Target::Verify(appid) => {
-                return self.client_call(
-                    move |client| {
-                        client
-                            .open(Address::Validate(appid))
-                            .map(|()| t::VALIDATING)
-                            .map_err(|e| e.to_string())
-                    },
-                    false,
-                );
+            Target::Verify(id) => {
+                return self.change(id, t::VALIDATING.get().to_owned(), None, |s, id| {
+                    s.verify(id).map(|()| t::VALIDATING)
+                });
             }
             Target::Tool(tool) => {
-                let (Screen::Game(appid), Some(steam)) = (self.screen, self.steam.clone()) else {
+                let Screen::Game(id) = self.screen.clone() else {
                     return Task::none();
                 };
                 self.sheet = None;
-                let config = proton::config_file(&steam);
-                return self.with_client_stopped(t::STEAM_RESTART.get().to_owned(), move || {
-                    ops::choose_tool(&config, appid, tool.as_deref()).map_err(|e| e.to_string())?;
-                    Ok(t::DONE)
+                return self.change(id, t::STEAM_RESTART.get().to_owned(), None, move |s, id| {
+                    s.choose_tool(id, tool.as_deref()).map(|()| t::DONE)
                 });
             }
             Target::Confirm => return self.confirm(),
-            Target::Back => self.back(),
+            Target::Favorite(id) => {
+                if let Some(at) = self.favorites.iter().position(|f| *f == id) {
+                    self.favorites.remove(at);
+                } else {
+                    self.favorites.push(id);
+                }
+                if let Some(file) = &self.favorites_file
+                    && let Err(error) = crate::favorites::write(file, &self.favorites)
+                {
+                    tracing::warn!(%error, "the favorites are not written");
+                }
+            }
+            Target::Back => return self.back(),
             Target::SignIn => {
                 sign_in_mark(true);
-                return self.client_call(
-                    |client| {
-                        client
-                            .start()
-                            .map(|()| t::SIGN_IN)
-                            .map_err(|e| e.to_string())
-                    },
-                    false,
-                );
+                return self.on_sources("", |_| true, |s| s.start_background(), t::SIGN_IN);
             }
         }
         Task::none()
     }
 
     fn confirm(&mut self) -> Task<Message> {
-        let (Screen::Game(appid), Some(sheet)) = (self.screen, self.sheet) else {
-            return Task::none();
-        };
-        let Some(manifest) = self.manifest(appid).cloned() else {
+        let (Screen::Game(id), Some(sheet)) = (self.screen.clone(), self.sheet) else {
             return Task::none();
         };
         self.sheet = None;
         match sheet {
             Sheet::Uninstall => {
-                self.show(Screen::Home(Section::Library));
-                self.with_client_stopped(t::UNINSTALLING.get().to_owned(), move || {
-                    ops::uninstall(&manifest).map_err(|e| e.to_string())?;
-                    Ok(t::DONE)
-                })
+                let shown = self.show(Screen::Tab(self.last_tab));
+                let change = self.change(id, t::UNINSTALLING.get().to_owned(), None, |s, id| {
+                    s.uninstall(id).map(|()| t::DONE)
+                });
+                Task::batch([shown, change])
             }
             Sheet::Repair => {
                 let stamp = stamp();
-                self.with_client_stopped(t::WORKING.get().to_owned(), move || {
-                    ops::repair_prefix(&manifest.library, appid, &stamp)
-                        .map_err(|e| e.to_string())?;
-                    Ok(t::DONE)
+                self.change(id, t::WORKING.get().to_owned(), None, move |s, id| {
+                    s.repair_prefix(id, &stamp).map(|()| t::DONE)
                 })
             }
             _ => Task::none(),
@@ -761,7 +1033,7 @@ impl App {
     }
 
     fn library_chosen(&mut self, index: usize) -> Task<Message> {
-        let (Screen::Game(appid), Some(sheet)) = (self.screen, self.sheet) else {
+        let (Screen::Game(id), Some(sheet)) = (self.screen.clone(), self.sheet) else {
             return Task::none();
         };
         let Some(library) = self.full.libraries.get(index).map(|l| l.path.clone()) else {
@@ -770,89 +1042,60 @@ impl App {
         self.sheet = None;
         match sheet {
             Sheet::Install => {
-                let downloading = self
-                    .quick
-                    .manifests
-                    .iter()
-                    .any(|m| m.status() != Status::Installed);
-                if downloading || self.busy.is_some() || self.paused {
-                    self.queue.push_back((appid, library));
+                if !self.quick.downloads.is_empty() || self.busy.is_some() || self.paused {
+                    self.queue.push_back((id, library));
                     self.notice = Some(t::QUEUED.get().to_owned());
                     Task::none()
                 } else {
-                    self.install_now(appid, library)
+                    self.install_now(id, library)
                 }
             }
             Sheet::Move => {
-                let Some(manifest) = self.manifest(appid).cloned() else {
-                    return Task::none();
-                };
-                let total = ops::size(&manifest.folder());
+                let total = self.game(&id).and_then(|g| g.size).unwrap_or(0);
                 let done = Arc::new(AtomicU64::new(0));
                 let seen = done.clone();
-                let busy = Busy {
-                    label: t::MOVE.get().to_owned(),
-                    bytes: Some((done, total)),
-                };
-                self.with_client_stopped_busy(busy, move || {
-                    ops::move_to(&manifest, &library, &mut |bytes| {
-                        seen.store(bytes, Ordering::Relaxed)
-                    })
-                    .map_err(|e| e.to_string())?;
-                    Ok(t::DONE)
-                })
+                self.change(
+                    id,
+                    t::MOVE.get().to_owned(),
+                    Some((done, total)),
+                    move |s, id| {
+                        s.relocate(id, &library, &mut |bytes| {
+                            seen.store(bytes, Ordering::Relaxed)
+                        })
+                        .map(|()| t::DONE)
+                    },
+                )
             }
             _ => Task::none(),
         }
     }
 
-    /// Writes the manifest of `appid` in `library` and starts the client again, which then
-    /// downloads it (ADR 0062).
-    fn install_now(&mut self, appid: u32, library: PathBuf) -> Task<Message> {
-        let Some(game) = self.game(appid).cloned() else {
-            return Task::none();
-        };
-        let Some(installdir) = game.installdir.clone() else {
-            // Without its folder's name, Steam's own dialog asks it, shown in our frame.
-            return self.client_call(
-                move |client| {
-                    client
-                        .open(Address::Install(appid))
-                        .map(|()| t::INSTALL)
-                        .map_err(|e| e.to_string())
-                },
-                false,
-            );
-        };
-        self.with_client_stopped(t::STEAM_RESTART.get().to_owned(), move || {
-            ops::queue_install(&library, appid, &game.name, &installdir)
-                .map_err(|e| e.to_string())?;
-            Ok(t::QUEUED)
+    /// Asks the source of `id` to install it in `library`.
+    fn install_now(&mut self, id: Id, library: PathBuf) -> Task<Message> {
+        self.change(id, t::STEAM_RESTART.get().to_owned(), None, move |s, id| {
+            s.install_game(id, &library).map(|()| t::QUEUED)
         })
     }
 
-    fn play(&mut self, appid: u32) -> Task<Message> {
-        let Some(manifest) = self.manifest(appid).cloned() else {
+    fn play(&mut self, id: Id) -> Task<Message> {
+        let Some(source) = self.source(&id) else {
             return Task::none();
         };
-        self.starting = Some((appid, Instant::now()));
+        let launch = source.launch(&id);
+        self.starting = Some((id.clone(), Instant::now()));
         let documents = self.documents.clone();
-        let Some(client) = self.client.clone() else {
-            return Task::none();
-        };
+        let sources = self.sources.clone();
         Task::perform(
             async move {
+                let source = source::source_of(&sources, &id).ok_or("")?;
                 // The prefix's Documents are the user's before the game reads them.
-                let compatdata = ops::prefix(&manifest.library, appid);
-                if let Err(error) = documents::link(&compatdata, &documents, appid) {
-                    tracing::warn!(%error, appid, "the prefix's Documents are not linked");
+                if let Err(error) = source.before_launch(&id, &documents) {
+                    tracing::warn!(%error, game = id.as_str(), "not ready before the launch");
                 }
-                client
-                    .open(Address::Run(appid))
-                    .map(|()| t::STARTING)
-                    .map_err(|e| e.to_string())
+                let launch = launch.map_err(|e| e.to_string())?;
+                spawn(&launch).map(|()| t::STARTING)
             },
-            |result| match result {
+            |result: Result<Tr, String>| match result {
                 Ok(_) => Message::Tick(Instant::now()),
                 Err(reason) => Message::Done(Err(reason)),
             },
@@ -879,78 +1122,128 @@ impl App {
         Task::none()
     }
 
-    /// Runs `call` with the client off the interface thread; `busy` shows it under way.
-    fn client_call(
+    /// Runs `call` on every source that `which` keeps, off the interface thread.
+    fn on_sources(
         &mut self,
-        call: impl FnOnce(&Client) -> Result<Tr, String> + Send + 'static,
-        busy: bool,
+        _label: &str,
+        which: fn(&dyn Source) -> bool,
+        call: fn(&dyn Source) -> Result<(), source::Error>,
+        said: Tr,
     ) -> Task<Message> {
-        let Some(client) = self.client.clone() else {
-            return Task::none();
-        };
-        if busy {
-            self.busy = Some(Busy {
-                label: t::WORKING.get().to_owned(),
-                bytes: None,
-            });
-        }
-        Task::perform(async move { call(&client) }, Message::Done)
-    }
-
-    fn with_client_stopped(
-        &mut self,
-        label: String,
-        change: impl FnOnce() -> Result<Tr, String> + Send + 'static,
-    ) -> Task<Message> {
-        self.with_client_stopped_busy(Busy { label, bytes: None }, change)
-    }
-
-    /// Stops the client, makes `change` to its files, starts it again (unless paused).
-    fn with_client_stopped_busy(
-        &mut self,
-        busy: Busy,
-        change: impl FnOnce() -> Result<Tr, String> + Send + 'static,
-    ) -> Task<Message> {
-        let Some(client) = self.client.clone() else {
-            return Task::none();
-        };
         if self.busy.is_some() {
             self.notice = Some(t::WORKING.get().to_owned());
             return Task::none();
         }
-        self.busy = Some(busy);
-        let paused = self.paused;
+        self.busy = Some(Busy {
+            label: t::WORKING.get().to_owned(),
+            bytes: None,
+        });
+        let sources = self.sources.clone();
         Task::perform(
             async move {
-                client.stop().map_err(|e| e.to_string())?;
-                let result = change();
-                if !paused {
-                    client.start().map_err(|e| e.to_string())?;
+                for source in sources.iter().filter(|s| which(s.as_ref())) {
+                    call(source.as_ref()).map_err(|e| e.to_string())?;
                 }
-                result
+                Ok(said)
             },
             Message::Done,
         )
     }
 
-    /// Decodes a piece of art of `appid` off the interface thread.
-    fn picture(&self, appid: u32, art: Art) -> Task<Message> {
-        let Some(path) = self.steam.as_ref().and_then(|s| s.art(appid, art)) else {
+    /// Runs a change of `id`'s source off the interface thread, shown under way.
+    fn change(
+        &mut self,
+        id: Id,
+        label: String,
+        bytes: Option<(Arc<AtomicU64>, u64)>,
+        call: impl FnOnce(&dyn Source, &Id) -> Result<Tr, source::Error> + Send + 'static,
+    ) -> Task<Message> {
+        if self.busy.is_some() {
+            self.notice = Some(t::WORKING.get().to_owned());
             return Task::none();
-        };
-        let height = match art {
-            Art::Hero => sherlock_ui::games::HERO_PIXELS,
-            _ => sherlock_ui::games::COVER_PIXELS,
-        };
+        }
+        self.busy = Some(Busy { label, bytes });
+        let sources = self.sources.clone();
         Task::perform(
-            async move { crate::picture::decode(&path, height) },
-            move |handle| Message::Picture(appid, art, handle),
+            async move {
+                let source = source::source_of(&sources, &id).ok_or_else(|| format!("{id}"))?;
+                call(source, &id).map_err(|e| e.to_string())
+            },
+            Message::Done,
         )
     }
 
+    /// Decodes a picture of `id` off the interface thread, once.
+    fn picture(&mut self, id: &Id, kind: Picture) -> Task<Message> {
+        let key = (id.clone(), kind);
+        if self.asked.contains(&key) {
+            return Task::none();
+        }
+        self.asked.insert(key);
+        let art = match kind {
+            Picture::Cover => Art::Portrait,
+            Picture::Hero | Picture::Backdrop => Art::Hero,
+            Picture::Logo => Art::Logo,
+        };
+        let path = self.source(id).and_then(|s| {
+            s.art(id, art).or_else(|| {
+                (kind == Picture::Backdrop)
+                    .then(|| s.art(id, Art::Header))
+                    .flatten()
+            })
+        });
+        let Some(path) = path else {
+            return Task::none();
+        };
+        let id = id.clone();
+        Task::perform(
+            async move {
+                match kind {
+                    Picture::Backdrop => crate::picture::backdrop(&path),
+                    Picture::Hero => crate::picture::decode(&path, look::HERO_PIXELS),
+                    Picture::Logo => crate::picture::decode(&path, look::LOGO_PIXELS),
+                    Picture::Cover => crate::picture::decode(&path, look::COVER_PIXELS),
+                }
+            },
+            move |handle| Message::Picture(id, kind, handle),
+        )
+    }
+
+    /// `pic` cropped to fill a `width` by `height` box, made once per size.
+    pub fn fitted(
+        &self,
+        pic: &crate::picture::Pic,
+        width: f32,
+        height: f32,
+        radius: f32,
+    ) -> iced::widget::image::Handle {
+        let key = (
+            pic.key(),
+            width.round() as u32,
+            height.round() as u32 * 64 + radius.round() as u32,
+        );
+        let mut crops = self.crops.borrow_mut();
+        if crops.len() > look::CROPS_KEPT {
+            crops.clear();
+        }
+        crops
+            .entry(key)
+            .or_insert_with(|| pic.cropped(width, height, radius))
+            .clone()
+    }
+
+    pub fn handle(&self, id: &Id, kind: Picture) -> Option<&crate::picture::Pic> {
+        self.pictures.get(&(id.clone(), kind))
+    }
+
     pub fn subscription(&self) -> Subscription<Message> {
-        let tick = if self.steam.is_some() {
+        let tick = if self.sources.is_empty() {
+            Subscription::none()
+        } else {
             Subscription::run(ticks).map(Message::Tick)
+        };
+        let frames = if self.motion.moving(!self.loaded) {
+            window::frames().map(Message::Frame)
         } else {
             Subscription::none()
         };
@@ -973,24 +1266,68 @@ impl App {
                 };
                 Some(Message::Key(press))
             }
+            Event::Window(window::Event::Resized(size)) => Some(Message::Resized(size)),
             Event::Window(window::Event::Closed) => Some(Message::Closed(id)),
             _ => None,
         });
         Subscription::batch([
             tick,
+            frames,
             keys,
             Subscription::run(pad::presses).map(Message::Press),
         ])
     }
 
     /// The bytes per second and the seconds left of a download.
-    pub fn rate(&self, appid: u32) -> Option<(f64, Option<u64>)> {
-        let rate = self.rates.get(&appid)?;
-        let (done, total) = self.manifest(appid)?.progress()?;
-        let left =
-            (rate.speed > 1.0).then(|| (total.saturating_sub(done) as f64 / rate.speed) as u64);
+    pub fn rate(&self, id: &Id) -> Option<(f64, Option<u64>)> {
+        let rate = self.rates.get(id)?;
+        let progress = self.progress(id)?;
+        let left = (rate.speed > 1.0)
+            .then(|| (progress.total.saturating_sub(progress.done) as f64 / rate.speed) as u64);
         Some((rate.speed, left))
     }
+}
+
+/// The first cover shown of a shelf of `count` covers, `shown` at once, `focus` focused: the
+/// focused one is kept away from the right edge, one cover before it peeking.
+pub fn first_shown(focus: usize, count: usize, shown: usize) -> usize {
+    if count <= shown {
+        return 0;
+    }
+    let keep = shown.saturating_sub(2);
+    focus.saturating_sub(keep).min(count - shown)
+}
+
+/// The last played first, then by name.
+fn sort(games: &mut [Listed]) {
+    let played = |g: &Listed| match g.last_played {
+        Some(source::LastPlayed::Seconds(s)) => s,
+        Some(source::LastPlayed::Text(_)) => 1,
+        None => 0,
+    };
+    games.sort_by(|a, b| {
+        played(b)
+            .cmp(&played(a))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+}
+
+/// Starts a game's launcher, in a process group of its own, reaped on a thread.
+fn spawn(launch: &source::Launch) -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+    let mut command = std::process::Command::new(&launch.program);
+    command
+        .args(&launch.args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    sherlock_ui::gpu::for_child(&mut command);
+    let mut child = command
+        .process_group(0)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// An instant every `QUICK`, on a thread that ends once nobody listens.
@@ -1047,4 +1384,4 @@ fn stamp() -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

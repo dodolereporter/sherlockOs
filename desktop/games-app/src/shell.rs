@@ -35,6 +35,7 @@ pub fn run(session: bool) -> Result<(), iced_exwlshell::Error> {
             text_color: sherlock_ui::color::palette().text_primary.into(),
         })
         .subscription(App::subscription)
+        .scale_factor(|app: &App, _| app.scale_factor())
         .settings(settings())
         .wl_settings(ExWlSettings {
             layer_settings: LayerShellSettings {

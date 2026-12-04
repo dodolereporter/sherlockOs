@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{
-    Art, Capabilities, Error, Id, Install, LastPlayed, Launch, Library, Listed, Places, Played,
-    Progress, Source, Status, Tool,
+    Art, Capabilities, Details, Error, Id, Install, LastPlayed, Launch, Library, Listed, Places,
+    Played, Progress, Runtime, Settings, Source, Status, Tool,
 };
 use crate::client::{Address, Client};
 use crate::steam::{FLATPAK, Manifest, Steam};
-use crate::{ops, proton};
+use crate::{documents, ops, proton};
 
 pub const KEY: &str = "steam";
 /// Bytes read of a Proton log's end, at most.
@@ -148,6 +148,10 @@ impl Source for SteamSource {
         self.steam.libraries()
     }
 
+    fn library_of(&self, id: &Id) -> Option<PathBuf> {
+        self.manifest(id).ok().map(|m| m.library)
+    }
+
     fn art(&self, id: &Id, art: Art) -> Option<PathBuf> {
         self.steam.art(appid(id)?, art)
     }
@@ -186,6 +190,53 @@ impl Source for SteamSource {
         let address = Address::Run(appid).url();
         self.places
             .launcher(self.install(), "steam", FLATPAK, vec![address])
+    }
+
+    fn downloads(&self) -> Vec<(Id, Progress)> {
+        self.steam
+            .manifests()
+            .into_iter()
+            .filter(|m| m.status() != Status::Installed)
+            .map(|m| {
+                let (done, total) = m.progress().unwrap_or((0, 0));
+                let progress = Progress {
+                    status: m.status(),
+                    done,
+                    total,
+                };
+                (id(m.appid), progress)
+            })
+            .collect()
+    }
+
+    fn configure(&mut self, settings: &Settings) {
+        self.client.offload = settings.offload.clone();
+        self.client.prepare = settings.prepare;
+    }
+
+    fn before_launch(&self, id: &Id, documents: &Path) -> Result<(), Error> {
+        let manifest = self.manifest(id)?;
+        let compatdata = ops::prefix(&manifest.library, manifest.appid);
+        documents::link(&compatdata, documents, manifest.appid)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    fn details(&self, id: &Id) -> Details {
+        let Ok(manifest) = self.manifest(id) else {
+            return Details::default();
+        };
+        let compatdata = ops::prefix(&manifest.library, manifest.appid);
+        if !compatdata.join("pfx").is_dir() {
+            return Details {
+                runtime: Runtime::Native,
+                documents_linked: None,
+            };
+        }
+        Details {
+            runtime: Runtime::Compat,
+            documents_linked: Some(documents::of_prefix(&compatdata).is_symlink()),
+        }
     }
 
     /// The end of Proton's log (`~/steam-<appid>.log`, written when the game runs with

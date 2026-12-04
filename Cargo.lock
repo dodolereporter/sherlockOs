@@ -1498,6 +1498,7 @@ dependencies = [
  "games",
  "iced",
  "iced_exwlshell",
+ "iced_test",
  "image",
  "libc",
  "sherlock-ui",

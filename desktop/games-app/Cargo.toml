@@ -36,5 +36,10 @@ tracing-subscriber = { version = "=0.3.23", default-features = false, features =
     "fmt",
 ] }
 
+[dev-dependencies]
+# The captures of the screens (lot J-27): iced's headless simulator, the version the other
+# programs pin.
+iced_test = "=0.14.0"
+
 [lints]
 workspace = true
