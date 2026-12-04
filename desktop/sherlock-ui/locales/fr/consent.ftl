@@ -130,3 +130,6 @@ consent-executer-dans-bac-ouvert = Exécuter { $commande } dans le bac à sable 
 consent-lire-fichier-bac = Lire { $chemin } dans le bac à sable { $bac }
 consent-ecrire-fichier-bac = Écrire { $chemin } dans le bac à sable { $bac }
 consent-jeter-bac = Supprimer le bac à sable { $bac }
+consent-etat-systeme = Voir l'état de la machine : mémoire, batteries, espace libre
+consent-lister-processus = Voir les programmes qui tournent
+consent-arreter-processus = Arrêter le programme { $nom } (n° { $pid }) : ce qu'il n'a pas enregistré peut être perdu

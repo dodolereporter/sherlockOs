@@ -122,6 +122,18 @@ starts a program with the same offload variables (like `prime-run`), and the App
 and the dock offer « Lancer avec la carte graphique dédiée » when the machine has such a card. An
 entry with `PrefersNonDefaultGPU=true` starts that way by itself.
 
+**Amended on 2026-12-04 (lot J-26): every launcher is a source.** Steam is the first source of
+games, not the only one to come (Epic and GOG through Heroic, Battle.net and Star Citizen
+through Lutris, Minecraft through Prism Launcher, a game added by hand). The `games` crate
+therefore puts each launcher behind one `Source` trait (`games::source`): its games (installed,
+and those of the account when it knows them), their art, a download's progress, the game
+running, how to launch one, its log, and the changes it supports (install, remove, move,
+verify, pause, compatibility tool, prefix repaired), each declared in its `Capabilities`. A
+game's id starts with its source's key, as ADR 0044 named them (`steam:<appid>`,
+`lutris:<slug>`, `heroic:<runner>:<appName>`), and each source checks the rest. The Games
+interface and Sherlock's games server talk to the trait only; the sources are discovered at
+run time, one module each. Steam implements all of it; Lutris and Heroic list and launch.
+
 ## Consequences
 
 - J-20 is this record. J-21: the `games` crate's reading of Steam (KeyValues, binary
@@ -134,8 +146,8 @@ entry with `PrefersNonDefaultGPU=true` starts that way by itself.
   it says how to add the module.
 - Pausing a download pauses all of them; a Steam restart (about ten seconds) comes with each
   install started, each pause and each Proton choice.
-- `games.rs` of `sherlockd` (ADR 0044) and the `games` crate read the same files twice until the
-  games server moves to the crate.
+- Since lot J-26, `sherlockd`'s games server reads the games through the crate's sources: the
+  same files are read once, by the same code.
 - A game launched from Heroic or Lutris is shown and started (ADR 0044's URLs) but neither
   installed nor removed from our interface.
 

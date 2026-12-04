@@ -24,6 +24,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/containers_server.rs`, `src/docker.rs` | The containers server, and its minimal client of the Docker Engine API over a Unix socket (A-14) |
 | `src/packages_server.rs`, `src/pacman.rs` | The packages server: read, plan by pacman's printed transaction or sherlockos-update's plan, apply a plan as shown through polkit (A-15, A-15p) |
 | `src/services_server.rs` | The services server: the systemd units over D-Bus, their journal through `journalctl` (A-16) |
+| `src/system_server.rs` | The system server: the machine's state and its programs from `/proc` and `/sys`, a program of the user stopped (A-31b) |
 | `src/games_server.rs`, `src/games.rs` | The games server: the launchers and their games, the cards, Proton's log, a game launched (A-18) |
 | `src/settings_server.rs` | The settings server: every setting of Control Room, by its functions (A-17) |
 | `src/notifications_server.rs` | The notifications server: the daemon's history read, a notification sent as Sherlock with a consent (A-27) |
@@ -31,7 +32,7 @@ The `sherlock/sherlockd` crate is a library and a binary.
 | `src/clipboard_server.rs` | The clipboard server: the compositor's clipboard history on the shell socket, each read asked (A-26) |
 | `src/sandboxes_server.rs` | The sandboxes server: throwaway sandboxes under bubblewrap, a folder or the network only with a consent (A-29) |
 | `src/own_server.rs` | What Sherlock's own servers share: the serving loop, the levels' annotations, the cleaning of outside text |
-| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--settings-server`, `--games-server`, `--memory-server`, `--clipboard-server` and `--sandboxes-server` |
+| `src/main.rs` | `--demo`, `--claude-code`, `--proxy`, `--test-server`, `--windows-server`, `--files-server`, `--containers-server`, `--packages-server`, `--services-server`, `--system-server`, `--settings-server`, `--games-server`, `--memory-server`, `--clipboard-server` and `--sandboxes-server` |
 | `tests/injection.rs` | Hidden instructions (lot A-20): a corpus of orders hidden in a file's content (plain, behind hidden characters, a fake end of data and a fake system line), a file's name, a saved page (hidden block, comment), a window's title and application id, a container's name, status and logs, a systemd unit's description and journal, the names of Wi-Fi networks (A-16, A-17, on a private bus with a fake systemd and a fake NetworkManager), a tool's result, read by a fake model that obeys every order it reads, through the agent loop and through the proxy as Claude Code: every order asked and refused, nothing changed on the system, every outcome of the journal after a granted decision; granted for what the user asked, only that runs; without a window, nothing but reads |
 | `tests/mcp.rs` | Client and loop against the test server, started as a real process, well-behaved or hostile |
 | `tests/proxy.rs` | The proxy as a real process, in front of the test server |
@@ -507,7 +508,7 @@ cargo test -p sherlockd
 | `tests/packages_server.rs` | Against a fake pacman, `vercmp`, `sherlockos-update` and `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; the whole system updated by `sherlockos-update run --now`, a held update never applicable, one package alone never updated; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; a protected package's removal never applicable; a group and a provider refused; hostile names never reach pacman |
 | `src/services_server.rs` | Levels, unit names refused, journal entries (priority, date, bytes, a secret masked) |
 | `tests/services_server.rs` | Against a fake systemd on two private buses and a fake `journalctl`: a failed service explained from its logs (data, a password masked, an injection inert); a user unit restarted with a consent, a system unit with the reinforced one and polkit's interactive flag; polkit's refusal and an unknown unit said; hostile names refused; refused, nothing |
-| `src/games.rs`, `src/games_server.rs` | KeyValues read (case, escapes, bounds); identifiers never options, paths nor URLs; levels |
+| `src/games.rs`, `src/games_server.rs` | Play times as people say them; identifiers never options, paths nor URLs; levels |
 | `tests/games_server.rs` | On a home and a `/sys` of its own, fake `steam`, `lutris` and `heroic` and a fake compositor: two Steam libraries, its tools and a half-downloaded game left aside, play times, Lutris and Heroic (Epic, GOG), hostile names left aside or data; the cards and the light mode; Proton's log as data, a secret masked; nobody asked; three games launched with a consent, each by its URL with the compositor's token; refused, nothing; a name that is not the game's, a game not installed, hostile identifiers never launched |
 | `tests/settings_server.rs` | On a configuration folder, a fake `pactl` and a fake NetworkManager on a private bus: each setting changed and read back as Control Room reads it; a value the parser refuses, a path, an unknown key, a line break never written; the sound set, a device chosen by name only; Wi-Fi switched off; a network forgotten with the reinforced consent; refused, nothing |
 | `tests/mcp.rs` | Tool list, third-party server, successful call, direct call refused, refusal in the conversation, JSON-RPC error that stays data, turn limit, crashing server, timeout (server stopped and reaped), malformed list, duplicates, endless pagination, giant line, server not found, silent server |
@@ -798,6 +799,38 @@ systemd units of the user (the session bus) and of the system (the system bus), 
 criterion): the failed units listed, the state of front-next (`exit-code`, three restarts), its
 journal (`EADDRINUSE` on port 3000) reach the model as data; the explanation is the model's.
 
+## The system server (lot A-31b)
+
+`sherlockd --system-server` is one of Sherlock's own servers, started by `servers()`: the state
+of the machine and the programs that run on it, read from `/proc` and `/sys`, standard library
+and `rustix` only, no program started. Chosen as the three most useful tools Sherlock lacked
+(`docs/sherlock-capabilities.md`).
+
+- **The state** gives how long the machine has run, its load and its processors, its memory and
+  swap in MiB, each battery of `/sys/class/power_supply` (charge, state), and the size and free
+  space of `/` and of the home folder (`statvfs`, the home folder only when it is another file
+  system).
+- **The programs** are read from `/proc/<pid>/status` and `stat`: number, short name (`comm`,
+  15 bytes), resident memory, whether the program is the user's, and by processor their share
+  over 400 ms. Never a command line nor an environment, where passwords and tokens hide. 15 by
+  default, 50 at most, the heaviest first.
+- **Stopping a program** sends `SIGTERM`: the program asks to close as on a logout. At the
+  destructive level (the reinforced consent), since what it did not save may be lost. The call
+  names the program by its number and its short name, and the name must still be that
+  number's (a number taken again by another program is refused); never a program of another
+  account, nor the session's own (systemd, sherlockd, the conversations' service, the
+  compositor, the session, the lock screen, D-Bus, PipeWire, WirePlumber, Xwayland, the
+  keyring, greetd), nor the server itself.
+
+| Tool | Level |
+| --- | --- |
+| `etat_systeme`, `lister_processus` (`tri`, by memory or by processor; `nombre`) | read |
+| `arreter_processus` (`pid`, `nom`) | destructive |
+
+Tests (`src/system_server.rs`), on a `/proc` and a `/sys` of the test: the levels, the arguments
+refused, the state read as data, the heaviest programs first by their name only, a program
+renamed, another account's, the session's or gone never stopped.
+
 ## The settings server (lot A-17, ADR 0036, proposed)
 
 `sherlockd --settings-server` is one of Sherlock's own servers, started by `servers()`: every
@@ -897,10 +930,11 @@ action asks the launcher, once, and a closed bubble is forgotten).
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
 `servers()`: the games the launchers have installed, and a game launched by its launcher.
 
-- **Steam** (`~/.local/share/Steam`, `~/.steam/steam`, Flatpak `com.valvesoftware.Steam`): its
-  libraries from `libraryfolders.vdf`, its games from `appmanifest_*.acf` (fully installed only,
-  Proton and its runtimes left aside), the play time from the latest user's
-  `localconfig.vdf`, read by a KeyValues reader of ours (32 levels, 16 MiB per file).
+- **The games** come from the sources of the `games` crate (lot J-26, `docs/games.md`), the
+  same the Games interface reads: the server never reads a launcher's files itself.
+  **Steam** (`~/.local/share/Steam`, `~/.steam/steam`, Flatpak `com.valvesoftware.Steam`): its
+  libraries, its installed games (Proton and its runtimes left aside), the play time of the
+  account's `localconfig.vdf` (the user folder written last when no account is known).
   **Lutris** (native or `net.lutris.Lutris`) by `lutris --list-games --installed --json`, 20 s
   at most. **Heroic** (native or `com.heroicgameslauncher.hgl`): Legendary's and GOG's installed
   games, `store/timestamp.json` for the play time. A name is the launcher's text, given as data

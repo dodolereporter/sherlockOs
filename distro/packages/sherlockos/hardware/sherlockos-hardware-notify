@@ -49,7 +49,7 @@ notify() { notify-send --app-name=SherlockOS --icon=dialog-information "$@"; }
 # check-language: allow-next-line
 title="Certains appareils n'ont pas de pilote"
 # check-language: allow-next-line
-body="Aucun pilote ne fait marcher $names. Enregistre le rapport du matériel et joins-le à ton signalement."
+body="Aucun pilote n'est installé pour $names. Enregistre le rapport du matériel et joins-le à ton signalement."
 answer=$(notify --wait --action=save="Enregistrer le rapport" --action=later="Plus tard" "$title" "$body")
 [ "$answer" = save ] || exit 0
 folder=$(xdg-user-dir DOCUMENTS 2>/dev/null)

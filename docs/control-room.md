@@ -89,7 +89,7 @@ follows the rules of the board.
 | « Connexions » ("Connections") | « Réseau », « Bluetooth » |
 | « Écrans et son » ("Displays and sound") | « Écrans », « Son » |
 | « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
-| « Saisie » ("Input") | « Clavier », « Pavé tactile et souris », « Langue et région », « Accessibilité » |
+| « Saisie » ("Input") | « Clavier », « Éclairage du clavier » (only with a lit device, below), « Pavé tactile et souris », « Langue et région », « Accessibilité » |
 | « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Sécurité », « Presse-papiers » |
 | « Système » ("System") | « Énergie », « Mises à jour », « Applications par défaut », « Jeu et carte graphique », « Conteneurs » |
 | no title, at the bottom | « Sherlock », « À propos » |
@@ -316,6 +316,40 @@ policies want it (both let the active session do it).
 | Narrow, dark | ![Energy, narrow](control-room/energy-narrow-dark.png) |
 | In English | ![Energy, English](control-room/energy-en-wide-light.png) |
 | A desktop: no battery, no backlight, no daemon | ![Energy, desktop](control-room/energy-desktop-wide-dark.png) |
+
+### Keyboard lighting (H-10)
+
+« Éclairage du clavier » is in the sidebar, under « Clavier », only when a lit device was found
+at the start of the program (`App::sections`, `src/keylight.rs`); on a machine without one, the
+page, its settings in the search and its entry do not exist (opened by its name,
+`control-room --page keyboard-light`, it says « Aucun clavier lumineux n'a été trouvé »). A
+device is found through the tool that drives it, nothing is installed by the page (the
+packages are proposed, with the user's consent, by `sherlockos-hardware-offer`, ADR 0063):
+
+- **`asusctl`** on an ASUS laptop: its `leds get` must answer, which it does only when `asusd`
+  runs (the daemon's own udev rule starts it on ASUS machines). Effects: « Fixe » (`static`),
+  « Respiration » (`breathe`, the colour and black), « Arc-en-ciel » (`rainbow-cycle`), « Vague
+  arc-en-ciel » (`rainbow-wave`), « Impulsion » (`pulse`), at medium speed; strength « Éteint »,
+  « Faible », « Moyen », « Fort » (`leds set`). asusd refuses an effect the keyboard lacks: the
+  page says so under the colour.
+- **OpenRGB** where `openrgb` is installed and `openrgb --list-devices` lists a keyboard, a
+  keypad, a mouse, a mouse mat, a headset (or its stand) or a gamepad; its modes are the
+  effects (`--mode`), the strength `--brightness`. Motherboards, memory and strips are not
+  shown. The laptop's own « ASUS Aura » keyboard, which OpenRGB lists too, is left to `asusctl`
+  (two cards for one keyboard would fight over it).
+
+The colour is one for every device: eight dots (`sherlock_ui::control_room::KEYLIGHT_SWATCHES`)
+and a hue slider that goes round the colour wheel (`hue_colour`), given to the tools as `RRGGBB`.
+Choosing a colour plays the effect again; a program that fails or takes more than 20 s (it is
+killed) is said under the colour, and nothing is kept by the page: asusd and OpenRGB keep the
+last mode themselves. Tests: `scenarios/keylight.rs` with stand-ins for both programs; captures
+`keylight-<size>-<theme>`, `keylight-en-wide-light`.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Keyboard lighting](control-room/keylight-wide-dark.png) |
+| Narrow, light | ![Keyboard lighting, narrow](control-room/keylight-narrow-light.png) |
+| In English | ![Keyboard lighting, English](control-room/keylight-en-wide-light.png) |
 
 ### About (D-26e, D-26h)
 

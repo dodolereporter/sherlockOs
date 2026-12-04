@@ -634,7 +634,8 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
                 launcher.view_panel(),
             );
             assert!(ui.find("Attend ton accord").is_ok());
-            assert!(ui.find("Libre · fait").is_ok());
+            // A tool none of Sherlock's servers has is said by its name (lot A-31).
+            assert!(ui.find("J'utilise l'outil containers_list").is_ok());
         }
         assert!(capture(&launcher, name).expect("screenshot written") > 2_000);
         let _ = launcher.update(Message::Sherlock(
@@ -644,7 +645,8 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
             json!({"event": "answer", "text": "front-next tourne de nouveau."}),
         ));
         assert!(!launcher.conversation.running());
-        assert_eq!(launcher.conversation.exchanges[0].steps[1].state, "granted");
+        let line = &launcher.conversation.exchanges[0].steps.lines[1];
+        assert_eq!(line.state, sherlock_ui::sherlock::steps::State::Stopped);
     }
 }
 
@@ -741,9 +743,8 @@ fn the_plan_announced_first_shows_with_its_states() {
             launcher.view_panel(),
         );
         assert!(ui.find("Vérifier ce qui est déjà installé").is_ok());
-        assert!(ui.find("Libre · fait").is_ok());
         assert!(ui.find("Attend ton accord").is_ok());
-        assert!(ui.find("Prévue").is_ok());
+        assert!(ui.find("Te prévenir quand tout est prêt").is_ok());
     }
     assert!(capture(&launcher, "launcher-plan").expect("screenshot written") > 2_000);
 }

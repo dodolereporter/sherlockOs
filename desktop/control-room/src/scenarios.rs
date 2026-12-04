@@ -521,7 +521,12 @@ fn the_sidebar_shows_its_sections_and_tab_follows_them() {
                 .filter(|b| b.y > sherlock_ui::metrics::TITLE_BAR_HEIGHT)
                 .skip(1)
                 .collect();
-            assert_eq!(entries.len(), Page::ALL.len(), "one entry per page");
+            // « Éclairage du clavier » waits for a lit device (lot H-10): scenarios/keylight.rs.
+            let shown: Vec<Page> = Page::ALL
+                .into_iter()
+                .filter(|page| *page != Page::KeyLight)
+                .collect();
+            assert_eq!(entries.len(), shown.len(), "one entry per page shown");
             assert!(
                 entries.windows(2).all(|w| w[0].y < w[1].y),
                 "the focus goes down the sidebar"
@@ -539,7 +544,7 @@ fn the_sidebar_shows_its_sections_and_tab_follows_them() {
                 _ => None,
             })
             .collect();
-        assert_eq!(opened, Page::ALL, "each entry opens its page, in order");
+        assert_eq!(opened, shown_pages(), "each entry opens its page, in order");
         capture(&app, &format!("sections-{code}"), tall);
         // The default window is shorter than the sidebar: it scrolls.
         let mut ui = simulator(&app, cr::WINDOW);
@@ -582,6 +587,14 @@ fn in_theme(which: Theme) -> MutexGuard<'static, ()> {
     let guard = THEME.lock().unwrap_or_else(PoisonError::into_inner);
     color::set_active(which);
     guard
+}
+
+/// Every page but « Éclairage du clavier », which is shown only with a lit device.
+fn shown_pages() -> Vec<Page> {
+    Page::ALL
+        .into_iter()
+        .filter(|page| *page != Page::KeyLight)
+        .collect()
 }
 
 fn simulator(app: &App, (width, height): (f32, f32)) -> Simulator<'_, Message> {
@@ -2181,5 +2194,6 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
 mod bar;
 mod containers;
 mod graphics;
+mod keylight;
 mod modules;
 mod users;

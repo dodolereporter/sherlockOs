@@ -17,6 +17,7 @@ bar-settings = Settings
 bar-lock = Lock
 bar-switch-user = Switch user
 bar-log-out = Log Out
+bar-reboot = Restart
 bar-power-off = Shut Down
 bar-key-shift = Shift
 bar-key-return = Return

@@ -50,6 +50,9 @@ sherlock-ui = { path = "../../desktop/sherlock-ui", default-features = false }
 # The games server (A-18): the visual effects (the light mode), read as every program of the
 # desktop reads them (workspace crate, already under settings-files).
 appearance-config = { path = "../../desktop/appearance-config" }
+# The games server (J-26): the sources of games (Steam, Lutris, Heroic) behind one trait, shared
+# with the Games interface (workspace crate).
+games = { path = "../../desktop/games" }
 # Sherlock's single state, which its presences follow (A-24): standard library only.
 sherlock-state = { path = "../sherlock-state" }
 # The local memory's file (A-23), shared with Control Room (workspace crate).

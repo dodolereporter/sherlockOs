@@ -95,7 +95,7 @@ pub enum Message {
     /// end of its following.
     Sherlock(serde_json::Value),
     SherlockEnded,
-    /// « Continuer dans Sherlock »: the conversation goes on in the application (lot A-28h).
+    /// « Continuer dans Sherlock »: the conversation goes on in the application (lots A-28h, A-31).
     ContinueInApp,
     /// The field of the next request, typed in.
     Request(String),
@@ -615,12 +615,9 @@ impl Launcher {
             Message::IconDrawn => return Task::none(),
             Message::Sherlock(event) => {
                 let now = self.clock();
+                // The answer stays in the panel; « Continuer dans Sherlock » takes the
+                // conversation on in the application (lot A-31, ADR 0058 section 6).
                 self.conversation.apply(&event, now);
-                // At the first plan or call of a request, the application takes the
-                // conversation over, the request still running (ADR 0058, section 6).
-                if let Some(id) = self.conversation.hand_over() {
-                    return self.continue_in_app(&id);
-                }
                 return Task::none();
             }
             Message::ContinueInApp => {

@@ -31,7 +31,7 @@ mod tests {
 
     fn manifest(appid: &str, name: &str, flags: u32) -> String {
         format!(
-            "\"AppState\"\n{{\n\t\"appid\"\t\t\"{appid}\"\n\t\"name\"\t\t\"{name}\"\n\t\
+            "\"AppState\"\n{{\n\t\"appid\"\t\t\"{appid}\"\n\t\"name\"\t\t\"{name}\"\n\t\"installdir\"\t\t\"{appid}\"\n\t\
              \"StateFlags\"\t\t\"{flags}\"\n\t\"SizeOnDisk\"\t\t\"15000000000\"\n\t\
              \"LastPlayed\"\t\t\"1795000000\"\n}}\n"
         )
