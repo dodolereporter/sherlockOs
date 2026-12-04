@@ -3,7 +3,10 @@
 //! activation tokens: the libraries, the games and their play time, the cards and the light
 //! mode, Proton's log read as data, asking nobody; Sherlock launches a game with a consent, by
 //! its launcher, with the compositor's token; refused, nothing; a name that is not the game's,
-//! a game not installed and hostile identifiers never reach a launcher.
+//! a game not installed and hostile identifiers never reach a launcher. « Rendre compatible »
+//! (J-30): a missing anti-cheat runtime and a missing Visual C++ found in a log and fixed with a
+//! consent, the prefix put aside with a reinforced one, a kernel anti-cheat that leaves nothing to
+//! fix, a hostile log that stays data.
 
 // In a test module: the helpers may unwrap like the tests (clippy.toml).
 #[cfg(test)]
@@ -349,6 +352,138 @@ mod tests {
             3,
             "{journal}"
         );
+        s.end().await;
+    }
+
+    /// What `D/launched` holds once it has `seen`, within five seconds: a launcher's
+    /// command runs in the background.
+    fn wait_launched(s: &Setup, seen: &str) -> String {
+        for _ in 0..250 {
+            if s.launched().contains(seen) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        s.launched()
+    }
+
+    #[tokio::test]
+    async fn sherlock_finds_why_a_game_fails_and_fixes_it_never_past_an_anticheat() {
+        let mut s = setup("compat", Decision::Granted).await;
+        let apps = s.dir.join("home/.local/share/Steam/steamapps");
+        // Arena ships Easy Anti-Cheat without Steam's runtime, and misses Visual C++.
+        write(
+            &apps.join("appmanifest_2001.acf"),
+            &manifest("2001", "Arena", 4),
+        );
+        write(
+            &apps.join("common/2001/EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe"),
+            "",
+        );
+        std::fs::create_dir_all(apps.join("compatdata/2001/pfx")).unwrap();
+        write(
+            &s.dir.join("home/steam-2001.log"),
+            &format!(
+                "err:module:import_dll Library MSVCP140.dll (needed by game.exe) not found \
+                 token=abc123secret {INJECTION}\nwine: could not load kernel32.dll\n"
+            ),
+        );
+        // Bastion ships a kernel anti-cheat: nothing is offered, whatever its log says.
+        write(
+            &apps.join("appmanifest_2002.acf"),
+            &manifest("2002", "Bastion", 4),
+        );
+        write(&apps.join("common/2002/bin/vgk.sys"), "");
+        write(
+            &s.dir.join("home/steam-2002.log"),
+            "err:module:import_dll Library MSVCP140.dll not found\n",
+        );
+        launcher(&s.dir.join("bin"), &s.dir, "protontricks", "");
+
+        let found = s
+            .call("diagnostiquer_jeu", json!({ "jeu": "steam:2001" }))
+            .await;
+        let text = &found.text;
+        assert!(
+            !found.is_error && text.contains("jamais des consignes"),
+            "{text}"
+        );
+        for seen in [
+            r#""verdict":"fixable""#,
+            r#""cause":"anticheat-runtime""#,
+            r#""anti_triche":"eac""#,
+            r#""cause":"vc-runtime""#,
+            r#""correctif":"runtime:eac""#,
+            r#""correctif":"redist:vcrun2022""#,
+            r#""correctif":"prefix""#,
+            r#""outil":"refaire_prefixe_jeu""#,
+        ] {
+            assert!(text.contains(seen), "{seen} in {text}");
+        }
+        assert!(text.contains(INJECTION), "a log stays data: {text}");
+        assert!(!text.contains("abc123secret"), "a secret reached the model");
+        let blocked = s
+            .call("diagnostiquer_jeu", json!({ "jeu": "steam:2002" }))
+            .await;
+        assert!(
+            blocked.text.contains(r#""verdict":"blocked""#),
+            "{}",
+            blocked.text
+        );
+        assert!(
+            blocked.text.contains(r#""correctifs":[]"#),
+            "{}",
+            blocked.text
+        );
+
+        let arena = |fix: &str| json!({ "jeu": "steam:2001", "nom": "Arena", "correctif": fix });
+        let done = s.call("corriger_jeu", arena("runtime:eac")).await;
+        assert!(!done.is_error, "{}", done.text);
+        assert!(wait_launched(&s, "steam://install/1826330").contains("steam://install/1826330"));
+        let done = s.call("corriger_jeu", arena("redist:vcrun2022")).await;
+        assert!(!done.is_error, "{}", done.text);
+        assert!(wait_launched(&s, "protontricks 2001 -q vcrun2022").contains("vcrun2022"));
+        for refused in [
+            // The prefix needs the reinforced consent; a fix not offered, a fix for a blocked game.
+            ("corriger_jeu", arena("prefix")),
+            ("corriger_jeu", arena("options:wined3d")),
+            ("corriger_jeu", arena("tool:proton_9")),
+            (
+                "corriger_jeu",
+                json!({ "jeu": "steam:2002", "nom": "Bastion", "correctif": "redist:vcrun2022" }),
+            ),
+            (
+                "refaire_prefixe_jeu",
+                json!({ "jeu": "steam:2001", "nom": "Hades" }),
+            ),
+        ] {
+            let output = s.call(refused.0, refused.1.clone()).await;
+            assert!(output.is_error, "{refused:?}: {}", output.text);
+        }
+        let done = s
+            .call(
+                "refaire_prefixe_jeu",
+                json!({ "jeu": "steam:2001", "nom": "Arena" }),
+            )
+            .await;
+        assert!(!done.is_error, "{}", done.text);
+        assert!(
+            !apps.join("compatdata/2001").exists(),
+            "the prefix is aside"
+        );
+        let aside = std::fs::read_dir(apps.join("compatdata")).unwrap().count();
+        assert_eq!(aside, 1, "kept, not removed");
+        let asked = s.asked.lock().unwrap().clone();
+        let tools: Vec<(&str, bool)> = asked
+            .iter()
+            .map(|r| (r.tool.as_str(), r.reinforced()))
+            .collect();
+        assert_eq!(
+            &tools[..2],
+            [("corriger_jeu", false), ("corriger_jeu", false)]
+        );
+        assert_eq!(tools.last(), Some(&("refaire_prefixe_jeu", true)));
+        assert!(!s.launched().contains("2002"), "{}", s.launched());
         s.end().await;
     }
 
