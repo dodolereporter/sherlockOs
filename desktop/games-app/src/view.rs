@@ -86,6 +86,7 @@ impl App {
                 (self.backdrop(), self.tab_grid(*tab))
             }
             Screen::Tab(Tab::Downloads) => (self.backdrop(), self.downloads_page()),
+            Screen::Tab(Tab::Controllers) => (self.backdrop(), self.controllers_page()),
             Screen::Game(id) => (self.page_picture(id), self.page(id)),
         };
         let mut body = column![].spacing(look::GAP);
@@ -112,6 +113,28 @@ impl App {
             layers = layers.push(
                 container(Space::new().width(Length::Fill).height(Length::Fill))
                     .style(look::veil(1.0 - entered)),
+            );
+        }
+        if self.keyboard.is_some() {
+            // The keyboard over a veil, its hints where the page's are.
+            layers = layers.push(
+                container(
+                    column![
+                        Space::new().height(Length::Fill),
+                        container(self.keyboard_sheet()).center_x(Length::Fill),
+                        self.footer(),
+                    ]
+                    .spacing(look::GAP),
+                )
+                .padding(Padding {
+                    top: look::TOP,
+                    bottom: look::TOP,
+                    left: look::MARGIN,
+                    right: look::MARGIN,
+                })
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(look::scrim),
             );
         }
         if let (Screen::Game(id), Some(sheet)) = (&self.screen, self.sheet) {
@@ -203,6 +226,25 @@ impl App {
         let tabs = container(row(tabs).spacing(look::TABS_PADDING))
             .padding(look::TABS_PADDING)
             .style(look::tabs);
+        let search_label = if self.search.is_empty() {
+            t::SEARCH.get().to_owned()
+        } else {
+            self.search.clone()
+        };
+        let search = self.focusable(
+            Target::Search,
+            row![
+                sherlock_ui::component::icon(
+                    sherlock_ui::icon::Icon::Search,
+                    18.0,
+                    sherlock_ui::color::palette().text_primary,
+                ),
+                label(search_label, look::BODY_SIZE)
+            ]
+            .spacing(look::TIGHT)
+            .align_y(Alignment::Center),
+            look::back(self.is_focused(&Target::Search)),
+        );
         let pill = container(
             row![
                 container(Space::new().width(look::DOT).height(look::DOT)).style(look::dot),
@@ -220,6 +262,7 @@ impl App {
         row![
             back,
             tabs,
+            search,
             Space::new().width(Length::Fill),
             row![pill, clock]
                 .spacing(look::SMALL_GAP)
@@ -301,6 +344,9 @@ impl App {
             Space::new().width(Length::Fill),
             muted(
                 match tab {
+                    Tab::Library if !self.search.is_empty() => {
+                        sherlock_ui::t!("games-search-results", query = self.search.as_str())
+                    }
                     Tab::Library => t::LIBRARY_LINE.get().to_owned(),
                     _ => sherlock_ui::t!("games-count", count = games.len()),
                 },
@@ -310,11 +356,14 @@ impl App {
         .align_y(Alignment::Center);
         if games.is_empty() {
             let empty = match tab {
-                Tab::Recent => t::NO_RECENT,
-                Tab::Favorites => t::NO_FAVORITES,
-                _ => t::EMPTY,
+                Tab::Recent => t::NO_RECENT.get().to_owned(),
+                Tab::Favorites => t::NO_FAVORITES.get().to_owned(),
+                Tab::Library if !self.search.is_empty() => {
+                    sherlock_ui::t!("games-search-empty", query = self.search.as_str())
+                }
+                _ => t::EMPTY.get().to_owned(),
             };
-            return column![heading, muted(empty.get(), look::BODY_SIZE)]
+            return column![heading, muted(empty, look::BODY_SIZE)]
                 .spacing(look::SMALL_GAP)
                 .into();
         }
@@ -1147,15 +1196,12 @@ impl App {
                 };
                 label(name, look::BODY_SIZE).into()
             }
-            Target::Confirm => label(
-                match self.sheet {
-                    Some(Sheet::Repair) => t::REPAIR_CONFIRM.get(),
-                    _ => t::UNINSTALL_CONFIRM.get(),
-                },
-                look::BODY_SIZE,
-            )
-            .font(typography::UI_SEMIBOLD)
-            .into(),
+            Target::Confirm if matches!(self.sheet, Some(Sheet::Uninstall | Sheet::Repair)) => {
+                return self.held_confirm(focused);
+            }
+            Target::Confirm => label(t::UNINSTALL_CONFIRM.get(), look::BODY_SIZE)
+                .font(typography::UI_SEMIBOLD)
+                .into(),
             Target::Back => label(t::CANCEL.get(), look::BODY_SIZE).into(),
             _ => Space::new().into(),
         };
@@ -1201,29 +1247,67 @@ impl App {
         container(parts).center(Length::Fill).into()
     }
 
-    /// What the controller's buttons do here.
+    /// The mark of `button` on the controller used last.
+    fn mark<'a>(&self, button: look::Button) -> Part<'a> {
+        let family = match self.kind {
+            crate::pad::Kind::Xbox => look::Family::Xbox,
+            crate::pad::Kind::PlayStation => look::Family::PlayStation,
+            crate::pad::Kind::Nintendo => look::Family::Nintendo,
+        };
+        let face = look::face(family, button);
+        let inner: Part<'a> = match (face, look::shape_svg(face)) {
+            (_, Some(drawing)) => {
+                iced::widget::svg(iced::widget::svg::Handle::from_memory(drawing.as_bytes()))
+                    .width(look::GLYPH_SHAPE)
+                    .height(look::GLYPH_SHAPE)
+                    .style(|theme, _| iced::widget::svg::Style {
+                        color: Some(palette(theme).text_primary.into()),
+                    })
+                    .into()
+            }
+            (look::Face::Letters(letters), None) => label(letters, typography::SMALL_SIZE)
+                .font(typography::UI_SEMIBOLD)
+                .into(),
+            _ => Space::new().into(),
+        };
+        container(inner)
+            .center_y(look::BUTTON_GLYPH)
+            .padding([0.0, look::GLYPH_PADDING])
+            .style(look::glyph)
+            .into()
+    }
+
+    /// What the controller's buttons do here, with the marks of the controller used last.
     fn footer(&self) -> Part<'_> {
-        let hint = |letter: &'static str, words: &'static str| {
-            row![
-                container(label(letter, typography::SMALL_SIZE).font(typography::UI_SEMIBOLD))
-                    .center_y(look::BUTTON_GLYPH)
-                    .padding([0.0, look::GLYPH_PADDING])
-                    .style(look::glyph),
-                muted(words, look::HINT_SIZE)
-            ]
-            .spacing(look::TIGHT)
-            .align_y(Alignment::Center)
+        let hint = |button: look::Button, words: &'static str| {
+            row![self.mark(button), muted(words, look::HINT_SIZE)]
+                .spacing(look::TIGHT)
+                .align_y(Alignment::Center)
         };
-        let select = match self.focused() {
-            Some(Target::Play(_) | Target::Open(_)) => t::HINT_LAUNCH,
-            _ => t::HINT_SELECT,
-        };
-        let mut hints = row![hint(look::BUTTON_A, select.get())].spacing(look::GAP);
-        if let Screen::Tab(_) = self.screen {
-            hints = hints.push(hint(look::BUTTON_X, t::HINT_OPTIONS.get()));
-            hints = hints.push(hint(look::BUTTON_SHOULDERS, t::HINT_TABS.get()));
+        use look::Button::*;
+        let mut hints = row![].spacing(look::GAP);
+        if self.keyboard.is_some() {
+            hints = hints
+                .push(hint(South, t::HINT_SELECT.get()))
+                .push(hint(West, t::HINT_ERASE.get()))
+                .push(hint(Start, t::HINT_DONE.get()))
+                .push(hint(East, t::HINT_CLOSE.get()));
+        } else if self.holding_needed() {
+            hints = hints
+                .push(hint(South, t::HINT_HOLD.get()))
+                .push(hint(East, t::HINT_BACK.get()));
         } else {
-            hints = hints.push(hint(look::BUTTON_B, t::HINT_BACK.get()));
+            let select = match self.focused() {
+                Some(Target::Play(_) | Target::Open(_)) => t::HINT_LAUNCH,
+                _ => t::HINT_SELECT,
+            };
+            hints = hints.push(hint(South, select.get()));
+            if let Screen::Tab(_) = self.screen {
+                hints = hints.push(hint(West, t::HINT_OPTIONS.get()));
+                hints = hints.push(hint(Shoulders, t::HINT_TABS.get()));
+            } else {
+                hints = hints.push(hint(East, t::HINT_BACK.get()));
+            }
         }
         let mut line = row![hints]
             .align_y(Alignment::Center)
@@ -1236,6 +1320,189 @@ impl App {
             line = line.push(muted(notice.as_str(), look::META_SIZE));
         }
         line.into()
+    }
+
+    /// A destructive confirmation: held with the controller, the keyboard or the pointer, its
+    /// frame filling as it is held.
+    fn held_confirm<'a>(&self, focused: bool) -> Part<'a> {
+        let words = match self.sheet {
+            Some(Sheet::Repair) => t::HOLD_REPAIR,
+            _ => t::HOLD_UNINSTALL,
+        };
+        let held = self.held();
+        let fill: Part<'a> = if held > 0.0 {
+            let share = (held * 1000.0) as u16;
+            row![
+                container(Space::new().width(Length::Fill).height(Length::Fill))
+                    .width(Length::FillPortion(share.max(1)))
+                    .style(look::hold_fill),
+                Space::new()
+                    .width(Length::FillPortion(1000 - share.min(999)))
+                    .height(Length::Fill),
+            ]
+            .into()
+        } else {
+            Space::new().width(Length::Fill).height(Length::Fill).into()
+        };
+        let content = stack![
+            fill,
+            container(
+                row![
+                    self.mark(look::Button::South),
+                    label(words.get(), look::BODY_SIZE).font(typography::UI_SEMIBOLD)
+                ]
+                .spacing(look::TIGHT + 2.0)
+                .align_y(Alignment::Center)
+            )
+            .padding(look::CHOICE_PADDING)
+            .width(Length::Fill)
+        ];
+        iced::widget::mouse_area(
+            container(content)
+                .width(Length::Fill)
+                .height(look::PLAY_HEIGHT)
+                .padding(look::RING)
+                .clip(true)
+                .style(look::held(focused)),
+        )
+        .on_press(Message::HoldStart)
+        .on_release(Message::HoldEnd)
+        .into()
+    }
+
+    /// « Manettes »: the controllers plugged in, their maker, their charge, a vibration to try.
+    fn controllers_page(&self) -> Part<'_> {
+        if self.controllers.is_empty() {
+            return container(
+                column![
+                    sherlock_ui::component::icon(
+                        sherlock_ui::icon::Icon::Gamepad,
+                        look::EMPTY_ICON,
+                        sherlock_ui::color::palette().text_secondary,
+                    ),
+                    muted(t::NO_CONTROLLER.get(), look::BODY_SIZE),
+                ]
+                .spacing(look::SMALL_GAP)
+                .align_x(Alignment::Center),
+            )
+            .center(Length::Fill)
+            .into();
+        }
+        let cards = self.controllers.iter().map(|pad| {
+            let kind = match pad.kind {
+                crate::pad::Kind::Xbox => t::KIND_XBOX,
+                crate::pad::Kind::PlayStation => t::KIND_PLAYSTATION,
+                crate::pad::Kind::Nintendo => t::KIND_NINTENDO,
+            };
+            let mut words = column![
+                label(pad.name.clone(), look::BODY_SIZE).font(typography::UI_SEMIBOLD),
+                muted(kind.get(), look::META_SIZE),
+            ]
+            .spacing(4)
+            .width(Length::Fill);
+            if let Some(percent) = pad.battery {
+                words = words.push(muted(
+                    sherlock_ui::t!("games-battery", percent = percent),
+                    look::META_SIZE,
+                ));
+            }
+            let mut line = row![
+                sherlock_ui::component::icon(
+                    sherlock_ui::icon::Icon::Gamepad,
+                    look::CONTROLLER_ICON,
+                    sherlock_ui::color::palette().text_primary,
+                ),
+                words,
+            ]
+            .spacing(look::PANEL_PADDING)
+            .align_y(Alignment::Center);
+            if pad.rumble {
+                let target = Target::Rumble(pad.device.clone());
+                let focused = self.is_focused(&target);
+                line = line.push(
+                    button(
+                        label(t::RUMBLE_TEST.get(), look::BODY_SIZE).font(typography::UI_MEDIUM),
+                    )
+                    .height(look::PLAY_HEIGHT)
+                    .padding(look::ACTION_PADDING)
+                    .on_press(Message::Activate(target))
+                    .style(look::action(focused)),
+                );
+            }
+            container(line)
+                .padding(look::PANEL_PADDING)
+                .width(Length::Fill)
+                .style(look::panel)
+                .into()
+        });
+        column![
+            title(t::CONTROLLERS.get(), look::SECTION_TITLE_SIZE),
+            column(cards).spacing(look::SMALL_GAP)
+        ]
+        .spacing(look::SMALL_GAP)
+        .into()
+    }
+
+    /// The on-screen keyboard over the page: the text typed, then the keys.
+    fn keyboard_sheet(&self) -> Part<'_> {
+        let Some(keyboard) = &self.keyboard else {
+            return Space::new().into();
+        };
+        let field = container(
+            row![
+                sherlock_ui::component::icon(
+                    sherlock_ui::icon::Icon::Search,
+                    20.0,
+                    sherlock_ui::color::palette().text_secondary,
+                ),
+                label(keyboard.shown(), look::KEY_SIZE),
+                container(Space::new().width(2.0).height(look::KEY_SIZE + 4.0)).style(look::caret),
+            ]
+            .spacing(look::TIGHT + 2.0)
+            .align_y(Alignment::Center),
+        )
+        .padding([0.0, look::SMALL_GAP])
+        .height(look::FIELD_HEIGHT)
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .style(look::field);
+        let rows = crate::osk::LAYOUT.iter().enumerate().map(|(r, keys)| {
+            let cells = keys.iter().enumerate().map(|(c, key)| {
+                let target = Target::Key(r, c);
+                let focused = keyboard.focus == crate::focus::Focus::at(r, c);
+                let (words, portion): (String, u16) = match key {
+                    crate::osk::Key::Char(ch) if keyboard.upper => {
+                        (ch.to_uppercase().to_string(), 1)
+                    }
+                    crate::osk::Key::Char(ch) => (ch.to_string(), 1),
+                    crate::osk::Key::Shift => ("⇧".to_owned(), 1),
+                    crate::osk::Key::Backspace => ("⌫".to_owned(), 1),
+                    crate::osk::Key::Space => (t::KEY_SPACE.get().to_owned(), 4),
+                    crate::osk::Key::Done => (t::KEY_DONE.get().to_owned(), 2),
+                };
+                let style: Style = match key {
+                    crate::osk::Key::Done => Box::new(look::play(focused)),
+                    crate::osk::Key::Shift if keyboard.upper => Box::new(look::tab(true, focused)),
+                    _ => Box::new(look::key(focused)),
+                };
+                button(
+                    container(label(words, look::KEY_SIZE).font(typography::UI_MEDIUM))
+                        .center(Length::Fill),
+                )
+                .width(Length::FillPortion(portion))
+                .height(look::KEY_HEIGHT)
+                .padding(0)
+                .on_press(Message::Activate(target))
+                .style(style)
+                .into()
+            });
+            row(cells).spacing(look::TIGHT).into()
+        });
+        container(column![field, column(rows).spacing(look::TIGHT)].spacing(look::SMALL_GAP))
+            .padding(look::SHEET_PADDING)
+            .width(look::KEYBOARD_WIDTH)
+            .style(look::sheet)
+            .into()
     }
 }
 

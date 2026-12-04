@@ -119,12 +119,94 @@ pub const DOWNLOAD_COVER: (f32, f32) = (60.0, 90.0);
 pub const HINT_SIZE: f32 = 14.0;
 pub const BUTTON_GLYPH: f32 = 26.0;
 pub const GLYPH_PADDING: f32 = 8.5;
+/// A shape drawn in a button's mark.
+pub const GLYPH_SHAPE: f32 = 15.0;
+/// How long a destructive action is held, its frame's fill.
+pub const HOLD: Duration = Duration::from_millis(1200);
+/// The on-screen keyboard: its width, a key's height and radius, the field's height.
+pub const KEYBOARD_WIDTH: f32 = 900.0;
+pub const KEY_HEIGHT: f32 = 52.0;
+pub const KEY_RADIUS: f32 = 10.0;
+pub const KEY_SIZE: f32 = 18.0;
+pub const FIELD_HEIGHT: f32 = 56.0;
+/// The icon of an empty page, of a controller's card.
+pub const EMPTY_ICON: f32 = 48.0;
+pub const CONTROLLER_ICON: f32 = 32.0;
 pub const FOOTER_HEIGHT: f32 = 32.0;
-/// The letters of the controller's buttons, as printed on them (not translated).
-pub const BUTTON_A: &str = "A";
-pub const BUTTON_B: &str = "B";
-pub const BUTTON_X: &str = "X";
-pub const BUTTON_SHOULDERS: &str = "LB RB";
+/// The families of controllers whose buttons carry different marks (lot J-28).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Family {
+    #[default]
+    Xbox,
+    PlayStation,
+    Nintendo,
+}
+
+/// A button by its place, as the Linux gamepad specification names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    South,
+    East,
+    West,
+    North,
+    Shoulders,
+    Start,
+}
+
+/// What a button carries: letters, as printed on it (not translated), or a shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Face {
+    Letters(&'static str),
+    Cross,
+    Circle,
+    Square,
+    Triangle,
+}
+
+/// The mark of `button` on a controller of `family`. Nintendo's letters are swapped with
+/// Xbox's: its bottom button is B, its right one A.
+pub fn face(family: Family, button: Button) -> Face {
+    use Button::*;
+    match (family, button) {
+        (Family::PlayStation, South) => Face::Cross,
+        (Family::PlayStation, East) => Face::Circle,
+        (Family::PlayStation, West) => Face::Square,
+        (Family::PlayStation, North) => Face::Triangle,
+        (Family::PlayStation, Shoulders) => Face::Letters("L1 R1"),
+        (Family::PlayStation, Start) => Face::Letters("Options"),
+        (Family::Nintendo, South) => Face::Letters("B"),
+        (Family::Nintendo, East) => Face::Letters("A"),
+        (Family::Nintendo, West) => Face::Letters("Y"),
+        (Family::Nintendo, North) => Face::Letters("X"),
+        (Family::Nintendo, Shoulders) => Face::Letters("L R"),
+        (Family::Nintendo, Start) => Face::Letters("+"),
+        (Family::Xbox, South) => Face::Letters("A"),
+        (Family::Xbox, East) => Face::Letters("B"),
+        (Family::Xbox, West) => Face::Letters("X"),
+        (Family::Xbox, North) => Face::Letters("Y"),
+        (Family::Xbox, Shoulders) => Face::Letters("LB RB"),
+        (Family::Xbox, Start) => Face::Letters("Menu"),
+    }
+}
+
+/// The drawing of a shape, on a grid of 24 with rounded ends, tinted by the one who draws it.
+pub fn shape_svg(face: Face) -> Option<&'static str> {
+    Some(match face {
+        Face::Cross => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg>"#
+        }
+        Face::Circle => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2"><circle cx="12" cy="12" r="6.5"/></svg>"#
+        }
+        Face::Square => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg>"#
+        }
+        Face::Triangle => {
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linejoin="round"><path d="M12 6l6.5 11h-13z"/></svg>"#
+        }
+        Face::Letters(_) => return None,
+    })
+}
 /// Sherlock's words at the bottom of the side panel.
 pub const SHERLOCK_SIZE: f32 = 14.0;
 /// Below this much free space, the « Prêt à jouer » panel does not show it as fine.
@@ -332,6 +414,69 @@ mod style {
                 border: border::rounded(SEGMENT_RADIUS),
                 ..container::Style::default()
             }
+        }
+    }
+
+    /// A key of the on-screen keyboard.
+    pub fn key(focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, status| {
+            let p = palette(theme);
+            let fill = match status {
+                button::Status::Hovered | button::Status::Pressed => p.chip_hover,
+                _ if focused => p.chip_hover,
+                _ => p.neutral_soft,
+            };
+            button::Style {
+                background: Some(Background::Color(fill.into())),
+                text_color: p.text_primary.into(),
+                border: ring(focused, KEY_RADIUS),
+                ..button::Style::default()
+            }
+        }
+    }
+
+    /// The field of the on-screen keyboard.
+    pub fn field(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.field.into())),
+            text_color: Some(p.text_primary.into()),
+            border: border::width(1.0).color(p.card_border).rounded(KEY_RADIUS),
+            ..container::Style::default()
+        }
+    }
+
+    /// Its caret.
+    pub fn caret(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).accent.into())),
+            ..container::Style::default()
+        }
+    }
+
+    /// A confirmation held: a salmon frame, ringed when focused.
+    pub fn held(focused: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            container::Style {
+                background: Some(Background::Color(p.neutral_soft.into())),
+                text_color: Some(p.salmon_text.into()),
+                border: if focused {
+                    border::width(RING).color(p.accent).rounded(PLAY_RADIUS)
+                } else {
+                    border::rounded(PLAY_RADIUS)
+                },
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// What fills it as it is held.
+    pub fn hold_fill(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(faded(palette(theme).salmon, 0.35).into())),
+            border: border::rounded(PLAY_RADIUS - RING),
+            ..container::Style::default()
         }
     }
 
@@ -590,6 +735,22 @@ pub mod text {
     pub const NO_FAVORITES: Tr = Tr("games-no-favorites");
     pub const NO_RECENT: Tr = Tr("games-no-recent");
     pub const HINT_LAUNCH: Tr = Tr("games-hint-launch");
+    pub const CONTROLLERS: Tr = Tr("games-controllers");
+    pub const NO_CONTROLLER: Tr = Tr("games-no-controller");
+    pub const RUMBLE_TEST: Tr = Tr("games-rumble-test");
+    pub const KIND_XBOX: Tr = Tr("games-kind-xbox");
+    pub const KIND_PLAYSTATION: Tr = Tr("games-kind-playstation");
+    pub const KIND_NINTENDO: Tr = Tr("games-kind-nintendo");
+    pub const SEARCH: Tr = Tr("games-search");
+    pub const SEARCH_EMPTY: Tr = Tr("games-search-empty");
+    pub const KEY_SPACE: Tr = Tr("games-key-space");
+    pub const KEY_DONE: Tr = Tr("games-key-done");
+    pub const HINT_ERASE: Tr = Tr("games-hint-erase");
+    pub const HINT_DONE: Tr = Tr("games-hint-done");
+    pub const HINT_CLOSE: Tr = Tr("games-hint-close");
+    pub const HINT_HOLD: Tr = Tr("games-hint-hold");
+    pub const HOLD_UNINSTALL: Tr = Tr("games-hold-uninstall");
+    pub const HOLD_REPAIR: Tr = Tr("games-hold-repair");
     pub const READY: Tr = Tr("games-ready");
     pub const CONTROLLER: Tr = Tr("games-controller");
     pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");
@@ -702,6 +863,19 @@ pub fn duration(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_family_marks_its_buttons() {
+        assert_eq!(face(Family::Xbox, Button::South), Face::Letters("A"));
+        assert_eq!(face(Family::PlayStation, Button::South), Face::Cross);
+        assert_eq!(face(Family::PlayStation, Button::East), Face::Circle);
+        assert_eq!(face(Family::Nintendo, Button::South), Face::Letters("B"));
+        assert_eq!(face(Family::Nintendo, Button::East), Face::Letters("A"));
+        for shape in [Face::Cross, Face::Circle, Face::Square, Face::Triangle] {
+            assert!(shape_svg(shape).is_some_and(|s| s.starts_with("<svg")));
+        }
+        assert!(shape_svg(Face::Letters("A")).is_none());
+    }
 
     #[test]
     fn says_sizes_and_times() {

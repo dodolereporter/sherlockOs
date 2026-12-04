@@ -15,7 +15,8 @@ use sherlock_ui::i18n::Tr;
 
 use crate::focus::{Direction, Focus, Rows};
 use crate::motion::Motion;
-use crate::pad::{self, Press};
+use crate::osk::{self, Keyboard};
+use crate::pad::{self, Controller, Kind, Press};
 
 /// How often the downloads are read again, and the whole library.
 const QUICK: Duration = Duration::from_secs(1);
@@ -25,6 +26,9 @@ const START_TIMEOUT: Duration = Duration::from_secs(90);
 /// A keyboard arrow this soon after the same move of a controller is Steam's copy of it (its
 /// desktop configuration turns the cross into arrows): left out.
 pub const ECHO: Duration = Duration::from_millis(150);
+/// The vibrations: their length in milliseconds, their strong and weak motors out of 65535.
+const RUMBLE_TEST: (u16, u16, u16) = (400, 40_000, 20_000);
+const RUMBLE_DONE: (u16, u16, u16) = (120, 24_000, 12_000);
 /// The file that lets the compositor show Steam's sign-in window (ADR 0062).
 const SIGN_IN_MARK: &str = "sherlockos-steam-signin";
 
@@ -40,14 +44,16 @@ pub enum Tab {
     Library,
     Recent,
     Favorites,
+    Controllers,
     Downloads,
 }
 
 impl Tab {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Library,
         Self::Recent,
         Self::Favorites,
+        Self::Controllers,
         Self::Downloads,
     ];
 
@@ -56,6 +62,7 @@ impl Tab {
             Self::Library => t::LIBRARY,
             Self::Recent => t::RECENT,
             Self::Favorites => t::FAVORITES,
+            Self::Controllers => t::CONTROLLERS,
             Self::Downloads => t::DOWNLOADS,
         }
     }
@@ -102,6 +109,12 @@ pub enum Target {
     SignIn,
     /// Puts the game in « Favoris », or takes it out.
     Favorite(Id),
+    /// Opens the keyboard to search the library.
+    Search,
+    /// A key of the on-screen keyboard, by its row and column.
+    Key(usize, usize),
+    /// Makes a controller vibrate, by its event device.
+    Rumble(String),
 }
 
 /// A change under way.
@@ -169,6 +182,15 @@ pub enum Message {
     Left,
     Resized(Size),
     Closed(window::Id),
+    /// A controller pressed, released, came or went.
+    Pad(pad::Event),
+    /// A button or key let go.
+    Released(Press),
+    /// Text typed on a physical keyboard.
+    Typed(String),
+    /// The pointer pressed or let go the confirmation held.
+    HoldStart,
+    HoldEnd,
 }
 
 pub struct App {
@@ -213,6 +235,15 @@ pub struct App {
     favorites_file: Option<PathBuf>,
     /// The vendors of the integrated and the dedicated cards (« AMD », « NVIDIA »).
     pub cards: (Option<&'static str>, Option<&'static str>),
+    /// The controllers plugged in, the family of the one used last.
+    pub controllers: Vec<Controller>,
+    pub kind: Kind,
+    /// A destructive confirmation held since then.
+    pub hold: Option<Instant>,
+    /// The on-screen keyboard, when open.
+    pub keyboard: Option<Keyboard>,
+    /// The library's search.
+    pub search: String,
     /// The time shown in the header, the clock's when `None` (the captures fix it).
     pub clock: Option<String>,
     /// The pictures cropped to the boxes they fill, by picture and size.
@@ -285,6 +316,11 @@ impl App {
             motion: Motion::new(now),
             favorites: Vec::new(),
             favorites_file: None,
+            controllers: Vec::new(),
+            kind: Kind::default(),
+            hold: None,
+            keyboard: None,
+            search: String::new(),
             cards: (None, None),
             clock: None,
             crops: std::cell::RefCell::new(HashMap::new()),
@@ -406,10 +442,16 @@ impl App {
     pub fn grid(&self, tab: Tab) -> Vec<&Listed> {
         let games = self.full.games.iter();
         match tab {
-            Tab::Library => games.collect(),
+            Tab::Library if self.search.is_empty() => games.collect(),
+            Tab::Library => {
+                let query = osk::fold(&self.search);
+                games
+                    .filter(|g| osk::fold(&g.name).contains(&query))
+                    .collect()
+            }
             Tab::Recent => games.filter(|g| g.last_played.is_some()).collect(),
             Tab::Favorites => games.filter(|g| self.favorites.contains(&g.id)).collect(),
-            Tab::Downloads => Vec::new(),
+            Tab::Downloads | Tab::Controllers => Vec::new(),
         }
     }
 
@@ -444,12 +486,20 @@ impl App {
 
     /// The parts of the screen, in rows, as the view draws them.
     pub fn targets(&self) -> Vec<Vec<Target>> {
+        if self.keyboard.is_some() {
+            return osk::LAYOUT
+                .iter()
+                .enumerate()
+                .map(|(r, keys)| (0..keys.len()).map(|c| Target::Key(r, c)).collect())
+                .collect();
+        }
         if let (Screen::Game(id), Some(sheet)) = (&self.screen, self.sheet) {
             return self.sheet_targets(id, sheet);
         }
         let header = || -> Vec<Target> {
             std::iter::once(Target::Desktop)
                 .chain(Tab::ALL.into_iter().map(Target::Tab))
+                .chain(std::iter::once(Target::Search))
                 .collect()
         };
         match &self.screen {
@@ -467,6 +517,17 @@ impl App {
                 }
                 for line in self.grid(*tab).chunks(look::COLUMNS) {
                     rows.push(line.iter().map(|g| Target::Open(g.id.clone())).collect());
+                }
+                rows
+            }
+            Screen::Tab(Tab::Controllers) => {
+                let mut rows = vec![header()];
+                for pad in &self.controllers {
+                    rows.push(if pad.rumble {
+                        vec![Target::Rumble(pad.device.clone())]
+                    } else {
+                        Vec::new()
+                    });
                 }
                 rows
             }
@@ -713,6 +774,13 @@ impl App {
             }
             Message::Frame(now) => {
                 self.motion.now = now;
+                if let Some(since) = self.hold
+                    && now.saturating_duration_since(since) >= look::HOLD
+                {
+                    self.hold = None;
+                    pad::rumble(None, RUMBLE_DONE.0, RUMBLE_DONE.1, RUMBLE_DONE.2);
+                    return self.confirm();
+                }
                 if self.motion.sliding(self.grid_start()) {
                     return self.scroll_grid();
                 }
@@ -760,6 +828,40 @@ impl App {
                 self.screen_size = Size::new(size.width * scale, size.height * scale);
             }
             Message::Closed(id) if Some(id) == self.window => return iced::exit(),
+            Message::Pad(pad::Event::Press(press, kind)) => {
+                self.kind = kind;
+                return self.update(Message::Press(press));
+            }
+            Message::Pad(pad::Event::Release(press)) | Message::Released(press) => {
+                if press == Press::Select {
+                    self.hold = None;
+                }
+            }
+            Message::Pad(pad::Event::Connected(controller)) => {
+                self.controller = true;
+                self.kind = controller.kind;
+                self.controllers.retain(|c| c.device != controller.device);
+                self.controllers.push(controller);
+                self.focus = self.focus.clamp(&self.rows());
+            }
+            Message::Pad(pad::Event::Gone(device)) => {
+                self.controllers.retain(|c| c.device != device);
+                self.controller = !self.controllers.is_empty();
+                self.focus = self.focus.clamp(&self.rows());
+            }
+            Message::Typed(text) => {
+                if let Some(keyboard) = &mut self.keyboard {
+                    keyboard.type_text(&text);
+                    self.search = keyboard.text.trim().to_owned();
+                }
+            }
+            Message::HoldStart => {
+                if self.holding_needed() && self.hold.is_none() {
+                    self.hold = Some(Instant::now());
+                    self.motion.now = Instant::now();
+                }
+            }
+            Message::HoldEnd => self.hold = None,
             _ => {}
         }
         Task::none()
@@ -883,6 +985,9 @@ impl App {
     }
 
     fn press(&mut self, press: Press) -> Task<Message> {
+        if self.keyboard.is_some() {
+            return self.keyboard_press(press);
+        }
         match press {
             Press::Move(direction) => {
                 let moved = self.focus.moved(&self.rows(), direction);
@@ -891,13 +996,19 @@ impl App {
                     return self.focus_changed();
                 }
             }
+            Press::Select if self.holding_needed() => {
+                if self.hold.is_none() {
+                    self.hold = Some(Instant::now());
+                    self.motion.now = Instant::now();
+                }
+            }
             Press::Select => {
                 if let Some(target) = self.focused() {
                     return self.activate(target);
                 }
             }
-            Press::Back => return self.back(),
-            Press::Options => {
+            Press::Back | Press::Erase => return self.back(),
+            Press::Options | Press::Menu => {
                 if let Some(Target::Open(id) | Target::Play(id)) = self.focused() {
                     return self.open_game(id);
                 }
@@ -989,6 +1100,19 @@ impl App {
                 });
             }
             Target::Confirm => return self.confirm(),
+            Target::Search => {
+                self.keyboard = Some(Keyboard::new(&self.search, false));
+                self.motion.focus_moved();
+            }
+            Target::Key(row, column) => {
+                if let Some(keyboard) = &mut self.keyboard {
+                    keyboard.focus = Focus::at(row, column);
+                }
+                return self.keyboard_press(Press::Select);
+            }
+            Target::Rumble(device) => {
+                pad::rumble(Some(&device), RUMBLE_TEST.0, RUMBLE_TEST.1, RUMBLE_TEST.2)
+            }
             Target::Favorite(id) => {
                 if let Some(at) = self.favorites.iter().position(|f| *f == id) {
                     self.favorites.remove(at);
@@ -1006,6 +1130,56 @@ impl App {
                 sign_in_mark(true);
                 return self.on_sources("", |_| true, |s| s.start_background(), t::SIGN_IN);
             }
+        }
+        Task::none()
+    }
+
+    /// Whether the focused part is a destructive confirmation, which is held, not pressed.
+    pub fn holding_needed(&self) -> bool {
+        matches!(self.sheet, Some(Sheet::Uninstall | Sheet::Repair))
+            && self.focused() == Some(Target::Confirm)
+    }
+
+    /// How far the confirmation held is, from 0 to 1.
+    pub fn held(&self) -> f32 {
+        self.hold.map_or(0.0, |since| {
+            crate::motion::progress(since, look::HOLD, self.motion.now)
+        })
+    }
+
+    /// A press while the on-screen keyboard is open: the focus moves on its keys, A types,
+    /// X or Y erases, Start validates, B closes it and keeps the text.
+    fn keyboard_press(&mut self, press: Press) -> Task<Message> {
+        let Some(keyboard) = &mut self.keyboard else {
+            return Task::none();
+        };
+        let outcome = match press {
+            Press::Move(direction) => {
+                keyboard.focus = keyboard.focus.moved(&Keyboard::rows(), direction);
+                self.focus = keyboard.focus;
+                self.motion.focus_moved();
+                return Task::none();
+            }
+            Press::Select => match keyboard.key(keyboard.focus) {
+                Some(key) => keyboard.press(key),
+                None => osk::Outcome::Typed,
+            },
+            Press::Options | Press::Erase => keyboard.press(osk::Key::Backspace),
+            Press::Menu => osk::Outcome::Done,
+            Press::Back | Press::Home => osk::Outcome::Done,
+            Press::Previous | Press::Next => osk::Outcome::Typed,
+        };
+        self.focus = keyboard.focus;
+        self.search = keyboard.text.trim().to_owned();
+        if outcome == osk::Outcome::Done {
+            self.keyboard = None;
+            let tab = Screen::Tab(Tab::Library);
+            return if self.screen == tab {
+                self.focus = Focus::at(self.grid_start(), 0).clamp(&self.rows());
+                self.focus_changed()
+            } else {
+                self.show(tab)
+            };
         }
         Task::none()
     }
@@ -1243,7 +1417,7 @@ impl App {
         } else {
             Subscription::run(ticks).map(Message::Tick)
         };
-        let frames = if self.motion.moving(!self.loaded) {
+        let frames = if self.motion.moving(!self.loaded) || self.hold.is_some() {
             window::frames().map(Message::Frame)
         } else {
             Subscription::none()
@@ -1259,14 +1433,22 @@ impl App {
                     keyboard::Key::Named(Named::ArrowLeft) => Press::Move(Direction::Left),
                     keyboard::Key::Named(Named::ArrowRight) => Press::Move(Direction::Right),
                     keyboard::Key::Named(Named::Enter | Named::Space) => Press::Select,
-                    keyboard::Key::Named(Named::Escape | Named::Backspace) => Press::Back,
+                    keyboard::Key::Named(Named::Escape) => Press::Back,
+                    keyboard::Key::Named(Named::Backspace) => Press::Erase,
                     keyboard::Key::Named(Named::ContextMenu) => Press::Options,
                     keyboard::Key::Named(Named::PageUp) => Press::Previous,
                     keyboard::Key::Named(Named::PageDown) => Press::Next,
+                    keyboard::Key::Character(c) => return Some(Message::Typed(c.to_string())),
                     _ => return None,
                 };
                 Some(Message::Key(press))
             }
+            Event::Keyboard(keyboard::Event::KeyReleased { key, .. }) => match key.as_ref() {
+                keyboard::Key::Named(keyboard::key::Named::Enter | keyboard::key::Named::Space) => {
+                    Some(Message::Released(Press::Select))
+                }
+                _ => None,
+            },
             Event::Window(window::Event::Resized(size)) => Some(Message::Resized(size)),
             Event::Window(window::Event::Closed) => Some(Message::Closed(id)),
             _ => None,
@@ -1275,7 +1457,7 @@ impl App {
             tick,
             frames,
             keys,
-            Subscription::run(pad::presses).map(Message::Press),
+            Subscription::run(pad::events).map(Message::Pad),
         ])
     }
 

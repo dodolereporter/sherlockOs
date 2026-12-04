@@ -112,7 +112,11 @@ pub fn app() -> App {
 fn lays_the_home_out_as_the_board() {
     let app = app();
     let targets = app.targets();
-    assert_eq!(targets[0].len(), 5, "the way back and the four tabs");
+    assert_eq!(
+        targets[0].len(),
+        7,
+        "the way back, the five tabs, the search"
+    );
     assert_eq!(targets[1], [Target::Play(id(1)), Target::Open(id(1))]);
     assert_eq!(app.grid_start(), 2);
     assert_eq!(targets[2].len(), look::COLUMNS);
@@ -189,6 +193,9 @@ fn tabs_follow_the_shoulders() {
     let _ = app.update(Message::Press(Press::Next));
     assert_eq!(app.screen, Screen::Tab(Tab::Favorites));
     assert_eq!(app.targets().len(), 1, "no favorite yet");
+    let _ = app.update(Message::Press(Press::Next));
+    assert_eq!(app.screen, Screen::Tab(Tab::Controllers));
+    assert_eq!(app.targets().len(), 1, "no controller yet");
     let _ = app.update(Message::Press(Press::Next));
     assert_eq!(app.screen, Screen::Tab(Tab::Downloads));
     assert_eq!(
@@ -278,4 +285,86 @@ fn grows_with_the_screen_never_below_the_board() {
     assert_eq!(app.scale_factor(), 1.0);
     app.screen_size = Size::new(3840.0, 2160.0);
     assert_eq!(app.scale_factor(), look::MAX_SCALE);
+}
+
+#[test]
+fn a_destructive_confirmation_is_held_not_pressed() {
+    let mut app = app();
+    let _ = app.update(Message::Activate(Target::Open(id(1))));
+    let _ = app.update(Message::Activate(Target::Sheet(Sheet::Uninstall)));
+    assert!(app.holding_needed());
+    // Pressed and let go at once: nothing.
+    let _ = app.update(Message::Press(Press::Select));
+    assert!(app.hold.is_some());
+    let _ = app.update(Message::Released(Press::Select));
+    assert!(app.hold.is_none());
+    assert_eq!(app.sheet, Some(Sheet::Uninstall));
+    // Held long enough: done.
+    let _ = app.update(Message::Press(Press::Select));
+    let since = app.hold.unwrap();
+    let _ = app.update(Message::Frame(since + look::HOLD / 2));
+    assert!((app.held() - 0.5).abs() < 0.01);
+    assert_eq!(app.sheet, Some(Sheet::Uninstall));
+    let _ = app.update(Message::Frame(since + look::HOLD));
+    assert!(app.hold.is_none());
+    assert_eq!(app.sheet, None, "uninstalling");
+    assert!(app.busy.is_some());
+}
+
+#[test]
+fn the_keyboard_searches_the_library() {
+    let mut app = app();
+    let _ = app.update(Message::Activate(Target::Search));
+    assert!(app.keyboard.is_some());
+    assert_eq!(app.targets().len(), crate::osk::LAYOUT.len());
+    // « z », « e » on the second row, then a physical keyboard's « u ».
+    let _ = app.update(Message::Activate(Target::Key(1, 1)));
+    let _ = app.update(Message::Typed("u".into()));
+    assert_eq!(app.keyboard.as_ref().unwrap().text, "zu");
+    let _ = app.update(Message::Press(Press::Options));
+    assert_eq!(app.keyboard.as_ref().unwrap().text, "z", "X erases");
+    let _ = app.update(Message::Typed("Jeu 1".into()));
+    let _ = app.update(Message::Press(Press::Menu));
+    assert!(app.keyboard.is_none());
+    assert_eq!(app.search, "zJeu 1");
+    assert!(app.grid(Tab::Library).is_empty());
+    let _ = app.update(Message::Activate(Target::Search));
+    for _ in 0..6 {
+        let _ = app.update(Message::Press(Press::Erase));
+    }
+    let _ = app.update(Message::Typed("jeu 1".into()));
+    let _ = app.update(Message::Press(Press::Back));
+    let names: Vec<&str> = app
+        .grid(Tab::Library)
+        .iter()
+        .map(|g| g.name.as_str())
+        .collect();
+    assert_eq!(names, ["Jeu 1", "Jeu 10", "Jeu 11", "Jeu 12"]);
+    assert_eq!(app.focused(), Some(Target::Open(id(1))));
+}
+
+#[test]
+fn the_controller_used_last_names_the_buttons() {
+    let mut app = app();
+    let pad = crate::pad::Controller {
+        device: "event7".into(),
+        name: "DualSense Wireless Controller".into(),
+        kind: crate::pad::Kind::PlayStation,
+        battery: Some(80),
+        rumble: true,
+    };
+    let _ = app.update(Message::Pad(crate::pad::Event::Connected(pad)));
+    assert_eq!(app.kind, crate::pad::Kind::PlayStation);
+    assert!(app.controller);
+    let _ = app.update(Message::Pad(crate::pad::Event::Press(
+        Press::Next,
+        crate::pad::Kind::Xbox,
+    )));
+    assert_eq!(app.kind, crate::pad::Kind::Xbox);
+    assert_eq!(app.screen, Screen::Tab(Tab::Recent));
+    let _ = app.update(Message::Activate(Target::Tab(Tab::Controllers)));
+    assert_eq!(app.targets()[1], [Target::Rumble("event7".into())]);
+    let _ = app.update(Message::Pad(crate::pad::Event::Gone("event7".into())));
+    assert!(!app.controller && app.controllers.is_empty());
+    assert_eq!(app.targets().len(), 1);
 }

@@ -20,7 +20,7 @@ use sherlock_ui::{theme, typography};
 use crate::app::tests::Fake;
 use crate::app::{App, Full, Message, Picture, Quick, Screen, Sheet, Tab, Target};
 use crate::focus::{Direction, Focus};
-use crate::pad::Press;
+use crate::pad::{Controller, Event as PadEvent, Kind, Press};
 
 /// The fictional games of the captures.
 const NAMES: [&str; 14] = [
@@ -272,6 +272,66 @@ fn captures_of_the_screens() {
     settle(&mut app);
     assert_eq!(app.screen, Screen::Game(id(3)));
     capture(&app, "uninstall-dark", BOARD);
+
+    // The on-screen keyboard over the library, a search typed.
+    let mut app = library();
+    let _ = app.update(Message::Activate(Target::Search));
+    let _ = app.update(Message::Typed("Ar".into()));
+    let _ = app.update(Message::Press(Press::Move(Direction::Right)));
+    settle(&mut app);
+    capture(&app, "keyboard-dark", BOARD);
+    let _ = app.update(Message::Press(Press::Menu));
+    settle(&mut app);
+    capture(&app, "search-dark", BOARD);
+
+    // « Manettes », a PlayStation controller used last: its marks in the hints.
+    let mut app = library();
+    for (device, name, kind, battery) in [
+        (
+            "event7",
+            "DualSense Wireless Controller",
+            Kind::PlayStation,
+            Some(80),
+        ),
+        ("event9", "Xbox Wireless Controller", Kind::Xbox, None),
+        (
+            "event11",
+            "Nintendo Switch Pro Controller",
+            Kind::Nintendo,
+            Some(35),
+        ),
+    ] {
+        let pad = Controller {
+            device: device.into(),
+            name: name.into(),
+            kind,
+            battery,
+            rumble: true,
+        };
+        let _ = app.update(Message::Pad(PadEvent::Connected(pad)));
+    }
+    let _ = app.update(Message::Activate(Target::Tab(Tab::Controllers)));
+    let _ = app.update(Message::Pad(PadEvent::Press(
+        Press::Move(Direction::Down),
+        Kind::PlayStation,
+    )));
+    settle(&mut app);
+    capture(&app, "controllers-playstation", BOARD);
+    let _ = app.update(Message::Pad(PadEvent::Press(
+        Press::Move(Direction::Down),
+        Kind::Nintendo,
+    )));
+    settle(&mut app);
+    capture(&app, "controllers-nintendo", BOARD);
+
+    // Uninstalling, held halfway.
+    let mut app = library();
+    let _ = app.update(Message::Activate(Target::Open(id(3))));
+    let _ = app.update(Message::Activate(Target::Sheet(Sheet::Uninstall)));
+    let _ = app.update(Message::Press(Press::Select));
+    let since = app.hold.expect("held");
+    app.motion.now = since + sherlock_ui::games::HOLD / 2;
+    capture(&app, "uninstall-held", BOARD);
 
     let mut small = crate::app::tests::app();
     small.screen_size = iced::Size::new(1280.0, 720.0);

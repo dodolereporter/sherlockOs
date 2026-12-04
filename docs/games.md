@@ -154,12 +154,34 @@ in `sherlock_ui::games` and `locales/*/games.ftl`.
 
 **Controller.** The event devices udev marks `ID_INPUT_JOYSTICK` are read directly
 (`pad.rs`, found again every 2 s): the cross and the left stick move the focus (the stick with a
-band so that it moves once per push), A chooses, B goes back, X, Y or Start open the game's page,
-the shoulders change section, the guide button comes back to the library. The arrows, Enter,
-Escape and Page Up/Down do the same on a keyboard. A keyboard arrow within 150 ms of the same move
-of a controller is Steam's copy of it (its desktop configuration) and is left out. Every part
-reachable has a ring of the accent when focused (`focus.rs`: rows of parts, up and down keep the
-column).
+band so that it moves once per push), the bottom button chooses, the right one goes back, the
+left and top ones open the game's page, Start too, the shoulders change tab, the guide button
+comes back to the library. The arrows, Enter, Escape and Page Up/Down do the same on a keyboard.
+A keyboard arrow within 150 ms of the same move of a controller is Steam's copy of it (its
+desktop configuration) and is left out. Every part reachable has a ring of the accent when
+focused (`focus.rs`: rows of parts, up and down keep the column).
+
+**Controllers by their maker** (lot J-28): each controller is told by its vendor (`id/vendor`
+of its event device) and its name: Sony's are PlayStation, Nintendo's and 8BitDo's Nintendo,
+Microsoft's, Logitech's, PowerA's, PDP's and Valve's Xbox, an unknown one Xbox. The hints at the
+bottom draw the marks of the controller used last: A B X Y and LB RB on Xbox, ✕ ◯ □ △ (drawn,
+not a font's) and L1 R1 on PlayStation, Nintendo's swapped letters (B at the bottom, A on the
+right) and L R. The buttons are read by their place, as the Linux gamepad specification names
+them: the bottom one always chooses.
+
+- **« Manettes »**: the controllers plugged in or paired, their maker, their charge when the
+  driver gives it (`power_supply/*/capacity` of the HID device), and « Tester la vibration »
+  when they can vibrate (`EV_FF` in their capabilities).
+- **Vibration**: a rumble effect uploaded (`EVIOCSFF`) and played (an `EV_FF` event) on the
+  event device, opened writable when the session may; a short one when a held action is done.
+- **Held to confirm**: « Désinstaller » and « Réparer » are confirmed by holding the bottom
+  button 1.2 s (or Enter, or the pointer): the frame fills as it is held, letting go before
+  does nothing.
+- **On-screen keyboard** (`osk.rs`): « Rechercher » in the header opens it over the page: AZERTY
+  as the system's default, digits, French accents on their own keys, capitals, space, erase.
+  The bottom button types, X or Y erase, Start validates, B closes it keeping the text; a
+  physical keyboard types into it too. The search filters « Bibliothèque » as it is typed,
+  without case nor accents; the Quick Access menu's Wi-Fi password will use it.
 
 ## Look and movement (lot J-27)
 
@@ -187,5 +209,7 @@ its Documents' link come from `Source::details`, read with the library.
 **Captures** (`src/captures.rs`, fictional games drawn as discs on a color, no game's real art):
 `games-home-dark`, `games-home-light`, `games-grid-dark`, `games-grid-light`, `games-page-dark`,
 `games-page-light`, `games-recent-dark`, `games-downloads-dark`, `games-page-to-install-dark`,
-`games-uninstall-dark`, `games-home-1280x720`, `games-loading-1280x720`, written to
+`games-uninstall-dark`, `games-home-1280x720`, `games-loading-1280x720`, and since J-28
+`games-keyboard-dark`, `games-search-dark`, `games-controllers-playstation`,
+`games-controllers-nintendo`, `games-uninstall-held`, written to
 `target/tmp/`. The first six are visual references (`desktop/visual-check/references`).

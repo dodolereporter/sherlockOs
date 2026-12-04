@@ -11,6 +11,7 @@ mod favorites;
 mod focus;
 mod motion;
 mod offload;
+mod osk;
 mod pad;
 mod picture;
 mod shell;
