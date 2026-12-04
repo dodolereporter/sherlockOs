@@ -283,6 +283,7 @@ pub enum Setting {
     OtherNetwork,
     BatteryLevel,
     BatteryHealth,
+    ChargeLimit,
     Brightness,
     ScreenOff,
     PowerProfile,
@@ -386,7 +387,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 123] = [
+    pub const ALL: [Self; 124] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -400,6 +401,7 @@ impl Setting {
         Self::OtherNetwork,
         Self::BatteryLevel,
         Self::BatteryHealth,
+        Self::ChargeLimit,
         Self::Brightness,
         Self::ScreenOff,
         Self::PowerProfile,
@@ -533,6 +535,7 @@ impl Setting {
             ),
             Self::BatteryLevel => (Energy, t::BATTERY_LEVEL.get(), t::BATTERY_WORDS.get()),
             Self::BatteryHealth => (Energy, t::BATTERY_HEALTH.get(), t::BATTERY_WORDS.get()),
+            Self::ChargeLimit => (Energy, t::CHARGE_LIMIT.get(), t::CHARGE_LIMIT_WORDS.get()),
             Self::Brightness => (Energy, t::BRIGHTNESS.get(), t::BRIGHTNESS_WORDS.get()),
             Self::ScreenOff => (Energy, t::SCREEN_OFF.get(), t::SCREEN_OFF_WORDS.get()),
             Self::PowerProfile => (Energy, t::POWER_PROFILE.get(), t::PROFILE_WORDS.get()),

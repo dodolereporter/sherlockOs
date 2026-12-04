@@ -627,6 +627,13 @@ pub mod texts {
     pub const BATTERY_IDLE: Tr = Tr("cr-battery-idle");
     pub const BATTERY_HEALTH: Tr = Tr("cr-battery-health");
     pub const BATTERY_HEALTH_HELP: Tr = Tr("cr-battery-health-help");
+    pub const CHARGE_LIMIT: Tr = Tr("cr-charge-limit");
+    pub const CHARGE_LIMIT_HELP: Tr = Tr("cr-charge-limit-help");
+    pub const CHARGE_LIMIT_REFUSED: Tr = Tr("cr-charge-limit-refused");
+    pub const CHARGE_LIMIT_60: Tr = Tr("cr-charge-limit-60");
+    pub const CHARGE_LIMIT_80: Tr = Tr("cr-charge-limit-80");
+    pub const CHARGE_LIMIT_100: Tr = Tr("cr-charge-limit-100");
+    pub const CHARGE_LIMIT_WORDS: Tr = Tr("cr-charge-limit-words");
     pub const SCREEN_CARD: Tr = Tr("cr-screen-card");
     pub const BRIGHTNESS: Tr = Tr("cr-brightness");
     pub const BRIGHTNESS_HELP: Tr = Tr("cr-brightness-help");
@@ -645,6 +652,11 @@ pub mod texts {
     pub const BRIGHTNESS_WORDS: Tr = Tr("cr-brightness-words");
     pub const SCREEN_OFF_WORDS: Tr = Tr("cr-screen-off-words");
     pub const PROFILE_WORDS: Tr = Tr("cr-profile-words");
+
+    /// The help under a charge limit another tool set, between the ones offered.
+    pub fn charge_limit_other(limit: u8) -> String {
+        crate::t!("cr-charge-limit-other", limit = limit)
+    }
 
     /// The health of the battery, with its charge cycles.
     pub fn battery_cycles(count: u32) -> String {

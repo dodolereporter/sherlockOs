@@ -1592,6 +1592,7 @@ fn fake_sysfs(root: &Path) -> crate::energy::Roots {
             ("energy_full", "41000000"),
             ("energy_full_design", "50000000"),
             ("cycle_count", "312"),
+            ("charge_control_end_threshold", "100"),
         ],
     );
     let backlight = root.join("sys/backlight");
@@ -1606,6 +1607,7 @@ fn fake_sysfs(root: &Path) -> crate::energy::Roots {
     crate::energy::Roots {
         power_supply: supply,
         backlight,
+        ..crate::energy::Roots::default()
     }
 }
 
@@ -1617,6 +1619,7 @@ fn energy_read(
     let read = crate::energy::Read {
         battery: system_services::battery::read(&roots.power_supply),
         backlight: system_services::backlight::find(&roots.backlight).ok(),
+        charge_limit: crate::energy::charge_limit(&roots.power_supply),
         profiles,
     };
     Message::Energy(crate::energy::Msg::Read(Box::new(read)))
@@ -1671,6 +1674,82 @@ fn the_energy_page_reads_the_machine_and_writes_the_screen_off_delay() {
         "{messages:?}"
     );
 
+    // Lot H-10: the charge limit of the firmware (100 here), offered in three steps; the choice
+    // goes to asusctl where asusd answers, else to the helper through pkexec.
+    assert_eq!(
+        app.energy.read.as_ref().expect("read").charge_limit,
+        Some(100)
+    );
+    let messages: Vec<Message> = {
+        let mut ui = simulator(&app, SIZES[0].0);
+        ui.click(t::CHARGE_LIMIT_80.get()).expect("80 %");
+        ui.into_messages().collect()
+    };
+    assert!(
+        matches!(messages.as_slice(), [Message::Energy(Msg::ChargeLimit(80))]),
+        "{messages:?}"
+    );
+    let bin = tmp.0.join("bin");
+    fs::create_dir_all(&bin).expect("bin");
+    let (asusctl, pkexec) = (bin.join("asusctl"), bin.join("pkexec"));
+    fake_program(&pkexec);
+    app.energy.roots.asusctl = bin.join("none").into_os_string();
+    app.energy.roots.pkexec = pkexec.clone().into_os_string();
+    let task = app.update(Message::Energy(Msg::ChargeLimit(80)));
+    users::drain(&mut app, task);
+    assert!(!app.energy.charge_limit_refused);
+    let asked = fs::read_to_string(bin.join("pkexec.log")).expect("pkexec ran");
+    assert_eq!(asked, format!("{}\n80\n", crate::energy::CHARGE_HELPER));
+    // asusd answers: it takes the limit, polkit is not asked.
+    fake_program(&asusctl);
+    app.energy.roots.asusctl = asusctl.clone().into_os_string();
+    let _ = fs::remove_file(bin.join("pkexec.log"));
+    let task = app.update(Message::Energy(Msg::ChargeLimit(60)));
+    users::drain(&mut app, task);
+    let asked = fs::read_to_string(bin.join("asusctl.log")).expect("asusctl ran");
+    assert_eq!(asked, "battery\ninfo\nbattery\nlimit\n60\n");
+    assert!(!bin.join("pkexec.log").exists(), "asusd took it");
+    // A refusal is said under the control.
+    fs::write(bin.join("asusctl.code"), "1").expect("code");
+    fs::write(bin.join("pkexec.code"), "126").expect("code");
+    let task = app.update(Message::Energy(Msg::ChargeLimit(60)));
+    users::drain(&mut app, task);
+    assert!(app.energy.charge_limit_refused);
+    assert_eq!(
+        crate::search::search("limite de charge")[0].setting,
+        Setting::ChargeLimit
+    );
+    let _ = app.update(Message::Energy(Msg::ChargeLimitSet(true)));
+    // Another tool set 75: said, no step chosen.
+    fs::write(
+        app.energy
+            .roots
+            .power_supply
+            .join("BAT0/charge_control_end_threshold"),
+        "75\n",
+    )
+    .expect("threshold");
+    let _ = app.update(energy_read(&app.energy.roots.clone(), profiles()));
+    assert_eq!(
+        app.energy.read.as_ref().expect("read").charge_limit,
+        Some(75)
+    );
+    app.settle();
+    {
+        let mut ui = simulator(&app, SIZES[0].0);
+        ui.find(t::charge_limit_other(75))
+            .expect("the other limit said");
+    }
+    fs::write(
+        app.energy
+            .roots
+            .power_supply
+            .join("BAT0/charge_control_end_threshold"),
+        "80\n",
+    )
+    .expect("threshold");
+    let _ = app.update(energy_read(&app.energy.roots.clone(), profiles()));
+
     // The screens' delay, where the compositor reads it.
     let _ = app.update(Message::Set(Change::ScreenOff(Delay(30))));
     app.finish_writes();
@@ -1705,6 +1784,7 @@ fn the_energy_page_reads_the_machine_and_writes_the_screen_off_delay() {
     app.energy.roots = crate::energy::Roots {
         power_supply: tmp.0.join("none"),
         backlight: tmp.0.join("none"),
+        ..crate::energy::Roots::default()
     };
     let _ = app.update(Message::Go(Page::Energy));
     let absent = Err(system_services::Problem::Absent(

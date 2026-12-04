@@ -295,6 +295,18 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   `/sys/class/power_supply` (`system_services::battery`): the first battery of the machine, not
   a mouse's (scope `Device`); `energy_full` over `energy_full_design`, or the same in charge, as
   `sherlockd --watch` reads it for its alert of a worn battery (A-22).
+- « Limite de charge » (lot H-10), in the same card, only where the firmware has one
+  (`charge_control_end_threshold` of a battery, 20 to 100): « 60 % » (a battery kept at rest),
+  « 80 % » (every day) and « 100 % », the one set marked. Where `asusd` answers (`asusctl battery
+  info`), `asusctl battery limit N` sets it and asusd keeps it, as it keeps the rest of the
+  ASUS machine's state; elsewhere `pkexec /usr/lib/sherlockos/sherlockos-charge-limit N` writes
+  the file as root (polkit action `org.sherlockos.charge-limit`, which the active session may
+  do without a password, as the brightness) and keeps the value in
+  `/var/lib/sherlockos/charge-limit`, which `sherlockos-charge-limit.service` writes again at
+  each start, many firmwares forgetting it. A limit another tool set (75 %) is said under the
+  control, no step marked. Tests: `distro/packages/sherlockos/hardware/tests/test-charge-limit.sh`
+  (`just test-update`) on a fake `/sys`, and the Energy scenario with fake `asusctl` and
+  `pkexec`.
 - « Écran »: the brightness, read from `/sys/class/backlight` and set through logind's
   `SetBrightness`, as the bar and the brightness keys do (`system_services::backlight`): one
   call at a time, the last value asked meanwhile next, so that a slider dragged never queues
@@ -306,8 +318,8 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   profile the machine lacks cannot be chosen, a refusal says so under the control, and without
   the daemon the page says it does not answer.
 
-Nothing runs as root and nothing writes into sysfs: logind and the daemon ask polkit where their
-policies want it (both let the active session do it).
+Control Room itself never writes into sysfs: logind, the daemon and the helper of the charge limit
+ask polkit where their policies want it (all three let the active session do it).
 
 | Captures | |
 | --- | --- |
