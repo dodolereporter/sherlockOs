@@ -134,6 +134,33 @@ game's id starts with its source's key, as ADR 0044 named them (`steam:<appid>`,
 interface and Sherlock's games server talk to the trait only; the sources are discovered at
 run time, one module each. Steam implements all of it; Lutris and Heroic list and launch.
 
+**Amended on 2026-12-04 (the author's decision, lot J-32): integrate, never restrict.** The game
+mode is a better way to reach the games, never a gate in front of them.
+
+1. **The launchers stay usable as they are**, in the game mode too: a « Lanceurs » shelf on the
+   home (Modrinth App, Prism Launcher, Heroic, Lutris, RSI Launcher, and Steam's own interface).
+   Opening one shows the real launcher full screen inside our frame, the Quick Access menu still
+   reachable, the left stick driving a virtual pointer.
+2. **Our library is a shortcut, not a gate.** We read what the launchers create (a Modrinth App
+   profile becomes an entry of the library, with its cover); every game has « Jouer » (direct,
+   the launcher hidden) and « Ouvrir dans <lanceur> »; each source has a setting « Lancer via le
+   lanceur ».
+3. **We never change a launcher's data**: its profiles, mods and accounts stay its own. (Steam's
+   files that this record already changes for installs, moves and Proton are the exception it
+   describes; nothing more.)
+4. **On the desktop**, a setting « Afficher les jeux et lanceurs sur le Bureau », off by default:
+   the two environments stay separate unless the user asks.
+5. **Hiding a launcher's windows applies only to a direct « Jouer »**, never when the user opens
+   the launcher himself.
+
+Visually: one artwork for every source (SteamGridDB when the source has none), a small badge of
+the source on each cover, our own launch screen (the blurred art, the logo, the state read from
+the launcher's logs), and what a launcher needs from the user (a sign-in, a choice) shown as a
+card in our frame, with our header and the controller's hints.
+
+Calendar: (1), (2), (4) and (5) for Steam in beta 3 where they cost little; the other sources,
+SteamGridDB and the launch screen in beta 4.
+
 ## Consequences
 
 - J-20 is this record. J-21: the `games` crate's reading of Steam (KeyValues, binary
@@ -150,6 +177,9 @@ run time, one module each. Steam implements all of it; Lutris and Heroic list an
   same files are read once, by the same code.
 - A game launched from Heroic or Lutris is shown and started (ADR 0044's URLs) but neither
   installed nor removed from our interface.
+
+- Since the amendment of lot J-32, Steam's windows are hidden only while a game is started from
+  our « Jouer »; the « Lanceurs » shelf shows Steam's own interface when the user opens it.
 
 ## What would make us reconsider
 
