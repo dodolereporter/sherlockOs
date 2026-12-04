@@ -1,0 +1,18 @@
+[package]
+name = "games"
+description = "The Games interface's reading of Steam: libraries, manifests, owned games, covers, Proton tools (ADR 0062)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The free space of a library (`statvfs`): the version the workspace already pins.
+libc = "=0.2.191"
+# Typed errors of the library: the version the workspace already pins.
+thiserror = "=2.0.21"
+tracing = "=0.1.44"
+
+[lints]
+workspace = true
