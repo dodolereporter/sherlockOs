@@ -25,6 +25,7 @@ pub mod decorations;
 pub mod dock;
 pub mod drag;
 pub mod evidence;
+pub mod games;
 pub mod gpu;
 pub mod greeter;
 pub mod i18n;

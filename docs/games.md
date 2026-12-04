@@ -64,3 +64,48 @@ a whole Steam folder made in a temporary home (two libraries, a game installed, 
 an owned game, tools, covers in both layouts, an account), the manifest written for an install,
 the moves, removals and repairs, the Documents' merge with every conflict. Nothing here was run
 against the reference laptop's Steam yet (unreachable while the lot was written).
+
+## The interface (lot J-24)
+
+`sherlockos-games` (crate `desktop/games-app`) is the Games interface. The game mode's session
+starts it with `--session` (lot J-23); started from a terminal it is an ordinary window. It
+follows the « Mode jeu » board (`docs/design/planches/Jeu.dc.html`); sizes, colors and texts are
+in `sherlock_ui::games` and `locales/*/games.ftl`.
+
+- **Header**: « Bureau » (in the session: `sherlockos-mode desktop`; otherwise the window
+  closes), the sections « Bibliothèque », « Récents » and « Téléchargements » (the board's
+  « Favoris » and « Manettes » are not there yet), « Mode jeu actif » and the time.
+- **Home**: « Reprendre », the last game played that is installed, over its hero picture, with
+  « Jouer » and « Options »; « Pendant que tu joues »; the grid of covers, six per line, with the
+  state under each (« Proton » or « Natif », the percentage of a download, « En attente »,
+  « En pause »…).
+- **A game's page**: its state, the progress of its download with the speed and the time left
+  (the bytes of its manifest read every second, the speed smoothed), and its actions: « Jouer »,
+  « Installer », « Mettre en pause » or « Reprendre », « Annuler », « Vérifier les fichiers »,
+  « Déplacer », the Proton version, « Réparer », « Désinstaller ». Removing and repairing ask
+  first.
+- **Install**: a sheet lists the libraries with their free space against the game's estimated
+  size; a library without room cannot be chosen. One download at a time: the next install waits
+  in the interface's queue and starts when Steam downloads nothing.
+- **Pause**: stops Steam's client, which pauses every download (said under the progress);
+  « Reprendre » starts it again.
+- **Starting a game**: the prefix's Documents are linked first (`documents`), then
+  `steam://rungameid/<appid>`. While Steam's `RunningAppID` names a game, the power profile is
+  performance (`powerprofilesctl`) and the running containers are paused (`docker pause`); both
+  go back as found when it ends (lot J-25, `surroundings.rs`). The session runs no notification
+  daemon: nothing pops up.
+- **Steam's client** starts with the interface in the session, silent, with the dedicated card's
+  variables (`offload.rs`, from `/sys/class/drm`) and the environment the interface was started
+  with (`gpu::for_child`, ADR 0018). Without an account signed in, a screen asks to sign in once:
+  it creates `$XDG_RUNTIME_DIR/sherlockos-steam-signin`, which lets the compositor show Steam's
+  sign-in window (lot J-23), and removes it once `loginusers.vdf` names an account that signs in
+  by itself. Without Steam installed, a screen says to add the Game module.
+
+**Controller.** The event devices udev marks `ID_INPUT_JOYSTICK` are read directly
+(`pad.rs`, found again every 2 s): the cross and the left stick move the focus (the stick with a
+band so that it moves once per push), A chooses, B goes back, X, Y or Start open the game's page,
+the shoulders change section, the guide button comes back to the library. The arrows, Enter,
+Escape and Page Up/Down do the same on a keyboard. A keyboard arrow within 150 ms of the same move
+of a controller is Steam's copy of it (its desktop configuration) and is left out. Every part
+reachable has a ring of the accent when focused (`focus.rs`: rows of parts, up and down keep the
+column).
