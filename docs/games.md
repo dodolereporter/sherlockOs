@@ -311,3 +311,22 @@ bottom (the game mode runs no notification daemon).
 its own overlay on the guide button when Steam Input handles the controller; MangoHud reading
 its file again under Proton; the Rich Presence of a Proton game through the link; Discord's
 window over a game in full screen and the focus coming back to the game when it closes.
+
+## Sherlock and « Prêt à jouer » in the Games interface (lot J-31)
+
+- **« Y Appeler Sherlock »**, the board's hint: the top face button (Y on Xbox, △ on PlayStation,
+  X on Nintendo; `pad::key_of` follows each driver's naming) on a game, or « Demander à Sherlock »
+  on its page, opens Sherlock's sheet over the page. His steps come one after the other (« Je
+  lis le journal Proton », « Je regarde la version de Proton », « Je cherche un anti-triche »,
+  « Je vérifie le préfixe et les Documents ») while `games::compat::diagnose` runs off the
+  interface thread (lot J-30), then what he found (each cause with its first line of log as
+  data), his verdict, and the fixes to choose. Nothing changes before the user chooses one;
+  remaking the prefix is held. An anti-cheat that refuses Linux leaves no fix at all.
+- **« Prêt à jouer »**: « Jouer » first checks the game's disk (less than 2 GB free: its saves
+  could fail), the dedicated card's driver (a card the games should run on, without its driver),
+  and files to verify. Nothing found: the game starts at once. Otherwise a sheet « Avant de
+  jouer » says what it found, with « Jouer quand même ».
+- The Quick Access menu's word becomes « Si le jeu plante, reviens dans Jeux et appuie sur Y : je
+  lis son journal. »
+
+Captures: `games-sherlock-looking`, `games-sherlock-fixes`.

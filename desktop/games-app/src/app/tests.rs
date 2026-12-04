@@ -167,8 +167,9 @@ fn an_installed_game_offers_what_its_source_can_do() {
     let _ = app.update(Message::Activate(Target::Open(id(1))));
     let targets = app.targets();
     assert_eq!(targets[1], [Target::Play(id(1))]);
-    // « Favoris », then what the source does; one library: nowhere to move it.
-    assert_eq!(targets[2].len(), 5);
+    // « Favoris », then what the source does (one library: nowhere to move it), Sherlock.
+    assert_eq!(targets[2].len(), 6);
+    assert_eq!(targets[2][5], Target::Sherlock(id(1)));
     let _ = app.update(Message::Activate(Target::Sheet(Sheet::Uninstall)));
     assert_eq!(app.targets(), [vec![Target::Confirm], vec![Target::Back]]);
     // A source that only launches offers only « Jouer ».
@@ -421,4 +422,75 @@ fn quitting_the_game_is_held() {
     let _ = app.update(Message::Frame(since + look::HOLD));
     assert!(app.menu.is_none(), "closed, the game told to end");
     assert!(app.busy.is_some());
+}
+
+#[test]
+fn y_asks_sherlock_and_his_fixes_are_chosen() {
+    use games::compat::{AntiCheat, Cause, Confidence, Diagnosis, Fix, Kind as Why, Verdict};
+    let mut app = app();
+    app.focus = Focus::at(2, 1);
+    assert_eq!(app.focused(), Some(Target::Open(id(2))));
+    let _ = app.update(Message::Press(Press::Sherlock));
+    assert_eq!(app.screen, Screen::Game(id(2)));
+    assert_eq!(app.sheet, Some(Sheet::Sherlock));
+    assert_eq!(
+        app.targets(),
+        [vec![Target::Back]],
+        "nothing to choose while he looks"
+    );
+    let found = Diagnosis {
+        causes: vec![Cause {
+            kind: Why::VcRuntime,
+            evidence: vec!["err:module:import_dll Library MSVCP140.dll not found".into()],
+            confidence: Confidence::High,
+        }],
+        steps: vec![Fix::Redistributable("vcrun2022"), Fix::RepairPrefix],
+        verdict: Verdict::Fixable,
+    };
+    let _ = app.update(Message::Diagnosed(id(2), Box::new(found)));
+    assert_eq!(
+        app.targets(),
+        [
+            vec![Target::Fix(0)],
+            vec![Target::Fix(1)],
+            vec![Target::Back]
+        ]
+    );
+    assert!(!app.holding_needed());
+    let _ = app.update(Message::Press(Press::Move(Direction::Down)));
+    assert!(app.holding_needed(), "the prefix made again is held");
+    // An anti-cheat that refuses Linux: nothing to choose.
+    let _ = app.update(Message::Press(Press::Sherlock));
+    let blocked = Diagnosis {
+        causes: vec![Cause {
+            kind: Why::AntiCheatBlocked(AntiCheat::Vanguard),
+            evidence: Vec::new(),
+            confidence: Confidence::High,
+        }],
+        steps: Vec::new(),
+        verdict: Verdict::Blocked {
+            why: AntiCheat::Vanguard,
+        },
+    };
+    let _ = app.update(Message::Diagnosed(id(2), Box::new(blocked)));
+    assert_eq!(app.targets(), [vec![Target::Back]]);
+}
+
+#[test]
+fn ready_to_play_warns_before_the_launch() {
+    let mut app = app();
+    app.cards = (Some("AMD"), Some("NVIDIA"));
+    app.dedicated = false;
+    let _ = app.update(Message::Activate(Target::Play(id(1))));
+    assert_eq!(app.warnings, [Warning::Driver]);
+    assert_eq!(app.sheet, Some(Sheet::Ready));
+    assert_eq!(app.targets()[0], [Target::PlayAnyway(id(1))]);
+    let _ = app.update(Message::Activate(Target::PlayAnyway(id(1))));
+    assert_eq!(app.sheet, None);
+    assert!(app.starting.is_some(), "started anyway");
+    // Nothing found: the game starts at once.
+    app.dedicated = true;
+    app.starting = None;
+    let _ = app.update(Message::Activate(Target::Play(id(1))));
+    assert!(app.warnings.is_empty() && app.sheet.is_none() && app.starting.is_some());
 }

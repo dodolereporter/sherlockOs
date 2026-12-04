@@ -82,8 +82,11 @@ pub enum Press {
     Select,
     /// B: back, or close the sheet.
     Back,
-    /// X or Y: the options of the focused game; on the keyboard, erase.
+    /// The left face button (X, □): the options of the focused game; on the keyboard, erase.
     Options,
+    /// The top face button (Y, △): Sherlock on the focused game (the board's « Appeler
+    /// Sherlock »); on the keyboard, erase too.
+    Sherlock,
     /// Start: as X and Y; on the keyboard, done.
     Menu,
     /// The keyboard's Backspace: erase a character, back otherwise.
@@ -105,6 +108,22 @@ const ABS_HAT0X: u16 = 0x10;
 const ABS_HAT0Y: u16 = 0x11;
 /// How often new controllers are looked for.
 const RESCAN: Duration = Duration::from_secs(2);
+
+/// What a button of a controller of `kind` asks. The top and left face buttons depend on the
+/// driver: Xbox's (`xpad`) report them by their letters, `BTN_Y` (0x134) on top and `BTN_X`
+/// (0x133) on the left; PlayStation's and Nintendo's by their place, `BTN_NORTH` (0x133) on top
+/// and `BTN_WEST` (0x134) on the left.
+pub fn key_of(code: u16, kind: Kind) -> Option<Press> {
+    let top = match kind {
+        Kind::Xbox => 0x134,
+        Kind::PlayStation | Kind::Nintendo => 0x133,
+    };
+    match code {
+        0x133 | 0x134 if code == top => Some(Press::Sherlock),
+        0x133 | 0x134 => Some(Press::Options),
+        _ => key(code),
+    }
+}
 
 /// What a button pressed or released asks.
 pub fn key(code: u16) -> Option<Press> {
@@ -237,8 +256,8 @@ fn read(path: &Path, kind: Kind, sender: &mpsc::UnboundedSender<Event>) {
         let code = u16::from_ne_bytes([event[18], event[19]]);
         let value = i32::from_ne_bytes([event[20], event[21], event[22], event[23]]);
         let event = match type_ {
-            EV_KEY if value == 1 => key(code).map(|p| Event::Press(p, kind)),
-            EV_KEY if value == 0 => key(code).map(Event::Release),
+            EV_KEY if value == 1 => key_of(code, kind).map(|p| Event::Press(p, kind)),
+            EV_KEY if value == 0 => key_of(code, kind).map(Event::Release),
             EV_ABS => axes
                 .iter_mut()
                 .find(|(c, _)| *c == code)
@@ -448,6 +467,12 @@ mod tests {
         assert_eq!(key(0x131), Some(Press::Back));
         assert_eq!(key(0x13b), Some(Press::Menu));
         assert_eq!(key(0x134), Some(Press::Options));
+        // The top button is Sherlock, whatever the driver calls it.
+        assert_eq!(key_of(0x134, Kind::Xbox), Some(Press::Sherlock));
+        assert_eq!(key_of(0x133, Kind::Xbox), Some(Press::Options));
+        assert_eq!(key_of(0x133, Kind::PlayStation), Some(Press::Sherlock));
+        assert_eq!(key_of(0x134, Kind::Nintendo), Some(Press::Options));
+        assert_eq!(key_of(0x130, Kind::Nintendo), Some(Press::Select));
         assert_eq!(key(0x221), Some(Press::Move(Direction::Down)));
         assert_eq!(key(0x110), None);
     }

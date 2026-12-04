@@ -425,6 +425,49 @@ fn captures_of_the_screens() {
     let _ = app.update(Message::Typed("motdepasse".into()));
     capture_over_game(&app, "quick-access-password", BOARD);
 
+    // Sherlock asked on a game: his steps, what he found, the fixes.
+    let mut app = library();
+    let _ = app.update(Message::Activate(Target::Open(id(2))));
+    let _ = app.update(Message::Activate(Target::Sherlock(id(2))));
+    {
+        use games::compat::{Cause, Confidence, Diagnosis, Fix, Kind as Why, Preset, Verdict};
+        let found = Diagnosis {
+            causes: vec![
+                Cause {
+                    kind: Why::VcRuntime,
+                    evidence: vec![
+                        "err:module:import_dll Library MSVCP140.dll (needed by Game.exe) not found"
+                            .into(),
+                    ],
+                    confidence: Confidence::High,
+                },
+                Cause {
+                    kind: Why::Dxvk,
+                    evidence: vec!["err:   DXVK: No adapters found".into()],
+                    confidence: Confidence::Medium,
+                },
+            ],
+            steps: vec![
+                Fix::Redistributable("vcrun2022"),
+                Fix::LaunchOptions(Preset::Wined3d),
+                Fix::SwitchTool("proton_experimental".into()),
+                Fix::RepairPrefix,
+            ],
+            verdict: Verdict::Fixable,
+        };
+        let _ = app.update(Message::Diagnosed(id(2), Box::new(found)));
+    }
+    settle(&mut app);
+    capture(&app, "sherlock-fixes", BOARD);
+    // Halfway through his steps.
+    let mut app = library();
+    let _ = app.update(Message::Activate(Target::Open(id(2))));
+    let _ = app.update(Message::Activate(Target::Sherlock(id(2))));
+    if let Some((_, _, since)) = &app.diagnosis {
+        app.motion.now = *since + sherlock_ui::games::STEP_EVERY * 2;
+    }
+    capture(&app, "sherlock-looking", BOARD);
+
     let mut small = crate::app::tests::app();
     small.screen_size = iced::Size::new(1280.0, 720.0);
     let mut app = library();

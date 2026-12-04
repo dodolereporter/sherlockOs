@@ -129,6 +129,10 @@ pub enum Sheet {
     Proton,
     Repair,
     Uninstall,
+    /// Sherlock's « Rendre compatible »: why the game fails, and the fixes to try (lot J-31).
+    Sherlock,
+    /// « Prêt à jouer » found something before the launch.
+    Ready,
 }
 
 /// What a part of the screen does when chosen.
@@ -151,12 +155,29 @@ pub enum Target {
     SignIn,
     /// Puts the game in « Favoris », or takes it out.
     Favorite(Id),
+    /// Asks Sherlock why the game fails.
+    Sherlock(Id),
+    /// A fix of Sherlock's diagnosis, by its place.
+    Fix(usize),
+    /// « Jouer quand même » after « Prêt à jouer ».
+    PlayAnyway(Id),
     /// Opens the keyboard to search the library.
     Search,
     /// A key of the on-screen keyboard, by its row and column.
     Key(usize, usize),
     /// Makes a controller vibrate, by its event device.
     Rumble(String),
+}
+
+/// What « Prêt à jouer » found before a launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Warning {
+    /// Bytes left on the game's library.
+    Space(u64),
+    /// A dedicated card, without the driver that runs games on it.
+    Driver,
+    /// Files of the game to verify.
+    Damaged,
 }
 
 /// A change under way.
@@ -245,6 +266,8 @@ pub enum Message {
     QuickRead(Box<quick::Status>),
     QuickDone(Result<(), String>),
     Joined(Result<system_services::network::Outcome, String>),
+    /// Sherlock's diagnosis of a game.
+    Diagnosed(Id, Box<games::compat::Diagnosis>),
 }
 
 pub struct App {
@@ -303,6 +326,12 @@ pub struct App {
     quick_window: Option<window::Id>,
     pub quick_keyboard: Option<(Keyboard, system_services::network::Network)>,
     pub quick_places: Option<quick::Places>,
+    /// Sherlock's diagnosis of a game: under way (`None`) since then, or done.
+    pub diagnosis: Option<(Id, Option<games::compat::Diagnosis>, Instant)>,
+    /// What « Prêt à jouer » found before a launch.
+    pub warnings: Vec<Warning>,
+    /// The session's places, as the sources read them.
+    pub places: Option<source::Places>,
     /// Requests of the other `sherlockos-games` (`--quick-access`).
     service: Option<launcher::service::Inbox>,
     /// The time shown in the header, the clock's when `None` (the captures fix it).
@@ -339,6 +368,7 @@ impl App {
         }
         let mut app = Self::with_sources(Arc::new(found), session);
         app.quick_places = quick_places;
+        app.places = places.clone();
         app.service = launcher::instance::runtime_dir().and_then(|dir| {
             match launcher::service::listen(&dir, SERVICE)
                 .and_then(|s| s.map(|s| s.spawn()).transpose())
@@ -405,6 +435,9 @@ impl App {
             quick_keyboard: None,
             quick_places: None,
             service: None,
+            diagnosis: None,
+            warnings: Vec::new(),
+            places: None,
             cards: (None, None),
             clock: None,
             crops: std::cell::RefCell::new(HashMap::new()),
@@ -692,6 +725,9 @@ impl App {
         if self.game(id).is_some() {
             more.insert(0, Target::Favorite(id.clone()));
         }
+        if installed && can.logs {
+            more.push(Target::Sherlock(id.clone()));
+        }
         vec![vec![Target::Back], main, more]
     }
 
@@ -715,6 +751,13 @@ impl App {
                 .map(|tool| vec![Target::Tool(tool)])
                 .collect(),
             Sheet::Repair | Sheet::Uninstall => vec![vec![Target::Confirm]],
+            Sheet::Sherlock => match &self.diagnosis {
+                Some((_, Some(found), _)) => (0..found.steps.len())
+                    .map(|i| vec![Target::Fix(i)])
+                    .collect(),
+                _ => Vec::new(),
+            },
+            Sheet::Ready => vec![vec![Target::PlayAnyway(id.clone())]],
         };
         rows.push(vec![Target::Back]);
         rows
@@ -968,6 +1011,16 @@ impl App {
                 return self.toggle_quick();
             }
             Message::Service(_) => {}
+            Message::Diagnosed(id, found) => {
+                if let Some((asked, diagnosis, _)) = &mut self.diagnosis
+                    && *asked == id
+                {
+                    *diagnosis = Some(*found);
+                    if self.sheet == Some(Sheet::Sherlock) {
+                        self.focus = Focus::at(0, 0).clamp(&self.rows());
+                    }
+                }
+            }
             Message::QuickItem(item) => return self.quick_at(item, None),
             Message::QuickAdjust(item, up) => return self.quick_at(item, Some(up)),
             Message::QuickRead(status) => {
@@ -1144,6 +1197,18 @@ impl App {
                 }
             }
             Press::Back | Press::Erase => return self.back(),
+            Press::Sherlock => {
+                let game = match self.focused() {
+                    Some(Target::Open(id) | Target::Play(id)) => Some(id),
+                    _ => match &self.screen {
+                        Screen::Game(id) => Some(id.clone()),
+                        _ => None,
+                    },
+                };
+                if let Some(id) = game.filter(|id| self.capabilities(id).logs) {
+                    return self.ask_sherlock(id);
+                }
+            }
             Press::Options | Press::Menu => {
                 if let Some(Target::Open(id) | Target::Play(id)) = self.focused() {
                     return self.open_game(id);
@@ -1236,6 +1301,13 @@ impl App {
                 });
             }
             Target::Confirm => return self.confirm(),
+            Target::Sherlock(id) => return self.ask_sherlock(id),
+            Target::Fix(index) => return self.apply_fix(index),
+            Target::PlayAnyway(id) => {
+                self.sheet = None;
+                self.warnings.clear();
+                return self.launch(id);
+            }
             Target::Search => {
                 self.keyboard = Some(Keyboard::new(&self.search, false));
                 self.motion.focus_moved();
@@ -1272,6 +1344,15 @@ impl App {
 
     /// Whether the focused part is a destructive confirmation, which is held, not pressed.
     pub fn holding_needed(&self) -> bool {
+        if self.sheet == Some(Sheet::Sherlock)
+            && let (Some(Target::Fix(i)), Some((_, Some(found), _))) =
+                (self.focused(), &self.diagnosis)
+        {
+            return found
+                .steps
+                .get(i)
+                .is_some_and(|f| f.level() == games::compat::Level::Destructive);
+        }
         if let Some(menu) = &self.menu {
             return self.quick_keyboard.is_none()
                 && menu.focused(self.quick_running()) == Some(Item::Quit);
@@ -1335,7 +1416,9 @@ impl App {
                     Some(key) => keyboard.press(key),
                     None => osk::Outcome::Typed,
                 },
-                Press::Options | Press::Erase => keyboard.press(osk::Key::Backspace),
+                Press::Options | Press::Sherlock | Press::Erase => {
+                    keyboard.press(osk::Key::Backspace)
+                }
                 Press::Menu => osk::Outcome::Done,
                 Press::Back => {
                     self.quick_keyboard = None;
@@ -1527,7 +1610,7 @@ impl App {
                 Some(key) => keyboard.press(key),
                 None => osk::Outcome::Typed,
             },
-            Press::Options | Press::Erase => keyboard.press(osk::Key::Backspace),
+            Press::Options | Press::Sherlock | Press::Erase => keyboard.press(osk::Key::Backspace),
             Press::Menu => osk::Outcome::Done,
             Press::Back | Press::Home => osk::Outcome::Done,
             Press::Previous | Press::Next => osk::Outcome::Typed,
@@ -1548,6 +1631,11 @@ impl App {
     }
 
     fn confirm(&mut self) -> Task<Message> {
+        if self.sheet == Some(Sheet::Sherlock)
+            && let Some(Target::Fix(i)) = self.focused()
+        {
+            return self.apply_fix(i);
+        }
         let (Screen::Game(id), Some(sheet)) = (self.screen.clone(), self.sheet) else {
             return Task::none();
         };
@@ -1615,7 +1703,93 @@ impl App {
         })
     }
 
+    /// « Jouer »: « Prêt à jouer » first; a sheet says what it found, the game starts at once
+    /// otherwise.
     fn play(&mut self, id: Id) -> Task<Message> {
+        self.warnings = self.ready(&id);
+        if self.warnings.is_empty() {
+            return self.launch(id);
+        }
+        let shown = if self.screen == Screen::Game(id.clone()) {
+            Task::none()
+        } else {
+            self.show(Screen::Game(id))
+        };
+        self.open_sheet(Sheet::Ready);
+        shown
+    }
+
+    /// What could go wrong if `id` started now: little room left where it saves, a dedicated
+    /// card without its driver, files to verify.
+    pub fn ready(&self, id: &Id) -> Vec<Warning> {
+        let mut found = Vec::new();
+        let library = self.source(id).and_then(|s| s.library_of(id));
+        if let Some(space) = library
+            .and_then(|l| self.full.libraries.iter().find(|x| x.path == l))
+            .and_then(|l| l.space)
+            && space.free < look::READY_SPACE
+        {
+            found.push(Warning::Space(space.free));
+        }
+        if self.cards.1.is_some() && !self.dedicated {
+            found.push(Warning::Driver);
+        }
+        if self
+            .progress(id)
+            .is_some_and(|p| p.status == Status::Damaged)
+        {
+            found.push(Warning::Damaged);
+        }
+        found
+    }
+
+    /// Asks Sherlock why `id` fails: its page, the sheet, the diagnosis off the interface
+    /// thread. Nothing is changed without the user's choice of a fix.
+    fn ask_sherlock(&mut self, id: Id) -> Task<Message> {
+        let shown = if self.screen == Screen::Game(id.clone()) {
+            Task::none()
+        } else {
+            self.show(Screen::Game(id.clone()))
+        };
+        self.diagnosis = Some((id.clone(), None, Instant::now()));
+        self.motion.now = Instant::now();
+        self.open_sheet(Sheet::Sherlock);
+        let Some(places) = self.places.clone() else {
+            return shown;
+        };
+        let sources = self.sources.clone();
+        let diagnose = Task::perform(
+            async move {
+                let found = match source::source_of(&sources, &id) {
+                    Some(source) => games::compat::diagnose(source, &id, &places),
+                    None => games::compat::judge(&games::compat::Facts::default()),
+                };
+                (id, Box::new(found))
+            },
+            |(id, found)| Message::Diagnosed(id, found),
+        );
+        Task::batch([shown, diagnose])
+    }
+
+    /// Applies the fix chosen in Sherlock's sheet, then asks again.
+    fn apply_fix(&mut self, index: usize) -> Task<Message> {
+        let Some((id, Some(found), _)) = self.diagnosis.clone() else {
+            return Task::none();
+        };
+        let (Some(fix), Some(places)) = (found.steps.get(index).cloned(), self.places.clone())
+        else {
+            return Task::none();
+        };
+        let label = sherlock_ui::games_compat::fix(fix.key())
+            .map_or_else(|| t::WORKING.get().to_owned(), |t| t.get().to_owned());
+        self.sheet = None;
+        self.diagnosis = None;
+        self.change(id, label, None, move |source, id| {
+            games::compat::apply(source, id, &fix, &places).map(|()| t::FIXED)
+        })
+    }
+
+    fn launch(&mut self, id: Id) -> Task<Message> {
         let Some(source) = self.source(&id) else {
             return Task::none();
         };
@@ -1780,7 +1954,10 @@ impl App {
         } else {
             Subscription::run(ticks).map(Message::Tick)
         };
-        let frames = if self.motion.moving(!self.loaded) || self.hold.is_some() {
+        let diagnosing = self.diagnosis.as_ref().is_some_and(|(_, found, since)| {
+            found.is_none() || since.elapsed() < look::STEPS_SHOWN
+        });
+        let frames = if self.motion.moving(!self.loaded) || self.hold.is_some() || diagnosing {
             window::frames().map(Message::Frame)
         } else {
             Subscription::none()

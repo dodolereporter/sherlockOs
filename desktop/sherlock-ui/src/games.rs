@@ -94,6 +94,11 @@ pub const HERO_PIXELS: u32 = 900;
 pub const LOGO_PIXELS: u32 = 240;
 /// Pictures cropped to their boxes kept at most, before they are made again.
 pub const CROPS_KEPT: usize = 400;
+/// « Prêt à jouer » warns below this much room on the game's disk.
+pub const READY_SPACE: u64 = 2_000_000_000;
+/// Sherlock's steps come one after the other, all shown after this.
+pub const STEP_EVERY: Duration = Duration::from_millis(300);
+pub const STEPS_SHOWN: Duration = Duration::from_millis(1500);
 /// The background's picture: this wide, blurred by this much, shown this strongly.
 pub const BACKDROP_PIXELS: u32 = 320;
 pub const BACKDROP_BLUR: f32 = 9.0;
@@ -105,6 +110,7 @@ pub const PARALLAX_COLUMNS: usize = 8;
 pub const PAGE_WIDTH: f32 = 880.0;
 pub const PAGE_PICTURE: f32 = 0.62;
 pub const SHEET_WIDTH: f32 = 620.0;
+pub const SHERLOCK_SHEET_HEIGHT: f32 = 760.0;
 pub const SHEET_RADIUS: f32 = 24.0;
 pub const SHEET_PADDING: f32 = 28.0;
 pub const CHOICE_PADDING: f32 = 14.0;
@@ -765,6 +771,7 @@ pub mod text {
     pub const HINT_HOLD: Tr = Tr("games-hint-hold");
     pub const HOLD_UNINSTALL: Tr = Tr("games-hold-uninstall");
     pub const HOLD_REPAIR: Tr = Tr("games-hold-repair");
+    pub const HOLD_PREFIX: Tr = Tr("games-hold-prefix");
     pub const QUICK_TITLE: Tr = Tr("games-quick-title");
     pub const VOLUME: Tr = Tr("games-volume");
     pub const MUTED_SOUND: Tr = Tr("games-muted-sound");
@@ -798,6 +805,17 @@ pub mod text {
     pub const PASSWORD_FOR: Tr = Tr("games-password-for");
     pub const NOTIFICATIONS_MUTED: Tr = Tr("games-notifications-muted");
     pub const QUICK_SHERLOCK: Tr = Tr("games-quick-sherlock");
+    pub const ASK_SHERLOCK: Tr = Tr("games-ask-sherlock");
+    pub const HINT_SHERLOCK: Tr = Tr("games-hint-sherlock");
+    pub const STEP_LOG: Tr = Tr("games-step-log");
+    pub const STEP_TOOL: Tr = Tr("games-step-tool");
+    pub const STEP_ANTICHEAT: Tr = Tr("games-step-anticheat");
+    pub const STEP_PREFIX: Tr = Tr("games-step-prefix");
+    pub const FIXED: Tr = Tr("games-fixed");
+    pub const READY_DRIVER: Tr = Tr("games-ready-driver");
+    pub const READY_DAMAGED: Tr = Tr("games-ready-damaged");
+    pub const PLAY_ANYWAY: Tr = Tr("games-play-anyway");
+    pub const READY_TITLE: Tr = Tr("games-ready-title");
     pub const READY: Tr = Tr("games-ready");
     pub const CONTROLLER: Tr = Tr("games-controller");
     pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");
