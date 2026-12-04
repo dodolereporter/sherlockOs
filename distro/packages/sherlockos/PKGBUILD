@@ -73,7 +73,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
-  sherlock-app sherlock-conversations
+  sherlock-app sherlock-conversations gpu-run
 )
 
 prepare() {
