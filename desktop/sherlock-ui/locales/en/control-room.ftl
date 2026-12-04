@@ -962,6 +962,15 @@ cr-reco-snapshot-now = Create a restore point
 cr-reco-restart-services = Restart them
 cr-reco-add-flathub = Add Flathub
 
+cr-charge-limit = Charge limit
+cr-charge-limit-help = Stopping the charge before 100% wears the battery less. At 80%, it lasts longer.
+cr-charge-limit-refused = The limit couldn't be changed.
+cr-charge-limit-other = The charge stops at { $limit }%, set by another tool. Pick a limit to replace it.
+cr-charge-limit-60 = 60%
+cr-charge-limit-80 = 80%
+cr-charge-limit-100 = 100%
+cr-charge-limit-words = battery charge limit threshold 80 wear life plugged mains
+
 cr-keylight = Keyboard lighting
 cr-keylight-about = The colour, effect and strength of the keyboard light.
 cr-keylight-none = No lit keyboard was found on this computer.
