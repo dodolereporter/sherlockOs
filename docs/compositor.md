@@ -456,7 +456,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
   Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Version 8 (lot D-36e)
   adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Version 9 (lot D-50)
-  adds `show_previews` and `hide_previews` (see "Window previews"). Only the clients of the shell socket see the global. A toplevel has the version of its
+  adds `show_previews` and `hide_previews` (see "Window previews"); version 10 adds the `previews_shown` event. Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -3402,7 +3402,7 @@ of the windows, the name of its screen and the rectangle of the icon as it draws
 else crosses the protocol, no image goes to the dock. Within ADR 0021: a request of the private
 protocol, offered on the shell socket only.
 
-- **The strip.** A panel of menu glass with its blur and shadow (radius 20), 12 above the icon
+- **The strip.** A panel of the dock's glass (`dock_glass` and `dock_border`, since lot D-72: it was the menus' navy) with its blur and shadow (radius 20), 12 above the icon
   (`GAP`, the dock menu's), centered on it and kept 8 from the screen's edges; on a dock along
   the left or right edge, beside the icon. One card per window in the order given, 216 wide
   (narrower down to 96 when they do not fit the screen, and only as many as fit): the title on
@@ -3410,6 +3410,9 @@ protocol, offered on the shell socket only.
   below it the miniature, the window's own surface scaled by the renderer into a room of
   200 × 128, its proportions kept. The strip grows from 0.96 and fades in over 150 ms from the
   icon's side, as the dock menu does, and fades out the same way.
+- **The dock is told** (lot D-72). `previews_shown` (version 10 of `sherlock_shell_v1`) says 1
+  once the strip is open and 0 once it closed, whatever closed it, with the next `done`: the dock
+  uses it to stay on the screen while the pointer is on the previews.
 - **Under the pointer** a card takes the hover background and shows a « × » at the right of its
   title, red under the pointer: a click asks the window to close, as its title bar's button; the
   strip stays and the card leaves once the window is gone. The card's window is **put forward**
