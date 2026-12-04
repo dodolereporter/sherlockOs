@@ -118,6 +118,9 @@ fn main() -> Result<(), Error> {
     {
         tracing::warn!("the memory of the compositor could not be made private: {err}");
     }
+    if !options.nested && !options.headless && !options.greeter {
+        compositor::mode_switch::watch(&event_loop.handle());
+    }
     let session = if options.headless {
         compositor::headless::init(&event_loop, &mut state, &options.scales)?;
         None

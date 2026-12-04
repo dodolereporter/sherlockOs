@@ -653,6 +653,19 @@ pub fn card<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Contai
         .style(theme::card)
 }
 
+/// `card` on the width of its place, over its soft shadow (`Elevation::Card`): the pages of
+/// Control Room, where cards lie on the page and must stand out from it.
+pub fn raised_card<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    crate::surface::shadowed(
+        card(content).width(Length::Fill),
+        metrics::CARD_RADIUS,
+        crate::surface::Elevation::Card,
+    )
+    .into()
+}
+
 /// Floating glass panel.
 pub fn glass_panel<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,

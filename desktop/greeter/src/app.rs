@@ -43,7 +43,7 @@ use crate::trace::{self, Entrance};
 /// How long the entrance runs, the frames asked for all along.
 const ENTRANCE: Duration = Duration::from_millis(1400);
 use crate::memory::{LAYOUTS, Memory, Region};
-use crate::sessions::{SHERLOCKOS, Session};
+use crate::sessions::{GAME, SHERLOCKOS, Session};
 use crate::users::{Account, User};
 
 /// The elements of the screen, from the time (0) to the machine buttons.
@@ -1252,10 +1252,12 @@ impl Greeter {
         }
     }
 
-    /// Where the thumb of the sessions stands: 0 on « Bureau », 1 on « Mode jeu ».
+    /// Where the thumb of the sessions stands: 0 on « Bureau », 1 on « Mode jeu », -1 (hidden)
+    /// on another session.
     fn thumb(&self) -> f32 {
         let target = match self.session() {
             Some(session) if session.id == SHERLOCKOS => 0.0,
+            Some(session) if session.id == GAME => 1.0,
             _ => -1.0,
         };
         match self.session_switched {
@@ -1812,11 +1814,12 @@ impl Greeter {
             .into()
     }
 
-    /// « Bureau » or « Mode jeu » (not there yet: grayed), a segmented control whose thumb
+    /// « Bureau » or « Mode jeu » (grayed while the game session is not installed), a segmented control whose thumb
     /// slides; under it, « Autres sessions » opens the list of the others.
     fn sessions(&self, colors: &Colors) -> Element<'_, Message> {
         let presence = self.presence(4);
         let ours = self.sessions.iter().position(|s| s.id == SHERLOCKOS);
+        let game = self.sessions.iter().position(|s| s.id == GAME);
         let thumb = self.thumb();
         let segment = |label: &'static str, message: Option<Message>, index: f32| {
             let enabled = message.is_some();
@@ -1845,7 +1848,7 @@ impl Greeter {
         };
         let segments = row![
             segment(ui::DESKTOP.get(), ours.map(Message::Session), 0.0),
-            segment(ui::GAME.get(), None, 1.0),
+            segment(ui::GAME.get(), game.map(Message::Session), 1.0),
         ];
         let thumb_fill = fade(
             colors.button_hover,
@@ -1877,10 +1880,12 @@ impl Greeter {
             .sessions
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.id != SHERLOCKOS)
+            .filter(|(_, s)| s.id != SHERLOCKOS && s.id != GAME)
             .collect();
         if !others.is_empty() {
-            let current = self.session().filter(|s| s.id != SHERLOCKOS);
+            let current = self
+                .session()
+                .filter(|s| s.id != SHERLOCKOS && s.id != GAME);
             let label = match (self.show_others, current) {
                 (true, _) => ui::HIDE_SESSIONS.get().to_owned(),
                 (false, Some(session)) => ui::session_line(&session.name),

@@ -150,8 +150,12 @@ package_sherlockos-shell() {
     notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
+  install -Dm755 desktop/compositor/session/sherlockos-mode \
+    "$pkgdir/usr/lib/sherlockos/sherlockos-mode"
   install -Dm644 desktop/compositor/session/sherlockos.desktop \
     "$pkgdir/usr/share/wayland-sessions/sherlockos.desktop"
+  install -Dm644 desktop/compositor/session/sherlockos-game.desktop \
+    "$pkgdir/usr/share/wayland-sessions/sherlockos-game.desktop"
   install -Dm644 desktop/compositor/session/sherlockos-portals.conf \
     "$pkgdir/usr/share/sherlockos/xdg-desktop-portal/sherlockos-portals.conf"
   install -Dm644 desktop/lock/pam/sherlockos-lock "$pkgdir/etc/pam.d/sherlockos-lock"

@@ -1,0 +1,59 @@
+#!/bin/sh
+# Switches the session between the desktop and the game mode, without a new login (ADR 0062,
+# lot J-23):
+#
+#   sherlockos-mode game      the game mode: our Games interface, full screen
+#   sherlockos-mode desktop   the desktop: bar, dock, launcher
+#   sherlockos-mode --current prints the mode of the session, `desktop` or `game`
+#
+# The mode asked for is written, whole or not at all, in $XDG_RUNTIME_DIR/sherlockos-next-mode
+# (SHERLOCKOS_NEXT_MODE, exported by sherlockos-session). The compositor sees the file and stops;
+# sherlockos-session starts it again in that mode, in the same logind session, without a password.
+# The windows of the mode left are closed. Refused while the session is locked.
+set -eu
+
+state="${XDG_STATE_HOME:-${HOME:-/}/.local/state}/sherlockos"
+runtime="${XDG_RUNTIME_DIR:-$state}"
+next="${SHERLOCKOS_NEXT_MODE:-$runtime/sherlockos-next-mode}"
+mark="${SHERLOCKOS_LOCK_MARK:-$runtime/sherlockos-locked}"
+
+usage() {
+	echo "usage: sherlockos-mode game|desktop|--current" >&2
+	exit 2
+}
+
+[ $# -eq 1 ] || usage
+case "$1" in
+--current)
+	case "${SHERLOCKOS_MODE:-desktop}" in
+	game) echo game ;;
+	*) echo desktop ;;
+	esac
+	exit 0
+	;;
+game | desktop) ;;
+*) usage ;;
+esac
+
+if [ -e "$mark" ]; then
+	echo "sherlockos-mode: the session is locked" >&2
+	exit 1
+fi
+if [ -z "${SHERLOCKOS_NEXT_MODE:-}" ]; then
+	echo "sherlockos-mode: not in a SherlockOS session" >&2
+	exit 1
+fi
+bin="${SHERLOCKOS_BIN:-$(dirname "$(readlink -f "$0")")}"
+if [ "$1" = game ] && [ ! -x "$bin/sherlockos-games" ]; then
+	echo "sherlockos-mode: the game mode is not installed" >&2
+	exit 1
+fi
+if [ "$1" = "${SHERLOCKOS_MODE:-desktop}" ]; then
+	# Already there: nothing to restart.
+	exit 0
+fi
+
+tmp="$next.$$"
+trap 'rm -f "$tmp"' EXIT
+printf '%s\n' "$1" >"$tmp"
+mv -f "$tmp" "$next"
