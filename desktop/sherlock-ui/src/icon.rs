@@ -754,7 +754,6 @@ mod tests {
             [
                 Icon::Warning,
                 Icon::Information,
-                Icon::Dock,
                 Icon::Update,
                 Icon::Shield,
                 Icon::Chip,
