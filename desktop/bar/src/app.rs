@@ -217,6 +217,8 @@ pub enum Message {
     /// The two buttons of the question of the game mode.
     GameModeGo,
     GameModeCancel,
+    /// The user's name at the top of the Sherlock menu: Control Room on its users page.
+    OpenAccount,
     SelectWorkspace(usize),
     Focus(Direction),
     /// A mouse button was pressed somewhere in the bar or its menu.
@@ -597,11 +599,7 @@ impl Bar {
             Message::InvokeAction(id, key) => return self.invoke_activated(id, key, false),
             Message::Quick(quick::Message::OpenSettings(page)) => {
                 // Control Room on that page, in its window if it is open (D-20f).
-                let program = crate::programs::CONTROL_ROOM;
-                match page {
-                    Some(page) => self.programs.start_with(program, &["--page", page]),
-                    None => self.programs.start(program),
-                }
+                self.open_control_room(page);
                 return self.close_panel();
             }
             Message::Quick(quick::Message::OpenNetworkSettings) => {
@@ -706,6 +704,10 @@ impl Bar {
                 self.cursor = usable.then_some(index);
             }
             Message::Activate(action) => return self.activate(action),
+            Message::OpenAccount => {
+                self.open_control_room(Some(crate::programs::USERS_PAGE));
+                return self.close_menu();
+            }
             Message::SelectWorkspace(index) => match self.to_activate(index) {
                 Some(id) => shell::switch_to(id),
                 None if self.desktop.as_ref().is_some_and(|d| !d.live) => {
@@ -1156,8 +1158,7 @@ impl Bar {
         self.armed = None;
         let ran = match action {
             Action::About | Action::Settings => {
-                // Control Room has no « À propos » page yet: both open its first page.
-                self.programs.start(crate::programs::CONTROL_ROOM);
+                self.open_control_room(action.page());
                 Task::none()
             }
             Action::GameMode => {
@@ -1183,6 +1184,10 @@ impl Bar {
                 self.quick.run_now(Power::LogOut);
                 Task::none()
             }
+            Action::Reboot => {
+                self.quick.run_now(Power::Reboot);
+                Task::none()
+            }
             Action::PowerOff => {
                 self.quick.run_now(Power::PowerOff);
                 Task::none()
@@ -1195,6 +1200,15 @@ impl Bar {
     fn cancel_game_mode(&mut self) {
         self.game_ask = false;
         self.cursor = None;
+    }
+
+    /// Control Room, on `page` when there is one (in its window if it is already open).
+    fn open_control_room(&mut self, page: Option<&str>) {
+        let program = crate::programs::CONTROL_ROOM;
+        match page {
+            Some(page) => self.programs.start_with(program, &["--page", page]),
+            None => self.programs.start(program),
+        }
     }
 
     fn close_menu(&mut self) -> Task<Message> {
@@ -1297,7 +1311,7 @@ impl Bar {
         match which {
             Panel::Control => {
                 let battery = self.battery.flatten();
-                let quick = self.quick.view(&self.user, battery).map(Message::Quick);
+                let quick = self.quick.view(battery).map(Message::Quick);
                 let (width, height) = which.size();
                 let (_, full) = which.content_size();
                 if full <= height {
@@ -1607,7 +1621,13 @@ impl Bar {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
             let mut entries = vec![
-                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
+                mouse_area(ui::menu_header(
+                    self.user.as_str(),
+                    strings::top_bar::SESSION_OPEN.get(),
+                ))
+                .on_press(Message::OpenAccount)
+                .interaction(iced::mouse::Interaction::Pointer)
+                .into(),
                 ui::menu_separator(),
             ];
             if self.game_ask {
@@ -1827,6 +1847,14 @@ mod tests {
             self.0.lock().unwrap().push(program.to_owned());
             Ok(())
         }
+
+        fn start_with(&self, program: &str, args: &[&str]) -> std::io::Result<()> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{program} {}", args.join(" ")).trim().to_owned());
+            Ok(())
+        }
     }
 
     impl launcher::system::Session for Ran {
@@ -1851,10 +1879,14 @@ mod tests {
 
     #[test]
     fn settings_and_about_start_control_room() {
-        for action in [Action::Settings, Action::About] {
+        // « Réglages » opens its first page, « À propos » its About page.
+        for (action, started) in [
+            (Action::Settings, "control-room"),
+            (Action::About, "control-room --page about"),
+        ] {
             let (mut bar, record) = recorded();
             let _ = bar.update(Message::Activate(action));
-            assert_eq!(ran(&record), ["control-room"]);
+            assert_eq!(ran(&record), [started]);
             assert!(!bar.menu_open(), "the menu closes");
         }
         // The compositor's Super + comma starts the same program (lot Q-31).
@@ -1880,7 +1912,11 @@ mod tests {
         for page in [Some("network"), Some("sound"), Some("bluetooth"), None] {
             let (mut bar, record) = recorded();
             let _ = bar.update(Message::Quick(quick::Message::OpenSettings(page)));
-            assert_eq!(ran(&record), ["control-room"]);
+            let started = page.map_or_else(
+                || "control-room".to_owned(),
+                |p| format!("control-room --page {p}"),
+            );
+            assert_eq!(ran(&record), [started]);
         }
     }
 
@@ -1888,7 +1924,30 @@ mod tests {
     fn a_network_joined_from_the_settings_opens_its_page() {
         let (mut bar, record) = recorded();
         let _ = bar.update(Message::Quick(quick::Message::OpenNetworkSettings));
-        assert_eq!(ran(&record), ["control-room"]);
+        assert_eq!(ran(&record), ["control-room --page network"]);
+    }
+
+    /// The user's name at the top of the menu opens the users page of Control Room.
+    #[test]
+    fn the_user_opens_the_users_page() {
+        let (mut bar, record) = recorded();
+        let _ = bar.update(Message::OpenAccount);
+        assert_eq!(ran(&record), ["control-room --page users"]);
+        assert!(!bar.menu_open());
+    }
+
+    /// Every session action of the old control centre footer is in the menu.
+    #[test]
+    fn the_menu_holds_every_session_action() {
+        for action in [
+            Action::Lock,
+            Action::SwitchUser,
+            Action::LogOut,
+            Action::Reboot,
+            Action::PowerOff,
+        ] {
+            assert!(Action::ALL.contains(&action));
+        }
     }
 
     #[test]
@@ -1901,7 +1960,11 @@ mod tests {
 
     #[test]
     fn logging_out_and_powering_off_ask_a_second_click() {
-        for (action, command) in [(Action::LogOut, "LogOut"), (Action::PowerOff, "PowerOff")] {
+        for (action, command) in [
+            (Action::LogOut, "LogOut"),
+            (Action::Reboot, "Reboot"),
+            (Action::PowerOff, "PowerOff"),
+        ] {
             let (mut bar, record) = recorded();
             // The first click arms the entry, which then asks to click again; the menu stays.
             let _ = bar.update(Message::Activate(action));

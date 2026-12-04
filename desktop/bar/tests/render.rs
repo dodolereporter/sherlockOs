@@ -948,7 +948,6 @@ fn the_quick_settings_answer_their_clicks() {
         "Bluetooth",
         "Désactivé",
         "Équilibré",
-        "Camille",
         "82\u{202F}% · 3 h 12 restantes",
     ] {
         assert!(
@@ -958,7 +957,9 @@ fn the_quick_settings_answer_their_clicks() {
     }
     // Nothing that does nothing (D-20f); the output's name lives on the sound's page now
     // (Q-72).
+    // The bottom row (user and session buttons) lives in the Sherlock menu only (D-71).
     for gone in [
+        "Camille",
         "Mode jeu",
         "Carte graphique",
         "Bientôt",

@@ -233,6 +233,10 @@ pub const TEMPLATES: &[Template] = &[
     t("lire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("ecrire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("jeter_bac", Family::Trash, &["bac"]),
+    // The machine's state and its programs (lot A-31b).
+    t("etat_systeme", Family::Service, &[]),
+    t("lister_processus", Family::Service, &[]),
+    t("arreter_processus", Family::Service, &["nom", "pid"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.

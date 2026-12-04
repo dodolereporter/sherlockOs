@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Appareils sans pilote
-Comment=Signale les appareils de ta machine qu'aucun pilote ne fait marcher
+Comment=Signale les appareils sans pilote
 Exec=/usr/lib/sherlockos/sherlockos-hardware-notify
 NoDisplay=true
 X-GNOME-Autostart-Delay=60

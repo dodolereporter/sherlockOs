@@ -20,17 +20,19 @@ pub enum Action {
     /// « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, which locks first.
     SwitchUser,
     LogOut,
+    Reboot,
     PowerOff,
 }
 
 impl Action {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::About,
         Self::Settings,
         Self::GameMode,
         Self::Lock,
         Self::SwitchUser,
         Self::LogOut,
+        Self::Reboot,
         Self::PowerOff,
     ];
 
@@ -50,6 +52,7 @@ impl Action {
             Self::Lock => text::LOCK.get(),
             Self::SwitchUser => text::SWITCH_USER.get(),
             Self::LogOut => text::LOG_OUT.get(),
+            Self::Reboot => text::REBOOT.get(),
             Self::PowerOff => text::POWER_OFF.get(),
         }
     }
@@ -64,6 +67,15 @@ impl Action {
         }
     }
 
+    /// The page of Control Room an entry opens: « À propos » shows the About page, « Réglages » the
+    /// first one.
+    pub fn page(self) -> Option<&'static str> {
+        match self {
+            Self::About => Some(crate::programs::ABOUT_PAGE),
+            _ => None,
+        }
+    }
+
     /// Something runs behind every entry shown.
     pub fn enabled(self) -> bool {
         true
@@ -71,7 +83,7 @@ impl Action {
 
     /// Logging out and powering off lose unsaved work: a second click confirms them.
     pub fn needs_confirmation(self) -> bool {
-        matches!(self, Self::LogOut | Self::PowerOff)
+        matches!(self, Self::LogOut | Self::Reboot | Self::PowerOff)
     }
 
     /// First entry of a group: a separator comes before it.
@@ -198,12 +210,12 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next, false), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous, false), Some(5));
+        assert_eq!(move_cursor(None, Key::Previous, false), Some(6));
         assert_eq!(move_cursor(Some(0), Key::Next, false), Some(1));
-        assert_eq!(move_cursor(Some(5), Key::Next, false), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous, false), Some(5));
+        assert_eq!(move_cursor(Some(6), Key::Next, false), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous, false), Some(6));
         assert_eq!(move_cursor(Some(3), Key::First, false), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last, false), Some(5));
+        assert_eq!(move_cursor(Some(3), Key::Last, false), Some(6));
     }
 
     #[test]
@@ -211,20 +223,23 @@ mod tests {
         let labels: Vec<_> = Action::shown(false).iter().map(|a| a.label()).collect();
         assert_eq!(labels[0], "À propos de cet ordinateur");
         assert_eq!(labels[3], "Changer d'utilisateur");
-        assert_eq!(labels[5], "Éteindre");
+        assert_eq!(labels[4], "Se déconnecter");
+        assert_eq!(labels[5], "Redémarrer");
+        assert_eq!(labels[6], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
-        // Menus board: 256 wide; header of 54, two separators of 9, six entries of 30 (the
-        // board's seven but the two not there yet, and « Changer d'utilisateur », ADR 0056),
+        // Menus board: 256 wide; header of 54, two separators of 9, seven entries of 30 (the
+        // board's seven but the two not there yet, « Changer d'utilisateur » (ADR 0056) and
+        // « Redémarrer » (lot D-71) added),
         // padding of 6, plus the gap of 6 below the bar.
         assert_eq!(
             surface_size(margins(false), false),
-            (256, 6 + 12 + 54 + 18 + 180)
+            (256, 6 + 12 + 54 + 18 + 210)
         );
     }
 
     #[test]
     fn the_game_mode_entry_comes_with_its_script_only() {
-        assert_eq!(Action::shown(false).len(), 6);
+        assert_eq!(Action::shown(false).len(), 7);
         assert!(!Action::shown(false).contains(&Action::GameMode));
         let shown = Action::shown(true);
         assert_eq!(shown[2], Action::GameMode);
@@ -234,8 +249,8 @@ mod tests {
         assert_eq!(surface_size(margins(false), true).1, without + 30);
         assert_eq!(move_cursor(Some(1), Key::Next, true), Some(2));
         assert_eq!(move_cursor(Some(1), Key::Next, false), Some(2));
-        assert_eq!(move_cursor(Some(6), Key::Next, true), Some(0));
-        assert_eq!(move_cursor(Some(5), Key::Next, false), Some(0));
+        assert_eq!(move_cursor(Some(7), Key::Next, true), Some(0));
+        assert_eq!(move_cursor(Some(6), Key::Next, false), Some(0));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.
