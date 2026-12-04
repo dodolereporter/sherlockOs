@@ -52,8 +52,10 @@ Sherlock's moods, the machine buttons and the pieces of the view from the `lock`
     exposes nothing to screen readers yet, `docs/sherlock-ui.md`). Sizes and label in
     `sherlock_ui::greeter` (`BACK_*`);
   - the password pill with the eye and the arrow, and the line under it;
-  - **the session**: a discreet segmented control, « Bureau » (SherlockOS) and « Mode jeu »,
-    grayed until the game mode exists; under it « Autres sessions » opens the list of the
+  - **the session**: a discreet segmented control, « Bureau » (SherlockOS) and « Mode jeu » (the
+    session `sherlockos-game`, ADR 0062: it starts the game mode directly, and the choice is
+    remembered like any session; the segment stays grayed while that session is not
+    installed, and it never shows in the list of the other sessions); under it « Autres sessions » opens the list of the
     others (Plasma), and once one is chosen the line says « Session : Plasma (Wayland) »;
   - the machine buttons, « Veille », « Redémarrer », « Éteindre », each confirmed by a second
     click (`lock::machine`), run by `systemctl`: logind decides whether greetd's user may.

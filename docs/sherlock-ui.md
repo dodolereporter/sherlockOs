@@ -1052,3 +1052,9 @@ same templates and value cutting as the consent window (`consent_steps::narrate_
 in both languages. `view` draws the block (a quiet card on `neutral_soft`), each line in a
 `Reveal` that the program's clock moves (`arrived`), a waiting line in amber; `typed` types an
 answer in. No new icon: `Lock`, `Check`, `Close` and the spinner of `controls`.
+
+`sherlock::markdown` (feature `markdown`, lot A-31c) is the renderer of Sherlock's words that the
+application and the launcher share: `settings(compact)`, `view(items, compact)` and `openable`.
+The program says what a link and a code block do through `Actions`; the launcher copies no
+code block. `sherlock_app::conversation_row` is a row of the application's list, its title and a
+quiet second line, on the navigation's veils.

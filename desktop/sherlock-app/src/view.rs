@@ -78,10 +78,11 @@ impl App {
             .into()
     }
 
-    /// « Nouvelle conversation », the search, then the conversations, the most recent first,
-    /// or those found with the line where the first word is.
+    /// « Nouvelle conversation », the search, the projects, then the conversations, the most
+    /// recent first under their day (lot A-31c), or those found with the line where the first
+    /// word is.
     fn sidebar(&self) -> Element<'_, Message> {
-        let new: Element<'_, Message> = ui::secondary_button(t::NEW.get(), Some(Message::New))
+        let new: Element<'_, Message> = ui::primary_button(t::NEW.get(), Some(Message::New))
             .width(Length::Fill)
             .into();
         let width = look::SIDEBAR_WIDTH - 2.0 * look::SIDEBAR_PADDING;
@@ -93,7 +94,7 @@ impl App {
             width,
         );
         let shown = self.shown();
-        let mut list = Column::new().spacing(metrics::GAP_TIGHT);
+        let mut list = Column::new().spacing(look::ROW_GAP);
         list = list.push(self.projects_section());
         let section = self
             .picked()
@@ -104,9 +105,32 @@ impl App {
                 Some(_) => t::NOTHING_FOUND,
                 None => t::NO_CONVERSATION,
             };
-            list = list.push(ui::description(empty.get()));
+            list = list.push(
+                container(ui::description(empty.get())).padding([0.0, metrics::NAV_ITEM_PADDING]),
+            );
         }
+        let today = day(appearance_config::epoch_now());
+        let mut last_day = None;
         for (summary, excerpt) in shown {
+            let when = today
+                .zip(day(summary.updated))
+                .map(|(t, d)| look::Day::of(t, d));
+            // Under their day, unless a search ranks them.
+            if self.hits.is_none()
+                && let Some(when) = when
+                && last_day.replace(when) != Some(when)
+            {
+                let label = text(when.label())
+                    .size(look::EXCERPT_SIZE)
+                    .font(typography::UI_SEMIBOLD)
+                    .color(color::palette().text_tertiary);
+                list = list.push(container(label).padding(Padding {
+                    top: look::DAY_PADDING,
+                    bottom: 2.0,
+                    left: metrics::NAV_ITEM_PADDING,
+                    right: 0.0,
+                }));
+            }
             let active = self
                 .open
                 .as_ref()
@@ -117,33 +141,29 @@ impl App {
                 summary.title.clone()
             };
             let id = sherlock_conversations::Id::parse(&summary.id);
-            // A question of the launcher, kept in the history (the author's answer, ADR 0058).
-            let mark = (summary.source == sherlock_conversations::Source::Launcher)
-                .then(|| t::FROM_LAUNCHER.get().to_owned());
-            list = list.push(ui::nav_item_with(
-                Space::new().width(0),
+            list = list.push(look::conversation_row(
                 title,
-                mark,
+                second_line(summary, excerpt, when),
                 active,
                 id.map(Message::Open),
             ));
-            // The line found, unless it only repeats the title.
-            if let Some(excerpt) = excerpt.filter(|e| *e != summary.title) {
-                let line = ui::ellipsis(excerpt.to_owned())
-                    .size(look::EXCERPT_SIZE)
-                    .color(color::palette().text_tertiary);
-                list = list.push(container(line).padding([0.0, metrics::NAV_ITEM_PADDING]));
-            }
         }
         let list = sherlock_ui::scroll::scroll(list).height(Length::Fill);
         let side = column![new, search, list]
             .spacing(metrics::GAP_TIGHT)
             .padding(look::SIDEBAR_PADDING);
-        container(side)
-            .width(look::SIDEBAR_WIDTH)
+        let rule = container(Space::new())
+            .width(metrics::BORDER_WIDTH)
             .height(Length::Fill)
-            .style(theme::sidebar)
-            .into()
+            .style(look::divider);
+        row![
+            container(side)
+                .width(look::SIDEBAR_WIDTH)
+                .height(Length::Fill)
+                .style(theme::sidebar),
+            rule,
+        ]
+        .into()
     }
 
     /// Above the conversation open: its title, « Renommer » and « Supprimer »; the new name's
@@ -448,6 +468,38 @@ fn mark() -> Element<'static, Message> {
     .into()
 }
 
+/// Days since 1970 in the local time zone, for `epoch`.
+fn day(epoch: i64) -> Option<i64> {
+    let tm = appearance_config::local(epoch).ok()?;
+    Some((epoch + tm.tm_gmtoff).div_euclid(86_400))
+}
+
+/// The second line of a conversation in the list: the line a search found, unless it only
+/// repeats the title; else its time today or yesterday, and « lanceur » when it came from there.
+fn second_line(
+    summary: &sherlock_conversations::Summary,
+    excerpt: Option<&str>,
+    when: Option<look::Day>,
+) -> Option<String> {
+    if let Some(excerpt) = excerpt.filter(|e| *e != summary.title) {
+        return Some(excerpt.to_owned());
+    }
+    let time = matches!(when, Some(look::Day::Today | look::Day::Yesterday))
+        .then(|| appearance_config::local(summary.updated).ok())
+        .flatten()
+        .map(|tm| {
+            sherlock_ui::i18n::Region::current().clock(
+                u8::try_from(tm.tm_hour).unwrap_or_default(),
+                u8::try_from(tm.tm_min).unwrap_or_default(),
+            )
+        });
+    let from = (summary.source == Source::Launcher).then(|| t::FROM_LAUNCHER.get().to_owned());
+    match (time, from) {
+        (Some(time), Some(from)) => Some(format!("{time} · {from}")),
+        (time, from) => time.or(from),
+    }
+}
+
 /// Why a request has no answer, in the session's language.
 fn failure_text(failure: Failure) -> &'static str {
     match failure {
@@ -465,7 +517,7 @@ impl App {
     /// « Projets »: each project, chosen by a click (a second click shows every
     /// conversation again), then « Nouveau projet » (lot A-28g).
     fn projects_section(&self) -> Element<'_, Message> {
-        let mut section = column![ui::nav_section(t::PROJECTS.get())].spacing(metrics::GAP_TIGHT);
+        let mut section = column![ui::nav_section(t::PROJECTS.get())].spacing(look::ROW_GAP);
         if self.project.is_some() {
             section = section.push(ui::nav_item_with(
                 Space::new().width(0),
@@ -478,10 +530,16 @@ impl App {
         for project in &self.projects {
             let active = self.project.as_ref() == Some(&project.id);
             let pick = (!active).then(|| project.id.clone());
+            // How many conversations it holds, on the right (lot A-31c).
+            let count = self
+                .list
+                .iter()
+                .filter(|s| s.project.as_ref() == Some(&project.id))
+                .count();
             section = section.push(ui::nav_item_owned(
                 sherlock_ui::icon::Icon::Folder,
                 project.name.clone(),
-                None,
+                (count > 0).then(|| count.to_string()),
                 active,
                 Some(Message::Project(Edit::Pick(pick))),
             ));
