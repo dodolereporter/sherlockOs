@@ -15,6 +15,7 @@ dir="${SHERLOCKOS_BACKLIGHT:-/sys/class/backlight}"
 wait="${SHERLOCKOS_BACKLIGHT_WAIT:-10}"
 
 percent=
+# shellcheck disable=SC2013 # the command line's words.
 for word in $(cat "$cmdline" 2>/dev/null); do
     case "$word" in
         sherlockos.backlight=*) percent="${word#sherlockos.backlight=}" ;;
