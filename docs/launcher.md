@@ -149,6 +149,23 @@ split into terms; every term must be found. Each term is scored where it fits be
 | `GenericName` | The same, 100 less, only from the start of a word (800 and up) |
 | `Keywords` | The same, 200 less, only from the start of a word |
 
+| Synonyms (`synonyms.rs`, lot D-73) | The same, 250 less, only from the start of a word |
+
+**Synonyms and uses** (lot D-73). Besides the name, the generic name and the keywords of the
+desktop file, every installed application answers to a small dictionary of what people type,
+in French and in English whatever the session's language: « navigateur » and « browser » for a
+web browser, « musique », « vidéo », « photos », « mail », « fichiers » and « explorateur » (and
+« finder »), « console », « shell » and « invite de commandes » for a terminal, « réglages »,
+« paramètres » and « settings », « calculatrice », « agenda », « jeux », « archives »,
+« bureautique », and « store », « boutique », « magasin », « installer une appli » for the store
+to come (Supplies). An application belongs to a group of the dictionary by one of its
+`Categories` (`WebBrowser`, `Audio`, `TerminalEmulator`, `FileManager`, `Settings`…) or by a word
+of its name, generic name, keywords or desktop id; it then answers to every term of the group.
+The desktop files of the shell carry their own keywords too (`Keywords=` of Evidence, Control
+Room, Sherlock, in both languages). Both the launcher and the Applications view use it
+(`Haystack::with_synonyms`). The name always comes first: a synonym scores 250 less than the
+same match in the name, so « files » shows the application called Files before Evidence.
+
 Scattered letters only count in the name: in the longer generic names and keywords they matched
 almost anything. A result's score is the sum over the terms. The order is stable and total:
 score, then folded name, then desktop id. The files' order never matters (tested by reading
@@ -615,7 +632,7 @@ RUST_LOG=launcher=debug cargo run -p launcher
 
 - applications: `NoDisplay`, `Hidden` and missing `TryExec` left out, `Terminal=true` only with
   a terminal, localized names, a subfolder;
-- search: folding, the order of the tiers, the name before the generic name and the keywords,
+- search: folding, the order of the tiers, the synonyms dictionary (`synonyms.rs`, `applications_are_found_by_what_they_do_in_both_languages`), the name before the generic name and the keywords,
   every term required, a stable order whatever the file order, the first key filtering, 500
   applications under 50 ms;
 - keyboard: « ki » typed into the field then Enter starts Kitty and closes the launcher; every

@@ -20,8 +20,11 @@ use crate::State;
 /// menu, version 4 `show_windows` for App Expose, version 5 the `attention` state of a window
 /// (lot Q-52), version 6 `kill` (lot D-21i), version 7 the keyboard layouts (lot I-02d), version
 /// 8 the menu bar of GTK applications (lot D-36e), version 9 the previews of the windows above a
-/// dock icon (lot D-50).
-const VERSION: u32 = 9;
+/// dock icon (lot D-50), version 10 the `previews_shown` event (lot D-72).
+const VERSION: u32 = 10;
+
+/// First version with the `previews_shown` event.
+const PREVIEWS_SINCE: u32 = 10;
 
 /// First version with the menu bar of GTK applications.
 const GTK_MENU_SINCE: u32 = 8;
@@ -69,6 +72,8 @@ pub(super) struct Manager {
     outputs: Outputs,
     /// The keyboard layouts it was told last.
     keyboard: Option<crate::keyboard::Layouts>,
+    /// Whether it was told the previews are shown.
+    previews: bool,
     /// The first `done` was sent.
     told: bool,
 }
@@ -97,6 +102,7 @@ impl Manager {
         windows: &[(u32, Snapshot)],
         outputs: &[(String, Vec<u32>)],
         keyboard: &crate::keyboard::Layouts,
+        previews: bool,
     ) {
         // A manager bound at version 1 does not know the `snapped` state of a screen.
         let outputs: Outputs = match self.resource.version() {
@@ -170,6 +176,11 @@ impl Manager {
             self.keyboard = Some(keyboard.clone());
             changed = true;
         }
+        if self.resource.version() >= PREVIEWS_SINCE && self.previews != previews {
+            self.resource.previews_shown(u32::from(previews));
+            self.previews = previews;
+            changed = true;
+        }
         // Always a first `done`, even with no window and no screen.
         if changed || !self.told {
             self.resource.done();
@@ -237,12 +248,13 @@ impl GlobalDispatch<SherlockShellManagerV1, ()> for State {
             toplevels: Vec::new(),
             outputs: Vec::new(),
             keyboard: None,
+            previews: false,
             told: false,
         };
         // Right away, so that a roundtrip after the bind brings the whole state.
         let (windows, outputs) = state.snapshot();
         let keyboard = state.keyboard_layouts();
-        manager.update(dh, &windows, &outputs, &keyboard);
+        manager.update(dh, &windows, &outputs, &keyboard, state.previews_shown());
         state.shell.managers.push(manager);
     }
 

@@ -10,12 +10,13 @@ use std::time::Duration;
 use smithay::{
     delegate_fractional_scale, delegate_viewporter,
     desktop::{Window, layer_map_for_output},
+    input::pointer::MotionEvent,
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::timer::{TimeoutAction, Timer},
         wayland_server::{DisplayHandle, backend::GlobalId, protocol::wl_surface::WlSurface},
     },
-    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
+    utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Size, Transform},
     wayland::{
         compositor::{SurfaceData, send_surface_state},
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
@@ -168,11 +169,61 @@ impl State {
             position,
         });
         self.place_screens();
+        self.home_pointer();
         // A second screen is projected on as it was last time (lot D-39).
         if let Some(screen) = self.screens.last() {
             let output = screen.output.clone();
             self.projection_plugged(&output);
         }
+    }
+
+    /// Puts the pointer at the centre of the primary screen, the internal one or else the first,
+    /// as screens come up: it would otherwise start at the top left corner of the space (lot
+    /// Q-162). It moves again to the internal screen when that one comes up after another, but
+    /// only while nothing has moved the pointer since.
+    fn home_pointer(&mut self) {
+        let Some(pointer) = self.seat.get_pointer() else {
+            return;
+        };
+        let primary = self
+            .screens
+            .iter()
+            .map(|s| &s.output)
+            .find(|o| crate::projection::internal(o))
+            .or(self.screens.first().map(|s| &s.output))
+            .cloned();
+        let Some(primary) = primary else {
+            return;
+        };
+        if self.pointer_home.as_ref() == Some(&primary) {
+            return;
+        }
+        let at = pointer.current_location();
+        let untouched = self
+            .pointer_home
+            .as_ref()
+            .map_or(at == Point::from((0.0, 0.0)), |home| {
+                self.space
+                    .output_geometry(home)
+                    .is_some_and(|area| center(area) == at)
+            });
+        if !untouched {
+            return;
+        }
+        let Some(area) = self.space.output_geometry(&primary) else {
+            return;
+        };
+        self.pointer_home = Some(primary);
+        // Not a motion of the user: it neither wakes the screens nor counts as input.
+        let serial = SERIAL_COUNTER.next_serial();
+        let event = MotionEvent {
+            location: center(area),
+            serial,
+            time: 0,
+        };
+        pointer.motion(self, None, &event);
+        pointer.frame(self);
+        self.queue_redraw();
     }
 
     /// Removes a screen that was unplugged. Its anchored surfaces are closed (their program

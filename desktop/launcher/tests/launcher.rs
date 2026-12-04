@@ -747,3 +747,90 @@ fn the_plan_announced_first_shows_with_its_states() {
     }
     assert!(capture(&launcher, "launcher-plan").expect("screenshot written") > 2_000);
 }
+
+/// Entries of the real desktop files of the shell and of ordinary applications, as the system
+/// would list them (lot D-73).
+fn installed() -> Apps {
+    // An entry that does not parse is left out, and its search below finds nothing.
+    let entry = |id: &str, text: &str| {
+        mime_apps::entry::parse(id, std::path::Path::new(id), text, &["fr".into()])
+    };
+    Apps::new(
+        [
+            entry(
+                "evidence.desktop",
+                "[Desktop Entry]\nType=Application\nName=Evidence\nExec=evidence\n\
+                 Categories=System;FileManager;\nKeywords=fichiers;explorateur;files;finder;\n",
+            ),
+            entry(
+                "control-room.desktop",
+                "[Desktop Entry]\nType=Application\nName=Control Room\nExec=control-room\n\
+                 Categories=Settings;\nKeywords=réglages;paramètres;préférences;settings;\n",
+            ),
+            entry(
+                "kitty.desktop",
+                "[Desktop Entry]\nType=Application\nName=Kitty\nExec=kitty\n\
+                 Categories=System;TerminalEmulator;\n",
+            ),
+            entry(
+                "firefox.desktop",
+                "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n\
+                 Categories=Network;WebBrowser;\n",
+            ),
+            entry(
+                "org.example.Player.desktop",
+                "[Desktop Entry]\nType=Application\nName=Player\nExec=player\n\
+                 Categories=AudioVideo;Audio;Player;\n",
+            ),
+            entry(
+                "supplies.desktop",
+                "[Desktop Entry]\nType=Application\nName=Supplies\nExec=supplies\n",
+            ),
+            entry(
+                "files.desktop",
+                "[Desktop Entry]\nType=Application\nName=Files\nExec=files\n",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        None,
+    )
+}
+
+#[test]
+fn applications_are_found_by_what_they_do_in_both_languages() {
+    let apps = installed();
+    let first = |query: &str| titles(&apps, query).into_iter().next();
+    for (query, found) in [
+        ("fichiers", "Evidence"),
+        ("explorateur", "Evidence"),
+        ("finder", "Evidence"),
+        ("réglages", "Control Room"),
+        ("parametres", "Control Room"),
+        ("preferences", "Control Room"),
+        ("console", "Kitty"),
+        ("shell", "Kitty"),
+        ("invite de commandes", "Kitty"),
+        ("navigateur", "Firefox"),
+        ("browser", "Firefox"),
+        ("musique", "Player"),
+        ("boutique", "Supplies"),
+        ("app store", "Supplies"),
+        ("installer une appli", "Supplies"),
+        ("magasin", "Supplies"),
+    ] {
+        assert_eq!(first(query).as_deref(), Some(found), "{query}");
+    }
+}
+
+#[test]
+fn an_exact_name_comes_before_a_synonym() {
+    let apps = installed();
+    // « files » is the name of one application and a synonym of Evidence: the name first.
+    assert_eq!(titles(&apps, "files"), ["Files", "Evidence"]);
+    assert_eq!(
+        titles(&apps, "evidence").first().map(String::as_str),
+        Some("Evidence")
+    );
+}
