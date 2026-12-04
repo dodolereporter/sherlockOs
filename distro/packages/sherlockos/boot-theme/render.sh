@@ -104,7 +104,7 @@ box() {
 # at any length. GRUB draws the fill from 8 px wide on, and nothing under.
 progress_bar() {
     box bar $((4 * s)) $((4 * s)) $((4 * s)) "rgba(255,255,255,0.14)" none
-    box hl $((4 * s)) $((4 * s)) $((4 * s)) "#F4EBE3" none
+    box hl $((4 * s)) $((4 * s)) $((4 * s)) "#85C595" none
 }
 
 for s in 1 2; do
