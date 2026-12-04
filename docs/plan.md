@@ -153,6 +153,12 @@ J-14 et J-15 ne dépendent pas du système. Ils peuvent commencer sur Debian dè
 | J-15 | App Jeux, catalogue : boutique Steam en lecture, achat renvoyé vers Steam | J-14 | Une recherche renvoie une fiche de jeu avec son prix |
 | J-16 | Session mode jeu : plein écran, notifications coupées, conteneurs en pause, limiteur d'images | J-11, J-14, S-18 | Le jalon J8 est atteint |
 | J-17 | Profil NVIDIA : réglages du pilote, énergie, options Proton | J-13 | Des mesures avant et après sur trois jeux sont publiées |
+| J-20 | ADR 0062 : mode jeu en session à part, Steam derrière notre interface | J-14 | L'auteur valide l'ADR |
+| J-21 | Lecture de Steam pour l'app Jeux (bibliothèques, manifestes, jeux possédés, jaquettes, Proton) et `sherlockos-gpu-run` | J-20 | Tes jeux installés et possédés sont lus depuis les fichiers de Steam |
+| J-22 | Bureau : lanceurs et jeux cachés, entrée « Mode jeu », lancer avec la carte dédiée | J-21 | Steam n'apparaît nulle part sur le bureau |
+| J-23 | Session `sherlockos-game`, bascule sans déconnexion, fenêtres de Steam cachées | J-20 | On passe du bureau au mode jeu et retour sans mot de passe |
+| J-24 | App Jeux : bibliothèque, installation, file, Proton par jeu, Documents liés | J-21, J-23 | Un jeu s'installe et se lance sans voir une fenêtre de Steam |
+| J-25 | Pendant le jeu : profil performance, conteneurs et bacs à sable en pause | J-24 | Tout revient comme avant à la fin du jeu |
 
 ### Piste A : Sherlock
 
