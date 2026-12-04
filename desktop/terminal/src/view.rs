@@ -272,11 +272,13 @@ impl App {
             ui::icon_button(Icon::Close, t::PANEL_CLOSE.get(), Some(Message::ClosePanel)),
         ]
         .align_y(Alignment::Center);
-        let thread = sherlock_app::view::thread(&panel.thread).map(|message| match message {
-            sherlock_app::app::Message::Link(url) => Message::OpenLink(url),
-            sherlock_app::app::Message::Copy(text) => Message::CopyText(text),
-            _ => Message::Nothing,
-        });
+        let thread = sherlock_app::view::thread(&panel.thread, sherlock_ui::animated::clock()).map(
+            |message| match message {
+                sherlock_app::app::Message::Link(url) => Message::OpenLink(url),
+                sherlock_app::app::Message::Copy(text) => Message::CopyText(text),
+                _ => Message::Nothing,
+            },
+        );
         let open = panel.id.as_ref().map(|_| Message::OpenInSherlock);
         let body = column![
             head,

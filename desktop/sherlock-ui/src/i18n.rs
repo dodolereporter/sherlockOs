@@ -110,6 +110,7 @@ pub const SOURCES: &[(Language, &str, &str)] = domains![
     "presence",
     "installer",
     "sherlock-app",
+    "sherlock-steps",
     "modules",
     "terminal",
 ];

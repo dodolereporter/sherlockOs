@@ -367,7 +367,7 @@ impl App {
             }
             Message::Event(event) => {
                 if let Some(panel) = &mut self.panel {
-                    panel.thread.apply(&event);
+                    panel.thread.apply(&event, None);
                 }
             }
             Message::ClosePanel => self.panel = None,

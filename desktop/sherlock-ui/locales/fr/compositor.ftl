@@ -10,7 +10,7 @@ compositor-keep-awake-presentation = Une présentation en cours
 
 ## Super + P
 compositor-projection-title = Projeter
-compositor-projection-laptop = Écran du portable seulement
+compositor-projection-laptop = Écran de l'ordinateur seulement
 compositor-projection-duplicate = Dupliquer
 compositor-projection-extend = Étendre
 compositor-projection-second = Écran externe seulement
@@ -32,11 +32,11 @@ compositor-screenshot-saved-copied = { $file }, copiée dans le presse-papiers
 compositor-screenshot-file = Capture d'écran du { $date } à { $time }.png
 compositor-screenshot-file-copy = Capture d'écran du { $date } à { $time } ({ $copy }).png
 compositor-screenshot-copied = Capture d'écran copiée
-compositor-screenshot-copied-body = Elle est dans le presse-papiers.
+compositor-screenshot-copied-body = La capture est dans le presse-papiers.
 compositor-screenshot-area = Zone
 compositor-screenshot-window = Fenêtre
 compositor-screenshot-screen = Écran entier
-compositor-screenshot-timer-off = Non
+compositor-screenshot-timer-off = Désactivé
 compositor-screenshot-timer-three = 3 s
 compositor-screenshot-timer-ten = 10 s
 compositor-screenshot-copy-only = Copier seulement
@@ -54,5 +54,5 @@ compositor-screenshot-show-cursor = Montrer le curseur
 ## Light mode
 compositor-light-app = Réglages
 compositor-light-title = Effets visuels réduits
-compositor-light-body = Cette machine semble lente : les animations et la transparence sont allégées. Tu peux les rétablir dans Réglages › Accessibilité.
+compositor-light-body = Les animations et la transparence sont réduites pour fluidifier l'ordinateur. Tu peux les rétablir dans Réglages › Accessibilité.
 compositor-light-open = Ouvrir l'Accessibilité

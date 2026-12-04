@@ -1,34 +1,15 @@
 //! A conversation as the window shows it, made from its events (`docs/sherlock-conversations.md`):
-//! the requests, Sherlock's texts, his plan and its steps with the state the consent broker gave
-//! each, the answer or why there is none. The words streamed (`delta`) show while a text is
-//! written, and give way to the text once it ends.
+//! the requests, Sherlock's texts, the steps of his work as one stream of short lines per
+//! request (`sherlock_ui::sherlock::steps`, lot A-31), the answer or why there is none. The
+//! words streamed (`delta`) show while a text is written, and give way to the text once it
+//! ends. What comes live comes in: each part keeps the time it came.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use iced::widget::markdown;
 use serde_json::Value;
-
-/// A step of the plan, as a call of a tool.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Step {
-    pub id: String,
-    pub tool: String,
-    pub summary: String,
-    /// `waiting`, `granted`, `refused`, `done`, `failed`.
-    pub state: String,
-    /// Run at the read level, with no consent asked.
-    pub read: bool,
-    /// The step of the plan it takes (lot A-28e), as sherlockd says it.
-    pub plan: Option<usize>,
-}
-
-/// A step Sherlock announced before acting.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Planned {
-    pub title: String,
-    pub description: String,
-    pub tool: String,
-}
+use sherlock_ui::sherlock::steps::{self, Steps};
 
 /// Why a request has no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,8 +31,8 @@ pub enum Part {
     Request(String),
     /// A text of Sherlock's, or his final answer.
     Said(String),
-    Plan(Vec<Planned>),
-    Step(Step),
+    /// The steps of the request: its plan and its calls, as they go.
+    Steps(Steps),
     Failed(Failure),
 }
 
@@ -71,12 +52,30 @@ pub struct Thread {
     pub live: bool,
     /// The files attached to the last request (lot A-28f): they stay with the conversation.
     pub attached: Vec<String>,
+    /// When each part came live, by its place in `parts`, and the words being written.
+    pub born: HashMap<usize, Duration>,
+    pub writing_born: Option<Duration>,
 }
 
 impl Thread {
-    /// Takes one event of the conversation.
-    pub fn apply(&mut self, event: &Value) {
+    /// Takes one event of the conversation, `now` when it comes live.
+    pub fn apply(&mut self, event: &Value, now: Option<Duration>) {
         let field = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
+        let parts = self.parts.len();
+        // The words already shown as written do not come in again.
+        let written = match event["event"].as_str() {
+            Some("text" | "answer") => self.writing_born,
+            _ => None,
+        };
+        self.apply_part(event, now, &field);
+        if let Some(now) = now {
+            for place in parts..self.parts.len() {
+                self.born.insert(place, written.unwrap_or(now));
+            }
+        }
+    }
+
+    fn apply_part(&mut self, event: &Value, now: Option<Duration>, field: &dyn Fn(&str) -> String) {
         match event["event"].as_str().unwrap_or_default() {
             "request" => {
                 self.attached = event["attachments"]
@@ -94,44 +93,21 @@ impl Thread {
                 let words = field("text");
                 self.writing_rendered.push_str(&words);
                 self.writing.push_str(&words);
+                if self.writing_born.is_none() {
+                    self.writing_born = now;
+                }
             }
             "text" => {
                 self.clear_writing();
                 self.said(field("text"));
             }
-            "plan" => {
-                let steps = event["steps"].as_array().cloned().unwrap_or_default();
-                let planned = steps
-                    .iter()
-                    .map(|s| Planned {
-                        title: s["title"].as_str().unwrap_or_default().to_owned(),
-                        description: s["description"].as_str().unwrap_or_default().to_owned(),
-                        tool: s["tool"].as_str().unwrap_or_default().to_owned(),
-                    })
-                    .collect();
-                self.parts.push(Part::Plan(planned));
-            }
-            "step" => self.parts.push(Part::Step(Step {
-                id: field("id"),
-                tool: field("tool"),
-                summary: field("summary"),
-                state: field("state"),
-                read: false,
-                plan: event["plan"].as_u64().and_then(|i| usize::try_from(i).ok()),
-            })),
-            "state" => {
-                let id = field("id");
-                let level = event["level"].as_str();
-                for part in self.parts.iter_mut().rev() {
-                    if let Part::Step(step) = part
-                        && step.id == id
-                    {
-                        step.state = field("state");
-                        if let Some(level) = level {
-                            step.read = level == "lecture";
-                        }
-                        break;
-                    }
+            // The steps of the request: made at its first plan or call.
+            "plan" | "step" | "state" => {
+                if self.current_steps().is_none() && event["event"] != "state" {
+                    self.parts.push(Part::Steps(Steps::default()));
+                }
+                if let Some(steps) = self.current_steps() {
+                    steps.apply(event, now);
                 }
             }
             "answer" => {
@@ -170,11 +146,38 @@ impl Thread {
     fn end(&mut self) {
         self.running = false;
         self.clear_writing();
+        if let Some(steps) = self.current_steps() {
+            steps.end();
+        }
     }
 
     fn clear_writing(&mut self) {
         self.writing.clear();
         self.writing_rendered = markdown::Content::default();
+        self.writing_born = None;
+    }
+
+    /// The steps of the request running, if it has some.
+    fn current_steps(&mut self) -> Option<&mut Steps> {
+        for part in self.parts.iter_mut().rev() {
+            match part {
+                Part::Steps(steps) => return Some(steps),
+                Part::Request(_) => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// A part still coming in at `now`, or a step about to change: the window asks for frames.
+    pub fn moving(&self, now: Duration) -> bool {
+        let coming = |born: &Duration| now < *born + steps::APPEAR;
+        self.born.values().any(coming)
+            || self.writing_born.as_ref().is_some_and(coming)
+            || self
+                .parts
+                .iter()
+                .any(|p| matches!(p, Part::Steps(s) if s.moving(now)))
     }
 
     /// A text of Sherlock's, parsed once.
@@ -203,6 +206,7 @@ impl Thread {
         }
         self.parts.truncate(from);
         self.rendered.retain(|place, _| *place < from);
+        self.born.retain(|place, _| *place < from);
     }
 }
 
@@ -214,7 +218,7 @@ mod tests {
     fn thread(events: &[Value]) -> Thread {
         let mut thread = Thread::default();
         for event in events {
-            thread.apply(event);
+            thread.apply(event, None);
         }
         thread
     }
@@ -229,9 +233,12 @@ mod tests {
         ]);
         assert!(t.running && t.live);
         assert_eq!(t.writing, "Paris, bien");
-        t.apply(&json!({"event": "text", "text": "Paris, bien sûr."}));
+        t.apply(&json!({"event": "text", "text": "Paris, bien sûr."}), None);
         assert!(t.writing.is_empty());
-        t.apply(&json!({"event": "answer", "text": "Paris, bien sûr."}));
+        t.apply(
+            &json!({"event": "answer", "text": "Paris, bien sûr."}),
+            None,
+        );
         assert!(!t.running);
         assert_eq!(t.rendered.len(), 1, "each text parsed once");
         assert!(t.rendered.contains_key(&1));
@@ -251,15 +258,22 @@ mod tests {
             json!({"event": "request", "text": "Relance front-next"}),
             json!({"event": "plan", "steps": [{"title": "Relancer", "description": "front-next", "tool": "restart"}]}),
             json!({"event": "step", "id": "a", "tool": "restart", "summary": "{}", "state": "waiting"}),
+            json!({"event": "state", "id": "z", "state": "done"}),
             json!({"event": "state", "id": "a", "state": "granted", "level": "action"}),
             json!({"event": "state", "id": "a", "state": "done"}),
             json!({"event": "live", "running": false}),
         ]);
-        let Part::Step(step) = &t.parts[2] else {
+        let Part::Steps(steps) = &t.parts[1] else {
             panic!("{:?}", t.parts)
         };
-        assert_eq!((step.state.as_str(), step.read), ("done", false));
-        assert!(matches!(&t.parts[1], Part::Plan(p) if p[0].tool == "restart"));
+        assert_eq!(t.parts.len(), 3, "one block of steps for the request");
+        assert_eq!(
+            steps.lines.len(),
+            2,
+            "the plan's step, and the call outside it"
+        );
+        assert_eq!(steps.lines[0].text, "Relancer");
+        assert_eq!(steps.lines[1].state, steps::State::Done);
         assert_eq!(t.parts.last(), Some(&Part::Failed(Failure::Interrupted)));
         assert!(!t.running);
         let t = thread(&[
@@ -270,6 +284,19 @@ mod tests {
         ]);
         assert_eq!(t.parts[1], Part::Failed(Failure::Stopped));
         assert_eq!(t.parts[3], Part::Failed(Failure::Offline));
+    }
+
+    #[test]
+    fn what_comes_live_comes_in_once() {
+        let at = |ms| Some(Duration::from_millis(ms));
+        let mut t = Thread::default();
+        t.apply(&json!({"event": "request", "text": "q"}), None);
+        t.apply(&json!({"event": "delta", "text": "Je "}), at(10));
+        t.apply(&json!({"event": "answer", "text": "Je regarde."}), at(500));
+        assert_eq!(t.born.get(&1), Some(&Duration::from_millis(10)));
+        assert!(t.moving(Duration::from_millis(100)));
+        assert!(!t.moving(Duration::from_secs(2)));
+        assert!(!t.born.contains_key(&0), "a stored part shows at once");
     }
 
     #[test]
