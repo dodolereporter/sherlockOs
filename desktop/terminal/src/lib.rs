@@ -4,11 +4,22 @@
 
 pub mod app;
 pub mod args;
+pub mod blocks;
 pub mod colors;
+pub mod context;
 pub mod explain;
 pub mod grid;
+pub mod help;
+pub mod history;
 pub mod input;
+pub mod integration;
+pub mod marks;
+pub mod output;
+pub mod paint;
 pub mod pane;
+pub mod project;
+pub mod reader;
+pub mod recipes;
 pub mod shell;
 pub mod urls;
 pub mod view;
@@ -17,7 +28,11 @@ pub mod view;
 pub fn settings() -> iced::Settings {
     use sherlock_ui::typography;
     iced::Settings {
-        fonts: typography::FONTS.map(std::borrow::Cow::Borrowed).to_vec(),
+        fonts: typography::FONTS
+            .into_iter()
+            .chain(typography::CODE_FACES)
+            .map(std::borrow::Cow::Borrowed)
+            .collect(),
         default_font: typography::UI,
         default_text_size: typography::UI_SIZE.into(),
         ..iced::Settings::default()

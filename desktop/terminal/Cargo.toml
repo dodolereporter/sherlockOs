@@ -17,6 +17,9 @@ path = "src/main.rs"
 # maintained and used by Zed: we write the interface, not a VT engine (`docs/terminal.md`).
 # Without its `serde` feature, which only its configuration needs.
 alacritty_terminal = { version = "=0.26.0", default-features = false }
+# The pseudo-terminal's readiness, as alacritty's own loop waits on it (same version, already in
+# the lock): our loop parses up to each mark of the shell to make the command blocks (lot T-02).
+polling = "=3.11.0"
 # Shell toolkit (ADR 0014), as Sherlock's application: `advanced` for the grid's own widget,
 # `thread-pool` for the calls to the conversations' service off the interface thread.
 iced = { version = "=0.14.0", default-features = false, features = [

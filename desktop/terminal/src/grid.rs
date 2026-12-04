@@ -14,23 +14,17 @@ use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::search::Match;
 use alacritty_terminal::vte::ansi::CursorShape;
 use iced::advanced::layout::{self, Layout};
-use iced::advanced::renderer::{self, Quad};
-use iced::advanced::text::{self as core_text, Renderer as _};
+use iced::advanced::renderer;
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget};
 use iced::keyboard::{self, Modifiers};
 use iced::mouse::{self, ScrollDelta};
-use iced::widget::text::{LineHeight, Shaping, Wrapping};
-use iced::{
-    Background, Element, Event, Font, Length, Pixels, Rectangle, Renderer, Size, Theme, alignment,
-    font,
-};
-use sherlock_ui::color::Color;
-use sherlock_ui::terminal::{self as look, Colors};
-use sherlock_ui::typography;
+use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme};
+use sherlock_ui::terminal as look;
 
 use crate::app::Message;
 use crate::input::{self, Action};
+use crate::paint::{Geometry, Painter, Styled, fill};
 use crate::pane::{GridSize, Pane};
 use crate::urls::{Link, Links};
 
@@ -71,19 +65,68 @@ pub struct Grid<'a> {
     focused: bool,
     font_size: f32,
     highlights: Option<Highlights>,
+    /// The cells the pane's room holds: what the shell is told.
+    size: GridSize,
+    /// Only the first rows of the screen, as tall as them: the prompt or the running command
+    /// of a pane that shows blocks. The whole room otherwise.
+    rows: Option<usize>,
+    padding: (f32, f32),
+    /// The rest of a command from the history, drawn after the cursor; the right arrow types it.
+    ghost: Option<String>,
+    /// The shell waits at its prompt: Ctrl + K and Ctrl + R are the window's.
+    at_prompt: bool,
 }
 
+/// The grid of `pane`, `size` cells of the room it is given.
 pub fn grid<'a>(
     pane: &'a Pane,
     focused: bool,
     font_size: f32,
     highlights: Option<Highlights>,
+    size: GridSize,
 ) -> Grid<'a> {
     Grid {
         pane,
         focused,
         font_size,
         highlights,
+        size,
+        rows: None,
+        padding: (look::PADDING, look::PADDING),
+        ghost: None,
+        at_prompt: false,
+    }
+}
+
+impl Grid<'_> {
+    /// Shows the first `rows` rows only, without room around them.
+    pub fn rows(mut self, rows: usize) -> Self {
+        self.rows = Some(rows.max(1));
+        self.padding = (0.0, 0.0);
+        self
+    }
+
+    /// At the prompt, with what the history suggests after the cursor.
+    pub fn prompt(mut self, ghost: Option<String>) -> Self {
+        self.at_prompt = true;
+        self.ghost = ghost.filter(|g| !g.is_empty());
+        self
+    }
+
+    pub fn padding(mut self, x: f32, y: f32) -> Self {
+        self.padding = (x, y);
+        self
+    }
+
+    fn geometry(&self, bounds: Rectangle) -> Geometry {
+        Geometry {
+            origin: iced::Point::new(bounds.x + self.padding.0, bounds.y + self.padding.1),
+            cell: self.cell(),
+            size: GridSize {
+                columns: self.size.columns,
+                lines: self.rows.unwrap_or(self.size.lines).min(self.size.lines),
+            },
+        }
     }
 }
 
@@ -101,51 +144,6 @@ struct State {
     scrolled: f32,
     hovered: Option<Link>,
     links: Links,
-}
-
-/// Where the cells start inside the widget, and their size.
-struct Geometry {
-    origin: iced::Point,
-    cell: (f32, f32),
-    size: GridSize,
-}
-
-impl Geometry {
-    fn of(bounds: Rectangle, cell: (f32, f32)) -> Self {
-        let size = GridSize::fitting(
-            bounds.width - 2.0 * look::PADDING,
-            bounds.height - 2.0 * look::PADDING,
-            cell,
-        );
-        Self {
-            origin: iced::Point::new(bounds.x + look::PADDING, bounds.y + look::PADDING),
-            cell,
-            size,
-        }
-    }
-
-    /// The cell under `position` on the screen (line 0 at the top), and its side.
-    fn cell_at(&self, position: iced::Point) -> (usize, usize, Side) {
-        let x = (position.x - self.origin.x).max(0.0);
-        let y = (position.y - self.origin.y).max(0.0);
-        let column = ((x / self.cell.0) as usize).min(self.size.columns - 1);
-        let line = ((y / self.cell.1) as usize).min(self.size.lines - 1);
-        let side = if x - column as f32 * self.cell.0 < self.cell.0 / 2.0 {
-            Side::Left
-        } else {
-            Side::Right
-        };
-        (line, column, side)
-    }
-
-    fn rect(&self, line: usize, column: usize, width: usize) -> Rectangle {
-        Rectangle {
-            x: self.origin.x + column as f32 * self.cell.0,
-            y: self.origin.y + line as f32 * self.cell.1,
-            width: width as f32 * self.cell.0,
-            height: self.cell.1,
-        }
-    }
 }
 
 /// The point of the grid at screen line `line`, the view scrolled by `offset`.
@@ -221,7 +219,17 @@ impl Grid<'_> {
                 text,
                 ..
             } if self.focused && !shell.is_event_captured() => {
-                if let Some(action) = input::shortcut(key, *physical_key, *modifiers) {
+                let accept = matches!(key, keyboard::Key::Named(keyboard::key::Named::ArrowRight))
+                    && modifiers.is_empty();
+                if let (true, Some(ghost)) = (accept, &self.ghost) {
+                    self.pane.write(ghost.clone().into_bytes());
+                } else if let Some(action) = self
+                    .at_prompt
+                    .then(|| input::prompt_shortcut(key, *modifiers))
+                    .flatten()
+                {
+                    self.publish(shell, GridEvent::Shortcut(action));
+                } else if let Some(action) = input::shortcut(key, *physical_key, *modifiers) {
                     self.publish(shell, GridEvent::Shortcut(action));
                 } else if let Some(bytes) =
                     input::bytes(key, text.as_deref(), *modifiers, self.pane.mode())
@@ -243,7 +251,8 @@ impl Grid<'_> {
         button: mouse::Button,
         shell: &mut Shell<'_, Message>,
     ) {
-        let (line, column, side) = geometry.cell_at(at);
+        let (line, column, left) = geometry.cell_at(at);
+        let side = if left { Side::Left } else { Side::Right };
         let offset = self.pane.term.lock().grid().display_offset();
         let point = grid_point(line, column, offset);
         if !self.focused {
@@ -344,7 +353,8 @@ impl Grid<'_> {
         at: iced::Point,
         shell: &mut Shell<'_, Message>,
     ) {
-        let (line, column, side) = geometry.cell_at(at);
+        let (line, column, left) = geometry.cell_at(at);
+        let side = if left { Side::Left } else { Side::Right };
         let offset = self.pane.term.lock().grid().display_offset();
         let point = grid_point(line, column, offset);
         if self.reporting(state) {
@@ -451,7 +461,13 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
     }
 
     fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fill)
+        match self.rows {
+            Some(rows) => Size::new(
+                Length::Fill,
+                Length::Fixed(rows as f32 * self.cell().1 + 2.0 * self.padding.1),
+            ),
+            None => Size::new(Length::Fill, Length::Fill),
+        }
     }
 
     fn layout(
@@ -460,7 +476,8 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
         _renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        layout::Node::new(limits.max())
+        let size = self.size();
+        layout::Node::new(limits.resolve(size.width, size.height, Size::ZERO))
     }
 
     fn update(
@@ -476,10 +493,10 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
     ) {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
-        let geometry = Geometry::of(bounds, self.cell());
+        let geometry = self.geometry(bounds);
         // The room changed (the window, a split, a zoom): the grid follows.
-        if geometry.size != self.pane.size() || geometry.cell != self.pane.cell() {
-            self.publish(shell, GridEvent::Resize(geometry.size, geometry.cell));
+        if self.size != self.pane.size() || geometry.cell != self.pane.cell() {
+            self.publish(shell, GridEvent::Resize(self.size, geometry.cell));
         }
         match event {
             Event::Keyboard(event) => self.keyboard(event, state, shell),
@@ -502,7 +519,11 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
                 }
             }
             Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
-                if let Some(at) = cursor.position_over(bounds) {
+                // Among blocks, the wheel scrolls them, unless a program wants it.
+                let ours = self.rows.is_none()
+                    || self.reporting(state)
+                    || self.pane.mode().contains(TermMode::ALT_SCREEN);
+                if ours && let Some(at) = cursor.position_over(bounds) {
                     self.wheel(state, &geometry, at, *delta, shell);
                     shell.capture_event();
                 }
@@ -542,8 +563,10 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
         let state = tree.state.downcast_ref::<State>();
         let bounds = layout.bounds();
         let colors = look::colors();
-        fill(renderer, bounds, colors.background);
-        let geometry = Geometry::of(bounds, self.cell());
+        if self.rows.is_none() {
+            fill(renderer, bounds, colors.background);
+        }
+        let geometry = self.geometry(bounds);
         let term = self.pane.term.lock();
         let content = term.renderable_content();
         let offset = content.display_offset;
@@ -571,38 +594,18 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
             if lines.last().is_none_or(|(l, _)| *l != line) {
                 lines.push((line, Vec::with_capacity(geometry.size.columns)));
             }
-            let cell = indexed.cell;
-            if cell
-                .flags
-                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-            {
+            let Some(mut styled) =
+                Styled::of(indexed.cell, indexed.point.column.0, colors, content.colors)
+            else {
                 continue;
-            }
-            let (mut fg, bg) =
-                crate::colors::cell(colors, content.colors, cell.fg, cell.bg, cell.flags);
+            };
             // The chosen match is dark on amber.
             if current_match
                 .as_ref()
                 .is_some_and(|m| m.contains(&indexed.point))
             {
-                fg = colors.search_current_text;
+                styled.fg = colors.search_current_text;
             }
-            let mut text = String::from(cell.c);
-            if let Some(extra) = cell.zerowidth() {
-                text.extend(extra);
-            }
-            let styled = Styled {
-                column: indexed.point.column.0,
-                width: if cell.flags.contains(Flags::WIDE_CHAR) {
-                    2
-                } else {
-                    1
-                },
-                text,
-                fg,
-                bg,
-                flags: cell.flags,
-            };
             if indexed.point == cursor_point {
                 under_cursor = Some(styled.clone());
             }
@@ -659,363 +662,12 @@ impl Widget<Message, Theme, Renderer> for Grid<'_> {
                 CursorShape::HollowBlock
             };
             painter.cursor(rect, shape, under_cursor);
-        }
-    }
-}
-
-/// A cell ready to draw.
-#[derive(Debug, Clone)]
-struct Styled {
-    column: usize,
-    width: usize,
-    text: String,
-    fg: Color,
-    bg: Color,
-    flags: Flags,
-}
-
-impl Styled {
-    /// Whether `next` continues this run of text: the same style, both plain narrow ASCII.
-    fn joins(&self, next: &Self) -> bool {
-        let style = Flags::BOLD | Flags::ITALIC | Flags::ALL_UNDERLINES | Flags::STRIKEOUT;
-        self.fg == next.fg
-            && (self.flags & style) == (next.flags & style)
-            && self.width == 1
-            && next.width == 1
-            && next.column == self.column + 1
-            && self.text.is_ascii()
-            && next.text.is_ascii()
-    }
-}
-
-/// Which arms a box-drawing character has, and whether they are heavy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BoxLines {
-    pub left: bool,
-    pub right: bool,
-    pub up: bool,
-    pub down: bool,
-    pub heavy: bool,
-}
-
-/// The arms of the light and heavy lines, corners, tees and crosses (rounded corners as square
-/// ones); `None` for any other character, left to the font.
-pub fn box_lines(c: char) -> Option<BoxLines> {
-    let arms = |left, right, up, down, heavy| BoxLines {
-        left,
-        right,
-        up,
-        down,
-        heavy,
-    };
-    Some(match c {
-        '─' => arms(true, true, false, false, false),
-        '━' => arms(true, true, false, false, true),
-        '│' => arms(false, false, true, true, false),
-        '┃' => arms(false, false, true, true, true),
-        '┌' | '╭' => arms(false, true, false, true, false),
-        '┏' => arms(false, true, false, true, true),
-        '┐' | '╮' => arms(true, false, false, true, false),
-        '┓' => arms(true, false, false, true, true),
-        '└' | '╰' => arms(false, true, true, false, false),
-        '┗' => arms(false, true, true, false, true),
-        '┘' | '╯' => arms(true, false, true, false, false),
-        '┛' => arms(true, false, true, false, true),
-        '├' => arms(false, true, true, true, false),
-        '┣' => arms(false, true, true, true, true),
-        '┤' => arms(true, false, true, true, false),
-        '┫' => arms(true, false, true, true, true),
-        '┬' => arms(true, true, false, true, false),
-        '┳' => arms(true, true, false, true, true),
-        '┴' => arms(true, true, true, false, false),
-        '┻' => arms(true, true, true, false, true),
-        '┼' => arms(true, true, true, true, false),
-        '╋' => arms(true, true, true, true, true),
-        _ => return None,
-    })
-}
-
-fn fill(renderer: &mut Renderer, bounds: Rectangle, tint: Color) {
-    if tint.a <= 0.0 {
-        return;
-    }
-    <Renderer as renderer::Renderer>::fill_quad(
-        renderer,
-        Quad {
-            bounds,
-            ..Quad::default()
-        },
-        Background::Color(tint.into()),
-    );
-}
-
-struct Painter<'a, 'b> {
-    renderer: &'a mut Renderer,
-    geometry: &'b Geometry,
-    colors: &'b Colors,
-    font_size: f32,
-    clip: Rectangle,
-}
-
-impl Painter<'_, '_> {
-    /// The backgrounds of a line, merged where they agree.
-    fn backgrounds(&mut self, line: usize, cells: &[Styled]) {
-        let mut start = 0;
-        while start < cells.len() {
-            let bg = cells[start].bg;
-            let mut end = start;
-            while end + 1 < cells.len()
-                && cells[end + 1].bg == bg
-                && cells[end + 1].column == cells[end].column + cells[end].width
-            {
-                end += 1;
+            if let Some(ghost) = &self.ghost {
+                let column = cursor_point.column.0 + 1;
+                let width = ghost.chars().count();
+                let tint = sherlock_ui::color::palette().text_line_number;
+                painter.text(line, column, width, ghost.clone(), tint, Flags::empty());
             }
-            if bg != self.colors.background {
-                let first = cells[start].column;
-                let last = cells[end].column + cells[end].width;
-                fill(
-                    self.renderer,
-                    self.geometry.rect(line, first, last - first),
-                    bg,
-                );
-            }
-            start = end + 1;
-        }
-    }
-
-    /// The runs of text of a line.
-    fn texts(&mut self, line: usize, cells: &[Styled]) {
-        let mut start = 0;
-        while start < cells.len() {
-            let mut end = start;
-            while end + 1 < cells.len() && cells[end].joins(&cells[end + 1]) {
-                end += 1;
-            }
-            let run = &cells[start..=end];
-            // The lines of a frame are drawn, not taken from the font: they meet across cells.
-            if let [cell] = run
-                && let Some(lines) = cell.text.chars().next().and_then(box_lines)
-            {
-                let rect = self.geometry.rect(line, cell.column, 1);
-                self.box_lines(rect, lines, cell.fg);
-                start = end + 1;
-                continue;
-            }
-            let text: String = run.iter().map(|c| c.text.as_str()).collect();
-            let width = run.iter().map(|c| c.width).sum();
-            self.text(line, run[0].column, width, text, run[0].fg, run[0].flags);
-            start = end + 1;
-        }
-    }
-
-    /// The arms of a box-drawing character, from the middle of its cell to its edges.
-    fn box_lines(&mut self, rect: Rectangle, lines: BoxLines, tint: Color) {
-        let width = if lines.heavy {
-            2.0 * look::STROKE
-        } else {
-            look::STROKE
-        };
-        let middle_x = (rect.x + rect.width / 2.0 - width / 2.0).round();
-        let middle_y = (rect.y + rect.height / 2.0 - width / 2.0).round();
-        let (left, right) = (rect.x, rect.x + rect.width);
-        let (top, bottom) = (rect.y, rect.y + rect.height);
-        let mut arm = |x0: f32, y0: f32, x1: f32, y1: f32| {
-            let bounds = Rectangle::new(iced::Point::new(x0, y0), Size::new(x1 - x0, y1 - y0));
-            fill(self.renderer, bounds, tint);
-        };
-        if lines.left {
-            arm(left, middle_y, middle_x + width, middle_y + width);
-        }
-        if lines.right {
-            arm(middle_x, middle_y, right, middle_y + width);
-        }
-        if lines.up {
-            arm(middle_x, top, middle_x + width, middle_y + width);
-        }
-        if lines.down {
-            arm(middle_x, middle_y, middle_x + width, bottom);
-        }
-    }
-
-    fn text(
-        &mut self,
-        line: usize,
-        column: usize,
-        width: usize,
-        text: String,
-        fg: Color,
-        flags: Flags,
-    ) {
-        let rect = self.geometry.rect(line, column, width);
-        if flags.intersects(Flags::ALL_UNDERLINES) {
-            self.stroke(rect, 0.84, fg);
-        }
-        if flags.contains(Flags::STRIKEOUT) {
-            self.stroke(rect, 0.5, fg);
-        }
-        if text.trim().is_empty() {
-            return;
-        }
-        let ascii = text.is_ascii();
-        // Bold is drawn twice, a little apart: a bold face looked up may come from another
-        // family, of other widths, when JetBrains Mono's is not installed.
-        let font = Font {
-            style: if flags.contains(Flags::ITALIC) {
-                font::Style::Italic
-            } else {
-                font::Style::Normal
-            },
-            ..typography::CODE
-        };
-        let size = typography::at_least_a_pixel(self.font_size);
-        let passes: &[f32] = if flags.contains(Flags::BOLD) {
-            &[0.0, look::BOLD_OFFSET]
-        } else {
-            &[0.0]
-        };
-        for &offset in passes {
-            self.renderer.fill_text(
-                core_text::Text {
-                    content: text.clone(),
-                    // Room for a wider fallback glyph: what passes the cells is clipped by the pane.
-                    bounds: Size::new(rect.width + self.geometry.cell.0, rect.height),
-                    size: Pixels(size),
-                    line_height: LineHeight::Absolute(Pixels(self.geometry.cell.1)),
-                    font,
-                    align_x: core_text::Alignment::Left,
-                    align_y: alignment::Vertical::Top,
-                    // ASCII without shaping: no ligature ever joins two cells.
-                    shaping: if ascii {
-                        Shaping::Basic
-                    } else {
-                        Shaping::Advanced
-                    },
-                    wrapping: Wrapping::None,
-                },
-                rect.position() + iced::Vector::new(offset, 0.0),
-                fg.into(),
-                self.clip,
-            );
-        }
-    }
-
-    /// A line across `rect` at `at` of its height.
-    fn stroke(&mut self, rect: Rectangle, at: f32, tint: Color) {
-        let bounds = Rectangle {
-            y: (rect.y + rect.height * at).round(),
-            height: look::STROKE,
-            ..rect
-        };
-        fill(self.renderer, bounds, tint);
-    }
-
-    /// Paints the cells of `range` (grid points), line by line.
-    fn range(&mut self, range: &Match, offset: usize, tint: Color) {
-        self.each_line(range, offset, |painter, rect| {
-            fill(painter.renderer, rect, tint)
-        });
-    }
-
-    fn underline(&mut self, range: &Match, offset: usize, tint: Color) {
-        self.each_line(range, offset, |painter, rect| {
-            painter.stroke(rect, 0.9, tint)
-        });
-    }
-
-    fn each_line(
-        &mut self,
-        range: &Match,
-        offset: usize,
-        mut paint: impl FnMut(&mut Self, Rectangle),
-    ) {
-        let columns = self.geometry.size.columns;
-        let (start, end) = (*range.start(), *range.end());
-        for line in start.line.0..=end.line.0 {
-            let screen = line + offset as i32;
-            if !(0..self.geometry.size.lines as i32).contains(&screen) {
-                continue;
-            }
-            let first = if line == start.line.0 {
-                start.column.0
-            } else {
-                0
-            };
-            let last = if line == end.line.0 {
-                end.column.0
-            } else {
-                columns - 1
-            };
-            if last < first {
-                continue;
-            }
-            let rect = self.geometry.rect(screen as usize, first, last - first + 1);
-            paint(self, rect);
-        }
-    }
-
-    fn cursor(&mut self, rect: Rectangle, shape: CursorShape, under: Option<Styled>) {
-        let tint = self.colors.cursor;
-        match shape {
-            CursorShape::Block => {
-                fill(self.renderer, rect, tint);
-                if let Some(cell) = under {
-                    let line =
-                        ((rect.y - self.geometry.origin.y) / self.geometry.cell.1).round() as usize;
-                    let text_color = self.colors.cursor_text;
-                    self.text(
-                        line,
-                        cell.column,
-                        cell.width,
-                        cell.text,
-                        text_color,
-                        cell.flags,
-                    );
-                }
-            }
-            CursorShape::Beam => fill(
-                self.renderer,
-                Rectangle {
-                    width: look::CURSOR_BEAM,
-                    ..rect
-                },
-                tint,
-            ),
-            CursorShape::Underline => fill(
-                self.renderer,
-                Rectangle {
-                    y: rect.y + rect.height - look::CURSOR_BEAM,
-                    height: look::CURSOR_BEAM,
-                    ..rect
-                },
-                tint,
-            ),
-            CursorShape::HollowBlock => {
-                let side = look::STROKE;
-                let edges = [
-                    Rectangle {
-                        height: side,
-                        ..rect
-                    },
-                    Rectangle {
-                        y: rect.y + rect.height - side,
-                        height: side,
-                        ..rect
-                    },
-                    Rectangle {
-                        width: side,
-                        ..rect
-                    },
-                    Rectangle {
-                        x: rect.x + rect.width - side,
-                        width: side,
-                        ..rect
-                    },
-                ];
-                for edge in edges {
-                    fill(self.renderer, edge, tint);
-                }
-            }
-            CursorShape::Hidden => {}
         }
     }
 }
@@ -1050,30 +702,18 @@ mod tests {
     }
 
     #[test]
-    fn frames_are_drawn_and_other_characters_left_to_the_font() {
-        let corner = box_lines('┌').unwrap();
-        assert!(corner.right && corner.down && !corner.left && !corner.up && !corner.heavy);
-        assert!(box_lines('╋').unwrap().heavy);
-        assert_eq!(box_lines('a'), None);
-        assert_eq!(box_lines('═'), None);
-    }
-
-    #[test]
-    fn the_cells_that_fit() {
-        let geometry = Geometry::of(
-            Rectangle::new(iced::Point::ORIGIN, Size::new(816.0, 376.0)),
-            (8.0, 18.0),
-        );
-        assert_eq!(
-            geometry.size,
-            GridSize {
+    fn the_cell_under_the_pointer() {
+        let geometry = Geometry {
+            origin: iced::Point::new(8.0, 8.0),
+            cell: (8.0, 18.0),
+            size: GridSize {
                 columns: 100,
-                lines: 20
-            }
-        );
-        let (line, column, side) =
+                lines: 20,
+            },
+        };
+        let (line, column, left) =
             geometry.cell_at(iced::Point::new(8.0 + 8.0 * 3.0 + 6.0, 8.0 + 18.0 * 2.0));
-        assert_eq!((line, column, side), (2, 3, Side::Right));
+        assert_eq!((line, column, left), (2, 3, false));
         assert_eq!(button_code(0, Modifiers::CTRL), 16);
     }
 }

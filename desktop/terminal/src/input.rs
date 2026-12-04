@@ -34,6 +34,14 @@ pub enum Action {
     ZoomOut,
     ZoomReset,
     Explain,
+    /// Ctrl + K at the prompt: the palette; Ctrl + R: the history; Ctrl + Shift + S: a question
+    /// to Sherlock (lot T-02).
+    Palette,
+    History,
+    Ask,
+    ToggleSidebar,
+    CopyOutput,
+    Rerun,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +111,8 @@ pub fn shortcut(key: &Key, physical: Physical, modifiers: Modifiers) -> Option<A
             "k" => Some(Action::ClearHistory),
             "a" => Some(Action::SelectAll),
             "x" => Some(Action::Explain),
+            "s" => Some(Action::Ask),
+            "b" => Some(Action::ToggleSidebar),
             "+" | "=" => Some(Action::ZoomIn),
             _ => None,
         };
@@ -116,6 +126,22 @@ pub fn shortcut(key: &Key, physical: Physical, modifiers: Modifiers) -> Option<A
         };
     }
     None
+}
+
+/// The keys the window takes at the prompt of an integrated shell only, where the shell would
+/// do the same with less: Ctrl + K opens the palette, Ctrl + R the history.
+pub fn prompt_shortcut(key: &Key, modifiers: Modifiers) -> Option<Action> {
+    if !modifiers.control() || modifiers.shift() || modifiers.alt() {
+        return None;
+    }
+    let Key::Character(c) = key else {
+        return None;
+    };
+    match c.to_lowercase().as_str() {
+        "k" => Some(Action::Palette),
+        "r" => Some(Action::History),
+        _ => None,
+    }
 }
 
 /// xterm's number of the modifiers, 1 without any.

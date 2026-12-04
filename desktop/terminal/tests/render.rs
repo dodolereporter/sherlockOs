@@ -18,7 +18,7 @@ mod tests {
     use sherlock_ui::color::{self, Theme};
     use sherlock_ui::terminal as look;
     use sherlock_ui::{theme, typography};
-    use terminal::app::{App, Message};
+    use terminal::app::{App, BlockAction, Message};
     use terminal::grid::{GridEvent, cell_size};
     use terminal::input::Action;
     use terminal::pane::{GridSize, Launch, Note, Pane};
@@ -81,7 +81,11 @@ mod tests {
 
     /// Writes the window's capture to `target/tmp/<name>-tiny-skia.png`.
     fn capture(app: &App, name: &str) {
-        let mut ui = Simulator::with_size(terminal::settings(), size(), app.view());
+        capture_at(app, name, size());
+    }
+
+    fn capture_at(app: &App, name: &str, size: (f32, f32)) {
+        let mut ui = Simulator::with_size(terminal::settings(), size, app.view());
         let snapshot = ui.snapshot(&theme::theme()).unwrap();
         let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.png"));
         let _ = snapshot.matches_image(&path);
@@ -113,7 +117,7 @@ mod tests {
         let mut app = app_with(SESSION);
         settle(&mut app);
         let pane = app.focused().unwrap();
-        assert!(pane.size().columns > 100, "{:?}", pane.size());
+        assert!(pane.size().columns > 80, "{:?}", pane.size());
         color::set_active(Theme::Dark);
         capture(&app, "terminal-dark");
         color::set_active(Theme::Light);
@@ -165,10 +169,13 @@ mod tests {
         let mut app = app_with(SESSION);
         settle(&mut app);
         let (width, height) = cell_size(look::FONT_SIZE);
-        let top = sherlock_ui::metrics::TITLE_BAR_HEIGHT + look::PADDING;
+        let top = sherlock_ui::metrics::TITLE_BAR_HEIGHT
+            + look::TAB_BAR_HEIGHT
+            + sherlock_ui::metrics::BORDER_WIDTH
+            + look::PADDING;
         let at = |column: f32, line: f32| {
             iced::Point::new(
-                look::PADDING + column * width + 1.0,
+                look::GRID_INSET + column * width + 1.0,
                 top + line * height + 2.0,
             )
         };
@@ -341,13 +348,14 @@ mod tests {
             .map(String::from)
             .to_vec(),
             directory: Some(std::env::temp_dir()),
+            inside: None,
         };
         let size = GridSize {
             columns: 40,
             lines: 10,
         };
         let pane = Pane::spawn(7, &launch, size, (8.0, 18.0), sender).unwrap();
-        assert!(wait_for(&mut receiver, |n| *n == Note::Wakeup));
+        assert!(wait_for(&mut receiver, |n| matches!(n, Note::Wakeup)));
         pane.woken();
         // The program asks the cursor's place: the reading thread answers by itself.
         pane.write(b"bonjour\r".to_vec());
@@ -380,5 +388,285 @@ mod tests {
         let _ = app.update(Message::Note(2, Note::Exited(Some(0))));
         assert!(!app.panes.contains_key(&2));
         assert_eq!(app.tabs[0].panes.len(), 1);
+    }
+
+    /// The Terminal board's window.
+    const BOARD: (f32, f32) = (1140.0, 676.0);
+
+    fn home() -> String {
+        std::env::var("HOME").unwrap_or_else(|_| "/home/lea".into())
+    }
+
+    /// The board's session, as a shell with our integration writes it: a check that passes
+    /// with a long output, a run that fails on libseat, then `git st` typed at the prompt.
+    fn board_session() -> Vec<u8> {
+        let folder = format!("{}/Projets/compositeur", home());
+        let mut out =
+            format!("\x1b]7;file://{folder}\x07\x1b]133;A\x07\x1b]133;B\x07just verifier\r\n")
+                .into_bytes();
+        out.extend_from_slice(b"\x1b]133;C;cmdline_url=just%20verifier\x07");
+        for crate_name in [
+            "sherlock-ui",
+            "compositeur",
+            "barre",
+            "dock",
+            "lanceur",
+            "notifications",
+            "terminal",
+            "fichiers",
+            "reglages",
+            "labo",
+            "jeux",
+            "sherlockd",
+            "courtier",
+        ] {
+            for step in ["Checking", "Compiling", "Finished"] {
+                out.extend_from_slice(
+                    format!("\x1b[1;32m{step:>12}\x1b[0m {crate_name} v0.1.0\r\n").as_bytes(),
+                );
+            }
+        }
+        out.extend_from_slice("fmt, clippy et 14 tests : tout passe\r\n".as_bytes());
+        out.extend_from_slice(b"\x1b]133;D;0\x07\x1b]133;A\x07\x1b]133;B\x07");
+        out.extend_from_slice(b"cargo run -p compositeur -- --session\r\n");
+        out.extend_from_slice(
+            b"\x1b]133;C;cmdline_url=cargo%20run%20-p%20compositeur%20--%20--session\x07",
+        );
+        out.extend_from_slice("\x1b[1;32mFinished\x1b[0m profil dev\r\n".as_bytes());
+        out.extend_from_slice(
+            "\x1b[1;32mRunning\x1b[0m target/debug/compositeur --session\r\n".as_bytes(),
+        );
+        out.extend_from_slice(
+            "\x1b[91mErreur : impossible d'ouvrir la session graphique (libseat) : accès refusé\x1b[0m\r\n"
+                .as_bytes(),
+        );
+        out.extend_from_slice(b"\x1b]133;D;1\x07\x1b]133;A\x07\x1b]133;B\x07git st");
+        out
+    }
+
+    fn board_context(folder: &str) -> terminal::context::Context {
+        use terminal::project::{GitState, Service, ServiceState, Toolchain};
+        use terminal::recipes::{Found, Recipe, Source};
+        let recipe = |name: &str, description: &str| Recipe {
+            source: Source::Just,
+            name: name.into(),
+            description: Some(description.into()),
+        };
+        let service = |name: &str| Service {
+            name: name.into(),
+            container: Some(format!("compositeur-{name}-1")),
+            state: ServiceState::Running,
+        };
+        terminal::context::Context {
+            directory: Some(folder.into()),
+            root: Some(folder.into()),
+            git: Some(GitState {
+                branch: Some("main".into()),
+                detached: None,
+                changed: 2,
+                ahead: 1,
+                behind: 0,
+            }),
+            toolchain: Some(Toolchain::Rust {
+                channel: Some("stable".into()),
+            }),
+            recipes: Some(Found {
+                file: format!("{folder}/justfile").into(),
+                source: Source::Just,
+                recipes: vec![
+                    recipe("verifier", "Format, clippy, tests"),
+                    recipe("builder", "Construit l'image de build"),
+                    recipe("test-boot", "Boot dans QEMU"),
+                ],
+            }),
+            compose: Some(format!("{folder}/compose.yaml").into()),
+            services: vec![service("builder"), service("registre"), service("cache")],
+        }
+    }
+
+    /// A pane fed `bytes` with its marks followed, its notes given to `app`.
+    fn marked(app: &mut App, id: u64, bytes: &[u8]) {
+        let pane = app.panes.get(&id).unwrap();
+        pane.feed_marked(bytes);
+        for note in pane.drain_notes() {
+            let _ = app.update(Message::Note(id, note));
+        }
+    }
+
+    /// The board: three tabs, the blocks of the session, Sherlock under the failure, the
+    /// suggestion, the sidebar.
+    fn board_app() -> App {
+        let folder = format!("{}/Projets/compositeur", home());
+        let mut app = App::new(Launch::default(), None);
+        app.clock = Some("21:46".into());
+        app.size = iced::Size::new(BOARD.0, BOARD.1);
+        app.history.push("git status");
+        let size = GridSize {
+            columns: 100,
+            lines: 22,
+        };
+        let cell = cell_size(look::FONT_SIZE);
+        let mut pane = Pane::detached(1, size, cell);
+        pane.context = board_context(&folder);
+        app.add_tab(pane);
+        let mut api = Pane::detached(2, size, cell);
+        api.context.directory = Some(format!("{}/Projets/api-spring", home()).into());
+        api.context.root = api.context.directory.clone();
+        app.add_tab(api);
+        marked(&mut app, 2, b"\x1b]133;A\x07");
+        let mut sandbox = Pane::detached(3, size, cell);
+        sandbox.inside = Some(terminal::pane::Inside::Sandbox("essai-smithay".into()));
+        app.add_tab(sandbox);
+        let _ = app.update(Message::SelectTab(0));
+        marked(&mut app, 1, &board_session());
+        let pane = app.panes.get_mut(&1).unwrap();
+        pane.session.blocks[0].duration = Duration::from_secs(12);
+        pane.session.blocks[1].duration = Duration::from_secs(2);
+        app
+    }
+
+    fn settle_at(app: &mut App, size: (f32, f32)) {
+        let mut ui = Simulator::with_size(terminal::settings(), size, app.view());
+        ui.point_at(iced::Point::new(1.0, 1.0));
+        let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved {
+            position: iced::Point::new(1.0, 1.0),
+        })]);
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            let _ = app.update(message);
+        }
+    }
+
+    #[test]
+    fn the_board_s_blocks_in_both_themes() {
+        let mut app = board_app();
+        settle_at(&mut app, BOARD);
+        let pane = app.panes.get(&1).unwrap();
+        let blocks = &pane.session.blocks;
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].command, "just verifier");
+        assert_eq!(blocks[0].code, Some(0));
+        assert_eq!(blocks[0].branch.as_deref(), Some("main"));
+        assert_eq!(blocks[0].output.len(), 40);
+        assert_eq!(blocks[1].code, Some(1));
+        assert!(pane.session.at_prompt());
+        assert_eq!(pane.typed(), Some(("git st".into(), true)));
+        for text in [
+            "réussi en 12 s",
+            "code 1, après 2 s",
+            "Afficher les 39 lignes repliées",
+            "Corriger",
+            "Expliquer",
+            "main, 2 modifiés, 1 à pousser",
+            "Rust stable",
+            "3 conteneurs",
+            "Flèche droite pour accepter",
+            "RECETTES DU PROJET",
+            "just verifier",
+            "Ouvrir un terminal dedans",
+            "bac à sable : essai-smithay",
+            "api-spring",
+            "Ctrl+K : palette de commandes",
+            "21:46",
+        ] {
+            assert!(found(&app, text) || found_at(&app, text, BOARD), "{text}");
+        }
+        assert!(found_at(&app, look::text::SHERLOCK_SEAT.get(), BOARD));
+        color::set_active(Theme::Dark);
+        capture_at(&app, "terminal-blocks-dark", BOARD);
+        color::set_active(Theme::Light);
+        capture_at(&app, "terminal-blocks-light", BOARD);
+        color::set_active(Theme::Dark);
+    }
+
+    fn found_at(app: &App, what: &str, size: (f32, f32)) -> bool {
+        let mut ui = Simulator::with_size(terminal::settings(), size, app.view());
+        ui.find(what).is_ok()
+    }
+
+    #[test]
+    fn a_folded_output_unfolds_and_folds_again() {
+        let mut app = board_app();
+        let _ = app.update(Message::Block(1, 1, BlockAction::Fold));
+        assert!(app.panes[&1].session.blocks[0].expanded);
+        assert!(found_at(&app, "Replier la sortie", BOARD));
+        capture_at(&app, "terminal-unfolded", BOARD);
+        let _ = app.update(Message::Block(1, 1, BlockAction::Fold));
+        assert!(!app.panes[&1].session.blocks[0].expanded);
+    }
+
+    #[test]
+    fn sherlock_s_fix_waits_for_the_user() {
+        let mut app = board_app();
+        let _ = app.update(Message::Block(1, 2, BlockAction::Fix));
+        assert_eq!(app.help.get(&(1, 2)), Some(&terminal::help::Help::Asking));
+        // Without the conversations' service, the panel says so; with it, the answer comes.
+        let id = sherlock_conversations::Id::new().unwrap();
+        let _ = app.update(Message::Asked(Ok(id)));
+        for event in [
+            json!({"event": "request", "text": "Une commande a échoué"}),
+            json!({"event": "answer", "text": "Ajoute ton utilisateur au groupe seat :\n\n```sh\nsudo usermod -aG seat lea\n```"}),
+            json!({"event": "state", "state": "done"}),
+        ] {
+            let _ = app.update(Message::Event(event));
+        }
+        let help = app.help.get(&(1, 2)).cloned();
+        assert!(
+            matches!(&help, Some(terminal::help::Help::Proposed { command, destructive: true }) if command == "sudo usermod -aG seat lea"),
+            "{help:?}"
+        );
+        assert!(found_at(&app, "Lancer", BOARD));
+        assert!(found_at(
+            &app,
+            look::text::SHERLOCK_DESTRUCTIVE.get(),
+            BOARD
+        ));
+        capture_at(&app, "terminal-fix", BOARD);
+        let _ = app.update(Message::Block(1, 2, BlockAction::Dismiss));
+        assert_eq!(
+            app.help.get(&(1, 2)),
+            Some(&terminal::help::Help::Dismissed)
+        );
+    }
+
+    #[test]
+    fn the_palette_lists_the_recipes_and_the_actions() {
+        let mut app = board_app();
+        let _ = app.update(Message::Action(Action::Palette));
+        let entries = app.palette_entries();
+        assert!(matches!(&entries[0], terminal::app::Entry::Recipe(c, _) if c == "just verifier"));
+        let _ = app.update(Message::PaletteInput("onglet".into()));
+        assert!(
+            app.palette_entries()
+                .iter()
+                .all(|e| e.label().to_lowercase().contains("onglet"))
+        );
+        let _ = app.update(Message::PaletteInput(String::new()));
+        let _ = app.update(Message::PaletteMove(1));
+        assert_eq!(app.palette.as_ref().unwrap().chosen, 1);
+        capture_at(&app, "terminal-palette", BOARD);
+        let _ = app.update(Message::ClosePalette);
+        let _ = app.update(Message::Action(Action::History));
+        assert!(
+            matches!(&app.palette_entries()[0], terminal::app::Entry::History(c) if c == "cargo run -p compositeur -- --session")
+        );
+        capture_at(&app, "terminal-history", BOARD);
+    }
+
+    #[test]
+    fn without_the_sidebar_and_with_a_running_command() {
+        let mut app = board_app();
+        let _ = app.update(Message::Action(Action::ToggleSidebar));
+        assert!(!app.sidebar_shown());
+        marked(
+            &mut app,
+            1,
+            b"\x1b]133;C;cmdline_url=just%20test-boot\x07\x1b[1mQEMU\x1b[0m d\xc3\xa9marre l'image\r\n\
+              \xe2\x94\x8c\xe2\x94\x80\xe2\x94\x80\xe2\x94\x90 \xe2\x95\x94\xe2\x95\x90\xe2\x95\x90\xe2\x95\x97 \xe2\x96\x88\xe2\x96\x84\xe2\x96\x80 \xe2\x96\x91\xe2\x96\x92\xe2\x96\x93\r\n\
+              \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80\xe2\x94\x98 \xe2\x95\x9a\xe2\x95\x90\xe2\x95\x90\xe2\x95\x9d \xe2\x95\xad\xe2\x94\x80\xe2\x95\xae\r\n",
+        );
+        assert!(app.panes[&1].session.running.is_some());
+        assert!(found_at(&app, "just test-boot", BOARD));
+        capture_at(&app, "terminal-running", BOARD);
     }
 }

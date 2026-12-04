@@ -15,6 +15,16 @@ pub const FONTS: [&[u8]; 3] = [
     include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
 ];
 
+/// The other faces of JetBrains Mono, version 2.304 as the regular: medium for the commands of
+/// the terminal's blocks, bold and italic for what programs write in them, so that a bold cell
+/// keeps the grid (lot T-02). Loaded by the terminal only.
+pub const CODE_FACES: [&[u8]; 4] = [
+    include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Bold.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Italic.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-BoldItalic.ttf"),
+];
+
 /// Interface text.
 pub const UI_SIZE: f32 = 13.0;
 /// Interface text on the system screens, from 14 to 15.
@@ -79,6 +89,9 @@ mod fonts {
     pub const TITLE: Font = font(super::TITLE_FAMILY, Weight::Semibold);
     /// Code.
     pub const CODE: Font = font(super::CODE_FAMILY, Weight::Normal);
+    /// Code, medium and bold (`CODE_FACES`).
+    pub const CODE_MEDIUM: Font = font(super::CODE_FAMILY, Weight::Medium);
+    pub const CODE_BOLD: Font = font(super::CODE_FAMILY, Weight::Bold);
 }
 
 const _: () = {

@@ -4312,6 +4312,7 @@ dependencies = [
  "iced",
  "iced_exwlshell",
  "iced_test",
+ "polling",
  "serde_json",
  "sherlock-app",
  "sherlock-conversations",

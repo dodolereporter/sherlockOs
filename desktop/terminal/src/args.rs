@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use crate::pane::Launch;
 
-pub const USAGE: &str =
-    "sherlockos-terminal [--working-directory <folder>] [-e <program> [arguments…]]";
+pub const USAGE: &str = "sherlockos-terminal [--working-directory <folder>] [--sandbox <name>] \
+     [-e <program> [arguments…]]";
 
 /// What is wrong with the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +38,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Launch, Wrong> {
                     .ok_or_else(|| Wrong(format!("{arg} needs a folder")))?;
                 launch.directory = Some(PathBuf::from(folder));
             }
+            // The Lab opens a sandbox's shell this way: the tab says so (lot T-02).
+            "--sandbox" => {
+                let name = args
+                    .next()
+                    .ok_or_else(|| Wrong(format!("{arg} needs a name")))?;
+                launch.inside = Some(crate::pane::Inside::Sandbox(name));
+            }
             other => {
                 if let Some(folder) = other.strip_prefix("--working-directory=") {
                     launch.directory = Some(PathBuf::from(folder));
@@ -67,5 +74,10 @@ mod tests {
         assert_eq!(parsed(&[]).unwrap(), Launch::default());
         assert!(parsed(&["-e"]).is_err());
         assert!(parsed(&["--nope"]).is_err());
+        let sandbox = parsed(&["--sandbox", "essai", "-e", "sh"]).unwrap();
+        assert_eq!(
+            sandbox.inside,
+            Some(crate::pane::Inside::Sandbox("essai".into()))
+        );
     }
 }

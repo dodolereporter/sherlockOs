@@ -10,23 +10,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use alacritty_terminal::event::{Event, EventListener, Notify, WindowSize};
-use alacritty_terminal::event_loop::{EventLoop, EventLoopSender, Msg, Notifier};
+use alacritty_terminal::event::{Event, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::{self, Term, TermMode};
 use alacritty_terminal::tty;
 use alacritty_terminal::vte::ansi;
-use iced::futures::channel::mpsc::UnboundedSender;
+use iced::futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
 use sherlock_ui::terminal as look;
 
+use crate::blocks::{BlockEvent, Tracker};
 use crate::colors;
+use crate::marks::Scanner;
+use crate::reader::{Input, Writer};
 
 /// A pane's number, unique in the program.
 pub type PaneId = u64;
 
 /// What a pane tells the window.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Note {
     /// The grid changed: draw it again.
     Wakeup,
@@ -37,6 +39,8 @@ pub enum Note {
     Bell,
     /// The shell ended, with its code when it gave one.
     Exited(Option<i32>),
+    /// A mark of the shell around its prompt and commands.
+    Block(BlockEvent),
 }
 
 /// The size of the grid, in cells.
@@ -89,12 +93,12 @@ pub struct Listener {
     /// A wake-up is on its way: no other until the window takes it.
     waking: Arc<AtomicBool>,
     /// Where answers go: set once the reading thread exists.
-    writer: Arc<std::sync::OnceLock<EventLoopSender>>,
+    writer: Arc<std::sync::OnceLock<Writer>>,
     size: Arc<FairMutex<WindowSize>>,
 }
 
 impl Listener {
-    fn note(&self, note: Note) {
+    pub(crate) fn note(&self, note: Note) {
         if let Some(notes) = &self.notes {
             let _ = notes.unbounded_send((self.id, note));
         }
@@ -102,7 +106,7 @@ impl Listener {
 
     fn answer(&self, text: String) {
         if let Some(writer) = self.writer.get() {
-            let _ = writer.send(Msg::Input(Cow::Owned(text.into_bytes())));
+            writer.send(Input::Bytes(Cow::Owned(text.into_bytes())));
         }
     }
 }
@@ -140,19 +144,27 @@ impl EventListener for Listener {
     }
 }
 
+/// Where a pane's shell runs, when not on the machine itself: its tab says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Inside {
+    Container(String),
+    Sandbox(String),
+}
+
 /// What to run in a new pane.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Launch {
     /// The program and its arguments; the user's shell when empty.
     pub command: Vec<String>,
     pub directory: Option<PathBuf>,
+    pub inside: Option<Inside>,
 }
 
 /// A terminal and its shell.
 pub struct Pane {
     pub id: PaneId,
     pub term: Arc<FairMutex<Term<Listener>>>,
-    notifier: Option<Notifier>,
+    writer: Option<Writer>,
     listener: Listener,
     size: GridSize,
     cell: (f32, f32),
@@ -161,6 +173,18 @@ pub struct Pane {
     pub title: Option<String>,
     /// The shell ended: its code, and the pane shows it.
     pub exited: Option<Option<i32>>,
+    /// Its command blocks, when the shell marks them.
+    pub session: crate::blocks::Session,
+    /// The shell it runs, and what its folder holds.
+    pub shell: crate::integration::Shell,
+    pub context: crate::context::Context,
+    /// A command to type at the next prompt (a recipe launched while another ran).
+    pub pending: Option<String>,
+    /// The container or sandbox it opened in, for its tab's name.
+    pub inside: Option<Inside>,
+    /// The marks and the parser of `feed_marked`, and the notes a detached pane keeps.
+    fed: std::sync::Mutex<(Scanner, Tracker, ansi::Processor)>,
+    kept: Option<std::sync::Mutex<UnboundedReceiver<(PaneId, Note)>>>,
 }
 
 /// The engine's settings: the scrollback, OSC 52 for copying only.
@@ -187,9 +211,10 @@ fn environment() -> HashMap<String, String> {
 impl Pane {
     /// A grid without shell: what the tests write into with `feed`.
     pub fn detached(id: PaneId, size: GridSize, cell: (f32, f32)) -> Self {
+        let (sender, receiver) = iced::futures::channel::mpsc::unbounded();
         let listener = Listener {
             id,
-            notes: None,
+            notes: Some(sender),
             waking: Arc::new(AtomicBool::new(false)),
             writer: Arc::new(std::sync::OnceLock::new()),
             size: Arc::new(FairMutex::new(size.window(cell))),
@@ -198,13 +223,20 @@ impl Pane {
         Self {
             id,
             term: Arc::new(FairMutex::new(term)),
-            notifier: None,
+            writer: None,
             listener,
             size,
             cell,
             pid: None,
             title: None,
             exited: None,
+            session: crate::blocks::Session::default(),
+            shell: crate::integration::Shell::Other,
+            context: crate::context::Context::default(),
+            pending: None,
+            inside: None,
+            fed: std::sync::Mutex::new(Default::default()),
+            kept: Some(std::sync::Mutex::new(receiver)),
         }
     }
 
@@ -217,31 +249,42 @@ impl Pane {
         notes: UnboundedSender<(PaneId, Note)>,
     ) -> std::io::Result<Self> {
         let mut pane = Self::detached(id, size, cell);
+        pane.inside = launch.inside.clone();
         pane.listener.notes = Some(notes);
+        pane.kept = None;
         *pane.term.lock() = Term::new(config(), &size, pane.listener.clone());
-        let shell = launch
-            .command
-            .split_first()
-            .map(|(program, args)| tty::Shell::new(program.clone(), args.to_vec()));
+        let mut env = environment();
+        let shell = match launch.command.split_first() {
+            Some((program, args)) => Some(tty::Shell::new(program.clone(), args.to_vec())),
+            // The user's shell, with our marks around its prompts and commands (lot T-02).
+            None if crate::integration::enabled() => {
+                let program = crate::integration::user_shell();
+                pane.shell = crate::integration::Shell::of(&program);
+                match crate::integration::prepare(&program, &crate::integration::runtime_dir()) {
+                    Ok(Some(integrated)) => {
+                        env.extend(integrated.env);
+                        Some(tty::Shell::new(integrated.program, integrated.args))
+                    }
+                    Ok(None) => None,
+                    Err(error) => {
+                        tracing::warn!(%error, "the shell starts without its marks");
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
         let options = tty::Options {
             shell,
             working_directory: launch.directory.clone().filter(|d| d.is_dir()),
             drain_on_exit: true,
-            env: environment(),
+            env,
         };
         let pty = tty::new(&options, size.window(cell), id)?;
         pane.pid = Some(pty.child().id());
-        let reader = EventLoop::new(
-            Arc::clone(&pane.term),
-            pane.listener.clone(),
-            pty,
-            true,
-            false,
-        )?;
-        let sender = reader.channel();
-        let _ = pane.listener.writer.set(sender.clone());
-        pane.notifier = Some(Notifier(sender));
-        drop(reader.spawn());
+        let writer = crate::reader::spawn(pty, Arc::clone(&pane.term), pane.listener.clone())?;
+        let _ = pane.listener.writer.set(writer.clone());
+        pane.writer = Some(writer);
         Ok(pane)
     }
 
@@ -249,6 +292,39 @@ impl Pane {
     pub fn feed(&self, bytes: &[u8]) {
         let mut parser: ansi::Processor = ansi::Processor::new();
         parser.advance(&mut *self.term.lock(), bytes);
+    }
+
+    /// `feed`, the shell's marks followed as the reading thread follows them: for the tests,
+    /// which then take the notes with `drain_notes`.
+    pub fn feed_marked(&self, bytes: &[u8]) {
+        let mut fed = self
+            .fed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (scanner, tracker, parser) = &mut *fed;
+        let mut term = self.term.lock();
+        let mut from = 0;
+        for (end, mark) in scanner.scan(bytes) {
+            parser.advance(&mut *term, &bytes[from..end]);
+            from = end;
+            tracker.mark(mark, &mut term, &self.listener);
+        }
+        parser.advance(&mut *term, &bytes[from..]);
+    }
+
+    /// The notes a detached pane sent, oldest first.
+    pub fn drain_notes(&self) -> Vec<Note> {
+        let Some(kept) = &self.kept else {
+            return Vec::new();
+        };
+        let mut kept = kept
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut notes = Vec::new();
+        while let Ok((_, note)) = kept.try_recv() {
+            notes.push(note);
+        }
+        notes
     }
 
     /// Sends what the user typed or pasted to the shell; the view goes back to the bottom.
@@ -262,8 +338,8 @@ impl Pane {
             term.scroll_display(Scroll::Bottom);
             term.selection = None;
         }
-        if let Some(notifier) = &self.notifier {
-            notifier.notify(bytes);
+        if let Some(writer) = &self.writer {
+            writer.send(Input::Bytes(bytes));
         }
     }
 
@@ -296,8 +372,8 @@ impl Pane {
         let window = size.window(cell);
         *self.listener.size.lock() = window;
         self.term.lock().resize(size);
-        if let Some(notifier) = &self.notifier {
-            let _ = notifier.0.send(Msg::Resize(window));
+        if let Some(writer) = &self.writer {
+            writer.send(Input::Resize(window));
         }
     }
 
@@ -309,6 +385,52 @@ impl Pane {
     /// The folder the shell is in, for a new tab or pane beside it.
     pub fn directory(&self) -> Option<PathBuf> {
         std::fs::read_link(format!("/proc/{}/cwd", self.pid?)).ok()
+    }
+
+    /// The branch of the shell's folder, as last read.
+    pub fn branch(&self) -> Option<String> {
+        self.context.branch()
+    }
+
+    /// The shell's folder: its last mark, else its process's.
+    pub fn folder(&self) -> Option<PathBuf> {
+        self.session.directory.clone().or_else(|| self.directory())
+    }
+
+    /// The rows of the screen in use: up to the cursor, or the last one with text below it.
+    pub fn used_rows(&self) -> usize {
+        let term = self.term.lock();
+        let cursor = term.grid().cursor.point.line.0.max(0) as usize;
+        let lines = term.screen_lines();
+        let last = (0..lines)
+            .rev()
+            .find(|&line| !term.grid()[alacritty_terminal::index::Line(line as i32)].is_clear())
+            .unwrap_or(0);
+        cursor.max(last) + 1
+    }
+
+    /// What the user typed at the prompt, and whether the cursor stands at its end.
+    pub fn typed(&self) -> Option<(String, bool)> {
+        let (line, column) = self.session.input?;
+        let term = self.term.lock();
+        let cursor = term.grid().cursor.point;
+        let row = alacritty_terminal::index::Line(line as i32);
+        if cursor.line != row {
+            return None;
+        }
+        let mut text = String::new();
+        let grid_row = &term.grid()[row];
+        for c in column..term.columns() {
+            text.push(grid_row[alacritty_terminal::index::Column(c)].c);
+        }
+        let typed = text.trim_end().to_owned();
+        let at_end = cursor.column.0 >= column + typed.chars().count();
+        Some((typed, at_end))
+    }
+
+    /// Types `command` and runs it, the line emptied first: a new block.
+    pub fn run(&self, command: &str) {
+        self.write(format!("\x05\x15{command}\r").into_bytes());
     }
 
     /// The name shown in a tab: the program's title, else the shell's folder.
@@ -342,8 +464,8 @@ impl Pane {
 impl Drop for Pane {
     fn drop(&mut self) {
         // The reading thread ends, the pseudo-terminal closes: the shell gets its hang-up.
-        if let Some(notifier) = &self.notifier {
-            let _ = notifier.0.send(Msg::Shutdown);
+        if let Some(writer) = &self.writer {
+            writer.send(Input::Shutdown);
         }
     }
 }

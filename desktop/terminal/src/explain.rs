@@ -218,12 +218,18 @@ fn fence(text: &str) -> String {
 /// The request to Sherlock: what is asked, then the command and its output, bounded and
 /// masked, as data in fences.
 pub fn request(last: &Last) -> String {
+    request_as(t::EXPLAIN_REQUEST.get(), last)
+}
+
+/// The request to Sherlock that asks `what` about `last`: the command and its output, bounded
+/// and masked, as data in fences.
+pub fn request_as(what: &str, last: &Last) -> String {
     let command = masked(std::slice::from_ref(&last.command)).join("");
     let output = masked(&bounded(&last.output)).join("\n");
     let fence = fence(&format!("{command}\n{output}"));
     format!(
         "{}\n\n{}\n\n{}\n{fence}\n{command}\n{fence}\n\n{}\n{fence}\n{output}\n{fence}\n",
-        t::EXPLAIN_REQUEST.get(),
+        what,
         t::EXPLAIN_NOTE.get(),
         t::EXPLAIN_COMMAND.get(),
         t::EXPLAIN_OUTPUT.get(),

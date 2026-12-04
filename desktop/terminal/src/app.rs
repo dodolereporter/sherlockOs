@@ -67,6 +67,68 @@ pub enum Message {
     WindowClosed(window::Id),
     /// A message of the shown conversation that asks for nothing here.
     Nothing,
+    /// What a pane's folder holds, read off the window's thread.
+    Context(PaneId, Box<crate::context::Context>),
+    /// A block: text selected in its output, its buttons, Sherlock's under it.
+    OutputSelected((PaneId, u64), String),
+    Block(PaneId, u64, BlockAction),
+    /// A recipe of the sidebar or the palette, run in a new block.
+    RunRecipe(String),
+    /// « Ouvrir un terminal dedans »: a new tab in a container of the project.
+    OpenContainer(String),
+    /// The palette, the history and the question to Sherlock.
+    PaletteInput(String),
+    PaletteMove(i32),
+    PaletteSubmit,
+    PaletteChoose(usize),
+    ClosePalette,
+}
+
+/// What a block's buttons do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockAction {
+    Copy,
+    Rerun,
+    Fold,
+    Fix,
+    Explain,
+    /// Runs Sherlock's command: the user's own click.
+    RunFix,
+    Dismiss,
+}
+
+/// What the overlay at the top asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaletteMode {
+    Commands,
+    History,
+    Ask,
+}
+
+/// The overlay: its mode, what is typed, the entry chosen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Palette {
+    pub mode: PaletteMode,
+    pub query: String,
+    pub chosen: usize,
+}
+
+/// An entry of the palette.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    Action(Action, &'static str, Option<&'static str>),
+    Recipe(String, Option<String>),
+    History(String),
+}
+
+impl Entry {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Action(_, label, _) => (*label).to_owned(),
+            Self::Recipe(command, _) => look::palette_recipe(command),
+            Self::History(command) => command.clone(),
+        }
+    }
 }
 
 /// An entry of the right-click menu.
@@ -112,6 +174,10 @@ pub struct Panel {
     pub id: Option<Id>,
     pub thread: sherlock_app::thread::Thread,
     pub generation: u64,
+    /// The block it is about; a fix's conversation is followed without the panel shown, its
+    /// command then proposed in the block.
+    pub origin: Option<(PaneId, u64)>,
+    pub fix: bool,
 }
 
 /// The window.
@@ -133,7 +199,20 @@ pub struct App {
     main: Option<window::Id>,
     /// The window's size, in logical pixels.
     pub size: iced::Size,
+    /// The project's sidebar is wanted (shown when the window is wide enough).
+    pub sidebar: bool,
+    pub palette: Option<Palette>,
+    pub history: crate::history::History,
+    /// The last text selected in a block's output, for « Copier ».
+    pub selected: Option<String>,
+    /// Sherlock under the failed blocks, by pane and block.
+    pub help: HashMap<(PaneId, u64), crate::help::Help>,
+    /// The time the prompt shows, fixed: for the captures. The machine's otherwise.
+    pub clock: Option<String>,
 }
+
+/// The id of the palette's field, for the focus.
+pub const PALETTE_FIELD: &str = "palette";
 
 /// The id of the search's field, for the focus.
 pub const SEARCH_FIELD: &str = "search";
@@ -163,7 +242,26 @@ impl App {
             theme: ThemeFade::default(),
             main: None,
             size: iced::Size::new(look::WINDOW.0, look::WINDOW.1),
+            sidebar: true,
+            palette: None,
+            history: crate::history::History::default(),
+            selected: None,
+            help: HashMap::new(),
+            clock: None,
         }
+    }
+
+    /// Loads the user's shell history, for the suggestions and Ctrl + R.
+    pub fn load_history(&mut self) {
+        let shell = crate::integration::Shell::of(&crate::integration::user_shell());
+        if let Some(kind) = shell.history() {
+            self.history = crate::history::History::load(kind);
+        }
+    }
+
+    /// The sidebar shows: wanted, and room for it.
+    pub fn sidebar_shown(&self) -> bool {
+        self.sidebar && self.size.width >= look::SIDEBAR_FROM
     }
 
     /// Opens the window on Wayland (`shell::run`).
@@ -224,7 +322,8 @@ impl App {
         } else {
             Launch {
                 command: Vec::new(),
-                directory: self.focused().and_then(Pane::directory),
+                directory: self.focused().and_then(Pane::folder),
+                inside: None,
             }
         };
         let size = self.focused().map_or(FIRST_SIZE, Pane::size);
@@ -369,6 +468,7 @@ impl App {
                 if let Some(panel) = &mut self.panel {
                     panel.thread.apply(&event, None);
                 }
+                self.fix_answered();
             }
             Message::ClosePanel => self.panel = None,
             Message::OpenInSherlock => {
@@ -385,6 +485,39 @@ impl App {
             }
             Message::WindowClosed(id) if self.main == Some(id) => return iced::exit(),
             Message::WindowClosed(_) | Message::Nothing => {}
+            Message::Context(id, context) => {
+                if let Some(pane) = self.panes.get_mut(&id) {
+                    pane.context = *context;
+                }
+            }
+            Message::OutputSelected(_, text) => {
+                self.selected = Some(text.clone());
+                return iced::clipboard::write_primary(text);
+            }
+            Message::Block(id, block, action) => return self.block_action(id, block, action),
+            Message::RunRecipe(command) => self.run_command(&command),
+            Message::OpenContainer(container) => self.open_container(&container),
+            Message::PaletteInput(query) => {
+                if let Some(palette) = &mut self.palette {
+                    palette.query = query;
+                    palette.chosen = 0;
+                }
+            }
+            Message::PaletteMove(step) => {
+                let count = self.palette_entries().len();
+                if let Some(palette) = &mut self.palette
+                    && count > 0
+                {
+                    let chosen = palette.chosen as i32 + step;
+                    palette.chosen = chosen.rem_euclid(count as i32) as usize;
+                }
+            }
+            Message::PaletteSubmit => {
+                let chosen = self.palette.as_ref().map_or(0, |p| p.chosen);
+                return self.palette_choose(chosen);
+            }
+            Message::PaletteChoose(index) => return self.palette_choose(index),
+            Message::ClosePalette => self.palette = None,
             Message::Window(action) => {
                 let Some(id) = self.main else {
                     return Task::none();
@@ -412,6 +545,7 @@ impl App {
             Note::Copy(text, true) => return iced::clipboard::write_primary(text),
             Note::Copy(text, false) => return iced::clipboard::write(text),
             Note::Bell => {}
+            Note::Block(event) => return self.block_event(id, event),
             // A shell that ends well takes its pane with it; one that fails stays, its code shown
             // (the end of the reading that follows changes nothing).
             Note::Exited(_) if pane.exited.is_some() => {}
@@ -455,6 +589,7 @@ impl App {
                 if let Some(text) = self
                     .focused()
                     .and_then(|p| p.term.lock().selection_to_string())
+                    .or_else(|| self.selected.clone())
                 {
                     return iced::clipboard::write(text);
                 }
@@ -542,6 +677,29 @@ impl App {
                 };
             }
             Action::Explain => return self.explain(),
+            Action::Palette => return self.open_palette(PaletteMode::Commands),
+            Action::History => return self.open_palette(PaletteMode::History),
+            Action::Ask => return self.open_palette(PaletteMode::Ask),
+            Action::ToggleSidebar => self.sidebar = !self.sidebar,
+            Action::CopyOutput => {
+                let last = self.focused().and_then(|p| p.session.blocks.last());
+                if let Some(block) = last {
+                    return iced::clipboard::write(block.output.text());
+                }
+            }
+            Action::Rerun => {
+                let last = self.focused().and_then(|p| {
+                    p.session
+                        .blocks
+                        .iter()
+                        .rev()
+                        .find(|b| !b.command.is_empty())
+                        .map(|b| b.command.clone())
+                });
+                if let Some(command) = last {
+                    self.run_command(&command);
+                }
+            }
         }
         Task::none()
     }
@@ -676,6 +834,19 @@ impl App {
 
     /// « Expliquer la dernière erreur »: the last command and its output, to Sherlock.
     fn explain(&mut self) -> Task<Message> {
+        // Among blocks, the last one that ran a command; on a classic grid, read between prompts.
+        let block = self.focused().and_then(|pane| {
+            let block = pane
+                .session
+                .blocks
+                .iter()
+                .rev()
+                .find(|b| !b.command.is_empty())?;
+            Some((pane.id, block.id))
+        });
+        if let Some((pane, block)) = block {
+            return self.block_action(pane, block, BlockAction::Explain);
+        }
         let last = self
             .focused()
             .and_then(|pane| crate::explain::last(&*pane.term.lock()));
@@ -683,12 +854,25 @@ impl App {
             self.notice = Some(t::EXPLAIN_NOTHING.get().to_owned());
             return Task::none();
         };
-        self.notice = None;
         let request = crate::explain::request(&last);
+        self.ask_sherlock(request, None, false)
+    }
+
+    /// Sends `request` to Sherlock as a new conversation, followed in the panel; `origin` is the
+    /// block it is about, `fix` when his command is to be proposed in the block.
+    fn ask_sherlock(
+        &mut self,
+        request: String,
+        origin: Option<(PaneId, u64)>,
+        fix: bool,
+    ) -> Task<Message> {
+        self.notice = None;
         self.panel = Some(Panel {
             id: None,
             thread: sherlock_app::thread::Thread::default(),
             generation: self.panel.as_ref().map_or(0, |p| p.generation + 1),
+            origin,
+            fix,
         });
         let Some(client) = self.client.clone() else {
             return Task::done(Message::Asked(Err("io".into())));
@@ -710,6 +894,339 @@ impl App {
             },
             Message::Asked,
         )
+    }
+
+    /// A mark of a pane's shell: its blocks follow; at each prompt its folder is read again.
+    fn block_event(&mut self, id: PaneId, event: crate::blocks::BlockEvent) -> Task<Message> {
+        use crate::blocks::BlockEvent;
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return Task::none();
+        };
+        let prompt = matches!(event, BlockEvent::Prompt);
+        if let BlockEvent::Started { command, .. } = &event {
+            self.history.push(command);
+        }
+        let branch = pane.branch();
+        if let Some(block) = pane.session.apply(event, branch)
+            && let Some(code) = block.code
+            && let Some(help) = crate::help::first_word(&block.command, &block.output.text(), code)
+        {
+            self.help.insert((id, block.id), help);
+        }
+        if !prompt {
+            return Task::none();
+        }
+        if let Some(command) = pane.pending.take() {
+            pane.run(&command);
+        }
+        self.refresh_context(id)
+    }
+
+    /// Reads what the folder of pane `id` holds, off the window's thread.
+    fn refresh_context(&self, id: PaneId) -> Task<Message> {
+        let Some(folder) = self.panes.get(&id).and_then(Pane::folder) else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { Box::new(crate::context::read(&folder)) },
+            move |context| Message::Context(id, context),
+        )
+    }
+
+    fn block_action(&mut self, id: PaneId, block: u64, action: BlockAction) -> Task<Message> {
+        let Some(pane) = self.panes.get_mut(&id) else {
+            return Task::none();
+        };
+        let Some(found) = pane.session.block_mut(block) else {
+            return Task::none();
+        };
+        match action {
+            BlockAction::Fold => found.expanded = !found.expanded,
+            BlockAction::Copy => {
+                let text = if found.command.is_empty() {
+                    found.output.text()
+                } else {
+                    format!("$ {}\n{}", found.command, found.output.text())
+                };
+                return iced::clipboard::write(text);
+            }
+            BlockAction::Rerun => {
+                let command = found.command.clone();
+                self.run_command(&command);
+            }
+            BlockAction::Explain | BlockAction::Fix => {
+                let last = crate::explain::Last {
+                    command: found.command.clone(),
+                    output: found.output.text().lines().map(str::to_owned).collect(),
+                };
+                let fix = action == BlockAction::Fix;
+                let what = if fix {
+                    t::FIX_REQUEST.get()
+                } else {
+                    t::EXPLAIN_REQUEST.get()
+                };
+                if fix {
+                    self.help.insert((id, block), crate::help::Help::Asking);
+                }
+                let request = crate::explain::request_as(what, &last);
+                return self.ask_sherlock(request, Some((id, block)), fix);
+            }
+            BlockAction::RunFix => {
+                if let Some(crate::help::Help::Proposed { command, .. }) =
+                    self.help.get(&(id, block)).cloned()
+                {
+                    self.help.insert((id, block), crate::help::Help::Dismissed);
+                    self.run_command(&command);
+                }
+            }
+            BlockAction::Dismiss => {
+                self.help.insert((id, block), crate::help::Help::Dismissed);
+            }
+        }
+        Task::none()
+    }
+
+    /// Sherlock answered a fix: his command shows in the block, waiting for « Lancer ».
+    fn fix_answered(&mut self) {
+        let Some(panel) = &self.panel else {
+            return;
+        };
+        let (Some(origin), true) = (panel.origin, panel.fix) else {
+            return;
+        };
+        if panel.thread.running || panel.thread.parts.is_empty() {
+            return;
+        }
+        let said = panel.thread.parts.iter().rev().find_map(|part| match part {
+            sherlock_app::thread::Part::Said(text) => Some(text.clone()),
+            _ => None,
+        });
+        let failed = panel
+            .thread
+            .parts
+            .iter()
+            .any(|part| matches!(part, sherlock_app::thread::Part::Failed(_)));
+        let Some(said) = said else {
+            if failed {
+                self.help.insert(origin, crate::help::Help::NoFix);
+            }
+            return;
+        };
+        let help = match crate::help::proposed(&said) {
+            Some(command) => crate::help::Help::Proposed {
+                destructive: crate::help::destructive(&command),
+                command,
+            },
+            None => crate::help::Help::NoFix,
+        };
+        self.help.insert(origin, help);
+    }
+
+    /// Runs `command` in the pane with the keyboard, as a new block; in a new tab when a
+    /// command runs there already.
+    fn run_command(&mut self, command: &str) {
+        let busy = self
+            .focused()
+            .is_none_or(|p| p.session.running.is_some() || !p.session.integrated);
+        if !busy {
+            if let Some(pane) = self.focused() {
+                pane.run(command);
+            }
+            return;
+        }
+        if let Some(mut pane) = self.spawn(false) {
+            pane.pending = Some(command.to_owned());
+            self.add_tab(pane);
+        }
+    }
+
+    /// A new tab with a shell in container `name` of the project.
+    fn open_container(&mut self, name: &str) {
+        let launch = Launch {
+            command: ["docker", "exec", "-it", name, "sh"]
+                .map(str::to_owned)
+                .to_vec(),
+            directory: self.focused().and_then(Pane::folder),
+            inside: Some(crate::pane::Inside::Container(name.to_owned())),
+        };
+        let Some(notes) = self.notes.clone() else {
+            return;
+        };
+        let size = self.focused().map_or(FIRST_SIZE, Pane::size);
+        let cell = crate::grid::cell_size(self.font_size);
+        let id = self.next;
+        self.next += 1;
+        match Pane::spawn(id, &launch, size, cell, notes) {
+            Ok(pane) => self.add_tab(pane),
+            Err(error) => tracing::warn!(%error, "no terminal in the container"),
+        }
+    }
+
+    fn open_palette(&mut self, mode: PaletteMode) -> Task<Message> {
+        self.menu = None;
+        self.palette = Some(Palette {
+            mode,
+            query: String::new(),
+            chosen: 0,
+        });
+        iced::widget::operation::focus(PALETTE_FIELD)
+    }
+
+    /// The palette's entries for what is typed: the project's recipes and the window's actions,
+    /// or the history; none for a question to Sherlock.
+    pub fn palette_entries(&self) -> Vec<Entry> {
+        let Some(palette) = &self.palette else {
+            return Vec::new();
+        };
+        let query = palette.query.to_lowercase();
+        match palette.mode {
+            PaletteMode::Ask => Vec::new(),
+            PaletteMode::History => self
+                .history
+                .search(&palette.query, 60)
+                .into_iter()
+                .map(|c| Entry::History(c.to_owned()))
+                .collect(),
+            PaletteMode::Commands => {
+                let mut entries: Vec<Entry> = Vec::new();
+                if let Some(found) = self.focused().and_then(|p| p.context.recipes.as_ref()) {
+                    entries.extend(
+                        found
+                            .recipes
+                            .iter()
+                            .map(|r| Entry::Recipe(r.command(), r.description.clone())),
+                    );
+                }
+                let actions = [
+                    (
+                        Action::Ask,
+                        t::ACTION_ASK.get(),
+                        Some(look::keys::ASK.get()),
+                    ),
+                    (Action::Rerun, t::ACTION_RERUN.get(), None),
+                    (Action::CopyOutput, t::ACTION_COPY_OUTPUT.get(), None),
+                    (
+                        Action::Explain,
+                        t::EXPLAIN.get(),
+                        Some(look::keys::EXPLAIN.get()),
+                    ),
+                    (
+                        Action::History,
+                        t::ACTION_HISTORY.get(),
+                        Some(look::keys::HISTORY.get()),
+                    ),
+                    (
+                        Action::Search,
+                        t::SEARCH.get(),
+                        Some(look::keys::SEARCH.get()),
+                    ),
+                    (
+                        Action::NewTab,
+                        t::NEW_TAB.get(),
+                        Some(look::keys::NEW_TAB.get()),
+                    ),
+                    (
+                        Action::NewWindow,
+                        t::ACTION_NEW_WINDOW.get(),
+                        Some(look::keys::NEW_WINDOW.get()),
+                    ),
+                    (
+                        Action::SplitRight,
+                        t::SPLIT_RIGHT.get(),
+                        Some(look::keys::SPLIT_RIGHT.get()),
+                    ),
+                    (
+                        Action::SplitDown,
+                        t::SPLIT_DOWN.get(),
+                        Some(look::keys::SPLIT_DOWN.get()),
+                    ),
+                    (
+                        Action::ToggleSidebar,
+                        t::ACTION_SIDEBAR.get(),
+                        Some(look::keys::SIDEBAR.get()),
+                    ),
+                    (
+                        Action::ClearHistory,
+                        t::CLEAR.get(),
+                        Some(look::keys::CLEAR.get()),
+                    ),
+                    (Action::ZoomIn, t::ACTION_ZOOM_IN.get(), None),
+                    (Action::ZoomOut, t::ACTION_ZOOM_OUT.get(), None),
+                    (Action::ZoomReset, t::ACTION_ZOOM_RESET.get(), None),
+                ];
+                entries.extend(
+                    actions
+                        .into_iter()
+                        .map(|(action, label, keys)| Entry::Action(action, label, keys)),
+                );
+                entries
+                    .into_iter()
+                    .filter(|e| query.is_empty() || e.label().to_lowercase().contains(&query))
+                    .collect()
+            }
+        }
+    }
+
+    fn palette_choose(&mut self, index: usize) -> Task<Message> {
+        let Some(palette) = self.palette.clone() else {
+            return Task::none();
+        };
+        if palette.mode == PaletteMode::Ask {
+            self.palette = None;
+            if palette.query.trim().is_empty() {
+                return Task::none();
+            }
+            return self.ask_free(&palette.query);
+        }
+        let entry = self.palette_entries().into_iter().nth(index);
+        self.palette = None;
+        match entry {
+            Some(Entry::Action(action, ..)) => self.action(action),
+            Some(Entry::Recipe(command, _)) => {
+                self.run_command(&command);
+                Task::none()
+            }
+            // From the history, the command waits on the line: the user runs it.
+            Some(Entry::History(command)) => {
+                if let Some(pane) = self.focused() {
+                    pane.write(format!("\x05\x15{command}").into_bytes());
+                }
+                Task::none()
+            }
+            None => Task::none(),
+        }
+    }
+
+    /// Ctrl + Shift + S: a question to Sherlock, with the folder and the last block.
+    fn ask_free(&mut self, question: &str) -> Task<Message> {
+        let folder = self
+            .focused()
+            .and_then(Pane::folder)
+            .map(|f| crate::context::tilde(&f))
+            .unwrap_or_default();
+        let mut request = format!(
+            "{}\n\n{} {}\n{}",
+            t::ASK_REQUEST.get(),
+            sherlock_ui::i18n::Tr("terminal-ask-question").get(),
+            question.trim(),
+            sherlock_ui::t!("terminal-ask-context", folder = folder),
+        );
+        let last = self.focused().and_then(|p| {
+            p.session
+                .blocks
+                .iter()
+                .rev()
+                .find(|b| !b.command.is_empty())
+        });
+        if let Some(block) = last {
+            let last = crate::explain::Last {
+                command: block.command.clone(),
+                output: block.output.text().lines().map(str::to_owned).collect(),
+            };
+            request.push_str("\n\n");
+            request.push_str(&crate::explain::request_as("", &last));
+        }
+        self.ask_sherlock(request, None, false)
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -743,7 +1260,28 @@ impl App {
         } else {
             Subscription::none()
         };
+        let palette_keys = if self.palette.is_some() {
+            iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, .. }) => {
+                    use iced::keyboard::key::Named;
+                    match key {
+                        iced::keyboard::Key::Named(Named::ArrowDown) => {
+                            Some(Message::PaletteMove(1))
+                        }
+                        iced::keyboard::Key::Named(Named::ArrowUp) => {
+                            Some(Message::PaletteMove(-1))
+                        }
+                        iced::keyboard::Key::Named(Named::Escape) => Some(Message::ClosePalette),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
+            palette_keys,
             notes,
             followed,
             appearance,
