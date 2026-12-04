@@ -388,8 +388,9 @@ impl App {
 }
 
 /// The parts of a conversation, in order: each request on the right; under it, Sherlock's
-/// mark, the stream of his steps and his words. What came live comes in (lot A-31).
-fn thread(thread: &Thread, now: std::time::Duration) -> Element<'_, Message> {
+/// mark, the stream of his steps and his words. What came live comes in (lot A-31). Also
+/// Inquiry's panel of Sherlock (lot T-01).
+pub fn thread(thread: &Thread, now: std::time::Duration) -> Element<'_, Message> {
     let p = color::palette();
     let words = |said: &str| {
         text(said.to_owned())

@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Inquiry
+GenericName=Terminal
+GenericName[fr]=Terminal
+Comment=Run commands, with Sherlock's help on errors
+Comment[fr]=Lance des commandes, avec l'aide de Sherlock sur les erreurs
+Exec=sherlockos-terminal
+Icon=inquiry
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;console;shell;command prompt;command line;
+Keywords[fr]=terminal;console;shell;invite de commandes;ligne de commande;
+StartupWMClass=inquiry
+X-TerminalArgExec=-e
+X-TerminalArgDir=--working-directory
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New window
+Name[fr]=Nouvelle fenêtre
+Exec=sherlockos-terminal

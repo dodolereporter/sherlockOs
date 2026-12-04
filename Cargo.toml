@@ -35,6 +35,7 @@ members = [
     "desktop/sherlock-ui",
     "desktop/shell-protocol",
     "desktop/system-services",
+    "desktop/terminal",
     "desktop/toolkit-theme",
     "desktop/visual-check",
     "sherlock/sherlock-conversations",

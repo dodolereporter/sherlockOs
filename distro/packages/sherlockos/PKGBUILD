@@ -14,6 +14,7 @@ pkgname=(
   sherlockos-compositor
   sherlockos-shell
   sherlockos-evidence
+  sherlockos-terminal
   sherlockos-control-room
   sherlockos-portal
   sherlockos-themes
@@ -73,7 +74,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
-  sherlock-app sherlock-conversations games-app
+  sherlock-app sherlock-conversations games-app terminal
 )
 
 prepare() {
@@ -183,6 +184,29 @@ package_sherlockos-evidence() {
   install -d "$pkgdir/usr/bin"
   ln -s ../lib/sherlockos/evidence "$pkgdir/usr/bin/evidence"
   install -Dm644 desktop/evidence/evidence.desktop "$pkgdir/usr/share/applications/evidence.desktop"
+}
+
+package_sherlockos-terminal() {
+  pkgdesc='Inquiry, the terminal of SherlockOS'
+  # xdg-terminal-exec: GLib and the desktop's programs open Terminal=true applications through
+  # it; its list in /etc/xdg names Inquiry (lot T-01). JetBrains Mono is bundled in the program.
+  depends=(libgcc glibc wayland libxkbcommon vulkan-icd-loader mesa xdg-terminal-exec)
+  backup=(etc/xdg/xdg-terminals.list)
+  cd "sherlockos-$pkgver"
+  _install_programs sherlockos-terminal
+  # In the PATH, and as x-terminal-emulator, the first terminal the desktop's programs try
+  # (mime_apps, Evidence's folder menu): Arch has no alternatives for it.
+  install -d "$pkgdir/usr/bin"
+  ln -s ../lib/sherlockos/sherlockos-terminal "$pkgdir/usr/bin/sherlockos-terminal"
+  ln -s ../lib/sherlockos/sherlockos-terminal "$pkgdir/usr/bin/x-terminal-emulator"
+  install -Dm644 desktop/terminal/inquiry.desktop "$pkgdir/usr/share/applications/inquiry.desktop"
+  install -Dm644 distro/packages/sherlockos/terminal/xdg-terminals.list \
+    "$pkgdir/etc/xdg/xdg-terminals.list"
+  # The shell integration (lot T-02): Inquiry carries it and loads it by itself; these copies are
+  # for a shell started elsewhere (ssh, another terminal) that should mark its commands too.
+  install -Dm644 -t "$pkgdir/usr/share/sherlockos/inquiry" \
+    desktop/terminal/shell/inquiry.bash desktop/terminal/shell/inquiry.zsh \
+    desktop/terminal/shell/inquiry.fish
 }
 
 package_sherlockos-control-room() {
@@ -414,7 +438,7 @@ package_sherlockos-base() {
   # package lists only the new ones. Nothing here may come from [multilib]: an old system's update
   # resolves it before the migration that turns [multilib] on (ADR 0060).
   depends=(
-    sherlockos-shell sherlockos-evidence sherlockos-control-room sherlockos-portal
+    sherlockos-shell sherlockos-evidence sherlockos-terminal sherlockos-control-room sherlockos-portal
     sherlockos-themes sherlockos-wallpapers sherlockd sherlockos-release sherlockos-greeter
     sherlockos-mascot sherlockos-hardware sherlockos-boot-theme sherlockos-plymouth
     mesa vulkan-icd-loader vulkan-radeon vulkan-intel vulkan-swrast libinput xorg-xwayland
@@ -424,7 +448,8 @@ package_sherlockos-base() {
     accountsservice
     noto-fonts noto-fonts-emoji inter-font ttf-jetbrains-mono
     # The everyday programs of every system (lot S-26): a browser, a terminal, and Flatpak (Arch's
-    # package brings the Flathub remote) to install the rest.
+    # package brings the Flathub remote) to install the rest. Kitty stays beside Inquiry, our
+    # terminal (sherlockos-terminal, lot T-01), which is the default.
     firefox kitty flatpak
   )
   # The modules' descriptions, which sherlockos-update's `module` command, the installer and Control
