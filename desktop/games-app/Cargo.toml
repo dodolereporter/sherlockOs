@@ -1,0 +1,40 @@
+[package]
+name = "games-app"
+description = "The Games interface of the game mode: Steam's library, installs, Proton per game, driven by a controller (ADR 0062)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sherlockos-games"
+path = "src/main.rs"
+
+[dependencies]
+# Steam's files read and changed, its client driven (workspace crate, lot J-21).
+games = { path = "../games" }
+# Shell toolkit (ADR 0014): `thread-pool` runs Steam's changes off the interface thread,
+# `image-without-codecs` draws the covers decoded below. The version Control Room pins.
+iced = { version = "=0.14.0", default-features = false, features = [
+    "thread-pool",
+    "image-without-codecs",
+] }
+# Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Sherlock's application. Same version.
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+sherlock-ui = { path = "../sherlock-ui" }
+# The clock of the header and the date of a prefix put aside, in the local time zone
+# (workspace crate).
+appearance-config = { path = "../appearance-config" }
+# The covers, decoded and scaled down: the version and features the Applications view pins.
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
+# `EVIOCGABS`, the range of a controller's stick: the version the workspace pins.
+libc = "=0.2.191"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
+
+[lints]
+workspace = true

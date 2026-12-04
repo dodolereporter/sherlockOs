@@ -51,6 +51,9 @@ pub struct Client {
     pub offload: Vec<(String, String)>,
     /// Where `steam` and `flatpak` are looked for.
     pub path: Vec<PathBuf>,
+    /// Gives the client's command the environment the interface was started with, before the
+    /// interface narrowed its own renderer down (ADR 0018): the games must see every card.
+    pub prepare: fn(&mut Command) -> &mut Command,
 }
 
 impl Client {
@@ -62,6 +65,7 @@ impl Client {
             steam,
             offload,
             path,
+            prepare: |command| command,
         }
     }
 
@@ -111,6 +115,7 @@ impl Client {
             program: program.into(),
             source: std::io::ErrorKind::NotFound.into(),
         })?;
+        (self.prepare)(&mut command);
         if offload {
             command.envs(self.offload.iter().map(|(k, v)| (k, v)));
         }
