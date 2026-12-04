@@ -4,14 +4,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// Whether `url` may be opened: the web and mail only, never a file nor a program.
-pub fn openable(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    ["https://", "http://", "mailto:"]
-        .iter()
-        .any(|scheme| lower.starts_with(scheme))
-        && !url.chars().any(char::is_control)
-}
+pub use sherlock_ui::sherlock::markdown::openable;
 
 /// Opens `url` with `xdg-open`, when it is openable.
 pub fn open_link(url: &str) {

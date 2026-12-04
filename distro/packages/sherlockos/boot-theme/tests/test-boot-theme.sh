@@ -44,4 +44,32 @@ for i in "${!texts_fr[@]}"; do
     check "French text $i" grep -qF "text = \"${texts_fr[i]}\"" "$work/theme/theme.fr.txt"
 done
 check "no English left in theme.fr.txt" test "$(grep -cF -f <(printf '%s\n' "${texts_en[@]}") "$work/theme/theme.fr.txt")" == 0
+
+# The screen's mode (lot Q-162): the native mode of the internal panel first, whatever the other
+# screens, then auto; auto where there is no screen to read; --gfxmode wins.
+drm="$work/drm"
+display() {
+    install -d "$drm/$1"
+    printf '%s\n' "$2" >"$drm/$1/status"
+    printf '%s\n' "${@:3}" >"$drm/$1/modes"
+}
+display card1-HDMI-A-1 connected 3840x2160 1920x1080
+display card0-eDP-1 connected 1920x1080 1280x720
+display card0-DP-1 disconnected 2560x1440
+mode() {
+    SHERLOCKOS_DRM_DIR="$drm" "$here/../sherlockos-boot-theme" --root "$root" --grub-dir "$work/grub" "$@" >/dev/null
+    sed -n 's/^set gfxmode=//p' "$work/grub/sherlockos/settings.cfg"
+}
+scale() { sed -n 's/^set sherlockos_scale=//p' "$work/grub/sherlockos/settings.cfg"; }
+check "the internal panel's mode, then auto" test "$(mode)" == 1920x1080,auto
+check "a panel of 1080 lines: scale 1" test "$(scale)" == 1
+display card0-eDP-1 connected 2560x1600 1920x1200
+check "a panel of 2560 by 1600" test "$(mode)" == 2560x1600,auto
+check "a panel of 1600 lines: scale 2" test "$(scale)" == 2
+check "--gfxmode wins" test "$(mode --gfxmode 1024x768)" == 1024x768
+rm -r "$drm/card0-eDP-1"
+check "no internal panel: the first screen connected" test "$(mode)" == 3840x2160,auto
+rm -r "$drm"
+install -d "$drm"
+check "no screen: auto" test "$(mode)" == auto
 checks_end
