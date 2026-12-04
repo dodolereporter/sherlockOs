@@ -5392,6 +5392,10 @@ mod tests {
         let manager: WpCursorShapeManagerV1 = h.bind(&registry);
         let pointer = shown.seat.get_pointer(&qh, ());
         h.run_until("the pointer", |_, _| true);
+        // The pointer starts at the centre of the screen, over the window: it leaves for the
+        // corner, then enters again.
+        h.state.pointer_motion((0.0, 0.0).into(), 0);
+        h.run_until("the corner", |_, _| true);
         h.client.enter_serial = None;
         h.state.pointer_motion((400.0, 300.0).into(), 1);
         h.run_until("the entry", |c, _| c.enter_serial.is_some());
