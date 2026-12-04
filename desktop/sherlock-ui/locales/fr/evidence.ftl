@@ -15,10 +15,10 @@ evidence-projects = Projets
 evidence-trash = Corbeille
 evidence-devices = Appareils
 evidence-network = Réseau
-evidence-network-no-gio = Pour te connecter à un serveur, il faut gvfs (la commande gio), qui n'est pas installé.
-evidence-network-credentials = Ce serveur demande un nom et un mot de passe.
-evidence-network-timeout = Le serveur ne répond pas.
-evidence-network-no-folder = Le serveur est monté, mais sans dossier à ouvrir.
+evidence-network-no-gio = Impossible de se connecter à un serveur : gvfs (la commande gio) n'est pas installé.
+evidence-network-credentials = Ce serveur demande un nom d'utilisateur et un mot de passe.
+evidence-network-timeout = Le serveur ne répond pas. Vérifie ta connexion, puis réessaie.
+evidence-network-no-folder = Le serveur est monté, mais il ne contient aucun dossier à ouvrir.
 evidence-disconnected = Le serveur est déconnecté.
 evidence-login-user = Nom d'utilisateur
 evidence-login-domain = Domaine (facultatif)
@@ -58,13 +58,13 @@ evidence-mount = Monter
 evidence-unmount = Démonter
 evidence-eject = Éjecter
 evidence-locked = Verrouillé
-evidence-ejected = Tu peux le retirer.
-evidence-unmounted = Démonté.
-evidence-device-busy = Ce support est occupé : ferme ce qui l'utilise, puis réessaie.
-evidence-device-not-allowed = Tu n'as pas eu l'autorisation.
-evidence-device-locked = Ce volume est chiffré. Le déverrouiller ici n'est pas encore possible.
-evidence-device-unavailable = Les appareils ne répondent pas pour l'instant.
-evidence-device-failed = Ça n'a pas marché avec ce support.
+evidence-ejected = Tu peux retirer le support.
+evidence-unmounted = Support démonté.
+evidence-device-busy = Ce support est utilisé. Ferme ce qui l'utilise, puis réessaie.
+evidence-device-not-allowed = Tu n'as pas l'autorisation d'utiliser ce support.
+evidence-device-locked = Ce volume est chiffré. Son déverrouillage n'est pas encore disponible dans Evidence.
+evidence-device-unavailable = Impossible de lister les appareils. Réessaie dans un instant.
+evidence-device-failed = Impossible d'utiliser ce support. Réessaie.
 evidence-root = Disque
 evidence-folded = …
 evidence-back = Précédent
@@ -83,10 +83,10 @@ evidence-real-jpeg = une image JPEG
 evidence-real-gif = une image GIF
 evidence-real-pdf = un document PDF
 evidence-real-zip = une archive ZIP
-evidence-is-program = Ce fichier est un programme. Evidence ne le lance pas : ouvre-le depuis un terminal si tu lui fais confiance.
+evidence-is-program = Ce fichier est un programme. Evidence ne le lance pas. Ouvre-le depuis un terminal si tu lui fais confiance.
 evidence-control-in-name = Un nom ne peut pas contenir de caractère de contrôle.
-evidence-path-not-found = Rien ne se trouve à cet endroit.
-evidence-path-denied = Tu n'as pas accès à cet endroit.
+evidence-path-not-found = Ce chemin n'existe pas.
+evidence-path-denied = Tu n'as pas accès à ce chemin.
 evidence-minimize = Réduire
 evidence-maximize = Agrandir
 evidence-close = Fermer
@@ -114,7 +114,7 @@ evidence-always = Toujours ouvrir ce type de fichier avec cette application
 evidence-chooser-title = Ouvrir avec une autre application
 evidence-chooser-search = Rechercher une application
 evidence-chooser-empty = Aucune application ne correspond.
-evidence-default-not-saved = Ce choix n'a pas pu être enregistré.
+evidence-default-not-saved = Impossible d'enregistrer ce choix.
 evidence-rename = Renommer
 evidence-duplicate = Dupliquer
 evidence-copy-path = Copier le chemin
@@ -123,9 +123,9 @@ evidence-cut = Couper
 evidence-paste = Coller
 evidence-new-folder = Nouveau dossier
 evidence-show-hidden = Fichiers cachés
-evidence-move-to-trash = Mettre à la corbeille
+evidence-move-to-trash = Mettre à la Corbeille
 evidence-restore = Restaurer
-evidence-empty-trash = Vider la corbeille
+evidence-empty-trash = Vider la Corbeille
 evidence-key-open = Entrée
 evidence-key-rename = F2
 evidence-key-duplicate = Ctrl+D
@@ -148,38 +148,38 @@ evidence-refresh = Actualiser
 evidence-select-all = Tout sélectionner
 evidence-close-window = Fermer la fenêtre
 evidence-hint = Clic droit pour le menu, Espace pour l'aperçu
-evidence-done = C'est fait.
+evidence-done = Terminé.
 evidence-undo = Annuler
 evidence-redo = Rétablir
-evidence-undone = C'est annulé.
-evidence-redone = C'est rétabli.
-evidence-nothing-to-undo = Il n'y a rien à annuler.
-evidence-stopped = Arrêté. Ce qui était en cours d'écriture a été retiré.
+evidence-undone = Annulé.
+evidence-redone = Rétabli.
+evidence-nothing-to-undo = Rien à annuler.
+evidence-stopped = Opération arrêtée. Les fichiers copiés à moitié ont été supprimés.
 evidence-stop = Arrêter
-evidence-taken-detail = Ton choix vaut pour tous. Un élément remplacé va à la corbeille.
+evidence-taken-detail = Ton choix s'applique à tous les éléments. Un élément remplacé est placé dans la Corbeille.
 evidence-replace = Remplacer
 evidence-keep-both = Garder les deux
 evidence-skip = Ignorer
 evidence-path-copied = Chemin copié.
-evidence-trash-emptied = La corbeille est vide.
-evidence-empty-trash-question = Vider la corbeille ?
+evidence-trash-emptied = La Corbeille est vide.
+evidence-empty-trash-question = Vider la Corbeille ?
 evidence-cancel = Annuler
 evidence-confirm-empty = Vider
 evidence-empty-folder = Ce dossier est vide.
-evidence-empty-trash-view = La corbeille est vide.
-evidence-no-match = Rien ne correspond à ta recherche.
-evidence-no-preview = Pas d'aperçu pour ce fichier.
-evidence-nothing-selected = Choisis un fichier pour le voir ici.
+evidence-empty-trash-view = La Corbeille est vide.
+evidence-no-match = Aucun résultat.
+evidence-no-preview = Aucun aperçu disponible pour ce fichier.
+evidence-nothing-selected = Sélectionne un fichier pour afficher son aperçu.
 evidence-location = Emplacement
-evidence-invalid-name = Ce nom n'est pas possible : évite « / » et les noms vides.
-evidence-into-itself = Tu ne peux pas mettre un dossier dans lui-même.
-evidence-not-allowed = Tu n'as pas le droit de faire ça ici.
+evidence-invalid-name = Ce nom n'est pas valide. Il ne peut pas être vide ni contenir « / ».
+evidence-into-itself = Impossible de placer un dossier dans lui-même.
+evidence-not-allowed = Tu n'as pas l'autorisation de faire cela ici.
 evidence-not-found = Ce fichier n'existe plus.
-evidence-disk-full = Le disque est plein.
-evidence-other-disk = Ce fichier est sur un autre disque : la corbeille ne le prend pas encore.
-evidence-not-in-trash = Cet élément n'est plus dans la corbeille.
-evidence-cannot-open = Aucune application n'a pu l'ouvrir.
-evidence-unreadable = Tu ne peux pas lire ce dossier.
+evidence-disk-full = Le disque est plein. Libère de l'espace, puis réessaie.
+evidence-other-disk = Ce fichier est sur un autre disque. Evidence ne peut pas encore le placer dans la Corbeille.
+evidence-not-in-trash = Cet élément n'est plus dans la Corbeille.
+evidence-cannot-open = Aucune application n'a pu ouvrir ce fichier.
+evidence-unreadable = Tu n'as pas l'autorisation de lire ce dossier.
 evidence-kind-dockerfile = Dockerfile
 evidence-kind-verrou-cargo = Verrou Cargo
 evidence-kind-recettes-just = Recettes just
@@ -236,10 +236,10 @@ evidence-view-columns = Colonnes
 evidence-view-gallery = Galerie
 evidence-icon-size = Taille des icônes
 evidence-tags-refused = { $count ->
-    [one] Un élément n'a pas pu être étiqueté.
-   *[other] { $count } éléments n'ont pas pu être étiquetés.
+    [one] Impossible d'étiqueter un élément.
+   *[other] Impossible d'étiqueter { $count } éléments.
 }
-evidence-network-failed = La connexion n'a pas marché : { $why }
+evidence-network-failed = Impossible de se connecter : { $why }
 evidence-connecting = Connexion à { $server }…
 evidence-login-title = Se connecter à { $server }
 evidence-token = { $name } : { $chosen }
@@ -260,28 +260,28 @@ evidence-status-selected = { $count ->
     [one] { $items }, 1 sélectionné
    *[other] { $items }, { $count } sélectionnés
 }
-evidence-copying = Copie de { $items } en cours…
-evidence-moving = Déplacement de { $items } en cours…
+evidence-copying = Copie de { $items }…
+evidence-moving = Déplacement de { $items }…
 evidence-trashed = { $count ->
-    [one] C'est dans la corbeille.
-   *[other] { $count } éléments sont dans la corbeille.
+    [one] Élément placé dans la Corbeille.
+   *[other] { $count } éléments placés dans la Corbeille.
 }
 evidence-restored = { $count ->
-    [one] C'est revenu à sa place.
-   *[other] { $count } éléments sont revenus à leur place.
+    [one] Élément remis à sa place.
+   *[other] { $count } éléments remis à leur place.
 }
 evidence-done-skipping = { $count ->
-    [one] C'est fait. Un fichier spécial (socket ou périphérique) est resté de côté.
-   *[other] C'est fait. { $count } fichiers spéciaux (sockets ou périphériques) sont restés de côté.
+    [one] Terminé. Un fichier spécial (socket ou périphérique) a été ignoré.
+   *[other] Terminé. { $count } fichiers spéciaux (sockets ou périphériques) ont été ignorés.
 }
 evidence-taken-many = { $others ->
-    [one] « { $first } » et un autre élément existent déjà ici.
-   *[other] « { $first } » et { $others } autres éléments existent déjà ici.
+    [one] « { $first } » et un autre élément existent déjà dans ce dossier.
+   *[other] « { $first } » et { $others } autres éléments existent déjà dans ce dossier.
 }
 evidence-empty-trash-detail = { $count ->
-    [one] L'élément de la corbeille sera supprimé pour de bon. Tu ne pourras pas revenir en arrière.
-   *[other] Les { $count } éléments de la corbeille seront supprimés pour de bon. Tu ne pourras pas revenir en arrière.
+    [one] L'élément de la Corbeille sera supprimé définitivement. Cette action est irréversible.
+   *[other] Les { $count } éléments de la Corbeille seront supprimés définitivement. Cette action est irréversible.
 }
 evidence-in-git = { $size }, { $state } dans git
-evidence-already-exists = « { $name } » existe déjà ici.
-evidence-system-error = Le système a refusé : { $detail }
+evidence-already-exists = « { $name } » existe déjà dans ce dossier.
+evidence-system-error = Le système a refusé l'opération : { $detail }
