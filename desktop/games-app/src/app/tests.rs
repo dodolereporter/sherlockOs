@@ -13,6 +13,17 @@ impl Source for Fake {
         "steam"
     }
 
+    fn name(&self) -> &'static str {
+        "Steam"
+    }
+
+    fn launcher(&self) -> Option<Launch> {
+        Some(Launch {
+            program: "/bin/true".into(),
+            args: Vec::new(),
+        })
+    }
+
     fn install(&self) -> Install {
         Install::Native
     }
@@ -493,4 +504,19 @@ fn ready_to_play_warns_before_the_launch() {
     app.starting = None;
     let _ = app.update(Message::Activate(Target::Play(id(1))));
     assert!(app.warnings.is_empty() && app.sheet.is_none() && app.starting.is_some());
+}
+
+#[test]
+fn the_launchers_stay_reachable_after_the_library() {
+    let mut app = app();
+    let rows = app.targets();
+    assert_eq!(rows.last().unwrap(), &[Target::Launcher("steam")]);
+    assert_eq!(app.launchers(), [("steam", "Steam")]);
+    // The fake source opens no game page of its own: no « Ouvrir dans ».
+    let _ = app.update(Message::Activate(Target::Open(id(1))));
+    assert!(
+        !app.targets()[2]
+            .iter()
+            .any(|t| matches!(t, Target::OpenIn(_)))
+    );
 }

@@ -161,6 +161,10 @@ pub enum Target {
     Fix(usize),
     /// « Jouer quand même » after « Prêt à jouer ».
     PlayAnyway(Id),
+    /// Opens a launcher's own interface, by its source's key.
+    Launcher(&'static str),
+    /// Opens the game's page in its launcher.
+    OpenIn(Id),
     /// Opens the keyboard to search the library.
     Search,
     /// A key of the on-screen keyboard, by its row and column.
@@ -368,6 +372,8 @@ impl App {
         }
         let mut app = Self::with_sources(Arc::new(found), session);
         app.quick_places = quick_places;
+        // Steam shown by the user in a previous run: hidden again until he opens it.
+        steam_shown(false);
         app.places = places.clone();
         app.service = launcher::instance::runtime_dir().and_then(|dir| {
             match launcher::service::listen(&dir, SERVICE)
@@ -635,6 +641,17 @@ impl App {
                 for line in self.grid(*tab).chunks(look::COLUMNS) {
                     rows.push(line.iter().map(|g| Target::Open(g.id.clone())).collect());
                 }
+                if *tab == Tab::Library {
+                    let launchers = self.launchers();
+                    if !launchers.is_empty() {
+                        rows.push(
+                            launchers
+                                .into_iter()
+                                .map(|(key, _)| Target::Launcher(key))
+                                .collect(),
+                        );
+                    }
+                }
                 rows
             }
             Screen::Tab(Tab::Controllers) => {
@@ -727,6 +744,13 @@ impl App {
         }
         if installed && can.logs {
             more.push(Target::Sherlock(id.clone()));
+        }
+        if self
+            .source(id)
+            .and_then(|s| s.open_in_launcher(id))
+            .is_some()
+        {
+            more.push(Target::OpenIn(id.clone()));
         }
         vec![vec![Target::Back], main, more]
     }
@@ -846,7 +870,8 @@ impl App {
             if tab == Tab::Library && self.focus.row <= start {
                 room -= look::HERO_HEIGHT + look::GAP;
             }
-            let lines = self.grid(tab).len().div_ceil(look::COLUMNS);
+            let launchers = usize::from(tab == Tab::Library && !self.launchers().is_empty());
+            let lines = self.grid(tab).len().div_ceil(look::COLUMNS) + launchers;
             let visible = ((room / line).floor() as usize).max(1);
             let first = first_shown(self.focus.row.saturating_sub(start), lines, visible);
             self.motion.slide_to(start, first, line);
@@ -1302,6 +1327,19 @@ impl App {
             }
             Target::Confirm => return self.confirm(),
             Target::Sherlock(id) => return self.ask_sherlock(id),
+            Target::Launcher(key) => {
+                let launch = self
+                    .sources
+                    .iter()
+                    .find(|s| s.key() == key)
+                    .and_then(|s| s.launcher());
+                return self.open_launcher(key, launch);
+            }
+            Target::OpenIn(id) => {
+                let launch = self.source(&id).and_then(|s| s.open_in_launcher(&id));
+                let key = self.source(&id).map_or("", |s| s.key());
+                return self.open_launcher(key, launch);
+            }
             Target::Fix(index) => return self.apply_fix(index),
             Target::PlayAnyway(id) => {
                 self.sheet = None;
@@ -1789,7 +1827,30 @@ impl App {
         })
     }
 
+    /// The launchers of the session that open their own interface: their key and name.
+    pub fn launchers(&self) -> Vec<(&'static str, &'static str)> {
+        self.sources
+            .iter()
+            .filter(|s| s.launcher().is_some())
+            .map(|s| (s.key(), s.name()))
+            .collect()
+    }
+
+    /// Opens a launcher as it is, in our frame: Steam's windows show while the user has it
+    /// open himself (ADR 0062, amended by lot J-32).
+    fn open_launcher(&mut self, key: &str, launch: Option<source::Launch>) -> Task<Message> {
+        let Some(launch) = launch else {
+            return Task::none();
+        };
+        if key == games::source::steam::KEY {
+            steam_shown(true);
+        }
+        run(launch.program, launch.args)
+    }
+
     fn launch(&mut self, id: Id) -> Task<Message> {
+        // A direct « Jouer »: Steam's windows hidden again.
+        steam_shown(false);
         let Some(source) = self.source(&id) else {
             return Task::none();
         };
@@ -2076,6 +2137,27 @@ fn ticks() -> impl iced::futures::Stream<Item = Instant> + use<> {
         tracing::warn!(%error, "the library will not be read again");
     }
     receiver
+}
+
+/// The file that lets the compositor show Steam's own interface, opened by the user.
+const STEAM_SHOWN: &str = "sherlockos-steam-shown";
+
+/// Creates or removes it.
+fn steam_shown(shown: bool) {
+    let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+        return;
+    };
+    let path = PathBuf::from(dir).join(STEAM_SHOWN);
+    let done = if shown {
+        std::fs::write(&path, b"")
+    } else {
+        std::fs::remove_file(&path)
+    };
+    if let Err(error) = done
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "the mark of Steam shown is not changed");
+    }
 }
 
 /// Creates or removes the file that lets the compositor show Steam's sign-in window.

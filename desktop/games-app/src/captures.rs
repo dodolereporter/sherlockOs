@@ -468,6 +468,17 @@ fn captures_of_the_screens() {
     }
     capture(&app, "sherlock-looking", BOARD);
 
+    // The launchers as they are, after the library.
+    let mut app = library();
+    // Two lines of games, so that the launchers show without the scroll (the simulator does
+    // not run the interface's scroll).
+    app.full.games.truncate(8);
+    for _ in 0..4 {
+        press(&mut app, Press::Move(Direction::Down));
+    }
+    settle(&mut app);
+    capture(&app, "launchers-dark", BOARD);
+
     let mut small = crate::app::tests::app();
     small.screen_size = iced::Size::new(1280.0, 720.0);
     let mut app = library();

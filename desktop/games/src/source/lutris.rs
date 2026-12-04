@@ -99,6 +99,16 @@ impl Source for Lutris {
         text.map(|t| parse(&t, self.install)).unwrap_or_default()
     }
 
+    fn name(&self) -> &'static str {
+        "Lutris"
+    }
+
+    fn launcher(&self) -> Option<Launch> {
+        self.places
+            .launcher(self.install, "lutris", FLATPAK, Vec::new())
+            .ok()
+    }
+
     fn launch(&self, id: &Id) -> Result<Launch, Error> {
         if id.source() != KEY || !valid(id.local()) {
             return Err(Error::NotFound(id.to_string()));

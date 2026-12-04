@@ -185,6 +185,29 @@ impl Source for SteamSource {
         self.client.start().map_err(failed)
     }
 
+    fn name(&self) -> &'static str {
+        "Steam"
+    }
+
+    fn launcher(&self) -> Option<Launch> {
+        self.places
+            .launcher(
+                self.install(),
+                "steam",
+                FLATPAK,
+                vec!["steam://open/games".into()],
+            )
+            .ok()
+    }
+
+    fn open_in_launcher(&self, id: &Id) -> Option<Launch> {
+        let appid = appid(id)?;
+        let address = format!("steam://nav/games/details/{appid}");
+        self.places
+            .launcher(self.install(), "steam", FLATPAK, vec![address])
+            .ok()
+    }
+
     fn launch(&self, id: &Id) -> Result<Launch, Error> {
         let appid = appid(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
         let address = Address::Run(appid).url();

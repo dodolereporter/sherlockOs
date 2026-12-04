@@ -183,3 +183,6 @@ games-ready-driver = The dedicated card has no driver: the game will run on the 
 games-ready-damaged = Files of the game need checking.
 games-play-anyway = Play anyway
 games-hold-prefix = Hold to make the prefix again (the old one is kept)
+games-launchers = Launchers
+games-open-launcher = Open as it is
+games-open-in = Open in { $launcher }

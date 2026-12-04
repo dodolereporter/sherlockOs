@@ -240,6 +240,16 @@ pub trait Source: Send + Sync + fmt::Debug {
     }
     /// How to start `id`; the caller spawns it with the environment it chooses.
     fn launch(&self, id: &Id) -> Result<Launch, Error>;
+    /// Opens the launcher itself, its own interface (ADR 0062, amended by lot J-32).
+    fn launcher(&self) -> Option<Launch> {
+        None
+    }
+    /// Opens `id`'s page in the launcher's own interface.
+    fn open_in_launcher(&self, _id: &Id) -> Option<Launch> {
+        None
+    }
+    /// The launcher's name, as its maker writes it (« Steam »).
+    fn name(&self) -> &'static str;
     /// Every download under way, read at once (the interface asks every second).
     fn downloads(&self) -> Vec<(Id, Progress)> {
         Vec::new()

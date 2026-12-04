@@ -183,3 +183,6 @@ games-ready-driver = La carte dédiée n'a pas son pilote : le jeu tournera sur 
 games-ready-damaged = Des fichiers du jeu sont à vérifier.
 games-play-anyway = Jouer quand même
 games-hold-prefix = Maintiens pour refaire le préfixe (l'ancien est gardé)
+games-launchers = Lanceurs
+games-open-launcher = Ouvrir tel quel
+games-open-in = Ouvrir dans { $launcher }

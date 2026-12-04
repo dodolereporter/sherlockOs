@@ -816,6 +816,8 @@ pub mod text {
     pub const READY_DAMAGED: Tr = Tr("games-ready-damaged");
     pub const PLAY_ANYWAY: Tr = Tr("games-play-anyway");
     pub const READY_TITLE: Tr = Tr("games-ready-title");
+    pub const LAUNCHERS: Tr = Tr("games-launchers");
+    pub const OPEN_LAUNCHER: Tr = Tr("games-open-launcher");
     pub const READY: Tr = Tr("games-ready");
     pub const CONTROLLER: Tr = Tr("games-controller");
     pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");

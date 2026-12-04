@@ -387,6 +387,48 @@ impl App {
             }
             row(cells).spacing(look::GRID_GAP).into()
         });
+        let mut lines: Vec<Part<'_>> = lines.collect();
+        // The launchers as they are, after the library (ADR 0062, amended by lot J-32).
+        let launchers = self.launchers();
+        if tab == Tab::Library && !launchers.is_empty() {
+            let row_index = start + games.len().div_ceil(look::COLUMNS);
+            let tiles = launchers
+                .into_iter()
+                .enumerate()
+                .map(|(column, (key, name))| {
+                    let target = Target::Launcher(key);
+                    let focused = self.focus.row == row_index && self.focus.column == column;
+                    button(
+                        row![
+                            sherlock_ui::component::icon(
+                                sherlock_ui::icon::Icon::Grid,
+                                look::QUICK_ICON,
+                                sherlock_ui::color::palette().text_primary,
+                            ),
+                            column![
+                                label(name, look::BODY_SIZE).font(typography::UI_SEMIBOLD),
+                                muted(t::OPEN_LAUNCHER.get(), look::META_SIZE),
+                            ]
+                            .spacing(2),
+                        ]
+                        .spacing(look::TIGHT + 4.0)
+                        .align_y(Alignment::Center),
+                    )
+                    .padding(look::QUICK_CELL_PADDING)
+                    .width(cell * 2.0 + look::GRID_GAP)
+                    .on_press(Message::Activate(target))
+                    .style(look::row(focused))
+                    .into()
+                });
+            lines.push(
+                column![
+                    title(t::LAUNCHERS.get(), look::SECTION_TITLE_SIZE),
+                    row(tiles).spacing(look::GRID_GAP),
+                ]
+                .spacing(look::SMALL_GAP)
+                .into(),
+            );
+        }
         // A scrollable without bars: it lays every line out whole and clips them, and the
         // interface moves it with the focus (`App::focus_changed`), never the user's wheel alone.
         let list = scrollable(column(lines).spacing(look::GRID_GAP))
@@ -1034,6 +1076,14 @@ impl App {
             ),
             Target::Verify(_) => (
                 t::VERIFY.get().into(),
+                Box::new(look::action(focused)),
+                false,
+            ),
+            Target::OpenIn(id) => (
+                sherlock_ui::t!(
+                    "games-open-in",
+                    launcher = self.source(id).map_or("", |s| s.name())
+                ),
                 Box::new(look::action(focused)),
                 false,
             ),

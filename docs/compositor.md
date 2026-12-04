@@ -2562,7 +2562,10 @@ in both modes: an X11 one is mapped for the X server only, a Wayland one is take
 space at its first configure. The games Steam starts have their own class (`steam_app_<id>`) and
 are not matched. The exception is the sign-in: if `$XDG_RUNTIME_DIR/sherlockos-steam-signin` exists
 when the window maps, it shows like any window, centered. The Games interface creates that file
-while no account is signed in (ADR 0062).
+while no account is signed in (ADR 0062). The other is Steam opened by the user (lot J-33): while
+`$XDG_RUNTIME_DIR/sherlockos-steam-shown` exists, Steam's windows show too; the Games interface
+creates it when the user opens Steam from « Lanceurs » or « Ouvrir dans Steam », and removes it
+at its next direct « Jouer » (ADR 0062, amended by lot J-32).
 
 Tests: `tests/session.rs` runs the script with fake programs (the game mode alone, the fallback,
 the loop and the invalid file, the mode script); `steam.rs` and `mode_switch.rs` hold the unit

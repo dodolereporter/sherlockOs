@@ -330,3 +330,19 @@ window over a game in full screen and the focus coming back to the game when it 
   lis son journal. »
 
 Captures: `games-sherlock-looking`, `games-sherlock-fixes`.
+
+## The launchers as they are, for Steam (lot J-33)
+
+The first part of « Integrate, never restrict » (ADR 0062, amended by lot J-32):
+
+- **« Lanceurs »**, after the grid of « Bibliothèque »: one tile per source whose launcher opens
+  its own interface (`Source::launcher`): Steam (`steam://open/games`), Heroic and Lutris (their
+  program, native or Flatpak). Opening one shows the real launcher, its windows over our frame.
+- **« Ouvrir dans Steam »** on a Steam game's page (`Source::open_in_launcher`,
+  `steam://nav/games/details/<appid>`).
+- **Steam's windows** are hidden only for a direct « Jouer » now: opening Steam from the
+  interface creates `$XDG_RUNTIME_DIR/sherlockos-steam-shown`, which lets the compositor map
+  Steam's windows (as the sign-in mark does); the next « Jouer » and the next start of the
+  interface remove it.
+- Left for beta 4: the other sources' entries, the desktop setting « Afficher les jeux et
+  lanceurs sur le Bureau », the virtual pointer on the stick, the launch screen.
