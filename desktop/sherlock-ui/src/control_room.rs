@@ -177,6 +177,44 @@ pub const AVATAR_GLYPH: f32 = 0.5;
 pub const FULL_NAME_MAX: usize = 128;
 pub const LOGIN_MAX: usize = 32;
 
+/// The colours offered as dots on the « Éclairage du clavier » page (lot H-10): the light's own
+/// colours, not the interface's, so they are not in the palette.
+pub const KEYLIGHT_SWATCHES: [[u8; 3]; 8] = [
+    [0xFF, 0xFF, 0xFF],
+    [0xFF, 0x30, 0x30],
+    [0xFF, 0x8C, 0x00],
+    [0xFF, 0xE0, 0x30],
+    [0x30, 0xE0, 0x60],
+    [0x20, 0xD0, 0xE8],
+    [0x30, 0x60, 0xFF],
+    [0xB0, 0x40, 0xFF],
+];
+/// Size of a dot of colour, and the ring round the chosen one.
+pub const SWATCH_SIZE: f32 = 24.0;
+pub const SWATCH_RING: f32 = 2.0;
+/// Gap between two dots, and between the dots and the hue slider.
+pub const SWATCH_GAP: f32 = 4.0;
+
+/// The colour of a hue slider's position, 0 to 100 around the wheel, at full strength.
+pub fn hue_colour(percent: u8) -> [u8; 3] {
+    let hue = f32::from(percent.min(100)) * 3.6;
+    let x = 1.0 - ((hue / 60.0) % 2.0 - 1.0).abs();
+    let (r, g, b) = match (hue / 60.0) as u8 {
+        0 => (1.0, x, 0.0),
+        1 => (x, 1.0, 0.0),
+        2 => (0.0, 1.0, x),
+        3 => (0.0, x, 1.0),
+        4 => (x, 0.0, 1.0),
+        _ => (1.0, 0.0, x),
+    };
+    [r, g, b].map(|c: f32| (c * 255.0).round() as u8)
+}
+
+/// A colour as `RRGGBB`, the way `asusctl` and `openrgb` take it.
+pub fn hex_colour(rgb: [u8; 3]) -> String {
+    format!("{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
 /// The interface texts of Control Room, in French.
 pub mod texts {
     use crate::i18n::Tr;
@@ -645,6 +683,31 @@ pub mod texts {
     pub const BRIGHTNESS_WORDS: Tr = Tr("cr-brightness-words");
     pub const SCREEN_OFF_WORDS: Tr = Tr("cr-screen-off-words");
     pub const PROFILE_WORDS: Tr = Tr("cr-profile-words");
+
+    // « Éclairage du clavier » (lot H-10).
+    pub const KEYLIGHT: Tr = Tr("cr-keylight");
+    pub const KEYLIGHT_ABOUT: Tr = Tr("cr-keylight-about");
+    pub const KEYLIGHT_NONE: Tr = Tr("cr-keylight-none");
+    pub const KEYLIGHT_COLOUR_CARD: Tr = Tr("cr-keylight-colour-card");
+    pub const KEYLIGHT_COLOUR: Tr = Tr("cr-keylight-colour");
+    pub const KEYLIGHT_COLOUR_HELP: Tr = Tr("cr-keylight-colour-help");
+    pub const KEYLIGHT_HUE: Tr = Tr("cr-keylight-hue");
+    pub const KEYLIGHT_EFFECT: Tr = Tr("cr-keylight-effect");
+    pub const KEYLIGHT_EFFECT_HELP: Tr = Tr("cr-keylight-effect-help");
+    pub const KEYLIGHT_BRIGHTNESS: Tr = Tr("cr-keylight-brightness");
+    pub const KEYLIGHT_BRIGHTNESS_HELP: Tr = Tr("cr-keylight-brightness-help");
+    pub const KEYLIGHT_REFUSED: Tr = Tr("cr-keylight-refused");
+    pub const KEYLIGHT_LAPTOP: Tr = Tr("cr-keylight-laptop");
+    pub const KEYLIGHT_OFF: Tr = Tr("cr-keylight-off");
+    pub const KEYLIGHT_LOW: Tr = Tr("cr-keylight-low");
+    pub const KEYLIGHT_MEDIUM: Tr = Tr("cr-keylight-medium");
+    pub const KEYLIGHT_HIGH: Tr = Tr("cr-keylight-high");
+    pub const KEYLIGHT_STATIC: Tr = Tr("cr-keylight-static");
+    pub const KEYLIGHT_BREATHE: Tr = Tr("cr-keylight-breathe");
+    pub const KEYLIGHT_RAINBOW_CYCLE: Tr = Tr("cr-keylight-rainbow-cycle");
+    pub const KEYLIGHT_RAINBOW_WAVE: Tr = Tr("cr-keylight-rainbow-wave");
+    pub const KEYLIGHT_PULSE: Tr = Tr("cr-keylight-pulse");
+    pub const KEYLIGHT_WORDS: Tr = Tr("cr-keylight-words");
 
     /// The health of the battery, with its charge cycles.
     pub fn battery_cycles(count: u32) -> String {
@@ -1396,6 +1459,16 @@ mod tests {
             texts::reverting_in(15),
             "Retour aux réglages précédents dans 15 s."
         );
+    }
+
+    /// Lot H-10: the hue slider goes round the wheel, and colours are written for the tools.
+    #[test]
+    fn the_hue_slider_goes_round_the_wheel() {
+        assert_eq!(hue_colour(0), [255, 0, 0]);
+        assert_eq!(hue_colour(50), [0, 255, 255]);
+        assert_eq!(hue_colour(100), [255, 0, 0]);
+        assert_eq!(hex_colour([255, 0, 160]), "FF00A0");
+        assert!(KEYLIGHT_SWATCHES.iter().all(|c| c.iter().any(|v| *v > 0)));
     }
 
     #[test]
