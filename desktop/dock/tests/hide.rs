@@ -384,3 +384,49 @@ fn an_open_menu_holds_the_dock_without_frames() {
     assert!(!dock.animating(), "no frame while the menu is open");
     assert_eq!(margin(&dock, Position::Bottom), 0, "the dock stays");
 }
+
+/// The windows of `windows(&[SCREEN])`, with the compositor's strip of previews open or not
+/// (`previews_shown`, version 10 of the shell protocol, lot D-72).
+fn windows_with_previews(open: bool) -> Message {
+    let Message::Windows(mut list) = windows(&[SCREEN]) else {
+        unreachable!("windows() builds a Windows message")
+    };
+    list.previews_open = open;
+    Message::Windows(list)
+}
+
+#[test]
+fn the_dock_stays_while_the_previews_are_open_and_hides_after_leaving_both() {
+    let mut dock = dock(Position::Bottom, AutoHide::Smart, &Recorder::default());
+    let _ = dock.update(windows(&[SCREEN]));
+    settle(&mut dock);
+    let _ = dock.update(Message::Pointer(Pointer::Moved(Point::new(300.0, 1.0))));
+    settle(&mut dock);
+    assert_eq!(margin(&dock, Position::Bottom), 0, "back");
+    // The previews open above an icon; the pointer goes up to them, off the dock.
+    let _ = dock.update(windows_with_previews(true));
+    let _ = dock.update(Message::Pointer(Pointer::Left));
+    let left = dock.now();
+    let _ = dock.tick(left + tokens::HIDE_DELAY * 10);
+    settle(&mut dock);
+    assert_eq!(
+        margin(&dock, Position::Bottom),
+        0,
+        "stays under the previews"
+    );
+    // The pointer left the strip too: it closes, and the dock hides a delay later, not at once.
+    let _ = dock.update(windows_with_previews(false));
+    let closed = dock.now();
+    let _ = dock.tick(closed + tokens::HIDE_DELAY - Duration::from_millis(20));
+    assert_eq!(
+        margin(&dock, Position::Bottom),
+        0,
+        "the delay starts at the close"
+    );
+    let _ = dock.tick(closed + tokens::HIDE_DELAY);
+    settle(&mut dock);
+    assert!(
+        margin(&dock, Position::Bottom) < 0,
+        "hidden once both are left"
+    );
+}

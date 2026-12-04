@@ -7,5 +7,6 @@ Exec=evidence %U
 Icon=evidence
 Terminal=false
 Categories=System;FileManager;Utility;
+Keywords=fichiers;explorateur;dossiers;gestionnaire de fichiers;files;finder;folders;file manager;explorer;
 MimeType=inode/directory;
 StartupWMClass=evidence

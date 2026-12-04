@@ -35,8 +35,10 @@ mod tests {
         Client::new(&service::socket(&dir.join("run")))
     }
 
-    /// Writes the window's capture to `target/tmp/<name>-tiny-skia.png`.
+    /// Writes the window's capture to `target/tmp/<name>-tiny-skia.png`: still, what comes in
+    /// at rest (« Réduire les animations »).
     fn capture(app: &App, name: &str) {
+        sherlock_ui::motion::set_reduced(true);
         let (width, height) = look::WINDOW;
         let mut ui = Simulator::with_size(sherlock_app::settings(), (width, height), app.view());
         let snapshot = ui.snapshot(&theme::theme()).unwrap();
@@ -93,19 +95,23 @@ mod tests {
             json!({"event": "state", "id": "a", "state": "granted", "level": "lecture"}),
             json!({"event": "state", "id": "a", "state": "done"}),
             json!({"event": "step", "id": "b", "tool": "installer_paquets", "summary": "{\"paquets\":[\"steam\"]}", "state": "waiting", "plan": 1}),
+            json!({"event": "step", "id": "c", "tool": "redemarrer_conteneur", "summary": "{\"conteneur\":\"front-next\"}", "state": "waiting"}),
+            json!({"event": "state", "id": "c", "state": "refused", "level": "action"}),
             json!({"event": "delta", "text": "Il me faut ton accord pour "}),
         ] {
             let _ = app.update(Message::Event(event));
         }
         assert!(app.thread.running);
         assert_eq!(app.title(), "Prépare tout pour Steam — Sherlock");
+        // The plan's steps as lines of the stream (lot A-31): the first done, the second
+        // waiting for the consent window.
         for shown in [
             "Arrêter",
             "Attend ton accord",
-            "Libre · fait",
             "Vérifier les paquets",
-            "installer_paquets",
-            "2 étapes",
+            "Installer Steam",
+            "Je relance front-next",
+            "Refusée",
         ] {
             assert!(found(&app, shown), "{shown}");
         }
