@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(client.list().unwrap().len(), 1);
         let input = std::fs::read_to_string(dir.join("input")).unwrap();
         assert!(input.contains("Il est 22 h.") && input.contains(id.as_str()));
-        // « Continuer dans Sherlock », under the answer: the application opens that
+        // « Ouvrir dans Sherlock », in the panel's header: the application opens that
         // conversation.
         launcher.sherlock = true;
         let mut ui = iced_test::simulator::Simulator::with_size(
@@ -135,7 +135,7 @@ mod tests {
             (sherlock_ui::launcher::WIDTH, launcher.height()),
             launcher.view_panel(),
         );
-        assert!(ui.find("Continuer dans Sherlock").is_ok());
+        assert!(ui.find("Ouvrir dans Sherlock").is_ok());
         drop(ui);
         let _ = launcher.update(Message::ContinueInApp);
         assert_eq!(
@@ -149,8 +149,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Lot A-31: a request that plans and calls tools answers in the panel too; the
+    /// application opens only on « Ouvrir dans Sherlock ».
     #[test]
-    fn at_its_first_call_the_request_goes_on_in_the_application() {
+    fn a_request_with_steps_answers_in_the_panel() {
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("launcher-hand-over");
         let client = service(
             &dir,
@@ -161,19 +163,15 @@ mod tests {
         );
         let (mut launcher, started) = launcher(&client);
         ask(&mut launcher, &client, "Relance front-next");
-        let id = launcher.conversation.id.clone().unwrap();
-        // Once, at the plan; the panel still follows the request to its end.
-        assert_eq!(
-            opened(&started),
-            [vec![
-                "sherlock-app".to_owned(),
-                "--open".into(),
-                id.to_string()
-            ]]
-        );
-        assert!(launcher.closing, "the launcher closes");
+        assert!(opened(&started).is_empty(), "the answer stays here");
+        assert!(!launcher.closing);
         let exchange = &launcher.conversation.exchanges[0];
         assert_eq!(exchange.answer.as_deref(), Some("Relancé."));
+        let line = &exchange.steps.lines[0];
+        assert_eq!(
+            (line.text.as_str(), line.state),
+            ("Relancer", sherlock_ui::sherlock::steps::State::Done)
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
