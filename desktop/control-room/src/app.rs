@@ -516,6 +516,8 @@ pub enum Message {
     Modules(crate::modules::Msg),
     /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
     Security(crate::security::Msg),
+    /// « Recommandations » (lot D-60): a check read, an action of a row done.
+    Recommendations(crate::recommendations::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -609,6 +611,8 @@ pub struct App {
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
     pub(crate) security: crate::security::View,
+    /// The health checks, read at the start and as their page opens (lot D-60).
+    pub(crate) recommendations: crate::recommendations::Recommendations,
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
@@ -713,6 +717,7 @@ impl App {
             energy: crate::energy::Energy::default(),
             about: None,
             security: crate::security::View::default(),
+            recommendations: crate::recommendations::Recommendations::default(),
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
@@ -782,10 +787,16 @@ impl App {
         };
         let users = users.map(Message::Users);
         let opened = app.opened(app.page);
+        // The sidebar counts what the checks found, whatever page is open.
+        let health = app
+            .recommendations
+            .update(crate::recommendations::Msg::Refresh)
+            .map(Message::Recommendations);
         (
             app,
             Task::batch([
                 load, audio, catalog, bluetooth, network, about, energy, updates, users, opened,
+                health,
             ]),
         )
     }
@@ -830,6 +841,11 @@ impl App {
                 let read = crate::security::Msg::Read;
                 self.security.update(read).map(Message::Security)
             }
+            // The checks, read again unless a round is still under way (the start's).
+            Page::Recommendations if !self.recommendations.checking() => self
+                .recommendations
+                .update(crate::recommendations::Msg::Refresh)
+                .map(Message::Recommendations),
             _ => Task::none(),
         }
     }
@@ -1048,6 +1064,12 @@ impl App {
             }
             Message::Security(message) => {
                 return self.security.update(message).map(Message::Security);
+            }
+            Message::Recommendations(message) => {
+                return self
+                    .recommendations
+                    .update(message)
+                    .map(Message::Recommendations);
             }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
@@ -1374,7 +1396,11 @@ impl App {
             // modules (lot S-30e): read as their page opens.
             if matches!(
                 page,
-                Page::Containers | Page::Graphics | Page::Security | Page::Modules
+                Page::Containers
+                    | Page::Graphics
+                    | Page::Security
+                    | Page::Modules
+                    | Page::Recommendations
             ) {
                 self.sidebar.show(now, false);
                 return self.opened(page);

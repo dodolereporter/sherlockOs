@@ -17,6 +17,7 @@ mod language;
 mod lock;
 mod modules;
 pub(crate) mod network;
+mod recommendations;
 mod security;
 mod sherlock;
 mod sound;

@@ -2182,4 +2182,5 @@ mod bar;
 mod containers;
 mod graphics;
 mod modules;
+mod recommendations;
 mod users;

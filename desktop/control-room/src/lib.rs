@@ -22,6 +22,7 @@ pub mod memory;
 pub mod modules;
 pub mod network;
 mod pages;
+pub mod recommendations;
 pub mod scroll;
 pub mod search;
 pub mod security;

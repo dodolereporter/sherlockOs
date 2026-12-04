@@ -893,6 +893,110 @@ pub mod texts {
     pub const SECURITY_WORDS_BOOT: Tr = Tr("cr-secure-boot-words");
     pub const TPM_WORDS: Tr = Tr("cr-tpm-words");
 
+    // « Recommandations » (lot D-60).
+    pub const RECOMMENDATIONS: Tr = Tr("cr-recommendations");
+    pub const RECOMMENDATIONS_ABOUT: Tr = Tr("cr-recommendations-about");
+    pub const RECO_REFRESH: Tr = Tr("cr-reco-refresh");
+    pub const RECO_CHECKING: Tr = Tr("cr-reco-checking");
+    pub const RECO_ALL_GOOD: Tr = Tr("cr-reco-all-good");
+    pub const RECO_OK: Tr = Tr("cr-reco-status-ok");
+    pub const RECO_TODO: Tr = Tr("cr-reco-status-todo");
+    pub const RECO_ATTENTION: Tr = Tr("cr-reco-status-attention");
+    pub const RECO_WORKING: Tr = Tr("cr-reco-working");
+    pub const RECO_FAILED: Tr = Tr("cr-reco-failed");
+    pub const RECO_NOTHING: Tr = Tr("cr-reco-nothing");
+    pub const CHECK_UPDATES: Tr = Tr("cr-check-updates");
+    pub const CHECK_BOOT: Tr = Tr("cr-check-boot");
+    pub const CHECK_SNAPSHOT: Tr = Tr("cr-check-snapshot");
+    pub const CHECK_DISK: Tr = Tr("cr-check-disk");
+    pub const CHECK_BATTERY: Tr = Tr("cr-check-battery");
+    pub const CHECK_DRIVERS: Tr = Tr("cr-check-drivers");
+    pub const CHECK_SERVICES: Tr = Tr("cr-check-services");
+    pub const CHECK_FLATHUB: Tr = Tr("cr-check-flathub");
+    pub const CHECK_UPDATES_WORDS: Tr = Tr("cr-check-updates-words");
+    pub const CHECK_BOOT_WORDS: Tr = Tr("cr-check-boot-words");
+    pub const CHECK_SNAPSHOT_WORDS: Tr = Tr("cr-check-snapshot-words");
+    pub const CHECK_DISK_WORDS: Tr = Tr("cr-check-disk-words");
+    pub const CHECK_BATTERY_WORDS: Tr = Tr("cr-check-battery-words");
+    pub const CHECK_DRIVERS_WORDS: Tr = Tr("cr-check-drivers-words");
+    pub const CHECK_SERVICES_WORDS: Tr = Tr("cr-check-services-words");
+    pub const CHECK_FLATHUB_WORDS: Tr = Tr("cr-check-flathub-words");
+    pub const RECO_UPDATES_NEVER: Tr = Tr("cr-reco-updates-never");
+    pub const RECO_UPDATES_FAILED: Tr = Tr("cr-reco-updates-failed");
+    pub const RECO_UPDATES_OK: Tr = Tr("cr-reco-updates-ok");
+    pub const RECO_UPDATES_RESTART: Tr = Tr("cr-reco-updates-restart");
+    pub const RECO_BOOT_OFF: Tr = Tr("cr-reco-boot-off");
+    pub const RECO_BOOT_TPM: Tr = Tr("cr-reco-boot-tpm");
+    pub const RECO_BOOT_OK: Tr = Tr("cr-reco-boot-ok");
+    pub const RECO_SNAPSHOT_NONE: Tr = Tr("cr-reco-snapshot-none");
+    pub const RECO_BATTERY_GOOD: Tr = Tr("cr-reco-battery-good");
+    pub const RECO_DRIVERS_OK: Tr = Tr("cr-reco-drivers-ok");
+    pub const RECO_SERVICES_OK: Tr = Tr("cr-reco-services-ok");
+    pub const RECO_FLATHUB_MISSING: Tr = Tr("cr-reco-flathub-missing");
+    pub const RECO_FLATHUB_OK: Tr = Tr("cr-reco-flathub-ok");
+    pub const RECO_OPEN_UPDATES: Tr = Tr("cr-reco-open-updates");
+    pub const RECO_OPEN_SECURITY: Tr = Tr("cr-reco-open-security");
+    pub const RECO_OPEN_DISK: Tr = Tr("cr-reco-open-disk");
+    pub const RECO_OPEN_ENERGY: Tr = Tr("cr-reco-open-energy");
+    pub const RECO_OPEN_DRIVERS: Tr = Tr("cr-reco-open-drivers");
+    pub const RECO_SNAPSHOT_NOW: Tr = Tr("cr-reco-snapshot-now");
+    pub const RECO_RESTART_SERVICES: Tr = Tr("cr-reco-restart-services");
+    pub const RECO_ADD_FLATHUB: Tr = Tr("cr-reco-add-flathub");
+    pub const RECO_LESS_THAN_GB: Tr = Tr("cr-reco-less-than-gb");
+
+    /// « 3 points méritent ton attention. »
+    pub fn reco_pending(count: usize) -> String {
+        crate::t!("cr-reco-pending", count = count)
+    }
+
+    /// « 3 mises à jour attendent d'être installées. »
+    pub fn reco_updates_available(count: u32) -> String {
+        crate::t!("cr-reco-updates-available", count = count)
+    }
+
+    /// « 2 firmwares peuvent être mis à jour. »
+    pub fn reco_updates_firmware(count: u32) -> String {
+        crate::t!("cr-reco-updates-firmware", count = count)
+    }
+
+    /// « Le dernier point de retour date de 3 jours. »
+    pub fn reco_snapshot_days(count: u32) -> String {
+        crate::t!("cr-reco-snapshot-days", count = count)
+    }
+
+    /// « Il reste 230 Go sur le disque du système, soit 48 %. », in its three tones.
+    pub fn reco_disk(tone: u8, free: &str, percent: u64) -> String {
+        match tone {
+            0 => crate::t!("cr-reco-disk", free = free, percent = percent),
+            1 => crate::t!("cr-reco-disk-low", free = free, percent = percent),
+            _ => crate::t!("cr-reco-disk-critical", free = free, percent = percent),
+        }
+    }
+
+    /// « La batterie tient 92 % de sa capacité d'origine. », in its three tones.
+    pub fn reco_battery(tone: u8, health: u8) -> String {
+        match tone {
+            0 => crate::t!("cr-reco-battery", health = health),
+            1 => crate::t!("cr-reco-battery-worn", health = health),
+            _ => crate::t!("cr-reco-battery-very-worn", health = health),
+        }
+    }
+
+    /// « La charge s'arrête à 80 %. »
+    pub fn reco_battery_limit(limit: u8) -> String {
+        crate::t!("cr-reco-battery-limit", limit = limit)
+    }
+
+    /// « 2 pilotes conviennent à cet ordinateur : nvidia-open, … »
+    pub fn reco_drivers(count: usize, names: &str) -> String {
+        crate::t!("cr-reco-drivers", count = count, names = names)
+    }
+
+    /// « 2 services ont échoué : cups.service, … »
+    pub fn reco_services(count: usize, names: &str) -> String {
+        crate::t!("cr-reco-services", count = count, names = names)
+    }
+
     // « Mises à jour » (lot D-26k).
     pub const UPDATES: Tr = Tr("cr-updates");
     pub const UPDATES_ABOUT: Tr = Tr("cr-updates-about");
