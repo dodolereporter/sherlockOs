@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(s.greeter.open_session(), None);
         assert!(shows(
             &s,
-            "Cette session s'est fermée entre-temps. Connecte-toi."
+            "Cette session a été fermée. Connecte-toi à nouveau."
         ));
         assert!(shows(&s, "Mot de passe"));
         // A refusal of logind says so, the way back still offered.
@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(s.greeter.focus_target(), lock::admin::field());
         assert!(shows(
             &s,
-            "D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur travail."
+            "D'autres sessions sont ouvertes. Éteindre l'ordinateur les fermera sans enregistrer leur travail."
         ));
         assert!(!shows(&s, "Revenir à ta session"));
         snapshot(&s, "admin-power-off");

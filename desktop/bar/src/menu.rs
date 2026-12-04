@@ -19,17 +19,19 @@ pub enum Action {
     /// « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, which locks first.
     SwitchUser,
     LogOut,
+    Reboot,
     PowerOff,
 }
 
 impl Action {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::AskSherlock,
         Self::About,
         Self::Settings,
         Self::Lock,
         Self::SwitchUser,
         Self::LogOut,
+        Self::Reboot,
         Self::PowerOff,
     ];
 
@@ -41,6 +43,7 @@ impl Action {
             Self::Lock => text::LOCK.get(),
             Self::SwitchUser => text::SWITCH_USER.get(),
             Self::LogOut => text::LOG_OUT.get(),
+            Self::Reboot => text::REBOOT.get(),
             Self::PowerOff => text::POWER_OFF.get(),
         }
     }
@@ -55,6 +58,15 @@ impl Action {
         }
     }
 
+    /// The page of Control Room an entry opens: « À propos » shows the About page, « Réglages » the
+    /// first one.
+    pub fn page(self) -> Option<&'static str> {
+        match self {
+            Self::About => Some(crate::programs::ABOUT_PAGE),
+            _ => None,
+        }
+    }
+
     /// Something runs behind every entry shown.
     pub fn enabled(self) -> bool {
         true
@@ -62,7 +74,7 @@ impl Action {
 
     /// Logging out and powering off lose unsaved work: a second click confirms them.
     pub fn needs_confirmation(self) -> bool {
-        matches!(self, Self::LogOut | Self::PowerOff)
+        matches!(self, Self::LogOut | Self::Reboot | Self::PowerOff)
     }
 
     /// First entry of a group: a separator comes before it.
@@ -188,12 +200,12 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous), Some(6));
+        assert_eq!(move_cursor(None, Key::Previous), Some(7));
         assert_eq!(move_cursor(Some(0), Key::Next), Some(1));
-        assert_eq!(move_cursor(Some(6), Key::Next), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous), Some(6));
+        assert_eq!(move_cursor(Some(7), Key::Next), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous), Some(7));
         assert_eq!(move_cursor(Some(3), Key::First), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last), Some(6));
+        assert_eq!(move_cursor(Some(3), Key::Last), Some(7));
     }
 
     #[test]
@@ -202,13 +214,16 @@ mod tests {
         assert_eq!(labels[0], "Demander à Sherlock");
         assert_eq!(labels[1], "À propos de cet ordinateur");
         assert_eq!(labels[4], "Changer d'utilisateur");
-        assert_eq!(labels[6], "Éteindre");
+        assert_eq!(labels[5], "Se déconnecter");
+        assert_eq!(labels[6], "Redémarrer");
+        assert_eq!(labels[7], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
         // Menus board: 256 wide; header of 54, three separators of 9 (under the header, before
-        // « À propos » and before « Verrouiller »), seven entries of 30 (the board's seven but
-        // the two not there yet, « Changer d'utilisateur », ADR 0056, and « Demander à
-        // Sherlock », lot A-32), padding of 6, plus the gap of 6 below the bar.
-        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 27 + 210));
+        // « À propos » and before « Verrouiller »), eight entries of 30 (the board's seven but
+        // the two not there yet, « Changer d'utilisateur » (ADR 0056), « Redémarrer » (lot
+        // D-71) and « Demander à Sherlock » (lot A-32) added), padding of 6, plus the gap of 6
+        // below the bar.
+        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 27 + 240));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.

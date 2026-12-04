@@ -58,6 +58,7 @@ pub mod top_bar {
     /// « Changer d'utilisateur » (ADR 0056, lot D-24p).
     pub const SWITCH_USER: Tr = Tr("bar-switch-user");
     pub const LOG_OUT: Tr = Tr("bar-log-out");
+    pub const REBOOT: Tr = Tr("bar-reboot");
     pub const POWER_OFF: Tr = Tr("bar-power-off");
     /// The shortcuts the compositor binds, shown beside their entry (lot Q-31).
     pub const SETTINGS_KEYS: &str = "Super+,";

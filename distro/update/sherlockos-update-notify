@@ -5,7 +5,7 @@
 #
 #   sherlockos-update-notify installed|restart|ready|problems|error|held|rolled-back|pacnew|firmware [COUNT] [SNAPSHOT]
 #
-# The restart action restarts the machine (logind lets the user of the active session do it);
+# The restart action restarts the computer (logind lets the user of the active session do it);
 # the install action starts sherlockos-update-now.service (allowed by 50-sherlockos-update.rules).
 set -euo pipefail
 
@@ -38,7 +38,7 @@ case "$kind" in
         # check-language: allow-next-line
         title="Redémarre pour finir la mise à jour"
         # check-language: allow-next-line
-        body="$updates installée$plural. Le nouveau système démarrera au prochain redémarrage."
+        body="$updates installée$plural. Redémarre l'ordinateur pour utiliser le nouveau système."
         # check-language: allow-next-line
         action=(--action=restart=Redémarrer)
         ;;
@@ -53,7 +53,7 @@ case "$kind" in
         # check-language: allow-next-line
         title="Mise à jour installée, avec un problème"
         # check-language: allow-next-line
-        body="Un service ne fonctionne plus comme avant. $back"
+        body="Un service ne fonctionne plus correctement. $back"
         urgency=critical
         failure=1
         ;;
@@ -61,7 +61,7 @@ case "$kind" in
         # check-language: allow-next-line
         title="La mise à jour a échoué"
         # check-language: allow-next-line
-        body="Ton système n'a pas été modifié, ou il peut revenir en arrière. $back"
+        body="Le système n'a pas été modifié, ou il peut revenir en arrière. $back"
         urgency=critical
         failure=1
         ;;
@@ -69,7 +69,7 @@ case "$kind" in
         # check-language: allow-next-line
         title="La mise à jour a été annulée"
         # check-language: allow-next-line
-        body="Une étape de la mise à jour a échoué. Redémarre pour retrouver ton système d'avant"
+        body="Une étape de la mise à jour a échoué. Redémarre l'ordinateur pour retrouver le système précédent"
         # check-language: allow-next-line
         [[ -z "$snapshot" ]] || body="$body (instantané $snapshot)"
         body="$body."
@@ -84,7 +84,7 @@ case "$kind" in
         verb=a
         [[ -z "$plural" ]] || verb=ont
         # check-language: allow-next-line
-        body="$count fichier$plural de /etc modifié$plural ici $verb une nouvelle version (.pacnew). Rien n'a été écrasé : compare avant de choisir."
+        body="$count fichier$plural de /etc $verb une nouvelle version (.pacnew). Rien n'a été écrasé. Compare les deux versions avant de choisir."
         urgency=low
         ;;
     firmware)
@@ -94,14 +94,14 @@ case "$kind" in
         can=peut
         [[ -z "$plural" ]] || can=peuvent
         # check-language: allow-next-line
-        body="$count appareil$plural de ta machine $can recevoir un nouveau firmware. Rien n'est installé sans ton accord."
+        body="$count appareil$plural de ton ordinateur $can recevoir un nouveau firmware. Il n'est pas installé automatiquement. Installe-le avec fwupd, dans Control Room, page Firmwares."
         urgency=low
         ;;
     held)
         # check-language: allow-next-line
         title="Mise à jour en attente"
         # check-language: allow-next-line
-        body="Le nouveau noyau attend son pilote NVIDIA vérifié. Rien n'est installé d'ici là."
+        body="La mise à jour du noyau attend un pilote NVIDIA vérifié. Elle sera installée dès qu'il sera disponible."
         urgency=low
         ;;
     *)
