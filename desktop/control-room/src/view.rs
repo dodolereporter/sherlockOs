@@ -170,7 +170,7 @@ impl App {
                     nav = nav.push(ui::nav_item(
                         page.icon(),
                         page.name(),
-                        None,
+                        self.page_count(page),
                         page == self.page,
                         go,
                     ));
@@ -206,6 +206,17 @@ impl App {
         .padding([vertical, side])
         .style(style)
         .into()
+    }
+
+    /// What the sidebar counts after a page's name: the checks of « Recommandations » that ask
+    /// for something, none when all is well.
+    pub(crate) fn page_count(&self, page: Page) -> Option<String> {
+        match page {
+            Page::Recommendations => Some(self.recommendations.pending())
+                .filter(|n| *n > 0)
+                .map(|n| n.to_string()),
+            _ => None,
+        }
     }
 
     /// A setting found: its name, the part the query matched in green, its page below.
@@ -324,6 +335,7 @@ impl App {
                 Page::Graphics => self.graphics_page(inner),
                 Page::Modules => self.modules_page(inner),
                 Page::Security => self.security_page(inner),
+                Page::Recommendations => self.recommendations_page(inner),
             };
             Column::new()
                 .push(heading)
