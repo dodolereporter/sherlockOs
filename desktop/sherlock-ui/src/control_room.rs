@@ -407,6 +407,7 @@ pub mod texts {
     pub const JOIN: Tr = Tr("cr-join");
     pub const NETWORK_REFUSED: Tr = Tr("cr-network-refused");
     pub const NETWORK_FAILED: Tr = Tr("cr-network-failed");
+    pub const WORKING: Tr = Tr("cr-working");
     pub const NETWORK_WRONG_PASSWORD: Tr = Tr("cr-network-wrong-password");
 
     // « Apparence ».
