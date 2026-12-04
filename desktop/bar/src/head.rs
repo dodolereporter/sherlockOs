@@ -96,6 +96,17 @@ pub fn label(state: State) -> &'static str {
     said.get()
 }
 
+/// The first entry of the Sherlock menu (lot A-32): « Demander à Sherlock » while he rests, what
+/// he is doing otherwise.
+pub fn menu_label(state: State) -> &'static str {
+    use sherlock_ui::strings::top_bar;
+    match state {
+        State::Rest => top_bar::ASK_SHERLOCK.get(),
+        State::Alert => top_bar::SHERLOCK_ALERT.get(),
+        other => label(other),
+    }
+}
+
 /// The state and whether the head is shown, at once and at each change of either.
 pub fn watch() -> impl Stream<Item = (State, bool)> {
     let (sender, receiver) = mpsc::unbounded();

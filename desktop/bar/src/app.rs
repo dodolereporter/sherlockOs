@@ -1126,6 +1126,10 @@ impl Bar {
         }
         self.armed = None;
         let ran = match action {
+            Action::AskSherlock => {
+                crate::head::open_panel(self.head.launcher.clone());
+                Task::none()
+            }
             Action::About | Action::Settings => {
                 // Control Room has no « À propos » page yet: both open its first page.
                 self.programs.start(crate::programs::CONTROL_ROOM);
@@ -1567,13 +1571,17 @@ impl Bar {
                     entries.push(ui::menu_separator());
                 }
                 let armed = self.armed.is_some_and(|(a, _)| a == action);
+                let trailing = action.trailing();
                 let label = if armed {
                     panels::text::CONFIRM.get()
+                } else if action == Action::AskSherlock {
+                    // What he is doing, read from his single state (lot A-32).
+                    crate::head::menu_label(self.head.state)
                 } else {
                     action.label()
                 };
                 let press = action.enabled().then_some(Message::Activate(action));
-                let mut item = ui::menu_item(label, action.trailing(), press);
+                let mut item = ui::menu_item(label, trailing, press);
                 if self.cursor == Some(i) || armed {
                     item = ui::open(item);
                 }
@@ -1736,7 +1744,8 @@ mod tests {
     fn enter_activates_the_highlighted_entry_and_closes_the_menu() {
         let (mut bar, _) = with_menu();
         // « Verrouiller »: it runs at once.
-        let _ = bar.update(Message::Hover(2));
+        let lock = Action::ALL.iter().position(|a| *a == Action::Lock);
+        let _ = bar.update(Message::Hover(lock.unwrap_or_default()));
         let _ = bar.update(Message::MenuKey(menu::Key::Activate));
         assert!(!bar.menu_open());
         assert_eq!(bar.cursor, None);
@@ -1771,6 +1780,53 @@ mod tests {
 
     fn ran(record: &Ran) -> Vec<String> {
         record.0.lock().unwrap().clone()
+    }
+
+    /// Lot A-32: the first entry opens Sherlock's panel through the launcher's service, and the
+    /// menu closes; his words in it follow his state.
+    #[test]
+    fn the_first_entry_opens_sherlock_s_panel() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let dir = std::env::temp_dir().join(format!("bar-menu-ask-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("launcher.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let (mut bar, _) = with_menu();
+        bar.head.launcher = Some(socket);
+        assert_eq!(Action::ALL[0], Action::AskSherlock);
+        let _ = bar.update(Message::Activate(Action::AskSherlock));
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        assert_eq!(line, "sherlock\n");
+        (&stream).write_all(b"ok\n").unwrap();
+        assert!(!bar.menu_open(), "the menu closes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_entry_says_what_sherlock_is_doing() {
+        use sherlock_state::State;
+        assert_eq!(
+            crate::head::menu_label(State::Rest),
+            Action::AskSherlock.label()
+        );
+        for state in [
+            State::Listening,
+            State::Thinking,
+            State::WaitingConsent,
+            State::Success,
+            State::Failure,
+            State::Alert,
+        ] {
+            let words = crate::head::menu_label(state);
+            assert!(words.starts_with("Sherlock"), "{state:?}: {words}");
+        }
+        assert_ne!(
+            crate::head::menu_label(State::Thinking),
+            crate::head::menu_label(State::Alert)
+        );
     }
 
     #[test]

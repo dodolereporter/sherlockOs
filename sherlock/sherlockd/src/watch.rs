@@ -18,8 +18,11 @@ use std::time::{Duration, SystemTime};
 use sherlock_ui::texts::{self, alerts as text};
 use zbus::blocking::Connection;
 
-/// The key of the action of every alert.
+/// The key of the action of the alerts that are not errors, and of « Réparer » for the others.
 pub const ACTION: &str = "sherlock";
+/// The keys of the two actions of an error (lot A-32).
+pub const EXPLAIN: &str = "explain";
+pub const REPAIR: &str = "repair";
 /// Longest wait for the launcher's service.
 const LAUNCHER_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -39,7 +42,11 @@ pub struct Alert {
     pub key: String,
     pub title: String,
     pub body: String,
+    /// What the action « Réparer » (or « Sherlock peut s'en occuper ») writes in his panel.
     pub request: String,
+    /// What the action « Expliquer » writes, for an error (a disk full, a failed unit): the
+    /// alert then has both actions (lot A-32). `None`: the one action of the other alerts.
+    pub explain: Option<String>,
 }
 
 /// The thresholds and paces of the watchers.
@@ -131,6 +138,7 @@ pub fn disk_alert(place: &Path, free: u64, total: u64, percent: u8) -> Option<Al
         title: text::DISK_TITLE.to_owned(),
         body: text::disk_body(&shown, &texts::size(free), &texts::size(total)),
         request: text::disk_request(&shown),
+        explain: Some(text::disk_explain(&shown)),
     })
 }
 
@@ -159,6 +167,7 @@ pub fn unit_alert(scope: &str, name: &str) -> Alert {
         title: text::UNIT_TITLE.to_owned(),
         body: text::unit_body(name),
         request: text::unit_request(name),
+        explain: Some(text::unit_explain(name)),
     }
 }
 
@@ -220,6 +229,7 @@ pub fn battery_alerts(power_supply: &Path, percent: u32) -> Vec<Alert> {
                 title: text::BATTERY_TITLE.to_owned(),
                 body: text::battery_body(left),
                 request: text::battery_request(left),
+                explain: None,
             })
         })
         .collect();
@@ -310,11 +320,29 @@ pub fn ask_launcher(socket: &Path, request: &str) -> std::io::Result<()> {
     }
 }
 
+/// The requests the actions of a notification write in Sherlock's panel.
+#[derive(Debug, Clone)]
+struct Requests {
+    repair: String,
+    explain: Option<String>,
+}
+
+impl Requests {
+    /// The request of the action `key`, if it is one of the alert's.
+    fn of(&self, key: &str) -> Option<&str> {
+        match key {
+            ACTION | REPAIR => Some(&self.repair),
+            EXPLAIN => self.explain.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 /// The notifications of the alerts shown, and the requests of their actions.
 #[derive(Debug, Clone)]
 pub struct Notifier {
     bus: Connection,
-    pending: Arc<Mutex<HashMap<u32, String>>>,
+    pending: Arc<Mutex<HashMap<u32, Requests>>>,
     /// Where Sherlock's state is published: an alert shown makes it `alert`.
     state: Option<PathBuf>,
 }
@@ -322,7 +350,7 @@ pub struct Notifier {
 impl Notifier {
     /// On `bus`; the actions invoked go to the launcher's service at `launcher`, on a thread.
     pub fn new(bus: Connection, launcher: PathBuf) -> zbus::Result<Self> {
-        let pending: Arc<Mutex<HashMap<u32, String>>> = Arc::default();
+        let pending: Arc<Mutex<HashMap<u32, Requests>>> = Arc::default();
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.Notifications")?
@@ -342,10 +370,11 @@ impl Notifier {
                                 continue;
                             };
                             // Another action (the click on the bubble) leaves it waiting.
-                            if key != ACTION {
-                                continue;
-                            }
-                            let request = waiting.lock().ok().and_then(|mut p| p.remove(&id));
+                            let request = waiting.lock().ok().and_then(|mut p| {
+                                let request = p.get(&id)?.of(&key)?.to_owned();
+                                p.remove(&id);
+                                Some(request)
+                            });
                             if let Some(request) = request
                                 && let Err(error) = ask_launcher(&launcher, &request)
                             {
@@ -380,7 +409,17 @@ impl Notifier {
 
     /// Shows `alert`, with its action; returns its id.
     pub fn show(&self, alert: &Alert) -> zbus::Result<u32> {
-        let actions = vec![ACTION, text::TAKE_CARE];
+        // An error says what it is or has it repaired (lot A-32); the others have one action.
+        let actions = if alert.explain.is_some() {
+            vec![
+                EXPLAIN.to_owned(),
+                sherlock_ui::t!("sherlock-alert-explain"),
+                REPAIR.to_owned(),
+                sherlock_ui::t!("sherlock-alert-repair"),
+            ]
+        } else {
+            vec![ACTION.to_owned(), text::TAKE_CARE.to_owned()]
+        };
         let hints: HashMap<&str, zbus::zvariant::Value<'_>> =
             HashMap::from([("desktop-entry", "sherlock".into())]);
         let id: u32 = self
@@ -404,7 +443,13 @@ impl Notifier {
             .body()
             .deserialize()?;
         if let Ok(mut pending) = self.pending.lock() {
-            pending.insert(id, alert.request.clone());
+            pending.insert(
+                id,
+                Requests {
+                    repair: alert.request.clone(),
+                    explain: alert.explain.clone(),
+                },
+            );
         }
         if let Some(path) = &self.state
             && let Err(error) = sherlock_state::publish(path, sherlock_state::State::Alert)
@@ -443,6 +488,7 @@ pub fn updates_alert(count: usize) -> Option<Alert> {
         title: text::UPDATES_TITLE.to_owned(),
         body: text::updates_body(count),
         request: text::UPDATES_REQUEST.to_owned(),
+        explain: None,
     })
 }
 

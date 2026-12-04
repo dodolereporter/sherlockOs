@@ -874,8 +874,10 @@ kept alive like them), looks every ten minutes at what only a few alerts are wor
 | Updates waiting | `sherlockos-update` found updates and left them for the user: its state says `available` or `ready` (mode « notify »), read at each round as the user, nothing run (`UpdateState::waiting`). Arch does not mark security updates apart (ADR 0057) | `updates:waiting` |
 
 Each alert is a notification of « Sherlock » with one action, « Sherlock peut s'en occuper »
-(texts in `sherlock_ui::texts::alerts`). That action, and no other, sends `ask <request>` to the
-launcher's service: Sherlock's panel opens with a request written in it, not sent. Nothing is
+(texts in `sherlock_ui::texts::alerts`); the alerts that are errors, a disk almost full and a
+failed unit, have two (lot A-32): « Expliquer » (a request that asks what happened and to change
+nothing) and « Réparer » (the request above). Those actions, and no other, send `ask <request>`
+to the launcher's service: Sherlock's panel opens with a request written in it, not sent. Nothing is
 done without the plan the user then accepts (decision 2 of J4). The other clicks on the bubble
 leave it waiting; a bubble closed without its action forgets its request.
 

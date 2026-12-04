@@ -105,6 +105,30 @@ check "« La mise à jour a été annulée »" grep -qx 'La mise à jour a été
 check "the restart goes back, the snapshot named" grep -q 'retrouver ton système d.avant (instantané 41)\.$' "$root/notification"
 # check-language: allow-next-line
 check "with the action « Redémarrer »" grep -qx -- '--action=restart=Redémarrer' "$root/notification"
+# A failure offers Sherlock (lot A-32): his panel opens with a request written in it.
+cat >"$root/bin/launcher" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$FAKE_ROOT/launcher"
+STUB
+chmod +x "$root/bin/launcher"
+export SHERLOCKOS_BIN="$root/bin"
+echo explain >"$root/answer"
+check "error: a notification" "$notify" error
+# check-language: allow-next-line
+check "with the actions « Expliquer » and « Réparer »" \
+    grep -qx -- '--action=explain=Expliquer' "$root/notification"
+# check-language: allow-next-line
+check "and « Réparer »" grep -qx -- '--action=repair=Réparer' "$root/notification"
+check "explain: Sherlock's panel is asked, with --ask" grep -qx -- '--ask' "$root/launcher"
+# check-language: allow-next-line
+check "the request asks to change nothing" grep -q 'Ne change rien' "$root/launcher"
+echo repair >"$root/answer"
+check "problems: a notification" "$notify" problems 2 41
+# check-language: allow-next-line
+check "repair: the request asks for a repair" grep -q 'propose-moi de le réparer' "$root/launcher"
+echo installed-nothing >"$root/answer"
+check "installed: no Sherlock action" "$notify" installed 1
+check "without the action « Expliquer »" not grep -q -- '--action=explain' "$root/notification"
 check "an unknown kind is refused" not "$notify" whatever
 # shellcheck disable=SC2016 # not expanded, on purpose.
 check "a count that is not a number is not shown" "$notify" installed '$(reboot)'

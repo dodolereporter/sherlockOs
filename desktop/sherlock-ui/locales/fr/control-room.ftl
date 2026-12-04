@@ -51,6 +51,7 @@ cr-accessibility-about = Des mouvements, de la transparence et du contraste à t
 cr-default-apps = Applications par défaut
 cr-default-apps-about = Ce qui s'ouvre pour chaque sorte de fichier ou de lien.
 cr-sherlock = Sherlock
+cr-ask-sherlock = Demander à Sherlock
 cr-sherlock-about = Ce que Sherlock surveille pour toi.
 cr-presences = Présences
 cr-presence-panel = Dans son panneau

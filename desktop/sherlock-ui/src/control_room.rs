@@ -241,6 +241,9 @@ pub mod texts {
     pub const DEFAULT_APPS: Tr = Tr("cr-default-apps");
     pub const DEFAULT_APPS_ABOUT: Tr = Tr("cr-default-apps-about");
     pub const SHERLOCK: Tr = Tr("cr-sherlock");
+    /// The button in the header of every page (lot A-32): Sherlock's panel, « Aide-moi avec :
+    /// <page> » written in it.
+    pub const ASK_SHERLOCK: Tr = Tr("cr-ask-sherlock");
     pub const SHERLOCK_ABOUT: Tr = Tr("cr-sherlock-about");
 
     // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.

@@ -25,6 +25,7 @@ back="Pour revenir en arrière, choisis « Avant la mise à jour » dans le menu
 [[ -z "$snapshot" ]] || back="${back%.} (instantané $snapshot)."
 action=()
 urgency=normal
+failure=0
 case "$kind" in
     installed)
         # check-language: allow-next-line
@@ -54,6 +55,7 @@ case "$kind" in
         # check-language: allow-next-line
         body="Un service ne fonctionne plus comme avant. $back"
         urgency=critical
+        failure=1
         ;;
     error)
         # check-language: allow-next-line
@@ -61,6 +63,7 @@ case "$kind" in
         # check-language: allow-next-line
         body="Ton système n'a pas été modifié, ou il peut revenir en arrière. $back"
         urgency=critical
+        failure=1
         ;;
     rolled-back)
         # check-language: allow-next-line
@@ -73,6 +76,7 @@ case "$kind" in
         # check-language: allow-next-line
         action=(--action=restart=Redémarrer)
         urgency=critical
+        failure=1
         ;;
     pacnew)
         # check-language: allow-next-line
@@ -106,6 +110,20 @@ case "$kind" in
         ;;
 esac
 
+# A failure can be explained or repaired by Sherlock (lot A-32): his panel opens with the request
+# written in it, to send or not; nothing is done without his plan and the consent window.
+if [[ "$failure" == 1 ]]; then
+    # check-language: allow-next-line
+    action+=(--action=explain=Expliquer --action=repair=Réparer)
+fi
+# check-language: allow-next-line
+explain="La mise à jour de SherlockOS a échoué ou a posé un problème : explique-moi ce qui s'est passé, d'après son journal. Ne change rien."
+# check-language: allow-next-line
+repair="La mise à jour de SherlockOS a échoué ou a posé un problème : regarde ce qui s'est passé et propose-moi de le réparer."
+ask_sherlock() {
+    "${SHERLOCKOS_BIN:-/usr/lib/sherlockos}/launcher" --ask "$1" || true
+}
+
 options=(--app-name=SherlockOS --icon=system-software-update --urgency="$urgency")
 if [[ ${#action[@]} -eq 0 ]]; then
     notify-send "${options[@]}" "$title" "$body"
@@ -115,4 +133,6 @@ answer="$(notify-send "${options[@]}" "${action[@]}" --wait "$title" "$body")" |
 case "$answer" in
     restart) systemctl reboot ;;
     install) systemctl start --no-block sherlockos-update-now.service ;;
+    explain) ask_sherlock "$explain" ;;
+    repair) ask_sherlock "$repair" ;;
 esac

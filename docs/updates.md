@@ -319,14 +319,20 @@ by `notify-send` and our notification daemon:
 | Installed | « SherlockOS est à jour » | |
 | Installed, restart needed | « Redémarre pour finir la mise à jour » | « Redémarrer » (`systemctl reboot`) |
 | Downloaded, mode `notify` | « Mises à jour prêtes » | « Installer » |
-| A migration failed, gone back | « La mise à jour a été annulée », the snapshot named | « Redémarrer » |
-| Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | |
-| Failed | « La mise à jour a échoué », the snapshot named | |
+| A migration failed, gone back | « La mise à jour a été annulée », the snapshot named | « Redémarrer », « Expliquer », « Réparer » |
+| Installed, a problem after | « Mise à jour installée, avec un problème », the snapshot named | « Expliquer », « Réparer » |
+| Failed | « La mise à jour a échoué », the snapshot named | « Expliquer », « Réparer » |
 | Held back (kernel) | « Mise à jour en attente » | |
 | New firmware (fwupd) | « Nouveau firmware disponible », the number of devices, « Rien n'est installé sans ton accord » | |
 | `.pacnew` left to compare | « Fichiers de configuration à comparer », their number | |
 
 « Prêtes » and « en attente » are said once per release of the index, not at every run.
+
+On a failure (lot A-32), « Expliquer » and « Réparer » run `launcher --ask <request>`
+(`$SHERLOCKOS_BIN`, else `/usr/lib/sherlockos`): Sherlock's panel opens with the request written
+in it, which the user reads and sends or not. « Expliquer » asks him to say what happened from the
+journal and change nothing; « Réparer » asks him for a plan. Nothing runs without the consent
+window (`docs/sherlock-everywhere.md`).
 
 ## The upgrade test
 

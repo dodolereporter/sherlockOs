@@ -11,6 +11,8 @@ use sherlock_ui::{metrics, strings::top_bar as text};
 /// entry that does nothing would mislead (D-20f).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Sherlock's panel (lot A-32); its label says what he is doing (`head::menu_label`).
+    AskSherlock,
     About,
     Settings,
     Lock,
@@ -21,7 +23,8 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::AskSherlock,
         Self::About,
         Self::Settings,
         Self::Lock,
@@ -32,6 +35,7 @@ impl Action {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::AskSherlock => text::ASK_SHERLOCK.get(),
             Self::About => text::ABOUT.get(),
             Self::Settings => text::SETTINGS.get(),
             Self::Lock => text::LOCK.get(),
@@ -63,7 +67,7 @@ impl Action {
 
     /// First entry of a group: a separator comes before it.
     pub fn starts_group(self) -> bool {
-        self == Self::Lock
+        matches!(self, Self::About | Self::Lock)
     }
 }
 
@@ -184,25 +188,27 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous), Some(5));
+        assert_eq!(move_cursor(None, Key::Previous), Some(6));
         assert_eq!(move_cursor(Some(0), Key::Next), Some(1));
-        assert_eq!(move_cursor(Some(5), Key::Next), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous), Some(5));
+        assert_eq!(move_cursor(Some(6), Key::Next), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous), Some(6));
         assert_eq!(move_cursor(Some(3), Key::First), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last), Some(5));
+        assert_eq!(move_cursor(Some(3), Key::Last), Some(6));
     }
 
     #[test]
     fn the_menu_follows_the_design_board() {
         let labels: Vec<_> = Action::ALL.iter().map(|a| a.label()).collect();
-        assert_eq!(labels[0], "À propos de cet ordinateur");
-        assert_eq!(labels[3], "Changer d'utilisateur");
-        assert_eq!(labels[5], "Éteindre");
+        assert_eq!(labels[0], "Demander à Sherlock");
+        assert_eq!(labels[1], "À propos de cet ordinateur");
+        assert_eq!(labels[4], "Changer d'utilisateur");
+        assert_eq!(labels[6], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
-        // Menus board: 256 wide; header of 54, two separators of 9, six entries of 30 (the
-        // board's seven but the two not there yet, and « Changer d'utilisateur », ADR 0056),
-        // padding of 6, plus the gap of 6 below the bar.
-        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 18 + 180));
+        // Menus board: 256 wide; header of 54, three separators of 9 (under the header, before
+        // « À propos » and before « Verrouiller »), seven entries of 30 (the board's seven but
+        // the two not there yet, « Changer d'utilisateur », ADR 0056, and « Demander à
+        // Sherlock », lot A-32), padding of 6, plus the gap of 6 below the bar.
+        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 27 + 210));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.

@@ -696,7 +696,7 @@ that is neither the old one nor the new one.
 ## Sherlock menu
 
 It has the entries of the Menus board: a header with the user name and « Session ouverte »,
-then « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
+then « Demander à Sherlock » (lot A-32), « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
 (Super+L), « Changer d'utilisateur » (lot D-24p, ADR 0056), the compositor's shortcuts,
 « Fermer la session », « Éteindre ». Since D-36d they act. The
 board's « Mises à jour » and « Passer en mode jeu » are not shown since D-20f: nothing is behind
@@ -708,6 +708,8 @@ them yet, and an entry that does nothing misleads.
 | « Verrouiller » | The command of the « Verrouiller » button of the control centre (`loginctl lock-session`), at once |
 | « Changer d'utilisateur » | Starts `sherlockos-switch-user` (`$SHERLOCKOS_BIN`, as Control Room), in one click: it locks the session, then shows a login screen on a free console from 8 to 12 (`docs/greeter.md`). With a session on every console, the session is locked all the same, and its lock screen's own button says why |
 | « Fermer la session », « Éteindre » | A first click arms the entry, which reads « Reclique pour confirmer » under the veil, and the menu stays open; a second click at least 400 ms later (`CONFIRM_DELAY`, a double click only arms) runs the control centre's command. Another entry, Escape or a click elsewhere disarms it. A Mac asks before it logs out or powers off; this asks in the menu itself, where the click was |
+
+| « Demander à Sherlock » (first entry) | Opens Sherlock's panel through the launcher's service (`sherlock`, as a click on his head). It says what he is doing, read from his single state (`sherlock-state`): « Sherlock réfléchit », « Sherlock attend ton accord », « Sherlock a repéré un souci »… (lot A-32) |
 
 Every other entry closes the menu once it has run.
 

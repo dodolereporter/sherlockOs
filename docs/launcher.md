@@ -415,8 +415,10 @@ them (`sherlockos-session`). The service:
   two overlays never fight for the keyboard.
 - on `ask <request>` (lot A-22), opens Sherlock's panel, shown first if it was hidden, with
   `<request>` written in its field and not sent: the action « Sherlock peut s'en occuper » of
-  an alert of sherlockd. The request is one plain line of 512 bytes at most (`MAX_ASK`), without
-  control characters; anything else is refused (`unknown`).
+  an alert of sherlockd. The request is one plain line of 1024 bytes at most (`MAX_ASK`, `sherlock_ui::ask`), without
+  control characters; anything else is refused (`unknown`). `launcher --ask <request>` sends that
+  line and leaves (lot A-32): what the shell scripts use. Evidence, Control Room, the watchers and
+  the update notifier ask it too (`docs/sherlock-everywhere.md`).
 - on `sherlock` (lot A-24c), opens Sherlock's panel the same way, its field as it was left: a
   click on Sherlock's head in the bar, or on Sherlock in the dock (lot D-21o). Asked again while
   the panel shows Sherlock, it closes, as the shortcut does.

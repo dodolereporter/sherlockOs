@@ -2178,6 +2178,7 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
     set_thread_language(None);
 }
 
+mod ask;
 mod bar;
 mod containers;
 mod graphics;

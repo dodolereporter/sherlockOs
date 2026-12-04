@@ -12,6 +12,8 @@ bar-weekday-short = { $weekday ->
 }
 bar-date = { $weekday } { $day } { $month }
 bar-session-open = Signed in
+bar-ask-sherlock = Ask Sherlock
+bar-sherlock-alert = Sherlock spotted a problem
 bar-about = About This Computer
 bar-settings = Settings
 bar-lock = Lock
