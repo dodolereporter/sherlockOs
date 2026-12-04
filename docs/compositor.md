@@ -882,6 +882,15 @@ Captures (`tests/mission_control.rs`, ignored, Mesa's software renderer):
 `screenshots/projection-<size>-<language>-<theme>.png`, the bubble in
 `projection-plugged-…`, and the old panel in `projection-before-…`.
 
+### The pointer at the start (lot Q-163)
+
+The pointer starts at the centre of the primary screen, not at the top left corner of the space,
+at the login screen (`--greeter`) and in the session, which are this compositor. When a screen
+comes up, `State::home_pointer` puts it at the centre of the internal screen (`eDP`, `LVDS`,
+`DSI`), else of the first one. The internal screen coming up after another takes it, but only
+while nothing has moved the pointer; a second screen never does. It is a position, not an input:
+it neither wakes the screens nor counts as activity. `tests/pointer_home.rs`.
+
 ## XWayland
 
 XWayland is an X11 server that is also a Wayland client of the compositor. Each X11 window has
