@@ -55,10 +55,12 @@ printf '%s\n' 255 >"$work/sys/amdgpu_bl1/brightness"
 check "full brightness saved as 100" test "$(saved)" == 100
 check "written once: one line" test "$(grep -c '^sherlockos_backlight=' "$work/grubenv")" == 1
 rm "$work/grubenv"
+# shellcheck disable=SC2016
 check "no block of GRUB's: nothing written" bash -c '"$0" && test ! -e "$1"' "$save" "$work/grubenv"
 printf 'boot_success=1\n' >"$work/grubenv"
 rm -r "$work/sys"
 install -d "$work/sys"
+# shellcheck disable=SC2016
 check "no panel: nothing written" bash -c '"$0" && test -z "$(sed -n "s/^sherlockos_backlight=//p" "$1")"' "$save" "$work/grubenv"
 
 # GRUB's side: only a step of the list reaches the command line, whatever the block holds.
@@ -98,6 +100,7 @@ wait
 check "a panel that comes late is set" test "$(level late_bl)" == 30
 
 # The unit and the hook.
+# shellcheck disable=SC2016
 check "the unit waits for the modules and goes before plymouth" bash -c \
     'grep -q "^After=systemd-modules-load.service" "$0" && grep -q "^Before=plymouth-start.service" "$0"' "$here/../sherlockos-backlight.service"
 check "the unit never fails the boot" grep -q '^ExecStart=-/usr/lib/sherlockos/backlight' "$here/../sherlockos-backlight.service"
