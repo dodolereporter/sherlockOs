@@ -154,6 +154,33 @@ pub struct Launch {
     pub args: Vec<String>,
 }
 
+/// How the games of a background launcher start (`Source::configure`).
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// The dedicated card's offload variables, empty with one card (ADR 0062).
+    pub offload: Vec<(String, String)>,
+    /// Gives a launcher's command the environment the interface was started with.
+    pub prepare: fn(&mut Command) -> &mut Command,
+}
+
+/// How a game runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Runtime {
+    #[default]
+    Unknown,
+    Native,
+    /// Through a compatibility layer (Proton, Wine).
+    Compat,
+}
+
+/// What the interface shows of a game beyond its listing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Details {
+    pub runtime: Runtime,
+    /// Whether the prefix's Documents are the user's, when the game has a prefix.
+    pub documents_linked: Option<bool>,
+}
+
 /// A compatibility tool a game can run with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tool {
@@ -187,6 +214,10 @@ pub trait Source: Send + Sync + fmt::Debug {
     fn libraries(&self) -> Vec<Library> {
         Vec::new()
     }
+    /// The library `id` is installed in.
+    fn library_of(&self, _id: &Id) -> Option<PathBuf> {
+        None
+    }
     fn art(&self, _id: &Id, _art: Art) -> Option<PathBuf> {
         None
     }
@@ -207,8 +238,42 @@ pub trait Source: Send + Sync + fmt::Debug {
     fn start_background(&self) -> Result<(), Error> {
         Ok(())
     }
+    /// Shows the launcher's own sign-in, never ours (lot J-34): `true` starts it so that its
+    /// sign-in window opens, `false` closes it again while no account is signed in.
+    fn sign_in(&self, show: bool) -> Result<(), Error> {
+        if show {
+            self.start_background()
+        } else {
+            Ok(())
+        }
+    }
     /// How to start `id`; the caller spawns it with the environment it chooses.
     fn launch(&self, id: &Id) -> Result<Launch, Error>;
+    /// Opens the launcher itself, its own interface (ADR 0062, amended by lot J-32).
+    fn launcher(&self) -> Option<Launch> {
+        None
+    }
+    /// Opens `id`'s page in the launcher's own interface.
+    fn open_in_launcher(&self, _id: &Id) -> Option<Launch> {
+        None
+    }
+    /// The launcher's name, as its maker writes it (« Steam »).
+    fn name(&self) -> &'static str;
+    /// Every download under way, read at once (the interface asks every second).
+    fn downloads(&self) -> Vec<(Id, Progress)> {
+        Vec::new()
+    }
+    /// How the games of a launcher running in the background start: the dedicated card's
+    /// variables, and what the interface gives a child before its own environment narrowed.
+    fn configure(&mut self, _settings: &Settings) {}
+    /// What to do just before `id` starts: Steam links the prefix's Documents to `documents`.
+    fn before_launch(&self, _id: &Id, _documents: &Path) -> Result<(), Error> {
+        Ok(())
+    }
+    /// What the interface shows of `id` beyond its listing.
+    fn details(&self, _id: &Id) -> Details {
+        Details::default()
+    }
     /// The last `lines` of the log of `id`'s last run.
     fn log(&self, _id: &Id, _lines: usize) -> Option<Vec<String>> {
         None
@@ -226,6 +291,10 @@ pub trait Source: Send + Sync + fmt::Debug {
         _library: &Path,
         _moved: &mut dyn FnMut(u64),
     ) -> Result<(), Error> {
+        Err(Error::Unsupported(self.key()))
+    }
+    /// Ends the game `id` running, as its launcher's « Stop » does.
+    fn stop(&self, _id: &Id) -> Result<(), Error> {
         Err(Error::Unsupported(self.key()))
     }
     fn verify(&self, _id: &Id) -> Result<(), Error> {

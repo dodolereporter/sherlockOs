@@ -19,6 +19,7 @@ members = [
     "desktop/evidence",
     "desktop/games",
     "desktop/gpu-run",
+    "desktop/games-app",
     "desktop/greeter",
     "desktop/icon-theme",
     "desktop/install-engine",
