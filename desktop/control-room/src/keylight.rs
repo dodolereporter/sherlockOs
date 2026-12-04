@@ -308,13 +308,56 @@ pub fn parse_openrgb(said: &str) -> Vec<Listed> {
                     .iter()
                     .map(|(mode, _)| Effect {
                         word: mode.clone(),
-                        label: mode.clone(),
+                        label: openrgb_label(mode),
                     })
                     .collect(),
                 strength: Strength::Percent(100),
             },
         })
         .collect()
+}
+
+/// The name shown for an OpenRGB mode: the translated label of the effects the keyboard of the
+/// laptop has under the same name, else the mode's own name with a capital on each word.
+fn openrgb_label(mode: &str) -> String {
+    use cr::texts as t;
+    let key: String = mode
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    let known = match key.as_str() {
+        "static" => t::KEYLIGHT_STATIC,
+        "direct" => t::KEYLIGHT_DIRECT,
+        "breathing" | "breathe" => t::KEYLIGHT_BREATHE,
+        "rainbow" | "spectrumcycle" | "colorcycle" | "rainbowcycle" => t::KEYLIGHT_RAINBOW_CYCLE,
+        "rainbowwave" => t::KEYLIGHT_RAINBOW_WAVE,
+        "wave" | "colorwave" => t::KEYLIGHT_WAVE,
+        "pulse" => t::KEYLIGHT_PULSE,
+        "flashing" | "flash" => t::KEYLIGHT_FLASHING,
+        "reactive" => t::KEYLIGHT_REACTIVE,
+        "random" => t::KEYLIGHT_RANDOM,
+        "custom" => t::KEYLIGHT_CUSTOM,
+        "off" => t::KEYLIGHT_OFF,
+        _ => return title_case(mode),
+    };
+    known.get().to_owned()
+}
+
+/// `mode` with a capital letter on each word and the rest in lower case.
+fn title_case(mode: &str) -> String {
+    mode.split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first
+                    .to_uppercase()
+                    .chain(chars.flat_map(char::to_lowercase))
+                    .collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The modes of a `Modes:` line, each with whether it plays (it is between brackets).
@@ -474,6 +517,18 @@ mod tests {
             .collect();
         assert_eq!(modes, ["Direct", "Static", "Breathing", "Rainbow Wave"]);
         assert_eq!(wooting.device.effect, Some(1), "the mode playing");
+        sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::French));
+        let labels: Vec<_> = wooting
+            .device
+            .effects
+            .iter()
+            .map(|e| e.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            ["Direct", "Fixe", "Respiration", "Vague arc-en-ciel"]
+        );
+        assert_eq!(openrgb_label("neon GLOW"), "Neon Glow");
         assert!(!listed[1].keyboard);
         assert_eq!(parse_openrgb(""), vec![]);
         assert_eq!(parse_openrgb("no devices"), vec![]);

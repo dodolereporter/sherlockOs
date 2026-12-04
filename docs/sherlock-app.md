@@ -150,10 +150,10 @@ conversation deleted leaves its lines: the journal is the record of what Sherloc
   line where the first word is, unless it only repeats the title; « Rien trouvé. » otherwise.
   An answer for a query no longer typed is dropped. The field emptied, the list comes back.
 - **The header** of the conversation open: its title, « Renommer », « Supprimer ».
-- **« Renommer »** puts the title in a field, focused; Enter or « Garder » sends the new name
+- **« Renommer »** puts the title in a field, focused; Enter or « Enregistrer » sends the new name
   (the service keeps it on one line, 120 bytes at most). An empty name changes nothing.
-- **« Supprimer »** asks first: « Supprimer pour de bon », and the line « Le journal de ce que
-  Sherlock a fait reste : il ne s'efface pas. ». Confirmed, the service stops what runs there
+- **« Supprimer »** asks first: « Supprimer définitivement », and the line « Le journal des actions de Sherlock
+  est conservé. ». Confirmed, the service stops what runs there
   and removes the file; the window comes back to a new conversation, the list read again.
 
 ## Sherlock's words as Markdown (lot A-28d2)

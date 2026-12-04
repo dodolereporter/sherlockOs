@@ -354,7 +354,7 @@ impl App {
             }
             column = column.push(line);
         }
-        ui::card(column).width(Length::Fill).into()
+        ui::raised_card(column)
     }
 
     /// `card` whose title has `icon` before it (lot E-20d).
@@ -378,7 +378,7 @@ impl App {
             }
             column = column.push(line);
         }
-        ui::card(column).width(Length::Fill).into()
+        ui::raised_card(column)
     }
 
     /// A setting: its name and help on the left, its control on the right; in a narrow page,

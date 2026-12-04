@@ -1,6 +1,6 @@
 //! The sessions the screen can start, from the desktop entries of `wayland-sessions` in the data
 //! folders (`/usr/local/share` then `/usr/share`): `sherlockos.desktop`, the desktop of
-//! SherlockOS (« Bureau »), and the others (Plasma) as a way back, in a discreet list. The first
+//! SherlockOS (« Bureau »), `sherlockos-game.desktop`, the game mode (« Mode jeu »), and the others (Plasma) as a way back, in a discreet list. The first
 //! entry of an id wins, as in the XDG specification. Entries that are hidden, without a command,
 //! or whose `TryExec` is not there are left out.
 
@@ -11,6 +11,10 @@ use crate::users::read_bounded;
 
 /// The id of the session of SherlockOS (`desktop/compositor/session/sherlockos.desktop`).
 pub const SHERLOCKOS: &str = "sherlockos";
+
+/// The id of the game mode (`desktop/compositor/session/sherlockos-game.desktop`, ADR 0062): the
+/// second segment of the screen, never in the list of the other sessions.
+pub const GAME: &str = "sherlockos-game";
 
 /// The most entries read: a folder with more is not a folder of sessions.
 pub const MAX_ENTRIES: usize = 64;
@@ -90,9 +94,15 @@ pub fn list(folders: &[PathBuf]) -> Vec<Session> {
             }
         }
     }
+    // SherlockOS first, the game mode second, then the others.
+    let rank = |s: &Session| match s.id.as_str() {
+        SHERLOCKOS => 0,
+        GAME => 1,
+        _ => 2,
+    };
     sessions.sort_by(|a, b| {
-        (b.id == SHERLOCKOS)
-            .cmp(&(a.id == SHERLOCKOS))
+        rank(a)
+            .cmp(&rank(b))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     sessions
@@ -263,6 +273,20 @@ mod tests {
         let ids: Vec<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["sherlockos", "plasma"]);
         assert_eq!(sessions[0].name, "Older");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_game_mode_is_second_after_sherlockos() {
+        let dir = std::env::temp_dir().join(format!("greeter-game-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("plasma.desktop"), PLASMA).unwrap();
+        let game = OURS.replace("Name=SherlockOS", "Name=Mode jeu");
+        std::fs::write(dir.join("sherlockos-game.desktop"), game).unwrap();
+        std::fs::write(dir.join("sherlockos.desktop"), OURS).unwrap();
+        let sessions = list(std::slice::from_ref(&dir));
+        let ids: Vec<&str> = sessions.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, [SHERLOCKOS, GAME, "plasma"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

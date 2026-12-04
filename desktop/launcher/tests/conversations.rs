@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(client.list().unwrap().len(), 1);
         let input = std::fs::read_to_string(dir.join("input")).unwrap();
         assert!(input.contains("Il est 22 h.") && input.contains(id.as_str()));
-        // « Ouvrir dans Sherlock », in the panel's header: the application opens that
+        // « Continuer dans Sherlock », in the panel's header: the application opens that
         // conversation.
         launcher.sherlock = true;
         let mut ui = iced_test::simulator::Simulator::with_size(
@@ -135,7 +135,7 @@ mod tests {
             (sherlock_ui::launcher::WIDTH, launcher.height()),
             launcher.view_panel(),
         );
-        assert!(ui.find("Ouvrir dans Sherlock").is_ok());
+        assert!(ui.find("Continuer dans Sherlock").is_ok());
         drop(ui);
         let _ = launcher.update(Message::ContinueInApp);
         assert_eq!(
@@ -150,7 +150,7 @@ mod tests {
     }
 
     /// Lot A-31: a request that plans and calls tools answers in the panel too; the
-    /// application opens only on « Ouvrir dans Sherlock ».
+    /// application opens only on « Continuer dans Sherlock ».
     #[test]
     fn a_request_with_steps_answers_in_the_panel() {
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("launcher-hand-over");

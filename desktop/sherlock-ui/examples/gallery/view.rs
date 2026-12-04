@@ -374,7 +374,7 @@ fn states<'a>() -> Element<'a, Message> {
         }),
         ("Entrée destructive", |look| {
             let item = ui::menu_item(
-                "Mettre à la corbeille",
+                "Mettre à la Corbeille",
                 Trailing::Shortcut("Suppr"),
                 enabled(look),
             );
