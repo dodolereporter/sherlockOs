@@ -1567,19 +1567,36 @@ impl App {
             .direction(scrollable::Direction::Vertical(
                 scrollable::Scrollbar::hidden(),
             ))
-            .height(Length::Fill);
+            .height(Length::Shrink);
         let mut body = column![head, rows].spacing(look::SMALL_GAP);
         if let Some(notice) = &self.notice {
             body = body.push(muted(notice.as_str(), look::META_SIZE));
         }
-        body = body
-            .push(muted(t::NOTIFICATIONS_MUTED.get(), look::META_SIZE))
-            .push(self.quick_hints());
+        // What the game mode does meanwhile, and Sherlock's word, as the home's side panel.
+        let card = column![
+            row![
+                sherlock_ui::component::icon(
+                    sherlock_ui::icon::Icon::SoundMuted,
+                    look::QUICK_ICON,
+                    sherlock_ui::color::palette().text_secondary,
+                ),
+                muted(t::NOTIFICATIONS_MUTED.get(), look::META_SIZE),
+            ]
+            .spacing(look::TIGHT + 2.0)
+            .align_y(Alignment::Center),
+            container(label(t::QUICK_SHERLOCK.get(), look::SHERLOCK_SIZE))
+                .padding([look::TIGHT + 2.0, look::SMALL_GAP])
+                .width(Length::Fill)
+                .style(look::sherlock),
+        ]
+        .spacing(look::TIGHT + 2.0);
+        body = body.push(card).push(self.quick_hints());
+        // As tall as what it holds, on the right, centred.
         let panel = container(body)
             .padding(look::SHEET_PADDING)
             .width(look::QUICK_WIDTH)
-            .height(Length::Fill)
             .style(look::sheet);
+        let panel = container(panel).center_y(Length::Fill);
         let left: Part<'_> = match &self.quick_keyboard {
             Some((keyboard, network)) => container(
                 column![
@@ -1735,7 +1752,7 @@ impl App {
                 ),
                 false,
             ),
-            Item::Terminal => (self.tool(Icon::Inspector, t::TERMINAL.get()), false),
+            Item::Terminal => (self.terminal_tool(), false),
             Item::Desktop => (self.tool(Icon::Desktop, t::BACK_TO_DESKTOP.get()), false),
             Item::Quit => return self.held_quit(focused),
         };
@@ -1750,6 +1767,23 @@ impl App {
                 .height(look::QUICK_TOOL_HEIGHT)
         };
         cell.into()
+    }
+
+    /// The terminal's tool: the icon of SherlockOS's terminal, Inquiry.
+    fn terminal_tool<'a>(&self) -> Part<'a> {
+        let icon = sherlock_ui::app_icon::AppIcon::Inquiry.at(look::QUICK_ICON, 2.0);
+        column![
+            iced::widget::svg(iced::widget::svg::Handle::from_memory(icon.as_bytes()))
+                .width(look::QUICK_ICON + 4.0)
+                .height(look::QUICK_ICON + 4.0),
+            label(t::TERMINAL.get(), look::META_SIZE)
+                .font(typography::UI_MEDIUM)
+                .align_x(Alignment::Center),
+        ]
+        .spacing(look::TIGHT - 2.0)
+        .align_x(Alignment::Center)
+        .width(Length::Fill)
+        .into()
     }
 
     /// A tool of the menu: its icon over its name.

@@ -168,3 +168,4 @@ games-no-terminal = No terminal is installed.
 games-password-for = Password of { $network }
 games-notifications-muted = Notifications muted while playing
 games-battery-level = { $percent } %
+games-quick-sherlock = I stay quiet while you play.

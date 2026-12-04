@@ -797,6 +797,7 @@ pub mod text {
     pub const NO_TERMINAL: Tr = Tr("games-no-terminal");
     pub const PASSWORD_FOR: Tr = Tr("games-password-for");
     pub const NOTIFICATIONS_MUTED: Tr = Tr("games-notifications-muted");
+    pub const QUICK_SHERLOCK: Tr = Tr("games-quick-sherlock");
     pub const READY: Tr = Tr("games-ready");
     pub const CONTROLLER: Tr = Tr("games-controller");
     pub const CONTROLLER_SEEN: Tr = Tr("games-controller-seen");
