@@ -10,7 +10,7 @@ compositor-keep-awake-presentation = A presentation in progress
 
 ## Super + P
 compositor-projection-title = Project
-compositor-projection-laptop = Laptop screen only
+compositor-projection-laptop = Computer display only
 compositor-projection-duplicate = Duplicate
 compositor-projection-extend = Extend
 compositor-projection-second = External screen only
@@ -32,11 +32,11 @@ compositor-screenshot-saved-copied = { $file }, copied to the clipboard
 compositor-screenshot-file = Screenshot { $date } at { $time }.png
 compositor-screenshot-file-copy = Screenshot { $date } at { $time } ({ $copy }).png
 compositor-screenshot-copied = Screenshot copied
-compositor-screenshot-copied-body = It's in the clipboard.
+compositor-screenshot-copied-body = The screenshot is in the clipboard.
 compositor-screenshot-area = Area
 compositor-screenshot-window = Window
 compositor-screenshot-screen = Entire screen
-compositor-screenshot-timer-off = None
+compositor-screenshot-timer-off = Off
 compositor-screenshot-timer-three = 3 s
 compositor-screenshot-timer-ten = 10 s
 compositor-screenshot-copy-only = Copy only
@@ -54,5 +54,5 @@ compositor-screenshot-show-cursor = Show the pointer
 ## Light mode
 compositor-light-app = Settings
 compositor-light-title = Visual effects reduced
-compositor-light-body = This computer seems slow, so animations and transparency are lighter. You can bring them back in Settings › Accessibility.
+compositor-light-body = Animations and transparency are reduced to keep the computer responsive. You can restore them in Settings › Accessibility.
 compositor-light-open = Open Accessibility
