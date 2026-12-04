@@ -1,0 +1,4 @@
+# The default terminal of SherlockOS: Inquiry (lot T-01), for xdg-terminal-exec and for the
+# desktop's programs (mime_apps::terminals). A user's own list in ~/.config, which Control Room's
+# default applications page writes, comes first.
+inquiry.desktop

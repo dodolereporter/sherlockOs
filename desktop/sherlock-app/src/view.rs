@@ -327,8 +327,8 @@ impl App {
     }
 }
 
-/// The parts of a conversation, in order.
-fn thread(thread: &Thread) -> Element<'_, Message> {
+/// The parts of a conversation, in order: also Inquiry's panel of Sherlock (lot T-01).
+pub fn thread(thread: &Thread) -> Element<'_, Message> {
     let p = color::palette();
     let words = |said: &str| {
         text(said.to_owned())
