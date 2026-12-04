@@ -50,6 +50,8 @@ pub mod top_bar {
     pub const SESSION_OPEN: Tr = Tr("bar-session-open");
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
+    /// « Mises à jour »: opens Control Room's updates page, with a badge when some wait.
+    pub const UPDATES: Tr = Tr("bar-updates");
     pub const LOCK: Tr = Tr("bar-lock");
     /// « Changer d'utilisateur » (ADR 0056, lot D-24p).
     pub const SWITCH_USER: Tr = Tr("bar-switch-user");

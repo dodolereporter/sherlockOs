@@ -7,12 +7,14 @@ use sherlock_ui::component::Trailing;
 use sherlock_ui::surface::Elevation;
 use sherlock_ui::{metrics, strings::top_bar as text};
 
-/// The menu entries. What does not exist yet (the updates, the game mode) is not shown: an
+/// The menu entries. What does not exist yet (the game mode) is not shown: an
 /// entry that does nothing would mislead (D-20f).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     About,
     Settings,
+    /// « Mises à jour »: Control Room's updates page, a badge says how many wait.
+    Updates,
     Lock,
     /// « Changer d'utilisateur » (ADR 0056): `sherlockos-switch-user`, which locks first.
     SwitchUser,
@@ -22,9 +24,10 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::About,
         Self::Settings,
+        Self::Updates,
         Self::Lock,
         Self::SwitchUser,
         Self::LogOut,
@@ -36,6 +39,7 @@ impl Action {
         match self {
             Self::About => text::ABOUT.get(),
             Self::Settings => text::SETTINGS.get(),
+            Self::Updates => text::UPDATES.get(),
             Self::Lock => text::LOCK.get(),
             Self::SwitchUser => text::SWITCH_USER.get(),
             Self::LogOut => text::LOG_OUT.get(),
@@ -59,6 +63,7 @@ impl Action {
     pub fn page(self) -> Option<&'static str> {
         match self {
             Self::About => Some(crate::programs::ABOUT_PAGE),
+            Self::Updates => Some(crate::programs::UPDATES_PAGE),
             _ => None,
         }
     }
@@ -77,6 +82,21 @@ impl Action {
     pub fn starts_group(self) -> bool {
         self == Self::Lock
     }
+}
+
+/// How many updates wait, from the state the updater leaves (`available=N` of a result that is
+/// `available`): 0 when the file is missing or says nothing.
+pub fn pending_updates(state: &str) -> u32 {
+    let mut result = "";
+    let mut available = 0;
+    for (key, value) in state.lines().filter_map(|line| line.split_once('=')) {
+        match key {
+            "result" => result = value,
+            "available" => available = value.trim().parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if result == "available" { available } else { 0 }
 }
 
 /// Room around the menu in its surface. In software, only the gap below the bar: the surface
@@ -196,28 +216,38 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous), Some(6));
+        assert_eq!(move_cursor(None, Key::Previous), Some(7));
         assert_eq!(move_cursor(Some(0), Key::Next), Some(1));
-        assert_eq!(move_cursor(Some(6), Key::Next), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous), Some(6));
+        assert_eq!(move_cursor(Some(7), Key::Next), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous), Some(7));
         assert_eq!(move_cursor(Some(3), Key::First), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last), Some(6));
+        assert_eq!(move_cursor(Some(3), Key::Last), Some(7));
+    }
+
+    #[test]
+    fn the_updates_waiting_are_read_from_the_updater_state() {
+        assert_eq!(pending_updates("result=available\navailable=3\n"), 3);
+        // Once installed or up to date, an old count says nothing.
+        assert_eq!(pending_updates("result=installed\navailable=3\n"), 0);
+        assert_eq!(pending_updates(""), 0);
+        assert_eq!(pending_updates("result=available\navailable=x\n"), 0);
     }
 
     #[test]
     fn the_menu_follows_the_design_board() {
         let labels: Vec<_> = Action::ALL.iter().map(|a| a.label()).collect();
         assert_eq!(labels[0], "À propos de cet ordinateur");
-        assert_eq!(labels[3], "Changer d'utilisateur");
-        assert_eq!(labels[4], "Se déconnecter");
-        assert_eq!(labels[5], "Redémarrer");
-        assert_eq!(labels[6], "Éteindre");
+        assert_eq!(labels[2], "Mises à jour");
+        assert_eq!(labels[4], "Changer d'utilisateur");
+        assert_eq!(labels[5], "Se déconnecter");
+        assert_eq!(labels[6], "Redémarrer");
+        assert_eq!(labels[7], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
-        // Menus board: 256 wide; header of 54, two separators of 9, seven entries of 30 (the
-        // board's seven but the two not there yet, « Changer d'utilisateur » (ADR 0056) and
-        // « Redémarrer » (lot D-71) added),
+        // Menus board: 256 wide; header of 54, two separators of 9, eight entries of 30 (the
+        // board's seven but the game mode not there yet, « Changer d'utilisateur » (ADR 0056),
+        // « Se déconnecter » and « Redémarrer » (lot D-71) added),
         // padding of 6, plus the gap of 6 below the bar.
-        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 18 + 210));
+        assert_eq!(surface_size(margins(false)), (256, 6 + 12 + 54 + 18 + 240));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.

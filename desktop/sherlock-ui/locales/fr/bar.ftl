@@ -14,6 +14,7 @@ bar-date = { $weekday } { $day } { $month }
 bar-session-open = Session ouverte
 bar-about = À propos de cet ordinateur
 bar-settings = Réglages
+bar-updates = Mises à jour
 bar-lock = Verrouiller
 bar-switch-user = Changer d'utilisateur
 bar-log-out = Se déconnecter

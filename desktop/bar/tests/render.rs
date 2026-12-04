@@ -119,6 +119,12 @@ fn the_bar_and_its_menu_render_in_both_themes() {
             let mut state = sample();
             let ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
             assert_written(capture(ui, &format!("bar{suffix}")));
+            // Three updates wait: « Mises à jour » carries its badge.
+            let waiting = std::env::temp_dir().join(format!("bar-updates-{}", std::process::id()));
+            std::fs::write(&waiting, "result=available\navailable=3\n").expect("state");
+            state.updates_state = Some(waiting.clone());
+            state.read_updates();
+            let _ = std::fs::remove_file(&waiting);
             state.cursor = Some(1);
             let size = menu_size(&state);
             let ui = Simulator::with_size(bar::settings(), size, state.view_menu());

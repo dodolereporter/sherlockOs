@@ -114,6 +114,10 @@ pub struct Bar {
     pub swap: Option<(Panel, Unfold)>,
     /// The Sherlock menu unfolding from its button, or folding back before it closes.
     pub menu_unfold: Unfold,
+    /// The number of updates waiting, read when the menu opens; empty when none.
+    updates_badge: String,
+    /// Where the updater leaves its state, unless a test sets it.
+    pub updates_state: Option<std::path::PathBuf>,
     /// Width of each surface, as iced_exwlshell reports it: kept whoever comes first, the
     /// surface's size or its id (UI-02a).
     widths: HashMap<Id, f32>,
@@ -1083,6 +1087,7 @@ impl Bar {
         let id = Id::unique();
         self.menu = Some(id);
         self.cursor = None;
+        self.read_updates();
         self.menu_unfold = if self.animates() {
             Unfold::opening(animated::clock())
         } else {
@@ -1128,7 +1133,7 @@ impl Bar {
         }
         self.armed = None;
         let ran = match action {
-            Action::About | Action::Settings => {
+            Action::About | Action::Settings | Action::Updates => {
                 self.open_control_room(action.page());
                 Task::none()
             }
@@ -1569,6 +1574,22 @@ impl Bar {
         items
     }
 
+    /// Reads how many updates wait, for the badge of « Mises à jour ».
+    pub fn read_updates(&mut self) {
+        let path = self
+            .updates_state
+            .clone()
+            .unwrap_or_else(|| std::path::PathBuf::from("/var/lib/sherlockos-update/state"));
+        let waiting = std::fs::read_to_string(path)
+            .map(|state| menu::pending_updates(&state))
+            .unwrap_or(0);
+        self.updates_badge = if waiting == 0 {
+            String::new()
+        } else {
+            waiting.to_string()
+        };
+    }
+
     pub fn view_menu(&self) -> Element<'_, Message> {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
@@ -1593,7 +1614,13 @@ impl Bar {
                     action.label()
                 };
                 let press = action.enabled().then_some(Message::Activate(action));
-                let mut item = ui::menu_item(label, action.trailing(), press);
+                let trailing = match action {
+                    Action::Updates if !self.updates_badge.is_empty() => {
+                        ui::Trailing::Badge(self.updates_badge.as_str())
+                    }
+                    _ => action.trailing(),
+                };
+                let mut item = ui::menu_item(label, trailing, press);
                 if self.cursor == Some(i) || armed {
                     item = ui::open(item);
                 }
