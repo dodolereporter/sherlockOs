@@ -227,17 +227,17 @@ closing it gives the game its focus back. B, the guide button or Super + G close
 
 | Part | What it does | Through |
 | --- | --- | --- |
-| Son | The default output's volume, by 5 %; A mutes | `pactl` or `wpctl` (`system-services`) |
-| Luminosité | The screen's brightness, by 5 %, never below 5 % | logind |
-| Wi-Fi | On, off; A lists the networks around, a secured one asks its password on the on-screen keyboard | NetworkManager |
-| Bluetooth | On, off | BlueZ |
-| Limite d'images | None, 30, 40, 60, 90, 120 frames per second, at once in the game running | MangoHud |
-| Énergie | Économie, Équilibré, Performance | power-profiles-daemon |
-| Capture | The menu closes, then a screenshot of the screen, as Print Screen | the compositor |
-| Discord | Opens Discord over the game; absent, installs its Flatpak from Flathub first | `flatpak` |
-| Terminal | Opens SherlockOS's terminal when it is there (`sherlockos-terminal`), the session's otherwise, over the game | — |
-| Revenir au bureau | `sherlockos-mode desktop` | the session |
-| Quitter le jeu | Held 1.2 s: Steam's `reaper` of the game (`SteamLaunch AppId=<appid>`) is told to end, as Steam's « Arrêter » | `Source::stop` |
+| « Son » | The default output's volume, by 5 %; A mutes | `pactl` or `wpctl` (`system-services`) |
+| « Luminosité » | The screen's brightness, by 5 %, never below 5 % | logind |
+| « Wi-Fi » | On, off; A lists the networks around, a secured one asks its password on the on-screen keyboard | NetworkManager |
+| « Bluetooth » | On, off | BlueZ |
+| « Limite d'images » | None, 30, 40, 60, 90, 120 frames per second, at once in the game running | MangoHud |
+| « Énergie » | « Économie », « Équilibré », « Performance » | power-profiles-daemon |
+| « Capture » | The menu closes, then a screenshot of the screen, as Print Screen | the compositor |
+| « Discord » | Opens Discord over the game; absent, installs its Flatpak from Flathub first | `flatpak` |
+| « Terminal » | Opens SherlockOS's terminal when it is there (`sherlockos-terminal`), the session's otherwise, over the game | — |
+| « Revenir au bureau » | `sherlockos-mode desktop` | the session |
+| « Quitter le jeu » | Held 1.2 s: Steam's `reaper` of the game (`SteamLaunch AppId=<appid>`) is told to end, as Steam's « Arrêter » | `Source::stop` |
 
 The battery and the time are in its header; « Notifications coupées pendant le jeu » at its
 bottom (the game mode runs no notification daemon).
