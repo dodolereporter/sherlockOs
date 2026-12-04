@@ -146,6 +146,30 @@ The rules:
 The texts of each cause, fix and verdict are in `sherlock_ui::games_compat`
 (`locales/<lang>/games-compat.ftl`), by the keys above.
 
+## Integrate, never restrict (ADR 0062, amended by lot J-32)
+
+The game mode leads to the games; it never stands in front of them.
+
+- **The launchers as they are**: a « Lanceurs » shelf on the home opens a launcher (Modrinth App,
+  Prism Launcher, Heroic, Lutris, RSI Launcher, Steam's own interface) full screen inside our
+  frame; the Quick Access menu stays reachable and the left stick drives a virtual pointer.
+- **A shortcut, not a gate**: the library reads what the launchers create (a Modrinth App profile
+  is an entry with its cover). Each game has « Jouer », direct with the launcher hidden, and
+  « Ouvrir dans <lanceur> »; each source a setting « Lancer via le lanceur ».
+- **Never their data**: profiles, mods and accounts are the launcher's. The only files of Steam
+  we change are those of « What is changed » above.
+- **The desktop** shows the games and the launchers only with « Afficher les jeux et lanceurs
+  sur le Bureau », off by default.
+- **Hidden windows** only for a direct « Jouer »; a launcher opened by the user always shows.
+- **Look**: one artwork for every source (SteamGridDB when the source has none), a badge of the
+  source on each cover, our launch screen (blurred art, logo, the state read from the launcher's
+  logs), and what a launcher asks of the user as a card in our frame with our hints.
+
+| Part | When |
+| --- | --- |
+| « Lanceurs » shelf, « Ouvrir dans Steam », hidden windows only for « Jouer », the desktop setting, for Steam | Beta 3, where it costs little |
+| The other sources' entries (Modrinth App, Prism, Heroic, Lutris, RSI), SteamGridDB, the launch screen, the virtual pointer | Beta 4 |
+
 ## Tests
 
 `cargo test -p games`: the ids of every source and the hostile ones refused, Lutris' listing

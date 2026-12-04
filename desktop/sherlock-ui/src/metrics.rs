@@ -192,6 +192,11 @@ pub const MENU_SHADOW_LAYERS: [(f32, f32, f32); 3] =
 /// Crisp shadow of a floating panel or dialog, after `0 28px 70px rgba(3,8,18,0.55)`.
 pub const PANEL_SHADOW_LAYERS: [(f32, f32, f32); 3] =
     [(3.0, 1.0, 0.28), (10.0, 4.0, 0.15), (20.0, 8.0, 0.07)];
+/// Shadow of a card: a short, soft lift (vertical offset and blur), under that of a menu.
+pub const CARD_SHADOW_OFFSET: f32 = 3.0;
+pub const CARD_SHADOW_BLUR: f32 = 14.0;
+/// Crisp shadow of a card, for the software renderer.
+pub const CARD_SHADOW_LAYERS: [(f32, f32, f32); 2] = [(1.0, 0.0, 0.30), (3.0, 1.0, 0.12)];
 /// Menu entry: height, radius, side padding.
 pub const MENU_ITEM_HEIGHT: f32 = 30.0;
 pub const MENU_ITEM_RADIUS: f32 = 7.0;

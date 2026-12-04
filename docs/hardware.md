@@ -91,6 +91,17 @@ a program it says its usage and exits with 2, and 127 or 126 when the program ca
 The Applications view and the dock offer « Lancer avec la carte graphique dédiée » on a machine
 with a dedicated card, and an entry with `PrefersNonDefaultGPU=true` starts that way by itself.
 
+## The battery's charge limit (lot H-10)
+
+Where the firmware exposes `charge_control_end_threshold` (most ASUS, Lenovo, Framework and
+Dell laptops with a recent kernel), Control Room's « Énergie » page offers 60 %, 80 % and
+100 %. `sherlockos-hardware` ships `/usr/lib/sherlockos/sherlockos-charge-limit` (20 to 100,
+written into every battery that has the file), its polkit action `org.sherlockos.charge-limit`
+and `sherlockos-charge-limit.service`, which writes the kept value again at each start and does
+nothing until the user chose a limit. On an ASUS machine `asusd` (`asusctl battery limit`) is
+asked first and keeps its own value, so the two never fight. No migration: nothing is set until
+the user picks a limit.
+
 ## The drivers of the machine (lot S-23b)
 
 **At the installation.** The installer installs what `sherlockos-hardware-packages` names for the
