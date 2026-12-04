@@ -2,7 +2,7 @@
 //! its status, one sentence and the button of what to do; a spinner while a check is read, a
 //! button to read them all again, and one calm sentence when every one is green.
 
-use iced::widget::{row, space};
+use iced::widget::{container, row, space};
 use iced::{Alignment, Element};
 use sherlock_ui::component as ui;
 use sherlock_ui::control_room::texts as t;
@@ -10,6 +10,11 @@ use sherlock_ui::{color, metrics, typography};
 
 use crate::app::{App, Message};
 use crate::recommendations::{Action, Found, Level, MOST_NAMES, Msg, Run, Slot};
+
+/// The column of the status words, and the cell of the button beside it, right aligned: the
+/// same on every row.
+const STATUS_WIDTH: f32 = 70.0;
+const ACTION_WIDTH: f32 = 180.0;
 
 fn reco(message: Msg) -> Message {
     Message::Recommendations(message)
@@ -176,9 +181,14 @@ impl App {
                         Level::Todo => (t::RECO_TODO, p.amber_text),
                         Level::Attention => (t::RECO_ATTENTION, p.salmon_text),
                     };
-                    let status = ui::body(label.get())
-                        .font(typography::UI_MEDIUM)
-                        .color(tint);
+                    // A column of one width, so that the words line up whatever the button
+                    // beside them says.
+                    let status = container(
+                        ui::body(label.get())
+                            .font(typography::UI_MEDIUM)
+                            .color(tint),
+                    )
+                    .width(STATUS_WIDTH);
                     let mut line = row![status]
                         .spacing(metrics::GAP_ROW)
                         .align_y(Alignment::Center);
@@ -198,7 +208,14 @@ impl App {
                                 view.acting.is_none().then_some(reco(Msg::Act(*check)))
                             }
                         };
-                        line = line.push(ui::secondary_button(label, press));
+                        line = line.push(
+                            container(ui::secondary_button(label, press))
+                                .width(ACTION_WIDTH)
+                                .align_right(ACTION_WIDTH),
+                        );
+                    } else {
+                        // Nothing to do: the room of the button stays, as the right edge.
+                        line = line.push(space().width(ACTION_WIDTH));
                     }
                     rows.push(self.row(setting, width, help, line.into(), false));
                 }
