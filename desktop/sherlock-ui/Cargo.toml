@@ -16,6 +16,9 @@ iced = ["dep:iced", "dep:iced_renderer", "dep:wgpu", "dep:resvg"]
 # surface regions (lot D-37, ADR 0027): only the programs on layer-shell turn it on.
 # The opacity of that blur goes with `sherlock_glass_v1` (lot D-42, ADR 0051), on the connection of
 # the surfaces.
+# Sherlock's words as Markdown (lot A-31c), for his application and the launcher's panel:
+# iced's parser (pulldown-cmark, already pinned by the application).
+markdown = ["iced", "iced/markdown"]
 layer-shell = ["iced", "dep:iced_exwlshell", "dep:shell-protocol", "dep:wayland-client"]
 
 [dependencies]

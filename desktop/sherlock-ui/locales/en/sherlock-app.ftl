@@ -54,3 +54,7 @@ sherlock-app-project-invalid = This project cannot be kept: a name of one line, 
 sherlock-app-no-project = No project
 sherlock-app-from-launcher = launcher
 sherlock-app-project-folder-label = Folder
+sherlock-app-today = Today
+sherlock-app-yesterday = Yesterday
+sherlock-app-this-week = This week
+sherlock-app-older = Earlier
