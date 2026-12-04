@@ -125,8 +125,8 @@ entry with `PrefersNonDefaultGPU=true` starts that way by itself.
 ## Consequences
 
 - J-20 is this record. J-21: the `games` crate's reading of Steam (KeyValues, binary
-  `appinfo.vdf`, libraries, manifests, covers, Proton tools) and `sherlockos-gpu-run`. J-22: the
-  desktop's side (hidden launchers, « Mode jeu », the dedicated card action). J-23: the
+  `appinfo.vdf`, libraries, manifests, covers, Proton tools). J-22: the desktop's side (hidden
+  launchers, « Mode jeu », `sherlockos-gpu-run` and the dedicated card action). J-23: the
   `sherlockos-game` session, `sherlockos-mode`, the login screen's « Mode jeu », the compositor
   hiding Steam. J-24: the Games interface (library, install, queue, Proton, Documents). J-25:
   the game's surroundings (power profile, containers, sandboxes).
