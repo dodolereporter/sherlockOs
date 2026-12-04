@@ -182,6 +182,8 @@ Snapping:
 - F4 alone opens the applications view, and closes it when pressed again (lot D-41, see
   `docs/apps.md`): `$SHERLOCKOS_BIN/sherlockos-apps`, or `sherlockos-apps` in the `PATH`. F4 with
   a modifier (Alt + F4) still goes to the client.
+- Super + G (Alt + G nested) switches to the game mode, from the desktop (lot J-23, see "Session modes
+  and switching").
 - Super + comma (Alt + comma nested) opens Control Room, as Cmd + , opens the settings on macOS
   (lot Q-31): `$SHERLOCKOS_BIN/control-room`, or `control-room` in the `PATH`, the program
   « Réglages » of the bar's Sherlock menu starts too. The menu shows the shortcut beside the
@@ -2502,11 +2504,55 @@ launches the compositor, which launches the bar, the dock and the notification d
 is ready. They start again when they stop (ADR 0005), as long as the compositor
 is there, after 1, 2, 4, 8 then 16 seconds; one that stopped 5 times within 60 seconds is given
 up, with a line in the log (`session: … given up`).
-To remove the session: `sudo rm -r /usr/local/libexec/sherlockos /usr/local/share/sherlockos /usr/share/wayland-sessions/sherlockos.desktop /usr/local/share/applications/evidence.desktop`.
+To remove the session: `sudo rm -r /usr/local/libexec/sherlockos /usr/local/share/sherlockos /usr/share/wayland-sessions/sherlockos.desktop /usr/share/wayland-sessions/sherlockos-game.desktop /usr/local/share/applications/evidence.desktop`.
 
 Why `desktop/compositor/session/` and not `distro/`: these files start the compositor and the
 shell built from this workspace, and are tried on the author's Debian before the base exists.
 The package recipes of `distro/` will install them from here.
+
+### Session modes and switching (lot J-23, ADR 0062)
+
+Two session entries start the same script. `sherlockos.desktop` (« SherlockOS ») runs
+`sherlockos-session`, the desktop. `sherlockos-game.desktop` (`Name=Mode jeu`, `Name[en]=Game
+mode`) runs `sherlockos-session --game`: the compositor starts `sherlockos-games --session` alone,
+our full-screen Games interface, started again when it stops. No bar, dock, notification daemon,
+launcher, applications view, companion, Sherlock watchers, `sherlock-conversations` nor
+autostart; the polkit agent, the portals, the bus and the keyring stay. The programs read the mode
+in `SHERLOCKOS_MODE` (`game` or `desktop`). `sherlockos-games` comes with lot J-24: without it
+the script logs `sherlockos-games is not installed` and starts the desktop instead.
+
+**Switching without logging out.** The script runs the compositor in a loop. `sherlockos-mode
+game` or `sherlockos-mode desktop` (installed beside the script; `--current` prints the mode)
+validates its word, writes it whole or not at all in `$XDG_RUNTIME_DIR/sherlockos-next-mode`
+(`SHERLOCKOS_NEXT_MODE`), and stops there. The compositor looks for that file twice a second
+(`mode_switch.rs`) and stops as Ctrl + Alt + Backspace does; the script reads the file, removes
+it, and starts the compositor again in that mode, in the same logind session, without a password.
+The windows of the mode left are closed: the shell programs live in a process group of their own
+(`setsid`) that goes with the compositor. A file that holds another word ends the session as
+before. The script refuses, and the compositor ignores the file, while the session is locked
+(the lock mark exists): a compositor that stops while locked still ends the logind session, and
+is never restarted. `sherlockos-mode game` is also refused where `sherlockos-games` is missing,
+and outside a SherlockOS session.
+
+**The Games interface covers the screen.** In the game mode, the toplevel whose app id is
+`sherlockos-games` is made fullscreen when it first maps (the shell toolkit cannot ask for it): no
+bar, no rounded corners, no shadow; it has the keyboard, and gets it back when a game window
+closes. The games stay above it when they map.
+
+**Super + G** (Alt + G nested) runs `$SHERLOCKOS_BIN/sherlockos-mode game` from the desktop; in
+the game mode, and while locked, it does nothing.
+
+**Steam's windows** (`steam.rs`): a toplevel whose Wayland app id, or X11 class or instance, is
+exactly `steam` or `steamwebhelper` (case does not matter) is never shown nor given the keyboard,
+in both modes: an X11 one is mapped for the X server only, a Wayland one is taken out of the
+space at its first configure. The games Steam starts have their own class (`steam_app_<id>`) and
+are not matched. The exception is the sign-in: if `$XDG_RUNTIME_DIR/sherlockos-steam-signin` exists
+when the window maps, it shows like any window, centered. The Games interface creates that file
+while no account is signed in (ADR 0062).
+
+Tests: `tests/session.rs` runs the script with fake programs (the game mode alone, the fallback,
+the loop and the invalid file, the mode script); `steam.rs` and `mode_switch.rs` hold the unit
+tests of the matching rule and of the lock guard.
 
 ### D-Bus session bus (lot D-18d)
 

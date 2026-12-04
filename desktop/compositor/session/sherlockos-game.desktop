@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mode jeu
+Name[en]=Game mode
+Comment=Ta bibliothèque de jeux en plein écran, à la manette
+Comment[en]=Your game library in full screen, with a controller
+Exec=/usr/lib/sherlockos/sherlockos-session --game
+TryExec=/usr/lib/sherlockos/sherlockos-session
+DesktopNames=SherlockOS
