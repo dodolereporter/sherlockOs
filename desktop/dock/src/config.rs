@@ -20,7 +20,10 @@ struct Role {
 /// Desktop file id of Evidence, our file manager: `desktop/evidence/evidence.desktop`.
 pub const EVIDENCE: &str = "evidence";
 
-/// Files (Evidence, ours), terminal, editor, browser, games: the left part of the Dock board,
+/// Desktop file id of Inquiry, our terminal: `desktop/terminal/inquiry.desktop` (lot T-01).
+pub const INQUIRY: &str = "inquiry";
+
+/// Files (Evidence, ours), terminal (Inquiry, ours), editor, browser, games: the left part of the Dock board,
 /// with what is installed.
 const ROLES: [Role; 5] = [
     Role {
@@ -30,7 +33,7 @@ const ROLES: [Role; 5] = [
         category: Some("FileManager"),
     },
     Role {
-        ours: None,
+        ours: Some(INQUIRY),
         mime: None,
         preferred: &["org.kde.konsole", "org.gnome.Console", "org.gnome.Terminal"],
         category: Some("TerminalEmulator"),
