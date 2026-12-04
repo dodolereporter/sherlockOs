@@ -84,6 +84,10 @@ pub struct Bar {
     pub menu_margins: Padding,
     /// Menu entry highlighted by the keyboard or the pointer.
     pub cursor: Option<usize>,
+    /// « Mode jeu » is in the menu: `sherlockos-mode` is installed (ADR 0062).
+    pub game_mode: bool,
+    /// The menu asks whether to close the open windows for the game mode, with its two buttons.
+    pub game_ask: bool,
     /// The entry of the Sherlock menu waiting for its second click, and since when (D-36d).
     pub armed: Option<(Action, Instant)>,
     /// What the Sherlock menu starts: Control Room.
@@ -210,6 +214,9 @@ pub enum Message {
     MenuKey(menu::Key),
     Hover(usize),
     Activate(Action),
+    /// The two buttons of the question of the game mode.
+    GameModeGo,
+    GameModeCancel,
     SelectWorkspace(usize),
     Focus(Direction),
     /// A mouse button was pressed somewhere in the bar or its menu.
@@ -309,6 +316,7 @@ impl Bar {
         let bar = Self {
             user: user::current(),
             programs: crate::programs::Programs(std::sync::Arc::new(crate::programs::Spawn)),
+            game_mode: launcher::system::game_mode_program(|key| std::env::var_os(key)).is_some(),
             shell_events: Some(shell_events),
             quick: Quick::new(std::sync::Arc::new(session)),
             ..Self::default()
@@ -655,14 +663,33 @@ impl Bar {
             }
             Message::EntrySent(Ok(())) => {}
             Message::CloseAppMenus => return self.close_app_menus(),
+            // The question of the game mode: two buttons, Escape goes back to the entries.
+            Message::MenuKey(key) if self.menu_open() && self.game_ask => match key {
+                menu::Key::Close => self.cancel_game_mode(),
+                menu::Key::Activate => match self.cursor {
+                    Some(0) => return self.update(Message::GameModeGo),
+                    Some(_) => self.cancel_game_mode(),
+                    None => {}
+                },
+                menu::Key::Previous | menu::Key::Last => self.cursor = Some(1),
+                menu::Key::Next | menu::Key::First => self.cursor = Some(0),
+                menu::Key::Left | menu::Key::Right => {}
+            },
+            Message::GameModeGo => {
+                self.quick.run_now(launcher::source::Power::GameMode);
+                self.game_ask = false;
+                return self.close_menu();
+            }
+            Message::GameModeCancel => self.cancel_game_mode(),
             Message::MenuKey(key) if self.menu_open() => match key {
                 menu::Key::Close => return self.close_menu(),
                 menu::Key::Activate => {
-                    if let Some(action) = self.cursor.and_then(|i| Action::ALL.get(i)) {
+                    let actions = Action::shown(self.game_mode);
+                    if let Some(action) = self.cursor.and_then(|i| actions.get(i)) {
                         return self.update(Message::Activate(*action));
                     }
                 }
-                key => self.cursor = menu::move_cursor(self.cursor, key),
+                key => self.cursor = menu::move_cursor(self.cursor, key, self.game_mode),
             },
             Message::MenuKey(menu::Key::Activate) => {
                 if let Some(message) = self.activation() {
@@ -673,7 +700,9 @@ impl Bar {
             Message::MenuKey(_) => {}
             // An entry that does nothing yet takes no highlight.
             Message::Hover(index) => {
-                let usable = Action::ALL.get(index).is_some_and(|a| a.enabled());
+                let usable = Action::shown(self.game_mode)
+                    .get(index)
+                    .is_some_and(|a| a.enabled());
                 self.cursor = usable.then_some(index);
             }
             Message::Activate(action) => return self.activate(action),
@@ -689,7 +718,7 @@ impl Bar {
                     Direction::Next => menu::Key::Next,
                     Direction::Previous => menu::Key::Previous,
                 };
-                self.cursor = menu::move_cursor(self.cursor, key);
+                self.cursor = menu::move_cursor(self.cursor, key, self.game_mode);
             }
             Message::Focus(direction) => {
                 let count = self.targets().len();
@@ -1068,7 +1097,7 @@ impl Bar {
         };
         // The bar has been drawn by then: its renderer is known.
         self.menu_margins = menu::margins(surface::gpu_drawn() == Some(true));
-        let (width, height) = menu::surface_size(self.menu_margins);
+        let (width, height) = menu::surface_size(self.menu_margins, self.game_mode);
         let (x, y, anchor_width, anchor_height) = menu::anchor_rect(self.menu_margins);
         let settings = IcedNewPopupSettings::new(
             surface,
@@ -1088,7 +1117,7 @@ impl Bar {
         };
         // Only the menu takes the pointer: the transparent room for the shadow lies over the
         // bar, whose buttons stay reachable through it.
-        let (x, y, width, height) = menu::input_rect(self.menu_margins);
+        let (x, y, width, height) = menu::input_rect(self.menu_margins, self.game_mode);
         let region = RegionActionCB::new(move |region| {
             if let Err(error) = region.add(x, y, width, height) {
                 tracing::warn!(%error, "cannot limit the menu's input region");
@@ -1131,6 +1160,17 @@ impl Bar {
                 self.programs.start(crate::programs::CONTROL_ROOM);
                 Task::none()
             }
+            Action::GameMode => {
+                // Windows open (or not known): the menu asks first, with its two buttons.
+                let open = self.desktop.as_ref().and_then(Desktop::open_windows);
+                if open != Some(0) {
+                    self.game_ask = true;
+                    self.cursor = Some(0);
+                    return Task::none();
+                }
+                self.quick.run_now(Power::GameMode);
+                Task::none()
+            }
             Action::Lock => self
                 .quick
                 .update(quick::Message::Session(Power::Lock))
@@ -1151,7 +1191,14 @@ impl Bar {
         ran.chain(self.close_menu())
     }
 
+    /// Back from the question of the game mode to the entries.
+    fn cancel_game_mode(&mut self) {
+        self.game_ask = false;
+        self.cursor = None;
+    }
+
     fn close_menu(&mut self) -> Task<Message> {
+        self.game_ask = false;
         self.armed = None;
         self.cursor = None;
         if self.menu.is_some() && self.animates() {
@@ -1163,6 +1210,7 @@ impl Bar {
 
     /// Closes the popup of the menu at once.
     fn drop_menu(&mut self) -> Task<Message> {
+        self.game_ask = false;
         self.armed = None;
         self.cursor = None;
         self.menu_unfold = Unfold::default();
@@ -1562,7 +1610,35 @@ impl Bar {
                 ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
                 ui::menu_separator(),
             ];
-            for (i, action) in Action::ALL.into_iter().enumerate() {
+            if self.game_ask {
+                // « Tes fenêtres ouvertes vont se fermer. » and its two buttons.
+                let ask = [
+                    (strings::top_bar::GAME_MODE_GO.get(), Message::GameModeGo),
+                    (
+                        strings::top_bar::GAME_MODE_CANCEL.get(),
+                        Message::GameModeCancel,
+                    ),
+                ];
+                entries[0] = ui::menu_header(
+                    strings::top_bar::GAME_MODE.get(),
+                    strings::top_bar::GAME_MODE_ASK.get(),
+                );
+                for (i, (label, message)) in ask.into_iter().enumerate() {
+                    let mut item =
+                        ui::menu_item(label, sherlock_ui::component::Trailing::None, Some(message));
+                    if self.cursor == Some(i) {
+                        item = ui::open(item);
+                    }
+                    entries.push(mouse_area(item).on_enter(Message::Hover(i)).into());
+                }
+                let panel = ui::menu(entries, metrics::MENU_WIDTH).height(Length::Fill);
+                return opaque(surface::shadowed(
+                    panel,
+                    metrics::MENU_RADIUS,
+                    Elevation::Menu,
+                ));
+            }
+            for (i, action) in Action::shown(self.game_mode).into_iter().enumerate() {
                 if action.starts_group() {
                     entries.push(ui::menu_separator());
                 }
@@ -1729,7 +1805,7 @@ mod tests {
         let _ = bar.update(Message::Focus(Direction::Previous));
         assert_eq!(bar.cursor, Some(0));
         let _ = bar.update(Message::MenuKey(menu::Key::Last));
-        assert_eq!(bar.cursor, Some(Action::ALL.len() - 1));
+        assert_eq!(bar.cursor, Some(Action::shown(false).len() - 1));
     }
 
     #[test]
@@ -1846,6 +1922,75 @@ mod tests {
         let _ = bar.update(Message::Activate(Action::PowerOff));
         let _ = bar.update(Message::MenuKey(menu::Key::Close));
         assert!(bar.armed.is_none() && ran(&record).is_empty());
+    }
+
+    fn desktop_with(windows: Option<usize>) -> Desktop {
+        use crate::source::workspaces::{Group, Workspace};
+        Desktop {
+            groups: vec![Group {
+                outputs: Vec::new(),
+                workspaces: vec![Workspace {
+                    id: String::from("1"),
+                    name: None,
+                    active: true,
+                    windows,
+                }],
+            }],
+            live: true,
+            ..Desktop::default()
+        }
+    }
+
+    /// « Mode jeu » (ADR 0062): at once on an empty desktop, a question while windows are open
+    /// or not known, with its two buttons.
+    #[test]
+    fn the_game_mode_asks_first_while_windows_are_open() {
+        let (mut bar, record) = recorded();
+        bar.game_mode = true;
+        let _ = bar.update(Message::Desktop(desktop_with(Some(0))));
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        assert_eq!(ran(&record), ["GameMode"]);
+        assert!(!bar.menu_open());
+
+        for windows in [Some(2), None] {
+            let (mut bar, record) = recorded();
+            bar.game_mode = true;
+            let _ = bar.update(Message::Desktop(desktop_with(windows)));
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            assert!(bar.game_ask && bar.menu_open(), "{windows:?}");
+            assert!(ran(&record).is_empty());
+            // « Annuler », or Escape: back to the entries, nothing ran.
+            let _ = bar.update(Message::GameModeCancel);
+            assert!(!bar.game_ask && bar.menu_open());
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            let _ = bar.update(Message::MenuKey(menu::Key::Close));
+            assert!(!bar.game_ask && bar.menu_open() && ran(&record).is_empty());
+            // « Passer en mode jeu », by its button or by the keyboard.
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            let _ = bar.update(Message::GameModeGo);
+            assert_eq!(ran(&record), ["GameMode"]);
+            assert!(!bar.game_ask && !bar.menu_open());
+        }
+        let (mut bar, record) = recorded();
+        bar.game_mode = true;
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        assert_eq!(bar.cursor, Some(0));
+        let _ = bar.update(Message::MenuKey(menu::Key::Next));
+        assert_eq!(bar.cursor, Some(0));
+        let _ = bar.update(Message::MenuKey(menu::Key::Previous));
+        assert_eq!(bar.cursor, Some(1));
+        let _ = bar.update(Message::MenuKey(menu::Key::Activate));
+        assert!(!bar.game_ask && ran(&record).is_empty());
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        let _ = bar.update(Message::MenuKey(menu::Key::Activate));
+        assert_eq!(ran(&record), ["GameMode"]);
+    }
+
+    #[test]
+    fn open_windows_are_counted_over_the_workspaces() {
+        assert_eq!(desktop_with(Some(3)).open_windows(), Some(3));
+        assert_eq!(desktop_with(None).open_windows(), None);
+        assert_eq!(Desktop::default().open_windows(), None);
     }
 
     #[test]

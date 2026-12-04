@@ -699,8 +699,9 @@ It has the entries of the Menus board: a header with the user name and « Sessio
 then « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
 (Super+L), « Changer d'utilisateur » (lot D-24p, ADR 0056), the compositor's shortcuts,
 « Fermer la session », « Éteindre ». Since D-36d they act. The
-board's « Mises à jour » and « Passer en mode jeu » are not shown since D-20f: nothing is behind
-them yet, and an entry that does nothing misleads.
+board's « Mises à jour » is not shown since D-20f: nothing is behind it yet, and an entry that
+does nothing misleads. « Mode jeu » is shown, after « Réglages », since lot J-22 (ADR 0062), when
+`sherlockos-mode` is installed in `$SHERLOCKOS_BIN`; without it, no entry.
 
 | Entry | What it does |
 | --- | --- |
@@ -708,6 +709,8 @@ them yet, and an entry that does nothing misleads.
 | « Verrouiller » | The command of the « Verrouiller » button of the control centre (`loginctl lock-session`), at once |
 | « Changer d'utilisateur » | Starts `sherlockos-switch-user` (`$SHERLOCKOS_BIN`, as Control Room), in one click: it locks the session, then shows a login screen on a free console from 8 to 12 (`docs/greeter.md`). With a session on every console, the session is locked all the same, and its lock screen's own button says why |
 | « Fermer la session », « Éteindre » | A first click arms the entry, which reads « Reclique pour confirmer » under the veil, and the menu stays open; a second click at least 400 ms later (`CONFIRM_DELAY`, a double click only arms) runs the control centre's command. Another entry, Escape or a click elsewhere disarms it. A Mac asks before it logs out or powers off; this asks in the menu itself, where the click was |
+
+| « Mode jeu » | Runs `sherlockos-mode game` (`launcher::system::game_mode_program`), at once when no window is open on the desktop (`Desktop::open_windows`, from the workspaces' window counts). With windows open, or when the compositor does not say how many, the menu turns into a question: « Tes fenêtres ouvertes vont se fermer. » with « Passer en mode jeu » and « Annuler » (Escape goes back to the entries) |
 
 Every other entry closes the menu once it has run.
 
@@ -730,7 +733,7 @@ ring is drawn from that value and Enter activates that value, in the same update
 operations were tried first: under `iced_exwlshell` they are applied after the redraw, so the
 ring stayed one Tab behind the real focus and Enter activated the next button.
 
-The board also shows Super+G in the menu, which goes with the game mode, not there yet.
+The board also shows Super+G beside « Mode jeu »: the compositor does not bind it yet, so the menu does not show it until it does.
 
 ## Panels (D-20b, D-20c)
 

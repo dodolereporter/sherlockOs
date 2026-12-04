@@ -241,6 +241,8 @@ impl Builder<'_> {
                 continue;
             }
             match self.catalog.get(id) {
+                // Hidden, not removed: the list keeps it (ADR 0062).
+                Some(entry) if entry.is_game_related() => {}
                 Some(entry) => items.push(self.app(entry, true)),
                 None => tracing::warn!(id, "pinned application not installed"),
             }
@@ -257,7 +259,14 @@ impl Builder<'_> {
             if items.iter().any(|item| item.owns(&window.app_id)) {
                 continue;
             }
-            let item = match self.catalog.entries.iter().find(|e| e.owns(&window.app_id)) {
+            let owner = self.catalog.entries.iter().find(|e| e.owns(&window.app_id));
+            // A launcher or a game open on the desktop shows no icon (ADR 0062).
+            if owner.is_some_and(DesktopEntry::is_game_related)
+                || mime_apps::games::is_game_window(&window.app_id)
+            {
+                continue;
+            }
+            let item = match owner {
                 Some(entry) => self.app(entry, false),
                 None => Item {
                     kind: Kind::Window(window.app_id.clone()),
@@ -421,6 +430,71 @@ mod tests {
         );
         // Glyphs are looked up once per application.
         assert_eq!(glyphs.len(), 3);
+    }
+
+    /// Writes the desktop entries `files` (name, text) in a data folder of its own.
+    fn data_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let data = std::env::temp_dir().join(format!("dock-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let applications = data.join("applications");
+        std::fs::create_dir_all(&applications).expect("folder");
+        for (file, text) in files {
+            std::fs::write(applications.join(file), text).expect("entry");
+        }
+        data
+    }
+
+    fn entry(name: &str, exec: &str, extra: &str) -> String {
+        format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\n{extra}")
+    }
+
+    #[test]
+    fn launchers_and_games_have_no_icon_but_stay_in_the_pinned_list() {
+        let data = data_with(
+            "hidden-games",
+            &[
+                (
+                    "steam.desktop",
+                    &entry("Steam", "steam %U", "Categories=Network;\n"),
+                ),
+                (
+                    "fun.desktop",
+                    &entry("Fun", "fun", "Categories=Game;ActionGame;\n"),
+                ),
+                (
+                    "fun-url.desktop",
+                    &entry("Fun URL", "steam steam://rungameid/10", ""),
+                ),
+                (
+                    "notes.desktop",
+                    &entry("Notes", "notes", "Categories=Utility;\n"),
+                ),
+            ],
+        );
+        let catalog = Catalog::load(std::slice::from_ref(&data));
+        let lookup = IconLookup::new(std::slice::from_ref(&data), None, None);
+        let mut glyphs = HashMap::new();
+        let mut builder = Builder {
+            applications: false,
+            sherlock: false,
+            trash: None,
+            stack: None,
+            catalog: &catalog,
+            lookup: &lookup,
+            icon_size: 88,
+            glyphs: &mut glyphs,
+        };
+        let pinned: Vec<String> = ["steam", "fun", "fun-url", "notes"]
+            .map(String::from)
+            .to_vec();
+        let (items, _) = builder.build(&pinned, None);
+        assert_eq!(names(&items), ["Notes"]);
+        // A running launcher or game has no icon either: its entry, or its Proton class.
+        let Placeholder(windows) =
+            Placeholder::new("steam,fun,steam_app_220,steamwebhelper,notes", None);
+        let (items, _) = builder.build(&[], Some(&windows));
+        assert_eq!(names(&items), ["Notes"]);
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

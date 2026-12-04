@@ -25,6 +25,8 @@ pub struct Apps {
     icon_size: (u32, u32),
     /// Icons already looked up, by icon name.
     found: Mutex<HashMap<String, Option<PathBuf>>>,
+    /// `sherlockos-gpu-run`, when the machine has a dedicated card.
+    gpu_run: Option<PathBuf>,
 }
 
 impl Apps {
@@ -37,7 +39,12 @@ impl Apps {
     pub fn new(entries: Vec<DesktopEntry>, terminal: Option<Vec<OsString>>) -> Self {
         let applications: Vec<DesktopEntry> = entries
             .into_iter()
-            .filter(|app| !app.no_display && (!app.terminal || terminal.is_some()))
+            .filter(|app| {
+                !app.no_display
+                    && (!app.terminal || terminal.is_some())
+                    // The launchers and the games belong to the game mode (ADR 0062).
+                    && !app.is_game_related()
+            })
             .collect();
         let names = applications
             .iter()
@@ -54,6 +61,7 @@ impl Apps {
             icons: None,
             icon_size: (look::APP_ICON as u32, look::ICON_SCALE),
             found: Mutex::default(),
+            gpu_run: None,
         }
     }
 
@@ -89,12 +97,29 @@ impl Apps {
     /// its `Path`.
     pub fn start(&self, app: &DesktopEntry) -> Option<Command> {
         let (program, args) = self.catalog.command(app, &[])?;
-        Some(Command {
+        let command = Command {
             program,
             args,
             dir: app.working_dir.clone(),
             app: Some(app.id.clone()),
+        };
+        // `PrefersNonDefaultGPU=true`: on the dedicated card, when the machine has one.
+        Some(match &self.gpu_run {
+            Some(gpu_run) if app.prefers_dedicated_gpu => command.on_dedicated_gpu(gpu_run),
+            _ => command,
         })
+    }
+
+    /// What starts the dedicated card's programs (`sherlockos-gpu-run`), when the machine has
+    /// such a card: the entries that prefer it start through it.
+    pub fn with_gpu_run(mut self, gpu_run: Option<PathBuf>) -> Self {
+        self.gpu_run = gpu_run;
+        self
+    }
+
+    /// `sherlockos-gpu-run`, when the machine has a dedicated card (read from `/sys/class/drm`).
+    pub fn detect_gpu_run() -> Option<PathBuf> {
+        dock::launch::dedicated_runner()
     }
 
     pub fn len(&self) -> usize {
@@ -144,5 +169,89 @@ impl Source for Apps {
             })
             .take(limit)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(id: &str, name: &str, exec: &str, extra: &str) -> DesktopEntry {
+        let text = format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\n{extra}");
+        let path = PathBuf::from(format!("/apps/{id}"));
+        mime_apps::entry::parse(id, &path, &text, &[]).expect("a valid entry")
+    }
+
+    fn titles(apps: &Apps, query: &str) -> Vec<String> {
+        apps.search(&Query::new(query), 20)
+            .into_iter()
+            .map(|hit| hit.title)
+            .collect()
+    }
+
+    #[test]
+    fn games_and_launchers_are_not_listed_nor_found() {
+        let apps = Apps::new(
+            vec![
+                entry(
+                    "steam.desktop",
+                    "Steam",
+                    "steam %U",
+                    "Categories=Network;\n",
+                ),
+                entry(
+                    "a.desktop",
+                    "Alpha Game",
+                    "alpha",
+                    "Categories=Game;ActionGame;\n",
+                ),
+                entry("b.desktop", "Alpha Link", "steam steam://rungameid/7", ""),
+                entry(
+                    "heroic.desktop",
+                    "Alpha Heroic",
+                    "heroic heroic://launch/x",
+                    "",
+                ),
+                entry("c.desktop", "Alpha Notes", "notes", "Categories=Utility;\n"),
+            ],
+            None,
+        );
+        assert_eq!(apps.len(), 1);
+        assert_eq!(titles(&apps, "alpha"), ["Alpha Notes"]);
+        assert!(titles(&apps, "steam").is_empty());
+        assert_eq!(apps.entries().count(), 1);
+    }
+
+    #[test]
+    fn an_entry_that_prefers_the_dedicated_card_starts_through_gpu_run() {
+        let entries = || {
+            vec![
+                entry("plain.desktop", "Plain", "plain --x", ""),
+                entry(
+                    "greedy.desktop",
+                    "Greedy",
+                    "greedy --y",
+                    "PrefersNonDefaultGPU=true\n",
+                ),
+            ]
+        };
+        let command = |apps: &Apps, id: &str| {
+            let (app, _) = apps.entries().find(|(app, _)| app.id == id).expect("entry");
+            apps.start(app).expect("a command")
+        };
+        // A machine without a dedicated card: unchanged.
+        let without = Apps::new(entries(), None);
+        assert_eq!(command(&without, "greedy.desktop").program, "greedy");
+        let runner = PathBuf::from("/usr/lib/sherlockos/sherlockos-gpu-run");
+        let with = Apps::new(entries(), None).with_gpu_run(Some(runner.clone()));
+        let greedy = command(&with, "greedy.desktop");
+        assert_eq!(greedy.program, runner.as_os_str());
+        assert_eq!(greedy.args, ["greedy", "--y"]);
+        assert_eq!(greedy.app.as_deref(), Some("greedy.desktop"));
+        let plain = command(&with, "plain.desktop");
+        assert_eq!(
+            (plain.program.as_os_str(), plain.args),
+            ("plain".as_ref(), vec!["--x".into()])
+        );
     }
 }

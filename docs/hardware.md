@@ -72,6 +72,25 @@ never given NVIDIA's modules: the system image has the kernels without them.
 the list against fake `/sys` folders: QEMU, an AMD machine, the reference laptop, NVIDIA desktops
 of each generation, an NVIDIA sound chip alone, Broadcom's and Marvell's cards.
 
+## Running a program on the dedicated card (ADR 0062, lot J-22)
+
+`sherlockos-gpu-run <program> [arguments]` is SherlockOS's `prime-run`. It reads the machine's
+cards from `/sys/class/drm` (`sherlock_ui::gpu::dedicated`, never `lspci`, which would wake the
+card) and starts the program with the offload variables of the card that does not drive the screen:
+
+| Card | Variables |
+| --- | --- |
+| Bound to `nvidia` | `__NV_PRIME_RENDER_OFFLOAD=1`, `__VK_LAYER_NV_optimus=NVIDIA_only`, `__GLX_VENDOR_LIBRARY_NAME=nvidia` |
+| Another one (`amdgpu`, `i915`, `nouveau`…) | `DRI_PRIME=1` |
+| None (a single card, or no card that is clearly the screen's) | nothing: the program starts unchanged |
+
+With a dedicated card it also removes what the shell's renderer choice sets (ADR 0018):
+`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `WGPU_BACKEND`, `WGPU_POWER_PREF`, `ICED_BACKEND`, so that
+the Vulkan loader sees every driver. The program replaces `sherlockos-gpu-run` (`exec`); without
+a program it says its usage and exits with 2, and 127 or 126 when the program cannot be started.
+The Applications view and the dock offer « Lancer avec la carte graphique dédiée » on a machine
+with a dedicated card, and an entry with `PrefersNonDefaultGPU=true` starts that way by itself.
+
 ## The drivers of the machine (lot S-23b)
 
 **At the installation.** The installer installs what `sherlockos-hardware-packages` names for the

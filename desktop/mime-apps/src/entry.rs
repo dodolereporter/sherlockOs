@@ -31,6 +31,8 @@ pub struct DesktopEntry {
     pub terminal: bool,
     /// Program that must exist for the entry to be shown (`TryExec`).
     pub try_exec: Option<String>,
+    /// `PrefersNonDefaultGPU`: the application runs on the dedicated card (ADR 0062).
+    pub prefers_dedicated_gpu: bool,
 }
 
 /// A program name or path that can be run: an executable file, found in `PATH` when the name
@@ -155,6 +157,7 @@ pub fn parse(id: &str, path: &Path, text: &str, locales: &[String]) -> Option<De
         no_display: flag("NoDisplay"),
         terminal: flag("Terminal"),
         try_exec: get("TryExec").map(unescape).filter(|t| !t.is_empty()),
+        prefers_dedicated_gpu: flag("PrefersNonDefaultGPU"),
     })
 }
 
@@ -265,6 +268,11 @@ fn split(exec: &str) -> Vec<String> {
 }
 
 impl DesktopEntry {
+    /// Whether the entry is a game or a game launcher, which the desktop does not show.
+    pub fn is_game_related(&self) -> bool {
+        crate::games::is_game_related(&self.id, &self.categories, &self.exec)
+    }
+
     /// The program and arguments that open `files`, field codes expanded: `%f`/`%u` take
     /// one file, `%F`/`%U` all of them, `%i` the icon, `%c` the name, `%k` the entry's path,
     /// `%%` a percent sign; deprecated codes are dropped. Nothing goes through a shell.
@@ -384,6 +392,17 @@ mod tests {
     }
 
     #[test]
+    fn the_dedicated_card_preference_is_read() {
+        let read = |extra: &str| {
+            let text = format!("[Desktop Entry]\nType=Application\nName=A\nExec=a\n{extra}");
+            parse("a.desktop", Path::new("/a.desktop"), &text, &[]).map(|e| e.prefers_dedicated_gpu)
+        };
+        assert_eq!(read("PrefersNonDefaultGPU=true\n"), Some(true));
+        assert_eq!(read("PrefersNonDefaultGPU=false\n"), Some(false));
+        assert_eq!(read(""), Some(false));
+    }
+
+    #[test]
     fn exec_lines_expand_without_a_shell() {
         let app = DesktopEntry {
             id: "a.desktop".into(),
@@ -399,6 +418,7 @@ mod tests {
             no_display: false,
             terminal: false,
             try_exec: None,
+            prefers_dedicated_gpu: false,
         };
         let files = [PathBuf::from("/tmp/a b.txt"), PathBuf::from("/tmp/c.txt")];
         let (program, args) = app.command(&files).expect("command");

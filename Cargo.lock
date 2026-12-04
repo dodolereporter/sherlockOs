@@ -1669,6 +1669,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpu-run"
+version = "2027.0.0"
+dependencies = [
+ "sherlock-ui",
+]
+
+[[package]]
 name = "greeter"
 version = "2027.0.0"
 dependencies = [

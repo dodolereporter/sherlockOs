@@ -226,6 +226,15 @@ double click or a key bounce only arms the command. Moving the selection, typing
 the files' walk cancels it. Without a session given (tests, or
 `Launcher::new` alone), `NoSession` refuses every command and the launcher stays open.
 
+« Mode jeu » (ADR 0062, lot J-22) is a fifth command, found by `jeu`, `jeux`, `game`, `games`,
+`steam` and `gaming` (or by its name, « mode »). It runs `sherlockos-mode game` from
+`$SHERLOCKOS_BIN` (`system::game_mode_program`); when that script is not installed, the command is
+not offered. It asks for the second Enter like the others, and its line says why: « Tes fenêtres
+ouvertes vont se fermer. » The games and their launchers are not among the applications found
+(`Apps::new` drops what `mime_apps::games::is_game_related` names, `docs/apps.md`), and an entry
+with `PrefersNonDefaultGPU=true` starts through `sherlockos-gpu-run` (`docs/hardware.md`) on a
+machine with a dedicated card.
+
 ### Files
 
 The personal folder (`$HOME`) is walked once, on a thread of its own, as the launcher opens:

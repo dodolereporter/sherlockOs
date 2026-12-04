@@ -106,7 +106,7 @@ fn bar_size() -> (f32, f32) {
 }
 
 fn menu_size(state: &Bar) -> (f32, f32) {
-    let (width, height) = menu::surface_size(state.menu_margins);
+    let (width, height) = menu::surface_size(state.menu_margins, false);
     (width as f32, height as f32)
 }
 

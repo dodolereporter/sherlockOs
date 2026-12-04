@@ -18,6 +18,8 @@ pub enum Entry {
     Open,
     /// Starts it again for a new window: its « new window » action, or its `Exec`.
     NewWindow,
+    /// Starts the application on the dedicated graphics card (ADR 0062).
+    OnDedicatedGpu,
     /// Runs the action of this index in `DesktopEntry::actions`.
     Action(usize),
     /// Adds an open application to the pinned list.
@@ -102,6 +104,8 @@ pub struct Abilities {
     pub evidence: bool,
     /// The source can force its windows' process to quit (`sherlock_shell_v1` version 6).
     pub force: bool,
+    /// The machine has a dedicated graphics card and the icon has a command to start on it.
+    pub dedicated_gpu: bool,
 }
 
 /// A window listed at the top of the menu.
@@ -136,6 +140,13 @@ pub fn entries(can: Abilities, windows: &[Listed], actions: &[(usize, String)]) 
             .iter()
             .map(|(index, name)| Line::new(Entry::Action(*index), name.clone(), can.launch)),
     );
+    if can.dedicated_gpu {
+        lines.push(Line::new(
+            Entry::OnDedicatedGpu,
+            text::ON_DEDICATED_GPU,
+            can.launch,
+        ));
+    }
     // « Options », as the submenu of macOS: what is kept, checked (lot D-21i).
     lines.push(Line::new(Entry::Options, text::OPTIONS, false).group());
     lines.push(if can.keep {
@@ -395,6 +406,7 @@ mod tests {
         autostart: Some(false),
         evidence: true,
         force: false,
+        dedicated_gpu: false,
     };
 
     fn labels(lines: &[Line]) -> Vec<(&str, bool)> {
@@ -440,6 +452,31 @@ mod tests {
             .map(|l| l.label.as_str())
             .collect();
         assert_eq!(enabled, ["Garder dans le Dock"]);
+    }
+
+    #[test]
+    fn the_dedicated_card_entry_is_there_only_with_a_dedicated_card() {
+        let labels_of = |can| -> Vec<String> {
+            entries(can, &[], &[])
+                .into_iter()
+                .map(|l| l.label)
+                .collect()
+        };
+        let without = labels_of(APP);
+        assert!(!without.iter().any(|l| l.contains("carte graphique")));
+        let with = Abilities {
+            dedicated_gpu: true,
+            ..APP
+        };
+        let lines = entries(with, &[], &[]);
+        let at = lines
+            .iter()
+            .position(|l| l.entry == Entry::OnDedicatedGpu)
+            .expect("the entry");
+        assert_eq!(lines[at].label, "Lancer avec la carte graphique dédiée");
+        assert!(lines[at].enabled);
+        // After the actions of the application, before its options.
+        assert_eq!(lines[at + 1].entry, Entry::Options);
     }
 
     #[test]

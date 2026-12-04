@@ -10,7 +10,7 @@ applications=/usr/local/share/applications
 # The application icons, a hicolor theme that only the session sees (sherlockos-session puts
 # this folder first in XDG_DATA_DIRS).
 data=/usr/local/share/sherlockos
-programs="compositor bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion notifications evidence sherlockos-lock control-room sherlockos-autostart sherlock-portal sherlockd sherlock-app sherlock-conversations"
+programs="compositor bar dock launcher sherlockos-apps sherlockos-gpu-run sherlockos-clipboard sherlockos-companion notifications evidence sherlockos-lock control-room sherlockos-autostart sherlock-portal sherlockd sherlock-app sherlock-conversations"
 
 icons=/usr/local/share/icons
 themes="sherlockos sherlockos-light"

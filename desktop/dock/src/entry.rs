@@ -37,6 +37,8 @@ pub struct DesktopEntry {
     pub actions: Vec<Action>,
     /// `MimeType`: the types of the files it opens, which may be dropped on its icon (lot D-21n).
     pub mime_types: Vec<String>,
+    /// `PrefersNonDefaultGPU`: it starts on the dedicated card (ADR 0062).
+    pub prefers_dedicated_gpu: bool,
 }
 
 /// An action of a desktop entry (`[Desktop Action …]`).
@@ -91,6 +93,7 @@ impl DesktopEntry {
             new_window,
             actions,
             mime_types: file.list(ENTRY, "MimeType"),
+            prefers_dedicated_gpu: file.flag(ENTRY, "PrefersNonDefaultGPU"),
         })
     }
 
@@ -98,6 +101,16 @@ impl DesktopEntry {
     /// own entry.
     pub fn other_actions(&self) -> impl Iterator<Item = &Action> {
         self.actions.iter().filter(|a| !is_new_window(&a.id))
+    }
+
+    /// Whether the entry is a game or a game launcher, which the dock does not show (ADR 0062):
+    /// it stays in the pinned list, unseen.
+    pub fn is_game_related(&self) -> bool {
+        mime_apps::games::is_game_related(
+            &self.id,
+            &self.categories,
+            self.exec.as_deref().unwrap_or(""),
+        )
     }
 
     /// Whether the entry counts: not deleted, and its `TryExec` program exists.

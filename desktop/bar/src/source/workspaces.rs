@@ -113,6 +113,20 @@ pub struct Workspace {
     pub windows: Option<usize>,
 }
 
+impl Desktop {
+    /// How many windows are open on the desktop, minimized ones included; `None` while a
+    /// workspace does not say (the placeholder), or without workspaces.
+    pub fn open_windows(&self) -> Option<usize> {
+        let mut total = 0;
+        let mut any = false;
+        for workspace in self.groups.iter().flat_map(|g| &g.workspaces) {
+            total += workspace.windows?;
+            any = true;
+        }
+        any.then_some(total)
+    }
+}
+
 impl Workspace {
     /// Holds windows, or may: the placeholder does not know.
     pub fn occupied(&self) -> bool {
