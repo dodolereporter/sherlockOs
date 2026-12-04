@@ -151,7 +151,8 @@ mod tests {
             ("Sherlock", "Un service est en panne")
         );
         assert!(body.contains("cups.service"));
-        assert_eq!(actions, ["sherlock", "Sherlock peut s'en occuper"]);
+        // An error says what it is, or has it repaired (lot A-32).
+        assert_eq!(actions, ["explain", "Expliquer", "repair", "Réparer"]);
 
         let emit = |member: &str, body: &(u32, &str)| {
             daemon
@@ -160,14 +161,35 @@ mod tests {
         };
         // Another action does nothing; the alert's one asks the launcher, once.
         emit("ActionInvoked", &(id, "default"));
-        emit("ActionInvoked", &(id, "sherlock"));
+        emit("ActionInvoked", &(id, "repair"));
         let line = asked.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(line, format!("ask {}\n", alert.request));
-        emit("ActionInvoked", &(id, "sherlock"));
+        emit("ActionInvoked", &(id, "repair"));
         assert!(
             asked.recv_timeout(Duration::from_millis(300)).is_err(),
             "once"
         );
+
+        // « Expliquer » writes the other request, the same way.
+        let explained = notifier.show(&alert).unwrap();
+        notified.recv_timeout(Duration::from_secs(5)).unwrap();
+        emit("ActionInvoked", &(explained, "explain"));
+        let line = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(line, format!("ask {}\n", alert.explain.as_ref().unwrap()));
+        assert!(alert.explain.as_ref().unwrap().contains("cups.service"));
+        // The other alerts keep their one action.
+        let battery = watch::updates_alert(2).unwrap();
+        let waiting = notifier.show(&battery).unwrap();
+        let (_, _, _, _, _, actions, _, _) = notified.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(actions, ["sherlock", "Sherlock peut s'en occuper"]);
+        emit("ActionInvoked", &(waiting, "explain"));
+        assert!(
+            asked.recv_timeout(Duration::from_millis(300)).is_err(),
+            "no explanation for it"
+        );
+        emit("ActionInvoked", &(waiting, "sherlock"));
+        let line = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(line, format!("ask {}\n", battery.request));
 
         // Closed without its action: its request is forgotten.
         let other = notifier
@@ -183,7 +205,7 @@ mod tests {
             )
             .unwrap();
         std::thread::sleep(Duration::from_millis(200));
-        emit("ActionInvoked", &(other, "sherlock"));
+        emit("ActionInvoked", &(other, "repair"));
         assert!(
             asked.recv_timeout(Duration::from_millis(300)).is_err(),
             "forgotten"

@@ -32,7 +32,7 @@ pub const APPLICATIONS: &str = "sherlockos-apps";
 pub const TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The longest request handed to Sherlock's panel, in bytes (`Ask`).
-pub const MAX_ASK: usize = 512;
+pub const MAX_ASK: usize = sherlock_ui::ask::MAX_ASK;
 
 /// The longest line read from a client: an `ask` line and its request.
 const MAX_LINE: u64 = MAX_ASK as u64 + 8;
