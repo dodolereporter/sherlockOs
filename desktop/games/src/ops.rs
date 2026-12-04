@@ -24,7 +24,7 @@ fn io(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
 }
 
 /// Writes `text` to `path` whole or not at all: a temporary file renamed over it.
-fn write_whole(path: &Path, text: &str) -> Result<(), Error> {
+pub(crate) fn write_whole(path: &Path, text: &str) -> Result<(), Error> {
     let tmp = path.with_extension("sherlockos-tmp");
     std::fs::write(&tmp, text).map_err(io(&tmp))?;
     std::fs::rename(&tmp, path).map_err(io(path))

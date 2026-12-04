@@ -44,6 +44,9 @@ consent-lister-jeux = See your installed games
 consent-etat-graphique = See the graphics card's state
 consent-journal-proton = Read the Proton log of { $jeu }
 consent-lancer-jeu = Launch { $nom }
+consent-diagnostiquer-jeu = Find out why { $jeu } does not work
+consent-corriger-jeu = Fix { $nom }: { $correctif }
+consent-refaire-prefixe-jeu = Put the prefix of { $nom } aside and make a new one
 consent-lister-unites = See the computer's services
 consent-etat-unite = See the state of the service { $unite }
 consent-journal-unite = Read the log of the service { $unite }
@@ -85,7 +88,7 @@ consent-caler-fenetre = Snap the window { $fenetre } to the { $cote ->
         [left] left
        *[other] right
     }
-consent-deplacer-vers-bureau = Move the window { $fenetre } to the desktop { $bureau }
+consent-deplacer-vers-bureau = Move the window { $fenetre } to workspace { $bureau }
 consent-deplacer-vers-ecran = Move the window { $fenetre } to the screen { $ecran }
 consent-ranger-fenetres = Tidy up your windows
 consent-fermer-fenetre = Close the window { $fenetre }
@@ -123,12 +126,12 @@ consent-donner-dossier-bac = Give your folder { $projet } to the sandbox { $bac 
         [true] which it may change
        *[other] read only
     }
-consent-donner-reseau-bac = Give the Internet and the machine's network to the sandbox { $bac }
+consent-donner-reseau-bac = Give Internet and the computer's network to the sandbox { $bac }
 consent-executer-dans-bac = Run { $commande } in the closed sandbox { $bac }
 consent-executer-dans-bac-ouvert = Run { $commande } in the sandbox { $bac }, which has your folder or the network
 consent-lire-fichier-bac = Read { $chemin } in the sandbox { $bac }
 consent-ecrire-fichier-bac = Write { $chemin } in the sandbox { $bac }
-consent-jeter-bac = Throw away the sandbox { $bac }
+consent-jeter-bac = Delete the sandbox { $bac }
 consent-etat-systeme = See the state of the machine: memory, batteries, free space
 consent-lister-processus = See the programs running
 consent-arreter-processus = Stop the program { $nom } (no. { $pid }): what it did not save may be lost
