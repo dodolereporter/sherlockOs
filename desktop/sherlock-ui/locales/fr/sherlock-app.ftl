@@ -55,3 +55,7 @@ sherlock-app-project-invalid = Ce projet ne peut pas être gardé : un nom d'une
 sherlock-app-no-project = Aucun projet
 sherlock-app-from-launcher = lanceur
 sherlock-app-project-folder-label = Dossier
+sherlock-app-today = Aujourd'hui
+sherlock-app-yesterday = Hier
+sherlock-app-this-week = Cette semaine
+sherlock-app-older = Plus tôt

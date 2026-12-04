@@ -279,6 +279,7 @@ mod tests {
         let _ = app.update(Message::Project(Edit::Listed(Ok(vec![project]))));
         assert!(found(&app, "PROJETS") && found(&app, "Nouveau projet"));
         assert!(found(&app, "lanceur"), "a launcher's question is marked");
+        assert!(found(&app, "Plus tôt"), "under its day (lot A-31c)");
         let _ = app.update(Message::Project(Edit::Pick(Some(id.clone()))));
         assert!(found(&app, "Toutes les conversations"));
         assert!(found(&app, "Réglages du projet"));
