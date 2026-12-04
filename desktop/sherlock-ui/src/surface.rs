@@ -26,6 +26,8 @@ use crate::metrics;
 pub enum Elevation {
     /// No shadow: only tells which renderer draws (see `gpu_drawn`).
     Flat,
+    /// Cards laid in a window: a short soft lift above the page.
+    Card,
     /// Menus and submenus: `0 22px 54px rgba(3,8,18,0.6)`.
     Menu,
     /// Floating panels and dialogs: `0 28px 70px rgba(3,8,18,0.55)`.
@@ -37,6 +39,7 @@ impl Elevation {
     fn geometry(self) -> Option<(f32, f32)> {
         match self {
             Self::Flat => None,
+            Self::Card => Some((metrics::CARD_SHADOW_OFFSET, metrics::CARD_SHADOW_BLUR)),
             Self::Menu => Some((metrics::MENU_SHADOW_OFFSET, metrics::MENU_SHADOW_BLUR)),
             Self::Panel => Some((metrics::SHADOW_OFFSET, metrics::SHADOW_BLUR)),
         }
@@ -46,7 +49,7 @@ impl Elevation {
     pub fn blurred(self, palette: &Palette) -> Option<Shadow> {
         let color = match self {
             Self::Flat => return None,
-            Self::Menu => palette.menu_shadow,
+            Self::Card | Self::Menu => palette.menu_shadow,
             Self::Panel => palette.shadow,
         };
         self.geometry().map(|(offset, blur)| Shadow {
@@ -61,6 +64,7 @@ impl Elevation {
     pub fn crisp(self) -> &'static [(f32, f32, f32)] {
         match self {
             Self::Flat => &[],
+            Self::Card => &metrics::CARD_SHADOW_LAYERS,
             Self::Menu => &metrics::MENU_SHADOW_LAYERS,
             Self::Panel => &metrics::PANEL_SHADOW_LAYERS,
         }
@@ -152,9 +156,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Shadowed<'_, Message> {
         operation: &mut dyn Operation,
     ) {
         // A menu or a panel is glass: it asks for the blur behind it (lot D-37b). `Flat` only
-        // learns the renderer, over content that may not be glass.
+        // learns the renderer, over content that may not be glass, and a card is not glass.
         #[cfg(feature = "layer-shell")]
-        if self.elevation != Elevation::Flat {
+        if !matches!(self.elevation, Elevation::Flat | Elevation::Card) {
             crate::glass::declare(operation, layout.bounds(), self.radius);
         }
         self.content
@@ -302,6 +306,10 @@ mod tests {
             color(Elevation::Menu, &Palette::LIGHT),
             Some(Palette::LIGHT.menu_shadow.into())
         );
+        // A card lifts less than a menu, which lifts less than a panel.
+        let lift = |elevation: Elevation| elevation.blurred(&Palette::DARK).map(|s| s.offset.y);
+        assert!(lift(Elevation::Card) < lift(Elevation::Menu));
+        assert!(lift(Elevation::Menu) < lift(Elevation::Panel));
         assert_eq!(
             color(Elevation::Panel, &Palette::LIGHT),
             Some(Palette::LIGHT.shadow.into())

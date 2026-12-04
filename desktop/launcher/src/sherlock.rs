@@ -8,7 +8,7 @@
 //! texts, the steps of the request as one stream of short lines (`sherlock_ui::sherlock::steps`,
 //! lot A-31: its plan, each call and its state as the consent broker decides it), the answer
 //! typed in, or why there is none. The consent window stays the compositor's: the panel only
-//! shows. The answer stays in the panel; « Ouvrir dans Sherlock » takes the conversation on in
+//! shows. The answer stays in the panel; « Continuer dans Sherlock » takes the conversation on in
 //! the application.
 
 use std::path::PathBuf;
@@ -555,7 +555,7 @@ pub struct Field<'a, M> {
     pub on_input: Box<dyn Fn(String) -> M + 'a>,
     pub on_submit: M,
     pub id: iced::widget::Id,
-    /// « Ouvrir dans Sherlock » (lots A-28h, A-31).
+    /// « Continuer dans Sherlock » (lots A-28h, A-31).
     pub on_continue: M,
 }
 
@@ -898,7 +898,7 @@ mod tests {
             Duration::ZERO,
         );
         let said = c.exchanges[0].failure.clone().unwrap_or_default();
-        assert!(said.starts_with("Claude Code isn't installed."), "{said}");
+        assert!(said.starts_with("Claude Code is not installed."), "{said}");
         sherlock_ui::i18n::set_thread_language(None);
         let mut c = running("Bonjour");
         c.closed(Duration::ZERO);

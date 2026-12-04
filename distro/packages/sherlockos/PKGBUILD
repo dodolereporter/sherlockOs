@@ -606,6 +606,15 @@ package_sherlockos-hardware() {
   install -Dm755 -t "$pkgdir/usr/lib/sherlockos" "$folder/sherlockos-hardware-notify"
   install -Dm644 "$folder/sherlockos-hardware-notify.desktop" \
     "$pkgdir/etc/xdg/autostart/sherlockos-hardware-notify.desktop"
+  # The battery's charge limit, set from Control Room (lot H-10): written again at each start.
+  install -Dm755 "$folder/sherlockos-charge-limit" "$pkgdir/usr/lib/sherlockos/sherlockos-charge-limit"
+  install -Dm644 "$folder/org.sherlockos.charge-limit.policy" \
+    "$pkgdir/usr/share/polkit-1/actions/org.sherlockos.charge-limit.policy"
+  install -Dm644 "$folder/sherlockos-charge-limit.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-charge-limit.service"
+  install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
+  ln -s ../sherlockos-charge-limit.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-charge-limit.service"
 }
 
 package_sherlockos-hw-asus() {

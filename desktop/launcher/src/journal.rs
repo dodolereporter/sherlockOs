@@ -63,7 +63,7 @@ mod tests {
         assert_eq!(tools, ["empty", "restart", "list"]);
         assert_eq!(entries[1].outcome.as_deref(), Some("error"));
         assert_eq!(entries[2].outcome.as_deref(), Some("ok"));
-        assert!(line(&entries[2]).starts_with("A lu"));
+        assert!(line(&entries[2]).starts_with("Lecture"));
         assert!(line(&entries[1]).contains("avec ton accord"));
         assert!(line(&entries[1]).contains("erreur"));
         assert!(line(&entries[0]).contains("refus"));
