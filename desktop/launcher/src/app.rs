@@ -83,6 +83,8 @@ pub enum Message {
     Pick(usize),
     /// A source has more to say (the files, once walked): search again.
     Refresh,
+    /// The height of Sherlock's conversation, as its scroll area reads it: the panel fits it.
+    SherlockContent(f32),
     /// A right click on an application, by its place in the list: its menu.
     Menu(usize),
     /// « Garder dans le Dock » or « Retirer du Dock » in that menu.
@@ -264,6 +266,8 @@ pub struct Launcher {
     /// The journal's entries while it shows, newest first, and whether all show.
     pub journal: Option<Vec<crate::journal::Entry>>,
     pub journal_all: bool,
+    /// The height of the conversation in Sherlock's panel, once its scroll area told it.
+    sherlock_content: Option<f32>,
     journal_path: Option<std::path::PathBuf>,
 }
 
@@ -311,6 +315,7 @@ impl Launcher {
             published: sherlock_state::State::Rest,
             journal: None,
             journal_all: false,
+            sherlock_content: None,
             journal_path: crate::journal::path(),
         }
     }
@@ -565,7 +570,19 @@ impl Launcher {
             let room = self.screen.map_or(f32::MAX, |(_, h)| {
                 h - self.fit().top - look::dock_room(self.dock_icon) - look::SCREEN_GUTTER
             });
-            return look::sherlock::HEIGHT
+            // Down to what the conversation takes, once its area has said it: the header, the
+            // conversation, the field, and the panel's padding and border around them.
+            let wanted = self
+                .sherlock_content
+                .filter(|_| self.journal.is_none())
+                .map_or(look::sherlock::HEIGHT, |content| {
+                    look::sherlock::HEADER_HEIGHT
+                        + content
+                        + look::SEARCH_HEIGHT
+                        + 2.0 * (look::PADDING + metrics::BORDER_WIDTH)
+                });
+            return wanted
+                .min(look::sherlock::HEIGHT)
                 .min(room)
                 .max(look::panel_height(0, 3));
         }
@@ -777,6 +794,23 @@ impl Launcher {
                 self.query = query;
                 self.selected = 0;
                 return self.search(before);
+            }
+            Message::SherlockContent(height) => {
+                if !self.sherlock
+                    || self
+                        .sherlock_content
+                        .is_some_and(|h| (h - height).abs() < 0.5)
+                {
+                    return Task::none();
+                }
+                let before = self.height();
+                self.sherlock_content = Some(height);
+                if (self.height() - before).abs() < 0.5 {
+                    return Task::none();
+                }
+                let now = self.clock();
+                self.place(now);
+                return self.resize();
             }
             Message::Refresh => {
                 let before = self.height();
@@ -1114,6 +1148,7 @@ impl Launcher {
     /// one. Sherlock's model is read on the pool the first time.
     fn open_sherlock(&mut self, request: &str) -> Task<Message> {
         self.sherlock = true;
+        self.sherlock_content = None;
         // The state is read again as the panel follows it: nothing of a former opening shows.
         self.published = sherlock_state::State::Rest;
         self.menu = None;
@@ -1276,6 +1311,7 @@ impl Launcher {
                     on_submit: Message::Submit,
                     id: iced::widget::Id::new(REQUEST),
                     on_continue: Message::ContinueInApp,
+                    on_content: Box::new(Message::SherlockContent),
                 },
                 crate::sherlock::Journal {
                     entries: self.journal.as_deref(),

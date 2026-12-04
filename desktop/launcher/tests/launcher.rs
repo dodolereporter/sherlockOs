@@ -638,6 +638,15 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
             assert!(ui.find("J'utilise l'outil containers_list").is_ok());
         }
         assert!(capture(&launcher, name).expect("screenshot written") > 2_000);
+        // Once the conversation's area tells its height, the panel fits it (lot Q-193).
+        let full = launcher.height();
+        let _ = launcher.update(Message::SherlockContent(160.0));
+        assert!(launcher.height() < full, "{} < {full}", launcher.height());
+        settled(&mut launcher);
+        assert!(capture(&launcher, &format!("{name}-fit")).expect("screenshot written") > 2_000);
+        let _ = launcher.update(Message::SherlockContent(10_000.0));
+        assert_eq!(launcher.height(), full);
+        settled(&mut launcher);
         let _ = launcher.update(Message::Sherlock(
             json!({"event": "state", "id": "b", "state": "granted", "level": "action"}),
         ));
