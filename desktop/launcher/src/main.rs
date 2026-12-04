@@ -12,12 +12,35 @@ use tracing_subscriber::EnvFilter;
 /// The option that starts the resident service.
 const RESIDENT: &str = "--resident";
 
+/// `launcher --ask <request>` writes the request in the field of Sherlock's panel through the
+/// resident service and leaves (lot A-32): what the shell scripts use, the update notifier's
+/// « Expliquer » and « Réparer ».
+const ASK: &str = "--ask";
+
 fn main() -> ExitCode {
     // Before anything else: the renderer is chosen through the environment (ADR 0018). It only
     // reads a few files of /sys, well under a millisecond.
     let renderer = sherlock_ui::gpu::Choice::detect();
     // SAFETY: first statements of `main`, no other thread exists yet.
     unsafe { renderer.apply() };
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == ASK) {
+        let request: Vec<String> = args.map(|a| a.to_string_lossy().into_owned()).collect();
+        let socket = sherlock_ui::ask::session_socket();
+        let sent = socket
+            .ok_or_else(|| std::io::Error::other("no XDG_RUNTIME_DIR"))
+            .and_then(|socket| sherlock_ui::ask::send(&socket, &request.join(" ")));
+        return match sent {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                let _ = std::io::Write::write_all(
+                    &mut std::io::stderr(),
+                    format!("launcher --ask: {error}\n").as_bytes(),
+                );
+                ExitCode::FAILURE
+            }
+        };
+    }
     startup::begin();
     let resident = std::env::args_os().nth(1).is_some_and(|a| a == RESIDENT);
     let dir = instance::runtime_dir();

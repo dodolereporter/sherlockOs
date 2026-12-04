@@ -1,0 +1,19 @@
+#!/bin/bash
+# mkinitcpio's install hook sherlockos-backlight (lot Q-164, docs/splash.md), for the systemd
+# initramfs: the panel's brightness set to the level of the last shutdown before the splash.
+# zz-sherlockos-systemd.conf puts it after plymouth.
+
+build() {
+    local lib=/usr/lib/initcpio/sherlockos
+    add_file "$lib/backlight" /usr/lib/sherlockos/backlight 755
+    add_file "$lib/sherlockos-backlight.service" /usr/lib/systemd/system/sherlockos-backlight.service 644
+    add_symlink /usr/lib/systemd/system/sysinit.target.wants/sherlockos-backlight.service \
+        ../sherlockos-backlight.service
+}
+
+help() {
+    cat <<'HELP'
+Sets the panel's brightness to the level GRUB passes as sherlockos.backlight=<percent>, before
+plymouth starts. Put it after plymouth.
+HELP
+}

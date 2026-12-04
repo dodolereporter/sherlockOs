@@ -299,13 +299,19 @@ impl App {
         let (vertical, horizontal) = metrics::PAGE_PADDING;
         let inner = (width - 2.0 * horizontal).min(cr::CONTENT_MAX_WIDTH);
         let content = color::with_opacity(opacity, || {
-            let heading = column![
+            let titles = column![
                 ui::title(page.name()),
                 ui::body(page.about())
                     .size(cr::SUBTITLE_SIZE)
                     .color(color::palette().text_secondary),
             ]
-            .spacing(cr::TITLE_GAP);
+            .spacing(cr::TITLE_GAP)
+            .width(Length::Fill);
+            // « Demander à Sherlock » in the header of every page (lot A-32).
+            let ask = ui::secondary_button(t::ASK_SHERLOCK.get(), Some(Message::AskSherlock(page)));
+            let heading = row![titles, ask]
+                .spacing(metrics::GAP_ROW)
+                .align_y(Alignment::Start);
             let cards = match page {
                 Page::Displays => self.displays(inner),
                 Page::Sound => self.sound(inner),

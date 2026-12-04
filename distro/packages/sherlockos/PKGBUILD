@@ -333,6 +333,12 @@ package_sherlockos-boot-theme() {
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../sherlockos-boot-done.service \
     "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-boot-done.service"
+  # The panel's brightness saved for the next start, which GRUB gives to the initramfs (lot Q-164).
+  install -Dm755 "$dir/sherlockos-backlight-save" "$pkgdir/usr/lib/sherlockos/sherlockos-backlight-save"
+  install -Dm644 "$dir/sherlockos-backlight-save.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-backlight-save.service"
+  ln -s ../sherlockos-backlight-save.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-backlight-save.service"
   # The snapshots' entries boot without the password, as SherlockOS's own (docs/boot-theme.md).
   install -Dm755 "$dir/sherlockos-grub-btrfs-unrestricted" \
     "$pkgdir/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted"
@@ -372,6 +378,13 @@ package_sherlockos-plymouth() {
     "$pkgdir/usr/lib/initcpio/install/sherlockos-ask-password"
   install -Dm755 distro/packages/sherlockos/plymouth/ask-password \
     "$pkgdir/usr/lib/initcpio/sherlockos/ask-password"
+  # The panel's last brightness, set in the initramfs before the splash (lot Q-164).
+  install -Dm644 distro/packages/sherlockos/plymouth/backlight.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-backlight"
+  install -Dm755 distro/packages/sherlockos/plymouth/backlight \
+    "$pkgdir/usr/lib/initcpio/sherlockos/backlight"
+  install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-backlight.service \
+    "$pkgdir/usr/lib/initcpio/sherlockos/sherlockos-backlight.service"
   install -Dm644 -t "$pkgdir/usr/lib/initcpio/sherlockos" \
     distro/packages/sherlockos/plymouth/sherlockos-ask-password.service \
     distro/packages/sherlockos/plymouth/sherlockos-ask-password.path

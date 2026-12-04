@@ -48,6 +48,10 @@ pub mod top_bar {
 
     /// Below the user name, at the top of the Sherlock menu.
     pub const SESSION_OPEN: Tr = Tr("bar-session-open");
+    /// First entry of the Sherlock menu (lot A-32): his panel, and what he is doing when he is
+    /// not at rest (`bar-sherlock-alert` is his words for an alert; the others are `presence`).
+    pub const ASK_SHERLOCK: Tr = Tr("bar-ask-sherlock");
+    pub const SHERLOCK_ALERT: Tr = Tr("bar-sherlock-alert");
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
     pub const LOCK: Tr = Tr("bar-lock");

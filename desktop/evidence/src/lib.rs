@@ -5,6 +5,7 @@
 //! are tested on temporary folders. `app` and `view` make up the iced application.
 
 pub mod app;
+pub mod ask;
 pub mod clock;
 pub mod devices;
 pub mod dnd;

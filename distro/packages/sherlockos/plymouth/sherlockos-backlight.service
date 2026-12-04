@@ -1,0 +1,14 @@
+# The initramfs's panel level (lot Q-164, docs/splash.md): the level of the last shutdown, which
+# GRUB puts on the command line, set before plymouth draws its first picture. It waits at most
+# one second for the panel to be registered, and never fails the boot.
+[Unit]
+Description=Set the panel's brightness to its last level
+DefaultDependencies=no
+After=systemd-modules-load.service systemd-udevd.service
+Before=plymouth-start.service
+ConditionKernelCommandLine=sherlockos.backlight
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/lib/sherlockos/backlight
+TimeoutStartSec=5

@@ -12,6 +12,8 @@ use sherlock_ui::{metrics, strings::top_bar as text};
 /// installed (ADR 0062).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    /// Sherlock's panel (lot A-32); its label says what he is doing (`head::menu_label`).
+    AskSherlock,
     About,
     Settings,
     /// « Mode jeu »: `sherlockos-mode game`, after a question while windows are open.
@@ -25,7 +27,8 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
+        Self::AskSherlock,
         Self::About,
         Self::Settings,
         Self::GameMode,
@@ -46,6 +49,7 @@ impl Action {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::AskSherlock => text::ASK_SHERLOCK.get(),
             Self::About => text::ABOUT.get(),
             Self::Settings => text::SETTINGS.get(),
             Self::GameMode => text::GAME_MODE.get(),
@@ -88,7 +92,7 @@ impl Action {
 
     /// First entry of a group: a separator comes before it.
     pub fn starts_group(self) -> bool {
-        self == Self::Lock
+        matches!(self, Self::About | Self::Lock)
     }
 }
 
@@ -210,47 +214,49 @@ mod tests {
     #[test]
     fn arrows_walk_and_wrap() {
         assert_eq!(move_cursor(None, Key::Next, false), Some(0));
-        assert_eq!(move_cursor(None, Key::Previous, false), Some(6));
+        assert_eq!(move_cursor(None, Key::Previous, false), Some(7));
         assert_eq!(move_cursor(Some(0), Key::Next, false), Some(1));
-        assert_eq!(move_cursor(Some(6), Key::Next, false), Some(0));
-        assert_eq!(move_cursor(Some(0), Key::Previous, false), Some(6));
+        assert_eq!(move_cursor(Some(7), Key::Next, false), Some(0));
+        assert_eq!(move_cursor(Some(0), Key::Previous, false), Some(7));
         assert_eq!(move_cursor(Some(3), Key::First, false), Some(0));
-        assert_eq!(move_cursor(Some(3), Key::Last, false), Some(6));
+        assert_eq!(move_cursor(Some(3), Key::Last, false), Some(7));
     }
 
     #[test]
     fn the_menu_follows_the_design_board() {
         let labels: Vec<_> = Action::shown(false).iter().map(|a| a.label()).collect();
-        assert_eq!(labels[0], "À propos de cet ordinateur");
-        assert_eq!(labels[3], "Changer d'utilisateur");
-        assert_eq!(labels[4], "Se déconnecter");
-        assert_eq!(labels[5], "Redémarrer");
-        assert_eq!(labels[6], "Éteindre");
+        assert_eq!(labels[0], "Demander à Sherlock");
+        assert_eq!(labels[1], "À propos de cet ordinateur");
+        assert_eq!(labels[4], "Changer d'utilisateur");
+        assert_eq!(labels[5], "Se déconnecter");
+        assert_eq!(labels[6], "Redémarrer");
+        assert_eq!(labels[7], "Éteindre");
         assert_eq!(Action::Lock.trailing(), Trailing::Shortcut(text::LOCK_KEYS));
-        // Menus board: 256 wide; header of 54, two separators of 9, seven entries of 30 (the
-        // board's seven but the two not there yet, « Changer d'utilisateur » (ADR 0056) and
-        // « Redémarrer » (lot D-71) added),
-        // padding of 6, plus the gap of 6 below the bar.
+        // Menus board: 256 wide; header of 54, three separators of 9 (under the header, before
+        // « À propos » and before « Verrouiller »), eight entries of 30 (the board's seven but
+        // the two not there yet, « Changer d'utilisateur » (ADR 0056), « Redémarrer » (lot
+        // D-71) and « Demander à Sherlock » (lot A-32) added), padding of 6, plus the gap of 6
+        // below the bar.
         assert_eq!(
             surface_size(margins(false), false),
-            (256, 6 + 12 + 54 + 18 + 210)
+            (256, 6 + 12 + 54 + 27 + 240)
         );
     }
 
     #[test]
     fn the_game_mode_entry_comes_with_its_script_only() {
-        assert_eq!(Action::shown(false).len(), 7);
+        assert_eq!(Action::shown(false).len(), 8);
         assert!(!Action::shown(false).contains(&Action::GameMode));
         let shown = Action::shown(true);
-        assert_eq!(shown[2], Action::GameMode);
-        assert_eq!(shown[2].label(), "Mode jeu");
+        assert_eq!(shown[3], Action::GameMode);
+        assert_eq!(shown[3].label(), "Mode jeu");
         // One more entry of 30.
         let (_, without) = surface_size(margins(false), false);
         assert_eq!(surface_size(margins(false), true).1, without + 30);
-        assert_eq!(move_cursor(Some(1), Key::Next, true), Some(2));
-        assert_eq!(move_cursor(Some(1), Key::Next, false), Some(2));
-        assert_eq!(move_cursor(Some(7), Key::Next, true), Some(0));
-        assert_eq!(move_cursor(Some(6), Key::Next, false), Some(0));
+        assert_eq!(move_cursor(Some(2), Key::Next, true), Some(3));
+        assert_eq!(move_cursor(Some(2), Key::Next, false), Some(3));
+        assert_eq!(move_cursor(Some(8), Key::Next, true), Some(0));
+        assert_eq!(move_cursor(Some(7), Key::Next, false), Some(0));
     }
 
     /// Where the menu itself lands on the screen, from its surface and its margins.

@@ -453,6 +453,8 @@ pub enum Message {
     Picked(Box<Message>),
     WindowClosed(window::Id),
     Go(Page),
+    /// « Demander à Sherlock » in the header of a page: his panel, the page named in it.
+    AskSherlock(Page),
     Search(String),
     /// Enter in the search field: the first setting found.
     OpenFirst,
@@ -658,6 +660,8 @@ pub struct App {
     pub(crate) memory: crate::memory::Memory,
     /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
     pub(crate) main: Option<window::Id>,
+    /// The launcher's service, where « Demander à Sherlock » goes (lot A-32).
+    pub(crate) sherlock_socket: Option<std::path::PathBuf>,
     /// The open dropdown list, in its popup (lot CR-01b).
     pub(crate) list: Option<(window::Id, sherlock_ui::list_button::List<Message>)>,
     /// The time zones offered, the system's, and whether the last one chosen was refused
@@ -701,6 +705,7 @@ impl App {
         let dirs = config.paths.wallpaper_dirs.clone();
         let app = Self {
             main: None,
+            sherlock_socket: sherlock_ui::ask::session_socket(),
             list: None,
             paths: config.paths,
             settings,
@@ -1048,6 +1053,10 @@ impl App {
                 return self.bluetooth.update(message).map(Message::Bluetooth);
             }
             Message::Go(page) => return self.go(page),
+            Message::AskSherlock(page) => {
+                let request = sherlock_ui::t!("sherlock-ask-help", topic = page.name());
+                sherlock_ui::ask::ask_at(self.sherlock_socket.clone(), request);
+            }
             Message::Show(page) => {
                 let shown = self.go(page);
                 let raise = self.on_window(window::gain_focus);
