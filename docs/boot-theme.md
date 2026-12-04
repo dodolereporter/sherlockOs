@@ -3,7 +3,7 @@
 `sherlockos-boot-theme` gives GRUB the look of the board `docs/design/planches/MenuBoot.dc.html`
 (lot S-19): the background of the system screens with its two discs, SherlockOS's wordmark where the board has
 Sherlock, the title « Que veux-tu démarrer ? », the entries as cards (the chosen one in cream),
-the countdown and the keys to use (GRUB draws its countdown bar as high as a line of text, so the theme shows the countdown as a line). It works with the menu that
+the countdown, as a line of text and a thin bar that empties, and the keys to use. It works with the menu that
 `sherlockos-grub-config` writes (`docs/disk.md`): GRUB's menu and modules are on the EFI
 partition, and so is the theme.
 
@@ -56,10 +56,37 @@ language read and the French texts.
 GRUB cannot scale a theme: its fonts are pictures of a size. The theme is rendered three times:
 at scale 1 and at scale 2, with fonts made by `grub-mkfont` from Inter (13, 17 and 34 px, and
 their double) and JetBrains Mono for the command line, and a compact one for small screens (one
-column in proportions of the screen, 12, 15 and 24 px, no wordmark). GRUB takes the screen's own
-mode (`gfxmode=auto`); `sherlockos-boot-theme` chooses the scale from the preferred mode of the
-connected screens, read in `/sys/class/drm`: 2 from 1600 lines (a 2560 by 1600 laptop, a 4K
-screen), 1 below. `--scale` and `--gfxmode` force them; the bench's disk asks for 1920 by 1080.
+column in proportions of the screen, 12, 15 and 24 px, no wordmark).
+
+GRUB's `auto` mode is the firmware's, which on many laptops is not the panel's own: the picture is
+then stretched by the panel and looks soft. `sherlockos-boot-theme` reads the panel's native mode
+(the first, preferred mode listed in `/sys/class/drm/card*-*/modes` of the internal screen,
+`eDP`, `LVDS` or `DSI`, else of the first connected one) and writes `set gfxmode=<native>,auto` in
+`settings.cfg`: GRUB takes the native mode when the firmware offers it, and falls back to `auto`
+when it does not. Nothing is read where there is no display (the build of an image), and the
+mode stays `auto`. The scale follows the same mode: 2 from 1600 lines (a 2560 by 1600 laptop, a
+4K screen), 1 below. `--scale` and `--gfxmode` force them; the bench's disk asks for 1920 by 1080.
+`SHERLOCKOS_DRM_DIR` points the script at a stand-in for `/sys/class/drm` (the tests').
+
+### The selection and the countdown
+
+The entries are cards filled by a faint white (4 %) with a 1 px outline, the chosen one in cream
+with a slightly larger radius (nine-piece pictures rendered at the scale, `item_*.png` and
+`select_*.png`). The countdown is a text (« Starting automatically in 3 s ») and, above it, a
+`progress_bar` with the same `__timeout__` id: a pill of 10 px (at scale 1) whose track
+(`bar_*.png`) and fill (`hl_*.png`) are nine-piece pictures of one shape, the fill laid over the
+track (`highlight_overlay`), so that its end stays rounded as it shrinks. The icons are the
+author's, reduced by area averaging from 1254 px pictures (`The icons` below); they are not
+resampled again.
+
+### The hand over to the splash
+
+GRUB cannot animate, so the menu does not try to: the chosen entry keeps the screen's mode for the
+kernel (`gfxpayload=keep`), and the terminal's background is `#0A1424`, the colour of the splash
+(`BackgroundStartColor` of `sherlockos.plymouth`). The menu goes away, the screen is that one flat
+colour, then plymouth draws the splash on it: no mode change and no other colour in between. The
+panel's native mode makes the framebuffer plymouth takes (`simpledrm`) the panel's own, so the
+splash is as sharp as the menu.
 
 GRUB has no variable for the screen's size, yet many machines start it at 800 by 600 or 1024 by
 768 (an old firmware, a projector, a virtual machine). So, when the menu shows, `entries.cfg`
