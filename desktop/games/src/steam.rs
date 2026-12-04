@@ -14,6 +14,7 @@ const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_LIBRARIES: usize = 16;
 const MAX_MANIFESTS: usize = 4000;
 const MAX_CACHE: usize = 20_000;
+const MAX_USERS: usize = 16;
 
 /// The Flatpak of Steam.
 pub const FLATPAK: &str = "com.valvesoftware.Steam";
@@ -445,13 +446,27 @@ impl Steam {
         apps
     }
 
-    /// Play time and last start of the account's games, from its `localconfig.vdf`.
-    fn playtimes(&self, account: &Account) -> Option<Vdf> {
-        let file = self
-            .root
-            .join("userdata")
-            .join(account.folder().to_string())
-            .join("config/localconfig.vdf");
+    /// Play time and last start of the account's games, from its `localconfig.vdf`; without
+    /// an account known, from the user folder written last.
+    fn playtimes(&self, account: Option<&Account>) -> Option<Vdf> {
+        let users = self.root.join("userdata");
+        let file = match account {
+            Some(account) => users
+                .join(account.folder().to_string())
+                .join("config/localconfig.vdf"),
+            None => {
+                std::fs::read_dir(&users)
+                    .ok()?
+                    .flatten()
+                    .take(MAX_USERS)
+                    .map(|user| user.path().join("config/localconfig.vdf"))
+                    .filter_map(|file| {
+                        Some((std::fs::metadata(&file).ok()?.modified().ok()?, file))
+                    })
+                    .max()?
+                    .1
+            }
+        };
         let doc = document(&file)?;
         doc.value
             .path(&["Software", "Valve", "Steam", "apps"])
@@ -472,7 +487,7 @@ impl Steam {
                 |error| tracing::warn!(%error, "the names of the account's games are not read"),
             )
             .unwrap_or_default();
-        let times = account.as_ref().and_then(|a| self.playtimes(a));
+        let times = self.playtimes(account.as_ref());
         let time = |appid: u32, key| {
             times
                 .as_ref()

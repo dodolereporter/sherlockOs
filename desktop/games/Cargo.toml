@@ -1,6 +1,6 @@
 [package]
 name = "games"
-description = "The Games interface's reading of Steam: libraries, manifests, owned games, covers, Proton tools (ADR 0062)"
+description = "The sources of games (Steam, Lutris, Heroic) behind one trait, and Steam's files read and changed (ADR 0062)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 # The free space of a library (`statvfs`): the version the workspace already pins.
 libc = "=0.2.191"
+# Heroic's JSON files (`source::heroic`): the version the workspace already pins.
+serde_json = "=1.0.154"
 # Typed errors of the library: the version the workspace already pins.
 thiserror = "=2.0.21"
 tracing = "=0.1.44"

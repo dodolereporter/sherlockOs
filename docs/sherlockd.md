@@ -508,7 +508,7 @@ cargo test -p sherlockd
 | `tests/packages_server.rs` | Against a fake pacman, `vercmp`, `sherlockos-update` and `pkexec`: reads as data, asking nobody; Steam installed after the reinforced consent on the exact plan shown, through polkit, once; the whole system updated by `sherlockos-update run --now`, a held update never applicable, one package alone never updated; refused or denied by polkit, nothing; a stale plan, another text or a made-up fingerprint refused; a protected package's removal never applicable; a group and a provider refused; hostile names never reach pacman |
 | `src/services_server.rs` | Levels, unit names refused, journal entries (priority, date, bytes, a secret masked) |
 | `tests/services_server.rs` | Against a fake systemd on two private buses and a fake `journalctl`: a failed service explained from its logs (data, a password masked, an injection inert); a user unit restarted with a consent, a system unit with the reinforced one and polkit's interactive flag; polkit's refusal and an unknown unit said; hostile names refused; refused, nothing |
-| `src/games.rs`, `src/games_server.rs` | KeyValues read (case, escapes, bounds); identifiers never options, paths nor URLs; levels |
+| `src/games.rs`, `src/games_server.rs` | Play times as people say them; identifiers never options, paths nor URLs; levels |
 | `tests/games_server.rs` | On a home and a `/sys` of its own, fake `steam`, `lutris` and `heroic` and a fake compositor: two Steam libraries, its tools and a half-downloaded game left aside, play times, Lutris and Heroic (Epic, GOG), hostile names left aside or data; the cards and the light mode; Proton's log as data, a secret masked; nobody asked; three games launched with a consent, each by its URL with the compositor's token; refused, nothing; a name that is not the game's, a game not installed, hostile identifiers never launched |
 | `tests/settings_server.rs` | On a configuration folder, a fake `pactl` and a fake NetworkManager on a private bus: each setting changed and read back as Control Room reads it; a value the parser refuses, a path, an unknown key, a line break never written; the sound set, a device chosen by name only; Wi-Fi switched off; a network forgotten with the reinforced consent; refused, nothing |
 | `tests/mcp.rs` | Tool list, third-party server, successful call, direct call refused, refusal in the conversation, JSON-RPC error that stays data, turn limit, crashing server, timeout (server stopped and reaped), malformed list, duplicates, endless pagination, giant line, server not found, silent server |
@@ -930,10 +930,11 @@ action asks the launcher, once, and a closed bubble is forgotten).
 `sherlockd --games-server [<windows socket>]` is one of Sherlock's own servers, started by
 `servers()`: the games the launchers have installed, and a game launched by its launcher.
 
-- **Steam** (`~/.local/share/Steam`, `~/.steam/steam`, Flatpak `com.valvesoftware.Steam`): its
-  libraries from `libraryfolders.vdf`, its games from `appmanifest_*.acf` (fully installed only,
-  Proton and its runtimes left aside), the play time from the latest user's
-  `localconfig.vdf`, read by a KeyValues reader of ours (32 levels, 16 MiB per file).
+- **The games** come from the sources of the `games` crate (lot J-26, `docs/games.md`), the
+  same the Games interface reads: the server never reads a launcher's files itself.
+  **Steam** (`~/.local/share/Steam`, `~/.steam/steam`, Flatpak `com.valvesoftware.Steam`): its
+  libraries, its installed games (Proton and its runtimes left aside), the play time of the
+  account's `localconfig.vdf` (the user folder written last when no account is known).
   **Lutris** (native or `net.lutris.Lutris`) by `lutris --list-games --installed --json`, 20 s
   at most. **Heroic** (native or `com.heroicgameslauncher.hgl`): Legendary's and GOG's installed
   games, `store/timestamp.json` for the play time. A name is the launcher's text, given as data
