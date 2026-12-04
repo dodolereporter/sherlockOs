@@ -238,6 +238,15 @@ pub trait Source: Send + Sync + fmt::Debug {
     fn start_background(&self) -> Result<(), Error> {
         Ok(())
     }
+    /// Shows the launcher's own sign-in, never ours (lot J-34): `true` starts it so that its
+    /// sign-in window opens, `false` closes it again while no account is signed in.
+    fn sign_in(&self, show: bool) -> Result<(), Error> {
+        if show {
+            self.start_background()
+        } else {
+            Ok(())
+        }
+    }
     /// How to start `id`; the caller spawns it with the environment it chooses.
     fn launch(&self, id: &Id) -> Result<Launch, Error>;
     /// Opens the launcher itself, its own interface (ADR 0062, amended by lot J-32).

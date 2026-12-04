@@ -15,6 +15,7 @@ use sherlock_ui::i18n::Tr;
 
 use crate::focus::{Direction, Focus, Rows};
 use crate::motion::Motion;
+use crate::onboarding::{self as onboard, Choice, Onboarding, Presence, Service};
 use crate::osk::{self, Keyboard};
 use crate::pad::{self, Controller, Kind, Press};
 use crate::quick::{self, Ask, Item, Quick as Menu};
@@ -171,6 +172,16 @@ pub enum Target {
     Key(usize, usize),
     /// Makes a controller vibrate, by its event device.
     Rumble(String),
+    /// A choice on a step of the onboarding (lot J-34).
+    Onboard(Choice),
+    /// « Se connecter », « Installer » or « Afficher » on a service's card.
+    Connect(Service),
+    /// « Terminé » under a service's own window.
+    ConnectDone,
+    /// « Comptes et services » in the header: the onboarding again, from « Tes comptes ».
+    Accounts,
+    /// A library chosen in « Où installer tes jeux », by its index.
+    Place(usize),
 }
 
 /// What « Prêt à jouer » found before a launch.
@@ -272,6 +283,10 @@ pub enum Message {
     Joined(Result<system_services::network::Outcome, String>),
     /// Sherlock's diagnosis of a game.
     Diagnosed(Id, Box<games::compat::Diagnosis>),
+    /// The services of « Tes comptes », read again.
+    Probed(Vec<(Service, Presence)>),
+    /// A service installed from its card.
+    Installed(Service, Result<(), String>),
 }
 
 pub struct App {
@@ -345,6 +360,18 @@ pub struct App {
     window: Option<window::Id>,
     /// Started by the session of the game mode: « Bureau » switches the session.
     session: bool,
+    /// The onboarding, while shown (lot J-34), and what it keeps between two starts.
+    pub onboarding: Option<Onboarding>,
+    pub saved: onboard::Saved,
+    state_file: Option<PathBuf>,
+    /// The services of « Tes comptes », as read last.
+    pub accounts: Vec<(Service, Presence)>,
+    /// A service signing in through its own window, over our frame, since then.
+    pub connecting: Option<(Service, Instant)>,
+    /// A service just signed in: its card glows.
+    pub connected: Option<(Service, Instant)>,
+    /// The variables Steam's client gets, for the sources found again.
+    offload: Vec<(String, String)>,
 }
 
 impl App {
@@ -362,15 +389,9 @@ impl App {
             .as_ref()
             .map(quick::limiter_variables)
             .unwrap_or_default();
-        let settings = source::Settings {
-            offload: offload.iter().cloned().chain(limiter).collect(),
-            prepare: sherlock_ui::gpu::for_child,
-        };
-        let mut found = places.as_ref().map(source::discover).unwrap_or_default();
-        for source in &mut found {
-            source.configure(&settings);
-        }
-        let mut app = Self::with_sources(Arc::new(found), session);
+        let variables: Vec<(String, String)> = offload.iter().cloned().chain(limiter).collect();
+        let mut app = Self::with_sources(discover(places.as_ref(), &variables), session);
+        app.offload = variables;
         app.quick_places = quick_places;
         // Steam shown by the user in a previous run: hidden again until he opens it.
         steam_shown(false);
@@ -392,7 +413,23 @@ impl App {
         app.favorites = crate::favorites::read(&file);
         app.favorites_file = Some(file);
         app.cards = crate::offload::vendors(std::path::Path::new("/sys/class/drm"));
-        let load = app.load();
+        // Steam installed, never started: its folder comes with its first sign-in.
+        if app.sources.is_empty()
+            && app
+                .quick_places
+                .as_ref()
+                .is_some_and(|p| p.program("steam").is_some())
+        {
+            app.screen = Screen::SignIn;
+        }
+        let state = onboard::state_file(&home);
+        app.saved = onboard::load(&state);
+        app.state_file = Some(state);
+        if onboard::shows_by_itself(session, &app.saved) {
+            app.onboarding = Some(Onboarding::first(app.saved.library.clone()));
+            app.focus = Focus::at(0, 0);
+        }
+        let load = Task::batch([app.load(), app.probe()]);
         (app, load)
     }
 
@@ -449,6 +486,13 @@ impl App {
             crops: std::cell::RefCell::new(HashMap::new()),
             window: None,
             session,
+            onboarding: None,
+            saved: onboard::Saved::default(),
+            state_file: None,
+            accounts: Vec::new(),
+            connecting: None,
+            connected: None,
+            offload: Vec::new(),
         }
     }
 
@@ -609,6 +653,15 @@ impl App {
 
     /// The parts of the screen, in rows, as the view draws them.
     pub fn targets(&self) -> Vec<Vec<Target>> {
+        if let Some((service, _)) = self.connecting {
+            return vec![vec![match service {
+                Service::Steam => Target::Back,
+                _ => Target::ConnectDone,
+            }]];
+        }
+        if let Some(onboarding) = &self.onboarding {
+            return self.onboarding_targets(onboarding);
+        }
         if self.keyboard.is_some() {
             return osk::LAYOUT
                 .iter()
@@ -622,7 +675,7 @@ impl App {
         let header = || -> Vec<Target> {
             std::iter::once(Target::Desktop)
                 .chain(Tab::ALL.into_iter().map(Target::Tab))
-                .chain(std::iter::once(Target::Search))
+                .chain([Target::Search, Target::Accounts])
                 .collect()
         };
         match &self.screen {
@@ -930,9 +983,9 @@ impl App {
                 }
                 if now.duration_since(self.last_full) > FULL {
                     self.last_full = now;
-                    return Task::batch([self.load(), self.refresh()]);
+                    return Task::batch([self.load(), self.refresh(), self.probe()]);
                 }
-                return self.refresh();
+                return Task::batch([self.refresh(), self.probe()]);
             }
             Message::Frame(now) => {
                 self.motion.now = now;
@@ -995,6 +1048,13 @@ impl App {
             Message::Closed(id) if Some(id) == self.window => return iced::exit(),
             Message::Pad(pad::Event::Press(press, kind)) => {
                 self.kind = kind;
+                // « Ta manette »: a button's first press only lights it.
+                if self.connecting.is_none()
+                    && self.onboarding.as_mut().is_some_and(|o| o.try_press(press))
+                {
+                    self.controller = true;
+                    return Task::none();
+                }
                 return self.update(Message::Press(press));
             }
             Message::Pad(pad::Event::Release(press)) | Message::Released(press) => {
@@ -1045,6 +1105,16 @@ impl App {
                         self.focus = Focus::at(0, 0).clamp(&self.rows());
                     }
                 }
+            }
+            Message::Probed(accounts) => return self.probed(accounts),
+            Message::Installed(service, Ok(())) => {
+                self.accounts.retain(|(s, _)| *s != service);
+                return self.connect(service);
+            }
+            Message::Installed(service, Err(reason)) => {
+                self.accounts.retain(|(s, _)| *s != service);
+                self.notice = Some(sherlock_ui::t!("games-failed", reason = reason));
+                return self.probe();
             }
             Message::QuickItem(item) => return self.quick_at(item, None),
             Message::QuickAdjust(item, up) => return self.quick_at(item, Some(up)),
@@ -1202,6 +1272,9 @@ impl App {
         if self.keyboard.is_some() {
             return self.keyboard_press(press);
         }
+        if self.onboarding.is_some() || self.connecting.is_some() {
+            return self.onboarding_press(press);
+        }
         match press {
             Press::Move(direction) => {
                 let moved = self.focus.moved(&self.rows(), direction);
@@ -1283,7 +1356,18 @@ impl App {
             }
             Target::Open(id) => return self.open_game(id),
             Target::Play(id) => return self.play(id),
-            Target::Sheet(sheet) => self.open_sheet(sheet),
+            Target::Sheet(sheet) => {
+                self.open_sheet(sheet);
+                // The library chosen in the onboarding comes first.
+                if let (Sheet::Install, Some(at)) = (
+                    sheet,
+                    self.saved.library.as_ref().and_then(|chosen| {
+                        self.full.libraries.iter().position(|l| &l.path == chosen)
+                    }),
+                ) {
+                    self.focus = Focus::at(at, 0).clamp(&self.rows());
+                }
+            }
             Target::Library(index) => return self.library_chosen(index),
             Target::Pause => {
                 self.paused = true;
@@ -1371,10 +1455,23 @@ impl App {
                     tracing::warn!(%error, "the favorites are not written");
                 }
             }
+            Target::Back if self.connecting.is_some() => return self.end_connect(true),
             Target::Back => return self.back(),
-            Target::SignIn => {
-                sign_in_mark(true);
-                return self.on_sources("", |_| true, |s| s.start_background(), t::SIGN_IN);
+            Target::SignIn => return self.connect(Service::Steam),
+            Target::Onboard(choice) => return self.onboard(choice),
+            Target::Connect(service) => return self.connect(service),
+            Target::ConnectDone => return self.end_connect(false),
+            Target::Accounts => {
+                self.onboarding = Some(Onboarding::again(self.saved.library.clone()));
+                self.focus = Focus::at(0, 0).clamp(&self.rows());
+                self.motion.screen_changed();
+                return self.probe();
+            }
+            Target::Place(index) => {
+                let path = self.full.libraries.get(index).map(|l| l.path.clone());
+                if let (Some(onboarding), Some(path)) = (&mut self.onboarding, path) {
+                    onboarding.library = Some(path);
+                }
             }
         }
         Task::none()
@@ -2010,15 +2107,24 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        let tick = if self.sources.is_empty() {
-            Subscription::none()
-        } else {
-            Subscription::run(ticks).map(Message::Tick)
-        };
+        let tick =
+            if self.sources.is_empty() && self.onboarding.is_none() && self.connecting.is_none() {
+                Subscription::none()
+            } else {
+                Subscription::run(ticks).map(Message::Tick)
+            };
         let diagnosing = self.diagnosis.as_ref().is_some_and(|(_, found, since)| {
             found.is_none() || since.elapsed() < look::STEPS_SHOWN
         });
-        let frames = if self.motion.moving(!self.loaded) || self.hold.is_some() || diagnosing {
+        let glowing = self
+            .connected
+            .is_some_and(|(_, at)| at.elapsed() < look::CONNECTED_GLOW);
+        let frames = if self.motion.moving(!self.loaded)
+            || self.hold.is_some()
+            || diagnosing
+            || glowing
+            || self.connecting.is_some()
+        {
             window::frames().map(Message::Frame)
         } else {
             Subscription::none()
@@ -2086,6 +2192,20 @@ pub fn first_shown(focus: usize, count: usize, shown: usize) -> usize {
     }
     let keep = shown.saturating_sub(2);
     focus.saturating_sub(keep).min(count - shown)
+}
+
+/// The sources of the session, each configured with `variables` (the dedicated card's, the
+/// frame limit's).
+fn discover(places: Option<&source::Places>, variables: &[(String, String)]) -> Sources {
+    let settings = source::Settings {
+        offload: variables.to_vec(),
+        prepare: sherlock_ui::gpu::for_child,
+    };
+    let mut found = places.map(source::discover).unwrap_or_default();
+    for source in &mut found {
+        source.configure(&settings);
+    }
+    Arc::new(found)
 }
 
 /// The last played first, then by name.
@@ -2194,5 +2314,6 @@ fn stamp() -> String {
     }
 }
 
+pub(crate) mod steps;
 #[cfg(test)]
 pub(crate) mod tests;

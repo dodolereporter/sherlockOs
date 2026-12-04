@@ -125,8 +125,8 @@ fn lays_the_home_out_as_the_board() {
     let targets = app.targets();
     assert_eq!(
         targets[0].len(),
-        7,
-        "the way back, the five tabs, the search"
+        8,
+        "the way back, the five tabs, the search, « Comptes et services »"
     );
     assert_eq!(targets[1], [Target::Play(id(1)), Target::Open(id(1))]);
     assert_eq!(app.grid_start(), 2);
@@ -519,4 +519,66 @@ fn the_launchers_stay_reachable_after_the_library() {
             .iter()
             .any(|t| matches!(t, Target::OpenIn(_)))
     );
+}
+
+#[test]
+fn the_onboarding_goes_step_by_step_and_frames_a_sign_in() {
+    use crate::onboarding::{Choice, Onboarding, Presence, Service, Step};
+    let mut app = app();
+    app.onboarding = Some(Onboarding::first(None));
+    app.focus = Focus::at(0, 0);
+    let _ = app.update(Message::Probed(vec![
+        (Service::Steam, Presence::SignedOut),
+        (Service::Discord, Presence::Installed),
+    ]));
+    let step = |app: &App| app.onboarding.as_ref().map(|o| o.step);
+    assert_eq!(app.focused(), Some(Target::Onboard(Choice::Next)));
+    let _ = app.update(Message::Press(Press::Select));
+    assert_eq!(step(&app), Some(Step::Accounts));
+    assert_eq!(
+        app.targets(),
+        [
+            vec![Target::Connect(Service::Steam)],
+            vec![Target::Connect(Service::Discord)],
+            vec![
+                Target::Onboard(Choice::Next),
+                Target::Onboard(Choice::Later)
+            ],
+        ]
+    );
+    // Steam's own window over our frame: only « Annuler » there, B cancels.
+    app.connecting = Some((Service::Steam, Instant::now()));
+    assert_eq!(app.targets(), [vec![Target::Back]]);
+    let _ = app.update(Message::Press(Press::Back));
+    assert!(app.connecting.is_none());
+    assert_eq!(step(&app), Some(Step::Accounts), "cancelled, not gone back");
+    // Signed in under it: the frame ends, the card glows, Steam has no button left.
+    app.connecting = Some((Service::Steam, Instant::now()));
+    let _ = app.update(Message::Probed(vec![
+        (Service::Steam, Presence::SignedIn),
+        (Service::Discord, Presence::Installed),
+    ]));
+    assert!(app.connecting.is_none());
+    app.motion.now = Instant::now();
+    assert!(app.glow(Service::Steam) > 0.0);
+    assert_eq!(app.targets()[0], [Target::Connect(Service::Discord)]);
+    // Discord's frame ends with « Terminé ».
+    app.connecting = Some((Service::Discord, Instant::now()));
+    assert_eq!(app.targets(), [vec![Target::ConnectDone]]);
+    let _ = app.update(Message::Activate(Target::ConnectDone));
+    assert!(app.connecting.is_none());
+    // « Plus tard » on each step, then « Aller à la bibliothèque ».
+    for next in [Step::Controller, Step::Library, Step::Ready] {
+        let _ = app.update(Message::Activate(Target::Onboard(Choice::Later)));
+        assert_eq!(step(&app), Some(next));
+    }
+    let _ = app.update(Message::Activate(Target::Onboard(Choice::Next)));
+    assert!(app.onboarding.is_none());
+    assert!(app.saved.done);
+    assert_eq!(app.screen, Screen::Tab(Tab::Library));
+    // Again from the header, from « Tes comptes »; B leaves it there.
+    let _ = app.update(Message::Activate(Target::Accounts));
+    assert_eq!(step(&app), Some(Step::Accounts));
+    let _ = app.update(Message::Press(Press::Back));
+    assert!(app.onboarding.is_none());
 }

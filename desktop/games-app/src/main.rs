@@ -12,6 +12,7 @@ mod favorites;
 mod focus;
 mod motion;
 mod offload;
+mod onboarding;
 mod osk;
 mod pad;
 mod picture;

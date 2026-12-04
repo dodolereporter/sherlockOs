@@ -31,6 +31,8 @@ pub const TAB_PADDING: f32 = 16.0;
 pub const TAB_RADIUS: f32 = 12.0;
 pub const TABS_PADDING: f32 = 4.0;
 pub const TABS_RADIUS: f32 = 16.0;
+/// Narrower than this, the header leaves the « Mode jeu actif » pill out.
+pub const HEADER_NARROW: f32 = 1400.0;
 /// The « Mode jeu actif » pill.
 pub const PILL_HEIGHT: f32 = 32.0;
 pub const PILL_RADIUS: f32 = 16.0;
@@ -145,6 +147,28 @@ pub const QUICK_CELL_PADDING: f32 = 14.0;
 pub const QUICK_TOOL_HEIGHT: f32 = 92.0;
 pub const QUICK_ICON: f32 = 20.0;
 pub const FOOTER_HEIGHT: f32 = 32.0;
+/// The onboarding of the game mode (lot J-34): its column, Sherlock's tile, a service's card,
+/// a tile « Bientôt », the frame left for a service's own sign-in window, a button tried, the
+/// steps' marks, and how long « Connecté » glows.
+pub const ONBOARD_WIDTH: f32 = 920.0;
+pub const SHERLOCK_TILE: f32 = 120.0;
+pub const WELCOME_TITLE_SIZE: f32 = 40.0;
+pub const SERVICE_HEIGHT: f32 = 96.0;
+pub const SERVICE_ICON: f32 = 28.0;
+pub const SERVICE_BADGE: f32 = 52.0;
+pub const SOON_HEIGHT: f32 = 56.0;
+pub const SOON_COLUMNS: usize = 3;
+pub const CONNECT_SLOT: (f32, f32) = (820.0, 470.0);
+pub const TRY_GLYPH: f32 = 58.0;
+pub const STEP_MARK: f32 = 28.0;
+pub const STEP_LINE: f32 = 36.0;
+pub const CONNECTED_GLOW: Duration = Duration::from_millis(1600);
+/// The discs behind the onboarding, as the desktop's: their size (a share of the screen's
+/// height) and their center (shares of its width and height). Only the top and left edges cut
+/// a disc: a part laid out past the right or the bottom one would be squeezed.
+pub const DISCS: [(f32, f32, f32); 3] =
+    [(0.95, 0.06, -0.12), (0.34, 0.86, 0.66), (0.16, 0.76, 0.17)];
+
 /// The families of controllers whose buttons carry different marks (lot J-28).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Family {
@@ -632,8 +656,14 @@ mod style {
             button::Style {
                 background: Some(Background::Color(fill.into())),
                 text_color: p.text_on_accent.into(),
+                // On a light page the cream would not show: the text's color rings it there.
                 border: if focused {
-                    border::width(RING).color(p.cream).rounded(PLAY_RADIUS)
+                    let ring = if p.game.luminance() > 0.5 {
+                        p.text_primary
+                    } else {
+                        p.cream
+                    };
+                    border::width(RING).color(ring).rounded(PLAY_RADIUS)
                 } else {
                     border::rounded(PLAY_RADIUS)
                 },
@@ -713,6 +743,180 @@ mod style {
             text_color: Some(p.text_on_cream.into()),
             border: border::rounded(14.0),
             ..container::Style::default()
+        }
+    }
+
+    /// A step of the onboarding in its line: done (the accent), the current one (cream, as a
+    /// chosen tab), or to come.
+    pub fn step_mark(done: bool, current: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            let (fill, words) = if current {
+                (p.cream, p.text_on_cream)
+            } else if done {
+                (p.accent, p.text_on_accent)
+            } else {
+                (p.neutral_soft, p.text_secondary)
+            };
+            container::Style {
+                background: Some(Background::Color(fill.into())),
+                text_color: Some(words.into()),
+                border: if current {
+                    border::width(2.0).color(p.accent).rounded(STEP_MARK / 2.0)
+                } else {
+                    border::rounded(STEP_MARK / 2.0)
+                },
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// The line between two steps, the accent once passed.
+    pub fn step_line(done: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            container::Style {
+                background: Some(Background::Color(
+                    if done { p.accent } else { p.divider }.into(),
+                )),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// A service's card: the panel, its border the accent while « Connecté » glows (`glow`
+    /// from 1 down to 0).
+    pub fn service(glow: f32) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            let base = panel(theme);
+            if glow <= 0.0 {
+                return base;
+            }
+            container::Style {
+                border: border::width(1.0 + RING * glow)
+                    .color(faded(p.accent, glow.max(0.35)))
+                    .rounded(PANEL_RADIUS),
+                shadow: Shadow {
+                    color: faded(p.accent, 0.45 * glow).into(),
+                    offset: Vector::new(0.0, 6.0),
+                    blur_radius: GLOW * glow,
+                },
+                ..base
+            }
+        }
+    }
+
+    /// A service's icon, on a soft square.
+    pub fn service_badge(theme: &Theme) -> container::Style {
+        container::Style {
+            background: Some(Background::Color(palette(theme).neutral_soft.into())),
+            border: border::rounded(14.0),
+            ..container::Style::default()
+        }
+    }
+
+    /// A service of « Bientôt »: a quiet tile, no action.
+    pub fn soon(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.terminal_block.into())),
+            text_color: Some(p.text_secondary.into()),
+            border: border::width(1.0).color(p.divider).rounded(16.0),
+            ..container::Style::default()
+        }
+    }
+
+    /// The dot of a service's state: `fine` the accent, the amber otherwise.
+    pub fn presence(fine: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            container::Style {
+                background: Some(Background::Color(
+                    if fine { p.accent } else { p.amber }.into(),
+                )),
+                border: border::rounded(DOT / 2.0),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// The place left for a service's own sign-in window, which the compositor centers over it.
+    pub fn slot(theme: &Theme) -> container::Style {
+        let p = palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.terminal_block.into())),
+            text_color: Some(p.text_secondary.into()),
+            border: border::width(1.5)
+                .color(p.card_border)
+                .rounded(SHEET_RADIUS),
+            shadow: Shadow {
+                color: faded(p.shadow_base, 0.5 * p.shadow_base.a).into(),
+                offset: Vector::new(0.0, 16.0),
+                blur_radius: 48.0,
+            },
+            ..container::Style::default()
+        }
+    }
+
+    /// A button of « Ta manette »: lit in the accent once tried.
+    pub fn tried(lit: bool) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            container::Style {
+                background: Some(Background::Color(
+                    if lit { p.accent } else { p.neutral_soft }.into(),
+                )),
+                text_color: Some(
+                    if lit {
+                        p.text_on_accent
+                    } else {
+                        p.text_primary
+                    }
+                    .into(),
+                ),
+                border: border::rounded(TRY_GLYPH / 2.0),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// A disc behind the onboarding, of the desktop's colors.
+    pub fn disc(which: usize, size: f32) -> impl Fn(&Theme) -> container::Style {
+        move |theme| {
+            let p = palette(theme);
+            let color = p.desktop_discs[which % p.desktop_discs.len()];
+            container::Style {
+                background: Some(Background::Color(faded(color, 0.45).into())),
+                border: border::rounded(size / 2.0),
+                ..container::Style::default()
+            }
+        }
+    }
+
+    /// A place to install games: the panel's color, the selection's when chosen, ringed when
+    /// focused.
+    pub fn place(chosen: bool, focused: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+        move |theme, _status| {
+            let p = palette(theme);
+            let base = panel(theme);
+            button::Style {
+                background: Some(Background::Color(
+                    if chosen {
+                        p.selected_row
+                    } else {
+                        p.terminal_block
+                    }
+                    .into(),
+                )),
+                text_color: p.text_primary.into(),
+                border: if focused {
+                    ring(true, PANEL_RADIUS)
+                } else {
+                    base.border
+                },
+                ..button::Style::default()
+            }
         }
     }
 
@@ -891,6 +1095,48 @@ pub mod text {
     pub const HINT_BACK: Tr = Tr("games-hint-back");
     pub const HINT_OPTIONS: Tr = Tr("games-hint-options");
     pub const DOCUMENTS_LINKED: Tr = Tr("games-documents-linked");
+    // The onboarding (lot J-34).
+    pub const WELCOME_TITLE: Tr = Tr("games-welcome-title");
+    pub const WELCOME_LINE: Tr = Tr("games-welcome-line");
+    pub const WELCOME_START: Tr = Tr("games-welcome-start");
+    pub const LATER: Tr = Tr("games-later");
+    pub const NEXT: Tr = Tr("games-next");
+    pub const TO_LIBRARY: Tr = Tr("games-to-library");
+    pub const STEP_ACCOUNTS: Tr = Tr("games-onboarding-accounts-step");
+    pub const STEP_CONTROLLER: Tr = Tr("games-onboarding-controller-step");
+    pub const STEP_LIBRARY: Tr = Tr("games-onboarding-library-step");
+    pub const STEP_READY: Tr = Tr("games-onboarding-ready-step");
+    pub const ACCOUNTS: Tr = Tr("games-accounts");
+    pub const ACCOUNTS_AGAIN: Tr = Tr("games-accounts-again");
+    pub const ACCOUNTS_LINE: Tr = Tr("games-accounts-line");
+    pub const SOON: Tr = Tr("games-soon");
+    pub const SOON_LINE: Tr = Tr("games-soon-line");
+    pub const SIGNED_IN: Tr = Tr("games-presence-signed-in");
+    pub const SIGNED_OUT: Tr = Tr("games-presence-signed-out");
+    pub const ABSENT: Tr = Tr("games-presence-absent");
+    pub const INSTALLED_APP: Tr = Tr("games-presence-installed");
+    pub const OPEN: Tr = Tr("games-presence-open");
+    pub const INSTALLING: Tr = Tr("games-presence-installing");
+    pub const SHOW: Tr = Tr("games-show");
+    pub const CONNECT_STEAM_LINE: Tr = Tr("games-connect-steam-line");
+    pub const CONNECT_DISCORD_LINE: Tr = Tr("games-connect-discord-line");
+    pub const CONNECT_DONE: Tr = Tr("games-connect-done");
+    pub const CONTROLLER_TITLE: Tr = Tr("games-onboarding-controller");
+    pub const CONTROLLER_LINE: Tr = Tr("games-onboarding-controller-line");
+    pub const CONTROLLER_MISSING: Tr = Tr("games-onboarding-controller-missing");
+    pub const LIBRARY_TITLE: Tr = Tr("games-onboarding-library");
+    pub const LIBRARY_LINE_ONBOARD: Tr = Tr("games-onboarding-library-line");
+    pub const LIBRARY_NONE: Tr = Tr("games-onboarding-library-none");
+    pub const DEFAULT: Tr = Tr("games-onboarding-default");
+    pub const READY_LINE: Tr = Tr("games-onboarding-ready-line");
+    pub const CHECK_STEAM: Tr = Tr("games-check-steam");
+    pub const CHECK_NO_STEAM: Tr = Tr("games-check-no-steam");
+    pub const CHECK_CONTROLLER: Tr = Tr("games-check-controller");
+    pub const CHECK_NO_CONTROLLER: Tr = Tr("games-check-no-controller");
+    pub const CHECK_DRIVER: Tr = Tr("games-check-driver");
+    pub const CHECK_INTEGRATED: Tr = Tr("games-check-integrated");
+    pub const CHECK_NO_LIBRARY: Tr = Tr("games-check-no-library");
+    pub const HINT_LATER: Tr = Tr("games-hint-later");
 }
 
 /// « 12,4 Go » (French), « 12.4 GB » (English).

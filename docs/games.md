@@ -370,3 +370,61 @@ The first part of « Integrate, never restrict » (ADR 0062, amended by lot J-32
   interface remove it.
 - Left for beta 4: the other sources' entries, the desktop setting « Afficher les jeux et
   lanceurs sur le Bureau », the virtual pointer on the stick, the launch screen.
+
+## The first start: the onboarding (lot J-34)
+
+At the first start of the game mode's session (`--session`), the Games interface shows its
+onboarding before the library, driven by the controller like the rest. Every step has
+« Plus tard »; « Plus tard » on the welcome skips the whole of it. It shows by itself only once:
+leaving it, done or skipped, writes `done=1` to `$XDG_STATE_HOME/sherlockos/games-onboarding`
+(`~/.local/state` by default), with the library chosen (`library=<path>`). The person icon of
+the header, « Comptes et services », opens it again from « Tes comptes »; B there goes back to
+the library.
+
+| Step | What it shows |
+| --- | --- |
+| Welcome | Sherlock's tile and his sentence, « Commencer », « Plus tard » |
+| « Tes comptes » | A card per service: its name (no maker's logo, our generic icons), its state, its action. Steam and Discord now; Epic Games, GOG, Battle.net, EA app, Ubisoft Connect and Minecraft listed under « Bientôt », without a button (their sources come with beta 4) |
+| « Ta manette » | The controller seen last, its charge, « Tester la vibration », and its buttons in its own marks, lit once tried: a button's first press there only lights it (B tried does not leave the step) |
+| « Où installer tes jeux » | Steam's libraries with their free space; « Continuer » keeps the one chosen, which the install sheet then focuses first |
+| « Prêt » | Steam signed in, a controller, the card the games run on (or the dedicated card without its driver), the free space where they install; « Aller à la bibliothèque » |
+
+**Signing in never goes through us.** No field of ours asks for an identifier or a password:
+« Se connecter » opens the service's own window, and our interface draws only the frame around
+it, over the desktop's discs: « Connexion à Steam — une seule fois », what to do (the QR code of
+the service's phone app, or its own sign-in), the place the compositor centers the window on,
+that SherlockOS does not see the password, and B to cancel.
+
+| Service | State read | « Se connecter » |
+| --- | --- | --- |
+| Steam | `config/loginusers.vdf`: the last account (`MostRecent`) that signs in by itself is « Connecté »; the folder or the program `steam` alone is « Non connecté »; neither is « Pas installé » | Creates `$XDG_RUNTIME_DIR/sherlockos-steam-signin` (the compositor then maps Steam's windows, lot J-23), and `Source::sign_in(true)`: Steam's client stopped if it runs without an account (its sign-in window was hidden when it mapped) and started again, silent, so that only its sign-in window shows. Never started before: `steam -silent`, its first start making its folder. The interface reads the services every second; once signed in, the mark goes, the frame fades out, the card glows and says « Connecté », and the library is read (the sources found again when Steam had no folder). Cancelled: `Source::sign_in(false)` stops the client without an account, its window with it. « Installer »: Control Room's Modules page (the Gaming module brings Steam) |
+| Discord | Installed (`quick::discord`), « Ouvert » when one of its sockets (`discord-ipc-N`, native or the Flatpak's) is there. Whether an account is signed in is never read: Discord keeps it with a token | Opens Discord (its window is an ordinary one, over our frame); « Terminé » or B end the frame. « Installer »: its Flatpak from Flathub (`--user`), then opened |
+
+The window chosen for Steam is its desktop sign-in dialog, not Big Picture's (`-gamepadui`):
+both show the QR code of the Steam app, but Big Picture takes the whole screen and would hide our
+frame. With the controller, the QR code needs no input; Steam Input's desktop configuration moves
+the pointer for the other way.
+
+The header makes room for its icon: narrower than 1400 pixels at its scale (1280 by 720), it
+leaves the « Mode jeu actif » pill out; focused, its hint says « Comptes et services ».
+
+Without any source of games but with the program `steam`, the interface shows the sign-in screen
+(not « Steam n'est pas installé »), whose button opens the same frame.
+
+**Captures** (`captures_of_the_onboarding`): `games-onboarding-<screen>-<theme>-<size>`, the
+screens `welcome`, `accounts`, `connect-steam`, `accounts-connected`, `connect-discord`,
+`controller`, `library`, `ready`, in `dark` and `light`, at `1080p` (laid out at 1600 by 900, the
+interface's scale of 1.2) and `720p`. The references are those of the welcome, « Tes comptes »,
+« Ta manette » and « Prêt ».
+
+**Tests**: the steps' state machine (`onboarding.rs`: forward, back, « Plus tard », opened
+again, the buttons tried), the state file, Steam read from a fake home (no folder, the program
+alone, an account that asks each time, one that signs in by itself), Discord from a fake home and
+runtime folder (absent, Flatpak alone, installed, its socket); in the interface, a whole
+onboarding with Steam's frame cancelled, then signed in under it, Discord's « Terminé », and the
+header's entry.
+
+**Not verified on a machine** (the reference laptop was off): Steam's desktop sign-in window
+under the game mode's compositor (its size, its place over our frame, the QR code in it), the
+client stopped and started again for it, Steam Input's pointer in it, Discord's window over our
+frame and its socket as the sign of it open.

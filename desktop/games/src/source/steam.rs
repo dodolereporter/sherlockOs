@@ -178,6 +178,20 @@ impl Source for SteamSource {
         self.steam.signed_in()
     }
 
+    /// A client already running without an account has its sign-in window hidden since it
+    /// mapped: it is started again, so that the window maps while the compositor's mark is there.
+    fn sign_in(&self, show: bool) -> Result<(), Error> {
+        if self.steam.signed_in() {
+            return Ok(());
+        }
+        self.client.stop().map_err(failed)?;
+        if show {
+            self.paused.store(false, Ordering::Relaxed);
+            self.client.start().map_err(failed)?;
+        }
+        Ok(())
+    }
+
     fn start_background(&self) -> Result<(), Error> {
         if self.paused.load(Ordering::Relaxed) {
             return Ok(());

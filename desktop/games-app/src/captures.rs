@@ -177,7 +177,10 @@ fn library() -> App {
 
 /// The blurred backgrounds, made as the interface makes them: from a picture file.
 fn backdrops(app: &mut App) {
-    let dir = std::env::temp_dir().join(format!("games-captures-{}", std::process::id()));
+    // One folder per call: the captures' tests run side by side.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("games-captures-{}-{call}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("folder");
     for i in 0..NAMES.len() {
         let path = dir.join(format!("{i}.png"));
@@ -487,5 +490,111 @@ fn captures_of_the_screens() {
     capture(&app, "home-1280x720", (1280.0, 720.0));
     small.loaded = false;
     capture(&small, "loading-1280x720", (1280.0, 720.0));
+    sherlock_ui::i18n::set_thread_language(None);
+}
+
+/// The onboarding of the game mode (lot J-34), every screen in both themes, at 1080p (laid out
+/// as the interface lays it out there: 1600 by 900 at a scale of 1.2) and at 1280 by 720.
+#[test]
+fn captures_of_the_onboarding() {
+    use crate::onboarding::{Choice, Onboarding, Presence, Service, Step};
+    sherlock_ui::i18n::set_thread_language(Some(sherlock_ui::i18n::Language::French));
+    let sizes = [
+        ("1080p", (1920.0, 1080.0), (1600.0, 900.0)),
+        ("720p", (1280.0, 720.0), (1280.0, 720.0)),
+    ];
+    for (which, theme_name) in [(Theme::Dark, "dark"), (Theme::Light, "light")] {
+        color::set_active(which);
+        for (size_name, screen, laid) in sizes {
+            let shot = |app: &mut App, screen_name: &str| {
+                settle(app);
+                capture(
+                    app,
+                    &format!("onboarding-{screen_name}-{theme_name}-{size_name}"),
+                    laid,
+                );
+            };
+            let mut app = library();
+            app.screen_size = iced::Size::new(screen.0, screen.1);
+            app.full.libraries.push(games::source::Library {
+                path: PathBuf::from("/run/media/jeux"),
+                label: Some("Disque de jeux".into()),
+                space: Some(games::source::Space {
+                    free: 1_650_000_000_000,
+                    total: 2_000_000_000_000,
+                }),
+            });
+            app.onboarding = Some(Onboarding::first(None));
+            app.focus = Focus::at(0, 0);
+            app.notice = None;
+            let _ = app.update(Message::Probed(vec![
+                (Service::Steam, Presence::SignedOut),
+                (Service::Discord, Presence::Absent),
+            ]));
+            shot(&mut app, "welcome");
+
+            let _ = app.update(Message::Activate(Target::Onboard(Choice::Next)));
+            assert_eq!(app.focused(), Some(Target::Connect(Service::Steam)));
+            shot(&mut app, "accounts");
+
+            // Steam's own sign-in window, framed (no window in the simulator: the place left).
+            app.connecting = Some((Service::Steam, std::time::Instant::now()));
+            app.focus = Focus::at(0, 0);
+            shot(&mut app, "connect-steam");
+            let _ = app.update(Message::Probed(vec![
+                (Service::Steam, Presence::SignedIn),
+                (Service::Discord, Presence::Open),
+            ]));
+            assert!(app.connecting.is_none(), "signed in: the frame ends");
+            settle(&mut app);
+            let now = app.motion.now;
+            app.connected = Some((Service::Steam, now - Duration::from_millis(400)));
+            capture(
+                &app,
+                &format!("onboarding-accounts-connected-{theme_name}-{size_name}"),
+                laid,
+            );
+            app.connected = None;
+            app.notice = None;
+
+            app.connecting = Some((Service::Discord, std::time::Instant::now()));
+            app.focus = Focus::at(0, 0);
+            shot(&mut app, "connect-discord");
+            let _ = app.update(Message::Activate(Target::ConnectDone));
+            assert!(app.connecting.is_none());
+
+            // « Ta manette »: a PlayStation controller, three buttons tried.
+            let _ = app.update(Message::Pad(PadEvent::Connected(Controller {
+                device: "event7".into(),
+                name: "DualSense Wireless Controller".into(),
+                kind: Kind::PlayStation,
+                battery: Some(80),
+                rumble: true,
+            })));
+            let _ = app.update(Message::Activate(Target::Onboard(Choice::Next)));
+            assert_eq!(
+                app.onboarding.as_ref().map(|o| o.step),
+                Some(Step::Controller)
+            );
+            for press in [Press::Select, Press::Back, Press::Next] {
+                let _ = app.update(Message::Pad(PadEvent::Press(press, Kind::PlayStation)));
+            }
+            assert_eq!(
+                app.onboarding.as_ref().map(|o| o.step),
+                Some(Step::Controller),
+                "B tried does not leave the step"
+            );
+            shot(&mut app, "controller");
+
+            let _ = app.update(Message::Activate(Target::Onboard(Choice::Next)));
+            let _ = app.update(Message::Activate(Target::Place(1)));
+            shot(&mut app, "library");
+
+            let _ = app.update(Message::Activate(Target::Onboard(Choice::Next)));
+            assert_eq!(app.saved.library, Some(PathBuf::from("/run/media/jeux")));
+            shot(&mut app, "ready");
+        }
+    }
+    color::set_active(Theme::Dark);
     sherlock_ui::i18n::set_thread_language(None);
 }

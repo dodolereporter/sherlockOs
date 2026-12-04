@@ -18,6 +18,8 @@ use sherlock_ui::typography;
 use crate::app::{App, Busy, Message, Picture, Screen, Sheet, Tab, Target};
 use crate::quick::{self, Item};
 
+mod onboarding;
+
 type Part<'a> = Element<'a, Message>;
 /// A button's style chosen at run time.
 type Style = Box<dyn Fn(&iced::Theme, button::Status) -> button::Style>;
@@ -70,6 +72,9 @@ impl App {
     }
 
     pub fn view(&self) -> Part<'_> {
+        if self.onboarding.is_some() || self.connecting.is_some() {
+            return self.onboarding_view();
+        }
         let entered = self.motion.entered();
         let rise = (1.0 - entered) * look::SCREEN_RISE;
         let (background, page): (Part<'_>, Part<'_>) = match &self.screen {
@@ -249,10 +254,22 @@ impl App {
             .align_y(Alignment::Center),
             look::back(self.is_focused(&Target::Search)),
         );
+        // « Comptes et services »: the onboarding again (lot J-34).
+        let accounts = self.focusable(
+            Target::Accounts,
+            sherlock_ui::component::icon(
+                sherlock_ui::icon::Icon::Person,
+                18.0,
+                sherlock_ui::color::palette().text_primary,
+            ),
+            look::back(self.is_focused(&Target::Accounts)),
+        );
         let pill = container(
             row![
                 container(Space::new().width(look::DOT).height(look::DOT)).style(look::dot),
-                label(t::ACTIVE.get(), look::META_SIZE).font(typography::UI_SEMIBOLD)
+                label(t::ACTIVE.get(), look::META_SIZE)
+                    .font(typography::UI_SEMIBOLD)
+                    .wrapping(text::Wrapping::None)
             ]
             .spacing(look::TIGHT)
             .align_y(Alignment::Center),
@@ -266,11 +283,16 @@ impl App {
         row![
             back,
             tabs,
-            search,
+            row![search, accounts].spacing(look::TIGHT),
             Space::new().width(Length::Fill),
-            row![pill, clock]
-                .spacing(look::SMALL_GAP)
-                .align_y(Alignment::Center)
+            // Narrower than the board, « Mode jeu actif » leaves its room to « Comptes ».
+            if self.logical().width < look::HEADER_NARROW {
+                row![clock]
+            } else {
+                row![pill, clock]
+            }
+            .spacing(look::SMALL_GAP)
+            .align_y(Alignment::Center)
         ]
         .spacing(look::GAP)
         .height(look::HEADER_HEIGHT)
@@ -1452,12 +1474,7 @@ impl App {
 
     /// The mark of `button` on the controller used last.
     fn mark<'a>(&self, button: look::Button) -> Part<'a> {
-        let family = match self.kind {
-            crate::pad::Kind::Xbox => look::Family::Xbox,
-            crate::pad::Kind::PlayStation => look::Family::PlayStation,
-            crate::pad::Kind::Nintendo => look::Family::Nintendo,
-        };
-        let face = look::face(family, button);
+        let face = look::face(family(self.kind), button);
         let inner: Part<'a> = match (face, look::shape_svg(face)) {
             (_, Some(drawing)) => {
                 iced::widget::svg(iced::widget::svg::Handle::from_memory(drawing.as_bytes()))
@@ -1502,6 +1519,8 @@ impl App {
         } else {
             let select = match self.focused() {
                 Some(Target::Play(_) | Target::Open(_)) => t::HINT_LAUNCH,
+                // The header's icon says what it opens here.
+                Some(Target::Accounts) => t::ACCOUNTS_AGAIN,
                 _ => t::HINT_SELECT,
             };
             hints = hints.push(hint(South, select.get()));
@@ -2073,6 +2092,15 @@ impl App {
                 .push(hint(East, t::HINT_CLOSE.get()));
         }
         hints.into()
+    }
+}
+
+/// The family of marks of a controller.
+fn family(kind: crate::pad::Kind) -> look::Family {
+    match kind {
+        crate::pad::Kind::Xbox => look::Family::Xbox,
+        crate::pad::Kind::PlayStation => look::Family::PlayStation,
+        crate::pad::Kind::Nintendo => look::Family::Nintendo,
     }
 }
 
