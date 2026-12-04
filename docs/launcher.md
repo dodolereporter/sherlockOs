@@ -339,7 +339,7 @@ emphasis, lists, inline code, code blocks without « Copier »; a link opens in 
 a click, the web and mail only, and the launcher closes.
 
 **To Sherlock's application** (ADR 0058, section 6, as lot A-31 changed it): the answer stays in
-the panel. **« Ouvrir dans Sherlock »**, in the panel's header as soon as the conversation is in
+the panel. **« Continuer dans Sherlock »**, in the panel's header as soon as the conversation is in
 the store, starts `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`),
 with the activation token of the last press when the compositor grants one, and closes. A
 running application gets `open <id>` from that start and opens the conversation; a request
@@ -680,7 +680,7 @@ RUST_LOG=launcher=debug cargo run -p launcher
   service's words included; the conversation of the store as the journal's session, a step
   still waiting stopped by the end. `tests/conversations.rs` (lot A-28h), on a real service
   answered by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the
-  same conversation with its recap, « Ouvrir dans Sherlock » drawn and starting
+  same conversation with its recap, « Continuer dans Sherlock » drawn and starting
   `sherlock-app --open <id>`; a request with a plan answering in the panel, nothing opened by
   itself (lot A-31). `tests/launcher.rs`: Tab opens the panel, which
   says when the service is not there, then

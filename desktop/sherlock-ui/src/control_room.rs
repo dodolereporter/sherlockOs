@@ -711,6 +711,12 @@ pub mod texts {
     pub const KEYLIGHT_RAINBOW_CYCLE: Tr = Tr("cr-keylight-rainbow-cycle");
     pub const KEYLIGHT_RAINBOW_WAVE: Tr = Tr("cr-keylight-rainbow-wave");
     pub const KEYLIGHT_PULSE: Tr = Tr("cr-keylight-pulse");
+    pub const KEYLIGHT_DIRECT: Tr = Tr("cr-keylight-direct");
+    pub const KEYLIGHT_FLASHING: Tr = Tr("cr-keylight-flashing");
+    pub const KEYLIGHT_WAVE: Tr = Tr("cr-keylight-wave");
+    pub const KEYLIGHT_REACTIVE: Tr = Tr("cr-keylight-reactive");
+    pub const KEYLIGHT_RANDOM: Tr = Tr("cr-keylight-random");
+    pub const KEYLIGHT_CUSTOM: Tr = Tr("cr-keylight-custom");
     pub const KEYLIGHT_WORDS: Tr = Tr("cr-keylight-words");
 
     /// The health of the battery, with its charge cycles.

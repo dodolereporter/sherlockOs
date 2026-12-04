@@ -102,7 +102,7 @@ check "rolled-back: a notification" "$notify" rolled-back 0 41
 # check-language: allow-next-line
 check "« La mise à jour a été annulée »" grep -qx 'La mise à jour a été annulée' "$root/notification"
 # check-language: allow-next-line
-check "the restart goes back, the snapshot named" grep -q 'retrouver ton système d.avant (instantané 41)\.$' "$root/notification"
+check "the restart goes back, the snapshot named" grep -q 'retrouver le système précédent (instantané 41)\.$' "$root/notification"
 # check-language: allow-next-line
 check "with the action « Redémarrer »" grep -qx -- '--action=restart=Redémarrer' "$root/notification"
 # A failure offers Sherlock (lot A-32): his panel opens with a request written in it.
