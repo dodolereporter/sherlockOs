@@ -119,6 +119,7 @@ case; `grub-script-check` reads both files.
 | `distro/packages/sherlockos/boot-theme/theme.cfg` | Sourced at the top of `grub.cfg`: scale, fonts, `gfxterm`, French, the splash's command line |
 | `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the start of the themed menu |
 | `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg`, GRUB's French messages, `grubenv` |
+| `distro/packages/sherlockos/boot-theme/sherlockos-backlight-save` | Saves the panel's brightness in `grubenv` (`sherlockos_backlight`, steps of 5); `theme.cfg` gives it to the kernel as `sherlockos.backlight=` and the initramfs sets it before the splash (`docs/splash.md`, "The backlight") |
 | `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png`, at 28 px (`1x/`) and 56 px (`2x/`) |
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 

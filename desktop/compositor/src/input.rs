@@ -139,7 +139,8 @@ enum Shortcut {
     PreviewsKey(Keysym),
     /// Space: starts the launcher, or closes it (lot C-01).
     Launcher,
-    /// G: the game mode, from the desktop (ADR 0062); nothing in the game mode.
+    /// G: the game mode, from the desktop (ADR 0062); in the game mode, the Games interface's
+    /// Quick Access menu (lot J-29).
     GameMode,
     /// Comma: opens Control Room, as Cmd + , opens the settings on macOS (lot Q-31).
     Settings,

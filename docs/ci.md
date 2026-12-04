@@ -416,6 +416,7 @@ The first references, 23 pictures (2.9 MB), cover what is used every day and hol
 | Launcher (`desktop/launcher/tests/screens.rs`) | `launcher-screen-1366x768`, `launcher-screen-1920x1080` |
 | Control Room (`desktop/control-room/src/scenarios.rs`) | `control-room-sound-wide-dark`, `control-room-bluetooth-wide-dark`, `control-room-keyboard-narrow-dark`, `control-room-touchpad-wide-dark`, `control-room-sherlock-wide-light` |
 | Evidence (`desktop/evidence/src/scenarios.rs`) | `evidence`, `evidence-light`, `evidence-menu-selection-dark` |
+| Games (`desktop/games-app/src/captures.rs`, lot J-27) | `games-home-dark`, `games-home-light`, `games-grid-dark`, `games-grid-light`, `games-page-dark`, `games-page-light` |
 
 **Stability, measured** before choosing them: the five crates' capture tests run twice, a process
 per test as nextest does, wrote 161 captures; 153 were the same bytes. `control-room-search`

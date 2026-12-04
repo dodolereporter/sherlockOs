@@ -73,7 +73,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
-  sherlock-app sherlock-conversations
+  sherlock-app sherlock-conversations games-app
 )
 
 prepare() {
@@ -147,7 +147,8 @@ package_sherlockos-shell() {
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
   _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
-    notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations
+    notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations \
+    sherlockos-games
   install -Dm755 desktop/compositor/session/sherlockos-session \
     "$pkgdir/usr/lib/sherlockos/sherlockos-session"
   install -Dm755 desktop/compositor/session/sherlockos-mode \
@@ -332,6 +333,12 @@ package_sherlockos-boot-theme() {
   install -d "$pkgdir/usr/lib/systemd/system/multi-user.target.wants"
   ln -s ../sherlockos-boot-done.service \
     "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-boot-done.service"
+  # The panel's brightness saved for the next start, which GRUB gives to the initramfs (lot Q-164).
+  install -Dm755 "$dir/sherlockos-backlight-save" "$pkgdir/usr/lib/sherlockos/sherlockos-backlight-save"
+  install -Dm644 "$dir/sherlockos-backlight-save.service" \
+    "$pkgdir/usr/lib/systemd/system/sherlockos-backlight-save.service"
+  ln -s ../sherlockos-backlight-save.service \
+    "$pkgdir/usr/lib/systemd/system/multi-user.target.wants/sherlockos-backlight-save.service"
   # The snapshots' entries boot without the password, as SherlockOS's own (docs/boot-theme.md).
   install -Dm755 "$dir/sherlockos-grub-btrfs-unrestricted" \
     "$pkgdir/usr/lib/sherlockos/sherlockos-grub-btrfs-unrestricted"
@@ -371,6 +378,13 @@ package_sherlockos-plymouth() {
     "$pkgdir/usr/lib/initcpio/install/sherlockos-ask-password"
   install -Dm755 distro/packages/sherlockos/plymouth/ask-password \
     "$pkgdir/usr/lib/initcpio/sherlockos/ask-password"
+  # The panel's last brightness, set in the initramfs before the splash (lot Q-164).
+  install -Dm644 distro/packages/sherlockos/plymouth/backlight.install \
+    "$pkgdir/usr/lib/initcpio/install/sherlockos-backlight"
+  install -Dm755 distro/packages/sherlockos/plymouth/backlight \
+    "$pkgdir/usr/lib/initcpio/sherlockos/backlight"
+  install -Dm644 distro/packages/sherlockos/plymouth/sherlockos-backlight.service \
+    "$pkgdir/usr/lib/initcpio/sherlockos/sherlockos-backlight.service"
   install -Dm644 -t "$pkgdir/usr/lib/initcpio/sherlockos" \
     distro/packages/sherlockos/plymouth/sherlockos-ask-password.service \
     distro/packages/sherlockos/plymouth/sherlockos-ask-password.path
@@ -447,9 +461,10 @@ package_sherlockos-module-gaming() {
   # S-16): this module is only installed by the installation or by the addition of the module,
   # never pulled by sherlockos-base or by sherlockos-desktop. Proton comes through Steam. The
   # 32-bit Vulkan drivers of the base's 64-bit ones; NVIDIA's are the machine's
-  # (sherlockos-hardware-packages).
+  # (sherlockos-hardware-packages). MangoHud, hidden, under every game: the frame limit of the
+  # game mode's Quick Access menu (lot J-29).
   depends=(sherlockos-base sherlockos-game-scheduler steam lib32-mesa lib32-vulkan-radeon
-    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire)
+    lib32-vulkan-intel lib32-vulkan-swrast lib32-pipewire mangohud lib32-mangohud)
 }
 
 package_sherlockos-module-development() {

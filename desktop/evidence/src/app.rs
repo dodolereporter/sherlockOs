@@ -13,6 +13,7 @@ use iced::keyboard::{self, Key, Modifiers, key::Named};
 use iced::widget::{operation, scrollable};
 use iced::{Event, Point, Size, Subscription, Task, event, mouse, window};
 use iced_exwlshell::to_layer_message;
+use sherlock_ui::ask::About;
 use sherlock_ui::click::DoubleClick;
 use sherlock_ui::color::{Theme, ThemeFade};
 use sherlock_ui::evidence as more;
@@ -243,6 +244,8 @@ pub enum Command {
     ToggleTag(usize),
     /// The tag of this colour kept by the search's « Étiquette » token, or no longer.
     FilterTag(usize),
+    /// « Demander à Sherlock » on the selection (lot A-32): his panel, the paths in the request.
+    AskSherlock(About),
 }
 
 /// What the menu's row of tags does.
@@ -269,6 +272,8 @@ impl Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sub {
     OpenWith,
+    /// « Demander à Sherlock » (lot A-32): what he can do with the selection.
+    AskSherlock,
     SortBy,
     View,
     /// « Grouper par », in the « Présentation » menu (lot E-15b).
@@ -593,6 +598,8 @@ pub struct App {
     lasso_frame: Option<Instant>,
     pub(crate) sort: Sort,
     pub(crate) show_hidden: bool,
+    /// The launcher's service, where « Demander à Sherlock » goes (lot A-32).
+    pub(crate) sherlock_socket: Option<PathBuf>,
     pub(crate) show_preview: bool,
     /// The preview sliding in or out (lot E-08), and the file that remembers it.
     pub(crate) preview_slide: Option<Fade>,
@@ -757,6 +764,7 @@ impl App {
             lasso_frame: None,
             sort: Sort::default(),
             show_hidden: false,
+            sherlock_socket: sherlock_ui::ask::session_socket(),
             show_preview: true,
             preview_slide: None,
             prefs: None,
@@ -2248,6 +2256,7 @@ impl App {
                     Command::Open,
                 ),
                 Submenu(Sub::OpenWith),
+                Submenu(Sub::AskSherlock),
                 Separator,
                 MenuItem::action(
                     texts::COPY.get(),
@@ -2311,6 +2320,7 @@ impl App {
     pub fn submenu_items(&self, sub: Sub) -> Vec<MenuItem> {
         match sub {
             Sub::OpenWith => self.open_with_items(),
+            Sub::AskSherlock => self.ask_items(),
             Sub::GroupBy => GroupBy::ALL
                 .into_iter()
                 .map(|by| MenuItem::Action {
@@ -2359,6 +2369,22 @@ impl App {
                 })
                 .collect(),
         }
+    }
+
+    /// Entries of « Demander à Sherlock » for the selection: what applies to it, by what its
+    /// items are (lot A-32, `crate::ask`).
+    fn ask_items(&self) -> Vec<MenuItem> {
+        let kinds = self
+            .selection
+            .iter()
+            .filter_map(|i| self.entries.get(i))
+            .map(|e| (e.kind, e.path.as_path()));
+        crate::ask::offered(kinds)
+            .into_iter()
+            .map(|about| {
+                MenuItem::action(crate::ask::label(about), None, Command::AskSherlock(about))
+            })
+            .collect()
     }
 
     /// Entries of the « Ouvrir avec » submenu: the applications that open the selected files'
@@ -2843,6 +2869,14 @@ impl App {
                 return self.spawn_step(text, move || made(ops::duplicate(&selected)?));
             }
             Command::ToggleTag(color) => return self.toggle_tag(color),
+            // The paths go to Sherlock's panel, written in his field, not sent: he reads them
+            // only through his own tools, after the user sends the request and the consent
+            // window allows them.
+            Command::AskSherlock(about) if !in_trash && !selected.is_empty() => {
+                if let Some(request) = about.request(&selected) {
+                    sherlock_ui::ask::ask_at(self.sherlock_socket.clone(), request);
+                }
+            }
             Command::CopyPath if !selected.is_empty() => {
                 let paths: Vec<String> = selected.iter().map(|p| p.display().to_string()).collect();
                 self.notice = Some(Notice {

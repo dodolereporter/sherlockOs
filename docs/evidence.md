@@ -313,6 +313,13 @@ otherwise, its dates and numbers in the region's formats. Its texts are in
   any of its surfaces, the window included (`RequestActivationToken`, with the serial of the
   last press). Under X11 there is no surface to ask on: the program starts at once, without
   one. Without a token (no protocol, the window gone) it starts all the same.
+- « Demander à Sherlock » (lot A-32), a submenu under « Ouvrir avec » on a selection: « Expliquer
+  ce fichier », « Résumer » (when a document is selected: pdf, txt, md, rtf, doc, docx, odt, epub,
+  html, ods, odp), « Ranger ce dossier » (one folder), « Renommer la sélection », « Convertir… »
+  (files), « Trouver les doublons ». Each opens Sherlock's panel with the request written in its
+  field and the paths named in it (`sherlock_ui::ask::About`, `src/ask.rs`); nothing is read or
+  changed by Evidence, and nothing is done before the user sends the request and accepts the plan
+  in the consent window (`docs/sherlock-everywhere.md`).
 - Context menu as on the design board. « Ouvrir avec » lists the installed applications that open the
   file's type (from their `.desktop` files, with their icon, the default first and checked),
   then « Terminal, dans ce dossier », « Autre application… » (a chooser of every application, with

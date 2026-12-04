@@ -12,6 +12,7 @@
 
 pub mod app_icon;
 pub mod apps;
+pub mod ask;
 pub mod blur;
 pub mod click;
 pub mod clipboard;
@@ -25,6 +26,7 @@ pub mod decorations;
 pub mod dock;
 pub mod drag;
 pub mod evidence;
+pub mod games;
 pub mod games_compat;
 pub mod gpu;
 pub mod greeter;

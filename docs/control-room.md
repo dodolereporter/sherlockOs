@@ -77,6 +77,10 @@ back read by the compositor; another application's text comes into the field (Ct
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
 D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page.
 
+Every page has a button « Demander à Sherlock » at the right of its title (lot A-32): it opens
+Sherlock's panel with « Aide-moi avec : <page> » written in it (`sherlock_ui::ask`,
+`docs/sherlock-everywhere.md`), to send or not.
+
 ### Sections of the sidebar (lot D-26t)
 
 The sidebar groups its pages in sections, as the settings of macOS and Windows do, each under
