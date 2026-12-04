@@ -342,10 +342,13 @@ lines, the same as in Sherlock's application (`docs/sherlock-app.md`, « The ste
 stream »): an icon for the state (spinner, lock in amber while the consent window is open,
 check, cross) and a sentence in the first person. « Sherlock réfléchit… » has a spinner, and
 shows only while no step runs. An answer that comes in one block types itself in, 360
-characters a second; words already written as they came do not type in again.
+characters a second; words already written as they came do not type in again. It shows as
+compact Markdown (lot A-31c), by the application's renderer (`sherlock_ui::sherlock::markdown`):
+emphasis, lists, inline code, code blocks without « Copier »; a link opens in the browser on
+a click, the web and mail only, and the launcher closes.
 
 **To Sherlock's application** (ADR 0058, section 6, as lot A-31 changed it): the answer stays in
-the panel. **« Ouvrir dans Sherlock »**, in the panel's header as soon as the conversation is in
+the panel. **« Continuer dans Sherlock »**, in the panel's header as soon as the conversation is in
 the store, starts `sherlock-app --open <id>` (beside the session's programs, or in the `PATH`),
 with the activation token of the last press when the compositor grants one, and closes. A
 running application gets `open <id>` from that start and opens the conversation; a request
@@ -684,7 +687,7 @@ RUST_LOG=launcher=debug cargo run -p launcher
   service's words included; the conversation of the store as the journal's session, a step
   still waiting stopped by the end. `tests/conversations.rs` (lot A-28h), on a real service
   answered by a fake `sherlockd`: a question kept with the source `launcher`, a follow-up in the
-  same conversation with its recap, « Ouvrir dans Sherlock » drawn and starting
+  same conversation with its recap, « Continuer dans Sherlock » drawn and starting
   `sherlock-app --open <id>`; a request with a plan answering in the panel, nothing opened by
   itself (lot A-31). `tests/launcher.rs`: Tab opens the panel, which
   says when the service is not there, then

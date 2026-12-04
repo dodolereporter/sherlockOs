@@ -25,9 +25,12 @@ pub const REQUEST_RADIUS: f32 = 14.0;
 pub const COMPOSER_PADDING: f32 = 16.0;
 pub const COMPOSER_HEIGHT: f32 = 48.0;
 pub const COMPOSER_RADIUS: f32 = 16.0;
-/// A conversation in the list: its height, and the sidebar's padding.
-pub const ROW_HEIGHT: f32 = 34.0;
-pub const SIDEBAR_PADDING: f32 = 10.0;
+/// A conversation in the list: its height with its second line (lot A-31c), the gap between
+/// rows, the sidebar's padding, the room above a day of the list.
+pub const ROW_HEIGHT: f32 = 44.0;
+pub const ROW_GAP: f32 = 2.0;
+pub const SIDEBAR_PADDING: f32 = 12.0;
+pub const DAY_PADDING: f32 = 8.0;
 /// The empty conversation: Sherlock's welcome, its title size.
 pub const WELCOME_SIZE: f32 = 26.0;
 /// Markdown (lot A-28d2): the gap between its blocks, the padding of a code block and of
@@ -114,6 +117,41 @@ pub mod text {
     pub const PROJECT_INVALID: Tr = Tr("sherlock-app-project-invalid");
     pub const NO_PROJECT: Tr = Tr("sherlock-app-no-project");
     pub const FROM_LAUNCHER: Tr = Tr("sherlock-app-from-launcher");
+    /// The days of the list (lot A-31c).
+    pub const TODAY: Tr = Tr("sherlock-app-today");
+    pub const YESTERDAY: Tr = Tr("sherlock-app-yesterday");
+    pub const THIS_WEEK: Tr = Tr("sherlock-app-this-week");
+    pub const OLDER: Tr = Tr("sherlock-app-older");
+}
+
+/// When a conversation was last spoken in, as the list groups them (lot A-31c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Day {
+    Today,
+    Yesterday,
+    ThisWeek,
+    Older,
+}
+
+impl Day {
+    /// The day of `day` (days since 1970, local) seen from `today`.
+    pub fn of(today: i64, day: i64) -> Self {
+        match today - day {
+            ..=0 => Self::Today,
+            1 => Self::Yesterday,
+            2..=6 => Self::ThisWeek,
+            _ => Self::Older,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Today => text::TODAY.get(),
+            Self::Yesterday => text::YESTERDAY.get(),
+            Self::ThisWeek => text::THIS_WEEK.get(),
+            Self::Older => text::OLDER.get(),
+        }
+    }
 }
 
 #[cfg(feature = "iced")]
@@ -149,6 +187,55 @@ mod styles {
                 .rounded(super::COMPOSER_RADIUS),
             ..container::Style::default()
         }
+    }
+
+    /// A conversation of the list (lot A-31c): its title, semibold when open, and a quiet
+    /// second line (when, where it came from, or the line a search found); the navigation's
+    /// veil, which fades in on hover and deepens while pressed, the green of the entry open.
+    pub fn conversation_row<'a, M: Clone + 'a>(
+        title: String,
+        line: Option<String>,
+        active: bool,
+        on_press: Option<M>,
+    ) -> crate::component::Control<'a, M> {
+        use iced::Length;
+        use iced::widget::column;
+        let p = crate::color::palette();
+        let font = match active {
+            true => crate::typography::UI_SEMIBOLD,
+            false => crate::typography::UI,
+        };
+        let mut lines = column![
+            crate::ellipsis::ellipsis(title)
+                .font(font)
+                .color(p.text_primary)
+                .width(Length::Fill)
+        ]
+        .spacing(1)
+        .width(Length::Fill);
+        if let Some(line) = line {
+            lines = lines.push(
+                crate::ellipsis::ellipsis(line)
+                    .size(super::EXCERPT_SIZE)
+                    .color(p.text_tertiary)
+                    .width(Length::Fill),
+            );
+        }
+        let content = iced::widget::container(lines)
+            .height(Length::Fill)
+            .align_y(iced::Alignment::Center);
+        let mut control = crate::component::Control::new(
+            content,
+            theme::nav_item(active),
+            on_press,
+            metrics::NAV_ITEM_RADIUS,
+        );
+        control.button = control
+            .button
+            .width(Length::Fill)
+            .height(super::ROW_HEIGHT)
+            .padding([0.0, metrics::NAV_ITEM_PADDING]);
+        control
     }
 
     /// The hairline under the header (lot A-31).
