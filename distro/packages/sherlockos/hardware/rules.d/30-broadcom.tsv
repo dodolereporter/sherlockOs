@@ -1,0 +1,17 @@
+# Broadcom's Wi-Fi cards that only its closed wl driver runs (PCI vendor 14e4, network class 02):
+# BCM4311/4312, BCM4321/4322, BCM4331, BCM43227/43228, BCM4360, BCM4352, BCM43142. Not those of
+# brcmsmac and brcmfmac (BCM4313, BCM43224/43225, BCM4350, BCM43602...), whose firmware
+# sherlockos-hardware ships. The wl package keeps those drivers out, as Arch's does.
+#
+# match	packages	reason	options
+pci 14e4:4311 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4311	key
+pci 14e4:4312 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4311/4312	key
+pci 14e4:4315 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4312 (LP-PHY)	key
+pci 14e4:4328-432b class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4321	key
+pci 14e4:432c-432d class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4322	key
+pci 14e4:4331 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4331	key
+pci 14e4:4358/fffe class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM43227 and BCM43228	key
+pci 14e4:4360 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4360	key
+pci 14e4:4365 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM43142	key
+pci 14e4:43a0 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4360 (second ID)	key
+pci 14e4:43b1 class=02	broadcom-wl broadcom-wl-lts	Broadcom BCM4352	key

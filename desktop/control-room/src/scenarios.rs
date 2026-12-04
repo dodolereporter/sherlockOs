@@ -2276,4 +2276,5 @@ mod containers;
 mod graphics;
 mod keylight;
 mod modules;
+mod recommendations;
 mod users;
