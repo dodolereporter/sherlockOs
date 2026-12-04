@@ -1362,7 +1362,7 @@ fn the_menu_offers_what_fits_its_target() {
         "Copier le chemin",
         "-Propriétés",
         "Étiquettes",
-        "Mettre à la corbeille",
+        "Mettre à la Corbeille",
     ];
     assert_eq!(open_menu(&bench), on_item);
     // The keyboard passes over greyed entries.
