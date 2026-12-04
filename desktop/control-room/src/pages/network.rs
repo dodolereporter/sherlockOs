@@ -15,6 +15,7 @@ use system_services::network::{Credentials, Eap, Network, Security, Wifi};
 use crate::app::{App, Message};
 use crate::network as nm;
 use crate::search::Setting;
+use crate::view::{busy_line, error_line};
 
 /// What the page knows of the Wi-Fi.
 #[derive(Debug, Default)]
@@ -271,8 +272,10 @@ impl App {
             false => t::WIFI_HELP,
         };
         let mut first = vec![self.row(Setting::Wifi, width, help.get(), toggle.into(), false)];
-        if let Some(problem) = n.problem {
-            first.push(ui::description(problem).into());
+        if n.busy {
+            first.push(busy_line(t::WORKING));
+        } else if let Some(problem) = n.problem {
+            first.push(error_line(problem));
         }
         let mut cards = vec![self.card(None, first)];
         if !wifi.enabled {

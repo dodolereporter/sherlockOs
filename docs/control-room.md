@@ -89,7 +89,7 @@ follows the rules of the board.
 | « Connexions » ("Connections") | « Réseau », « Bluetooth » |
 | « Écrans et son » ("Displays and sound") | « Écrans », « Son » |
 | « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
-| « Saisie » ("Input") | « Clavier », « Pavé tactile et souris », « Langue et région », « Accessibilité » |
+| « Saisie » ("Input") | « Clavier », « Éclairage du clavier » (only with a lit device, below), « Pavé tactile et souris », « Langue et région », « Accessibilité » |
 | « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Sécurité », « Presse-papiers » |
 | « Système » ("System") | « Recommandations », « Énergie », « Mises à jour », « Modules », « Applications par défaut », « Jeu et carte graphique », « Conteneurs », « Sherlock » |
 | no title, at the bottom | « À propos » |
@@ -317,6 +317,40 @@ policies want it (both let the active session do it).
 | In English | ![Energy, English](control-room/energy-en-wide-light.png) |
 | A desktop: no battery, no backlight, no daemon | ![Energy, desktop](control-room/energy-desktop-wide-dark.png) |
 
+### Keyboard lighting (H-10)
+
+« Éclairage du clavier » is in the sidebar, under « Clavier », only when a lit device was found
+at the start of the program (`App::sections`, `src/keylight.rs`); on a machine without one, the
+page, its settings in the search and its entry do not exist (opened by its name,
+`control-room --page keyboard-light`, it says « Aucun clavier lumineux n'a été trouvé »). A
+device is found through the tool that drives it, nothing is installed by the page (the
+packages are proposed, with the user's consent, by `sherlockos-hardware-offer`, ADR 0063):
+
+- **`asusctl`** on an ASUS laptop: its `leds get` must answer, which it does only when `asusd`
+  runs (the daemon's own udev rule starts it on ASUS machines). Effects: « Fixe » (`static`),
+  « Respiration » (`breathe`, the colour and black), « Arc-en-ciel » (`rainbow-cycle`), « Vague
+  arc-en-ciel » (`rainbow-wave`), « Impulsion » (`pulse`), at medium speed; strength « Éteint »,
+  « Faible », « Moyen », « Fort » (`leds set`). asusd refuses an effect the keyboard lacks: the
+  page says so under the colour.
+- **OpenRGB** where `openrgb` is installed and `openrgb --list-devices` lists a keyboard, a
+  keypad, a mouse, a mouse mat, a headset (or its stand) or a gamepad; its modes are the
+  effects (`--mode`), the strength `--brightness`. Motherboards, memory and strips are not
+  shown. The laptop's own « ASUS Aura » keyboard, which OpenRGB lists too, is left to `asusctl`
+  (two cards for one keyboard would fight over it).
+
+The colour is one for every device: eight dots (`sherlock_ui::control_room::KEYLIGHT_SWATCHES`)
+and a hue slider that goes round the colour wheel (`hue_colour`), given to the tools as `RRGGBB`.
+Choosing a colour plays the effect again; a program that fails or takes more than 20 s (it is
+killed) is said under the colour, and nothing is kept by the page: asusd and OpenRGB keep the
+last mode themselves. Tests: `scenarios/keylight.rs` with stand-ins for both programs; captures
+`keylight-<size>-<theme>`, `keylight-en-wide-light`.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Keyboard lighting](control-room/keylight-wide-dark.png) |
+| Narrow, light | ![Keyboard lighting, narrow](control-room/keylight-narrow-light.png) |
+| In English | ![Keyboard lighting, English](control-room/keylight-en-wide-light.png) |
+
 ### About (D-26e, D-26h)
 
 « À propos » changes nothing: it says what the system and the machine are, read in a task as the
@@ -350,7 +384,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 
 - **The head** says the state in a sentence: « Ton système est à jour », « 3 mises à jour
   disponibles » (when they install by themselves, or what they wait for: the mains, the end of a
-  game, of a video or a presentation), « Une mise à jour attend son pilote » (a kernel held
+  game, of a video or a presentation), « Mise à jour en attente du pilote » (a kernel held
   without its NVIDIA module), « Redémarrage nécessaire », « Installée, avec un problème »,
   « Mise à jour annulée », « La dernière mise à jour a échoué »; then « Dernière vérification ».
   Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
@@ -383,7 +417,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
   5 s.
 - **« Réglages »** (lot D-26k3): the mode, the time and the battery, written through `pkexec`
   (polkit asks the administrator's password, kept a few minutes); one change at a time, a
-  refusal said under its row. « Sans te déranger » says when the service never installs: during a
+  refusal said under its row. « Installer sans interrompre » says when the service never installs: during a
   game, a video or a presentation, on battery under the least charge.
 - **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
   from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
@@ -511,7 +545,7 @@ booted on first: each named by hwdata's `pci.ids` as « À propos » names it, w
 (`power/runtime_status`: « En veille » or « Active »), and the screens plugged into it (its
 connectors whose `status` is `connected`; `eDP`, `LVDS` and `DSI` are « Écran intégré »). The
 cards are read again every 5 s while the page is open. With an NVIDIA card beside another chip,
-« Carte qui dessine le bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
+« Carte graphique du bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
 does not say which card it renders on, so the page shows the setting and which card each screen
 is plugged into.
 

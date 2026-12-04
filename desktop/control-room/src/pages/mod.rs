@@ -13,6 +13,7 @@ mod dock;
 mod energy;
 mod graphics;
 mod keyboard;
+mod keylight;
 mod language;
 mod lock;
 mod modules;

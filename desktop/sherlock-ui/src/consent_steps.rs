@@ -104,6 +104,9 @@ pub const TEMPLATES: &[Template] = &[
     t("etat_graphique", Family::Game, &[]),
     t("journal_proton", Family::Game, &["jeu"]),
     t("lancer_jeu", Family::Game, &["nom"]),
+    t("diagnostiquer_jeu", Family::Game, &["jeu"]),
+    t("corriger_jeu", Family::Game, &["nom", "correctif"]),
+    t("refaire_prefixe_jeu", Family::Game, &["nom"]),
     t("lister_unites", Family::Service, &[]),
     t("etat_unite", Family::Service, &["unite"]),
     t("journal_unite", Family::Service, &["unite"]),
@@ -233,6 +236,10 @@ pub const TEMPLATES: &[Template] = &[
     t("lire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("ecrire_fichier_bac", Family::File, &["chemin", "bac"]),
     t("jeter_bac", Family::Trash, &["bac"]),
+    // The machine's state and its programs (lot A-31b).
+    t("etat_systeme", Family::Service, &[]),
+    t("lister_processus", Family::Service, &[]),
+    t("arreter_processus", Family::Service, &["nom", "pid"]),
 ];
 
 /// A part of a step's sentence: our words, or a value of the call, shown in its pill.
@@ -288,6 +295,17 @@ pub fn describe(tool: &str, arguments: &str) -> Described {
 
 /// `describe` in `language`, whatever the interface's.
 pub fn describe_in(language: Language, tool: &str, arguments: &str) -> Described {
+    sentence_in(language, "consent-", tool, arguments)
+}
+
+/// What Sherlock says he does in a step of his work (lot A-31): « Je relance front-next ». The
+/// same values as in the consent window, in the message `sherlock-step-<tool>`.
+pub fn narrate_in(language: Language, tool: &str, arguments: &str) -> Described {
+    sentence_in(language, "sherlock-step-", tool, arguments)
+}
+
+/// The sentence of `tool` among the messages that start with `prefix`.
+fn sentence_in(language: Language, prefix: &str, tool: &str, arguments: &str) -> Described {
     let translate = |key: &str, args: &[(&str, crate::i18n::Value<'_>)]| {
         crate::i18n::translate_in(language, key, args)
     };
@@ -296,7 +314,10 @@ pub fn describe_in(language: Language, tool: &str, arguments: &str) -> Described
         return Described {
             family: Family::Other,
             segments: fill(
-                &translate("consent-unknown-tool", &[("tool", marker(0).into())]),
+                &translate(
+                    &format!("{prefix}unknown-tool"),
+                    &[("tool", marker(0).into())],
+                ),
                 &[tool.to_owned()],
             ),
         };
@@ -326,7 +347,10 @@ pub fn describe_in(language: Language, tool: &str, arguments: &str) -> Described
             .unwrap_or_else(|| String::from("other"));
         args.push((name, chosen.into()));
     }
-    let message = translate(&key(template), &args);
+    let message = translate(
+        &format!("{prefix}{}", template.tool.replace('_', "-")),
+        &args,
+    );
     Described {
         family: template.family,
         segments: fill(&message, &values),

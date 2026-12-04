@@ -64,6 +64,7 @@ pub enum Page {
     Dock,
     Bar,
     Keyboard,
+    KeyLight,
     Language,
     Touchpad,
     Lock,
@@ -85,7 +86,7 @@ impl Page {
     /// Every page, in the sidebar's order: section by section (`Section::ALL`), and in each
     /// section the order its pages are shown in. A new page takes its place here and its
     /// section in `section`.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Network,
         Self::Bluetooth,
         Self::Displays,
@@ -94,6 +95,7 @@ impl Page {
         Self::Dock,
         Self::Bar,
         Self::Keyboard,
+        Self::KeyLight,
         Self::Touchpad,
         Self::Language,
         Self::Accessibility,
@@ -118,9 +120,11 @@ impl Page {
             Self::Network | Self::Bluetooth => Section::Connections,
             Self::Displays | Self::Sound => Section::DisplaysAndSound,
             Self::Appearance | Self::Dock | Self::Bar => Section::Personalization,
-            Self::Keyboard | Self::Touchpad | Self::Language | Self::Accessibility => {
-                Section::Input
-            }
+            Self::Keyboard
+            | Self::KeyLight
+            | Self::Touchpad
+            | Self::Language
+            | Self::Accessibility => Section::Input,
             Self::Users | Self::Lock | Self::Security | Self::Clipboard => {
                 Section::SecurityAndAccounts
             }
@@ -160,6 +164,7 @@ impl Page {
             Self::Dock => t::DOCK.get(),
             Self::Bar => t::BAR.get(),
             Self::Keyboard => t::KEYBOARD.get(),
+            Self::KeyLight => t::KEYLIGHT.get(),
             Self::Language => t::LANGUAGE_PAGE.get(),
             Self::Touchpad => t::TOUCHPAD.get(),
             Self::Lock => t::LOCK.get(),
@@ -190,6 +195,7 @@ impl Page {
             Self::Dock => t::DOCK_ABOUT.get(),
             Self::Bar => t::BAR_ABOUT.get(),
             Self::Keyboard => t::KEYBOARD_ABOUT.get(),
+            Self::KeyLight => t::KEYLIGHT_ABOUT.get(),
             Self::Language => t::LANGUAGE_PAGE_ABOUT.get(),
             Self::Touchpad => t::TOUCHPAD_ABOUT.get(),
             Self::Lock => t::LOCK_ABOUT.get(),
@@ -220,6 +226,7 @@ impl Page {
             Self::Dock => "dock",
             Self::Bar => "bar",
             Self::Keyboard => "keyboard",
+            Self::KeyLight => "keyboard-light",
             Self::Language => "language",
             Self::Touchpad => "touchpad",
             Self::Lock => "lock",
@@ -254,6 +261,7 @@ impl Page {
             // The author's sixth lot (lot E-20d): a screen with its bar, the circular arrow.
             Self::Bar => Icon::Bar,
             Self::Keyboard => Icon::Keyboard,
+            Self::KeyLight => Icon::KeyboardBrightness,
             Self::Language => Icon::Globe,
             Self::Touchpad => Icon::Touchpad,
             Self::Lock => Icon::Lock,
@@ -293,6 +301,9 @@ pub enum Setting {
     BatteryLevel,
     BatteryHealth,
     Brightness,
+    KeyLightColour,
+    KeyLightEffect,
+    KeyLightBrightness,
     ScreenOff,
     PowerProfile,
     Theme,
@@ -404,7 +415,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Self; 131] = [
+    pub const ALL: [Self; 134] = [
         Self::Arrangement,
         Self::Resolution,
         Self::Refresh,
@@ -419,6 +430,9 @@ impl Setting {
         Self::BatteryLevel,
         Self::BatteryHealth,
         Self::Brightness,
+        Self::KeyLightColour,
+        Self::KeyLightEffect,
+        Self::KeyLightBrightness,
         Self::ScreenOff,
         Self::PowerProfile,
         Self::Theme,
@@ -560,6 +574,13 @@ impl Setting {
             Self::BatteryLevel => (Energy, t::BATTERY_LEVEL.get(), t::BATTERY_WORDS.get()),
             Self::BatteryHealth => (Energy, t::BATTERY_HEALTH.get(), t::BATTERY_WORDS.get()),
             Self::Brightness => (Energy, t::BRIGHTNESS.get(), t::BRIGHTNESS_WORDS.get()),
+            Self::KeyLightColour => (KeyLight, t::KEYLIGHT_COLOUR.get(), t::KEYLIGHT_WORDS.get()),
+            Self::KeyLightEffect => (KeyLight, t::KEYLIGHT_EFFECT.get(), t::KEYLIGHT_WORDS.get()),
+            Self::KeyLightBrightness => (
+                KeyLight,
+                t::KEYLIGHT_BRIGHTNESS.get(),
+                t::KEYLIGHT_WORDS.get(),
+            ),
             Self::ScreenOff => (Energy, t::SCREEN_OFF.get(), t::SCREEN_OFF_WORDS.get()),
             Self::PowerProfile => (Energy, t::POWER_PROFILE.get(), t::PROFILE_WORDS.get()),
             Self::Theme => (Appearance, t::THEME.get(), t::THEME_WORDS.get()),
@@ -820,6 +841,7 @@ impl Setting {
             | Page::DefaultApps
             | Page::About
             | Page::Updates
+            | Page::KeyLight
             | Page::Users
             | Page::Recommendations
             | Page::Security => {
@@ -922,7 +944,7 @@ mod tests {
             (Section::Personalization, vec![Appearance, Dock, Bar]),
             (
                 Section::Input,
-                vec![Keyboard, Touchpad, Language, Accessibility],
+                vec![Keyboard, KeyLight, Touchpad, Language, Accessibility],
             ),
             (
                 Section::SecurityAndAccounts,

@@ -13,6 +13,7 @@
 //! - [`games_server`], [`games`]: the MCP server of the games and their launchers (A-18).
 //! - [`services_server`]: the MCP server of the systemd units and their journal (A-16).
 //! - [`settings_server`]: the MCP server of the settings, by Control Room's functions (A-17).
+//! - [`system_server`]: the MCP server of the machine's state and its programs (A-31b).
 //! - [`test_server`]: a test MCP server, with no effect on the system.
 //! - [`window`]: the compositor's consent window, which the broker asks (A-11c).
 //! - [`clipboard_server`]: the MCP server of the clipboard history, with a consent (A-26).
@@ -53,6 +54,7 @@ pub mod scripted;
 pub mod services_server;
 pub mod settings_server;
 pub mod shell;
+pub mod system_server;
 pub mod test_server;
 pub mod watch;
 pub mod window;
@@ -78,6 +80,7 @@ mod consent_sentences {
             crate::memory::tools(true),
             crate::clipboard_server::tools(),
             crate::sandboxes_server::tools(),
+            crate::system_server::tools(),
         ];
         let names: Vec<String> = tools
             .iter()

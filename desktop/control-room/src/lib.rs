@@ -17,6 +17,7 @@ pub mod energy;
 pub mod follow;
 pub mod graphics;
 pub mod instance;
+pub mod keylight;
 pub(crate) mod lists;
 pub mod memory;
 pub mod modules;
