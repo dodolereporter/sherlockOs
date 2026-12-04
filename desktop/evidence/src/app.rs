@@ -2513,7 +2513,11 @@ impl App {
             Point::new(
                 at.x.min(self.size.width - metrics::CONTEXT_MENU_WIDTH)
                     .max(0.0),
-                at.y.min(self.size.height - height).max(0.0),
+                // Above the status bar, when the menu fits there.
+                at.y.min(
+                    self.size.height - metrics::BORDER_WIDTH - metrics::STATUS_BAR_HEIGHT - height,
+                )
+                .max(0.0),
             )
         };
         self.menu = Some(Menu {
