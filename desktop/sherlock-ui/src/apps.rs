@@ -185,7 +185,6 @@ pub mod text {
     pub const CREATIVITY: Tr = Tr("apps-creativity");
     pub const DEVELOPMENT: Tr = Tr("apps-development");
     pub const INTERNET: Tr = Tr("apps-internet");
-    pub const GAMES: Tr = Tr("apps-games");
     pub const MULTIMEDIA: Tr = Tr("apps-multimedia");
     pub const UTILITIES: Tr = Tr("apps-utilities");
     pub const SYSTEM: Tr = Tr("apps-system");

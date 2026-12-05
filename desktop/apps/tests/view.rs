@@ -146,7 +146,6 @@ fn every_application_once_by_name_in_its_language() {
             "Gestionnaire de paquets et de mises à jour",
             "Inquiry",
             "Installeur",
-            "Jeux",
             "Kitty",
             "Konsole",
             "Labo",
@@ -237,7 +236,6 @@ fn the_categories_come_from_the_entries() {
             Category::All,
             Category::Development,
             Category::Internet,
-            Category::Games,
             Category::Utilities,
             Category::System,
         ]
@@ -253,10 +251,9 @@ fn the_categories_come_from_the_entries() {
         names("", Category::Utilities),
         ["Calculatrice", "Éditeur de texte"]
     );
-    assert_eq!(names("", Category::Games), ["Jeux"]);
-    assert_eq!(names("", Category::All).len(), 13);
+    assert_eq!(names("", Category::All).len(), 12);
     assert_eq!(names("kon", Category::System), ["Konsole"]);
-    assert!(names("kon", Category::Games).is_empty());
+    assert!(names("kon", Category::Utilities).is_empty());
     let recent = catalog.places(&["kitty".into(), "gone".into(), "evidence".into()]);
     let recent: Vec<&str> = recent.iter().map(|i| catalog.tiles()[*i].name()).collect();
     assert_eq!(recent, ["Kitty", "Evidence"]);
@@ -290,7 +287,7 @@ fn the_search_finds_applications_by_synonyms() {
 #[test]
 fn the_search_filters_as_the_launcher_does() {
     let (mut view, _) = recorded(catalog());
-    assert_eq!(view.shown.len(), 13);
+    assert_eq!(view.shown.len(), 12);
     assert_eq!(view.selected, None, "nothing selected before a key");
     let _ = view.update(Message::Query("calc".into()));
     assert_eq!(names(&view), ["Calculatrice"]);
@@ -307,7 +304,7 @@ fn the_search_filters_as_the_launcher_does() {
     assert_eq!(view.selected, None);
     // Escape empties the search, then closes.
     let _ = view.update(Message::Key(Key::Escape));
-    assert_eq!((view.query.as_str(), view.shown.len()), ("", 13));
+    assert_eq!((view.query.as_str(), view.shown.len()), ("", 12));
     assert!(!view.closing);
     let _ = view.update(Message::Key(Key::Escape));
     assert!(view.closing);
@@ -688,6 +685,60 @@ fn the_menu_pins_to_the_dock_and_shows_in_evidence() {
 }
 
 #[test]
+fn the_menu_offers_the_dedicated_card_only_on_a_machine_that_has_one() {
+    let runner = PathBuf::from("/usr/lib/sherlockos/sherlockos-gpu-run");
+    let (view, started) = recorded(many(3));
+    let mut view = view.with_gpu_run(Some(runner.clone()));
+    let _ = view.update(Message::Menu(0));
+    let menu = view.menu.clone().expect("menu");
+    assert_eq!(
+        menu.entries,
+        [
+            (Entry::Keep, true),
+            (Entry::DedicatedGpu, true),
+            (Entry::Show, false)
+        ]
+    );
+    assert_eq!(
+        Entry::DedicatedGpu.label(),
+        "Lancer avec la carte graphique dédiée"
+    );
+    let _ = view.update(Message::MenuPick(Entry::DedicatedGpu));
+    let started = started.lock().expect("record").clone();
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].program, runner.as_os_str());
+    assert_eq!(started[0].args, ["app0"]);
+    assert!(view.closing);
+}
+
+#[test]
+fn games_and_launchers_are_not_in_the_view() {
+    let entries: Vec<DesktopEntry> = [
+        (
+            "steam.desktop",
+            "Steam",
+            "steam %U",
+            "Categories=Network;Game;\n",
+        ),
+        ("fun.desktop", "Fun", "fun", "Categories=Game;ActionGame;\n"),
+        ("link.desktop", "Link", "lutris lutris:rungame/x", ""),
+        ("notes.desktop", "Notes", "notes", "Categories=Utility;\n"),
+    ]
+    .iter()
+    .filter_map(|(id, name, exec, extra)| {
+        let text = format!("[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\n{extra}");
+        mime_apps::entry::parse(id, &PathBuf::from(format!("/apps/{id}")), &text, &[])
+    })
+    .collect();
+    let catalog = Catalog::new(Apps::new(entries, None));
+    assert_eq!(catalog.len(), 1);
+    assert_eq!(catalog.tiles()[0].name(), "Notes");
+    // No chip of games: the only category left is the one of « Notes ».
+    use apps::categories::Category;
+    assert_eq!(catalog.categories(), [Category::All, Category::Utilities]);
+}
+
+#[test]
 fn without_evidence_the_menu_cannot_show() {
     let (mut view, _) = recorded(many(3));
     let _ = view.update(Message::Menu(0));
@@ -892,7 +943,7 @@ fn full_page() -> Catalog {
         "Graphics;",
         "Development;",
         "Network;",
-        "Game;",
+        "Settings;",
         "AudioVideo;",
         "Utility;",
         "System;",

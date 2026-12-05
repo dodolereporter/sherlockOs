@@ -150,6 +150,8 @@ pub enum Entry {
     Unpin,
     /// « Afficher dans Evidence »: the folder of its desktop file.
     Show,
+    /// « Lancer avec la carte graphique dédiée » (ADR 0062).
+    DedicatedGpu,
 }
 
 impl Entry {
@@ -158,6 +160,7 @@ impl Entry {
             Self::Keep => dock_texts::KEEP.get(),
             Self::Unpin => dock_texts::UNPIN.get(),
             Self::Show => texts::SHOW.get(),
+            Self::DedicatedGpu => dock_texts::ON_DEDICATED_GPU.get(),
         }
     }
 }
@@ -255,6 +258,9 @@ pub struct View {
     backdrop_again: bool,
     /// The surface is new: its wallpaper is to be blurred once its size is known.
     backdrop_due: bool,
+    /// `sherlockos-gpu-run`, when the machine has a dedicated card: the menu offers to start
+    /// an application on it.
+    gpu_run: Option<PathBuf>,
 }
 
 impl View {
@@ -307,6 +313,7 @@ impl View {
             backdrop_loading: false,
             backdrop_again: false,
             backdrop_due: false,
+            gpu_run: None,
         }
         .with_catalog(catalog)
     }
@@ -431,6 +438,13 @@ impl View {
             async move { Arc::new(loader(screen, theme, current)) },
             Message::Backdrop,
         )
+    }
+
+    /// The view, offering « Lancer avec la carte graphique dédiée » through `gpu_run`
+    /// (`sherlockos-gpu-run`), which only a machine with a dedicated card has.
+    pub fn with_gpu_run(mut self, gpu_run: Option<PathBuf>) -> Self {
+        self.gpu_run = gpu_run;
+        self
     }
 
     /// Pins to the dock in the file at `path` instead of the user's (the tests).
@@ -1088,10 +1102,14 @@ impl View {
             .is_some_and(|path| dock::pins::is_pinned(path, tile.id()));
         let pin = if pinned { Entry::Unpin } else { Entry::Keep };
         let show = self.evidence().is_some();
+        let mut entries = vec![(pin, self.dock_file.is_some()), (Entry::Show, show)];
+        if self.gpu_run.is_some() {
+            entries.insert(1, (Entry::DedicatedGpu, true));
+        }
         self.menu = Some(Menu {
             place,
             at: self.pointer,
-            entries: vec![(pin, self.dock_file.is_some()), (Entry::Show, show)],
+            entries,
         });
     }
 
@@ -1120,6 +1138,13 @@ impl View {
                 Task::none()
             }
             Entry::Show => self.show_in_evidence(menu.place),
+            Entry::DedicatedGpu => {
+                let Some(gpu_run) = self.gpu_run.clone() else {
+                    return Task::none();
+                };
+                let command = tile.command.clone().on_dedicated_gpu(&gpu_run);
+                self.start(command)
+            }
         }
     }
 

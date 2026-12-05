@@ -1,0 +1,53 @@
+[package]
+name = "terminal"
+description = "Inquiry, the terminal of SherlockOS: tabs, split panes, search, and Sherlock's help on an error"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sherlockos-terminal"
+path = "src/main.rs"
+
+[dependencies]
+# The terminal engine (lot T-01): the escape-sequence parser, the grid with its scrollback and
+# selection, the regex search, the pseudo-terminal and the thread that reads it. Alacritty's,
+# maintained and used by Zed: we write the interface, not a VT engine (`docs/terminal.md`).
+# Without its `serde` feature, which only its configuration needs.
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+# The pseudo-terminal's readiness, as alacritty's own loop waits on it (same version, already in
+# the lock): our loop parses up to each mark of the shell to make the command blocks (lot T-02).
+polling = "=3.11.0"
+# Shell toolkit (ADR 0014), as Sherlock's application: `advanced` for the grid's own widget,
+# `thread-pool` for the calls to the conversations' service off the interface thread.
+iced = { version = "=0.14.0", default-features = false, features = [
+    "advanced",
+    "markdown",
+    "thread-pool",
+] }
+# Wayland runtime (ADR 0029): an `xdg_toplevel` window, as Sherlock's application. Same version.
+iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
+sherlock-ui = { path = "../sherlock-ui" }
+# The theme of the appearance file, followed live (workspace crate).
+appearance-config = { path = "../appearance-config" }
+# Sherlock's help: the conversations' service and its client, and the way Sherlock's
+# application shows a conversation, its plan and its steps (workspace crates, ADR 0058).
+sherlock-conversations = { path = "../../sherlock/sherlock-conversations" }
+sherlock-app = { path = "../sherlock-app" }
+serde_json = "=1.0.154"
+# The menus in the bar (`com.canonical.dbusmenu`), as Evidence exports them (same version).
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = [
+    "env-filter",
+    "fmt",
+] }
+
+[dev-dependencies]
+# Headless rendering for the captures, as Sherlock's application.
+iced_test = "=0.14.0"
+
+[lints]
+workspace = true

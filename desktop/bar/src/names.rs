@@ -59,6 +59,7 @@ mod tests {
             no_display: false,
             terminal: false,
             try_exec: None,
+            prefers_dedicated_gpu: false,
         }
     }
 

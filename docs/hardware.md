@@ -112,6 +112,25 @@ To add a device: a line in the right file (or the generator for OpenRGB's), a li
 `gen-openrgb-rules 60-openrgb.rules > rules.d/50-openrgb.tsv` regenerates the last file from the
 udev rules of a new OpenRGB (the package's, in `usr/lib/udev/rules.d`).
 
+## Running a program on the dedicated card (ADR 0062, lot J-22)
+
+`sherlockos-gpu-run <program> [arguments]` is SherlockOS's `prime-run`. It reads the machine's
+cards from `/sys/class/drm` (`sherlock_ui::gpu::dedicated`, never `lspci`, which would wake the
+card) and starts the program with the offload variables of the card that does not drive the screen:
+
+| Card | Variables |
+| --- | --- |
+| Bound to `nvidia` | `__NV_PRIME_RENDER_OFFLOAD=1`, `__VK_LAYER_NV_optimus=NVIDIA_only`, `__GLX_VENDOR_LIBRARY_NAME=nvidia` |
+| Another one (`amdgpu`, `i915`, `nouveau`…) | `DRI_PRIME=1` |
+| None (a single card, or no card that is clearly the screen's) | nothing: the program starts unchanged |
+
+With a dedicated card it also removes what the shell's renderer choice sets (ADR 0018):
+`VK_DRIVER_FILES`, `VK_ICD_FILENAMES`, `WGPU_BACKEND`, `WGPU_POWER_PREF`, `ICED_BACKEND`, so that
+the Vulkan loader sees every driver. The program replaces `sherlockos-gpu-run` (`exec`); without
+a program it says its usage and exits with 2, and 127 or 126 when the program cannot be started.
+The Applications view and the dock offer « Lancer avec la carte graphique dédiée » on a machine
+with a dedicated card, and an entry with `PrefersNonDefaultGPU=true` starts that way by itself.
+
 ## The battery's charge limit (lot H-10)
 
 Where the firmware exposes `charge_control_end_threshold` (most ASUS, Lenovo, Framework and

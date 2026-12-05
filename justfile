@@ -42,7 +42,7 @@ check-screenshots:
 
 # Runs the tests that write the captures, a process each as the CI does (needs cargo-nextest), then compares them with their references
 test-visual:
-    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence
+    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence -p terminal
     cargo run -q -p visual-check -- check
 
 # The current captures become the references: every one, or those named (a new one is added); --captures <folder> takes them from the CI's artifact

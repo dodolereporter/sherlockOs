@@ -14,7 +14,6 @@ pub enum Category {
     Creativity,
     Development,
     Internet,
-    Games,
     Multimedia,
     Utilities,
     System,
@@ -24,13 +23,12 @@ pub enum Category {
 
 impl Category {
     /// The chips, in their order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::All,
         Self::Productivity,
         Self::Creativity,
         Self::Development,
         Self::Internet,
-        Self::Games,
         Self::Multimedia,
         Self::Utilities,
         Self::System,
@@ -45,7 +43,6 @@ impl Category {
             Self::Creativity => text::CREATIVITY.get(),
             Self::Development => text::DEVELOPMENT.get(),
             Self::Internet => text::INTERNET.get(),
-            Self::Games => text::GAMES.get(),
             Self::Multimedia => text::MULTIMEDIA.get(),
             Self::Utilities => text::UTILITIES.get(),
             Self::System => text::SYSTEM.get(),
@@ -67,7 +64,6 @@ impl Category {
             Self::Creativity => "applications-graphics",
             Self::Development => "applications-development",
             Self::Internet => "applications-internet",
-            Self::Games => "applications-games",
             Self::Multimedia => "applications-multimedia",
             Self::Utilities => "applications-utilities",
             Self::System => "applications-system",
@@ -78,30 +74,9 @@ impl Category {
 
 /// The table of correspondence, from the freedesktop main and additional categories (Desktop
 /// Menu Specification, appendices A and B) to the view's. The rules are tried in this order and
-/// the first one that names a category of the entry wins: a game that also says `Network`
-/// (Steam) stays a game, an audio editor (`AudioVideo;AudioVideoEditing`) is a creation tool,
+/// the first one that names a category of the entry wins: an audio editor (`AudioVideo;AudioVideoEditing`) is a creation tool,
 /// a file manager that says `System;Utility` is a system tool.
-const RULES: [(Category, &[&str]); 8] = [
-    (
-        Category::Games,
-        &[
-            "Game",
-            "ActionGame",
-            "AdventureGame",
-            "ArcadeGame",
-            "BoardGame",
-            "BlocksGame",
-            "CardGame",
-            "KidsGame",
-            "LogicGame",
-            "RolePlaying",
-            "Shooter",
-            "Simulation",
-            "SportsGame",
-            "StrategyGame",
-            "Emulator",
-        ],
-    ),
+const RULES: [(Category, &[&str]); 7] = [
     (
         Category::Development,
         &[
@@ -255,8 +230,8 @@ mod tests {
         let cases = [
             ("Network;WebBrowser;", Category::Internet),
             ("Network;Email;", Category::Internet),
-            ("Network;FileTransfer;Game;", Category::Games),
-            ("Game;StrategyGame;", Category::Games),
+            // The games have no chip: the desktop does not list them (ADR 0062).
+            ("Network;FileTransfer;Game;", Category::Internet),
             ("Development;IDE;Qt;", Category::Development),
             (
                 "Graphics;2DGraphics;RasterGraphics;GTK;",
@@ -289,8 +264,8 @@ mod tests {
             assert!(Category::All.holds(category));
             assert_eq!(category.generic_icon().is_none(), category == Category::All);
         }
-        assert!(Category::Games.holds(Category::Games));
-        assert!(!Category::Games.holds(Category::Internet));
+        assert!(Category::Internet.holds(Category::Internet));
+        assert!(!Category::Internet.holds(Category::System));
         assert_eq!(Category::default(), Category::All);
     }
 

@@ -352,6 +352,54 @@ pub fn chip(device: &Path) -> Option<Chip> {
     })
 }
 
+/// The environment that runs a program on the machine's dedicated card (ADR 0062), from the
+/// `chips`: a card bound to `nvidia` that does not drive the screen gives NVIDIA's PRIME render
+/// offload, another card that does not drive the screen gives Mesa's `DRI_PRIME=1`, and a
+/// machine with one card, or where no single card drives the screen, gives `None`.
+pub fn dedicated_environment(chips: &[Chip]) -> Option<Vec<(&'static str, &'static str)>> {
+    let screen = screen_chip(chips)?;
+    let others = || {
+        chips
+            .iter()
+            .filter(move |c| !std::ptr::eq(*c, screen) && !c.boot_vga)
+    };
+    if others().any(|c| c.driver == "nvidia") {
+        return Some(vec![
+            ("__NV_PRIME_RENDER_OFFLOAD", "1"),
+            ("__VK_LAYER_NV_optimus", "NVIDIA_only"),
+            ("__GLX_VENDOR_LIBRARY_NAME", "nvidia"),
+        ]);
+    }
+    others().next().map(|_| vec![("DRI_PRIME", "1")])
+}
+
+/// `dedicated_environment` of the chips in `drm` (`/sys/class/drm`).
+pub fn dedicated_from(drm: &Path) -> Option<Vec<(&'static str, &'static str)>> {
+    dedicated_environment(&chips(drm))
+}
+
+/// The environment of this machine's dedicated card, read from `/sys/class/drm` (never
+/// `lspci`, which would wake the card): `None` without one.
+pub fn dedicated() -> Option<Vec<(&'static str, &'static str)>> {
+    dedicated_from(Path::new("/sys/class/drm"))
+}
+
+/// The offload environment of this machine's dedicated card as owned pairs, in a stable order
+/// (`dedicated`); empty without a dedicated card. What the Games application starts Steam's
+/// client with (ADR 0062).
+pub fn offload_env() -> Vec<(String, String)> {
+    offload_env_from(Path::new("/sys/class/drm"))
+}
+
+/// `offload_env` for the chips under `drm`.
+pub fn offload_env_from(drm: &Path) -> Vec<(String, String)> {
+    dedicated_from(drm)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
 /// The Vulkan driver manifests in the loader's folders (`$XDG_DATA_DIRS`, `/etc`).
 fn manifests() -> Vec<PathBuf> {
     let data = std::env::var("XDG_DATA_DIRS")
@@ -626,6 +674,79 @@ mod tests {
             found,
             vec![chip(AMD, AMDGPU, true), chip(0x10de, "nvidia", false)]
         );
+        Ok(())
+    }
+
+    fn fake_drm(name: &str, cards: &[(&str, &str, &str, &str)]) -> std::io::Result<PathBuf> {
+        let root =
+            std::env::temp_dir().join(format!("sherlock-ui-gpu-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (card, vendor, driver, boot) in cards {
+            let device = root.join(card).join("device");
+            std::fs::create_dir_all(&device)?;
+            std::fs::write(device.join("vendor"), format!("{vendor}\n"))?;
+            std::fs::write(device.join("boot_vga"), format!("{boot}\n"))?;
+            let bound = root.join("drivers").join(driver);
+            std::fs::create_dir_all(&bound)?;
+            std::os::unix::fs::symlink(&bound, device.join("driver"))?;
+        }
+        Ok(root)
+    }
+
+    #[test]
+    fn an_nvidia_card_beside_the_screen_chip_is_offloaded_to() -> std::io::Result<()> {
+        let root = fake_drm(
+            "nvidia",
+            &[
+                ("card0", "0x1002", "amdgpu", "1"),
+                ("card1", "0x10de", "nvidia", "0"),
+            ],
+        )?;
+        let found = dedicated_from(&root);
+        std::fs::remove_dir_all(&root)?;
+        assert_eq!(
+            found,
+            Some(vec![
+                ("__NV_PRIME_RENDER_OFFLOAD", "1"),
+                ("__VK_LAYER_NV_optimus", "NVIDIA_only"),
+                ("__GLX_VENDOR_LIBRARY_NAME", "nvidia"),
+            ])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn another_card_beside_the_screen_chip_gets_dri_prime() -> std::io::Result<()> {
+        let root = fake_drm(
+            "dri",
+            &[
+                ("card0", "0x8086", "i915", "1"),
+                ("card1", "0x1002", "amdgpu", "0"),
+            ],
+        )?;
+        let found = dedicated_from(&root);
+        std::fs::remove_dir_all(&root)?;
+        assert_eq!(found, Some(vec![("DRI_PRIME", "1")]));
+        // Nouveau is no different from the others.
+        let nouveau = [chip(AMD, AMDGPU, true), chip(0x10de, "nouveau", false)];
+        assert_eq!(
+            dedicated_environment(&nouveau),
+            Some(vec![("DRI_PRIME", "1")])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn one_card_or_an_unclear_screen_chip_has_no_dedicated_card() -> std::io::Result<()> {
+        let root = fake_drm("single", &[("card0", "0x10de", "nvidia", "1")])?;
+        let found = dedicated_from(&root);
+        std::fs::remove_dir_all(&root)?;
+        assert_eq!(found, None);
+        assert_eq!(dedicated_from(Path::new("/nonexistent/drm")), None);
+        assert!(offload_env_from(Path::new("/nonexistent/drm")).is_empty());
+        // Two cards, none that drives the screen: nothing is guessed.
+        let unclear = [chip(AMD, AMDGPU, false), chip(0x10de, "nvidia", false)];
+        assert_eq!(dedicated_environment(&unclear), None);
         Ok(())
     }
 

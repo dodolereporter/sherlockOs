@@ -4,6 +4,7 @@
 dock-sherlock = Sherlock
 dock-open = Open
 dock-new-window = New Window
+dock-on-dedicated-gpu = Open with the Dedicated Graphics Card
 dock-keep = Keep in Dock
 dock-unpin = Remove from Dock
 dock-applications = Applications

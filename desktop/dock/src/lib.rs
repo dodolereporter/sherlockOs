@@ -148,7 +148,9 @@ pub fn run() -> Result<(), iced_exwlshell::Error> {
         session::Recorder::start(path, SAVE_DELAY, CONSUME_WAIT)
     });
     let new_dock = move || {
-        let dock = Dock::new(Sources::load()).with_screens(screens.clone());
+        let dock = Dock::new(Sources::load())
+            .with_screens(screens.clone())
+            .with_dedicated_gpu(launch::dedicated_runner().is_some());
         match &recorder {
             Some(recorder) => dock.with_session(recorder.clone()),
             None => dock,
