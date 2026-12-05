@@ -48,12 +48,24 @@ pub mod top_bar {
 
     /// Below the user name, at the top of the Sherlock menu.
     pub const SESSION_OPEN: Tr = Tr("bar-session-open");
+    /// First entry of the Sherlock menu (lot A-32): his panel, and what he is doing when he is
+    /// not at rest (`bar-sherlock-alert` is his words for an alert; the others are `presence`).
+    pub const ASK_SHERLOCK: Tr = Tr("bar-ask-sherlock");
+    pub const SHERLOCK_ALERT: Tr = Tr("bar-sherlock-alert");
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
+    /// « Mises à jour »: opens Control Room's updates page, with a badge when some wait.
+    pub const UPDATES: Tr = Tr("bar-updates");
     pub const LOCK: Tr = Tr("bar-lock");
+    /// « Mode jeu » (ADR 0062), the question asked while windows are open, and its two buttons.
+    pub const GAME_MODE: Tr = Tr("bar-game-mode");
+    pub const GAME_MODE_ASK: Tr = Tr("bar-game-mode-ask");
+    pub const GAME_MODE_GO: Tr = Tr("bar-game-mode-go");
+    pub const GAME_MODE_CANCEL: Tr = Tr("bar-game-mode-cancel");
     /// « Changer d'utilisateur » (ADR 0056, lot D-24p).
     pub const SWITCH_USER: Tr = Tr("bar-switch-user");
     pub const LOG_OUT: Tr = Tr("bar-log-out");
+    pub const REBOOT: Tr = Tr("bar-reboot");
     pub const POWER_OFF: Tr = Tr("bar-power-off");
     /// The shortcuts the compositor binds, shown beside their entry (lot Q-31).
     pub const SETTINGS_KEYS: &str = "Super+,";

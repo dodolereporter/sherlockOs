@@ -49,10 +49,19 @@ case "$1" in
     uninstall) sed -i "/^${*: -1}$/d" "$FAKE/flatpaks" ;;
 esac
 STUB
-for program in snapper systemctl; do
-    # shellcheck disable=SC2016 # expanded by the stand-in.
-    printf '#!/bin/sh\nprintf "%s %%s\\n" "$*" >>"$FAKE/calls"\n' "$program" >"$root/bin/$program"
-done
+# shellcheck disable=SC2016 # expanded by the stand-ins.
+printf '#!/bin/sh\nprintf "snapper %%s\\n" "$*" >>"$FAKE/calls"\n' >"$root/bin/snapper"
+# systemctl: the check's service, started by a user, makes the databases when FAKE_SERVICE_SYNCS.
+cat >"$root/bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >>"$FAKE/calls"
+if [ -n "${FAKE_SERVICE_SYNCS:-}" ]; then
+    touch "$FAKE"/state/db/sync/{sherlockos,core,extra,multilib}.db
+    : >"$FAKE/state/serial"
+fi
+STUB
+# pacman-conf: the repositories of pacman.conf.
+printf '#!/bin/sh\nprintf "%%s\\n" sherlockos core extra multilib\n' >"$root/bin/pacman-conf"
 chmod 755 "$root"/bin/*
 export PATH="$root/bin:$PATH"
 
@@ -64,6 +73,9 @@ modules() {
         # shellcheck disable=SC2034 # read by the modules' functions.
         state="$FAKE/state" migrated=no restart_packages='^(linux|systemd)$'
         mkdir -p "$state/db/sync"
+        if [[ "$1" == module_plan && -z "${FAKE_NO_DATABASES:-}" ]]; then
+            touch "$state"/db/sync/{sherlockos,core,extra,multilib}.db
+        fi
         log() { printf '%s\n' "$*"; }
         record() { printf '%s\n' "$*" >>"$FAKE/update-state"; }
         take_lock() { :; }
@@ -84,7 +96,7 @@ fresh() {
     printf '%s\n' 'sherlockos-base explicit' 'sherlockos-module-office explicit' >"$root/installed"
     : >"$root/flatpaks"
     : >"$root/calls"
-    rm -f "$root/state/module" "$root/update-state"
+    rm -f "$root/state/module" "$root/update-state" "$root"/state/db/sync/*.db
 }
 called() {
     grep -qx -- "$1" "$root/calls"
@@ -104,6 +116,24 @@ check "the plan of an addition: what pacman would install, upgrade included" \
     called 'pacman -Sup --dbpath '"$root"'/state/db --noconfirm --print-format install %n %v %s sherlockos-module-development'
 check "the units it starts" grep -qx 'start docker.service' "$root/out"
 check "the data it keeps" grep -qx 'keep /var/lib/docker' "$root/out"
+check "the databases there: the check's service is not started" not called 'systemctl start --no-ask-password sherlockos-update-check.service'
+# A repository turned on since the last check (0010-multilib) has no database in the plan's copy:
+# the check's service makes it first, as any user.
+fresh
+export FAKE_NO_DATABASES=1 FAKE_SERVICE_SYNCS=1
+rm -rf "$root/state"
+modules module_plan add development >"$root/out"
+check "a database missing: the check's service is started, nothing else" \
+    called 'systemctl start --no-ask-password sherlockos-update-check.service'
+check "and the plan follows" grep -qx 'start docker.service' "$root/out"
+unset FAKE_SERVICE_SYNCS
+rm -rf "$root/state"
+modules module_plan add development >"$root/out" 2>"$root/err" || true
+check "the service failing to make them: the plan says so" \
+    grep -qx 'error: the package databases are not synced (sherlockos core extra multilib)' "$root/err"
+check "and gives no plan" not grep -q '^install' "$root/out"
+unset FAKE_NO_DATABASES
+fresh
 modules module_plan add office >"$root/out"
 check "a module installed: nothing to add" grep -qx 'installed=yes' "$root/out"
 modules module_plan remove office >"$root/out"

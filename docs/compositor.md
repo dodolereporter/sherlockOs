@@ -129,6 +129,7 @@ Moving and resizing:
 - Only the release of the button that started the gesture ends it. Other buttons go to the
   seat, with no client to receive them.
 - A fullscreen window is neither moved nor resized by a gesture, and has no band.
+- An X11 window that asks for the size of its screen (a game's borderless mode, with or without `_NET_WM_STATE_FULLSCREEN`) is made fullscreen, so the dock and the bar go behind it; asking for a smaller size makes it a window again (lot D-45).
 - **Never under the top bar (lot C-01).** As on macOS, a moved window stops with its top, its
   title bar when the compositor draws one, at the top of the work area: under the bar, never
   behind it, where it could no longer be grabbed. During the drag and at the drop
@@ -181,6 +182,8 @@ Snapping:
 - F4 alone opens the applications view, and closes it when pressed again (lot D-41, see
   `docs/apps.md`): `$SHERLOCKOS_BIN/sherlockos-apps`, or `sherlockos-apps` in the `PATH`. F4 with
   a modifier (Alt + F4) still goes to the client.
+- Super + G (Alt + G nested) switches to the game mode, from the desktop (lot J-23, see "Session modes
+  and switching"); in the game mode, it opens the Quick Access menu (lot J-29).
 - Super + comma (Alt + comma nested) opens Control Room, as Cmd + , opens the settings on macOS
   (lot Q-31): `$SHERLOCKOS_BIN/control-room`, or `control-room` in the `PATH`, the program
   « Réglages » of the bar's Sherlock menu starts too. The menu shows the shortcut beside the
@@ -455,7 +458,7 @@ sees `wayland-2` and not `wayland-2-shell` (see ADR 0021).
   an X11 window, whose `_NET_WM_PID` the compositor cannot vouch for, is only asked to close.
   Version 7 (lot I-02d) adds the keyboard layouts (see "Keyboard"). Version 8 (lot D-36e)
   adds `gtk_menu`, the menu bar of a GTK application (see "Global menu"). Version 9 (lot D-50)
-  adds `show_previews` and `hide_previews` (see "Window previews"). Only the clients of the shell socket see the global. A toplevel has the version of its
+  adds `show_previews` and `hide_previews` (see "Window previews"); version 10 adds the `previews_shown` event. Only the clients of the shell socket see the global. A toplevel has the version of its
   manager.
 - **Workspace of a window.** `workspace` gives the id of its workspace, the one
   `ext_workspace_handle_v1.id` gives; `move_to_workspace` moves it (see "Workspaces"), an
@@ -881,6 +884,15 @@ Captures (`tests/mission_control.rs`, ignored, Mesa's software renderer):
 `screenshots/projection-<size>-<language>-<theme>.png`, the bubble in
 `projection-plugged-…`, and the old panel in `projection-before-…`.
 
+### The pointer at the start (lot Q-163)
+
+The pointer starts at the centre of the primary screen, not at the top left corner of the space,
+at the login screen (`--greeter`) and in the session, which are this compositor. When a screen
+comes up, `State::home_pointer` puts it at the centre of the internal screen (`eDP`, `LVDS`,
+`DSI`), else of the first one. The internal screen coming up after another takes it, but only
+while nothing has moved the pointer; a second screen never does. It is a position, not an input:
+it neither wakes the screens nor counts as activity. `tests/pointer_home.rs`.
+
 ## XWayland
 
 XWayland is an X11 server that is also a Wayland client of the compositor. Each X11 window has
@@ -1005,7 +1017,9 @@ Before a tool of Sherlock that is not a read runs, `sherlockd` asks the composit
 the window itself and answers (`consent.rs`):
 
 - **The socket**: `<Wayland socket>-consent` (`$XDG_RUNTIME_DIR/wayland-1-consent`), next to the
-  Wayland one. Only `sherlockd` of the same user may ask: the peer's uid (`SO_PEERCRED`) and its
+  Wayland one. The session's `State::listen` and the tests' `State::listen_at` open it, the shell's
+  and the windows socket alike, through one function (lot A-30: until then the session opened
+  only the shell's, and every action of Sherlock ended « unavailable »). Only `sherlockd` of the same user may ask: the peer's uid (`SO_PEERCRED`) and its
   executable (`/proc/<pid>/exe` named `sherlockd`); anything else is closed at once. One JSON
   object per line: `{"id", "tool", "level": "action" | "destructive", "arguments"}` asked,
   `{"id", "decision": "granted" | "denied"}` answered. A malformed line, a line past 8 KiB, a
@@ -2499,11 +2513,63 @@ launches the compositor, which launches the bar, the dock and the notification d
 is ready. They start again when they stop (ADR 0005), as long as the compositor
 is there, after 1, 2, 4, 8 then 16 seconds; one that stopped 5 times within 60 seconds is given
 up, with a line in the log (`session: … given up`).
-To remove the session: `sudo rm -r /usr/local/libexec/sherlockos /usr/local/share/sherlockos /usr/share/wayland-sessions/sherlockos.desktop /usr/local/share/applications/evidence.desktop`.
+To remove the session: `sudo rm -r /usr/local/libexec/sherlockos /usr/local/share/sherlockos /usr/share/wayland-sessions/sherlockos.desktop /usr/share/wayland-sessions/sherlockos-game.desktop /usr/local/share/applications/evidence.desktop`.
 
 Why `desktop/compositor/session/` and not `distro/`: these files start the compositor and the
 shell built from this workspace, and are tried on the author's Debian before the base exists.
 The package recipes of `distro/` will install them from here.
+
+### Session modes and switching (lot J-23, ADR 0062)
+
+Two session entries start the same script. `sherlockos.desktop` (« SherlockOS ») runs
+`sherlockos-session`, the desktop. `sherlockos-game.desktop` (`Name=Mode jeu`, `Name[en]=Game
+mode`) runs `sherlockos-session --game`: the compositor starts `sherlockos-games --session` alone,
+our full-screen Games interface, started again when it stops. No bar, dock, notification daemon,
+launcher, applications view, companion, Sherlock watchers, `sherlock-conversations` nor
+autostart; the polkit agent, the portals, the bus and the keyring stay. The programs read the mode
+in `SHERLOCKOS_MODE` (`game` or `desktop`). `sherlockos-games` comes with lot J-24: without it
+the script logs `sherlockos-games is not installed` and starts the desktop instead.
+
+**Switching without logging out.** The script runs the compositor in a loop. `sherlockos-mode
+game` or `sherlockos-mode desktop` (installed beside the script; `--current` prints the mode)
+validates its word, writes it whole or not at all in `$XDG_RUNTIME_DIR/sherlockos-next-mode`
+(`SHERLOCKOS_NEXT_MODE`), and stops there. The compositor looks for that file twice a second
+(`mode_switch.rs`) and stops as Ctrl + Alt + Backspace does; the script reads the file, removes
+it, and starts the compositor again in that mode, in the same logind session, without a password.
+The windows of the mode left are closed: the shell programs live in a process group of their own
+(`setsid`) that goes with the compositor. A file that holds another word ends the session as
+before. The script refuses, and the compositor ignores the file, while the session is locked
+(the lock mark exists): a compositor that stops while locked still ends the logind session, and
+is never restarted. `sherlockos-mode game` is also refused where `sherlockos-games` is missing,
+and outside a SherlockOS session.
+
+**The Games interface covers the screen.** In the game mode, the toplevel whose app id is
+`sherlockos-games` is made fullscreen when it first maps (the shell toolkit cannot ask for it): no
+bar, no rounded corners, no shadow; it has the keyboard, and gets it back when a game window
+closes. The games stay above it when they map.
+
+**Super + G** (Alt + G nested) runs `$SHERLOCKOS_BIN/sherlockos-mode game` from the desktop; in
+the game mode it runs `$SHERLOCKOS_BIN/sherlockos-games --quick-access`, which opens or closes the
+Games interface's Quick Access menu (lot J-29, `docs/games.md`); while locked, it does nothing.
+
+**Screenshot from the Quick Access menu** (lot J-29): in the game mode, the watch of the mode's
+file also looks for `$XDG_RUNTIME_DIR/sherlockos-screenshot-request` twice a second; when it is
+there, it is removed and the screen is captured as Print Screen captures it (never while locked).
+
+**Steam's windows** (`steam.rs`): a toplevel whose Wayland app id, or X11 class or instance, is
+exactly `steam` or `steamwebhelper` (case does not matter) is never shown nor given the keyboard,
+in both modes: an X11 one is mapped for the X server only, a Wayland one is taken out of the
+space at its first configure. The games Steam starts have their own class (`steam_app_<id>`) and
+are not matched. The exception is the sign-in: if `$XDG_RUNTIME_DIR/sherlockos-steam-signin` exists
+when the window maps, it shows like any window, centered. The Games interface creates that file
+while no account is signed in (ADR 0062). The other is Steam opened by the user (lot J-33): while
+`$XDG_RUNTIME_DIR/sherlockos-steam-shown` exists, Steam's windows show too; the Games interface
+creates it when the user opens Steam from « Lanceurs » or « Ouvrir dans Steam », and removes it
+at its next direct « Jouer » (ADR 0062, amended by lot J-32).
+
+Tests: `tests/session.rs` runs the script with fake programs (the game mode alone, the fallback,
+the loop and the invalid file, the mode script); `steam.rs` and `mode_switch.rs` hold the unit
+tests of the matching rule and of the lock guard.
 
 ### D-Bus session bus (lot D-18d)
 
@@ -3399,7 +3465,7 @@ of the windows, the name of its screen and the rectangle of the icon as it draws
 else crosses the protocol, no image goes to the dock. Within ADR 0021: a request of the private
 protocol, offered on the shell socket only.
 
-- **The strip.** A panel of menu glass with its blur and shadow (radius 20), 12 above the icon
+- **The strip.** A panel of the dock's glass (`dock_glass` and `dock_border`, since lot D-72: it was the menus' navy) with its blur and shadow (radius 20), 12 above the icon
   (`GAP`, the dock menu's), centered on it and kept 8 from the screen's edges; on a dock along
   the left or right edge, beside the icon. One card per window in the order given, 216 wide
   (narrower down to 96 when they do not fit the screen, and only as many as fit): the title on
@@ -3407,6 +3473,9 @@ protocol, offered on the shell socket only.
   below it the miniature, the window's own surface scaled by the renderer into a room of
   200 × 128, its proportions kept. The strip grows from 0.96 and fades in over 150 ms from the
   icon's side, as the dock menu does, and fades out the same way.
+- **The dock is told** (lot D-72). `previews_shown` (version 10 of `sherlock_shell_v1`) says 1
+  once the strip is open and 0 once it closed, whatever closed it, with the next `done`: the dock
+  uses it to stay on the screen while the pointer is on the previews.
 - **Under the pointer** a card takes the hover background and shows a « × » at the right of its
   title, red under the pointer: a click asks the window to close, as its title bar's button; the
   strip stays and the card leaves once the window is gone. The card's window is **put forward**
@@ -3761,11 +3830,19 @@ greetd starts `compositor --greeter -- sherlockos-greeter` as its `_greetd` user
   screen, from the first frame, never the wallpaper of the desktop; the greeter's own picture
   fades in over the same one. Read for `_greetd` from the data folders
   (`/usr/local/share/sherlockos/lock/`, installed by `just install-greeter`).
-- **It stops with the greeter**, as with `--measure`, once the curtain has faded to black
-  (`CURTAIN_BLACK`, 250 ms, `greeter_left`): greetd starts the chosen session once its greeter,
-  this compositor, has left. The screen goes black between the two compositors anyway (each
-  one holds the screens for itself, and the kernel turns them off when the first lets go), so
-  the black is reached by a fade, and left by one.
+- **It stops with the greeter**, as with `--measure`, 120 ms after the greeter left
+  (`greeter_left`): greetd starts the chosen session once its greeter, this compositor, has
+  left. The picture stays on the screen, never black (lot D-54). On exit smithay clears each
+  screen when its surface drops and tries to restore the console's state when its device
+  drops, which fails (« Failed to restore previous state », EACCES, the seat is gone): that was
+  the black, then the lines of the console. Once the greeter has left (`State::is_handing_off`),
+  the devices are paused before they drop (`Backend::leave_screens_lit`), so neither happens
+  and the last frame stays. Any other exit (the compositor crashed, no session follows) keeps
+  smithay's restore, so the text console comes back.
+- **The session takes the screens as they are**: `DrmDevice::new(fd, false)`, the connectors
+  are not disabled when the card is opened, so a screen whose mode does not change is not
+  modeset and keeps showing the picture until the first frame, which is drawn before the first
+  commit. `SHERLOCKOS_CLEAR_SCREENS=1` brings the old behavior back (the way back).
 - `--` ends the options, so that greetd's command line reads the same whatever the greeter's
   own options.
 - **It writes to the journal** (lot D-24i). greetd gives its greeter the console it runs on as
@@ -3794,13 +3871,13 @@ reach it, Mission Control does not open, nothing locks and the window is not sna
 `lock_session` does nothing; no shell socket is opened beside the Wayland socket; without input,
 the veil comes, then the screens go dark, nothing locks, and the key that wakes them does not
 reach the greeter; the first frame is the curtain, without the wallpaper, and stays behind the
-greeter; once the greeter has left, it fades to black.
+greeter; once the greeter has left, it stays, never black, and the screens are left lit.
 
 ## Arrival of the desktop (lot D-24)
 
-Once the session opens, its first frame is black, as the login screen left it: the curtain, the
-picture of the lock screen, comes back from black in 250 ms, then fades out over the desktop in
-600 ms (`src/curtain.rs`, lot D-24e). Once it is half gone, the bar slides down from above the
+Once the session opens, its first frame is the picture the login screen left on the screen
+(never black, lot D-54): the curtain, the picture of the lock screen, is held 250 ms, then
+fades out over the desktop in 600 ms (`src/curtain.rs`, lot D-24e). Once it is half gone, the bar slides down from above the
 screen and the dock rises from below it, on the spring of a window that opens, each from its
 first content, the dock 60 ms after the bar (`src/arrival.rs`, tokens in `sherlock_ui::greeter`). The movement is drawn by the
 compositor (`push_layers`), which knows the surfaces of the shell by their layer-shell namespace
@@ -3809,7 +3886,7 @@ bar started again later shows at once, and never with `--greeter`. A key or a cl
 everything in place at once. The windows that open then fade in with their own opening (lot
 D-34).
 
-**The desktop revealed** (lot D-24g, `reveal_desktop`), as the curtain comes back from black at
+**The desktop revealed** (lot D-24g, `reveal_desktop`), as the curtain fades out at
 the opening, and as it goes up at each unlock:
 - the wallpaper comes back from a zoom of 1.05 to its size over 700 ms (`wallpaper::zoomed`,
   grown around the center of the screen, cut by its edges), while the curtain, the blurred
@@ -3828,8 +3905,8 @@ yet: the windows of the last session reopened.
 Tests (`src/arrival.rs`): the bar starts out of the screen and is in place after the spring, the
 dock waits for its turn, and the travel of each. The windows' turns and the zoom (lot D-24g); in `src/anim.rs`, a
 window hidden until its turn, then fading in, and a key ending it; `tests/session_lock.rs`, once
-unlocked, the window reappearing and the wallpaper zoomed, both done 800 ms later. `tests/greeter.rs`: the session opens from
-black, through the curtain, to the desktop. `tests/curtain.rs` draws the boards of the opening
+unlocked, the window reappearing and the wallpaper zoomed, both done 800 ms later. `tests/greeter.rs`: the session opens on
+the picture, through the curtain, to the desktop, and the login screen's exit never goes black. `tests/curtain.rs` draws the boards of the opening
 (6 frames) and of the lock (8 frames) with Mesa's software renderer, in `target/tmp/curtain/`.
 
 ## Measuring

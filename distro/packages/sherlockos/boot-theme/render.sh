@@ -99,6 +99,14 @@ box() {
     done
 }
 
+# The countdown's bar, a pill of 10 px (at scale 1) whose track (bar_*.png) and fill (hl_*.png)
+# have the same shape: the fill overlays the track (highlight_overlay), so that it ends rounded
+# at any length. GRUB draws the fill from 8 px wide on, and nothing under.
+progress_bar() {
+    box bar $((4 * s)) $((4 * s)) $((4 * s)) "rgba(255,255,255,0.14)" none
+    box hl $((4 * s)) $((4 * s)) $((4 * s)) "#85C595" none
+}
+
 for s in 1 2; do
     dir="$out/${s}x"
     install -d "$dir/icons" "$dir/fonts"
@@ -116,8 +124,9 @@ EOF
     install -m 644 "$here/wordmark-${s}x.png" "$dir/wordmark.png"
     # An entry: a card of 60 by 700 with a radius of 14, the chosen one in cream, the others
     # outlined. 20 pixels on the sides, where the icon starts; 14 above and below.
-    box item $((20 * s)) $((14 * s)) $((14 * s)) none "rgba(255,255,255,0.10)"
-    box select $((20 * s)) $((14 * s)) $((14 * s)) "#F4EBE3" none
+    box item $((20 * s)) $((14 * s)) $((14 * s)) "rgba(255,255,255,0.04)" "rgba(255,255,255,0.12)"
+    box select $((20 * s)) $((14 * s)) $((16 * s)) "#F4EBE3" none
+    progress_bar
 
     fonts="$dir/fonts"
     mono="$(make_font 'JetBrains Mono:style=Regular' $((16 * s)) "$fonts/mono.pf2")"
@@ -181,6 +190,17 @@ terminal-font: "$mono"
     scrollbar = false
 }
 
++ progress_bar {
+    id = "__timeout__"
+    left = $left
+    top = 50%+$((198 * s))
+    width = $width
+    height = $((10 * s))
+    bar_style = "bar_*.png"
+    highlight_style = "hl_*.png"
+    highlight_overlay = true
+}
+
 + label {
     id = "__timeout__"
     left = $left
@@ -224,7 +244,7 @@ done
 dir="$out/compact"
 fonts="$dir/fonts"
 install -d "$dir/icons" "$fonts"
-cp "$out/1x/background.png" "$out/1x"/{item,select}_*.png "$dir/"
+cp "$out/1x/background.png" "$out/1x"/{item,select,bar,hl}_*.png "$dir/"
 cp "$out/1x/icons/"*.png "$dir/icons/"
 mono="$(make_font 'JetBrains Mono:style=Regular' 14 "$fonts/mono.pf2")"
 printf 'set sherlockos_probe="%s"\nset sherlockos_mono="%s"\n' "$mono" "$mono" >"$fonts/terminal.cfg"
@@ -269,6 +289,17 @@ terminal-font: "$mono"
     item_pixmap_style = "item_*.png"
     selected_item_pixmap_style = "select_*.png"
     scrollbar = false
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 8%
+    top = 83.5%
+    width = 84%
+    height = 10
+    bar_style = "bar_*.png"
+    highlight_style = "hl_*.png"
+    highlight_overlay = true
 }
 
 + label {

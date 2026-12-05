@@ -35,12 +35,14 @@ pub enum What {
     NewWindow,
     /// The action of this index in `DesktopEntry::actions`.
     Action(usize),
+    /// The application itself, on the dedicated card (`sherlockos-gpu-run`).
+    OnDedicatedGpu,
 }
 
 /// The command line `what` runs for `app`.
 pub fn command_line(app: &DesktopEntry, what: What) -> Option<Vec<String>> {
     let exec = match what {
-        What::App => app.exec.as_deref()?,
+        What::App | What::OnDedicatedGpu => app.exec.as_deref()?,
         What::NewWindow => match &app.new_window {
             Some(action) => action.exec.as_str(),
             None => app.exec.as_deref()?,
@@ -64,11 +66,35 @@ pub fn launch_with(
     token: Option<&str>,
 ) -> Result<u32, LaunchError> {
     let line = command_line(app, what).ok_or_else(|| LaunchError::NoCommand(app.id.clone()))?;
+    let line = on_dedicated_card(line, app, what, dedicated_runner().as_deref());
     let (program, args) = line
         .split_first()
         .ok_or_else(|| LaunchError::NoCommand(app.id.clone()))?;
     let dir = app.path.as_deref().map(Path::new);
     spawn(Path::new(program), args, dir, token, Some(&app.id))
+}
+
+/// `line` started through `runner` (`sherlockos-gpu-run`) when the menu asked for the dedicated
+/// card (`What::OnDedicatedGpu`) or the entry prefers it (`PrefersNonDefaultGPU=true`), and the
+/// machine has one (`runner`): ADR 0062.
+pub fn on_dedicated_card(
+    mut line: Vec<String>,
+    app: &DesktopEntry,
+    what: What,
+    runner: Option<&Path>,
+) -> Vec<String> {
+    if (what == What::OnDedicatedGpu || app.prefers_dedicated_gpu)
+        && let Some(runner) = runner
+    {
+        line.insert(0, runner.to_string_lossy().into_owned());
+    }
+    line
+}
+
+/// `sherlockos-gpu-run`, when the machine has a dedicated card (read from `/sys/class/drm`).
+pub fn dedicated_runner() -> Option<PathBuf> {
+    sherlock_ui::gpu::dedicated()
+        .map(|_| mime_apps::games::gpu_run_program(|key| std::env::var_os(key)))
 }
 
 /// Program of the applications view (D-41, `docs/apps.md`).
@@ -419,6 +445,32 @@ mod tests {
         );
         DesktopEntry::parse("sample", std::path::Path::new("sample.desktop"), &text)
             .expect("application")
+    }
+
+    #[test]
+    fn the_dedicated_card_is_asked_for_by_the_menu_or_the_entry() {
+        let runner = Path::new("/usr/lib/sherlockos/sherlockos-gpu-run");
+        let line = |app: &DesktopEntry, what, runner| {
+            let line = command_line(app, what).expect("command");
+            on_dedicated_card(line, app, what, runner)
+        };
+        let plain = app("sample --flag");
+        assert_eq!(line(&plain, What::App, Some(runner)), ["sample", "--flag"]);
+        assert_eq!(
+            line(&plain, What::OnDedicatedGpu, Some(runner)),
+            [&runner.to_string_lossy(), "sample", "--flag"]
+        );
+        // Without a dedicated card, the same command.
+        assert_eq!(
+            line(&plain, What::OnDedicatedGpu, None),
+            ["sample", "--flag"]
+        );
+        let text = "[Desktop Entry]\nType=Application\nName=Sample\nExec=sample\n\
+                    PrefersNonDefaultGPU=true\n";
+        let prefers = DesktopEntry::parse("s", Path::new("s.desktop"), text).expect("entry");
+        assert!(prefers.prefers_dedicated_gpu);
+        assert_eq!(line(&prefers, What::App, Some(runner))[1..], ["sample"]);
+        assert_eq!(line(&prefers, What::App, None), ["sample"]);
     }
 
     #[test]

@@ -1461,6 +1461,7 @@ impl App {
             MenuItem::Submenu(sub) => {
                 let label = match sub {
                     Sub::OpenWith => t::OPEN_WITH,
+                    Sub::AskSherlock => t::ASK_SHERLOCK,
                     Sub::SortBy => more::SORT_BY,
                     Sub::View => more::VIEW,
                     Sub::GroupBy => t::GROUP_BY,

@@ -13,10 +13,9 @@ pub const MIN_WINDOW: (f32, f32) = (560.0, 420.0);
 pub const SIDEBAR_WIDTH: f32 = 260.0;
 /// Widest the conversation grows: its lines stay readable on a wide window.
 pub const THREAD_MAX_WIDTH: f32 = 760.0;
-/// Padding of the conversation, gap between its parts, between a step's lines.
+/// Padding of the conversation, gap between its parts.
 pub const THREAD_PADDING: f32 = 24.0;
 pub const PART_GAP: f32 = 14.0;
-pub const STEP_GAP: f32 = 6.0;
 /// Sherlock's words and the requests.
 pub const TEXT_SIZE: f32 = 14.0;
 /// A request's bubble: its padding and radius; it takes at most this share of the width.
@@ -25,10 +24,13 @@ pub const REQUEST_RADIUS: f32 = 14.0;
 /// The field at the bottom: its padding around, its least height, its radius.
 pub const COMPOSER_PADDING: f32 = 16.0;
 pub const COMPOSER_HEIGHT: f32 = 48.0;
-pub const COMPOSER_RADIUS: f32 = 14.0;
-/// A conversation in the list: its height, and the sidebar's padding.
-pub const ROW_HEIGHT: f32 = 34.0;
-pub const SIDEBAR_PADDING: f32 = 10.0;
+pub const COMPOSER_RADIUS: f32 = 16.0;
+/// A conversation in the list: its height with its second line (lot A-31c), the gap between
+/// rows, the sidebar's padding, the room above a day of the list.
+pub const ROW_HEIGHT: f32 = 44.0;
+pub const ROW_GAP: f32 = 2.0;
+pub const SIDEBAR_PADDING: f32 = 12.0;
+pub const DAY_PADDING: f32 = 8.0;
 /// The empty conversation: Sherlock's welcome, its title size.
 pub const WELCOME_SIZE: f32 = 26.0;
 /// Markdown (lot A-28d2): the gap between its blocks, the padding of a code block and of
@@ -36,19 +38,14 @@ pub const WELCOME_SIZE: f32 = 26.0;
 pub const MARKDOWN_SPACING: f32 = 10.0;
 pub const CODE_PADDING: f32 = 12.0;
 pub const INLINE_CODE_PADDING: f32 = 2.0;
-/// The header of the conversation open: its height, its padding on the sides.
-pub const HEADER_HEIGHT: f32 = 52.0;
-pub const HEADER_PADDING: f32 = 16.0;
+/// The header of the conversation open: its height, its padding on the sides, its title.
+pub const HEADER_HEIGHT: f32 = 56.0;
+pub const HEADER_PADDING: f32 = 20.0;
+pub const HEADER_TITLE_SIZE: f32 = 17.0;
+/// Sherlock's mark above his words (lot A-31).
+pub const MARK_SIZE: f32 = 18.0;
 /// The excerpt under a conversation found.
 pub const EXCERPT_SIZE: f32 = 12.0;
-/// A step of the plan, as on the Sherlock board (lot A-28e): its number's disc, its padding,
-/// its radius, the gap between its lines.
-pub const STEP_NUMBER: f32 = 26.0;
-pub const STEP_PADDING: f32 = 12.0;
-pub const STEP_RADIUS: f32 = 12.0;
-pub const STEP_LINE_GAP: f32 = 3.0;
-/// The tool's name under a step.
-pub const TOOL_SIZE: f32 = 11.5;
 /// A project's settings (lot A-28g): their width at most, and the instructions' height.
 pub const SETTINGS_MAX_WIDTH: f32 = 640.0;
 pub const INSTRUCTIONS_HEIGHT: f32 = 160.0;
@@ -56,11 +53,6 @@ pub const INSTRUCTIONS_HEIGHT: f32 = 160.0;
 pub const JOURNAL_TIME: f32 = 52.0;
 /// The dropdown that moves a conversation into a project.
 pub const PLACE_WIDTH: f32 = 180.0;
-
-/// « 4 étapes »: the count of a plan's steps.
-pub fn plan_count(count: usize) -> String {
-    crate::t!("sherlock-app-plan-count", count = count)
-}
 
 /// The texts of the application (`sherlock-app.ftl`).
 pub mod text {
@@ -125,6 +117,41 @@ pub mod text {
     pub const PROJECT_INVALID: Tr = Tr("sherlock-app-project-invalid");
     pub const NO_PROJECT: Tr = Tr("sherlock-app-no-project");
     pub const FROM_LAUNCHER: Tr = Tr("sherlock-app-from-launcher");
+    /// The days of the list (lot A-31c).
+    pub const TODAY: Tr = Tr("sherlock-app-today");
+    pub const YESTERDAY: Tr = Tr("sherlock-app-yesterday");
+    pub const THIS_WEEK: Tr = Tr("sherlock-app-this-week");
+    pub const OLDER: Tr = Tr("sherlock-app-older");
+}
+
+/// When a conversation was last spoken in, as the list groups them (lot A-31c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Day {
+    Today,
+    Yesterday,
+    ThisWeek,
+    Older,
+}
+
+impl Day {
+    /// The day of `day` (days since 1970, local) seen from `today`.
+    pub fn of(today: i64, day: i64) -> Self {
+        match today - day {
+            ..=0 => Self::Today,
+            1 => Self::Yesterday,
+            2..=6 => Self::ThisWeek,
+            _ => Self::Older,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Today => text::TODAY.get(),
+            Self::Yesterday => text::YESTERDAY.get(),
+            Self::ThisWeek => text::THIS_WEEK.get(),
+            Self::Older => text::OLDER.get(),
+        }
+    }
 }
 
 #[cfg(feature = "iced")]
@@ -162,44 +189,61 @@ mod styles {
         }
     }
 
-    /// The conversation's side: the window's body.
-    /// A step of the plan: amber while it waits for the consent, as on the board; plain
-    /// otherwise.
-    pub fn step(waiting: bool) -> impl Fn(&Theme) -> container::Style {
-        move |theme| {
-            let p = theme::palette(theme);
-            let (fill, edge) = if waiting {
-                (Some(Background::Color(p.amber_soft.into())), p.amber)
-            } else {
-                (None, iced::Color::TRANSPARENT.into())
-            };
-            container::Style {
-                background: fill,
-                border: border::width(metrics::BORDER_WIDTH)
-                    .color(edge)
-                    .rounded(super::STEP_RADIUS),
-                ..container::Style::default()
-            }
+    /// A conversation of the list (lot A-31c): its title, semibold when open, and a quiet
+    /// second line (when, where it came from, or the line a search found); the navigation's
+    /// veil, which fades in on hover and deepens while pressed, the green of the entry open.
+    pub fn conversation_row<'a, M: Clone + 'a>(
+        title: String,
+        line: Option<String>,
+        active: bool,
+        on_press: Option<M>,
+    ) -> crate::component::Control<'a, M> {
+        use iced::Length;
+        use iced::widget::column;
+        let p = crate::color::palette();
+        let font = match active {
+            true => crate::typography::UI_SEMIBOLD,
+            false => crate::typography::UI,
+        };
+        let mut lines = column![
+            crate::ellipsis::ellipsis(title)
+                .font(font)
+                .color(p.text_primary)
+                .width(Length::Fill)
+        ]
+        .spacing(1)
+        .width(Length::Fill);
+        if let Some(line) = line {
+            lines = lines.push(
+                crate::ellipsis::ellipsis(line)
+                    .size(super::EXCERPT_SIZE)
+                    .color(p.text_tertiary)
+                    .width(Length::Fill),
+            );
         }
+        let content = iced::widget::container(lines)
+            .height(Length::Fill)
+            .align_y(iced::Alignment::Center);
+        let mut control = crate::component::Control::new(
+            content,
+            theme::nav_item(active),
+            on_press,
+            metrics::NAV_ITEM_RADIUS,
+        );
+        control.button = control
+            .button
+            .width(Length::Fill)
+            .height(super::ROW_HEIGHT)
+            .padding([0.0, metrics::NAV_ITEM_PADDING]);
+        control
     }
 
-    /// A step's number: green once done, amber while waiting, salmon when refused or failed,
-    /// a quiet disc before.
-    pub fn step_number(state: &str) -> impl Fn(&Theme) -> container::Style + '_ {
-        move |theme| {
-            let p = theme::palette(theme);
-            let (fill, text) = match state {
-                "done" => (p.accent, p.text_on_accent),
-                "waiting" => (p.amber, p.text_on_accent),
-                "refused" | "failed" => (p.salmon, p.text_on_accent),
-                _ => (p.chip, p.text_secondary),
-            };
-            container::Style {
-                background: Some(Background::Color(fill.into())),
-                border: border::rounded(super::STEP_NUMBER / 2.0),
-                text_color: Some(text.into()),
-                ..container::Style::default()
-            }
+    /// The hairline under the header (lot A-31).
+    pub fn divider(theme: &Theme) -> container::Style {
+        let p = theme::palette(theme);
+        container::Style {
+            background: Some(Background::Color(p.divider.into())),
+            ..container::Style::default()
         }
     }
 

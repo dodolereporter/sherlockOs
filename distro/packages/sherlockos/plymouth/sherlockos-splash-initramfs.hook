@@ -1,11 +1,16 @@
 # The splash's theme is copied into the initramfs, where plymouth reads it at boot: when only the
 # theme changes, no kernel nor initcpio file does, and mkinitcpio's own hook does not run. This
-# one builds the images again then (lot Q-111, docs/splash.md). A transaction that also brings a
+# one builds the images again then (lot Q-111, docs/splash.md), and when the file that puts the
+# screen's KMS driver in the initramfs (lot Q-161) comes, and the one that adds the panel's
+# brightness before the splash (lot Q-164). A transaction that also brings a
 # kernel builds them twice, which is harmless.
 [Trigger]
 Type = Path
 Operation = Upgrade
 Target = usr/share/plymouth/themes/sherlockos/*
+Target = etc/mkinitcpio.conf.d/zz-sherlockos-kms.conf
+Target = etc/mkinitcpio.conf.d/zz-sherlockos-systemd.conf
+Target = usr/lib/initcpio/install/sherlockos-backlight
 
 [Action]
 Description = Building the initramfs again with SherlockOS's splash...

@@ -118,6 +118,8 @@ pub enum PlanError {
         package: String,
         by: String,
     },
+    /// The package databases are missing or cannot be refreshed: no connection, most often.
+    Databases,
     Failed,
 }
 
@@ -155,6 +157,10 @@ pub fn parse_plan(text: &str, installed: &BTreeSet<String>) -> Plan {
 pub fn parse_plan_error(stderr: &str) -> PlanError {
     if stderr.contains("no check made yet") {
         return PlanError::NoCheck;
+    }
+    // The script's own words, and pacman's when a database is missing.
+    if stderr.contains("databases are not synced") || stderr.contains("could not find database") {
+        return PlanError::Databases;
     }
     // « :: removing sherlockos-module-office breaks dependency 'sherlockos-module-office'
     // required by sherlockos-desktop »
@@ -684,6 +690,14 @@ mod tests {
         assert_eq!(
             parse_plan_error("error: no check made yet\n"),
             PlanError::NoCheck
+        );
+        assert_eq!(
+            parse_plan_error("error: the package databases are not synced (multilib)\n"),
+            PlanError::Databases
+        );
+        assert_eq!(
+            parse_plan_error("error: failed to prepare transaction (could not find database)\n"),
+            PlanError::Databases
         );
         assert_eq!(parse_plan_error("anything else"), PlanError::Failed);
     }

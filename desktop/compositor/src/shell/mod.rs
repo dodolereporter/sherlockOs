@@ -567,9 +567,10 @@ impl State {
             self.assign_app_menus();
             let (windows, outputs) = self.snapshot();
             let keyboard = self.keyboard_layouts();
+            let previews = self.previews_shown();
             let dh = self.display_handle.clone();
             for manager in &mut self.shell.managers {
-                manager.update(&dh, &windows, &outputs, &keyboard);
+                manager.update(&dh, &windows, &outputs, &keyboard, previews);
             }
         }
         if !self.shell.workspaces.is_empty() {

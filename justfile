@@ -42,7 +42,7 @@ check-screenshots:
 
 # Runs the tests that write the captures, a process each as the CI does (needs cargo-nextest), then compares them with their references
 test-visual:
-    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence
+    cargo nextest run --profile ci -p bar -p dock -p launcher -p control-room -p evidence -p terminal
     cargo run -q -p visual-check -- check
 
 # The current captures become the references: every one, or those named (a new one is added); --captures <folder> takes them from the CI's artifact
@@ -309,10 +309,12 @@ test-update:
     distro/packages/sherlockos/boot/tests/test-secure-boot.sh
     distro/packages/sherlockos/plymouth/tests/test-crypt-prompt.sh
     distro/packages/sherlockos/plymouth/tests/test-ask-password.sh
+    distro/packages/sherlockos/plymouth/tests/test-backlight.sh
     distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-packages.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-offer.sh
     distro/packages/sherlockos/hardware/tests/test-hardware-report.sh
+    distro/packages/sherlockos/hardware/tests/test-charge-limit.sh
     distro/packages/sherlockos/containers/tests/test-docker-group.sh
     distro/update/tests/test-pacnew.sh
     distro/arch/container.sh distro/update/tests/test-check.sh
@@ -328,6 +330,7 @@ test-update:
     distro/update/tests/test-modules.sh
     distro/update/tests/test-settings.sh
     distro/update/tests/test-migration-multilib.sh
+    distro/update/tests/test-migration-multilib-database.sh
     distro/tests/upgrade/test-previous.sh
 
 # Checks the scripts of the publication, of the updates and of the CI's machines with shellcheck (docs/publishing.md, docs/ci.md)
@@ -340,10 +343,11 @@ check-scripts:
     shellcheck -s dash distro/packages/sherlockos/plymouth/crypt-prompt.hook
     shellcheck -x distro/packages/sherlockos/boot-theme/sherlockos-boot-theme distro/packages/sherlockos/boot-theme/render.sh distro/packages/sherlockos/boot-theme/tests/test-boot-theme.sh
     shellcheck -x distro/packages/sherlockos/plymouth/tests/test-ask-password.sh distro/packages/sherlockos/plymouth/ask-password.install
-    shellcheck -s dash distro/packages/sherlockos/plymouth/ask-password
-    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf
+    shellcheck -s dash distro/packages/sherlockos/plymouth/ask-password distro/packages/sherlockos/plymouth/backlight
+    shellcheck -x distro/packages/sherlockos/plymouth/tests/test-backlight.sh distro/packages/sherlockos/plymouth/backlight.install distro/packages/sherlockos/boot-theme/sherlockos-backlight-save
+    shellcheck -s bash distro/packages/sherlockos/plymouth/zz-sherlockos-systemd.conf distro/packages/sherlockos/plymouth/zz-sherlockos-kms.conf
     shellcheck -x distro/kernels/build.sh distro/kernels/merge.sh distro/kernels/tests/test-versions.sh distro/packages/sherlockos/hardware/tests/*.sh distro/disk/drivers.sh
-    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages distro/packages/sherlockos/hardware/sherlockos-hardware-offer distro/packages/sherlockos/hardware/sherlockos-hardware-install distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify
+    shellcheck -s sh distro/packages/sherlockos/hardware/sherlockos-hardware-packages distro/packages/sherlockos/hardware/sherlockos-hardware-offer distro/packages/sherlockos/hardware/sherlockos-hardware-install distro/packages/sherlockos/hardware/sherlockos-hardware distro/packages/sherlockos/hardware/sherlockos-hardware-notify distro/packages/sherlockos/hardware/sherlockos-charge-limit
     shellcheck -x distro/packages/sherlockos/containers/sherlockos-docker-group distro/packages/sherlockos/containers/tests/test-docker-group.sh
     shellcheck -x distro/update/sherlockos-pacnew distro/update/tests/test-pacnew.sh
     shellcheck -s sh distro/packages/sherlockos-keyring/sherlockos-keyring.install distro/packages/sherlockos/sherlockos-plymouth.install

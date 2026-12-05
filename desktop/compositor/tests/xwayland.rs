@@ -652,4 +652,91 @@ mod tests {
         h.run_until("the socket removed", |_| !Path::new(&socket).exists());
         assert!(!wayland.exists() && !wayland_lock.exists() && !shell.exists());
     }
+
+    /// Opens a window of `size` and resizes it on request: what a game does to go in and out of
+    /// its borderless mode.
+    fn game_client(display: u32, size: (u16, u16), sizes: mpsc::Receiver<(u32, u32)>) {
+        use x11rb::protocol::xproto::ConfigureWindowAux;
+        let (conn, screen) = RustConnection::connect(Some(&format!(":{display}"))).unwrap();
+        let root = conn.setup().roots[screen].root;
+        let window = conn.generate_id().unwrap();
+        let aux = CreateWindowAux::new().background_pixel(conn.setup().roots[screen].white_pixel);
+        let (w, h) = size;
+        conn.create_window(
+            0,
+            window,
+            root,
+            0,
+            0,
+            w,
+            h,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            0,
+            &aux,
+        )
+        .unwrap();
+        conn.map_window(window).unwrap();
+        conn.flush().unwrap();
+        while let Ok((w, h)) = sizes.recv() {
+            conn.configure_window(window, &ConfigureWindowAux::new().width(w).height(h))
+                .unwrap();
+            conn.flush().unwrap();
+        }
+    }
+
+    /// A game's window covering the whole screen, whether it maps at that size or resizes to it
+    /// later, without a fullscreen request, is fullscreen: the dock and the bar go behind it
+    /// (`fullscreen_on`). Back to a smaller size, it is a window again.
+    #[test]
+    fn a_borderless_x11_window_is_fullscreen() {
+        for start in [(300, 200), (800, 600)] {
+            let event_loop = EventLoop::try_new().unwrap();
+            let mut state = State::new(&event_loop).unwrap();
+            let output = state.add_output((800, 600).into(), 1.0);
+            let socket = std::env::temp_dir().join(format!(
+                "compositor-xwayland-game-{}-{}",
+                std::process::id(),
+                start.0
+            ));
+            state.listen_at(socket, &event_loop).unwrap();
+            let started = Rc::new(Cell::new(None));
+            let done = started.clone();
+            state.set_first_x_display(compositor::TEST_X_DISPLAY);
+            state
+                .start_xwayland(&event_loop, move |_, display| done.set(Some(display)))
+                .unwrap();
+            let mut h = Harness {
+                event_loop,
+                state,
+                time: 0,
+            };
+            h.run_within(XWAYLAND_STARTUP_BUDGET, "XWayland startup", |_| {
+                started.get().is_some()
+            });
+            let display = started.get().flatten().expect("XWayland did not start");
+            let (sizes, receiver) = mpsc::channel();
+            let client = thread::spawn(move || game_client(display, start, receiver));
+            let covered = |s: &State| s.fullscreen_on(&output).is_some();
+            if start.0 == 300 {
+                h.run_until("the window", |s| x11_window(s, false).is_some());
+                assert!(!covered(&h.state));
+                sizes.send((800, 600)).unwrap();
+            }
+            h.run_until("the window covering the screen", covered);
+            let window = h.state.fullscreen_on(&output).unwrap();
+            assert_eq!(
+                h.state.space.element_geometry(&window).map(|g| g.size),
+                Some((800, 600).into())
+            );
+            sizes.send((300, 200)).unwrap();
+            h.run_until("the window back to a window", |s| !covered(s));
+            drop(sizes);
+            client.join().unwrap();
+            h.state.shutdown();
+            h.run_until("XWayland stopped", |_| {
+                !Path::new(&format!("/tmp/.X11-unix/X{display}")).exists()
+            });
+        }
+    }
 }

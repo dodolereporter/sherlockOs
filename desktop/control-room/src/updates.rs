@@ -723,7 +723,7 @@ pub fn parse_state(text: &str) -> Status {
 }
 
 /// `2026-11-30T03:00:12Z` in seconds since 1970.
-fn utc(text: &str) -> Option<i64> {
+pub(crate) fn utc(text: &str) -> Option<i64> {
     let text = text.strip_suffix('Z')?;
     let (date, time) = text.split_once('T')?;
     let date: Vec<u16> = date

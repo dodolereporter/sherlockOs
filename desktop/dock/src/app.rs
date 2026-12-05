@@ -228,6 +228,8 @@ pub struct Dock {
     screens: Option<ShellReceiver>,
     /// Keeps the applications with a window for the next login (lot D-49).
     session: Option<crate::session::Recorder>,
+    /// The machine has a dedicated graphics card: the menu offers to start on it (ADR 0062).
+    dedicated_gpu: bool,
     sent: Sent,
     /// The icons last placed on their screen (`Control::place`).
     placed: Vec<IconPlace>,
@@ -292,6 +294,7 @@ impl Dock {
             outputs: HashMap::new(),
             screens: None,
             session: None,
+            dedicated_gpu: false,
             sent: Sent::default(),
             placed: Vec::new(),
             saver: crate::save::Saver::default(),
@@ -301,6 +304,12 @@ impl Dock {
         };
         dock.rebuild(false);
         dock
+    }
+
+    /// The dock, offering « Lancer avec la carte graphique dédiée » when `dedicated_gpu`.
+    pub fn with_dedicated_gpu(mut self, dedicated_gpu: bool) -> Self {
+        self.dedicated_gpu = dedicated_gpu;
+        self
     }
 
     /// The dock, keeping the applications with a window in `recorder` (lot D-49).
@@ -905,7 +914,12 @@ impl Dock {
                 self.clock();
                 // The first list is the dock at startup: in place at once.
                 let first = self.windows.is_none();
+                let was_open = self.previews_open();
                 self.windows = Some(windows);
+                // The strip closed with the pointer off both: the dock hides `HIDE_DELAY` later.
+                if was_open && !self.previews_open() {
+                    self.hide.restart(self.now);
+                }
                 self.windows_came();
                 let refreshed = self.refresh_as(self.geometry, !first);
                 // Once the icons of the open applications are there.
@@ -1131,9 +1145,15 @@ impl Dock {
         Task::batch([settled, self.apply_hide()])
     }
 
-    /// A menu is open or an icon is held: a dock brought back stays.
+    /// A menu is open, an icon is held or the strip of previews is open: a dock brought back
+    /// stays. The pointer on the previews is off the dock, but the dock stays for it (lot D-72).
     fn busy(&self) -> bool {
-        self.menu_open() || self.press.is_some()
+        self.menu_open() || self.press.is_some() || self.previews_open()
+    }
+
+    /// The compositor's strip of previews is open (`previews_shown`, version 10).
+    fn previews_open(&self) -> bool {
+        self.windows.as_ref().is_some_and(|w| w.previews_open)
     }
 
     /// The time the dock draws at.
@@ -1632,6 +1652,7 @@ impl Dock {
             autostart: entry.map(|e| self.autostart.contains(&e.id)),
             evidence: entry.is_some(),
             force: self.windows.as_ref().is_some_and(|w| w.force),
+            dedicated_gpu: self.dedicated_gpu && entry.is_some_and(|e| e.exec.is_some()),
         }
     }
 
@@ -2274,6 +2295,10 @@ impl Dock {
             }
             Entry::NewWindow => {
                 self.activate(index, What::NewWindow);
+                Task::none()
+            }
+            Entry::OnDedicatedGpu => {
+                self.activate(index, What::OnDedicatedGpu);
                 Task::none()
             }
             Entry::Action(action) => {

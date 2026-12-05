@@ -77,6 +77,10 @@ back read by the compositor; another application's text comes into the field (Ct
 D-26a1 brought the appearance and touchpad pages; D-26a2 sound, lock and default applications;
 D-26b the screens; D-26c the keyboard page and the gestures of the touchpad page.
 
+Every page has a button « Demander à Sherlock » at the right of its title (lot A-32): it opens
+Sherlock's panel with « Aide-moi avec : <page> » written in it (`sherlock_ui::ask`,
+`docs/sherlock-everywhere.md`), to send or not.
+
 ### Sections of the sidebar (lot D-26t)
 
 The sidebar groups its pages in sections, as the settings of macOS and Windows do, each under
@@ -89,10 +93,10 @@ follows the rules of the board.
 | « Connexions » ("Connections") | « Réseau », « Bluetooth » |
 | « Écrans et son » ("Displays and sound") | « Écrans », « Son » |
 | « Personnalisation » ("Personalization") | « Apparence », « Dock », « Barre » |
-| « Saisie » ("Input") | « Clavier », « Pavé tactile et souris », « Langue et région », « Accessibilité » |
+| « Saisie » ("Input") | « Clavier », « Éclairage du clavier » (only with a lit device, below), « Pavé tactile et souris », « Langue et région », « Accessibilité » |
 | « Sécurité et comptes » ("Security and accounts") | « Utilisateurs », « Verrouillage », « Sécurité », « Presse-papiers » |
-| « Système » ("System") | « Énergie », « Mises à jour », « Applications par défaut », « Jeu et carte graphique », « Conteneurs » |
-| no title, at the bottom | « Sherlock », « À propos » |
+| « Système » ("System") | « Recommandations », « Énergie », « Mises à jour », « Modules », « Applications par défaut », « Jeu et carte graphique », « Conteneurs », « Sherlock » |
+| no title, at the bottom | « À propos » |
 
 Each page says its section (`search::Page::section`, a `match` the compiler wants whole), and
 `Page::ALL` holds the pages in the sidebar's order, section by section: a new page is a variant,
@@ -295,6 +299,18 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   `/sys/class/power_supply` (`system_services::battery`): the first battery of the machine, not
   a mouse's (scope `Device`); `energy_full` over `energy_full_design`, or the same in charge, as
   `sherlockd --watch` reads it for its alert of a worn battery (A-22).
+- « Limite de charge » (lot H-10), in the same card, only where the firmware has one
+  (`charge_control_end_threshold` of a battery, 20 to 100): « 60 % » (a battery kept at rest),
+  « 80 % » (every day) and « 100 % », the one set marked. Where `asusd` answers (`asusctl battery
+  info`), `asusctl battery limit N` sets it and asusd keeps it, as it keeps the rest of the
+  ASUS machine's state; elsewhere `pkexec /usr/lib/sherlockos/sherlockos-charge-limit N` writes
+  the file as root (polkit action `org.sherlockos.charge-limit`, which the active session may
+  do without a password, as the brightness) and keeps the value in
+  `/var/lib/sherlockos/charge-limit`, which `sherlockos-charge-limit.service` writes again at
+  each start, many firmwares forgetting it. A limit another tool set (75 %) is said under the
+  control, no step marked. Tests: `distro/packages/sherlockos/hardware/tests/test-charge-limit.sh`
+  (`just test-update`) on a fake `/sys`, and the Energy scenario with fake `asusctl` and
+  `pkexec`.
 - « Écran »: the brightness, read from `/sys/class/backlight` and set through logind's
   `SetBrightness`, as the bar and the brightness keys do (`system_services::backlight`): one
   call at a time, the last value asked meanwhile next, so that a slider dragged never queues
@@ -306,8 +322,8 @@ as the page opens and every `energy::READ_EVERY` (5 s) while it stays open (`src
   profile the machine lacks cannot be chosen, a refusal says so under the control, and without
   the daemon the page says it does not answer.
 
-Nothing runs as root and nothing writes into sysfs: logind and the daemon ask polkit where their
-policies want it (both let the active session do it).
+Control Room itself never writes into sysfs: logind, the daemon and the helper of the charge limit
+ask polkit where their policies want it (all three let the active session do it).
 
 | Captures | |
 | --- | --- |
@@ -316,6 +332,40 @@ policies want it (both let the active session do it).
 | Narrow, dark | ![Energy, narrow](control-room/energy-narrow-dark.png) |
 | In English | ![Energy, English](control-room/energy-en-wide-light.png) |
 | A desktop: no battery, no backlight, no daemon | ![Energy, desktop](control-room/energy-desktop-wide-dark.png) |
+
+### Keyboard lighting (H-10)
+
+« Éclairage du clavier » is in the sidebar, under « Clavier », only when a lit device was found
+at the start of the program (`App::sections`, `src/keylight.rs`); on a machine without one, the
+page, its settings in the search and its entry do not exist (opened by its name,
+`control-room --page keyboard-light`, it says « Aucun clavier lumineux n'a été trouvé »). A
+device is found through the tool that drives it, nothing is installed by the page (the
+packages are proposed, with the user's consent, by `sherlockos-hardware-offer`, ADR 0063):
+
+- **`asusctl`** on an ASUS laptop: its `leds get` must answer, which it does only when `asusd`
+  runs (the daemon's own udev rule starts it on ASUS machines). Effects: « Fixe » (`static`),
+  « Respiration » (`breathe`, the colour and black), « Arc-en-ciel » (`rainbow-cycle`), « Vague
+  arc-en-ciel » (`rainbow-wave`), « Impulsion » (`pulse`), at medium speed; strength « Éteint »,
+  « Faible », « Moyen », « Fort » (`leds set`). asusd refuses an effect the keyboard lacks: the
+  page says so under the colour.
+- **OpenRGB** where `openrgb` is installed and `openrgb --list-devices` lists a keyboard, a
+  keypad, a mouse, a mouse mat, a headset (or its stand) or a gamepad; its modes are the
+  effects (`--mode`), the strength `--brightness`. Motherboards, memory and strips are not
+  shown. The laptop's own « ASUS Aura » keyboard, which OpenRGB lists too, is left to `asusctl`
+  (two cards for one keyboard would fight over it).
+
+The colour is one for every device: eight dots (`sherlock_ui::control_room::KEYLIGHT_SWATCHES`)
+and a hue slider that goes round the colour wheel (`hue_colour`), given to the tools as `RRGGBB`.
+Choosing a colour plays the effect again; a program that fails or takes more than 20 s (it is
+killed) is said under the colour, and nothing is kept by the page: asusd and OpenRGB keep the
+last mode themselves. Tests: `scenarios/keylight.rs` with stand-ins for both programs; captures
+`keylight-<size>-<theme>`, `keylight-en-wide-light`.
+
+| Captures | |
+| --- | --- |
+| Wide, dark | ![Keyboard lighting](control-room/keylight-wide-dark.png) |
+| Narrow, light | ![Keyboard lighting, narrow](control-room/keylight-narrow-light.png) |
+| In English | ![Keyboard lighting, English](control-room/keylight-en-wide-light.png) |
 
 ### About (D-26e, D-26h)
 
@@ -350,7 +400,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
 
 - **The head** says the state in a sentence: « Ton système est à jour », « 3 mises à jour
   disponibles » (when they install by themselves, or what they wait for: the mains, the end of a
-  game, of a video or a presentation), « Une mise à jour attend son pilote » (a kernel held
+  game, of a video or a presentation), « Mise à jour en attente du pilote » (a kernel held
   without its NVIDIA module), « Redémarrage nécessaire », « Installée, avec un problème »,
   « Mise à jour annulée », « La dernière mise à jour a échoué »; then « Dernière vérification ».
   Its buttons: « Rechercher des mises à jour » (`systemctl start --no-block
@@ -383,7 +433,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
   5 s.
 - **« Réglages »** (lot D-26k3): the mode, the time and the battery, written through `pkexec`
   (polkit asks the administrator's password, kept a few minutes); one change at a time, a
-  refusal said under its row. « Sans te déranger » says when the service never installs: during a
+  refusal said under its row. « Installer sans interrompre » says when the service never installs: during a
   game, a video or a presentation, on battery under the least charge.
 - **« Revenir en arrière »**: the snapshot taken before the last update, and how to start it
   from the boot menu (« Instantanés »). Going back for good stays `snapper rollback`, by hand
@@ -511,7 +561,7 @@ booted on first: each named by hwdata's `pci.ids` as « À propos » names it, w
 (`power/runtime_status`: « En veille » or « Active »), and the screens plugged into it (its
 connectors whose `status` is `connected`; `eDP`, `LVDS` and `DSI` are « Écran intégré »). The
 cards are read again every 5 s while the page is open. With an NVIDIA card beside another chip,
-« Carte qui dessine le bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
+« Carte graphique du bureau » (`graphics.conf`, D-40) moved here from « Écrans »: the compositor
 does not say which card it renders on, so the page shows the setting and which card each screen
 is plugged into.
 
@@ -594,6 +644,44 @@ A line under each card says that an action runs, then how it ended: done, refuse
 (the administrator's password not given), or failed (a wrong disk password says so). The TPM
 card ends with a reminder of the recovery key (ADR 0050). Sherlock reaching the same actions,
 the enrollment of keys with the reinforced consent (ADR 0059), comes with its MCP server.
+
+### Recommendations (D-60)
+
+« Recommandations », the first page of « Système », is the health of the system in a few checks
+(`recommendations.rs`). Each is read off the interface thread by the program that knows it, and
+answers on its own: its row spins until it does. They are read at the start (so that the sidebar
+counts them whatever page is open), as the page opens, after an action, and by « Vérifier à
+nouveau ». A check that cannot run on the machine (a tool missing, no battery, no UEFI) is left
+out. The sidebar shows after the page's name how many checks ask for something, nothing when all
+is well. Every row has a status (« OK », « À faire », « Attention »), one sentence and, when there is
+something to do, one button.
+
+| Check | Read from | « À faire » / « Attention » | Button |
+| --- | --- | --- | --- |
+| « Mises à jour à installer » | the state of `sherlockos-update` (updates, firmware, restart) | something waits, never checked; Attention: the last run failed | « Voir les mises à jour » opens « Mises à jour » |
+| « Démarrage sécurisé » | `sherlockos-secure-boot status` | Secure Boot off; an encrypted disk a TPM could open (our keys) | « Ouvrir Sécurité » |
+| « Point de retour récent » | `snapper --jsonout --utc -c root list` | none, or older than 14 days | « Créer un point de retour » (`pkexec snapper create`) |
+| « Espace libre » | `statvfs` of `/` | under 15 %; Attention under 5 % or 1 GiB | « Voir le disque » opens « À propos » |
+| « État de la batterie » | sysfs: capacity against design, `charge_control_end_threshold` | under 80 %; Attention under 60 % | « Voir l'énergie » |
+| « Pilotes proposés » | `sherlockos-hardware-packages --missing` | the packages it names | « Voir les pilotes » opens « Mises à jour » |
+| « Services en échec » | `systemctl --failed`, system and `--user` | Attention: any | « Relancer » (`systemctl restart`, through `pkexec` for the system's) |
+| « Flathub » | `flatpak remotes` | no `flathub` remote | « Ajouter Flathub » (`flatpak remote-add --user`, no password) |
+
+With every check green the page shows one sentence and no list: « Tout va bien : il n'y a rien à
+faire pour le moment. » The charge limit is said in the battery's sentence when the machine has
+one; Control Room does not set it yet. Snapper answers an ordinary user only when its
+configuration allows them (`ALLOW_USERS`): when it does not, the check says nothing.
+
+No button opens Sherlock with the row as context: no page of the desktop does yet (the
+application takes `--new`, `--open` and `--attach` only), so the button is left for when that
+exists. The page uses `Icon::Check` in the sidebar, the author's icons having none for health. Each
+check is a setting of the search (`Setting::Check*`, with its words), so « flathub », « batterie »
+or « snapper » find their row. The tests run the page on fake programs and a fake `/sys`
+(`scenarios/recommendations.rs`); the free room of the disk is fixed by the test.
+
+![Recommendations, dark](control-room/recommendations-wide-dark.png)
+![Recommendations, narrow, light](control-room/recommendations-narrow-light.png)
+![Everything green](control-room/recommendations-good-wide-dark.png)
 
 ### Language and region (I-07)
 

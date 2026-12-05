@@ -186,6 +186,16 @@ The Sherlock menu is an `xdg_popup` attached to the bar surface, anchored below 
 button. Its surface is 256 wide and starts 6 below the bar: the Menus board puts it at
 (18, 52), and that is where it shows. The compositor closes it on a click elsewhere.
 
+**The Sherlock menu holds every session action (lot D-71).** The control centre has no bottom
+row any more (user, lock, log out, restart, power off): it duplicated this menu. The menu has
+« À propos de cet ordinateur », « Réglages », then « Verrouiller », « Changer d'utilisateur »,
+« Se déconnecter », « Redémarrer » and « Éteindre ». There is no « Veille » entry: nothing
+suspends the computer yet. Logging out, restarting and powering off ask for a second click. The
+entries open Control Room on the right page, with `control-room --page <id>` (a Control Room
+already open shows the page, through `sherlockos-control-room.sock`): « À propos » opens `about`,
+the user's name and logo at the top of the menu open `users`, « Réglages » the first page. The
+captures of the control centre above were taken before D-71 and still show its old bottom row.
+
 ### Layer-shell crate: `iced_exwlshell` 0.21.4
 
 The lot asked to try `iced_exwlshell` 0.21, never tried by D-00, before falling back to
@@ -696,11 +706,12 @@ that is neither the old one nor the new one.
 ## Sherlock menu
 
 It has the entries of the Menus board: a header with the user name and « Session ouverte »,
-then « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
+then « Demander à Sherlock » (lot A-32), « À propos de cet ordinateur », « Réglages » (Super+, on its right), « Verrouiller »
 (Super+L), « Changer d'utilisateur » (lot D-24p, ADR 0056), the compositor's shortcuts,
 « Fermer la session », « Éteindre ». Since D-36d they act. The
-board's « Mises à jour » and « Passer en mode jeu » are not shown since D-20f: nothing is behind
-them yet, and an entry that does nothing misleads.
+board's « Mises à jour » is not shown since D-20f: nothing is behind it yet, and an entry that
+does nothing misleads. « Mode jeu » is shown, after « Réglages », since lot J-22 (ADR 0062), when
+`sherlockos-mode` is installed in `$SHERLOCKOS_BIN`; without it, no entry.
 
 | Entry | What it does |
 | --- | --- |
@@ -708,6 +719,7 @@ them yet, and an entry that does nothing misleads.
 | « Verrouiller » | The command of the « Verrouiller » button of the control centre (`loginctl lock-session`), at once |
 | « Changer d'utilisateur » | Starts `sherlockos-switch-user` (`$SHERLOCKOS_BIN`, as Control Room), in one click: it locks the session, then shows a login screen on a free console from 8 to 12 (`docs/greeter.md`). With a session on every console, the session is locked all the same, and its lock screen's own button says why |
 | « Fermer la session », « Éteindre » | A first click arms the entry, which reads « Reclique pour confirmer » under the veil, and the menu stays open; a second click at least 400 ms later (`CONFIRM_DELAY`, a double click only arms) runs the control centre's command. Another entry, Escape or a click elsewhere disarms it. A Mac asks before it logs out or powers off; this asks in the menu itself, where the click was |
+
 
 Every other entry closes the menu once it has run.
 
@@ -730,7 +742,7 @@ ring is drawn from that value and Enter activates that value, in the same update
 operations were tried first: under `iced_exwlshell` they are applied after the redraw, so the
 ring stayed one Tab behind the real focus and Enter activated the next button.
 
-The board also shows Super+G in the menu, which goes with the game mode, not there yet.
+The board also shows Super+G beside « Mode jeu »: the compositor does not bind it yet, so the menu does not show it until it does.
 
 ## Panels (D-20b, D-20c)
 

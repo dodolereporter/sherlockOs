@@ -47,6 +47,7 @@ pub mod log_sync;
 pub mod media_keys;
 pub mod mesa;
 pub mod mission_control;
+pub mod mode_switch;
 pub mod options;
 pub mod osd;
 pub mod output;
@@ -67,6 +68,7 @@ pub mod screenshot_tool;
 mod shell;
 pub mod sherlock_api;
 pub mod stats;
+pub mod steam;
 pub mod syncobj;
 pub mod theme;
 pub mod touchpad;
@@ -89,7 +91,7 @@ use std::{
     ffi::{OsStr, OsString},
     fmt,
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -229,6 +231,8 @@ pub struct State {
     unmapped_layers: Vec<(smithay::desktop::LayerSurface, smithay::output::Output)>,
     /// Screens and where they draw in the host frame.
     screens: Vec<output::Screen>,
+    /// The screen the pointer was centred on, while nothing has moved it since (lot Q-162).
+    pointer_home: Option<Output>,
     /// Screens switched off, and the saved setting of each screen (ADR 0025).
     displays: displays::Displays,
     /// `wlr-output-management`: the clients that read and change the screens (lot D-26b).
@@ -252,6 +256,9 @@ pub struct State {
     nested: bool,
     /// The compositor of the login screen (`--greeter`, `greeter.rs`).
     greeter: bool,
+    /// The login screen's greeter has left and a session follows: the screens are left lit
+    /// as they are on exit (`greeter.rs`).
+    handoff: bool,
     /// Its first seconds, followed in the journal (lot D-24i, `trace.rs`).
     trace: Option<trace::Trace>,
     /// The bar and the dock arriving once the session opens (`arrival.rs`).
@@ -365,6 +372,10 @@ struct WindowData {
     /// Half or quarter of the screen where the window is snapped. Maximized, on the other hand,
     /// is an xdg-shell state that the client knows about.
     zone: Cell<Option<Zone>>,
+    /// An X11 window made fullscreen because it asked for the size of its screen, without
+    /// `_NET_WM_STATE_FULLSCREEN` (a game's borderless mode): it leaves fullscreen when it
+    /// asks for a smaller size.
+    inferred_fullscreen: Cell<bool>,
     /// Resize in progress, kept until the client's last commit.
     resize: Cell<Option<Resize>>,
     /// Animated opening and geometry changes.
@@ -462,6 +473,7 @@ impl State {
             reveals: fullscreen::Reveals::default(),
             unmapped_layers: Vec::new(),
             screens: Vec::new(),
+            pointer_home: None,
             displays: displays::Displays::default(),
             output_management: {
                 output_management::create_global(&dh);
@@ -477,6 +489,7 @@ impl State {
             intercepted_keys: Vec::new(),
             nested: false,
             greeter: false,
+            handoff: false,
             trace: None,
             arrival: arrival::Arrival::default(),
             switch_vt: None,
@@ -543,9 +556,8 @@ impl State {
         tracing::info!(socket = ?name, "Wayland socket open");
         self.accept_on(socket, event_loop)?;
         self.socket_name = Some(name.clone());
-        // The login screen has no shell (`greeter.rs`).
-        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| !self.greeter) {
-            self.listen_shell_next_to(&PathBuf::from(dir).join(&name), event_loop);
+        if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+            self.listen_private_next_to(&PathBuf::from(dir).join(&name), event_loop);
         }
         Ok(name)
     }
@@ -560,19 +572,28 @@ impl State {
         let socket = ListeningSocket::bind_absolute(path.clone())?;
         self.accept_on(socket, event_loop)?;
         self.socket_name = Some(path.clone().into_os_string());
-        if !self.greeter {
-            self.listen_shell_next_to(&path, event_loop);
-            let peers = consent::Peers::Sherlockd;
-            if let Err(err) = self.listen_consent_next_to(&path, peers, event_loop) {
-                // Without it Sherlock has nobody to ask: it refuses every action.
-                tracing::warn!("no consent socket: {err}");
-            }
-            if let Err(err) = self.listen_sherlock_next_to(&path, peers, event_loop) {
-                // Without it Sherlock's windows server lists nothing and moves nothing.
-                tracing::warn!("no windows socket for Sherlock: {err}");
-            }
-        }
+        self.listen_private_next_to(&path, event_loop);
         Ok(())
+    }
+
+    /// Opens the private sockets next to the Wayland socket at `path`: the shell's (ADR 0021),
+    /// Sherlock's consent (A-11b) and Sherlock's windows (A-12). The session and the tests go
+    /// through here alike, so that none of them is forgotten in the session (lot A-30). The
+    /// login screen has none of them (`greeter.rs`).
+    fn listen_private_next_to(&mut self, path: &Path, event_loop: &EventLoop<'static, State>) {
+        if self.greeter {
+            return;
+        }
+        self.listen_shell_next_to(path, event_loop);
+        let peers = consent::Peers::Sherlockd;
+        if let Err(err) = self.listen_consent_next_to(path, peers, event_loop) {
+            // Without it Sherlock has nobody to ask: it refuses every action.
+            tracing::warn!("no consent socket: {err}");
+        }
+        if let Err(err) = self.listen_sherlock_next_to(path, peers, event_loop) {
+            // Without it Sherlock's windows server lists nothing and moves nothing.
+            tracing::warn!("no windows socket for Sherlock: {err}");
+        }
     }
 
     fn accept_on(

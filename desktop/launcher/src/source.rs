@@ -19,6 +19,17 @@ pub struct Command {
     pub app: Option<String>,
 }
 
+impl Command {
+    /// The same program started by `gpu_run` (`sherlockos-gpu-run`), which gives it the
+    /// dedicated card (ADR 0062).
+    #[must_use]
+    pub fn on_dedicated_gpu(mut self, gpu_run: &std::path::Path) -> Self {
+        let program = std::mem::replace(&mut self.program, gpu_run.into());
+        self.args.insert(0, program);
+        self
+    }
+}
+
 /// A session command, run through `crate::system::Session`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Power {
@@ -26,11 +37,14 @@ pub enum Power {
     LogOut,
     Reboot,
     PowerOff,
+    /// « Mode jeu » (ADR 0062): `sherlockos-mode game`, which closes the windows of the
+    /// desktop and starts the game session.
+    GameMode,
 }
 
 impl Power {
-    /// Everything but locking loses unsaved work: logging out, restarting and powering off
-    /// ask for a second Enter.
+    /// Everything but locking loses unsaved work: logging out, restarting, powering off and the
+    /// game mode (it closes the windows) ask for a second Enter.
     pub fn needs_confirmation(self) -> bool {
         !matches!(self, Self::Lock)
     }

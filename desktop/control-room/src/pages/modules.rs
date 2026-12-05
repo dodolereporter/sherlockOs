@@ -15,6 +15,7 @@ use super::updates::listed;
 use crate::app::{App, Message};
 use crate::modules::{Failure, Module, Msg, Outcome, Plan, PlanError, Run, Size, Step, Verb};
 use crate::search::Setting;
+use crate::view::busy_line;
 
 /// What a step of an addition is called.
 fn step_name(step: Step) -> &'static str {
@@ -237,15 +238,24 @@ impl App {
             Some(Err(PlanError::Required { package, by })) => {
                 (vec![t::module_required(package, by)], false)
             }
-            Some(Err(PlanError::Failed)) => (vec![t::MODULE_PLAN_FAILED.get().to_owned()], false),
+            Some(Err(PlanError::Databases)) => {
+                (vec![t::module_plan_stale(module.name().get())], false)
+            }
+            Some(Err(PlanError::Failed)) => {
+                (vec![t::module_plan_failed(module.name().get())], false)
+            }
         };
         let refused = matches!(plan, Some(Err(PlanError::Required { .. })));
-        let text = ui::body(lines.join("\n"))
-            .size(typography::SMALL_SIZE)
-            .color(match refused {
-                true => p.salmon,
-                false => p.text_secondary,
-            });
+        let text: Element<'_, Message> = match plan {
+            None => busy_line(t::MODULE_PLANNING),
+            _ => ui::body(lines.join("\n"))
+                .size(typography::SMALL_SIZE)
+                .color(match refused {
+                    true => p.salmon,
+                    false => p.text_secondary,
+                })
+                .into(),
+        };
         let mut buttons: Row<'_, Message> = Row::new().spacing(metrics::GAP_INLINE);
         buttons = buttons.push(ui::secondary_button(
             t::CANCEL.get(),
@@ -309,6 +319,15 @@ mod tests {
             ended(&stopped),
             t::module_failed("sherlockos-module@remove-creation.service")
         );
+    }
+
+    #[test]
+    fn a_plan_that_cannot_be_made_says_what_to_do() {
+        let stale = t::module_plan_stale(Module::Gaming.name().get());
+        assert!(stale.contains(Module::Gaming.name().get()));
+        assert!(stale.contains("La liste des paquets est obsolète"));
+        assert!(stale.contains("Vérifie ta connexion"));
+        assert!(t::module_plan_failed("Jeux").contains("Jeux"));
     }
 
     #[test]

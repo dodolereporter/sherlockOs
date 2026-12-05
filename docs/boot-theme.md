@@ -3,7 +3,7 @@
 `sherlockos-boot-theme` gives GRUB the look of the board `docs/design/planches/MenuBoot.dc.html`
 (lot S-19): the background of the system screens with its two discs, SherlockOS's wordmark where the board has
 Sherlock, the title « Que veux-tu démarrer ? », the entries as cards (the chosen one in cream),
-the countdown and the keys to use (GRUB draws its countdown bar as high as a line of text, so the theme shows the countdown as a line). It works with the menu that
+the countdown, as a line of text and a thin bar that empties, and the keys to use. It works with the menu that
 `sherlockos-grub-config` writes (`docs/disk.md`): GRUB's menu and modules are on the EFI
 partition, and so is the theme.
 
@@ -17,16 +17,15 @@ partition, and so is the theme.
 | The other systems | `boot-other-os.png` | Each system the installer found beside SherlockOS (ADR 0049), under its own name: Windows through its boot manager. They are in `/efi/grub/other-systems.cfg`, which only the installer writes |
 | « Réglages du firmware » | `boot-firmware.png` | The UEFI settings, when the firmware can open them (`fwsetup`) |
 
-The menu waits 3 s. As on a Mac, it does not show when SherlockOS is the only system and the last
-boot reached the login screen: GRUB then waits one second without drawing anything, so that the
-maker's logo the firmware showed stays until the splash takes it over (`docs/splash.md`), and
-Escape, F4 or Shift held shows the menu, GRUB's plain one. GRUB writes `boot_success=0` in its environment block
-(`/efi/grub/grubenv`) at each boot; `sherlockos-boot-done.service` writes `1` once the login screen
-is started, then runs `sherlockos-boot-theme` again.
+The menu shows at every start and waits 3 s, whether SherlockOS is alone or beside other systems
+and whether the last boot reached the login screen or not (before lot Q-160 it stayed hidden after
+a good boot). GRUB writes `boot_success=0` in its environment block (`/efi/grub/grubenv`) at each
+boot; `sherlockos-boot-done.service` writes `1` once the login screen is started, then runs
+`sherlockos-boot-theme` again. The menu no longer reads it; it stays as a record of the last boot.
 
 The « SherlockOS » entry adds to the kernel's command line `quiet splash loglevel=3
 rd.udev.log_level=3 systemd.show_status=auto vt.global_cursor_default=0
-plymouth.ignore-serial-consoles nvidia-drm.modeset=1 nvidia-drm.fbdev=1` (`sherlockos_splash`, set
+plymouth.ignore-serial-consoles plymouth.use-simpledrm nvidia-drm.modeset=1 nvidia-drm.fbdev=1` (`sherlockos_splash`, set
 in `theme.cfg`): no text between the menu and the splash, and a screen on the NVIDIA card that
 the splash can draw on. GRUB keeps the screen's mode for the kernel (`gfxpayload=keep`).
 
@@ -57,10 +56,37 @@ language read and the French texts.
 GRUB cannot scale a theme: its fonts are pictures of a size. The theme is rendered three times:
 at scale 1 and at scale 2, with fonts made by `grub-mkfont` from Inter (13, 17 and 34 px, and
 their double) and JetBrains Mono for the command line, and a compact one for small screens (one
-column in proportions of the screen, 12, 15 and 24 px, no wordmark). GRUB takes the screen's own
-mode (`gfxmode=auto`); `sherlockos-boot-theme` chooses the scale from the preferred mode of the
-connected screens, read in `/sys/class/drm`: 2 from 1600 lines (a 2560 by 1600 laptop, a 4K
-screen), 1 below. `--scale` and `--gfxmode` force them; the bench's disk asks for 1920 by 1080.
+column in proportions of the screen, 12, 15 and 24 px, no wordmark).
+
+GRUB's `auto` mode is the firmware's, which on many laptops is not the panel's own: the picture is
+then stretched by the panel and looks soft. `sherlockos-boot-theme` reads the panel's native mode
+(the first, preferred mode listed in `/sys/class/drm/card*-*/modes` of the internal screen,
+`eDP`, `LVDS` or `DSI`, else of the first connected one) and writes `set gfxmode=<native>,auto` in
+`settings.cfg`: GRUB takes the native mode when the firmware offers it, and falls back to `auto`
+when it does not. Nothing is read where there is no display (the build of an image), and the
+mode stays `auto`. The scale follows the same mode: 2 from 1600 lines (a 2560 by 1600 laptop, a
+4K screen), 1 below. `--scale` and `--gfxmode` force them; the bench's disk asks for 1920 by 1080.
+`SHERLOCKOS_DRM_DIR` points the script at a stand-in for `/sys/class/drm` (the tests').
+
+### The selection and the countdown
+
+The entries are cards filled by a faint white (4 %) with a 1 px outline, the chosen one in cream
+with a slightly larger radius (nine-piece pictures rendered at the scale, `item_*.png` and
+`select_*.png`). The countdown is a text (« Starting automatically in 3 s ») and, above it, a
+`progress_bar` with the same `__timeout__` id: a pill of 10 px (at scale 1) whose track
+(`bar_*.png`, faint white) and fill (`hl_*.png`, the board's green `#85C595`) are nine-piece
+pictures of one shape, the fill laid over the track (`highlight_overlay`), so that its end stays rounded as it shrinks. The icons are the
+author's, reduced by area averaging from 1254 px pictures (`The icons` below); they are not
+resampled again.
+
+### The hand over to the splash
+
+GRUB cannot animate, so the menu does not try to: the chosen entry keeps the screen's mode for the
+kernel (`gfxpayload=keep`), and the terminal's background is `#0A1424`, the colour of the splash
+(`BackgroundStartColor` of `sherlockos.plymouth`). The menu goes away, the screen is that one flat
+colour, then plymouth draws the splash on it: no mode change and no other colour in between. The
+panel's native mode makes the framebuffer plymouth takes (`simpledrm`) the panel's own, so the
+splash is as sharp as the menu.
 
 GRUB has no variable for the screen's size, yet many machines start it at 800 by 600 or 1024 by
 768 (an old firmware, a projector, a virtual machine). So, when the menu shows, `entries.cfg`
@@ -91,8 +117,9 @@ case; `grub-script-check` reads both files.
 | --- | --- |
 | `distro/packages/sherlockos/boot-theme/render.sh` | Renders the theme at the build (`rsvg-convert`, `grub-mkfont`), before the workspace |
 | `distro/packages/sherlockos/boot-theme/theme.cfg` | Sourced at the top of `grub.cfg`: scale, fonts, `gfxterm`, French, the splash's command line |
-| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the hidden menu, `boot_success` |
+| `distro/packages/sherlockos/boot-theme/entries.cfg` | Sourced at its end: the other systems (`/efi/grub/other-systems.cfg`, counted in `sherlockos_others`), the firmware, the start of the themed menu |
 | `distro/packages/sherlockos/boot-theme/sherlockos-boot-theme` | Copies the theme to `/efi/grub/sherlockos`, writes `settings.cfg`, GRUB's French messages, `grubenv` |
+| `distro/packages/sherlockos/boot-theme/sherlockos-backlight-save` | Saves the panel's brightness in `grubenv` (`sherlockos_backlight`, steps of 5); `theme.cfg` gives it to the kernel as `sherlockos.backlight=` and the initramfs sets it before the splash (`docs/splash.md`, "The backlight") |
 | `distro/packages/sherlockos/boot-theme/icons/` | The author's icons, `boot-<entry>.png`, at 28 px (`1x/`) and 56 px (`2x/`) |
 | `/usr/share/sherlockos/boot-theme/` | The rendered theme, in the package: `1x/` and `2x/`, each with its `theme.txt`, pictures, icons and fonts |
 
@@ -174,5 +201,4 @@ for screenshots only (`BOOT_CAPTURE_ONLY=1`, `boot-disk-<size>/`). The boot mark
 theme is on the EFI partition, that the command line holds `splash` (the theme's `theme.cfg` ran),
 that GRUB wrote `boot_success=0` and that `sherlockos-boot-done.service` then wrote `1`.
 
-Tried in the bench: SherlockOS installed beside a stand-in Windows, the menu shown and Windows started from it (`just test-install-beside`, `docs/installer.md`). Not tried: the hidden menu (the bench
-boots once), Escape and Shift, `fwsetup`.
+Tried in the bench: SherlockOS installed beside a stand-in Windows, the menu shown and Windows started from it (`just test-install-beside`, `docs/installer.md`). Not tried: `fwsetup`.

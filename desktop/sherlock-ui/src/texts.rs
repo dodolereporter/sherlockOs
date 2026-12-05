@@ -344,6 +344,14 @@ pub mod evidence {
     // Right-click menu and shortcuts.
     pub const OPEN: Tr = Tr("evidence-open");
     pub const OPEN_WITH: Tr = Tr("evidence-open-with");
+    /// The submenu « Demander à Sherlock » and its entries (lot A-32).
+    pub const ASK_SHERLOCK: Tr = Tr("evidence-ask-sherlock");
+    pub const ASK_EXPLAIN: Tr = Tr("evidence-ask-explain");
+    pub const ASK_SUMMARIZE: Tr = Tr("evidence-ask-summarize");
+    pub const ASK_TIDY: Tr = Tr("evidence-ask-tidy");
+    pub const ASK_RENAME: Tr = Tr("evidence-ask-rename");
+    pub const ASK_CONVERT: Tr = Tr("evidence-ask-convert");
+    pub const ASK_DUPLICATES: Tr = Tr("evidence-ask-duplicates");
     pub const DEFAULT_APP: Tr = Tr("evidence-default-app");
     pub const TERMINAL_HERE: Tr = Tr("evidence-terminal-here");
     pub const OTHER_APP: Tr = Tr("evidence-other-app");
@@ -587,6 +595,14 @@ pub mod alerts {
             "Mon disque est presque plein ({place}) : regarde ce qui prend de la place et \
              propose-moi quoi faire."
         )
+    }
+
+    /// What « Expliquer » writes in Sherlock's panel for an error (lot A-32, `sherlock.ftl`).
+    pub fn disk_explain(place: &str) -> String {
+        crate::t!("sherlock-alert-disk-explain", place = place)
+    }
+    pub fn unit_explain(unit: &str) -> String {
+        crate::t!("sherlock-alert-unit-explain", unit = unit)
     }
 
     pub const UNIT_TITLE: &str = "Un service est en panne";

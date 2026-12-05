@@ -10,7 +10,7 @@ applications=/usr/local/share/applications
 # The application icons, a hicolor theme that only the session sees (sherlockos-session puts
 # this folder first in XDG_DATA_DIRS).
 data=/usr/local/share/sherlockos
-programs="compositor bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion notifications evidence sherlockos-lock control-room sherlockos-autostart sherlock-portal sherlockd sherlock-app sherlock-conversations"
+programs="compositor bar dock launcher sherlockos-apps sherlockos-gpu-run sherlockos-clipboard sherlockos-companion notifications evidence sherlockos-lock control-room sherlockos-autostart sherlock-portal sherlockd sherlock-app sherlock-conversations sherlockos-games"
 
 icons=/usr/local/share/icons
 themes="sherlockos sherlockos-light"
@@ -47,7 +47,7 @@ cat <<EOF
 
 sudo install -d $dest $applications $data/icons
 sudo install -m 755 $(for p in $programs; do printf '%s/%s ' "$(quote "$release")" "$p"; done)$dest/
-sudo install -m 755 $q/desktop/compositor/session/sherlockos-session $dest/
+sudo install -m 755 $q/desktop/compositor/session/sherlockos-session $q/desktop/compositor/session/sherlockos-mode $dest/
 # Evidence and Sherlock's application, the programs meant for the user, where the session's PATH
 # finds them (their desktop entries run \`evidence\` and \`sherlock-app\`); the others stay out
 # of the PATH:
@@ -55,6 +55,7 @@ sudo ln -sf $dest/evidence /usr/local/bin/evidence
 sudo ln -sf $dest/sherlock-app /usr/local/bin/sherlock-app
 # The entry names the packaged folder (/usr/lib/sherlockos): here, the one of this install.
 sed 's|/usr/lib/sherlockos|$dest|' $q/desktop/compositor/session/sherlockos.desktop | sudo install -D -m 644 /dev/stdin $sessions/sherlockos.desktop
+sed 's|/usr/lib/sherlockos|$dest|' $q/desktop/compositor/session/sherlockos-game.desktop | sudo install -D -m 644 /dev/stdin $sessions/sherlockos-game.desktop
 sudo install -m 644 $q/desktop/evidence/evidence.desktop $applications/
 sudo install -m 644 $q/desktop/control-room/control-room.desktop $applications/
 sudo install -m 644 $q/desktop/sherlock-app/sherlock-app.desktop $applications/
@@ -86,7 +87,7 @@ sudo rm -rf $icons/SherlockOS
 sudo cp -R $q/target/icons/sherlockos $icons/SherlockOS
 
 # To remove it:
-#   sudo rm -r $dest $data $sessions/sherlockos.desktop /usr/local/bin/evidence /usr/local/bin/sherlock-app $applications/evidence.desktop $applications/control-room.desktop $applications/sherlock-app.desktop /etc/pam.d/sherlockos-lock /etc/sysctl.d/60-sherlockos-ptrace.conf
+#   sudo rm -r $dest $data $sessions/sherlockos.desktop $sessions/sherlockos-game.desktop /usr/local/bin/evidence /usr/local/bin/sherlock-app $applications/evidence.desktop $applications/control-room.desktop $applications/sherlock-app.desktop /etc/pam.d/sherlockos-lock /etc/sysctl.d/60-sherlockos-ptrace.conf
 #   sudo rm /usr/share/xdg-desktop-portal/portals/sherlockos.portal /usr/local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.sherlockos.service
 #   sudo rm -r $(for t in $themes; do printf '%s/%s ' "$icons" "$t"; done) $icons/SherlockOS
 EOF

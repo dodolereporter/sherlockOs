@@ -402,7 +402,7 @@ program made since the dock last read it, a setting of Control Room or a comment
 dock's list wins over a list changed meanwhile: it is the order on screen.
 
 Without `Pinned`, the dock fills five roles with what is installed and shown in menus: files,
-terminal, editor, browser, games. For each, our own application (Evidence, desktop file id
+terminal, editor, browser (no games since J-22). For each, our own application (Evidence, desktop file id
 `evidence`, for files), else the default application of its type in
 `$XDG_CONFIG_HOME/mimeapps.list` (`inode/directory`, `text/plain`, `x-scheme-handler/https`),
 else a preferred one (Konsole or GNOME's terminals, Steam), else the first one of its category
@@ -753,6 +753,12 @@ single window, nothing new: a click brings it forward, as before.
   300 ms, on Escape, or on a press elsewhere: the dock receives a leave when the pointer goes over
   them, and sends nothing then. A press on an icon closes them, and they do not come back while
   the pointer stays on it.
+- **The dock stays while they are open** (lot D-72). The compositor tells the dock when the strip
+  opens and closes (`previews_shown`, version 10): a dock that hides by itself (`smart`, `always`)
+  does not hide while the strip is open, even though the pointer is on the previews and off the
+  dock, and hides `HIDE_DELAY` after the strip closed (the pointer off both the icon and the
+  strip). A click on a preview activates its window, as before. With a compositor of version 9,
+  the dock does not hear it and behaves as before.
 - From the keyboard ring, Up on such an icon opens them with the first card selected: the
   compositor takes the arrows, Enter, Space and Escape until they close. On a dock on another
   edge, Up keeps moving the ring.
@@ -923,6 +929,20 @@ that takes or refuses them, the drop, the action and each file.
 ![Text over the editor, which opens it](../desktop/dock/screenshots/drop-takes.png)
 ![Over an application that does not say it opens it](../desktop/dock/screenshots/drop-refuses.png)
 ![Over the trash](../desktop/dock/screenshots/drop-trash.png)
+
+## Games and the dedicated card (ADR 0062, lot J-22)
+
+The dock does not show the launchers and the games: an entry that `mime_apps::games::is_game_related`
+names (`Game` or a `*Game` category, `steam`, `com.valvesoftware.Steam`, `lutris`,
+`net.lutris.Lutris`, `heroic`, `com.heroicgameslauncher.hgl`, an `Exec` with a launcher's URL) has
+no icon, pinned or open, and the windows of Steam, `steamwebhelper` and Proton's `steam_app_<id>`
+have none either. The pinned list keeps a game of the user's file, unseen (the dock writes its own
+list back, not the icons'), so that nothing is lost. The defaults no longer have a games slot.
+
+« Lancer avec la carte graphique dédiée » is in the menu of an application, after its own actions,
+only when the machine has a dedicated card. It starts the application through
+`sherlockos-gpu-run` (`launch::What::OnDedicatedGpu`). An entry with `PrefersNonDefaultGPU=true`
+starts that way whatever the click.
 
 ## Menu of an icon
 

@@ -2,6 +2,7 @@
 //! top, the page on the right. In a narrow window the sidebar folds away; a button of the
 //! title bar slides it back over the page.
 
+use iced::widget::text::IntoFragment;
 use iced::widget::{
     Column, Row, column, container, mouse_area, opaque, responsive, rich_text, row, space, span,
     stack, svg,
@@ -158,7 +159,7 @@ impl App {
         if self.query.trim().is_empty() {
             // Section by section (lot D-26t), each under its title in small grey capitals, as
             // Evidence's « Favoris »; the last one, untitled, keeps the gap of a title.
-            for (i, (section, pages)) in Page::sections().into_iter().enumerate() {
+            for (i, (section, pages)) in self.sections().into_iter().enumerate() {
                 match section.title() {
                     Some(title) => nav = nav.push(ui::nav_section(title)),
                     None if i > 0 => nav = nav.push(space().height(cr::SECTION_GAP)),
@@ -169,7 +170,7 @@ impl App {
                     nav = nav.push(ui::nav_item(
                         page.icon(),
                         page.name(),
-                        None,
+                        self.page_count(page),
                         page == self.page,
                         go,
                     ));
@@ -195,12 +196,27 @@ impl App {
             }
         }
         let (vertical, side) = cr::SIDEBAR_PADDING;
-        container(scroll(nav).height(Length::Fill))
-            .width(cr::SIDEBAR_WIDTH)
-            .height(Length::Fill)
-            .padding([vertical, side])
-            .style(style)
-            .into()
+        container(
+            scroll(nav)
+                .height(Length::Fill)
+                .fade_end(color::palette().sidebar),
+        )
+        .width(cr::SIDEBAR_WIDTH)
+        .height(Length::Fill)
+        .padding([vertical, side])
+        .style(style)
+        .into()
+    }
+
+    /// What the sidebar counts after a page's name: the checks of « Recommandations » that ask
+    /// for something, none when all is well.
+    pub(crate) fn page_count(&self, page: Page) -> Option<String> {
+        match page {
+            Page::Recommendations => Some(self.recommendations.pending())
+                .filter(|n| *n > 0)
+                .map(|n| n.to_string()),
+            _ => None,
+        }
     }
 
     /// A setting found: its name, the part the query matched in green, its page below.
@@ -287,13 +303,19 @@ impl App {
         let (vertical, horizontal) = metrics::PAGE_PADDING;
         let inner = (width - 2.0 * horizontal).min(cr::CONTENT_MAX_WIDTH);
         let content = color::with_opacity(opacity, || {
-            let heading = column![
+            let titles = column![
                 ui::title(page.name()),
                 ui::body(page.about())
                     .size(cr::SUBTITLE_SIZE)
                     .color(color::palette().text_secondary),
             ]
-            .spacing(cr::TITLE_GAP);
+            .spacing(cr::TITLE_GAP)
+            .width(Length::Fill);
+            // « Demander à Sherlock » in the header of every page (lot A-32).
+            let ask = ui::secondary_button(t::ASK_SHERLOCK.get(), Some(Message::AskSherlock(page)));
+            let heading = row![titles, ask]
+                .spacing(metrics::GAP_ROW)
+                .align_y(Alignment::Start);
             let cards = match page {
                 Page::Displays => self.displays(inner),
                 Page::Sound => self.sound(inner),
@@ -303,6 +325,7 @@ impl App {
                 Page::Dock => self.dock_page(inner),
                 Page::Bar => self.bar_page(inner),
                 Page::Keyboard => self.keyboard(inner),
+                Page::KeyLight => self.keylight_page(inner),
                 Page::Language => self.language(inner),
                 Page::Touchpad => self.touchpad(inner),
                 Page::Accessibility => self.accessibility(inner),
@@ -318,6 +341,7 @@ impl App {
                 Page::Graphics => self.graphics_page(inner),
                 Page::Modules => self.modules_page(inner),
                 Page::Security => self.security_page(inner),
+                Page::Recommendations => self.recommendations_page(inner),
             };
             Column::new()
                 .push(heading)
@@ -352,7 +376,7 @@ impl App {
             }
             column = column.push(line);
         }
-        ui::card(column).width(Length::Fill).into()
+        ui::raised_card(column)
     }
 
     /// `card` whose title has `icon` before it (lot E-20d).
@@ -376,7 +400,7 @@ impl App {
             }
             column = column.push(line);
         }
-        ui::card(column).width(Length::Fill).into()
+        ui::raised_card(column)
     }
 
     /// A setting: its name and help on the left, its control on the right; in a narrow page,
@@ -476,4 +500,25 @@ pub(crate) fn leading_icon<'a>(icon: Icon) -> Element<'a, Message> {
             ..Padding::ZERO
         })
         .into()
+}
+
+/// An action under way: a turning arc and what is being done, on one line.
+pub(crate) fn busy_line<'a>(what: impl IntoFragment<'a>) -> Element<'a, Message> {
+    row![ui::spinner(metrics::SPINNER), ui::description(what)]
+        .spacing(metrics::GAP_ICON)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// A failure: the warning picture and what happened, in the salmon colour, so that it is not
+/// taken for a help line.
+pub(crate) fn error_line<'a>(what: impl IntoFragment<'a>) -> Element<'a, Message> {
+    let tint = color::palette().salmon_text;
+    row![
+        ui::icon(Icon::Warning, metrics::ICON_SIZE, tint),
+        ui::description(what).color(tint)
+    ]
+    .spacing(metrics::GAP_ICON)
+    .align_y(Alignment::Center)
+    .into()
 }

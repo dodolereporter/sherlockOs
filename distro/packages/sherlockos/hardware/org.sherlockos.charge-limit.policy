@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The charge limit of the battery, set from Control Room's Energy page (lot H-10). It
+     changes nothing the user could not undo and wears nothing: the person at the keyboard may
+     do it without a password, as the brightness. -->
+<policyconfig>
+  <vendor>SherlockOS</vendor>
+  <vendor_url>https://github.com/sherlock-kernel/SherlockOS</vendor_url>
+  <action id="org.sherlockos.charge-limit">
+    <description>Limit how far the battery charges</description>
+    <!-- check-language: allow-next-line -->
+    <description xml:lang="fr">Limiter la charge de la batterie</description>
+    <message>Authentication is required to limit how far the battery charges</message>
+    <!-- check-language: allow-next-line -->
+    <message xml:lang="fr">Ton mot de passe est nécessaire pour limiter la charge de la batterie</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/sherlockos/sherlockos-charge-limit</annotate>
+  </action>
+</policyconfig>

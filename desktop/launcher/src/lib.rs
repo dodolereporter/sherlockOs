@@ -15,6 +15,7 @@ pub mod service;
 pub mod sherlock;
 pub mod source;
 pub mod startup;
+pub mod synonyms;
 pub mod system;
 
 /// Taken by every test of this crate that starts a process (lot Q-30). Until its `exec`, a
@@ -196,7 +197,8 @@ pub fn sources() -> app::Sources {
     let apps = startup::timed("desktop entries read", || {
         Apps::load(&dirs, &locales, terminal.clone())
     })
-    .with_icons(icons);
+    .with_icons(icons)
+    .with_gpu_run(Apps::detect_gpu_run());
     tracing::info!(applications = apps.len(), ?theme, "launcher sources");
     let (catalog_dirs, catalog_terminal) = (dirs.clone(), terminal.clone());
     let (files, walked) = files::Files::start(home, move || {

@@ -48,7 +48,11 @@ fn launcher(language: Language) -> Launcher {
 }
 
 fn settled(launcher: &mut Launcher) {
-    let _ = launcher.update(Message::Frame(Instant::now() + Duration::from_secs(5)));
+    // Each time further on: what came after the last frame settles too (a step waits 450 ms
+    // as running before it says it waits for the consent, lot A-31).
+    static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let n = FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let _ = launcher.update(Message::Frame(Instant::now() + Duration::from_secs(5 * n)));
 }
 
 fn on_desktop(element: Element<'_, Message>) -> Element<'_, Message> {
@@ -93,14 +97,17 @@ struct Said {
 const FRENCH: Said = Said {
     results: ["Échap", "Entrée", "APPLICATIONS"],
     system: ["Éteindre", "Éteins l'ordinateur"],
-    plan: ["Attend ton accord", "Libre · fait"],
-    journal: ["restart, avec ton accord", "A lu : list_packages"],
+    plan: ["Attend ton accord", "J'utilise l'outil containers_list"],
+    journal: ["restart, avec ton accord", "Lecture : list_packages"],
 };
 
 const ENGLISH: Said = Said {
     results: ["Esc", "Enter", "APPLICATIONS"],
     system: ["Shut down", "Turn off the computer"],
-    plan: ["Waiting for your permission", "Free · done"],
+    plan: [
+        "Waiting for your permission",
+        "I use the tool containers_list",
+    ],
     journal: ["restart, with your permission", "Read: list_packages"],
 };
 

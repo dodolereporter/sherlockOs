@@ -1156,9 +1156,9 @@ pub async fn changes_on(bus: &zbus::Connection) -> system::Result<BoxStream<'sta
 impl Quick {
     /// The panel: the main page or the Wi-Fi networks, sliding in when it changes.
     /// `battery` goes next to « Énergie ».
-    pub fn view<'a>(&'a self, user: &'a str, battery: Option<Battery>) -> Element<'a, Message> {
+    pub fn view(&self, battery: Option<Battery>) -> Element<'_, Message> {
         let page = move |page: Page| match page {
-            Page::Main => self.view_main(user, battery),
+            Page::Main => self.view_main(battery),
             Page::Networks => self.view_networks(),
             Page::Devices => self.view_devices(),
             Page::Focus => self.view_focus(),
@@ -1198,7 +1198,7 @@ impl Quick {
         }
     }
 
-    fn view_main<'a>(&'a self, user: &'a str, battery: Option<Battery>) -> Element<'a, Message> {
+    fn view_main(&self, battery: Option<Battery>) -> Element<'_, Message> {
         let tiles = column![
             row![self.wifi_tile(), self.bluetooth_tile()].spacing(panels::TILE_GAP),
             // « Mode jeu » and « Carte graphique » are not there: nothing behind them yet
@@ -1211,8 +1211,6 @@ impl Quick {
             self.volume_row(),
             self.brightness_row(),
             self.energy_group(battery),
-            space::vertical(),
-            self.footer(user),
         ]
         .spacing(metrics::GAP_SECTION)
         .height(Length::Fill)
@@ -1363,44 +1361,6 @@ impl Quick {
             })
             .collect();
         group(words::ENERGY.get(), note, panels::segmented(choices))
-    }
-
-    fn footer<'a>(&'a self, user: &'a str) -> Element<'a, Message> {
-        let p = color::palette();
-        let (line, tint) = match (&self.armed, self.failed(Service::Session)) {
-            (Some(_), _) => (words::CONFIRM.get(), p.amber_text),
-            (None, Some(failed)) => (failed, p.salmon_text),
-            (None, None) => (user, p.text_primary),
-        };
-        let name = row![
-            panels::glyph(Glyph::User, p.text_secondary),
-            ui::ellipsis(line)
-                .font(typography::UI_SEMIBOLD)
-                .color(tint)
-                .width(Length::Fill),
-        ]
-        .spacing(panels::HEADER_GAP)
-        .align_y(Alignment::Center);
-        let buttons = [
-            (Command::Lock, Glyph::Lock, words::LOCK.get()),
-            (Command::LogOut, Glyph::LogOut, words::LOG_OUT.get()),
-            (Command::Reboot, Glyph::Reboot, words::REBOOT.get()),
-            (Command::PowerOff, Glyph::PowerOff, words::POWER_OFF.get()),
-        ]
-        .map(|(command, glyph, label)| {
-            let armed = self.armed.is_some_and(|(a, _)| a == command);
-            panels::round_button(glyph, label, armed, Some(Message::Session(command))).into()
-        });
-        let line = row![
-            container(name).width(Length::Fill),
-            iced::widget::Row::with_children(buttons).spacing(panels::ROUND_GAP),
-        ]
-        .align_y(Alignment::Center);
-        let line = container(line).padding(Padding {
-            top: panels::FOOTER_GAP,
-            ..Padding::ZERO
-        });
-        column![ui::divider(), line].into()
     }
 
     fn view_networks(&self) -> Element<'_, Message> {

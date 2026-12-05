@@ -4,7 +4,9 @@
 //! and every call runs in a task, off the interface thread; the page reads them again every
 //! `READ_EVERY` while it is open (a key may change the brightness, the battery charges).
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use iced::Task;
@@ -21,13 +23,27 @@ pub const READ_EVERY: Duration = Duration::from_secs(5);
 pub struct Roots {
     pub power_supply: PathBuf,
     pub backlight: PathBuf,
+    /// What sets the charge limit (lot H-10): `asusctl` where asusd answers, else the helper
+    /// `sherlockos-charge-limit` through `pkexec`.
+    pub asusctl: OsString,
+    pub pkexec: OsString,
+    pub charge_helper: OsString,
 }
+
+/// The helper that writes the charge limit, as root (polkit action `org.sherlockos.charge-limit`).
+pub const CHARGE_HELPER: &str = "/usr/lib/sherlockos/sherlockos-charge-limit";
+/// The limits offered: the battery kept at rest, for every day, and without a limit. The
+/// firmware takes 20 to 100.
+pub const CHARGE_LIMITS: [u8; 3] = [60, 80, 100];
 
 impl Default for Roots {
     fn default() -> Self {
         Self {
             power_supply: PathBuf::from(battery::SYSFS),
             backlight: PathBuf::from(backlight::SYSFS),
+            asusctl: OsString::from("asusctl"),
+            pkexec: OsString::from("pkexec"),
+            charge_helper: OsString::from(CHARGE_HELPER),
         }
     }
 }
@@ -38,6 +54,8 @@ impl Default for Roots {
 pub struct Read {
     pub battery: Option<Battery>,
     pub backlight: Option<Backlight>,
+    /// The percent the battery charges to at most, when the firmware has a limit to set.
+    pub charge_limit: Option<u8>,
     pub profiles: Result<Power, Problem>,
 }
 
@@ -52,6 +70,9 @@ pub enum Msg {
     /// A profile chosen; the daemon took it, or refused.
     Profile(Profile),
     ProfileSet(bool),
+    /// The battery's charge limit chosen; the program took it, or refused.
+    ChargeLimit(u8),
+    ChargeLimitSet(bool),
 }
 
 /// The page's state.
@@ -68,6 +89,7 @@ pub struct Energy {
     /// What logind or the daemon refused last: its row says so until the next change.
     pub brightness_refused: bool,
     pub profile_refused: bool,
+    pub charge_limit_refused: bool,
 }
 
 impl Energy {
@@ -131,6 +153,21 @@ impl Energy {
                 self.profile_refused = !done;
                 return read(self.roots.clone());
             }
+            Msg::ChargeLimit(limit) => {
+                self.charge_limit_refused = false;
+                if let Some(read) = &mut self.read {
+                    read.charge_limit = Some(limit);
+                }
+                let roots = self.roots.clone();
+                return Task::perform(
+                    async move { set_charge_limit(&roots, limit) },
+                    Msg::ChargeLimitSet,
+                );
+            }
+            Msg::ChargeLimitSet(done) => {
+                self.charge_limit_refused = !done;
+                return read(self.roots.clone());
+            }
         }
         Task::none()
     }
@@ -162,10 +199,54 @@ pub fn read(roots: Roots) -> Task<Msg> {
             Read {
                 battery: battery::read(&roots.power_supply),
                 backlight: backlight::find(&roots.backlight).ok(),
+                charge_limit: charge_limit(&roots.power_supply),
                 profiles,
             }
         },
         |read| Msg::Read(Box::new(read)),
+    )
+}
+
+/// The charge limit of the first battery that has one: `charge_control_end_threshold`, 20 to 100.
+/// None on a machine whose firmware has none (most desktops, many laptops).
+pub fn charge_limit(power_supply: &Path) -> Option<u8> {
+    let mut batteries: Vec<_> = std::fs::read_dir(power_supply)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    batteries.sort();
+    batteries.iter().find_map(|battery| {
+        let text = std::fs::read_to_string(battery.join("charge_control_end_threshold")).ok()?;
+        text.trim()
+            .parse::<u8>()
+            .ok()
+            .filter(|limit| (20..=100).contains(limit))
+    })
+}
+
+/// Sets the limit: through `asusctl battery limit` when asusd answers (it keeps its own and
+/// writes it again at each start), else the helper as root through `pkexec`, which keeps it too.
+fn set_charge_limit(roots: &Roots, limit: u8) -> bool {
+    let run = |program: &OsString, args: &[&std::ffi::OsStr]| {
+        Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    let word = limit.to_string();
+    if run(&roots.asusctl, &["battery".as_ref(), "info".as_ref()]) {
+        return run(
+            &roots.asusctl,
+            &["battery".as_ref(), "limit".as_ref(), word.as_ref()],
+        );
+    }
+    run(
+        &roots.pkexec,
+        &[roots.charge_helper.as_os_str(), word.as_ref()],
     )
 }
 

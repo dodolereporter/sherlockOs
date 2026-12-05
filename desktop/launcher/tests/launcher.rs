@@ -634,9 +634,19 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
                 launcher.view_panel(),
             );
             assert!(ui.find("Attend ton accord").is_ok());
-            assert!(ui.find("Libre · fait").is_ok());
+            // A tool none of Sherlock's servers has is said by its name (lot A-31).
+            assert!(ui.find("J'utilise l'outil containers_list").is_ok());
         }
         assert!(capture(&launcher, name).expect("screenshot written") > 2_000);
+        // Once the conversation's area tells its height, the panel fits it (lot Q-193).
+        let full = launcher.height();
+        let _ = launcher.update(Message::SherlockContent(160.0));
+        assert!(launcher.height() < full, "{} < {full}", launcher.height());
+        settled(&mut launcher);
+        assert!(capture(&launcher, &format!("{name}-fit")).expect("screenshot written") > 2_000);
+        let _ = launcher.update(Message::SherlockContent(10_000.0));
+        assert_eq!(launcher.height(), full);
+        settled(&mut launcher);
         let _ = launcher.update(Message::Sherlock(
             json!({"event": "state", "id": "b", "state": "granted", "level": "action"}),
         ));
@@ -644,7 +654,8 @@ fn tab_opens_sherlocks_panel_with_the_plan_and_its_states() {
             json!({"event": "answer", "text": "front-next tourne de nouveau."}),
         ));
         assert!(!launcher.conversation.running());
-        assert_eq!(launcher.conversation.exchanges[0].steps[1].state, "granted");
+        let line = &launcher.conversation.exchanges[0].steps.lines[1];
+        assert_eq!(line.state, sherlock_ui::sherlock::steps::State::Stopped);
     }
 }
 
@@ -683,7 +694,7 @@ fn the_journal_shows_what_sherlock_did_by_conversation_or_all() {
     {
         let mut ui = Simulator::with_size(launcher::settings(), size, launcher.view_panel());
         assert!(ui.find("restart, avec ton accord").is_ok());
-        assert!(ui.find("A lu : list_packages").is_ok());
+        assert!(ui.find("Lecture : list_packages").is_ok());
         assert!(
             ui.find("create_sandbox, avec ton accord").is_err(),
             "before the conversation"
@@ -741,9 +752,95 @@ fn the_plan_announced_first_shows_with_its_states() {
             launcher.view_panel(),
         );
         assert!(ui.find("Vérifier ce qui est déjà installé").is_ok());
-        assert!(ui.find("Libre · fait").is_ok());
         assert!(ui.find("Attend ton accord").is_ok());
-        assert!(ui.find("Prévue").is_ok());
+        assert!(ui.find("Te prévenir quand tout est prêt").is_ok());
     }
     assert!(capture(&launcher, "launcher-plan").expect("screenshot written") > 2_000);
+}
+
+/// Entries of the real desktop files of the shell and of ordinary applications, as the system
+/// would list them (lot D-73).
+fn installed() -> Apps {
+    // An entry that does not parse is left out, and its search below finds nothing.
+    let entry = |id: &str, text: &str| {
+        mime_apps::entry::parse(id, std::path::Path::new(id), text, &["fr".into()])
+    };
+    Apps::new(
+        [
+            entry(
+                "evidence.desktop",
+                "[Desktop Entry]\nType=Application\nName=Evidence\nExec=evidence\n\
+                 Categories=System;FileManager;\nKeywords=fichiers;explorateur;files;finder;\n",
+            ),
+            entry(
+                "control-room.desktop",
+                "[Desktop Entry]\nType=Application\nName=Control Room\nExec=control-room\n\
+                 Categories=Settings;\nKeywords=réglages;paramètres;préférences;settings;\n",
+            ),
+            entry(
+                "kitty.desktop",
+                "[Desktop Entry]\nType=Application\nName=Kitty\nExec=kitty\n\
+                 Categories=System;TerminalEmulator;\n",
+            ),
+            entry(
+                "firefox.desktop",
+                "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n\
+                 Categories=Network;WebBrowser;\n",
+            ),
+            entry(
+                "org.example.Player.desktop",
+                "[Desktop Entry]\nType=Application\nName=Player\nExec=player\n\
+                 Categories=AudioVideo;Audio;Player;\n",
+            ),
+            entry(
+                "supplies.desktop",
+                "[Desktop Entry]\nType=Application\nName=Supplies\nExec=supplies\n",
+            ),
+            entry(
+                "files.desktop",
+                "[Desktop Entry]\nType=Application\nName=Files\nExec=files\n",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        None,
+    )
+}
+
+#[test]
+fn applications_are_found_by_what_they_do_in_both_languages() {
+    let apps = installed();
+    let first = |query: &str| titles(&apps, query).into_iter().next();
+    for (query, found) in [
+        ("fichiers", "Evidence"),
+        ("explorateur", "Evidence"),
+        ("finder", "Evidence"),
+        ("réglages", "Control Room"),
+        ("parametres", "Control Room"),
+        ("preferences", "Control Room"),
+        ("console", "Kitty"),
+        ("shell", "Kitty"),
+        ("invite de commandes", "Kitty"),
+        ("navigateur", "Firefox"),
+        ("browser", "Firefox"),
+        ("musique", "Player"),
+        ("boutique", "Supplies"),
+        ("app store", "Supplies"),
+        ("installer une appli", "Supplies"),
+        ("magasin", "Supplies"),
+    ] {
+        assert_eq!(first(query).as_deref(), Some(found), "{query}");
+    }
+}
+
+#[test]
+fn an_exact_name_comes_before_a_synonym() {
+    let apps = installed();
+    // « files » is the name of one application and a synonym of Evidence: the name first.
+    assert_eq!(titles(&apps, "files"), ["Files", "Evidence"]);
+    assert_eq!(
+        titles(&apps, "evidence").first().map(String::as_str),
+        Some("Evidence")
+    );
 }

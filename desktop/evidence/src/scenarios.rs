@@ -1327,6 +1327,7 @@ fn menu_labels(items: &[crate::app::MenuItem]) -> Vec<String> {
             MenuItem::Action { label, .. } => Some((*label).to_owned()),
             MenuItem::Disabled(label) => Some(format!("-{label}")),
             MenuItem::Submenu(Sub::OpenWith) => Some(t::OPEN_WITH.get().to_owned()),
+            MenuItem::Submenu(Sub::AskSherlock) => Some(t::ASK_SHERLOCK.get().to_owned()),
             MenuItem::Submenu(Sub::SortBy) => Some(more::SORT_BY.get().to_owned()),
             MenuItem::Submenu(Sub::View) => Some(more::VIEW.get().to_owned()),
             MenuItem::Submenu(Sub::GroupBy) => Some(t::GROUP_BY.get().to_owned()),
@@ -1353,6 +1354,7 @@ fn the_menu_offers_what_fits_its_target() {
     let on_item = [
         "Ouvrir",
         "Ouvrir avec",
+        "Demander à Sherlock",
         "Copier",
         "Couper",
         "-Coller",
@@ -1362,7 +1364,7 @@ fn the_menu_offers_what_fits_its_target() {
         "Copier le chemin",
         "-Propriétés",
         "Étiquettes",
-        "Mettre à la corbeille",
+        "Mettre à la Corbeille",
     ];
     assert_eq!(open_menu(&bench), on_item);
     // The keyboard passes over greyed entries.
@@ -1398,6 +1400,63 @@ fn the_menu_offers_what_fits_its_target() {
             "Vue"
         ]
     );
+}
+
+/// Lot A-32: « Demander à Sherlock » offers what fits the selection, and an entry writes a
+/// request naming the paths in the field of his panel (the launcher's service), nothing more.
+#[test]
+fn ask_sherlock_names_the_selection_in_his_panel() {
+    use crate::app::{Command, Sub};
+    use std::io::{BufRead as _, BufReader, Write as _};
+    let mut bench = Bench::new("ask-sherlock");
+    fs::write(bench.path("projet/rapport.pdf"), "x").expect("write");
+    fs::write(bench.path("projet/photo.jpg"), "x").expect("write");
+    bench.press(Named::F5);
+    bench.select("rapport.pdf");
+    bench.key(Key::Named(Named::ContextMenu), Modifiers::empty());
+    bench.send(Message::Submenu(Some(Sub::AskSherlock)));
+    assert_eq!(
+        open_menu(&bench),
+        [
+            "Expliquer ce fichier",
+            "Résumer",
+            "Renommer la sélection",
+            "Convertir…",
+            "Trouver les doublons"
+        ]
+    );
+    bench.press(Named::Escape);
+    bench.select("photo.jpg");
+    bench.key(Key::Named(Named::ContextMenu), Modifiers::empty());
+    bench.send(Message::Submenu(Some(Sub::AskSherlock)));
+    assert!(
+        !open_menu(&bench).contains(&"Résumer".to_owned()),
+        "not a document"
+    );
+    // The entry writes the request in the panel, through the launcher's service.
+    let dir = bench.path("service");
+    fs::create_dir_all(&dir).expect("folder");
+    let socket = dir.join("launcher.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).expect("socket");
+    bench.app.sherlock_socket = Some(socket);
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("a client");
+        let mut line = String::new();
+        BufReader::new(&stream)
+            .read_line(&mut line)
+            .expect("a line");
+        (&stream).write_all(b"ok\n").expect("reply");
+        line
+    });
+    bench.send(Message::Run(Command::AskSherlock(
+        sherlock_ui::ask::About::Convert,
+    )));
+    assert!(bench.app.menu.is_none(), "the menu closes");
+    let line = server.join().expect("server");
+    let photo = bench.path("projet/photo.jpg");
+    assert!(line.starts_with("ask "), "{line}");
+    assert!(line.contains(&format!("« {} »", photo.display())), "{line}");
+    assert!(line.ends_with('\n') && line.matches('\n').count() == 1);
 }
 
 #[test]
@@ -3801,4 +3860,54 @@ fn evidence_speaks_french_and_english() {
         let _ = capture(&bench.app, &format!("i18n-{code}-menu"));
         set_thread_language(None);
     }
+}
+
+/// Sends `events` to the real widgets under the pointer at `at`, as the window would, and gives
+/// their messages to the application.
+fn through_widgets(bench: &mut Bench, at: (f32, f32), events: Vec<Event>) {
+    let settings = Settings {
+        fonts: typography::FONTS.map(Cow::Borrowed).to_vec(),
+        default_font: typography::UI,
+        default_text_size: Pixels(typography::UI_SIZE),
+        ..Settings::default()
+    };
+    let mut ui = simulator::Simulator::with_size(settings, (1366.0, 768.0), bench.app.view());
+    ui.point_at(at);
+    let mut all = vec![Event::Mouse(iced::mouse::Event::CursorMoved {
+        position: iced::Point::new(at.0, at.1),
+    })];
+    all.extend(events);
+    ui.simulate(all);
+    let messages: Vec<Message> = ui.into_messages().collect();
+    for message in messages {
+        bench.send(message);
+    }
+}
+
+#[test]
+fn dragging_still_works_after_a_click_and_a_shift_click_through_the_widgets() {
+    let mut bench = bench_with_files("repro", 12);
+    bench.send(Message::Resized(iced::Size::new(1366.0, 768.0)));
+    bench.app.settle();
+    let sent = bench.app.dnd_for_tests();
+    let down = || Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left));
+    let at = |i: usize| row_point(i);
+    // Drag works at first.
+    through_widgets(&mut bench, at(3), vec![down()]);
+    through_widgets(&mut bench, (at(3).0, at(3).1 + 40.0), vec![]);
+    assert_eq!(dragged(&sent), Some(vec!["f01.txt".to_owned()]));
+    let_go(&mut bench);
+    bench.app.clicks = Default::default();
+    // Click on the top, Shift+click on the bottom.
+    through_widgets(&mut bench, at(1), vec![down()]);
+    bench.send(Message::Released);
+    bench.app.clicks = Default::default();
+    bench.send(Message::Modifiers(Modifiers::SHIFT));
+    through_widgets(&mut bench, at(9), vec![down()]);
+    bench.send(Message::Released);
+    bench.send(Message::Modifiers(Modifiers::empty()));
+    assert_eq!(bench.selected().len(), 9);
+    through_widgets(&mut bench, at(5), vec![down()]);
+    through_widgets(&mut bench, (at(5).0, at(5).1 + 40.0), vec![]);
+    assert_eq!(dragged(&sent).map(|d| d.len()), Some(9));
 }

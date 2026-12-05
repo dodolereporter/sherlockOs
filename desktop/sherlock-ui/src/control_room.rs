@@ -177,6 +177,44 @@ pub const AVATAR_GLYPH: f32 = 0.5;
 pub const FULL_NAME_MAX: usize = 128;
 pub const LOGIN_MAX: usize = 32;
 
+/// The colours offered as dots on the « Éclairage du clavier » page (lot H-10): the light's own
+/// colours, not the interface's, so they are not in the palette.
+pub const KEYLIGHT_SWATCHES: [[u8; 3]; 8] = [
+    [0xFF, 0xFF, 0xFF],
+    [0xFF, 0x30, 0x30],
+    [0xFF, 0x8C, 0x00],
+    [0xFF, 0xE0, 0x30],
+    [0x30, 0xE0, 0x60],
+    [0x20, 0xD0, 0xE8],
+    [0x30, 0x60, 0xFF],
+    [0xB0, 0x40, 0xFF],
+];
+/// Size of a dot of colour, and the ring round the chosen one.
+pub const SWATCH_SIZE: f32 = 24.0;
+pub const SWATCH_RING: f32 = 2.0;
+/// Gap between two dots, and between the dots and the hue slider.
+pub const SWATCH_GAP: f32 = 4.0;
+
+/// The colour of a hue slider's position, 0 to 100 around the wheel, at full strength.
+pub fn hue_colour(percent: u8) -> [u8; 3] {
+    let hue = f32::from(percent.min(100)) * 3.6;
+    let x = 1.0 - ((hue / 60.0) % 2.0 - 1.0).abs();
+    let (r, g, b) = match (hue / 60.0) as u8 {
+        0 => (1.0, x, 0.0),
+        1 => (x, 1.0, 0.0),
+        2 => (0.0, 1.0, x),
+        3 => (0.0, x, 1.0),
+        4 => (x, 0.0, 1.0),
+        _ => (1.0, 0.0, x),
+    };
+    [r, g, b].map(|c: f32| (c * 255.0).round() as u8)
+}
+
+/// A colour as `RRGGBB`, the way `asusctl` and `openrgb` take it.
+pub fn hex_colour(rgb: [u8; 3]) -> String {
+    format!("{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
 /// The interface texts of Control Room, in French.
 pub mod texts {
     use crate::i18n::Tr;
@@ -241,6 +279,9 @@ pub mod texts {
     pub const DEFAULT_APPS: Tr = Tr("cr-default-apps");
     pub const DEFAULT_APPS_ABOUT: Tr = Tr("cr-default-apps-about");
     pub const SHERLOCK: Tr = Tr("cr-sherlock");
+    /// The button in the header of every page (lot A-32): Sherlock's panel, « Aide-moi avec :
+    /// <page> » written in it.
+    pub const ASK_SHERLOCK: Tr = Tr("cr-ask-sherlock");
     pub const SHERLOCK_ABOUT: Tr = Tr("cr-sherlock-about");
 
     // « Sherlock » (lot A-24c): where it shows itself, each presence on or off.
@@ -407,6 +448,7 @@ pub mod texts {
     pub const JOIN: Tr = Tr("cr-join");
     pub const NETWORK_REFUSED: Tr = Tr("cr-network-refused");
     pub const NETWORK_FAILED: Tr = Tr("cr-network-failed");
+    pub const WORKING: Tr = Tr("cr-working");
     pub const NETWORK_WRONG_PASSWORD: Tr = Tr("cr-network-wrong-password");
 
     // « Apparence ».
@@ -627,6 +669,13 @@ pub mod texts {
     pub const BATTERY_IDLE: Tr = Tr("cr-battery-idle");
     pub const BATTERY_HEALTH: Tr = Tr("cr-battery-health");
     pub const BATTERY_HEALTH_HELP: Tr = Tr("cr-battery-health-help");
+    pub const CHARGE_LIMIT: Tr = Tr("cr-charge-limit");
+    pub const CHARGE_LIMIT_HELP: Tr = Tr("cr-charge-limit-help");
+    pub const CHARGE_LIMIT_REFUSED: Tr = Tr("cr-charge-limit-refused");
+    pub const CHARGE_LIMIT_60: Tr = Tr("cr-charge-limit-60");
+    pub const CHARGE_LIMIT_80: Tr = Tr("cr-charge-limit-80");
+    pub const CHARGE_LIMIT_100: Tr = Tr("cr-charge-limit-100");
+    pub const CHARGE_LIMIT_WORDS: Tr = Tr("cr-charge-limit-words");
     pub const SCREEN_CARD: Tr = Tr("cr-screen-card");
     pub const BRIGHTNESS: Tr = Tr("cr-brightness");
     pub const BRIGHTNESS_HELP: Tr = Tr("cr-brightness-help");
@@ -645,6 +694,42 @@ pub mod texts {
     pub const BRIGHTNESS_WORDS: Tr = Tr("cr-brightness-words");
     pub const SCREEN_OFF_WORDS: Tr = Tr("cr-screen-off-words");
     pub const PROFILE_WORDS: Tr = Tr("cr-profile-words");
+
+    /// The help under a charge limit another tool set, between the ones offered.
+    pub fn charge_limit_other(limit: u8) -> String {
+        crate::t!("cr-charge-limit-other", limit = limit)
+    }
+
+    // « Éclairage du clavier » (lot H-10).
+    pub const KEYLIGHT: Tr = Tr("cr-keylight");
+    pub const KEYLIGHT_ABOUT: Tr = Tr("cr-keylight-about");
+    pub const KEYLIGHT_NONE: Tr = Tr("cr-keylight-none");
+    pub const KEYLIGHT_COLOUR_CARD: Tr = Tr("cr-keylight-colour-card");
+    pub const KEYLIGHT_COLOUR: Tr = Tr("cr-keylight-colour");
+    pub const KEYLIGHT_COLOUR_HELP: Tr = Tr("cr-keylight-colour-help");
+    pub const KEYLIGHT_HUE: Tr = Tr("cr-keylight-hue");
+    pub const KEYLIGHT_EFFECT: Tr = Tr("cr-keylight-effect");
+    pub const KEYLIGHT_EFFECT_HELP: Tr = Tr("cr-keylight-effect-help");
+    pub const KEYLIGHT_BRIGHTNESS: Tr = Tr("cr-keylight-brightness");
+    pub const KEYLIGHT_BRIGHTNESS_HELP: Tr = Tr("cr-keylight-brightness-help");
+    pub const KEYLIGHT_REFUSED: Tr = Tr("cr-keylight-refused");
+    pub const KEYLIGHT_LAPTOP: Tr = Tr("cr-keylight-laptop");
+    pub const KEYLIGHT_OFF: Tr = Tr("cr-keylight-off");
+    pub const KEYLIGHT_LOW: Tr = Tr("cr-keylight-low");
+    pub const KEYLIGHT_MEDIUM: Tr = Tr("cr-keylight-medium");
+    pub const KEYLIGHT_HIGH: Tr = Tr("cr-keylight-high");
+    pub const KEYLIGHT_STATIC: Tr = Tr("cr-keylight-static");
+    pub const KEYLIGHT_BREATHE: Tr = Tr("cr-keylight-breathe");
+    pub const KEYLIGHT_RAINBOW_CYCLE: Tr = Tr("cr-keylight-rainbow-cycle");
+    pub const KEYLIGHT_RAINBOW_WAVE: Tr = Tr("cr-keylight-rainbow-wave");
+    pub const KEYLIGHT_PULSE: Tr = Tr("cr-keylight-pulse");
+    pub const KEYLIGHT_DIRECT: Tr = Tr("cr-keylight-direct");
+    pub const KEYLIGHT_FLASHING: Tr = Tr("cr-keylight-flashing");
+    pub const KEYLIGHT_WAVE: Tr = Tr("cr-keylight-wave");
+    pub const KEYLIGHT_REACTIVE: Tr = Tr("cr-keylight-reactive");
+    pub const KEYLIGHT_RANDOM: Tr = Tr("cr-keylight-random");
+    pub const KEYLIGHT_CUSTOM: Tr = Tr("cr-keylight-custom");
+    pub const KEYLIGHT_WORDS: Tr = Tr("cr-keylight-words");
 
     /// The health of the battery, with its charge cycles.
     pub fn battery_cycles(count: u32) -> String {
@@ -892,6 +977,110 @@ pub mod texts {
     pub const TPM_FAILED: Tr = Tr("cr-tpm-failed");
     pub const SECURITY_WORDS_BOOT: Tr = Tr("cr-secure-boot-words");
     pub const TPM_WORDS: Tr = Tr("cr-tpm-words");
+
+    // « Recommandations » (lot D-60).
+    pub const RECOMMENDATIONS: Tr = Tr("cr-recommendations");
+    pub const RECOMMENDATIONS_ABOUT: Tr = Tr("cr-recommendations-about");
+    pub const RECO_REFRESH: Tr = Tr("cr-reco-refresh");
+    pub const RECO_CHECKING: Tr = Tr("cr-reco-checking");
+    pub const RECO_ALL_GOOD: Tr = Tr("cr-reco-all-good");
+    pub const RECO_OK: Tr = Tr("cr-reco-status-ok");
+    pub const RECO_TODO: Tr = Tr("cr-reco-status-todo");
+    pub const RECO_ATTENTION: Tr = Tr("cr-reco-status-attention");
+    pub const RECO_WORKING: Tr = Tr("cr-reco-working");
+    pub const RECO_FAILED: Tr = Tr("cr-reco-failed");
+    pub const RECO_NOTHING: Tr = Tr("cr-reco-nothing");
+    pub const CHECK_UPDATES: Tr = Tr("cr-check-updates");
+    pub const CHECK_BOOT: Tr = Tr("cr-check-boot");
+    pub const CHECK_SNAPSHOT: Tr = Tr("cr-check-snapshot");
+    pub const CHECK_DISK: Tr = Tr("cr-check-disk");
+    pub const CHECK_BATTERY: Tr = Tr("cr-check-battery");
+    pub const CHECK_DRIVERS: Tr = Tr("cr-check-drivers");
+    pub const CHECK_SERVICES: Tr = Tr("cr-check-services");
+    pub const CHECK_FLATHUB: Tr = Tr("cr-check-flathub");
+    pub const CHECK_UPDATES_WORDS: Tr = Tr("cr-check-updates-words");
+    pub const CHECK_BOOT_WORDS: Tr = Tr("cr-check-boot-words");
+    pub const CHECK_SNAPSHOT_WORDS: Tr = Tr("cr-check-snapshot-words");
+    pub const CHECK_DISK_WORDS: Tr = Tr("cr-check-disk-words");
+    pub const CHECK_BATTERY_WORDS: Tr = Tr("cr-check-battery-words");
+    pub const CHECK_DRIVERS_WORDS: Tr = Tr("cr-check-drivers-words");
+    pub const CHECK_SERVICES_WORDS: Tr = Tr("cr-check-services-words");
+    pub const CHECK_FLATHUB_WORDS: Tr = Tr("cr-check-flathub-words");
+    pub const RECO_UPDATES_NEVER: Tr = Tr("cr-reco-updates-never");
+    pub const RECO_UPDATES_FAILED: Tr = Tr("cr-reco-updates-failed");
+    pub const RECO_UPDATES_OK: Tr = Tr("cr-reco-updates-ok");
+    pub const RECO_UPDATES_RESTART: Tr = Tr("cr-reco-updates-restart");
+    pub const RECO_BOOT_OFF: Tr = Tr("cr-reco-boot-off");
+    pub const RECO_BOOT_TPM: Tr = Tr("cr-reco-boot-tpm");
+    pub const RECO_BOOT_OK: Tr = Tr("cr-reco-boot-ok");
+    pub const RECO_SNAPSHOT_NONE: Tr = Tr("cr-reco-snapshot-none");
+    pub const RECO_BATTERY_GOOD: Tr = Tr("cr-reco-battery-good");
+    pub const RECO_DRIVERS_OK: Tr = Tr("cr-reco-drivers-ok");
+    pub const RECO_SERVICES_OK: Tr = Tr("cr-reco-services-ok");
+    pub const RECO_FLATHUB_MISSING: Tr = Tr("cr-reco-flathub-missing");
+    pub const RECO_FLATHUB_OK: Tr = Tr("cr-reco-flathub-ok");
+    pub const RECO_OPEN_UPDATES: Tr = Tr("cr-reco-open-updates");
+    pub const RECO_OPEN_SECURITY: Tr = Tr("cr-reco-open-security");
+    pub const RECO_OPEN_DISK: Tr = Tr("cr-reco-open-disk");
+    pub const RECO_OPEN_ENERGY: Tr = Tr("cr-reco-open-energy");
+    pub const RECO_OPEN_DRIVERS: Tr = Tr("cr-reco-open-drivers");
+    pub const RECO_SNAPSHOT_NOW: Tr = Tr("cr-reco-snapshot-now");
+    pub const RECO_RESTART_SERVICES: Tr = Tr("cr-reco-restart-services");
+    pub const RECO_ADD_FLATHUB: Tr = Tr("cr-reco-add-flathub");
+    pub const RECO_LESS_THAN_GB: Tr = Tr("cr-reco-less-than-gb");
+
+    /// « 3 points méritent ton attention. »
+    pub fn reco_pending(count: usize) -> String {
+        crate::t!("cr-reco-pending", count = count)
+    }
+
+    /// « 3 mises à jour attendent d'être installées. »
+    pub fn reco_updates_available(count: u32) -> String {
+        crate::t!("cr-reco-updates-available", count = count)
+    }
+
+    /// « 2 firmwares peuvent être mis à jour. »
+    pub fn reco_updates_firmware(count: u32) -> String {
+        crate::t!("cr-reco-updates-firmware", count = count)
+    }
+
+    /// « Le dernier point de retour date de 3 jours. »
+    pub fn reco_snapshot_days(count: u32) -> String {
+        crate::t!("cr-reco-snapshot-days", count = count)
+    }
+
+    /// « Il reste 230 Go sur le disque du système, soit 48 %. », in its three tones.
+    pub fn reco_disk(tone: u8, free: &str, percent: u64) -> String {
+        match tone {
+            0 => crate::t!("cr-reco-disk", free = free, percent = percent),
+            1 => crate::t!("cr-reco-disk-low", free = free, percent = percent),
+            _ => crate::t!("cr-reco-disk-critical", free = free, percent = percent),
+        }
+    }
+
+    /// « La batterie tient 92 % de sa capacité d'origine. », in its three tones.
+    pub fn reco_battery(tone: u8, health: u8) -> String {
+        match tone {
+            0 => crate::t!("cr-reco-battery", health = health),
+            1 => crate::t!("cr-reco-battery-worn", health = health),
+            _ => crate::t!("cr-reco-battery-very-worn", health = health),
+        }
+    }
+
+    /// « La charge s'arrête à 80 %. »
+    pub fn reco_battery_limit(limit: u8) -> String {
+        crate::t!("cr-reco-battery-limit", limit = limit)
+    }
+
+    /// « 2 pilotes conviennent à cet ordinateur : nvidia-open, … »
+    pub fn reco_drivers(count: usize, names: &str) -> String {
+        crate::t!("cr-reco-drivers", count = count, names = names)
+    }
+
+    /// « 2 services ont échoué : cups.service, … »
+    pub fn reco_services(count: usize, names: &str) -> String {
+        crate::t!("cr-reco-services", count = count, names = names)
+    }
 
     // « Mises à jour » (lot D-26k).
     pub const UPDATES: Tr = Tr("cr-updates");
@@ -1261,7 +1450,6 @@ pub mod texts {
     pub const MODULE_PLAN_PASSWORD: Tr = Tr("cr-module-plan-password");
     pub const MODULE_PLAN_NOTHING: Tr = Tr("cr-module-plan-nothing");
     pub const MODULE_NO_CHECK: Tr = Tr("cr-module-no-check");
-    pub const MODULE_PLAN_FAILED: Tr = Tr("cr-module-plan-failed");
     pub const MODULE_REFUSED: Tr = Tr("cr-module-refused");
     pub const MODULE_REMOVING: Tr = Tr("cr-module-removing");
     pub const MODULE_STEP_CHECK: Tr = Tr("cr-module-step-check");
@@ -1306,6 +1494,16 @@ pub mod texts {
     /// « Le module Bureautique est ajouté d'abord. »
     pub fn module_plan_parent(module: &str) -> String {
         crate::t!("cr-module-plan-parent", module = module)
+    }
+
+    /// « Impossible de lister les changements du module Jeux. Réessaie dans un instant. »
+    pub fn module_plan_failed(module: &str) -> String {
+        crate::t!("cr-module-plan-failed", module = module)
+    }
+
+    /// « Impossible de préparer l'ajout de Jeux. La liste des paquets est obsolète. … »
+    pub fn module_plan_stale(module: &str) -> String {
+        crate::t!("cr-module-plan-stale", module = module)
     }
 
     pub fn module_plan_flathub(app: &str) -> String {
@@ -1387,6 +1585,16 @@ mod tests {
             texts::reverting_in(15),
             "Retour aux réglages précédents dans 15 s."
         );
+    }
+
+    /// Lot H-10: the hue slider goes round the wheel, and colours are written for the tools.
+    #[test]
+    fn the_hue_slider_goes_round_the_wheel() {
+        assert_eq!(hue_colour(0), [255, 0, 0]);
+        assert_eq!(hue_colour(50), [0, 255, 255]);
+        assert_eq!(hue_colour(100), [255, 0, 0]);
+        assert_eq!(hex_colour([255, 0, 160]), "FF00A0");
+        assert!(KEYLIGHT_SWATCHES.iter().all(|c| c.iter().any(|v| *v > 0)));
     }
 
     #[test]

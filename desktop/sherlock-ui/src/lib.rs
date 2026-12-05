@@ -12,6 +12,7 @@
 
 pub mod app_icon;
 pub mod apps;
+pub mod ask;
 pub mod blur;
 pub mod click;
 pub mod clipboard;
@@ -25,6 +26,8 @@ pub mod decorations;
 pub mod dock;
 pub mod drag;
 pub mod evidence;
+pub mod games;
+pub mod games_compat;
 pub mod gpu;
 pub mod greeter;
 pub mod i18n;
@@ -48,8 +51,10 @@ pub mod screen_off;
 pub mod screen_share;
 pub mod screenshot;
 pub mod screenshot_tool;
+pub mod sherlock;
 pub mod sherlock_app;
 pub mod strings;
+pub mod terminal;
 pub mod texts;
 pub mod tray;
 pub mod typography;

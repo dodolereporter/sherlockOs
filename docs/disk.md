@@ -145,5 +145,5 @@ screenshots are in the `disk-boot` artifact, kept 3 days; the disk is not upload
 
 ## Not done yet
 
-- The other systems and the hidden menu, tried on a real machine (`docs/boot-theme.md`).
+- The other systems, tried on a real machine (`docs/boot-theme.md`).
 - A real `snapper rollback` then a reboot: the bench boots once; tried by the lot of the updates.

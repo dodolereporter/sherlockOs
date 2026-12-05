@@ -453,6 +453,8 @@ pub enum Trailing<'a> {
     Submenu,
     /// Active choice.
     Checked,
+    /// A green badge, such as the number of updates waiting.
+    Badge(&'a str),
 }
 
 /// Menu entry 30 high, across the full width of the menu.
@@ -490,6 +492,7 @@ pub fn menu_item_with<'a, Message: Clone + 'a>(
             color::palette().accent_text,
         )
         .into(),
+        Trailing::Badge(count) => badge(count, theme::Tone::Success, false),
     };
     // A label too long for the menu ends with « … », before what follows it.
     let label = ellipsis(label).width(Length::Fill);
@@ -648,6 +651,19 @@ pub fn card<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Contai
     container(content)
         .padding([vertical, horizontal])
         .style(theme::card)
+}
+
+/// `card` on the width of its place, over its soft shadow (`Elevation::Card`): the pages of
+/// Control Room, where cards lie on the page and must stand out from it.
+pub fn raised_card<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    crate::surface::shadowed(
+        card(content).width(Length::Fill),
+        metrics::CARD_RADIUS,
+        crate::surface::Elevation::Card,
+    )
+    .into()
 }
 
 /// Floating glass panel.
@@ -1072,12 +1088,17 @@ pub fn battery<'a, Message: 'a>(
     line.into()
 }
 
-/// Menu header: the color logo in its night blue square, title and subtitle.
+/// Menu header: Sherlock's head in its tile, title and subtitle.
 pub fn menu_header<'a, Message: 'a>(
     title: impl text::IntoFragment<'a>,
     subtitle: &'a str,
 ) -> Element<'a, Message> {
-    let avatar = logo_square(Logo::Color, metrics::MENU_AVATAR);
+    let avatar = svg(svg::Handle::from_memory(
+        crate::app_icon::AppIcon::Sherlock.svg().as_bytes(),
+    ))
+    .width(metrics::MENU_AVATAR)
+    .height(metrics::MENU_AVATAR)
+    .opacity(color::opacity());
     let subtitle = text(subtitle)
         .font(typography::UI)
         .size(typography::SMALL_SIZE)
@@ -1367,6 +1388,34 @@ pub fn tag_dots<'a, Message: 'a>(colors: &[Color], size: f32, ring: Color) -> El
         .spacing(-crate::evidence::TAG_OVERLAP)
         .align_y(Alignment::Center)
         .into()
+}
+
+/// A colour to choose (lot H-10: the keyboard light): a dot of that colour, ringed when it is
+/// the one chosen, veiled on hover with the focus ring, as a picture to choose.
+pub fn colour_swatch<'a, Message: Clone + 'a>(
+    rgb: [u8; 3],
+    chosen: bool,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    use crate::control_room::{SWATCH_RING, SWATCH_SIZE};
+    let fill = iced::Color::from_rgb8(rgb[0], rgb[1], rgb[2]);
+    let ring: iced::Color = match chosen {
+        true => color::palette().text_primary.into(),
+        false => color::TRANSPARENT.into(),
+    };
+    let dot = container(space())
+        .width(SWATCH_SIZE)
+        .height(SWATCH_SIZE)
+        .style(move |_| container::Style {
+            background: Some(iced::Background::Color(fill)),
+            border: iced::Border {
+                color: ring,
+                width: SWATCH_RING,
+                radius: (SWATCH_SIZE / 2.0).into(),
+            },
+            ..container::Style::default()
+        });
+    picture_choice(dot, SWATCH_SIZE, on_press).into()
 }
 
 #[cfg(test)]

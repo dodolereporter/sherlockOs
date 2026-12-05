@@ -11,6 +11,7 @@ use sherlock_ui::{color, metrics, typography};
 use crate::app::{App, Message};
 use crate::search::Setting;
 use crate::security::{Action, Msg, Outcome, SecureBoot, Status};
+use crate::view::{busy_line, error_line};
 
 /// What the Secure Boot row says and offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,8 +191,11 @@ impl App {
     /// What the last of these actions gave, or that it runs.
     fn security_outcome(&self, actions: &[Action]) -> Option<Element<'_, Message>> {
         let view = &self.security;
+        let last_failed = matches!(view.last, Some((_, Outcome::Refused | Outcome::Failed)));
         let text = match (view.running, view.last) {
-            (Some(action), _) if actions.contains(&action) => t::SECURITY_RUNNING.get(),
+            (Some(action), _) if actions.contains(&action) => {
+                return Some(busy_line(t::SECURITY_RUNNING.get()));
+            }
             (None, Some((action, outcome))) if actions.contains(&action) => match outcome {
                 Outcome::Done => match action {
                     Action::SetUp => t::SECURE_BOOT_DONE.get(),
@@ -207,7 +211,10 @@ impl App {
             },
             _ => return None,
         };
-        Some(ui::description(text).into())
+        Some(match last_failed {
+            true => error_line(text),
+            false => ui::description(text).into(),
+        })
     }
 }
 

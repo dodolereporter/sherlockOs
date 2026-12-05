@@ -453,6 +453,8 @@ pub enum Message {
     Picked(Box<Message>),
     WindowClosed(window::Id),
     Go(Page),
+    /// « Demander à Sherlock » in the header of a page: his panel, the page named in it.
+    AskSherlock(Page),
     Search(String),
     /// Enter in the search field: the first setting found.
     OpenFirst,
@@ -496,6 +498,7 @@ pub enum Message {
     /// The « Énergie » page: the battery, the backlight and the profiles read, a change asked
     /// or done (lot D-32).
     Energy(crate::energy::Msg),
+    KeyLight(crate::keylight::Msg),
     /// « À propos »: the system and the machine read (lot D-26e); its link to the release notes.
     About(Box<crate::about::About>),
     OpenReleaseNotes,
@@ -516,6 +519,8 @@ pub enum Message {
     Modules(crate::modules::Msg),
     /// « Sécurité » (ADR 0059): Secure Boot's and the TPM's state read, an action asked or ended.
     Security(crate::security::Msg),
+    /// « Recommandations » (lot D-60): a check read, an action of a row done.
+    Recommendations(crate::recommendations::Msg),
     /// Where the page scrolls to for the setting opened: from, to.
     ScrollTo(Option<(f64, f64)>),
     /// The « Écrans » page: the compositor's screens and what is changed of them.
@@ -606,9 +611,14 @@ pub struct App {
     pub(crate) bluetooth: crate::bluetooth::State,
     /// The battery, the backlight and the energy profiles (lot D-32).
     pub(crate) energy: crate::energy::Energy,
+    /// The lit keyboards and other devices found: the page shows only when there are some (lot
+    /// H-10).
+    pub(crate) keylight: crate::keylight::KeyLight,
     /// The system and the machine, once read (« À propos », lot D-26e), and where from.
     pub(crate) about: Option<crate::about::About>,
     pub(crate) security: crate::security::View,
+    /// The health checks, read at the start and as their page opens (lot D-60).
+    pub(crate) recommendations: crate::recommendations::Recommendations,
     pub(crate) about_roots: crate::about::Roots,
     /// What `sherlockos-update` is set to and did (lot D-26k).
     pub(crate) updates: crate::updates::View,
@@ -650,6 +660,8 @@ pub struct App {
     pub(crate) memory: crate::memory::Memory,
     /// The window opened on Wayland (`shell`), else none: iced's only window (lot CR-01).
     pub(crate) main: Option<window::Id>,
+    /// The launcher's service, where « Demander à Sherlock » goes (lot A-32).
+    pub(crate) sherlock_socket: Option<std::path::PathBuf>,
     /// The open dropdown list, in its popup (lot CR-01b).
     pub(crate) list: Option<(window::Id, sherlock_ui::list_button::List<Message>)>,
     /// The time zones offered, the system's, and whether the last one chosen was refused
@@ -693,6 +705,7 @@ impl App {
         let dirs = config.paths.wallpaper_dirs.clone();
         let app = Self {
             main: None,
+            sherlock_socket: sherlock_ui::ask::session_socket(),
             list: None,
             paths: config.paths,
             settings,
@@ -711,8 +724,10 @@ impl App {
             sound: Sound::Loading,
             bluetooth: crate::bluetooth::State::default(),
             energy: crate::energy::Energy::default(),
+            keylight: crate::keylight::KeyLight::default(),
             about: None,
             security: crate::security::View::default(),
+            recommendations: crate::recommendations::Recommendations::default(),
             about_roots: crate::about::Roots::default(),
             updates: crate::updates::View::default(),
             users: crate::users::Users::default(),
@@ -768,6 +783,11 @@ impl App {
             false => Task::none(),
         };
         let energy = energy.map(Message::Energy);
+        // Which lit devices there are, to show or hide their page.
+        let keylight = app
+            .keylight
+            .update(crate::keylight::Msg::Detect)
+            .map(Message::KeyLight);
         let updates = match app.page == Page::Updates {
             true => Task::batch([
                 app.updates.update(crate::updates::Msg::Tick),
@@ -782,12 +802,36 @@ impl App {
         };
         let users = users.map(Message::Users);
         let opened = app.opened(app.page);
+        // The sidebar counts what the checks found, whatever page is open.
+        let health = app
+            .recommendations
+            .update(crate::recommendations::Msg::Refresh)
+            .map(Message::Recommendations);
         (
             app,
             Task::batch([
-                load, audio, catalog, bluetooth, network, about, energy, updates, users, opened,
+                load, audio, catalog, bluetooth, network, about, energy, keylight, updates, users,
+                opened, health,
             ]),
         )
+    }
+
+    /// Whether `page` is in the sidebar: all of them, but « Éclairage du clavier », which
+    /// waits for a lit device (lot H-10).
+    pub(crate) fn page_shown(&self, page: Page) -> bool {
+        page != Page::KeyLight || self.keylight.found()
+    }
+
+    /// The sidebar's sections with the pages shown.
+    pub(crate) fn sections(&self) -> Vec<(search::Section, Vec<Page>)> {
+        Page::sections()
+            .into_iter()
+            .map(|(section, pages)| {
+                let shown = pages.into_iter().filter(|p| self.page_shown(*p)).collect();
+                (section, shown)
+            })
+            .filter(|(_, pages): &(_, Vec<Page>)| !pages.is_empty())
+            .collect()
     }
 
     fn pactl(&self) -> Pactl {
@@ -830,6 +874,11 @@ impl App {
                 let read = crate::security::Msg::Read;
                 self.security.update(read).map(Message::Security)
             }
+            // The checks, read again unless a round is still under way (the start's).
+            Page::Recommendations if !self.recommendations.checking() => self
+                .recommendations
+                .update(crate::recommendations::Msg::Refresh)
+                .map(Message::Recommendations),
             _ => Task::none(),
         }
     }
@@ -1004,6 +1053,10 @@ impl App {
                 return self.bluetooth.update(message).map(Message::Bluetooth);
             }
             Message::Go(page) => return self.go(page),
+            Message::AskSherlock(page) => {
+                let request = sherlock_ui::t!("sherlock-ask-help", topic = page.name());
+                sherlock_ui::ask::ask_at(self.sherlock_socket.clone(), request);
+            }
             Message::Show(page) => {
                 let shown = self.go(page);
                 let raise = self.on_window(window::gain_focus);
@@ -1022,6 +1075,9 @@ impl App {
             }
             Message::Energy(message) => {
                 return self.energy.update(message).map(Message::Energy);
+            }
+            Message::KeyLight(message) => {
+                return self.keylight.update(message).map(Message::KeyLight);
             }
             Message::Updates(message) => {
                 return self.updates.update(message).map(Message::Updates);
@@ -1049,9 +1105,17 @@ impl App {
             Message::Security(message) => {
                 return self.security.update(message).map(Message::Security);
             }
+            Message::Recommendations(message) => {
+                return self
+                    .recommendations
+                    .update(message)
+                    .map(Message::Recommendations);
+            }
             Message::Memory(change) => return self.memory.update(change),
             Message::Search(query) => {
-                let hits = search::search(&query);
+                // A page hidden (no lit device) holds nothing to find.
+                let mut hits = search::search(&query);
+                hits.retain(|hit| self.page_shown(hit.setting.page()));
                 // A new list of results comes in, one after the other.
                 if hits
                     .iter()
@@ -1374,7 +1438,11 @@ impl App {
             // modules (lot S-30e): read as their page opens.
             if matches!(
                 page,
-                Page::Containers | Page::Graphics | Page::Security | Page::Modules
+                Page::Containers
+                    | Page::Graphics
+                    | Page::Security
+                    | Page::Modules
+                    | Page::Recommendations
             ) {
                 self.sidebar.show(now, false);
                 return self.opened(page);

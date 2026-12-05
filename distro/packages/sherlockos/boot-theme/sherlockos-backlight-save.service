@@ -1,0 +1,16 @@
+# Saves the panel's brightness for GRUB, which gives it to the initramfs, when the system stops
+# (lot Q-164, docs/splash.md). The start saves it too, so that a power loss keeps the last one.
+[Unit]
+Description=Save the panel's brightness for the next start
+After=local-fs.target
+RequiresMountsFor=/efi
+ConditionPathExists=/efi/grub/grubenv
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/sherlockos/sherlockos-backlight-save
+ExecStop=/usr/lib/sherlockos/sherlockos-backlight-save
+
+[Install]
+WantedBy=multi-user.target

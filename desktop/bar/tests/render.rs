@@ -106,7 +106,7 @@ fn bar_size() -> (f32, f32) {
 }
 
 fn menu_size(state: &Bar) -> (f32, f32) {
-    let (width, height) = menu::surface_size(state.menu_margins);
+    let (width, height) = menu::surface_size(state.menu_margins, false);
     (width as f32, height as f32)
 }
 
@@ -119,6 +119,12 @@ fn the_bar_and_its_menu_render_in_both_themes() {
             let mut state = sample();
             let ui = Simulator::with_size(bar::settings(), bar_size(), state.view_bar());
             assert_written(capture(ui, &format!("bar{suffix}")));
+            // Three updates wait: « Mises à jour » carries its badge.
+            let waiting = std::env::temp_dir().join(format!("bar-updates-{}", std::process::id()));
+            std::fs::write(&waiting, "result=available\navailable=3\n").expect("state");
+            state.updates_state = Some(waiting.clone());
+            state.read_updates();
+            let _ = std::fs::remove_file(&waiting);
             state.cursor = Some(1);
             let size = menu_size(&state);
             let ui = Simulator::with_size(bar::settings(), size, state.view_menu());
@@ -948,7 +954,6 @@ fn the_quick_settings_answer_their_clicks() {
         "Bluetooth",
         "Désactivé",
         "Équilibré",
-        "Camille",
         "82\u{202F}% · 3 h 12 restantes",
     ] {
         assert!(
@@ -958,7 +963,9 @@ fn the_quick_settings_answer_their_clicks() {
     }
     // Nothing that does nothing (D-20f); the output's name lives on the sound's page now
     // (Q-72).
+    // The bottom row (user and session buttons) lives in the Sherlock menu only (D-71).
     for gone in [
+        "Camille",
         "Mode jeu",
         "Carte graphique",
         "Bientôt",

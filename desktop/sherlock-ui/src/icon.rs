@@ -5,7 +5,7 @@
 //! the 24 grid, and an entry in `Icon::ALL`.
 //!
 //! A few are pictures the author drew rather than paths (lots E-20b, E-20d): `Warning`,
-//! `Information`, `Dock`, `Update`, `Shield`, `Chip`, `Package`, `History`, `Bar`. Their source
+//! `Information`, `Update`, `Shield`, `Chip`, `Package`, `History`, `Bar`. Their source
 //! is `icons/interface/<name>.png`, 1024 pixels on a transparent ground, as he drew it;
 //! `icon-sizes interface` (`just icons-interface`) reduces it to each side of `PICTURE_SIDES`, as
 //! the icon theme's sizes are made, into `icons/interface/<side>/`. Their document holds the reduction as a PNG, and the display tints it as it tints a path: its
@@ -109,9 +109,10 @@ pub enum Icon {
     /// board's game mode.
     Gamepad,
     /// Pictures of the author (lot E-20b): a triangle and its exclamation mark, the warnings;
-    /// an « i » in a circle, the About page; a dock bar with three icons, the Dock page.
+    /// an « i » in a circle, the About page.
     Warning,
     Information,
+    /// A dock bar with three icons above it, the Dock page (drawn on the grid, as it was a picture).
     Dock,
     /// The author's sixth lot (lot E-20d): a circular arrow closing downwards, the updates; a
     /// shield, the security fixes; a chip with its pins, the drivers and the firmware; a parcel,
@@ -232,7 +233,6 @@ impl Icon {
         match self {
             Self::Warning => Some("warning"),
             Self::Information => Some("information"),
-            Self::Dock => Some("dock"),
             Self::Update => Some("update"),
             Self::Shield => Some("shield"),
             Self::Chip => Some("chip"),
@@ -248,7 +248,6 @@ impl Icon {
         match self {
             Self::Warning => Some(pictures!("warning")),
             Self::Information => Some(pictures!("information")),
-            Self::Dock => Some(pictures!("dock")),
             Self::Update => Some(pictures!("update")),
             Self::Shield => Some(pictures!("shield")),
             Self::Chip => Some(pictures!("chip")),
@@ -279,7 +278,6 @@ impl Icon {
             // Pictures: drawn by `svg_at` only.
             Self::Warning
             | Self::Information
-            | Self::Dock
             | Self::Update
             | Self::Shield
             | Self::Chip
@@ -295,6 +293,9 @@ impl Icon {
             }
             Self::Sound => {
                 "M4 10v4h3.5L12 18V6L7.5 10zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"
+            }
+            Self::Dock => {
+                "M6 13h12a3 3 0 0 1 0 6H6a3 3 0 0 1 0-6zM7 5.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6zM12 5.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6zM17 5.2a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 0 0 0-3.6z"
             }
             Self::Back => "M15 6l-6 6 6 6",
             Self::SortUp => "M6 15l6-6 6 6",
@@ -336,7 +337,7 @@ impl Icon {
                 "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z"
             }
             Self::Eject => "M12 5l7 8H5zM5 18h14",
-            Self::Lock => "M7 11h10v9H7zM9 11V8a3 3 0 0 1 6 0v3",
+            Self::Lock => "M5.5 11h13v9h-13zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
             Self::NetworkOff => {
                 "M3 9.5a13 13 0 0 1 18 0M9.4 16.4a4 4 0 0 1 5.2 0M12 19.5h.01M4 4l16 16"
             }
@@ -753,7 +754,6 @@ mod tests {
             [
                 Icon::Warning,
                 Icon::Information,
-                Icon::Dock,
                 Icon::Update,
                 Icon::Shield,
                 Icon::Chip,

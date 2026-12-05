@@ -27,6 +27,8 @@ iced = { version = "=0.14.0", default-features = false, features = [
     "crisp",
     "thread-pool",
     "wayland",
+    # Sherlock's answers as Markdown, by sherlock-ui's renderer (lot A-31c).
+    "markdown",
 ] }
 iced_exwlshell = { version = "=0.21.4", default-features = false, features = ["macros"] }
 # `kill`, to close the launcher already open: the version the bar and the dock already pin.
@@ -40,7 +42,7 @@ icon-theme = { path = "../icon-theme" }
 # The installed applications, and the default application of a file (workspace crate).
 mime-apps = { path = "../mime-apps" }
 # `layer-shell`: its glass asks the compositor for the blur behind it (lot D-37b).
-sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell"] }
+sherlock-ui = { path = "../sherlock-ui", features = ["layer-shell", "markdown"] }
 # Sherlock in his bubble in the panel of Sherlock (lot A-19), as on the lock screen
 # (workspace crate); the events of `sherlockd --ask` are JSON lines: the version the workspace
 # already pins.

@@ -899,7 +899,7 @@ mod tests {
         assert!(shows(
             &s.lock,
             s.primary,
-            "Cinq autres sessions sont déjà ouvertes. Fermes-en une d'abord."
+            "Cinq autres sessions sont déjà ouvertes. Ferme-en une d'abord."
         ));
         snapshot(&s.lock, s.primary, size, "switch-no-room");
         // A key clears it.
@@ -907,7 +907,7 @@ mod tests {
         assert!(!shows(
             &s.lock,
             s.primary,
-            "Cinq autres sessions sont déjà ouvertes. Fermes-en une d'abord."
+            "Cinq autres sessions sont déjà ouvertes. Ferme-en une d'abord."
         ));
         // Refused by polkit: said too.
         let _ = s.lock.update(Message::SwitchUser);
@@ -975,7 +975,7 @@ mod tests {
         assert!(shows(
             &s.lock,
             s.primary,
-            "D'autres sessions sont ouvertes. Éteindre les fermera, sans enregistrer leur travail."
+            "D'autres sessions sont ouvertes. Éteindre l'ordinateur les fermera sans enregistrer leur travail."
         ));
         snapshot(&s.lock, s.primary, size, "admin-power-off");
         let admin = |m| Message::Admin(lock::admin::Message::Typed(Secret::new(m)));
@@ -989,7 +989,7 @@ mod tests {
         assert!(shows(
             &s.lock,
             s.primary,
-            "Mot de passe refusé : il faut celui d'un administrateur."
+            "Mot de passe refusé. Saisis celui d'un administrateur."
         ));
         snapshot(&s.lock, s.primary, size, "admin-refused");
         // Escape: back to the session's password, nothing left of the other one.
@@ -1035,7 +1035,7 @@ mod tests {
         assert!(shows(
             &s.lock,
             s.primary,
-            "Other sessions are open. Restarting will close them without saving their work."
+            "Other sessions are open. Restarting the computer closes them without saving their work."
         ));
         assert!(shows(&s.lock, s.primary, "Cancel"));
         sherlock_ui::i18n::set_thread_language(None);

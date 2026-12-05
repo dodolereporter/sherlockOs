@@ -132,10 +132,20 @@ entries and those whose `TryExec` is missing are left out, and `Terminal=true` o
 terminal. Names in the locale of `LC_ALL`, `LC_MESSAGES` or `LANG`. They are sorted by name,
 case and accents ignored, then by desktop id: the order never depends on the files'.
 
+**Games and launchers are not listed** (ADR 0062, lot J-22). The view reads its applications
+through `launcher::apps::Apps`, which drops every entry that `mime_apps::games::is_game_related`
+names: `Game` or a `*Game` category (`ActionGame`, `BoardGame`…), the launchers by id (`steam`,
+`com.valvesoftware.Steam`, `lutris`, `net.lutris.Lutris`, `heroic`,
+`com.heroicgameslauncher.hgl`), and an entry whose `Exec` has a launcher's URL
+(`steam://rungameid/`, `lutris:rungame/`, `heroic://launch`). They belong to the game mode, which
+the launcher and the bar's Sherlock menu offer. As the view then never holds a game, it has no
+« Jeux » chip. The dock's file keeps a pinned game in its list, unseen.
+
 ### Search
 
 The field is active from the start: the first letter typed already filters. The launcher's
-fuzzy search (`docs/launcher.md`, Search): name, generic name and keywords, accents and case
+fuzzy search (`docs/launcher.md`, Search): name, generic name, keywords and the synonyms
+dictionary (« navigateur », « explorateur », « console », « boutique »…, lot D-73), accents and case
 ignored, best score first, then by name, within the chosen category. A search hides the recent
 ones, goes back to the top and selects its first result. A click on a chip, on the toggle or
 on the panel gives the keyboard back to the field: typing always searches.
@@ -183,6 +193,7 @@ lit under it.
 | --- | --- |
 | « Garder dans le Dock » | Pins the application at the end of the dock's list; the view stays open |
 | « Retirer du Dock » | Instead of the first one when it is pinned |
+| « Lancer avec la carte graphique dédiée » | Starts the application through `sherlockos-gpu-run` (`docs/hardware.md`), then the view fades out. Only on a machine with a dedicated graphics card (`sherlock_ui::gpu::dedicated`, read from `/sys/class/drm`); an entry with `PrefersNonDefaultGPU=true` always starts that way (`Apps::start`) |
 | « Afficher dans Evidence » | Opens Evidence on the folder of its desktop file, then the view fades out; disabled when Evidence is not installed |
 
 Pinning goes through `dock::pins`: the dock's file (`$XDG_CONFIG_HOME/dock/dock.conf`) gets the
@@ -269,13 +280,11 @@ UI-15b draws it.
 **Categories** (`categories.rs`). Each application belongs to one category of the view,
 read from the freedesktop `Categories` of its desktop entry by a table of correspondence
 (`RULES`): the rules are tried in this order and the first one that names a category of the entry
-wins, so that Steam (`Network;FileTransfer;Game`) stays a game and an audio editor
-(`AudioVideo;AudioVideoEditing`) is a creation tool. Names are compared exactly, as the
+wins, so that an audio editor (`AudioVideo;AudioVideoEditing`) is a creation tool. Names are compared exactly, as the
 specification writes them; `X-…`, `Qt` or `GTK` are ignored.
 
 | Chip | Freedesktop categories |
 | --- | --- |
-| « Jeux » | `Game` and its additional categories, `Emulator` |
 | « Développement » | `Development`, `IDE`, `Debugger`, `RevisionControl`, `Building`, `GUIDesigner`, `Profiling`, `Translation`, `WebDevelopment` |
 | « Création » | `Graphics` and its kinds, `Photography`, `Publishing`, `Art`, `AudioVideoEditing`, `Midi`, `Mixer`, `Sequencer` |
 | « Productivité » | `Office`, `WordProcessor`, `Spreadsheet`, `Presentation`, `Calendar`, `ContactManagement`, `Database`, `Dictionary`, `Chart`, `Finance`, `FlowChart`, `PDA`, `ProjectManagement` |

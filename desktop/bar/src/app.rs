@@ -84,6 +84,10 @@ pub struct Bar {
     pub menu_margins: Padding,
     /// Menu entry highlighted by the keyboard or the pointer.
     pub cursor: Option<usize>,
+    /// « Mode jeu » is in the menu: `sherlockos-mode` is installed (ADR 0062).
+    pub game_mode: bool,
+    /// The menu asks whether to close the open windows for the game mode, with its two buttons.
+    pub game_ask: bool,
     /// The entry of the Sherlock menu waiting for its second click, and since when (D-36d).
     pub armed: Option<(Action, Instant)>,
     /// What the Sherlock menu starts: Control Room.
@@ -114,6 +118,10 @@ pub struct Bar {
     pub swap: Option<(Panel, Unfold)>,
     /// The Sherlock menu unfolding from its button, or folding back before it closes.
     pub menu_unfold: Unfold,
+    /// The number of updates waiting, read when the menu opens; empty when none.
+    updates_badge: String,
+    /// Where the updater leaves its state, unless a test sets it.
+    pub updates_state: Option<std::path::PathBuf>,
     /// Width of each surface, as iced_exwlshell reports it: kept whoever comes first, the
     /// surface's size or its id (UI-02a).
     widths: HashMap<Id, f32>,
@@ -210,6 +218,11 @@ pub enum Message {
     MenuKey(menu::Key),
     Hover(usize),
     Activate(Action),
+    /// The two buttons of the question of the game mode.
+    GameModeGo,
+    GameModeCancel,
+    /// The user's name at the top of the Sherlock menu: Control Room on its users page.
+    OpenAccount,
     SelectWorkspace(usize),
     Focus(Direction),
     /// A mouse button was pressed somewhere in the bar or its menu.
@@ -309,6 +322,7 @@ impl Bar {
         let bar = Self {
             user: user::current(),
             programs: crate::programs::Programs(std::sync::Arc::new(crate::programs::Spawn)),
+            game_mode: launcher::system::game_mode_program(|key| std::env::var_os(key)).is_some(),
             shell_events: Some(shell_events),
             quick: Quick::new(std::sync::Arc::new(session)),
             ..Self::default()
@@ -589,11 +603,7 @@ impl Bar {
             Message::InvokeAction(id, key) => return self.invoke_activated(id, key, false),
             Message::Quick(quick::Message::OpenSettings(page)) => {
                 // Control Room on that page, in its window if it is open (D-20f).
-                let program = crate::programs::CONTROL_ROOM;
-                match page {
-                    Some(page) => self.programs.start_with(program, &["--page", page]),
-                    None => self.programs.start(program),
-                }
+                self.open_control_room(page);
                 return self.close_panel();
             }
             Message::Quick(quick::Message::OpenNetworkSettings) => {
@@ -655,14 +665,33 @@ impl Bar {
             }
             Message::EntrySent(Ok(())) => {}
             Message::CloseAppMenus => return self.close_app_menus(),
+            // The question of the game mode: two buttons, Escape goes back to the entries.
+            Message::MenuKey(key) if self.menu_open() && self.game_ask => match key {
+                menu::Key::Close => self.cancel_game_mode(),
+                menu::Key::Activate => match self.cursor {
+                    Some(0) => return self.update(Message::GameModeGo),
+                    Some(_) => self.cancel_game_mode(),
+                    None => {}
+                },
+                menu::Key::Previous | menu::Key::Last => self.cursor = Some(1),
+                menu::Key::Next | menu::Key::First => self.cursor = Some(0),
+                menu::Key::Left | menu::Key::Right => {}
+            },
+            Message::GameModeGo => {
+                self.quick.run_now(launcher::source::Power::GameMode);
+                self.game_ask = false;
+                return self.close_menu();
+            }
+            Message::GameModeCancel => self.cancel_game_mode(),
             Message::MenuKey(key) if self.menu_open() => match key {
                 menu::Key::Close => return self.close_menu(),
                 menu::Key::Activate => {
-                    if let Some(action) = self.cursor.and_then(|i| Action::ALL.get(i)) {
+                    let actions = Action::shown(self.game_mode);
+                    if let Some(action) = self.cursor.and_then(|i| actions.get(i)) {
                         return self.update(Message::Activate(*action));
                     }
                 }
-                key => self.cursor = menu::move_cursor(self.cursor, key),
+                key => self.cursor = menu::move_cursor(self.cursor, key, self.game_mode),
             },
             Message::MenuKey(menu::Key::Activate) => {
                 if let Some(message) = self.activation() {
@@ -673,10 +702,16 @@ impl Bar {
             Message::MenuKey(_) => {}
             // An entry that does nothing yet takes no highlight.
             Message::Hover(index) => {
-                let usable = Action::ALL.get(index).is_some_and(|a| a.enabled());
+                let usable = Action::shown(self.game_mode)
+                    .get(index)
+                    .is_some_and(|a| a.enabled());
                 self.cursor = usable.then_some(index);
             }
             Message::Activate(action) => return self.activate(action),
+            Message::OpenAccount => {
+                self.open_control_room(Some(crate::programs::USERS_PAGE));
+                return self.close_menu();
+            }
             Message::SelectWorkspace(index) => match self.to_activate(index) {
                 Some(id) => shell::switch_to(id),
                 None if self.desktop.as_ref().is_some_and(|d| !d.live) => {
@@ -689,7 +724,7 @@ impl Bar {
                     Direction::Next => menu::Key::Next,
                     Direction::Previous => menu::Key::Previous,
                 };
-                self.cursor = menu::move_cursor(self.cursor, key);
+                self.cursor = menu::move_cursor(self.cursor, key, self.game_mode);
             }
             Message::Focus(direction) => {
                 let count = self.targets().len();
@@ -1068,7 +1103,7 @@ impl Bar {
         };
         // The bar has been drawn by then: its renderer is known.
         self.menu_margins = menu::margins(surface::gpu_drawn() == Some(true));
-        let (width, height) = menu::surface_size(self.menu_margins);
+        let (width, height) = menu::surface_size(self.menu_margins, self.game_mode);
         let (x, y, anchor_width, anchor_height) = menu::anchor_rect(self.menu_margins);
         let settings = IcedNewPopupSettings::new(
             surface,
@@ -1081,6 +1116,7 @@ impl Bar {
         let id = Id::unique();
         self.menu = Some(id);
         self.cursor = None;
+        self.read_updates();
         self.menu_unfold = if self.animates() {
             Unfold::opening(animated::clock())
         } else {
@@ -1088,7 +1124,7 @@ impl Bar {
         };
         // Only the menu takes the pointer: the transparent room for the shadow lies over the
         // bar, whose buttons stay reachable through it.
-        let (x, y, width, height) = menu::input_rect(self.menu_margins);
+        let (x, y, width, height) = menu::input_rect(self.menu_margins, self.game_mode);
         let region = RegionActionCB::new(move |region| {
             if let Err(error) = region.add(x, y, width, height) {
                 tracing::warn!(%error, "cannot limit the menu's input region");
@@ -1126,9 +1162,23 @@ impl Bar {
         }
         self.armed = None;
         let ran = match action {
-            Action::About | Action::Settings => {
-                // Control Room has no « À propos » page yet: both open its first page.
-                self.programs.start(crate::programs::CONTROL_ROOM);
+            Action::AskSherlock => {
+                crate::head::open_panel(self.head.launcher.clone());
+                Task::none()
+            }
+            Action::About | Action::Settings | Action::Updates => {
+                self.open_control_room(action.page());
+                Task::none()
+            }
+            Action::GameMode => {
+                // Windows open (or not known): the menu asks first, with its two buttons.
+                let open = self.desktop.as_ref().and_then(Desktop::open_windows);
+                if open != Some(0) {
+                    self.game_ask = true;
+                    self.cursor = Some(0);
+                    return Task::none();
+                }
+                self.quick.run_now(Power::GameMode);
                 Task::none()
             }
             Action::Lock => self
@@ -1143,6 +1193,10 @@ impl Bar {
                 self.quick.run_now(Power::LogOut);
                 Task::none()
             }
+            Action::Reboot => {
+                self.quick.run_now(Power::Reboot);
+                Task::none()
+            }
             Action::PowerOff => {
                 self.quick.run_now(Power::PowerOff);
                 Task::none()
@@ -1151,7 +1205,23 @@ impl Bar {
         ran.chain(self.close_menu())
     }
 
+    /// Back from the question of the game mode to the entries.
+    fn cancel_game_mode(&mut self) {
+        self.game_ask = false;
+        self.cursor = None;
+    }
+
+    /// Control Room, on `page` when there is one (in its window if it is already open).
+    fn open_control_room(&mut self, page: Option<&str>) {
+        let program = crate::programs::CONTROL_ROOM;
+        match page {
+            Some(page) => self.programs.start_with(program, &["--page", page]),
+            None => self.programs.start(program),
+        }
+    }
+
     fn close_menu(&mut self) -> Task<Message> {
+        self.game_ask = false;
         self.armed = None;
         self.cursor = None;
         if self.menu.is_some() && self.animates() {
@@ -1163,6 +1233,7 @@ impl Bar {
 
     /// Closes the popup of the menu at once.
     fn drop_menu(&mut self) -> Task<Message> {
+        self.game_ask = false;
         self.armed = None;
         self.cursor = None;
         self.menu_unfold = Unfold::default();
@@ -1249,7 +1320,7 @@ impl Bar {
         match which {
             Panel::Control => {
                 let battery = self.battery.flatten();
-                let quick = self.quick.view(&self.user, battery).map(Message::Quick);
+                let quick = self.quick.view(battery).map(Message::Quick);
                 let (width, height) = which.size();
                 let (_, full) = which.content_size();
                 if full <= height {
@@ -1555,25 +1626,84 @@ impl Bar {
         items
     }
 
+    /// Reads how many updates wait, for the badge of « Mises à jour ».
+    pub fn read_updates(&mut self) {
+        let path = self
+            .updates_state
+            .clone()
+            .unwrap_or_else(|| std::path::PathBuf::from("/var/lib/sherlockos-update/state"));
+        let waiting = std::fs::read_to_string(path)
+            .map(|state| menu::pending_updates(&state))
+            .unwrap_or(0);
+        self.updates_badge = if waiting == 0 {
+            String::new()
+        } else {
+            waiting.to_string()
+        };
+    }
+
     pub fn view_menu(&self) -> Element<'_, Message> {
         // Built inside the fade, for the colors its texts take when they are built.
         let panel = color::with_opacity(self.menu_unfold.opacity(), || {
             let mut entries = vec![
-                ui::menu_header(self.user.as_str(), strings::top_bar::SESSION_OPEN.get()),
+                mouse_area(ui::menu_header(
+                    self.user.as_str(),
+                    strings::top_bar::SESSION_OPEN.get(),
+                ))
+                .on_press(Message::OpenAccount)
+                .interaction(iced::mouse::Interaction::Pointer)
+                .into(),
                 ui::menu_separator(),
             ];
-            for (i, action) in Action::ALL.into_iter().enumerate() {
+            if self.game_ask {
+                // « Tes fenêtres ouvertes vont se fermer. » and its two buttons.
+                let ask = [
+                    (strings::top_bar::GAME_MODE_GO.get(), Message::GameModeGo),
+                    (
+                        strings::top_bar::GAME_MODE_CANCEL.get(),
+                        Message::GameModeCancel,
+                    ),
+                ];
+                entries[0] = ui::menu_header(
+                    strings::top_bar::GAME_MODE.get(),
+                    strings::top_bar::GAME_MODE_ASK.get(),
+                );
+                for (i, (label, message)) in ask.into_iter().enumerate() {
+                    let mut item =
+                        ui::menu_item(label, sherlock_ui::component::Trailing::None, Some(message));
+                    if self.cursor == Some(i) {
+                        item = ui::open(item);
+                    }
+                    entries.push(mouse_area(item).on_enter(Message::Hover(i)).into());
+                }
+                let panel = ui::menu(entries, metrics::MENU_WIDTH).height(Length::Fill);
+                return opaque(surface::shadowed(
+                    panel,
+                    metrics::MENU_RADIUS,
+                    Elevation::Menu,
+                ));
+            }
+            for (i, action) in Action::shown(self.game_mode).into_iter().enumerate() {
                 if action.starts_group() {
                     entries.push(ui::menu_separator());
                 }
                 let armed = self.armed.is_some_and(|(a, _)| a == action);
                 let label = if armed {
                     panels::text::CONFIRM.get()
+                } else if action == Action::AskSherlock {
+                    // What he is doing, read from his single state (lot A-32).
+                    crate::head::menu_label(self.head.state)
                 } else {
                     action.label()
                 };
                 let press = action.enabled().then_some(Message::Activate(action));
-                let mut item = ui::menu_item(label, action.trailing(), press);
+                let trailing = match action {
+                    Action::Updates if !self.updates_badge.is_empty() => {
+                        ui::Trailing::Badge(self.updates_badge.as_str())
+                    }
+                    _ => action.trailing(),
+                };
+                let mut item = ui::menu_item(label, trailing, press);
                 if self.cursor == Some(i) || armed {
                     item = ui::open(item);
                 }
@@ -1729,14 +1859,15 @@ mod tests {
         let _ = bar.update(Message::Focus(Direction::Previous));
         assert_eq!(bar.cursor, Some(0));
         let _ = bar.update(Message::MenuKey(menu::Key::Last));
-        assert_eq!(bar.cursor, Some(Action::ALL.len() - 1));
+        assert_eq!(bar.cursor, Some(Action::shown(false).len() - 1));
     }
 
     #[test]
     fn enter_activates_the_highlighted_entry_and_closes_the_menu() {
         let (mut bar, _) = with_menu();
         // « Verrouiller »: it runs at once.
-        let _ = bar.update(Message::Hover(2));
+        let lock = Action::ALL.iter().position(|a| *a == Action::Lock);
+        let _ = bar.update(Message::Hover(lock.unwrap_or_default()));
         let _ = bar.update(Message::MenuKey(menu::Key::Activate));
         assert!(!bar.menu_open());
         assert_eq!(bar.cursor, None);
@@ -1749,6 +1880,14 @@ mod tests {
     impl crate::programs::Start for Ran {
         fn start(&self, program: &str) -> std::io::Result<()> {
             self.0.lock().unwrap().push(program.to_owned());
+            Ok(())
+        }
+
+        fn start_with(&self, program: &str, args: &[&str]) -> std::io::Result<()> {
+            self.0
+                .lock()
+                .unwrap()
+                .push(format!("{program} {}", args.join(" ")).trim().to_owned());
             Ok(())
         }
     }
@@ -1773,12 +1912,63 @@ mod tests {
         record.0.lock().unwrap().clone()
     }
 
+    /// Lot A-32: the first entry opens Sherlock's panel through the launcher's service, and the
+    /// menu closes; his words in it follow his state.
+    #[test]
+    fn the_first_entry_opens_sherlock_s_panel() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let dir = std::env::temp_dir().join(format!("bar-menu-ask-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("launcher.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let (mut bar, _) = with_menu();
+        bar.head.launcher = Some(socket);
+        assert_eq!(Action::ALL[0], Action::AskSherlock);
+        let _ = bar.update(Message::Activate(Action::AskSherlock));
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        assert_eq!(line, "sherlock\n");
+        (&stream).write_all(b"ok\n").unwrap();
+        assert!(!bar.menu_open(), "the menu closes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_entry_says_what_sherlock_is_doing() {
+        use sherlock_state::State;
+        assert_eq!(
+            crate::head::menu_label(State::Rest),
+            Action::AskSherlock.label()
+        );
+        for state in [
+            State::Listening,
+            State::Thinking,
+            State::WaitingConsent,
+            State::Success,
+            State::Failure,
+            State::Alert,
+        ] {
+            let words = crate::head::menu_label(state);
+            assert!(words.starts_with("Sherlock"), "{state:?}: {words}");
+        }
+        assert_ne!(
+            crate::head::menu_label(State::Thinking),
+            crate::head::menu_label(State::Alert)
+        );
+    }
+
     #[test]
     fn settings_and_about_start_control_room() {
-        for action in [Action::Settings, Action::About] {
+        // « Réglages » opens its first page, « À propos » its About page.
+        for (action, started) in [
+            (Action::Settings, "control-room"),
+            (Action::About, "control-room --page about"),
+        ] {
             let (mut bar, record) = recorded();
             let _ = bar.update(Message::Activate(action));
-            assert_eq!(ran(&record), ["control-room"]);
+            assert_eq!(ran(&record), [started]);
             assert!(!bar.menu_open(), "the menu closes");
         }
         // The compositor's Super + comma starts the same program (lot Q-31).
@@ -1804,7 +1994,11 @@ mod tests {
         for page in [Some("network"), Some("sound"), Some("bluetooth"), None] {
             let (mut bar, record) = recorded();
             let _ = bar.update(Message::Quick(quick::Message::OpenSettings(page)));
-            assert_eq!(ran(&record), ["control-room"]);
+            let started = page.map_or_else(
+                || "control-room".to_owned(),
+                |p| format!("control-room --page {p}"),
+            );
+            assert_eq!(ran(&record), [started]);
         }
     }
 
@@ -1812,7 +2006,30 @@ mod tests {
     fn a_network_joined_from_the_settings_opens_its_page() {
         let (mut bar, record) = recorded();
         let _ = bar.update(Message::Quick(quick::Message::OpenNetworkSettings));
-        assert_eq!(ran(&record), ["control-room"]);
+        assert_eq!(ran(&record), ["control-room --page network"]);
+    }
+
+    /// The user's name at the top of the menu opens the users page of Control Room.
+    #[test]
+    fn the_user_opens_the_users_page() {
+        let (mut bar, record) = recorded();
+        let _ = bar.update(Message::OpenAccount);
+        assert_eq!(ran(&record), ["control-room --page users"]);
+        assert!(!bar.menu_open());
+    }
+
+    /// Every session action of the old control centre footer is in the menu.
+    #[test]
+    fn the_menu_holds_every_session_action() {
+        for action in [
+            Action::Lock,
+            Action::SwitchUser,
+            Action::LogOut,
+            Action::Reboot,
+            Action::PowerOff,
+        ] {
+            assert!(Action::ALL.contains(&action));
+        }
     }
 
     #[test]
@@ -1825,7 +2042,11 @@ mod tests {
 
     #[test]
     fn logging_out_and_powering_off_ask_a_second_click() {
-        for (action, command) in [(Action::LogOut, "LogOut"), (Action::PowerOff, "PowerOff")] {
+        for (action, command) in [
+            (Action::LogOut, "LogOut"),
+            (Action::Reboot, "Reboot"),
+            (Action::PowerOff, "PowerOff"),
+        ] {
             let (mut bar, record) = recorded();
             // The first click arms the entry, which then asks to click again; the menu stays.
             let _ = bar.update(Message::Activate(action));
@@ -1846,6 +2067,75 @@ mod tests {
         let _ = bar.update(Message::Activate(Action::PowerOff));
         let _ = bar.update(Message::MenuKey(menu::Key::Close));
         assert!(bar.armed.is_none() && ran(&record).is_empty());
+    }
+
+    fn desktop_with(windows: Option<usize>) -> Desktop {
+        use crate::source::workspaces::{Group, Workspace};
+        Desktop {
+            groups: vec![Group {
+                outputs: Vec::new(),
+                workspaces: vec![Workspace {
+                    id: String::from("1"),
+                    name: None,
+                    active: true,
+                    windows,
+                }],
+            }],
+            live: true,
+            ..Desktop::default()
+        }
+    }
+
+    /// « Mode jeu » (ADR 0062): at once on an empty desktop, a question while windows are open
+    /// or not known, with its two buttons.
+    #[test]
+    fn the_game_mode_asks_first_while_windows_are_open() {
+        let (mut bar, record) = recorded();
+        bar.game_mode = true;
+        let _ = bar.update(Message::Desktop(desktop_with(Some(0))));
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        assert_eq!(ran(&record), ["GameMode"]);
+        assert!(!bar.menu_open());
+
+        for windows in [Some(2), None] {
+            let (mut bar, record) = recorded();
+            bar.game_mode = true;
+            let _ = bar.update(Message::Desktop(desktop_with(windows)));
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            assert!(bar.game_ask && bar.menu_open(), "{windows:?}");
+            assert!(ran(&record).is_empty());
+            // « Annuler », or Escape: back to the entries, nothing ran.
+            let _ = bar.update(Message::GameModeCancel);
+            assert!(!bar.game_ask && bar.menu_open());
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            let _ = bar.update(Message::MenuKey(menu::Key::Close));
+            assert!(!bar.game_ask && bar.menu_open() && ran(&record).is_empty());
+            // « Passer en mode jeu », by its button or by the keyboard.
+            let _ = bar.update(Message::Activate(Action::GameMode));
+            let _ = bar.update(Message::GameModeGo);
+            assert_eq!(ran(&record), ["GameMode"]);
+            assert!(!bar.game_ask && !bar.menu_open());
+        }
+        let (mut bar, record) = recorded();
+        bar.game_mode = true;
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        assert_eq!(bar.cursor, Some(0));
+        let _ = bar.update(Message::MenuKey(menu::Key::Next));
+        assert_eq!(bar.cursor, Some(0));
+        let _ = bar.update(Message::MenuKey(menu::Key::Previous));
+        assert_eq!(bar.cursor, Some(1));
+        let _ = bar.update(Message::MenuKey(menu::Key::Activate));
+        assert!(!bar.game_ask && ran(&record).is_empty());
+        let _ = bar.update(Message::Activate(Action::GameMode));
+        let _ = bar.update(Message::MenuKey(menu::Key::Activate));
+        assert_eq!(ran(&record), ["GameMode"]);
+    }
+
+    #[test]
+    fn open_windows_are_counted_over_the_workspaces() {
+        assert_eq!(desktop_with(Some(3)).open_windows(), Some(3));
+        assert_eq!(desktop_with(None).open_windows(), None);
+        assert_eq!(Desktop::default().open_windows(), None);
     }
 
     #[test]

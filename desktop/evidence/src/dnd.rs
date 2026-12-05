@@ -684,7 +684,7 @@ impl Worker {
             .iter()
             .for_each(|t| source.offer(t.to_string()));
         source.set_actions(DndAction::Copy | DndAction::Move);
-        tracing::info!(files = count, offered = ?transfer::OFFERED, "drag started");
+        tracing::info!(files = count, serial, offered = ?transfer::OFFERED, "drag started");
         let icon = icon.and_then(|icon| self.icon_surface(&icon, qh));
         device.start_drag(Some(&source), surface, icon.as_ref(), serial);
         if let Some((old, old_icon)) = self.dragging.replace((source, icon)) {
