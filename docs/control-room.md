@@ -427,7 +427,7 @@ page opens and every 5 s while it stays open (`src/updates.rs`, `src/pages/updat
   a kernel would come with them, says to install the system's updates first); the firmware's
   « Installer… », which only arms: it says what happens (the machine's own at the next start,
   plugged in) and becomes « Confirmer l'installation », and only that second press runs
-  `fwupdmgr update --assume-yes --no-reboot-check` (fwupd asks polkit); « Applications », those of
+  `fwupdmgr update --assume-yes --no-reboot-check` (fwupd asks polkit), or, when the disk has a TPM2 token, `pkexec sherlockos-secure-boot firmware-update` (the same with a one-start bridge that keeps the TPM unlocking, `docs/secure-boot.md`); the text says the firmware installs at the next restart, not now; « Applications », those of
   Flatpak with a new version (`flatpak remote-ls --updates --app`), updated with the system. The
   drivers and the applications are read as the page opens and after an installation, not every
   5 s.

@@ -2037,6 +2037,7 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
         hardware_packages: tmp.0.join("hardware-packages").into_os_string(),
         hardware_install: "/usr/lib/sherlockos/sherlockos-hardware-install".into(),
         fwupdmgr: tmp.0.join("fwupdmgr").into_os_string(),
+        secure_boot: tmp.0.join("secure-boot").into_os_string(),
         flatpak: tmp.0.join("flatpak").into_os_string(),
     };
     let read = |app: &App| Message::Updates(Msg::Read(Box::new(updates::read(&app.updates.paths))));
@@ -2254,6 +2255,32 @@ fn the_updates_page_says_the_state_and_asks_the_service() {
     let _ = app.update(Message::Updates(Msg::FirmwareInstalled(how)));
     assert_eq!(app.updates.firmware, updates::Install::Done);
     app.updates.firmware = updates::Install::Idle;
+    // A disk that opens with the TPM2: pkexec runs the tool's firmware-update (the bridge, then
+    // fwupd as root), fwupd is not called from here.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let tool = tmp.0.join("secure-boot");
+        fs::write(
+            &tool,
+            "#!/bin/sh\nprintf 'encrypted=yes\\ntpm2_token=yes\\n'\n",
+        )
+        .expect("tool");
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).expect("executable");
+    }
+    let before = log(&tmp.0.join("fwupdmgr"));
+    assert_eq!(
+        updates::install_firmware(&app.updates.paths),
+        updates::Install::Done
+    );
+    assert_eq!(
+        log(&tmp.0.join("fwupdmgr")),
+        before,
+        "fwupd is the tool's job"
+    );
+    assert!(log(&pkexec).ends_with(&format!(
+        "{}\nfirmware-update\n",
+        tmp.0.join("secure-boot").display()
+    )));
     assert_eq!(
         crate::search::search("faille")[0].setting,
         Setting::SecurityFixes

@@ -19,6 +19,9 @@ The decision, its reasons and its limits: ADR 0059. Nothing changes on a machine
 | `check` | Every signature checked; those that fail listed, exit 1 |
 | `tpm-enroll` | The disk's key sealed in the TPM2 to PCR 7 (`systemd-cryptenroll --tpm2-pcrs=7`, a token already there replaced), the password read on standard input or asked; then `linux`'s initramfs built again |
 | `tpm-remove` | The TPM2 token taken off (`systemd-cryptenroll --wipe-slot=tpm2`): the password at each start |
+| `firmware-update` | `fwupdmgr update` run as root, after `tpm-bridge` when the disk has a TPM2 token (Control Room's « Installer » runs it through `pkexec`) |
+| `tpm-bridge` | A temporary second TPM2 token, sealed to no PCR, unlocked by the first (`systemd-cryptenroll --unlock-tpm2-device=auto --tpm2-pcrs=`); its slot and boot are noted in `tpm2-bridge` |
+| `tpm-reseal` | Run by `sherlockos-secure-boot-reseal.service` at the first start after the bridge: the token sealed again to the new PCR 7 and every older TPM2 token wiped, the bridge with them |
 
 Control Room runs `setup`, `tpm-enroll` and `tpm-remove` through `pkexec` (polkit action
 `org.sherlockos.secure-boot`, the administrator's password each time). `status` needs no
@@ -75,13 +78,47 @@ same, and the splash asks for the password when it changed (Secure Boot turned o
 a dbx update). The rescue entry (`linux-lts`, busybox) always asks for the password. Run
 `tpm-enroll` again after such a change.
 
+## A firmware update does not kill the TPM unlock
+
+A dbx (or other UEFI) update changes PCR 7: the token would stop opening the disk, and the
+password would be asked until `tpm-enroll` runs again. As BitLocker suspends its protection, the
+update goes through a one-start bridge (ADR 0059, addendum):
+
+1. **Before** installing, `firmware-update` (Control Room's « Installer » for firmware, one
+   password) opens the disk's header with the existing token and adds a second TPM2 token sealed
+   to no PCR. The slot is noted in `/var/lib/sherlockos/secure-boot/tpm2-bridge`. If this fails,
+   nothing is installed.
+2. fwupd installs. A failed or empty update removes the bridge's slot at once.
+3. At the **first start after**, the new PCR 7 does not match the first token, the bridge opens
+   the disk: no password. `sherlockos-secure-boot-reseal.service` (shipped enabled, it runs only
+   when the mark exists) seals a new token to this start's PCR 7, unlocked by the bridge, and
+   wipes every older TPM2 token, the bridge included. If sealing fails, it removes the bridge
+   alone; if even that fails, the mark stays and each start tries again, with a warning in the
+   journal from the third.
+
+What is automatic: the bridge, the re-sealing, the removal, and the failure cases above, for
+firmware installed through Control Room (`firmware-update`). `sherlockos-update` only lists
+firmware, it never installs it.
+
+What is not: a dbx or firmware update done by something else (`fwupdmgr` typed in a terminal,
+Windows Update, the firmware's own menu) changes PCR 7 with no bridge: the password is asked once
+and `tpm-enroll` seals again. Clearing the keys to run `setup` again loses the token as well.
+
+The cost, as with BitLocker's suspension: between the bridge and the next start, the disk opens
+on this machine's TPM whatever the boot chain is (the token has no PCR). A machine stolen and
+started in that window opens. The bridge exists for one start at most, and the window is closed
+by the restart the update needs anyway: Control Room says that the firmware installs at the next
+restart.
+
 ## The test
 
 `distro/packages/sherlockos/boot/tests/test-secure-boot.sh` (`just test-update`), on any machine
 with gpg, sbctl and GRUB stood in for: nothing done before `setup`, `setup` refused outside Setup
 Mode, GRUB built with its key and signed at both paths, every file signed with real OpenPGP
 signatures, the keys enrolled last with Microsoft's, a changed file found and signed again alone,
-another system's fallback path left, the TPM refused without Secure Boot.
+another system's fallback path left, the TPM refused without Secure Boot; the firmware bridge (a
+token or none, the bridge before fwupd, the re-sealing at the next start and not before, a failed
+update, a failing re-sealing), with `systemd-cryptenroll`, `cryptsetup` and `fwupdmgr` stood in for.
 
 `just test-secure-boot` (`distro/tests/secure-boot.sh`, CI job `image`): the disk starts on
 OVMF's Secure Boot firmware in Setup Mode (`BOOT_SECURE_BOOT=1` of `distro/tests/boot.sh`),

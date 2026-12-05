@@ -34,6 +34,8 @@ pub struct Paths {
     pub hardware_packages: OsString,
     pub hardware_install: OsString,
     pub fwupdmgr: OsString,
+    /// `sherlockos-secure-boot`: it installs the firmware when the disk opens with the TPM2.
+    pub secure_boot: OsString,
     pub flatpak: OsString,
 }
 
@@ -52,6 +54,7 @@ impl Default for Paths {
             hardware_packages: OsString::from("sherlockos-hardware-packages"),
             hardware_install: OsString::from("/usr/lib/sherlockos/sherlockos-hardware-install"),
             fwupdmgr: OsString::from("fwupdmgr"),
+            secure_boot: OsString::from("/usr/bin/sherlockos-secure-boot"),
             flatpak: OsString::from("flatpak"),
         }
     }
@@ -891,15 +894,30 @@ pub fn install_drivers(paths: &Paths) -> Install {
     }
 }
 
-/// Installs the new firmware with fwupd, once the user confirmed: fwupd asks polkit for the
-/// administrator's password itself; a firmware of the machine is applied at the next start.
+/// Installs the new firmware with fwupd, once the user confirmed; a firmware of the machine is
+/// applied at the next restart. When the disk opens with the TPM2, `sherlockos-secure-boot
+/// firmware-update` (through pkexec, the administrator's password once) does it, with a bridge
+/// that keeps the TPM2 unlocking over the PCR 7 change (ADR 0059); otherwise fwupd asks polkit
+/// for the password itself.
 pub fn install_firmware(paths: &Paths) -> Install {
-    let args = ["update", "--assume-yes", "--no-reboot-check"];
-    let status = Command::new(&paths.fwupdmgr)
-        .args(args)
+    let sealed = Command::new(&paths.secure_boot)
+        .arg("status")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .status();
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|out| {
+            out.status.success() && token_sealed(&String::from_utf8_lossy(&out.stdout))
+        });
+    let mut command = if sealed {
+        let mut command = Command::new(&paths.pkexec);
+        command.arg(&paths.secure_boot).arg("firmware-update");
+        command
+    } else {
+        let mut command = Command::new(&paths.fwupdmgr);
+        command.args(["update", "--assume-yes", "--no-reboot-check"]);
+        command
+    };
+    let status = command.stdin(Stdio::null()).stdout(Stdio::null()).status();
     match status.map(|s| s.code()) {
         // 2: nothing was left to install.
         Ok(Some(0 | 2)) => Install::Done,
@@ -908,6 +926,11 @@ pub fn install_firmware(paths: &Paths) -> Install {
             Install::Failed
         }
     }
+}
+
+/// Whether the disk has a TPM2 token, as `sherlockos-secure-boot status` prints it.
+fn token_sealed(status: &str) -> bool {
+    status.lines().any(|line| line.trim() == "tpm2_token=yes")
 }
 
 /// Starts the unit of `action`, without waiting for it: polkit lets the active user.
@@ -942,6 +965,13 @@ fn systemctl(paths: &Paths, args: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_token_is_read_from_the_status() {
+        assert!(token_sealed("encrypted=yes\ntpm2_token=yes\n"));
+        assert!(!token_sealed("encrypted=yes\ntpm2_token=no\n"));
+        assert!(!token_sealed(""));
+    }
 
     #[test]
     fn the_settings_are_read_by_the_script_s_rules() {
