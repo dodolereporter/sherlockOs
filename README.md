@@ -89,7 +89,8 @@ edges, and keep backups.
 | --- | --- | --- |
 | `v2027.0.0-beta.1` | 30 November 2026 | The first public preview: the desktop, Evidence, Control Room, Sherlock, the installer (erase a disk or install beside Windows, encryption optional), automatic updates |
 | `v2027.0.0-beta.2` | 1 December 2026 | One install key that installs from the network, the Sherlock app, a fuller Control Room, NVIDIA cards, switching user, Secure Boot and the TPM chip, modules; see its notes |
-| Beta 3 | Planned | Steam and Proton, game mode, the Lab (sandboxes and project templates) |
+| `v2027.0.0-beta.3` | 5 December 2026 | The game mode, Inquiry the terminal, Sherlock everywhere on the desktop, drivers by component, keyboard lighting and battery charge limit, every text rewritten; see its notes |
+| Beta 4 | Planned | The Lab (sandboxes and project templates), the SherlockOS store, more game sources (Epic, GOG, Minecraft launchers) |
 
 Each release has its notes, in English and in French, on the
 [releases page](https://github.com/sherlock-kernel/SherlockOS/releases) and in
@@ -102,10 +103,16 @@ Each release has its notes, in English and in French, on the
   fractional scaling), the top bar with its global menu and control centre, the dock, the launcher
   and the apps view, notifications, the clipboard history, the login screen and the lock screen
   with Sherlock in 3D, switching user without closing the other session.
+- **The game mode**: a session of its own for a screen and a controller, with Steam behind our
+  interface, installs you control, Proton per game, the dedicated graphics card, a quick access
+  menu, and Sherlock's "Make it compatible" (never around an anti-cheat).
+- **Inquiry**, the terminal: tabs, split panes, command blocks, and Sherlock under a failed
+  command.
 - **Evidence**, the file manager: tabs, preview, search, colour tags, Git status per file.
 - **Control Room**, the settings: displays, sound, network, Bluetooth, energy, appearance, dock,
   bar, keyboard, touchpad, language and region, lock, clipboard, accessibility, default apps,
-  containers, games and graphics card, updates, users, Sherlock, about.
+  containers, games and graphics card, updates, recommendations, drivers, keyboard lighting,
+  users, Sherlock, about.
 - **Sherlock**: his panel in the launcher and his own app, with conversations grouped in
   projects, his plan before he acts, attached files and the log of what he did; MCP servers for
   windows, files, containers, packages, services, settings, games, notifications, memory, the
@@ -113,7 +120,7 @@ Each release has its notes, in English and in French, on the
 - **The system**: Arch Linux, the `linux` and `linux-lts` kernels, btrfs with snapshots you can
   start from the boot menu, SherlockOS's boot menu and splash, an encrypted disk if you choose it
   (LUKS2, with a recovery key), PipeWire, NetworkManager, firmware and microcode for common
-  machines, Firefox, the Kitty terminal, Flatpak with Flathub, a text editor, a PDF reader, an
+  machines, Firefox, Inquiry and Kitty, Flatpak with Flathub, a text editor, a PDF reader, an
   image viewer, mpv and printing.
 
 ## Installing
@@ -176,9 +183,9 @@ ticked:
 
 | Part | What it brings |
 | --- | --- |
-| Base | The system, the desktop, Evidence, Control Room, Sherlock, Firefox, Kitty, Flatpak with Flathub |
+| Base | The system, the desktop, Evidence, Control Room, Sherlock, Inquiry, Firefox, Kitty, Flatpak with Flathub |
 | Office | LibreOffice, the text editor, the PDF reader, the image viewer, mpv, printing; WPS Office as an option, from Flathub |
-| Gaming | Steam and the 32-bit libraries, the game scheduler; later the game mode |
+| Gaming | The game mode, Steam and the 32-bit libraries, the game scheduler, MangoHud |
 | Development | Docker Engine, Compose and Buildx, Git, the build tools; later the sandboxes and the Lab |
 | Creation | GIMP, Krita, Inkscape, Kdenlive, Audacity |
 

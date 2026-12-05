@@ -96,7 +96,8 @@ portables. Attends-toi à quelques imperfections, et garde des sauvegardes.
 | --- | --- | --- |
 | `v2027.0.0-beta.1` | 30 novembre 2026 | La première préversion publique : le bureau, Evidence, Control Room, Sherlock, l'installeur (effacer un disque ou installer à côté de Windows, chiffrement au choix), les mises à jour automatiques |
 | `v2027.0.0-beta.2` | 1er décembre 2026 | Une seule clé d'installation, qui installe depuis le réseau, l'app Sherlock, un Control Room plus complet, les cartes NVIDIA, le changement d'utilisateur, Secure Boot et la puce TPM, les modules ; voir ses notes |
-| Bêta 3 | Prévue | Steam et Proton, le mode jeu, le Labo (bacs à sable et modèles de projet) |
+| `v2027.0.0-beta.3` | 5 décembre 2026 | Le mode jeu, Inquiry le terminal, Sherlock partout sur le bureau, les pilotes par composant, l'éclairage du clavier et la limite de charge, tous les textes réécrits ; voir ses notes |
+| Bêta 4 | Prévue | Le Labo (bacs à sable et modèles de projet), la boutique de SherlockOS, d'autres sources de jeux (Epic, GOG, lanceurs Minecraft) |
 
 Chaque version a ses notes, en anglais et en français, sur la
 [page des versions](https://github.com/sherlock-kernel/SherlockOS/releases) et dans
@@ -110,12 +111,17 @@ Chaque version a ses notes, en anglais et en français, sur la
   son centre de contrôle, le dock, le lanceur et la vue des applications, les notifications,
   l'historique du presse-papiers, l'écran de connexion et l'écran de verrouillage avec Sherlock
   en 3D, le changement d'utilisateur sans fermer l'autre session.
+- **Le mode jeu** : une session à part pour un écran et une manette, avec Steam derrière notre
+  interface, des installations que tu contrôles, Proton par jeu, la carte graphique dédiée, un
+  menu d'accès rapide, et « Rendre compatible » de Sherlock (jamais en contournant un anti-triche).
+- **Inquiry**, le terminal : onglets, panneaux côte à côte, blocs de commande, et Sherlock sous
+  une commande qui échoue.
 - **Evidence**, le gestionnaire de fichiers : onglets, aperçu, recherche, étiquettes de couleur,
   état Git de chaque fichier.
 - **Control Room**, les réglages : écrans, son, réseau, Bluetooth, énergie, apparence, dock,
   barre, clavier, pavé tactile, langue et région, verrouillage, presse-papiers, accessibilité,
-  applications par défaut, conteneurs, jeu et carte graphique, mises à jour, utilisateurs,
-  Sherlock, à propos.
+  applications par défaut, conteneurs, jeu et carte graphique, mises à jour, recommandations,
+  pilotes, éclairage du clavier, utilisateurs, Sherlock, à propos.
 - **Sherlock** : son panneau dans le lanceur et son app à lui, avec les conversations rangées en
   projets, son plan avant d'agir, les fichiers joints et le journal de ce qu'il a fait ; des
   serveurs MCP pour les fenêtres, les fichiers, les conteneurs, les paquets, les services, les
@@ -124,7 +130,7 @@ Chaque version a ses notes, en anglais et en français, sur la
 - **Le système** : Arch Linux, les noyaux `linux` et `linux-lts`, btrfs avec des instantanés que
   tu peux démarrer depuis le menu de démarrage, le menu de démarrage et l'écran de démarrage de
   SherlockOS, un disque chiffré si tu le choisis (LUKS2, avec une clé de récupération), PipeWire,
-  NetworkManager, les firmwares et le microcode des machines courantes, Firefox, le terminal
+  NetworkManager, les firmwares et le microcode des machines courantes, Firefox, Inquiry et
   Kitty, Flatpak avec Flathub, un éditeur de texte, un lecteur de PDF, une visionneuse d'images,
   mpv et l'impression.
 
@@ -191,9 +197,9 @@ te les propose, Bureautique cochée :
 
 | Partie | Ce qu'elle apporte |
 | --- | --- |
-| Socle | Le système, le bureau, Evidence, Control Room, Sherlock, Firefox, Kitty, Flatpak avec Flathub |
+| Socle | Le système, le bureau, Evidence, Control Room, Sherlock, Inquiry, Firefox, Kitty, Flatpak avec Flathub |
 | Bureautique | LibreOffice, l'éditeur de texte, le lecteur de PDF, la visionneuse d'images, mpv, l'impression ; WPS Office en option, depuis Flathub |
-| Jeux | Steam et les bibliothèques 32 bits, l'ordonnanceur de jeux ; plus tard le mode jeu |
+| Jeux | Le mode jeu, Steam et les bibliothèques 32 bits, l'ordonnanceur de jeux, MangoHud |
 | Développement | Docker Engine, Compose et Buildx, Git, les outils de compilation ; plus tard les bacs à sable et le Labo |
 | Création | GIMP, Krita, Inkscape, Kdenlive, Audacity |
 
