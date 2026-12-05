@@ -148,6 +148,7 @@ fn new_view() -> View {
     View::new(catalog(), Arc::new(launcher::launch::spawn_with))
         .with_backdrop_loader(app::session_backdrop())
         .with_recents_file(recents::file(|key| std::env::var_os(key)))
+        .with_gpu_run(launcher::apps::Apps::detect_gpu_run())
 }
 
 fn namespace() -> String {

@@ -55,6 +55,11 @@ pub mod top_bar {
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
     pub const LOCK: Tr = Tr("bar-lock");
+    /// « Mode jeu » (ADR 0062), the question asked while windows are open, and its two buttons.
+    pub const GAME_MODE: Tr = Tr("bar-game-mode");
+    pub const GAME_MODE_ASK: Tr = Tr("bar-game-mode-ask");
+    pub const GAME_MODE_GO: Tr = Tr("bar-game-mode-go");
+    pub const GAME_MODE_CANCEL: Tr = Tr("bar-game-mode-cancel");
     /// « Changer d'utilisateur » (ADR 0056, lot D-24p).
     pub const SWITCH_USER: Tr = Tr("bar-switch-user");
     pub const LOG_OUT: Tr = Tr("bar-log-out");

@@ -74,7 +74,7 @@ _target="${SHERLOCKOS_CARGO_TARGET_DIR:-target}"
 _programs=(
   compositor bar dock launcher apps clipboard-panel companion notifications lock autostart
   evidence control-room portal sherlockd toolkit-theme greeter install-engine installer
-  sherlock-app sherlock-conversations games-app terminal
+  sherlock-app sherlock-conversations games-app gpu-run terminal
 )
 
 prepare() {
@@ -147,7 +147,7 @@ package_sherlockos-shell() {
   )
   backup=(etc/pam.d/sherlockos-lock)
   cd "sherlockos-$pkgver"
-  _install_programs bar dock launcher sherlockos-apps sherlockos-clipboard sherlockos-companion \
+  _install_programs bar dock launcher sherlockos-apps sherlockos-gpu-run sherlockos-clipboard sherlockos-companion \
     notifications sherlockos-lock sherlockos-autostart sherlock-app sherlock-conversations \
     sherlockos-games
   install -Dm755 desktop/compositor/session/sherlockos-session \

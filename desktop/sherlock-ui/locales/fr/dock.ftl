@@ -3,6 +3,7 @@
 dock-sherlock = Sherlock
 dock-open = Ouvrir
 dock-new-window = Nouvelle fenêtre
+dock-on-dedicated-gpu = Lancer avec la carte graphique dédiée
 dock-keep = Garder dans le Dock
 dock-unpin = Retirer du Dock
 dock-applications = Applications

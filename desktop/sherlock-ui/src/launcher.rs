@@ -247,6 +247,10 @@ pub mod text {
     pub const POWER_OFF: Tr = Tr("launcher-power-off");
     pub const POWER_OFF_LINE: Tr = Tr("launcher-power-off-line");
     pub const POWER_OFF_WORDS: Tr = Tr("launcher-power-off-words");
+    /// « Mode jeu » (ADR 0062): title, line (what happens to the open windows) and words.
+    pub const GAME_MODE: Tr = Tr("launcher-game-mode");
+    pub const GAME_MODE_LINE: Tr = Tr("launcher-game-mode-line");
+    pub const GAME_MODE_WORDS: Tr = Tr("launcher-game-mode-words");
     /// The line of « Se déconnecter », « Redémarrer » and « Éteindre » after a first Enter.
     pub const CONFIRM: Tr = Tr("launcher-confirm");
 
@@ -269,17 +273,20 @@ pub enum Glyph {
     LogOut,
     Reboot,
     PowerOff,
+    /// « Mode jeu » (ADR 0062).
+    Gamepad,
     File,
     Folder,
 }
 
 impl Glyph {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Calculator,
         Self::Lock,
         Self::LogOut,
         Self::Reboot,
         Self::PowerOff,
+        Self::Gamepad,
         Self::File,
         Self::Folder,
     ];
@@ -295,6 +302,7 @@ impl Glyph {
             Self::Reboot => "M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4",
             // The « Éteindre » button of the board's quick settings.
             Self::PowerOff => "M12 4v8M7.5 7a7 7 0 1 0 9 0",
+            Self::Gamepad => crate::icon::Icon::Gamepad.path(),
             Self::File => crate::icon::Icon::Document.path(),
             Self::Folder => crate::icon::Icon::Folder.path(),
         }
@@ -305,7 +313,7 @@ impl Glyph {
     pub const fn is_system(self) -> bool {
         matches!(
             self,
-            Self::Lock | Self::LogOut | Self::Reboot | Self::PowerOff
+            Self::Lock | Self::LogOut | Self::Reboot | Self::PowerOff | Self::Gamepad
         )
     }
 

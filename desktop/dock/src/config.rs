@@ -23,9 +23,9 @@ pub const EVIDENCE: &str = "evidence";
 /// Desktop file id of Inquiry, our terminal: `desktop/terminal/inquiry.desktop` (lot T-01).
 pub const INQUIRY: &str = "inquiry";
 
-/// Files (Evidence, ours), terminal (Inquiry, ours), editor, browser, games: the left part of the Dock board,
-/// with what is installed.
-const ROLES: [Role; 5] = [
+/// Files (Evidence, ours), terminal (Inquiry, ours), editor, browser: the left part of the Dock
+/// board, with what is installed. No games slot: the games belong to the game mode (ADR 0062).
+const ROLES: [Role; 4] = [
     Role {
         ours: Some(EVIDENCE),
         mime: Some("inode/directory"),
@@ -50,12 +50,6 @@ const ROLES: [Role; 5] = [
         preferred: &[],
         category: Some("WebBrowser"),
     },
-    Role {
-        ours: None,
-        mime: None,
-        preferred: &["steam", "com.valvesoftware.Steam"],
-        category: None,
-    },
 ];
 
 /// Pinned applications without configuration: for each role, our own application, else the
@@ -64,7 +58,11 @@ const ROLES: [Role; 5] = [
 /// most. Evidence comes before the file manager `mimeapps` names: on a desktop installed
 /// beside another one, `inode/directory` often goes to Nautilus or Dolphin.
 pub fn defaults(catalog: &Catalog, mimeapps: &KeyFile) -> Vec<String> {
-    let usable = |id: &str| catalog.get(id).filter(|e| !e.no_display);
+    let usable = |id: &str| {
+        catalog
+            .get(id)
+            .filter(|e| !e.no_display && !e.is_game_related())
+    };
     let mut pinned: Vec<String> = Vec::new();
     for role in &ROLES {
         let own = role.ours.and_then(usable);
@@ -77,10 +75,11 @@ pub fn defaults(catalog: &Catalog, mimeapps: &KeyFile) -> Vec<String> {
         let preferred = || role.preferred.iter().find_map(|id| usable(id));
         let by_category = || {
             role.category.and_then(|category| {
-                catalog
-                    .entries
-                    .iter()
-                    .find(|e| !e.no_display && e.categories.iter().any(|c| c == category))
+                catalog.entries.iter().find(|e| {
+                    !e.no_display
+                        && !e.is_game_related()
+                        && e.categories.iter().any(|c| c == category)
+                })
             })
         };
         let chosen: Option<&DesktopEntry> = own
@@ -134,6 +133,26 @@ mod tests {
         assert_eq!(pinned[3], "org.example.OtherBrowser");
         // A hidden application is never picked.
         assert!(!pinned.iter().any(|id| id == "example-hidden"));
+    }
+
+    #[test]
+    fn the_defaults_have_no_games_slot_and_never_pick_a_game() {
+        let data = std::env::temp_dir().join(format!("dock-no-games-{}", std::process::id()));
+        let applications = data.join("applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        for (file, categories) in [
+            ("steam.desktop", "Network;FileTransfer;Game;"),
+            ("com.valvesoftware.Steam.desktop", "Network;"),
+            ("odd-terminal.desktop", "System;TerminalEmulator;Game;"),
+        ] {
+            let text = format!(
+                "[Desktop Entry]\nType=Application\nName=X\nExec=x\nCategories={categories}\n"
+            );
+            std::fs::write(applications.join(file), text).unwrap();
+        }
+        let catalog = Catalog::load(std::slice::from_ref(&data));
+        assert!(defaults(&catalog, &KeyFile::default()).is_empty());
+        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]

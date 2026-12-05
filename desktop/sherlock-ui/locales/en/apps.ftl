@@ -13,7 +13,6 @@ apps-productivity = Productivity
 apps-creativity = Creativity
 apps-development = Development
 apps-internet = Internet
-apps-games = Games
 apps-multimedia = Multimedia
 apps-utilities = Utilities
 apps-system = System

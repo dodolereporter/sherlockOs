@@ -12,6 +12,17 @@ use crate::launch::LaunchError;
 use crate::search::fold;
 use crate::source::{Action, Command, Hit, Power, Query, Source, Tile};
 
+/// The script that switches between the desktop and the game mode (ADR 0062).
+pub const MODE_PROGRAM: &str = "sherlockos-mode";
+
+/// `sherlockos-mode`, when it is installed beside the session's programs (the folder `var`
+/// gives for `SHERLOCKOS_BIN`): without it the game mode is not offered.
+pub fn game_mode_program(var: impl Fn(&str) -> Option<OsString>) -> Option<std::path::PathBuf> {
+    var("SHERLOCKOS_BIN")
+        .map(|dir| std::path::Path::new(&dir).join(MODE_PROGRAM))
+        .filter(|path| path.is_file())
+}
+
 /// What runs a session command.
 pub trait Session: Send + Sync {
     fn run(&self, power: Power) -> Result<(), LaunchError>;
@@ -41,6 +52,16 @@ impl Systemd {
             Power::LogOut => ("loginctl", vec!["terminate-session".into(), session()]),
             Power::Reboot => ("systemctl", vec!["reboot".into()]),
             Power::PowerOff => ("systemctl", vec!["poweroff".into()]),
+            Power::GameMode => {
+                let program = game_mode_program(|key| std::env::var_os(key))
+                    .unwrap_or_else(|| MODE_PROGRAM.into());
+                return Command {
+                    program: program.into_os_string(),
+                    args: vec!["game".into()],
+                    dir: None,
+                    app: None,
+                };
+            }
         };
         Command {
             program: program.into(),
@@ -155,7 +176,14 @@ pub struct System {
 }
 
 impl System {
+    /// The commands of this session: « Mode jeu » only when `sherlockos-mode` is installed.
     pub fn new(placement: Placement) -> Self {
+        let game = game_mode_program(|key| std::env::var_os(key)).is_some();
+        Self::with_game_mode(placement, game)
+    }
+
+    /// The commands, with « Mode jeu » when `game_mode`.
+    pub fn with_game_mode(placement: Placement, game_mode: bool) -> Self {
         let command = |power| {
             let (title, _, _) = describe(power);
             let words = match power {
@@ -163,6 +191,7 @@ impl System {
                 Power::LogOut => text::LOG_OUT_WORDS,
                 Power::Reboot => text::REBOOT_WORDS,
                 Power::PowerOff => text::POWER_OFF_WORDS,
+                Power::GameMode => text::GAME_MODE_WORDS,
             };
             (power, fold(title), words.get().split_whitespace().collect())
         };
@@ -170,6 +199,7 @@ impl System {
             placement,
             commands: [Power::Lock, Power::LogOut, Power::Reboot, Power::PowerOff]
                 .into_iter()
+                .chain(game_mode.then_some(Power::GameMode))
                 .map(command)
                 .collect(),
         }
@@ -192,6 +222,11 @@ pub fn describe(power: Power) -> (&'static str, &'static str, Glyph) {
             text::POWER_OFF.get(),
             text::POWER_OFF_LINE.get(),
             Glyph::PowerOff,
+        ),
+        Power::GameMode => (
+            text::GAME_MODE.get(),
+            text::GAME_MODE_LINE.get(),
+            Glyph::Gamepad,
         ),
     }
 }
@@ -285,5 +320,51 @@ mod refusal_tests {
             self.program = program.into();
             self
         }
+    }
+}
+
+#[cfg(test)]
+mod game_mode_tests {
+    use super::*;
+
+    fn titles(system: &System, query: &str) -> Vec<String> {
+        system
+            .search(&Query::new(query), 10)
+            .into_iter()
+            .map(|h| h.title)
+            .collect()
+    }
+
+    #[test]
+    fn game_mode_is_found_by_its_words_only_when_it_is_installed() {
+        let with = System::with_game_mode(Placement::ByKeyword, true);
+        for word in ["jeu", "jeux", "game", "games", "steam"] {
+            assert_eq!(titles(&with, word), [text::GAME_MODE.get()], "{word}");
+        }
+        let without = System::with_game_mode(Placement::ByKeyword, false);
+        assert!(titles(&without, "jeu").is_empty());
+        assert!(titles(&without, "steam").is_empty());
+    }
+
+    #[test]
+    fn game_mode_is_found_by_its_name_and_asks_to_confirm() {
+        let system = System::with_game_mode(Placement::ByName, true);
+        assert_eq!(titles(&system, "mode"), [text::GAME_MODE.get()]);
+        assert!(Power::GameMode.needs_confirmation());
+    }
+
+    #[test]
+    fn game_mode_runs_the_script_beside_the_session_programs() {
+        let dir = std::env::temp_dir().join(format!("launcher-mode-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let var = |_: &str| Some(dir.clone().into_os_string());
+        assert_eq!(game_mode_program(var), None);
+        let script = dir.join(MODE_PROGRAM);
+        let _ = std::fs::write(&script, "");
+        assert_eq!(game_mode_program(var), Some(script));
+        let _ = std::fs::remove_dir_all(&dir);
+        let command = Systemd::default().command(Power::GameMode);
+        assert!(command.program.to_string_lossy().ends_with(MODE_PROGRAM));
+        assert_eq!(command.args, ["game"]);
     }
 }

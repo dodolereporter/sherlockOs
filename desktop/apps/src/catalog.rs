@@ -91,7 +91,7 @@ impl Catalog {
     /// Reads the applications under `dirs`, as the launcher does: names in `locales`, no
     /// `NoDisplay`, `Hidden` or missing `TryExec`, a terminal for `Terminal=true`.
     pub fn load(dirs: &Dirs, locales: &[String], terminal: Option<Vec<OsString>>) -> Self {
-        Self::new(Apps::load(dirs, locales, terminal))
+        Self::new(Apps::load(dirs, locales, terminal).with_gpu_run(Apps::detect_gpu_run()))
     }
 
     pub fn tiles(&self) -> &[Tile] {

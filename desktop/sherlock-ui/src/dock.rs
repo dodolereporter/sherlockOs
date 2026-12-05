@@ -170,6 +170,8 @@ pub mod text {
     pub const SHERLOCK: Tr = Tr("dock-sherlock");
     pub const OPEN: Tr = Tr("dock-open");
     pub const NEW_WINDOW: Tr = Tr("dock-new-window");
+    /// « Lancer avec la carte graphique dédiée »: also in the menu of the applications view.
+    pub const ON_DEDICATED_GPU: Tr = Tr("dock-on-dedicated-gpu");
     pub const KEEP: Tr = Tr("dock-keep");
     pub const UNPIN: Tr = Tr("dock-unpin");
     /// The button that opens the applications view (D-41), in its label and menu.
