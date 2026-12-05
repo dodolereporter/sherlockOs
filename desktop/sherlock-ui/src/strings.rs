@@ -54,6 +54,8 @@ pub mod top_bar {
     pub const SHERLOCK_ALERT: Tr = Tr("bar-sherlock-alert");
     pub const ABOUT: Tr = Tr("bar-about");
     pub const SETTINGS: Tr = Tr("bar-settings");
+    /// « Mises à jour »: opens Control Room's updates page, with a badge when some wait.
+    pub const UPDATES: Tr = Tr("bar-updates");
     pub const LOCK: Tr = Tr("bar-lock");
     /// « Mode jeu » (ADR 0062), the question asked while windows are open, and its two buttons.
     pub const GAME_MODE: Tr = Tr("bar-game-mode");

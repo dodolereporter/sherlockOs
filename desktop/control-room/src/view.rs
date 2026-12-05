@@ -196,12 +196,16 @@ impl App {
             }
         }
         let (vertical, side) = cr::SIDEBAR_PADDING;
-        container(scroll(nav).height(Length::Fill))
-            .width(cr::SIDEBAR_WIDTH)
-            .height(Length::Fill)
-            .padding([vertical, side])
-            .style(style)
-            .into()
+        container(
+            scroll(nav)
+                .height(Length::Fill)
+                .fade_end(color::palette().sidebar),
+        )
+        .width(cr::SIDEBAR_WIDTH)
+        .height(Length::Fill)
+        .padding([vertical, side])
+        .style(style)
+        .into()
     }
 
     /// What the sidebar counts after a page's name: the checks of « Recommandations » that ask

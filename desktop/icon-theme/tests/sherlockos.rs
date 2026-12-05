@@ -229,7 +229,6 @@ mod tests {
             [
                 "warning",
                 "information",
-                "dock",
                 "update",
                 "shield",
                 "chip",

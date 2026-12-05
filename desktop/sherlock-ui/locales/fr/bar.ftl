@@ -16,6 +16,7 @@ bar-ask-sherlock = Demander à Sherlock
 bar-sherlock-alert = Sherlock a repéré un souci
 bar-about = À propos de cet ordinateur
 bar-settings = Réglages
+bar-updates = Mises à jour
 bar-lock = Verrouiller
 bar-game-mode = Mode jeu
 bar-game-mode-ask = Tes fenêtres ouvertes vont se fermer.

@@ -14,6 +14,8 @@ pub const CONTROL_ROOM: &str = "control-room";
 pub const SWITCH_USER: &str = "sherlockos-switch-user";
 /// Its « À propos » page, opened by the Sherlock menu.
 pub const ABOUT_PAGE: &str = "about";
+/// Its updates page, opened by « Mises à jour » of the Sherlock menu.
+pub const UPDATES_PAGE: &str = "updates";
 /// Its users page, opened by the user's name at the top of the Sherlock menu.
 pub const USERS_PAGE: &str = "users";
 /// Its network page, for a network the bar cannot join (lot D-26n).

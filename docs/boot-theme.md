@@ -74,8 +74,8 @@ The entries are cards filled by a faint white (4 %) with a 1 px outline, the cho
 with a slightly larger radius (nine-piece pictures rendered at the scale, `item_*.png` and
 `select_*.png`). The countdown is a text (« Starting automatically in 3 s ») and, above it, a
 `progress_bar` with the same `__timeout__` id: a pill of 10 px (at scale 1) whose track
-(`bar_*.png`) and fill (`hl_*.png`) are nine-piece pictures of one shape, the fill laid over the
-track (`highlight_overlay`), so that its end stays rounded as it shrinks. The icons are the
+(`bar_*.png`, faint white) and fill (`hl_*.png`, the board's green `#85C595`) are nine-piece
+pictures of one shape, the fill laid over the track (`highlight_overlay`), so that its end stays rounded as it shrinks. The icons are the
 author's, reduced by area averaging from 1254 px pictures (`The icons` below); they are not
 resampled again.
 

@@ -520,7 +520,9 @@ pub fn view<'a, M: Clone + sherlock_ui::sherlock::markdown::Actions + 'a>(
             .width(Length::Fill);
         return column![header, notes].height(Length::Fill).into();
     }
+    let on_content = field.on_content;
     let talk = sherlock_ui::scroll::scroll(body)
+        .on_scroll(move |viewport| on_content(viewport.content_bounds().height))
         .anchor_bottom()
         .height(Length::Fill)
         .width(Length::Fill);
@@ -557,6 +559,8 @@ pub struct Field<'a, M> {
     pub id: iced::widget::Id,
     /// « Continuer dans Sherlock » (lots A-28h, A-31).
     pub on_continue: M,
+    /// The height of the conversation, told each time it changes: the panel fits it.
+    pub on_content: Box<dyn Fn(f32) -> M + 'a>,
 }
 
 /// The journal in the panel (lot A-19d): its entries when it shows, newest first, whether all

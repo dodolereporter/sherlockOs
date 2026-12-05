@@ -453,6 +453,8 @@ pub enum Trailing<'a> {
     Submenu,
     /// Active choice.
     Checked,
+    /// A green badge, such as the number of updates waiting.
+    Badge(&'a str),
 }
 
 /// Menu entry 30 high, across the full width of the menu.
@@ -490,6 +492,7 @@ pub fn menu_item_with<'a, Message: Clone + 'a>(
             color::palette().accent_text,
         )
         .into(),
+        Trailing::Badge(count) => badge(count, theme::Tone::Success, false),
     };
     // A label too long for the menu ends with « … », before what follows it.
     let label = ellipsis(label).width(Length::Fill);
@@ -1085,12 +1088,17 @@ pub fn battery<'a, Message: 'a>(
     line.into()
 }
 
-/// Menu header: the color logo in its night blue square, title and subtitle.
+/// Menu header: Sherlock's head in its tile, title and subtitle.
 pub fn menu_header<'a, Message: 'a>(
     title: impl text::IntoFragment<'a>,
     subtitle: &'a str,
 ) -> Element<'a, Message> {
-    let avatar = logo_square(Logo::Color, metrics::MENU_AVATAR);
+    let avatar = svg(svg::Handle::from_memory(
+        crate::app_icon::AppIcon::Sherlock.svg().as_bytes(),
+    ))
+    .width(metrics::MENU_AVATAR)
+    .height(metrics::MENU_AVATAR)
+    .opacity(color::opacity());
     let subtitle = text(subtitle)
         .font(typography::UI)
         .size(typography::SMALL_SIZE)

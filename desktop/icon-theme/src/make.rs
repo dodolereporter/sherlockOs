@@ -544,6 +544,7 @@ pub fn interface_icons(folder: &Path, out: &Path) -> Result<Vec<String>> {
     let mut made = Vec::new();
     for name in Icon::ALL.iter().filter_map(|i| i.picture_name()) {
         let picture = source_picture(&folder.join(format!("{name}.png")))?;
+        let picture = fitted(&picture).unwrap_or(picture);
         for side in PICTURE_SIDES {
             let dir = out.join(side.to_string());
             fs::create_dir_all(&dir)?;
@@ -552,6 +553,34 @@ pub fn interface_icons(folder: &Path, out: &Path) -> Result<Vec<String>> {
         made.push(name.to_owned());
     }
     Ok(made)
+}
+
+/// Share of the 24 grid the longer side of a picture icon takes: the room of the icons drawn on
+/// the grid, so that the pictures (the dock, the bar, the shield...) show at the same optical
+/// size, whatever margin their drawing left on its canvas.
+const PICTURE_ROOM: f32 = 20.0 / 24.0;
+
+/// `picture`'s drawing cut out and centred on a transparent canvas of the same size, its longer
+/// side at `PICTURE_ROOM` of it.
+fn fitted(picture: &RgbaImage) -> Option<RgbaImage> {
+    let (x, y, w, h) = drawing(picture)?;
+    let cut = imageops::crop_imm(picture, x, y, w, h).to_image();
+    let side = picture.width();
+    let room = side as f32 * PICTURE_ROOM;
+    let scale = room / w.max(h) as f32;
+    let (width, height) = (
+        ((w as f32 * scale).round() as u32).max(1),
+        ((h as f32 * scale).round() as u32).max(1),
+    );
+    let sized = imageops::resize(&cut, width, height, imageops::FilterType::Lanczos3);
+    let mut canvas = RgbaImage::new(side, side);
+    imageops::overlay(
+        &mut canvas,
+        &sized,
+        i64::from((side - width) / 2),
+        i64::from((side - height) / 2),
+    );
+    Some(canvas)
 }
 
 /// Writes `picture` as a PNG compressed as much as the encoder can: the theme is committed.
